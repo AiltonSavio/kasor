@@ -22,7 +22,6 @@ export function Yours({
   if (loans.length === 0 && held.length === 0) return null;
   return (
     <section id="yours" className="section">
-      <h2 className="h2">Your Cards</h2>
       <ul className="risks">
         {loans.map((item) => (
           <li key={item.loan.address} className="tile your">

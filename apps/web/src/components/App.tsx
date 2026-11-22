@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { approvalLine } from "@/lib/approval";
 import { plainAttestMessage } from "@/lib/attestMessages";
 import { drawRange } from "@/lib/borrow";
-import type { Machine } from "@/lib/cc";
+import { CcError } from "@/lib/cc";
 import {
   buildFaucetTransaction,
   type LimitsRead,
@@ -18,10 +18,11 @@ import {
   usdcBalance,
 } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
-import { FAUCET_USDC, PACK_TYPES } from "@/lib/config";
+import { FAUCET_USDC } from "@/lib/config";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "@/lib/draw";
-import { describeError, loadMachines, type Reveal, type RipStage, ripPack, sellCard } from "@/lib/flow";
+import { describeError, emptyPackMessage, type Reveal, type RipStage, ripPack, sellCard } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
+import { accentFor, type Pack } from "@/lib/packs";
 import { fetchSolPrice, fillTrade, requestSimulatedTrade, saveTrade } from "@/lib/trade";
 import { deposit, reclaimUndrawn } from "@/lib/txs";
 import { type LoanItem, useYours } from "@/lib/useYours";
@@ -31,7 +32,8 @@ import type { AppWallet } from "@/lib/wallet/types";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 import { Collect } from "./Collect";
-import { Home } from "./Home";
+import { PackArt } from "./PackArt";
+import { PackScreen } from "./PackScreen";
 import { Sheet, type SheetChoice } from "./Sheet";
 import { Stage } from "./Stage";
 import { useWallet } from "./WalletContext";
@@ -39,7 +41,7 @@ import { Yours } from "./Yours";
 
 type Screen =
   | { name: "start" }
-  | { name: "ripping"; stage: RipStage }
+  | { name: "ripping"; stage: RipStage; pack?: Pack }
   | { name: "reveal"; reveal: Reveal; selling?: boolean }
   | { name: "sold"; reveal: Reveal; received: bigint }
   | { name: "sheet"; reveal: Reveal; resume: boolean }
@@ -62,6 +64,7 @@ export function App() {
   const [limits, setLimits] = useState<LimitsRead>();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string>();
+  const [leaving, setLeaving] = useState(false);
   const [claimable, setClaimable] = useState<bigint>(0n);
   useEffect(() => {
     readLimits().then(setLimits);
@@ -292,9 +295,13 @@ export function App() {
   if (screen.name === "ripping") {
     return (
       <main className="screen">
-        <Stage>
-          <div className="slab-empty" />
-        </Stage>
+        <div className="ripping-pack">
+          {screen.pack ? (
+            <PackArt pack={screen.pack} accent={accentFor(screen.pack.price)} />
+          ) : (
+            <div className="slab-empty" />
+          )}
+        </div>
         <div className="below center">
           <h1 className="title">Opening your pack</h1>
           <p className="subtitle" aria-live="polite">
@@ -314,7 +321,11 @@ export function App() {
       setError={setError}
       collect={<Collect amount={claimable} busy={busy} onCollect={collect} />}
       yours={
-        yours ? (
+        !wallet ? null : !yours ? (
+          <p className="muted">Reading your Cards</p>
+        ) : yours.loans.length === 0 && yours.held.length === 0 ? (
+          <p className="muted">You have no Cards waiting for a decision.</p>
+        ) : (
           <Yours
             loans={yours.loans}
             held={yours.held}
@@ -323,17 +334,32 @@ export function App() {
             onContinue={(item) => setScreen({ name: "sheet", reveal: revealOf(item), resume: true })}
             onReturn={(item) => returnCard(revealOf(item))}
           />
-        ) : null
+        )
       }
-      onRip={async (packTypes) => {
+      leaving={leaving}
+      onPackEmpty={(chosen) => {
+        void fetch("/api/packs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code: chosen.code }),
+        }).catch(() => undefined);
+      }}
+      onRip={async (chosen) => {
         if (!wallet) return;
         setError(undefined);
-        setScreen({ name: "ripping", stage: "paying" });
+        // The chosen pack lifts and the others fade (a moment), then the rip screen takes over with the same pack.
+        setLeaving(true);
+        await new Promise((resolve) => setTimeout(resolve, 260));
+        setScreen({ name: "ripping", stage: "paying", pack: chosen });
+        setLeaving(false);
         try {
-          const reveal = await ripPack(wallet, packTypes, (stage) => setScreen({ name: "ripping", stage }));
+          const reveal = await ripPack(wallet, [chosen.code], (stage) =>
+            setScreen({ name: "ripping", stage, pack: chosen }),
+          );
           setScreen({ name: "reveal", reveal });
         } catch (e) {
-          fail(e);
+          if (e instanceof CcError && e.machineEmpty) setError(emptyPackMessage(chosen.name));
+          else fail(e);
           setScreen({ name: "start" });
         }
       }}
@@ -410,7 +436,9 @@ function Start({
   setError,
   yours,
   collect,
+  leaving,
   onRip,
+  onPackEmpty,
 }: {
   wallet?: AppWallet;
   onWallet: (wallet: AppWallet | undefined) => void;
@@ -418,10 +446,14 @@ function Start({
   setError: (message: string | undefined) => void;
   yours: ReactNode;
   collect: ReactNode;
-  onRip: (packTypes: string[]) => void;
+  leaving: boolean;
+  onRip: (pack: Pack) => void;
+  onPackEmpty: (pack: Pack) => void;
 }) {
   const [wallets, setWallets] = useState<Wallet[]>([]);
-  const [machine, setMachine] = useState<Machine>();
+  const [packs, setPacks] = useState<Pack[]>();
+  const [packsError, setPacksError] = useState(false);
+  const [index, setIndex] = useState(0);
   const [balance, setBalance] = useState<bigint>();
   const [sol, setSol] = useState<bigint>();
   const [funding, setFunding] = useState(false);
@@ -440,12 +472,24 @@ function Start({
       );
     }
   }, []);
-  useEffect(() => {
-    loadMachines().then(
-      (m) => setMachine(m[0]),
-      () => setMachine(undefined),
-    );
+  const loadPacks = useCallback(async () => {
+    setPacksError(false);
+    try {
+      const res = await fetch("/api/packs");
+      const body = (await res.json()) as { packs?: Pack[] };
+      if (!res.ok || !body.packs) throw new Error("no packs");
+      const list = body.packs;
+      setPacks(list);
+      setIndex((i) => Math.min(i, Math.max(0, list.length - 1)));
+    } catch {
+      setPacks(undefined);
+      setPacksError(true);
+    }
   }, []);
+  useEffect(() => {
+    void loadPacks();
+  }, [loadPacks]);
+
   const refreshBalance = useCallback(async () => {
     if (wallet) {
       setBalance(await usdcBalance(wallet.address));
@@ -530,7 +574,8 @@ function Start({
     }
   }, [wallet, refreshBalance, setError]);
 
-  const price = machine ? BigInt(machine.price) * 1_000_000n : undefined;
+  const pack = packs?.[index];
+  const price = pack ? BigInt(pack.price) * 1_000_000n : undefined;
   const short = useMemo(
     () => (wallet ? `${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}` : ""),
     [wallet],
@@ -538,7 +583,7 @@ function Start({
   const afford = balance !== undefined && price !== undefined && balance >= price;
   const [connectOpen, setConnectOpen] = useState(false);
 
-  const bar = wallet ? (
+  const walletButton = wallet ? (
     <button
       type="button"
       className="pill"
@@ -558,95 +603,119 @@ function Start({
     </button>
   );
 
-  const actions = (
-    <>
-      {error ? (
-        <p className="error" role="alert">
-          {error}
+  const connectPanel =
+    !wallet && connectOpen ? (
+      <div className="connect connect-panel">
+        {wallets.map((w) => (
+          <button
+            key={w.name}
+            type="button"
+            className="btn secondary"
+            disabled={busy}
+            onClick={() => connect(() => connectStandardWallet(w))}
+          >
+            Connect {w.name}
+          </button>
+        ))}
+        {DEV_WALLET_ENABLED && devAvailable ? (
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={busy}
+            onClick={() => connect(connectDevWallet)}
+          >
+            Use dev wallet (devnet only)
+          </button>
+        ) : null}
+        {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
+          <>
+            <button type="button" className="btn secondary" disabled={busy} onClick={tryDemo}>
+              Try with a demo wallet
+            </button>
+            <p className="muted">
+              A demo wallet is a throwaway devnet wallet kept in this browser. It has no real value, and the
+              sandbox gives it starter funds.
+            </p>
+          </>
+        ) : null}
+        {wallets.length === 0 && !devAvailable && process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? (
+          <p className="error">No Solana wallet found</p>
+        ) : null}
+      </div>
+    ) : null;
+
+  const needMore =
+    price !== undefined && balance !== undefined && balance < price ? price - balance : undefined;
+  const rip = {
+    label: pack
+      ? wallet && needMore !== undefined
+        ? `Need ${formatUsdc(needMore)} more`
+        : `Rip · $${pack.price}`
+      : "Rip",
+    disabled: busy || leaving || (wallet !== undefined && !afford),
+    onRip: (chosen: Pack) => (wallet ? onRip(chosen) : setConnectOpen(true)),
+    hint:
+      wallet && needMore !== undefined ? (
+        <p className="muted pack-hint">
+          This pack costs ${pack?.price}. Your balance is{" "}
+          {balance !== undefined ? formatUsdc(balance) : "unknown"}.
+        </p>
+      ) : undefined,
+  };
+
+  const devnet = wallet ? (
+    <div className="devnet">
+      <span className="tag">Devnet</span>
+      <span>{balance !== undefined ? `Balance ${formatUsdc(balance)}` : "Reading balance"}</span>
+      {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
+        sol !== undefined && sol < 5_000_000n ? (
+          <button
+            type="button"
+            className="btn secondary small"
+            onClick={() => getStarter(wallet)}
+            disabled={busy || funding}
+          >
+            {funding ? "Getting starter funds" : "Get starter funds"}
+          </button>
+        ) : (
+          <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
+            Get {FAUCET_USDC.toString()} devnet USDC
+          </button>
+        )
+      ) : null}
+      {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && wallet.name === "Demo wallet" ? (
+        <p className="muted demo-note">
+          Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
+          <button type="button" className="link" onClick={forgetDemo}>
+            Forget it
+          </button>
         </p>
       ) : null}
-      {!wallet && connectOpen ? (
-        <div className="connect">
-          {wallets.map((w) => (
-            <button
-              key={w.name}
-              type="button"
-              className="btn secondary"
-              disabled={busy}
-              onClick={() => connect(() => connectStandardWallet(w))}
-            >
-              Connect {w.name}
-            </button>
-          ))}
-          {DEV_WALLET_ENABLED && devAvailable ? (
-            <button
-              type="button"
-              className="btn secondary"
-              disabled={busy}
-              onClick={() => connect(connectDevWallet)}
-            >
-              Use dev wallet (devnet only)
-            </button>
-          ) : null}
-          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
-            <>
-              <button type="button" className="btn secondary" disabled={busy} onClick={tryDemo}>
-                Try with a demo wallet
-              </button>
-              <p className="muted">
-                A demo wallet is a throwaway devnet wallet kept in this browser. It has no real value, and the
-                sandbox gives it starter funds.
-              </p>
-            </>
-          ) : null}
-          {wallets.length === 0 && !devAvailable && !(process.env.NEXT_PUBLIC_NETWORK !== "mainnet") ? (
-            <p className="error">No Solana wallet found</p>
-          ) : null}
-        </div>
-      ) : null}
-      <button
-        type="button"
-        className="btn primary"
-        disabled={busy || (wallet !== undefined && !afford)}
-        onClick={() => (wallet ? onRip(PACK_TYPES) : setConnectOpen(true))}
-      >
-        Rip a pack
-      </button>
-      {wallet ? (
-        <div className="devnet">
-          <span className="tag">Devnet</span>
-          <span>
-            {machine ? `$${machine.price} pack` : "Pack"}
-            {balance !== undefined ? ` · Balance ${formatUsdc(balance)}` : ""}
-          </span>
-          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
-            sol !== undefined && sol < 5_000_000n ? (
-              <button
-                type="button"
-                className="btn secondary small"
-                onClick={() => getStarter(wallet)}
-                disabled={busy || funding}
-              >
-                {funding ? "Getting starter funds" : "Get starter funds"}
-              </button>
-            ) : (
-              <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
-                Get {FAUCET_USDC.toString()} devnet USDC
-              </button>
-            )
-          ) : null}
-          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && wallet.name === "Demo wallet" ? (
-            <p className="muted demo-note">
-              Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
-              <button type="button" className="link" onClick={forgetDemo}>
-                Forget it
-              </button>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-    </>
-  );
+    </div>
+  ) : null;
 
-  return <Home bar={bar} actions={actions} yours={yours} collect={collect} />;
+  // A pack that ran out at rip time is dropped from the carousel and the list is read again.
+  useEffect(() => {
+    if (!error || !pack || error !== emptyPackMessage(pack.name)) return;
+    onPackEmpty(pack);
+    void loadPacks();
+  }, [error, pack, onPackEmpty, loadPacks]);
+
+  return (
+    <PackScreen
+      packs={packs}
+      packsError={packsError}
+      onRetryPacks={() => void loadPacks()}
+      index={index}
+      onIndex={setIndex}
+      walletButton={walletButton}
+      connectPanel={connectPanel}
+      collect={collect}
+      yours={yours}
+      rip={rip}
+      devnet={devnet}
+      error={error}
+      leaving={leaving}
+    />
+  );
 }

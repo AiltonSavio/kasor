@@ -14,10 +14,10 @@ export type DripConfig = {
   minFunderLamports: bigint;
 };
 
-/** 0.02 SOL covers the Loan and Claim account rents and the Player's USDC account, with a wide margin for fees. */
+/** 300 USDC buys the dearest pack ($250) with room for a Loan's fee. 0.02 SOL covers the Loan and Claim account rents and the Player's USDC account, with a wide margin for fees. */
 export const DEFAULT_DRIP: DripConfig = {
   lamports: 20_000_000n,
-  usdc: 100n,
+  usdc: 300n,
   perIpPerHour: 5,
   perDay: 100,
   minFunderLamports: 500_000_000n,

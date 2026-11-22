@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       config: {
         ...mod.DEFAULT_DRIP,
         lamports: BigInt(Math.round(num("DRIP_SOL", 0.02) * 1_000_000_000)),
-        usdc: BigInt(Math.round(num("DRIP_USDC", 100))),
+        usdc: BigInt(Math.round(num("DRIP_USDC", Number(mod.DEFAULT_DRIP.usdc)))),
         perIpPerHour: num("DRIP_PER_IP_PER_HOUR", mod.DEFAULT_DRIP.perIpPerHour),
         perDay: num("DRIP_PER_DAY", mod.DEFAULT_DRIP.perDay),
         minFunderLamports: BigInt(Math.round(num("DRIP_FUNDER_MIN_SOL", 0.5) * 1_000_000_000)),
