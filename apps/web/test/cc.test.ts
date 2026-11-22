@@ -3,11 +3,13 @@ import {
   CcError,
   parseAvailable,
   parseBuyback,
+  parseCustodyQuote,
   parseGeneratePack,
   parseMachines,
   parseOpenPack,
   parseSubmit,
 } from "../src/lib/cc";
+import quoteFixture from "./fixtures/cc-quote-custody.json";
 import rip from "./fixtures/rip-onepiece_50.json";
 
 describe("parseOpenPack (real devnet response, 2026-11-22)", () => {
@@ -117,5 +119,18 @@ describe("parseMachines", () => {
       { code: "onepiece_50", name: "One Piece", price: 50, instantBuyback: 85 },
       { code: "pokemon_25", name: "Pokemon", price: 25, instantBuyback: 85 },
     ]);
+  });
+});
+
+describe("parseCustodyQuote (real Quote naming a Custody, ticket 05)", () => {
+  it("returns the signed offer with its price, expiry and Ed25519 instruction", () => {
+    const quote = parseCustodyQuote(200, quoteFixture.response);
+    expect(quote.price).toBe("29750000");
+    expect(quote.expiresAt).toBe(1795352128);
+    expect(quote.destinationOwner).toBe("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
+    expect(quote.ed25519Instruction.programId).toBe("Ed25519SigVerify111111111111111111111111111");
+  });
+  it("refuses a response with no quote", () => {
+    expect(() => parseCustodyQuote(200, { success: true })).toThrow(CcError);
   });
 });

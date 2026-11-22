@@ -1,0 +1,96 @@
+import { type Address, address, getAddressDecoder } from "@solana/kit";
+import { CcError, checkBody } from "./cc";
+import { fromBase64, rpc } from "./chain";
+import { COLLECTION, CORE_PROGRAM } from "./config";
+
+/** The part of a Metaplex Core asset account the app reads: its owner, collection, name and metadata URI. */
+export type CoreAsset = {
+  address: Address;
+  owner: Address;
+  collection: Address | undefined;
+  name: string;
+  uri: string;
+};
+
+const addressDecoder = getAddressDecoder();
+
+function readString(data: Uint8Array, offset: number): { value: string; next: number } {
+  const length = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(offset, true);
+  const start = offset + 4;
+  return { value: new TextDecoder().decode(data.slice(start, start + length)), next: start + length };
+}
+
+/** Parses a Core `AssetV1` account (key 1): owner, update authority, name, URI. Undefined for any other account. */
+export function parseCoreAsset(assetAddress: Address, data: Uint8Array): CoreAsset | undefined {
+  if (data[0] !== 1) return undefined;
+  const owner = addressDecoder.decode(data.slice(1, 33));
+  const authorityKind = data[33];
+  let offset = 34;
+  let collection: Address | undefined;
+  if (authorityKind === 1 || authorityKind === 2) {
+    const key = addressDecoder.decode(data.slice(offset, offset + 32));
+    if (authorityKind === 2) collection = key;
+    offset += 32;
+  }
+  const name = readString(data, offset);
+  const uri = readString(data, name.next);
+  return { address: assetAddress, owner, collection, name: name.value, uri: uri.value };
+}
+
+/** The Core assets a wallet owns that belong to Collector Crypt's collection. */
+export async function fetchOwnedCards(owner: Address): Promise<CoreAsset[]> {
+  const accounts = await rpc
+    .getProgramAccounts(CORE_PROGRAM, {
+      commitment: "confirmed",
+      encoding: "base64",
+      dataSlice: { offset: 0, length: 400 },
+      filters: [{ memcmp: { offset: 1n, bytes: owner as never, encoding: "base58" } }],
+    })
+    .send();
+  return accounts.flatMap(({ pubkey, account }) => {
+    const asset = parseCoreAsset(address(pubkey), fromBase64(account.data[0]));
+    return asset && asset.collection === COLLECTION ? [asset] : [];
+  });
+}
+
+/** The image of a Card from its metadata JSON, which is where Collector Crypt keeps it. */
+export function parseCardImage(metadata: unknown): string | undefined {
+  if (typeof metadata !== "object" || metadata === null) return undefined;
+  const image = (metadata as { image?: unknown }).image;
+  return typeof image === "string" && image.length > 0 ? image : undefined;
+}
+
+export async function fetchCardImage(uri: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(uri);
+    return res.ok ? parseCardImage(await res.json()) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export type BulkBuyback =
+  | { available: true; price: bigint; expiresAt: Date | undefined }
+  | { available: false };
+
+/** Reads the `results` of `POST /api/buyback/available/bulk` into a map by Card address. */
+export function parseBulkAvailable(status: number, body: unknown): Map<string, BulkBuyback> {
+  const json = checkBody(status, body, "buyback/available/bulk");
+  const results = json.results;
+  if (!Array.isArray(results)) throw new CcError("Unexpected buyback/available/bulk response", 502);
+  const map = new Map<string, BulkBuyback>();
+  for (const entry of results) {
+    const r = entry as Record<string, unknown>;
+    if (typeof r.nftAddress !== "string" || r.error !== undefined) continue;
+    if (r.available === true && (typeof r.amount === "number" || typeof r.amount === "string")) {
+      map.set(r.nftAddress, {
+        available: true,
+        price: BigInt(r.amount),
+        expiresAt: typeof r.buybackExpiresAt === "string" ? new Date(r.buybackExpiresAt) : undefined,
+      });
+    } else {
+      map.set(r.nftAddress, { available: false });
+    }
+  }
+  return map;
+}

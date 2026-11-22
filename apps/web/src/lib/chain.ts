@@ -13,13 +13,15 @@ import {
   type Signature,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
+  unwrapOption,
 } from "@solana/kit";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
   findAssociatedTokenPda,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
-import { DEFAULT_MAX_DRAW_BPS, RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
+import { type Limits, SPEC_LIMITS } from "./borrow";
+import { RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
 
 export const rpc = createSolanaRpc(RPC_URL);
 
@@ -43,21 +45,34 @@ export async function usdcBalance(owner: Address): Promise<bigint> {
   return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
 }
 
-export type DrawLimits = { maxDrawBps: number; maxLoan: bigint | undefined; source: "chain" | "default" };
+export type LimitsRead = { limits: Limits; source: "chain" | "spec" };
 
-/** The largest Draw share (and Loan cap) from the on-chain Config; the spec's 75% when the Config cannot be read. */
-export async function readDrawLimits(): Promise<DrawLimits> {
+/** The Config's limits from the chain; the spec's table when the Config cannot be read. */
+export async function readLimits(): Promise<LimitsRead> {
   try {
     const [pda] = await findConfigPda();
     const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
     if (account.exists) {
-      const { maxDrawBps, maxLoan } = account.data.limits;
-      return { maxDrawBps, maxLoan, source: "chain" };
+      const l = account.data.limits;
+      return {
+        source: "chain",
+        limits: {
+          maxDrawBps: l.maxDrawBps,
+          feeBps: l.feeBps,
+          minDraw: l.minDraw,
+          maxLoan: l.maxLoan,
+          maxOutstanding: l.maxOutstanding,
+          windowBufferSecs: l.windowBufferSecs,
+          minTimeLeftSecs: l.minTimeLeftSecs,
+          maxWindowSecs: l.maxWindowSecs,
+          longestLoanSecs: unwrapOption(l.longestLoanSecs) ?? undefined,
+        },
+      };
     }
   } catch {
-    // fall through to the spec's number
+    // fall through to the spec's table
   }
-  return { maxDrawBps: DEFAULT_MAX_DRAW_BPS, maxLoan: undefined, source: "default" };
+  return { source: "spec", limits: SPEC_LIMITS };
 }
 
 /** Devnet only: the faucet program the Collector Crypt docs name mints any amount of devnet USDC to the signer. */

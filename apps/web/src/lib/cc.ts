@@ -145,3 +145,32 @@ export function parseBuyback(status: number, body: unknown): { transaction: stri
   }
   return { transaction, refund: BigInt(refund) };
 }
+
+/** The `quote` of a `POST /api/buyback` response made with a `sellerProgram`: Collector Crypt's signed offer. */
+export type CustodyQuote = {
+  price: string;
+  expiresAt: number;
+  quoteId: string;
+  destinationOwner: string;
+  memo: string;
+  ed25519Instruction: { programId: string; data: string };
+  [field: string]: unknown;
+};
+
+export function parseCustodyQuote(status: number, body: unknown): CustodyQuote {
+  const json = checkBody(status, body, "buyback quote");
+  const quote = asObject(json.quote, "buyback quote");
+  const ed = asObject(quote.ed25519Instruction, "buyback quote");
+  if (
+    typeof quote.price !== "string" ||
+    typeof quote.expiresAt !== "number" ||
+    typeof quote.quoteId !== "string" ||
+    typeof quote.destinationOwner !== "string" ||
+    typeof quote.memo !== "string" ||
+    typeof ed.programId !== "string" ||
+    typeof ed.data !== "string"
+  ) {
+    throw new CcError("The buyback quote is missing fields", 502);
+  }
+  return quote as CustodyQuote;
+}

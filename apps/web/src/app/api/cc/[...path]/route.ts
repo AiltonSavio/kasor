@@ -3,7 +3,13 @@
 // endpoints the app needs, byte for byte, and nothing else.
 import { CC_API } from "@/lib/config";
 
-const ALLOWED = new Set(["generatePack", "submitTransaction", "openPack", "buyback"]);
+const ALLOWED = new Set([
+  "generatePack",
+  "submitTransaction",
+  "openPack",
+  "buyback",
+  "buyback/available/bulk",
+]);
 
 export async function POST(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;

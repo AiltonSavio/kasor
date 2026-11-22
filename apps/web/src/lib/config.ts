@@ -9,8 +9,10 @@ export const USDC_FAUCET_PROGRAM = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNt
 /** Pack types tried in order; the first whose machine is not empty is ripped. Stocked on devnet on 2026-11-22. */
 export const PACK_TYPES = ["onepiece_50", "pokemon_50", "pokemon_250"];
 
-/** The spec's limit, used when the on-chain Config cannot be read. */
-export const DEFAULT_MAX_DRAW_BPS = 7500;
-
 /** Devnet USDC minted by the faucet button. */
 export const FAUCET_USDC = 100n;
+
+export const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
+export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
+/** This build is devnet only; the Jupiter path exists for mainnet and is never reached here. */
+export const NETWORK: "devnet" | "mainnet" = "devnet";

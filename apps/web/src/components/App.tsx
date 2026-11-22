@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Machine } from "@/lib/cc";
 import {
   buildFaucetTransaction,
-  type DrawLimits,
-  readDrawLimits,
+  type LimitsRead,
+  readLimits,
   sendAndConfirm,
   usdcBalance,
 } from "@/lib/chain";
@@ -147,12 +147,14 @@ export function RevealScreen({
   onKeep: () => void;
   onSell: () => void;
 }) {
-  const [limits, setLimits] = useState<DrawLimits>();
+  const [limits, setLimits] = useState<LimitsRead>();
   useEffect(() => {
-    readDrawLimits().then(setLimits);
+    readLimits().then(setLimits);
   }, []);
   const price = formatUsdc(reveal.buyback);
-  const draw = limits ? formatUsdc(maxDraw(reveal.buyback, limits.maxDrawBps, limits.maxLoan)) : undefined;
+  const draw = limits
+    ? formatUsdc(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan))
+    : undefined;
 
   return (
     <main className="screen">
