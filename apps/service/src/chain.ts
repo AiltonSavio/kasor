@@ -22,6 +22,7 @@ import {
   type Signature,
   type TransactionSigner,
 } from "@solana/kit";
+import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
 
 export interface RawAccount {
   address: Address;
@@ -59,19 +60,26 @@ export const LOAN_STATE_OFFSET = 8 + 3;
 
 /** The name of our program's error in a failed transaction: Anchor's `Error Code` log line, else the `Custom` code. */
 export function programErrorName(error: unknown): string | undefined {
-  const text = (() => {
+  const json = (() => {
     try {
       return JSON.stringify(error, (_, v) => (typeof v === "bigint" ? v.toString() : v)) ?? "";
     } catch {
       return "";
     }
   })();
-  const named = /Error Code: (\w+)/.exec(text) ?? /Error Code: (\w+)/.exec(String((error as Error)?.message));
+  const text = `${json} ${error instanceof Error ? error.message : ""}`;
+  const named = /Error Code: (\w+)/.exec(text);
   if (named?.[1]) return named[1];
   const custom = /"Custom":(\d+)/.exec(text) ?? /custom program error: 0x([0-9a-f]+)/i.exec(text);
   if (custom?.[1])
     return `custom-error-${custom[0].startsWith('"Custom"') ? custom[1] : Number.parseInt(custom[1], 16)}`;
   return undefined;
+}
+
+/** The addresses a lookup table holds, to compress the Settle transaction with. */
+export async function loadLookupTable(rpcUrl: string, table: Address): Promise<Record<Address, Address[]>> {
+  const account = await fetchAddressLookupTable(createSolanaRpc(rpcUrl), table, { commitment: "confirmed" });
+  return { [table]: [...account.data.addresses] };
 }
 
 export function createChain(options: {
