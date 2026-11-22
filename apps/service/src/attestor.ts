@@ -172,6 +172,11 @@ async function readChain(chain: Chain, input: { loanAddress: Address; card: Addr
   };
 }
 
+/** `attestDraw` with its dependencies bound: the shape the web app's route calls, `attest(input)`. */
+export function createAttestor(deps: AttestDeps): (input: AttestRequest) => Promise<AttestOutcome> {
+  return (input) => attestDraw(input, deps);
+}
+
 /**
  * Checks a Draw against the Loan, the Config and Collector Crypt, and when the program would accept it returns the Draw
  * transaction signed by the Attestor and waiting for the Player. A Draw the program would refuse comes back as a named

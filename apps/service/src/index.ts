@@ -3,6 +3,7 @@ export {
   type AttestOutcome,
   type AttestRequest,
   attestDraw,
+  createAttestor,
   type DrawSummary,
   type RefusalReason,
 } from "./attestor";

@@ -28,6 +28,7 @@ import {
   type AttestRequest,
   assertDrawTransaction,
   attestDraw,
+  createAttestor,
 } from "../src/attestor";
 import { parseQuote } from "../src/quote";
 import { decodeV0Message } from "../src/transaction";
@@ -459,5 +460,13 @@ describe("the check that runs before anything is signed", () => {
     const { draw, compile, expected } = await drawParts();
     const swapped = [draw[0], { ...draw[1], data: new Uint8Array(144) }, draw[2]] as Instruction[];
     expect(() => assertDrawTransaction(compile(swapped), expected)).toThrow(/Ed25519/);
+  });
+});
+
+describe("createAttestor", () => {
+  it("binds the dependencies so the caller passes only the request", async () => {
+    const t = await setup();
+    const attest = createAttestor(t.deps);
+    expect((await attest(t.request)).ok).toBe(true);
   });
 });
