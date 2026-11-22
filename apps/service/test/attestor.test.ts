@@ -1,17 +1,40 @@
-import { CARD_MARGIN_PROGRAM_ADDRESS, getDrawInstructionDataDecoder } from "@card-margin/sdk";
 import {
+  CARD_MARGIN_PROGRAM_ADDRESS,
+  findPoolTokenAddress,
+  getDrawInstructionDataDecoder,
+  getDrawInstructions,
+} from "@card-margin/sdk";
+import {
+  AccountRole,
   type Address,
+  address,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createNoopSigner,
+  createTransactionMessage,
   getBase64Encoder,
   getTransactionDecoder,
+  type Instruction,
   type KeyPairSigner,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
   verifySignature,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { type AttestDeps, type AttestOutcome, type AttestRequest, attestDraw } from "../src/attestor";
+import {
+  type AttestDeps,
+  type AttestOutcome,
+  type AttestRequest,
+  assertDrawTransaction,
+  attestDraw,
+} from "../src/attestor";
+import { parseQuote } from "../src/quote";
 import { decodeV0Message } from "../src/transaction";
 import {
   ata,
   CARD,
+  COLLECTION,
   CUSTODY,
   fakeCc,
   fakeChain,
@@ -351,5 +374,84 @@ describe("what the Attestor will sign", () => {
   it("is the same Address as the key in the Config, so an unrelated key cannot be used by accident", async () => {
     const t = await setup();
     expect(t.attestor.address as Address).toBe(t.state.config.attestor);
+  });
+});
+
+describe("the check that runs before anything is signed", () => {
+  async function drawParts() {
+    const t = await setup();
+    const parsed = parseQuote(REAL_QUOTE);
+    if ("error" in parsed) throw new Error(parsed.error);
+    const lifetime = {
+      blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
+      lastValidBlockHeight: 1n,
+    };
+    const playerSigner = createNoopSigner(t.player.address);
+    const draw = await getDrawInstructions({
+      player: playerSigner,
+      attestor: t.attestor,
+      card: CARD,
+      collection: COLLECTION,
+      ccPolicy: POLICY,
+      usdcMint: USDC_MINT,
+      poolToken: await findPoolTokenAddress(USDC_MINT),
+      playerToken: await ata(t.player.address),
+      principal: 20n * USDC,
+      quote: parsed.quote,
+      windowEnd: REAL_WINDOW_END,
+    });
+    const compile = (instructions: Instruction[], feePayer: Address = t.player.address) =>
+      compileTransaction(
+        pipe(
+          createTransactionMessage({ version: 0 }),
+          (m) => setTransactionMessageFeePayerSigner(createNoopSigner(feePayer), m),
+          (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
+          (m) => appendTransactionMessageInstructions(instructions, m),
+        ),
+      );
+    const expected = {
+      player: t.player.address,
+      attestor: t.attestor.address,
+      card: CARD,
+      principal: 20n * USDC,
+      windowEnd: REAL_WINDOW_END,
+      quote: parsed.quote,
+    };
+    return { t, draw, compile, expected };
+  }
+
+  it("accepts exactly the Draw it builds", async () => {
+    const { draw, compile, expected } = await drawParts();
+    expect(() => assertDrawTransaction(compile(draw), expected)).not.toThrow();
+  });
+
+  it("refuses a transaction in which the Attestor's key is listed on another instruction", async () => {
+    const { t, draw, compile, expected } = await drawParts();
+    const extra: Instruction = {
+      programAddress: address("11111111111111111111111111111111"),
+      accounts: [
+        { address: t.attestor.address, role: AccountRole.READONLY_SIGNER, signer: t.attestor } as never,
+      ],
+      data: new Uint8Array([1]),
+    };
+    expect(() => assertDrawTransaction(compile([...draw, extra]), expected)).toThrow(/refusing to sign/);
+    expect(() => assertDrawTransaction(compile([extra, ...draw]), expected)).toThrow(/refusing to sign/);
+  });
+
+  it("refuses another fee payer, another principal or another window end", async () => {
+    const { t, draw, compile, expected } = await drawParts();
+    expect(() => assertDrawTransaction(compile(draw, t.attestor.address), expected)).toThrow(/fee payer/);
+    expect(() => assertDrawTransaction(compile(draw), { ...expected, principal: 21n * USDC })).toThrow(
+      /arguments/,
+    );
+    expect(() =>
+      assertDrawTransaction(compile(draw), { ...expected, windowEnd: REAL_WINDOW_END + 1n }),
+    ).toThrow(/arguments/);
+  });
+
+  it("refuses an Ed25519 instruction that is not the Quote's own", async () => {
+    const { draw, compile, expected } = await drawParts();
+    const swapped = [draw[0], { ...draw[1], data: new Uint8Array(144) }, draw[2]] as Instruction[];
+    expect(() => assertDrawTransaction(compile(swapped), expected)).toThrow(/Ed25519/);
   });
 });
