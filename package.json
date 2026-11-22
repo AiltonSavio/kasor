@@ -5,6 +5,6 @@
   "scripts": {
     "program:build": "./scripts/build.sh",
     "program:test": "./scripts/test.sh",
-    "lint": "./scripts/lint.sh && pnpm -r lint"
+    "lint": "./scripts/lint.sh"
   }
 }

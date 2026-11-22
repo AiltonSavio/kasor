@@ -1,0 +1,131 @@
+import {
+  type Address,
+  address,
+  appendTransactionMessageInstructions,
+  type Blockhash,
+  compressTransactionMessageUsingAddressLookupTables,
+  createTransactionMessage,
+  getTransactionEncoder,
+  type Instruction,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
+  signTransactionMessageWithSigners,
+  type Transaction,
+  type TransactionSigner,
+} from "@solana/kit";
+import {
+  findAddressLookupTablePda,
+  getCreateLookupTableInstruction,
+  getExtendLookupTableInstruction,
+} from "@solana-program/address-lookup-table";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { CARD_MARGIN_PROGRAM_ADDRESS, findConfigPda, findPoolAuthorityPda } from "./generated";
+import { findPoolTokenAddress } from "./pool";
+
+/** Addresses per `extend` instruction that keep the transaction under the packet limit. */
+const ADDRESSES_PER_EXTEND = 20;
+
+export type LookupTables = Record<Address, Address[]>;
+
+/**
+ * Instructions that create a lookup table holding `addresses`. Send them in one transaction, then wait
+ * one slot: the addresses become usable in the slot after the table was extended.
+ */
+export async function getCreateLookupTableInstructions(input: {
+  authority: TransactionSigner;
+  payer: TransactionSigner;
+  recentSlot: bigint;
+  addresses: Address[];
+}): Promise<{ lookupTable: Address; instructions: Instruction[] }> {
+  const { authority, payer, recentSlot, addresses } = input;
+  const [lookupTable, bump] = await findAddressLookupTablePda({
+    authority: authority.address,
+    recentSlot,
+  });
+  const instructions: Instruction[] = [
+    getCreateLookupTableInstruction({ address: lookupTable, authority, payer, recentSlot, bump }),
+  ];
+  for (let i = 0; i < addresses.length; i += ADDRESSES_PER_EXTEND) {
+    instructions.push(
+      getExtendLookupTableInstruction({
+        address: lookupTable,
+        authority,
+        payer,
+        addresses: addresses.slice(i, i + ADDRESSES_PER_EXTEND),
+      }),
+    );
+  }
+  return { lookupTable, instructions };
+}
+
+/** A signed version 0 transaction whose accounts are looked up in `lookupTables` where they appear. */
+export async function buildSignedTransaction(input: {
+  feePayer: TransactionSigner;
+  instructions: Instruction[];
+  blockhash: { blockhash: Blockhash; lastValidBlockHeight: bigint };
+  lookupTables?: LookupTables;
+}) {
+  const { feePayer, instructions, blockhash, lookupTables } = input;
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayerSigner(feePayer, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) => appendTransactionMessageInstructions(instructions, m),
+    (m) => (lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, lookupTables) : m),
+  );
+  return signTransactionMessageWithSigners(message);
+}
+
+/** Size in bytes of a transaction on the wire; the packet limit is 1,232. */
+export function transactionSize(transaction: Transaction): number {
+  return getTransactionEncoder().getSizeFromValue(transaction);
+}
+
+const PROGRAMS = {
+  computeBudget: "ComputeBudget111111111111111111111111111111",
+  ed25519: "Ed25519SigVerify111111111111111111111111111",
+  instructionsSysvar: "Sysvar1nstructions1111111111111111111111111",
+  memo: "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+  mplCore: "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+  ccBuyback: "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF",
+  associatedToken: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  system: "11111111111111111111111111111111",
+} as const;
+
+/**
+ * Every address the Draw and Settle transactions carry unchanged: our program and its Config, the Pool, the
+ * programs and accounts of Collector Crypt's buyback, and the system programs. Per-Card and per-Player
+ * accounts are not here; they travel in the transaction. `extra` adds the venue's repeated accounts.
+ */
+export async function getLookupTableAddresses(input: {
+  usdcMint: Address;
+  ccPolicy: Address;
+  laneTreasury: Address;
+  rentVault: Address;
+  collection: Address;
+  /** Addresses of the perp venue's order that every Draw repeats, such as Jupiter's program and pool accounts. */
+  extra?: Address[];
+  programAddress?: Address;
+}): Promise<Address[]> {
+  const programAddress = input.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+  const [[config], [poolAuthority]] = await Promise.all([
+    findConfigPda({ programAddress }),
+    findPoolAuthorityPda({ programAddress }),
+  ]);
+  const poolToken = await findPoolTokenAddress(input.usdcMint, programAddress);
+  return [
+    programAddress,
+    config,
+    poolAuthority,
+    poolToken,
+    input.usdcMint,
+    input.ccPolicy,
+    input.laneTreasury,
+    input.rentVault,
+    input.collection,
+    TOKEN_PROGRAM_ADDRESS,
+    ...Object.values(PROGRAMS),
+    ...(input.extra ?? []),
+  ].map((a) => address(a));
+}
