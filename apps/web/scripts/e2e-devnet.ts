@@ -79,6 +79,7 @@ if (!attested.ok) {
   console.error("Attestor refused:", attested.reason, attested.message);
   process.exit(1);
 }
+log("draw size", `${Buffer.from(attested.transaction, "base64").length} bytes on the wire (limit 1232), built on the lookup table`);
 const drawSignature = await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
 log("draw", drawSignature);
 const loan = await fetchLoanForCard(card);
