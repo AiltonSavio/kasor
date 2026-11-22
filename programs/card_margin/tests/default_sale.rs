@@ -777,3 +777,163 @@ fn a_sale_above_the_debt_fails_when_the_claim_account_is_missing_or_has_another_
         refused(&mut m, 1, u64::MAX, reason);
     }
 }
+
+/// Audit recheck (Opus): every combination of Claim account state, receipt account state and price, with who gets what.
+#[test]
+fn every_claim_receipt_and_price_combination_pays_the_right_parties_or_fails_whole() {
+    let claims = ["healthy", "frozen", "closed", "another owner"];
+    let receipts = ["absent", "empty", "balance", "frozen"];
+    let prices: [(&str, i64, u64); 2] = [("at the debt", 50 * H, DEBT), ("above", 0, 4 * FLOOR)];
+    for claim_state in claims {
+        for receipt_state in receipts {
+            for (price_name, offset, price) in prices {
+                let label =
+                    format!("Claim {claim_state}, receipt {receipt_state}, price {price_name}");
+                let mut m = market();
+                open_at(&mut m, offset);
+                let token = custody_token_address(&m.s.card);
+                match receipt_state {
+                    "empty" => {
+                        receipt(&mut m, 0);
+                    }
+                    "balance" => {
+                        receipt(&mut m, 7);
+                    }
+                    "frozen" => {
+                        receipt(&mut m, 7);
+                        m.s.w.h.freeze_token(&token);
+                    }
+                    _ => {}
+                }
+                let claim = claim_token_address(&m.s.player.pubkey());
+                match claim_state {
+                    "frozen" => m.s.w.h.freeze_token(&claim),
+                    "closed" => m.s.w.h.close_token(&claim),
+                    "another owner" => m.s.w.h.set_token_owner(&claim, &Pubkey::new_unique()),
+                    _ => {}
+                }
+                let receipt_before = m.s.w.h.svm.get_account(&token);
+                let (pool, buyer, claim_before) = (
+                    m.s.w.h.token_balance(&pool_token()),
+                    m.s.w.h.token_balance(&m.buyer_token),
+                    m.s.w.h.token_balance_or_zero(&claim),
+                );
+                let snap = snapshot(&m);
+                let result = buy(&mut m, 1, u64::MAX);
+                let healthy = claim_state == "healthy";
+                if !healthy && price > DEBT {
+                    let error = result.expect_err(&label);
+                    let reason = if claim_state == "frozen" {
+                        "frozen"
+                    } else {
+                        "WrongClaimToken"
+                    };
+                    assert!(
+                        error.to_lowercase().contains(&reason.to_lowercase()),
+                        "{label}: {error}"
+                    );
+                    assert_eq!(snapshot(&m), snap, "{label}: nothing changed");
+                    continue;
+                }
+                let logs = result.unwrap_or_else(|e| panic!("{label}: {e}"));
+                let swept = if healthy && receipt_state == "balance" {
+                    7
+                } else {
+                    0
+                };
+                assert_eq!(m.s.w.h.card_owner(), m.buyer.pubkey(), "{label}: Card");
+                assert_eq!(
+                    m.s.w.h.token_balance(&pool_token()),
+                    pool + DEBT,
+                    "{label}: Pool"
+                );
+                assert_eq!(
+                    m.s.w.h.token_balance(&m.buyer_token),
+                    buyer - price,
+                    "{label}: buyer"
+                );
+                assert!(loan(&m.s.w, &m.s.card).is_none(), "{label}: Loan closed");
+                assert_eq!(config(&m.s.w).outstanding_principal, 0, "{label}: cap");
+                if healthy {
+                    assert_eq!(
+                        m.s.w.h.token_balance(&claim),
+                        claim_before + price - DEBT + swept,
+                        "{label}: Claim"
+                    );
+                }
+                let receipt_after = m.s.w.h.svm.get_account(&token);
+                let receipt_closed = receipt_after.as_ref().is_none_or(|a| a.data.is_empty());
+                match (healthy, receipt_state) {
+                    (_, "absent") => assert!(receipt_closed, "{label}: not created"),
+                    (true, "empty") | (true, "balance") => {
+                        assert!(receipt_closed, "{label}: swept and closed")
+                    }
+                    _ => assert_eq!(
+                        receipt_after.map(|a| a.data),
+                        receipt_before.map(|a| a.data),
+                        "{label}: receipt untouched"
+                    ),
+                }
+                let e = event_data(&logs, "DefaultSold").unwrap();
+                assert_eq!(u64_at(&e, 104), price, "{label}: event price");
+                assert_eq!(
+                    u64_at(&e, 120),
+                    price - DEBT + swept,
+                    "{label}: event to_player"
+                );
+                assert_eq!(u64_at(&e, 128), swept, "{label}: event prior");
+            }
+        }
+    }
+}
+
+/// Audit recheck (Opus): pins the documented rule that USDC left in a receipt account goes to the Player of whichever
+/// Loan next sweeps it. Here it is left by a sale at the debt while the first Player's Claim account is frozen.
+#[test]
+fn a_receipt_balance_left_by_one_loan_goes_to_the_player_of_the_next_loan_that_sweeps_it() {
+    let mut m = market();
+    open_at(&mut m, 50 * H);
+    receipt(&mut m, 7);
+    let first_claim = freeze_claim(&mut m);
+    buy(&mut m, 1, u64::MAX).unwrap();
+    let first_claim_balance = m.s.w.h.token_balance(&first_claim);
+
+    let second = Keypair::new();
+    m.s.w.h.fund(&second.pubkey(), 2_000_000_000);
+    let buyer = Keypair::from_bytes(&m.buyer.to_bytes()).unwrap();
+    let ix = core_transfer(
+        &m.s.card,
+        &buyer.pubkey(),
+        &buyer.pubkey(),
+        &second.pubkey(),
+    );
+    m.s.w.h.send(&buyer, &[], &[ix]).unwrap();
+    m.s.player_token = player_token_for(&mut m.s.w, &second.pubkey());
+    m.s.player = second;
+    let player = Keypair::from_bytes(&m.s.player.to_bytes()).unwrap();
+    let ix = deposit_card_ix(&player.pubkey(), &m.s.card, &m.s.collection);
+    m.s.w.h.send(&player, &[], &[ix]).unwrap();
+    let now =
+        m.s.w
+            .h
+            .svm
+            .get_sysvar::<solana_sdk::clock::Clock>()
+            .unix_timestamp;
+    let mut attempt = Attempt::valid(&m.s);
+    attempt.window_end = now + 72 * HOUR_SECS;
+    attempt.quote.expires_at = now + 600;
+    attempt.signed.quote.expires_at = now + 600;
+    attempt.quote.quote_id = 93;
+    attempt.signed.quote.quote_id = 93;
+    run(&mut m.s, &attempt).unwrap();
+
+    let second_claim = claim_token_address(&m.s.player.pubkey());
+    open_at(&mut m, 0);
+    buy(&mut m, 2, u64::MAX).unwrap();
+    assert_eq!(
+        m.s.w.h.token_balance(&second_claim),
+        4 * FLOOR - DEBT + 7,
+        "the second Player receives the 7 left in the receipt account"
+    );
+    assert_eq!(m.s.w.h.token_balance(&first_claim), first_claim_balance);
+}
