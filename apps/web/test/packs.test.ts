@@ -86,7 +86,11 @@ describe("formatting", () => {
     expect(formatRange(12.5, 25)).toBe("$12.50 to $25");
   });
   it("one accent per price point", () => {
-    expect(accentFor(250)).toBe("#ff6b4a");
+    expect(accentFor(25)).toBe("#19b5a5");
+    expect(accentFor(50)).toBe("#fdb52a");
+    expect(accentFor(100)).toBe("#ff6b4a");
+    expect(accentFor(250)).toBe("#8b7bff");
+    expect(accentFor(1000)).toBe("#e8c26a");
     expect(accentFor(77)).toMatch(/^#[0-9a-f]{6}$/);
     expect(accentFor(77)).toBe(accentFor(77));
   });

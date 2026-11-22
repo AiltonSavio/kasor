@@ -162,12 +162,11 @@ export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(
 
 /** The light behind a pack and its coloured edge: one accent per price point. */
 const ACCENTS: Record<number, string> = {
-  25: "#4cc9a7",
+  25: "#19b5a5",
   50: "#fdb52a",
-  65: "#e879f9",
-  100: "#60a5fa",
-  250: "#ff6b4a",
-  1000: "#c4b5fd",
+  100: "#ff6b4a",
+  250: "#8b7bff",
+  1000: "#e8c26a",
 };
 
 function hslToHex(h: number, s: number, l: number): string {

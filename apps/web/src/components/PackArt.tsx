@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { packArtFor } from "@/lib/packArt";
 import type { Pack } from "@/lib/packs";
 
 const TEETH = 22;
@@ -19,7 +20,8 @@ const CRIMP = (() => {
  * Our own pack art, drawn in CSS and tinted by the pack's accent: foil, a crimped edge, a sheen, the category and the
  * price. One look per price point; a PNG per price replaces the drawing once the art exists in `public/packs/`.
  */
-export function PackArt({ pack, accent, art }: { pack: Pack; accent: string; art?: string }) {
+export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
+  const art = packArtFor(pack.price);
   const style = { "--accent": accent, clipPath: art ? undefined : CRIMP } as CSSProperties;
   if (art) {
     // biome-ignore lint/performance/noImgElement: static pack art, sized by its container
