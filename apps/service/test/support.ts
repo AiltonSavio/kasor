@@ -85,6 +85,7 @@ export function loanFor(player: Address, overrides: Partial<Loan> = {}): Loan {
     deadline: 0n,
     depositedAt: NOW - 600n,
     drawnAt: 0n,
+    recoveryAt: 0n,
     ...overrides,
   };
 }

@@ -10,6 +10,7 @@ import {
   decodeConfig,
   decodeLoan,
   findCardMarginPda,
+  findClaimTokenAddress,
   findConfigPda,
   findPoolTokenAddress,
   findProgramDataAddress,
@@ -17,7 +18,6 @@ import {
   getDepositCardInstructionAsync,
   getFundPoolInstructionAsync,
   getInitializeInstructionAsync,
-  getLoanSize,
   getLookupTableAddresses,
   LoanState,
 } from "@card-margin/sdk";
@@ -281,7 +281,11 @@ maybe("the service against the real program in LiteSVM", () => {
     expect(drawn.deadline).toBe(draw.draw.deadline);
     expect(drawn.deadline).toBe(drawTime + 900n);
     expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
-    expect(getLoanSize()).toBeGreaterThan(0);
+    // the Draw created the Player's Claim account, empty, at its one fixed address
+    const claimToken = await findClaimTokenAddress(player.address, USDC_MINT);
+    expect(svm.getAccount(claimToken).exists).toBe(true);
+    expect(tokenBalance(svm, claimToken)).toBe(0n);
+    expect(drawn.recoveryAt).toBe(windowEnd - 3_600n);
 
     // 2. the Bot, a long time after the Draw's Quote expired
     let nowSecs = Number(drawTime);
@@ -344,6 +348,8 @@ maybe("the service against the real program in LiteSVM", () => {
     expect(logger.records.filter((r) => r.event === "loan-settled")).toHaveLength(1);
     expect(svm.getAccount(loanAddress).exists).toBe(false);
     expect(tokenBalance(svm, poolToken)).toBe(300n * USDC + 300_000n);
-    expect(tokenBalance(svm, playerToken)).toBe(30n * USDC + 50n * USDC - 30_300_000n);
+    // a stranger's Settle credits the Player's Claim account, not the Player's own USDC account
+    expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
+    expect(tokenBalance(svm, claimToken)).toBe(50n * USDC - 30_300_000n);
   });
 });

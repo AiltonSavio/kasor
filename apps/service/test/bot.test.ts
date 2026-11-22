@@ -1,6 +1,8 @@
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
+  findClaimTokenAddress,
+  getSettleInstructionDataDecoder,
   type Loan,
   LoanState,
 } from "@card-margin/sdk";
@@ -11,6 +13,7 @@ import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
 import type { BotChain, SendResult } from "../src/chain";
 import { type LogRecord, recordingLogger } from "../src/log";
 import {
+  ata,
   CARD,
   COLLECTION,
   CUSTODY,
@@ -57,6 +60,7 @@ class Harness {
   alertFails = false;
   balance = 1_000_000_000n;
   loanAddr!: Address;
+  player!: Address;
   bot!: SettleBot;
   signer!: TransactionSigner;
 
@@ -65,6 +69,7 @@ class Harness {
     h.signer = await generateKeyPairSigner();
     h.loanAddr = await loanAddress();
     const player = (await generateKeyPairSigner()).address;
+    h.player = player;
     h.loans.set(h.loanAddr, drawnLoan(player, loanOverrides));
     h.bot = h.build(settings);
     return h;
@@ -133,6 +138,7 @@ function drawnLoan(player: Address, overrides: Partial<Loan> = {}): Loan {
     drawnAt: BigInt(T0 - 900),
     deadline: BigInt(T0 + 600),
     windowEnd: BigInt(T0 + 3_600),
+    recoveryAt: BigInt(T0 + 3_000),
     ...overrides,
   });
 }
@@ -181,14 +187,19 @@ describe("settling at the Deadline", () => {
     ]);
     const settle = sent?.instructions[2];
     const accounts = (settle?.accounts ?? []).map((a) => a.address);
-    const loan = h.loans.get(h.loanAddr);
-    expect(loan).toBeUndefined();
+    const loanPlayer = h.player;
+    expect(h.loans.get(h.loanAddr)).toBeUndefined();
     expect(accounts).toContain(CARD);
     expect(accounts).toContain(CUSTODY);
     expect(accounts).toContain(COLLECTION);
     expect(accounts).toContain(POLICY);
     expect(accounts).toContain(USDC_MINT);
     expect(accounts).toContain(h.signer.address);
+    // a stranger credits the Player's Claim account and never names the Player's own USDC account
+    expect(accounts).toContain(await findClaimTokenAddress(loanPlayer, USDC_MINT));
+    expect(accounts).not.toContain(await ata(loanPlayer));
+    const data = getSettleInstructionDataDecoder().decode(settle?.data ?? new Uint8Array());
+    expect(data.expectedLoanNumber).toBe(2n);
     expect(h.events("loan-settled")).toHaveLength(1);
     expect(h.events("loan-settled")[0]?.fields).toMatchObject({ signature: "SIG", price: "28050000" });
     // done: later ticks do nothing about it
@@ -316,27 +327,59 @@ describe("a Quote it could not get", () => {
 });
 
 describe("a price below the Floor", () => {
-  it("does not settle, says so, and tries again later", async () => {
+  const below = (price: string) => () => ({
+    kind: "quote" as const,
+    quote: { ...REAL_QUOTE, price } as unknown as CollectorCryptSettleQuote,
+  });
+
+  it("before the recovery time does not settle, says so, and tries again later", async () => {
     const h = await Harness.create();
-    h.quote = () => ({
-      kind: "quote",
-      quote: { ...REAL_QUOTE, price: "28049999" } as unknown as CollectorCryptSettleQuote,
-    });
+    h.quote = below("28049999");
     await h.bot.tick();
     h.at(602);
     const wake = await h.bot.tick();
     expect(h.sent).toHaveLength(0);
     expect(h.events("price-below-floor")).toHaveLength(1);
-    expect(h.events("price-below-floor")[0]?.fields).toMatchObject({ price: "28049999", floor: FLOOR });
+    expect(h.events("price-below-floor")[0]?.fields).toMatchObject({
+      price: "28049999",
+      floor: FLOOR,
+      recovering: false,
+    });
     expect(wake).toBe(T0 + 602 + 15);
     // the price recovers
-    h.quote = () => ({
-      kind: "quote",
-      quote: { ...REAL_QUOTE, price: "28050000" } as unknown as CollectorCryptSettleQuote,
-    });
+    h.quote = below("28050000");
     h.now = wake;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
+  });
+
+  it("waits no longer than the recovery time to look again", async () => {
+    const h = await Harness.create({ recoveryAt: BigInt(T0 + 610) }, { discoveryIntervalSecs: 1_000_000 });
+    h.quote = below("28049999");
+    await h.bot.tick();
+    h.at(602);
+    expect(await h.bot.tick()).toBe(T0 + 610);
+  });
+
+  it("from the recovery time settles at any price that covers principal plus fee, and not below it", async () => {
+    const h = await Harness.create({ recoveryAt: BigInt(T0 + 610) }, { discoveryIntervalSecs: 1_000_000 });
+    h.quote = below("20200000"); // exactly principal 20 + fee 0.2
+    await h.bot.tick();
+    h.at(609);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(0);
+    h.at(610);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.events("loan-settled")[0]?.fields).toMatchObject({ price: "20200000", recovering: true });
+
+    const low = await Harness.create({ recoveryAt: BigInt(T0 + 610) }, { discoveryIntervalSecs: 1_000_000 });
+    low.quote = below("20199999");
+    await low.bot.tick();
+    low.at(700);
+    await low.bot.tick();
+    expect(low.sent).toHaveLength(0);
+    expect(low.events("price-below-debt")).toHaveLength(1);
   });
 });
 
@@ -408,6 +451,43 @@ describe("a Loan someone else already closed", () => {
     h.at(120);
     await h.bot.tick();
     expect(h.events("loan-closed-by-other")).toHaveLength(1);
+  });
+});
+
+describe("a Loan whose number changed", () => {
+  it("drops the job and asks for no Quote when the Card now has a newer Loan, then picks the new one up", async () => {
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
+    await h.bot.tick();
+    const old = h.loans.get(h.loanAddr);
+    if (!old) throw new Error("no Loan");
+    h.loans.set(h.loanAddr, {
+      ...old,
+      loanNumber: 9n,
+      deadline: BigInt(T0 + 5_000),
+      recoveryAt: BigInt(T0 + 8_000),
+    });
+    h.at(602);
+    await h.bot.tick();
+    expect(h.quoteCalls).toBe(0);
+    expect(h.sent).toHaveLength(0);
+    expect(h.events("loan-number-changed")).toHaveLength(1);
+    expect(h.events("loan-number-changed")[0]?.fields).toMatchObject({ expected: 2n, found: 9n });
+  });
+
+  it("settles with the Loan number it discovered, on every retry", async () => {
+    const h = await Harness.create();
+    h.sendResult = (n) => (n < 2 ? { ok: false, error: "x" } : { ok: true, signature: "S" });
+    await h.bot.tick();
+    h.at(602);
+    const wake = await h.bot.tick();
+    h.now = wake;
+    await h.bot.tick();
+    const numbers = h.sent.map(
+      (s) =>
+        getSettleInstructionDataDecoder().decode(s.instructions[2]?.data ?? new Uint8Array())
+          .expectedLoanNumber,
+    );
+    expect(numbers).toEqual([2n, 2n]);
   });
 });
 

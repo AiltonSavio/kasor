@@ -33,6 +33,17 @@ describe("naming a failed transaction's program error", () => {
     expect(programErrorName(new Error("custom program error: 0x1796"))).toBe("custom-error-6038");
   });
 
+  it("tells Collector Crypt's refusals apart by the name in the logs", () => {
+    for (const name of ["QuoteExpired", "InsufficientFloat", "WrongTreasury"]) {
+      const error = {
+        context: {
+          logs: [`Program log: AnchorError thrown in cc_buyback. Error Code: ${name}. Error Number: 6003.`],
+        },
+      };
+      expect(programErrorName(error)).toBe(name);
+    }
+  });
+
   it("names nothing for an error that is not the program's", () => {
     expect(programErrorName(new Error("blockhash not found"))).toBeUndefined();
   });

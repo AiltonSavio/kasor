@@ -39,6 +39,10 @@ Both read their configuration from environment variables, check it at start and 
 | `DRY_RUN` | Bot | `1` simulates each Settle instead of sending it and logs the result as a `settle-failed` with a dry-run message. Default off. |
 | `BOT_MIN_LAMPORTS` | Bot | The Bot warns when its balance is below this. Default 50,000,000. |
 
+## Importing
+
+Package `@card-margin/service` (`apps/service/package.json`), entry `src/index.ts`: TypeScript source with no build step, like `@card-margin/sdk`, so the importing app's bundler or `tsx` transpiles it. Add `"@card-margin/service": "workspace:*"`. It exports `attestDraw`, `createAttestor(deps)`, `createChain`, `createCollectorCrypt`, `loadSigner`, `createAttestorServer` and `SettleBot`. An importing server needs the Attestor key file path, an RPC URL and Collector Crypt's API base URL, all passed as arguments to those factories; it reads no environment variable itself.
+
 ## The Attestor
 
 ```ts
@@ -54,7 +58,7 @@ else outcome.reason;                 // why it was refused, or `collector-crypt-
 
 The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`. The Attestor does not judge the Quote's signature; the program does on chain.
 
-The transaction is the Player's to pay for (the Player is the fee payer) and holds exactly three instructions: compute budget, Collector Crypt's own Ed25519 verification, and `draw`. Before signing, the Attestor decodes what it built and refuses unless only `draw` lists its key and `draw` carries the Card, principal and window end it computed. The result also reports the fee, the Floor, the window end and the Deadline the Config implies.
+The transaction is the Player's to pay for (the Player is the fee payer) and holds exactly three instructions, with the Loan's current number as `expected_loan_number` and the Player's Claim account (created by `draw`, rent paid by the Player the first time): compute budget, Collector Crypt's own Ed25519 verification, and `draw`. Before signing, the Attestor decodes what it built and refuses unless only `draw` lists its key and `draw` carries the Card, principal and window end it computed. The result also reports the fee, the Floor, the window end and the Deadline the Config implies.
 
 ### HTTP
 
@@ -71,13 +75,15 @@ The transaction is the Player's to pay for (the Player is the fee payer) and hol
 
 ## The Settle Bot
 
-On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Loans. It looks at each Loan again only when its Deadline comes (plus 2 seconds), not in between. Then it re-reads the Loan, asks Collector Crypt for a Quote naming the Custody, and if the price is at or above the Loan's Floor builds and sends Settle. These are logged as separate events (one JSON object per line):
+On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Loans. It looks at each Loan again only when its Deadline comes (plus 2 seconds), not in between. Then it re-reads the Loan, asks Collector Crypt for a Quote naming the Custody, and if the price is at or above the Loan's Floor (or, from `recovery_at`, at or above principal plus fee) builds and sends Settle. The Bot is always a stranger: the Player's share goes to the Player's Claim account, which `draw` created, and the Bot never names or creates the Player's own USDC account. Every step of a job uses the Loan number found at discovery as `expected_loan_number`. These are logged as separate events (one JSON object per line):
 
 | Event | Meaning |
 |---|---|
 | `loan-discovered` | A drawn Loan was found; its Deadline and window end. |
 | `quote-unavailable` | No Quote, with `cause`: `api-down`, `rate-limited`, `insufficient-float`, `card-invalid`, `not-owner`, `signer-mismatch` or `rejected`. Retried. |
-| `price-below-floor` | The Quote's price is under the Floor. Not sent; retried. |
+| `price-below-floor` | The Quote's price is under the Floor and the Loan's `recovery_at` has not come. Not sent; retried, and never later than `recovery_at`. |
+| `price-below-debt` | From `recovery_at` the Floor no longer applies, but the price does not cover principal plus fee. Not sent; retried. |
+| `loan-number-changed` | The Card now has a different Loan number than the one discovered (a new Deposit); the job is dropped and the new Loan is found at the next discovery. |
 | `settle-failed` | The transaction failed, with the program's error name when there is one. Retried. |
 | `loan-closed-by-other` | The Player or someone else closed the Loan first. Dropped. |
 | `loan-settled` | Settled, with the signature. |

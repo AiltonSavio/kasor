@@ -288,6 +288,7 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     usdcMint: config.usdcMint,
     poolToken: await findPoolTokenAddress(config.usdcMint),
     playerToken: token.address,
+    expectedLoanNumber: loan.loanNumber,
     principal,
     quote,
     windowEnd,
@@ -306,6 +307,7 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     attestor: deps.attestor.address,
     card,
     principal,
+    expectedLoanNumber: loan.loanNumber,
     windowEnd,
     quote,
   });
@@ -347,6 +349,7 @@ export function assertDrawTransaction(
     attestor: Address;
     card: Address;
     principal: bigint;
+    expectedLoanNumber: bigint;
     windowEnd: bigint;
     quote: CollectorCryptQuote;
   },
@@ -385,6 +388,7 @@ export function assertDrawTransaction(
   const quote = data.quote;
   const matches =
     data.principal === expected.principal &&
+    data.expectedLoanNumber === expected.expectedLoanNumber &&
     data.windowEnd === expected.windowEnd &&
     data.ed25519IxIndex === 1 &&
     quote.price === BigInt(expected.quote.price) &&

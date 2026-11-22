@@ -56,6 +56,8 @@ export interface BotDeps {
 interface Tracked {
   address: Address;
   loan: Loan;
+  /** The Loan number found at discovery; every step of this job is for this number only. */
+  loanNumber: bigint;
   /** When to look at this Loan next; `Infinity` once nothing more can be done for it. */
   nextAt: number;
   attempts: number;
@@ -124,10 +126,11 @@ export class SettleBot {
     for (const { address, loan } of open) {
       seen.add(address);
       const known = this.tracked.get(address);
-      if (known && known.loan.loanNumber === loan.loanNumber) continue;
+      if (known && known.loanNumber === loan.loanNumber) continue;
       this.tracked.set(address, {
         address,
         loan,
+        loanNumber: loan.loanNumber,
         nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
         attempts: 0,
         lastReason: "none",
@@ -155,6 +158,16 @@ export class SettleBot {
     const loan = await this.deps.chain.getLoan(entry.address);
     if (!loan || loan.state !== LoanState.Drawn) {
       this.closedByOther(entry, loan ? "the Loan is not drawn any more" : "the Loan account is gone");
+      return false;
+    }
+    if (loan.loanNumber !== entry.loanNumber) {
+      this.tracked.delete(entry.address);
+      this.deps.logger.warn("loan-number-changed", {
+        loan: entry.address,
+        card: entry.loan.card,
+        expected: entry.loanNumber,
+        found: loan.loanNumber,
+      });
       return false;
     }
     entry.loan = loan;
@@ -206,9 +219,20 @@ export class SettleBot {
       return this.retryLater(entry, outcome.cause);
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
-    if (BigInt(quote.price) < loan.floor) {
-      logger.warn("price-below-floor", { ...fields, price: quote.price, floor: loan.floor });
-      return this.retryLater(entry, "price-below-floor");
+    const price = BigInt(quote.price);
+    const recovering = now >= Number(loan.recoveryAt);
+    if (price < loan.floor) {
+      // From the recovery time anyone may settle at any price that covers the debt; before it only at the Floor or more.
+      if (!recovering) {
+        logger.warn("price-below-floor", { ...fields, price: quote.price, floor: loan.floor, recovering });
+        this.retryLater(entry, "price-below-floor");
+        entry.nextAt = Math.min(entry.nextAt, Number(loan.recoveryAt));
+        return;
+      }
+      if (price < loan.principal + loan.fee) {
+        logger.warn("price-below-debt", { ...fields, price: quote.price, debt: loan.principal + loan.fee });
+        return this.retryLater(entry, "price-below-debt");
+      }
     }
 
     const instructions = await getSettleInstructions({
@@ -218,6 +242,7 @@ export class SettleBot {
       collection: asset.collection,
       ccPolicy: config.ccPolicy,
       usdcMint: config.usdcMint,
+      expectedLoanNumber: entry.loanNumber,
       quote,
     });
     const result = await chain.send({ feePayer: this.deps.bot, instructions });
@@ -228,6 +253,7 @@ export class SettleBot {
         signature: result.signature,
         price: quote.price,
         floor: loan.floor,
+        recovering: price < loan.floor,
       });
       return;
     }

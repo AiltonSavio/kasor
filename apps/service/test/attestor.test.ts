@@ -1,5 +1,6 @@
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
+  findClaimTokenAddress,
   findPoolTokenAddress,
   getDrawInstructionDataDecoder,
   getDrawInstructions,
@@ -78,6 +79,10 @@ function refused(outcome: AttestOutcome, reason: string) {
   expect(outcome).toMatchObject({ ok: false, kind: "refused", reason });
 }
 
+function decodeWire(wire: string) {
+  return getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(wire)));
+}
+
 function decode(wire: string) {
   const tx = getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(wire)));
   const message = decodeV0Message(tx.messageBytes);
@@ -134,6 +139,8 @@ describe("the transaction the Attestor builds", () => {
     expect(data.principal).toBe(20n * USDC);
     expect(data.windowEnd).toBe(REAL_WINDOW_END);
     expect(data.ed25519IxIndex).toBe(1);
+    // the Loan in `world` is number 2: `draw` refuses a Loan that has since been replaced
+    expect(data.expectedLoanNumber).toBe(2n);
     expect(data.quote.price).toBe(REAL_PRICE);
     expect(data.quote.quoteId).toBe(BigInt(REAL_QUOTE.quoteId));
     expect(data.quote.expiresAt).toBe(BigInt(REAL_QUOTE.expiresAt));
@@ -398,6 +405,7 @@ describe("the check that runs before anything is signed", () => {
       poolToken: await findPoolTokenAddress(USDC_MINT),
       playerToken: await ata(t.player.address),
       principal: 20n * USDC,
+      expectedLoanNumber: 2n,
       quote: parsed.quote,
       windowEnd: REAL_WINDOW_END,
     });
@@ -415,6 +423,7 @@ describe("the check that runs before anything is signed", () => {
       attestor: t.attestor.address,
       card: CARD,
       principal: 20n * USDC,
+      expectedLoanNumber: 2n,
       windowEnd: REAL_WINDOW_END,
       quote: parsed.quote,
     };
@@ -468,5 +477,20 @@ describe("createAttestor", () => {
     const t = await setup();
     const attest = createAttestor(t.deps);
     expect((await attest(t.request)).ok).toBe(true);
+  });
+});
+
+describe("the Claim account", () => {
+  it("is part of the Draw: `draw` names the Player's Claim account and the Player pays for it", async () => {
+    const t = await setup();
+    const outcome = await attestDraw(t.request, t.deps);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const { message } = decodeV0Message(decodeWire(outcome.transaction).messageBytes) && {
+      message: decodeV0Message(decodeWire(outcome.transaction).messageBytes),
+    };
+    const accounts = (message.instructions[2]?.accountIndices ?? []).map((i) => message.staticAccounts[i]);
+    expect(accounts).toContain(await findClaimTokenAddress(t.player.address, USDC_MINT));
+    expect(accounts).toContain("11111111111111111111111111111111");
+    expect(accounts).toContain("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
   });
 });
