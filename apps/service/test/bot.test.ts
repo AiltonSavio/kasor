@@ -371,7 +371,7 @@ describe("a transaction that failed", () => {
 
 describe("a Loan someone else already closed", () => {
   it("is dropped without a Quote when the Player reclaimed or settled before the Deadline", async () => {
-    const h = await Harness.create();
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
     await h.bot.tick();
     h.loans.clear();
     h.at(602);
@@ -386,7 +386,7 @@ describe("a Loan someone else already closed", () => {
   });
 
   it("is noticed when a send fails because the Loan closed in the meantime", async () => {
-    const h = await Harness.create();
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
     h.sendResult = () => {
       h.loans.clear();
       return { ok: false, error: "simulation failed", programError: "AccountNotInitialized" };

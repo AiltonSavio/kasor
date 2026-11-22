@@ -59,7 +59,6 @@ interface Tracked {
   /** When to look at this Loan next; `Infinity` once nothing more can be done for it. */
   nextAt: number;
   attempts: number;
-  alerted: boolean;
   lastReason: string;
 }
 
@@ -131,7 +130,6 @@ export class SettleBot {
         loan,
         nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
         attempts: 0,
-        alerted: false,
         lastReason: "none",
       });
       logger.info("loan-discovered", {
@@ -241,8 +239,6 @@ export class SettleBot {
 
   private async alert(entry: Tracked): Promise<void> {
     entry.nextAt = Number.POSITIVE_INFINITY;
-    if (entry.alerted) return;
-    entry.alerted = true;
     const { loan } = entry;
     const alert: Alert = {
       event: "unsettled-at-window-end",
