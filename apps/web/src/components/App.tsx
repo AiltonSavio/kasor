@@ -135,7 +135,7 @@ export function App() {
       });
       if (!attested.ok) throw new Error(plainAttestMessage(attested));
       setProgress("Approve the Draw in your wallet");
-      await signAndSendDraw(wallet, attested.transaction);
+      await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
       setProgress("Placing the simulated trade");
       const entry = await fetchSolPrice();
       saveTrade(

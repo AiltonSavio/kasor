@@ -34,7 +34,11 @@ export async function requestAttestedDraw(input: {
 }
 
 /** Second approval: the Player signs the Attestor-signed Draw and it is sent. */
-export async function signAndSendDraw(wallet: AppWallet, attested: string): Promise<string> {
+export async function signAndSendDraw(
+  wallet: AppWallet,
+  attested: string,
+  lastValidBlockHeight: bigint,
+): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(attested));
-  return sendAndConfirm(signed);
+  return sendAndConfirm(signed, lastValidBlockHeight);
 }

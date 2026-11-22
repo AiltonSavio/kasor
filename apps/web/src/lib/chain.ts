@@ -125,23 +125,80 @@ export const toBase64 = (bytes: Uint8Array) => {
 
 export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
-/** Sends a signed transaction through the RPC and waits until it is confirmed; throws when it failed. */
-export async function sendAndConfirm(signed: Uint8Array): Promise<Signature> {
+/** The transaction's blockhash expired before it landed: it can never land now, so the Player may try again. */
+export class TransactionExpired extends Error {
+  constructor() {
+    super(
+      "The approval took too long and the transaction expired before it was sent through. Nothing was charged. Try again.",
+    );
+    this.name = "TransactionExpired";
+  }
+}
+
+export type ConfirmDeps = {
+  /** The status of the signature: the failure, or the confirmation level, or undefined when not seen yet. */
+  status: () => Promise<{ err: unknown; confirmed: boolean } | undefined>;
+  blockHeight: () => Promise<bigint>;
+  sleep: (ms: number) => Promise<void>;
+};
+
+/**
+ * Waits for a sent transaction: returns when it is confirmed, throws when it failed, and throws `TransactionExpired`
+ * once the chain has passed `lastValidBlockHeight` without the transaction landing.
+ */
+export async function waitForConfirmation(
+  deps: ConfirmDeps,
+  lastValidBlockHeight: bigint | undefined,
+): Promise<void> {
+  for (let i = 0; i < 90; i++) {
+    const status = await deps.status();
+    if (status?.err) {
+      throw new Error(
+        `The transaction failed on chain: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+      );
+    }
+    if (status?.confirmed) return;
+    if (lastValidBlockHeight !== undefined && (await deps.blockHeight()) > lastValidBlockHeight) {
+      // One last look: it may have landed between the two calls.
+      const final = await deps.status();
+      if (final?.confirmed) return;
+      if (final?.err) throw new Error("The transaction failed on chain");
+      throw new TransactionExpired();
+    }
+    await deps.sleep(1000);
+  }
+  throw new Error("The transaction did not confirm in time. Check your wallet before trying again.");
+}
+
+/**
+ * Sends a signed transaction through the RPC and waits until it is confirmed. With `lastValidBlockHeight` (the
+ * Attestor returns it with a Draw) a transaction that expired unsent is reported as expired.
+ */
+export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: bigint): Promise<Signature> {
+  if (lastValidBlockHeight !== undefined) {
+    const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
+    if (height > lastValidBlockHeight) throw new TransactionExpired();
+  }
   const signature = await rpc
     .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
       encoding: "base64",
       preflightCommitment: "confirmed",
     })
     .send();
-  for (let i = 0; i < 60; i++) {
-    const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-    if (status?.err)
-      throw new Error(
-        `The transaction failed on chain: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
-      );
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
-      return signature;
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  throw new Error(`The transaction did not confirm in time: ${signature}`);
+  await waitForConfirmation(
+    {
+      status: async () => {
+        const [s] = (await rpc.getSignatureStatuses([signature]).send()).value;
+        if (!s) return undefined;
+        return {
+          err: s.err,
+          confirmed: s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized",
+        };
+      },
+      blockHeight: () => rpc.getBlockHeight({ commitment: "confirmed" }).send(),
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    },
+    lastValidBlockHeight,
+  );
+  return signature;
 }
