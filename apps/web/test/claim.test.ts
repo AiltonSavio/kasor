@@ -38,7 +38,15 @@ describe("plainAttestMessage", () => {
       "window-ended",
       "window-too-far",
       "too-little-time-left",
-      "attestor-not-wired",
+      "attestor-not-configured",
+      "invalid-request",
+      "not-the-configured-attestor",
+      "below-smallest-draw",
+      "above-share-limit",
+      "above-loan-cap",
+      "above-total-cap",
+      "collector-crypt-unreachable",
+      "chain-unreachable",
     ];
     for (const reason of reasons) {
       const text = plainAttestMessage({ ok: false, kind: "refused", reason, message: "RAW" });
@@ -46,12 +54,12 @@ describe("plainAttestMessage", () => {
       expect(text).not.toMatch(/-/);
     }
   });
-  it("keeps the service's message for a reason it does not know (amount refusals)", () => {
+  it("keeps the service's message for a reason it does not know (a reason added later)", () => {
     expect(
       plainAttestMessage({
         ok: false,
         kind: "refused",
-        reason: "above-share-limit",
+        reason: "some-new-reason",
         message: "Draw is above 75%.",
       }),
     ).toBe("Draw is above 75%.");

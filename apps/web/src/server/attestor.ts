@@ -1,6 +1,12 @@
-// The one place the web app meets the Attestor. The real Attestor is a library function in `apps/service`
-// (ticket 09); until it is wired this module refuses by name. Nothing in the web app signs with an Attestor key,
-// not even in development.
+// The one place the web app meets the Attestor: the service package's `attestDraw`, run in the route handler on the
+// server. The Attestor's key file is read here and nowhere else; it is never sent to the browser or logged. If its
+// path is not configured, no Draw is started and the answer says so plainly.
+import {
+  createChain,
+  createCollectorCrypt,
+  loadSigner,
+  attestDraw as serviceAttestDraw,
+} from "@card-margin/service";
 import type { CustodyQuote } from "@/lib/cc";
 
 export type AttestInput = {
@@ -13,13 +19,15 @@ export type AttestInput = {
   quote: CustodyQuote;
 };
 
-/** Lower-case kebab reasons the service's function returns; amount refusals carry their own names. */
+/** Lower-case kebab reasons the service returns, plus the one this module adds when it is not configured. */
 export type AttestReason =
-  | "attestor-not-wired"
+  | "attestor-not-configured"
+  | "invalid-request"
   | "loan-not-found"
   | "loan-already-drawn"
   | "not-the-loans-player"
   | "paused"
+  | "not-the-configured-attestor"
   | "card-not-in-custody"
   | "player-usdc-account-missing"
   | "no-buyback"
@@ -28,6 +36,12 @@ export type AttestReason =
   | "window-ended"
   | "window-too-far"
   | "too-little-time-left"
+  | "below-smallest-draw"
+  | "above-share-limit"
+  | "above-loan-cap"
+  | "above-total-cap"
+  | "collector-crypt-unreachable"
+  | "chain-unreachable"
   | (string & {});
 
 export type AttestResult =
@@ -37,8 +51,19 @@ export type AttestResult =
       transaction: string;
       blockhash: string;
       lastValidBlockHeight: string;
-      /** What the Draw will set on the Loan, as decimal strings (USDC base units, unix seconds). */
-      draw: { principal: string; fee: string; floor: string; windowEnd: string; deadline: string };
+      /** What the Draw will set on the Loan: addresses, and USDC base units / unix seconds as decimal strings. */
+      draw: {
+        card: string;
+        custody: string;
+        loan: string;
+        player: string;
+        attestor: string;
+        principal: string;
+        fee: string;
+        floor: string;
+        windowEnd: string;
+        deadline: string;
+      };
     }
   | {
       ok: false;
@@ -48,11 +73,70 @@ export type AttestResult =
       message: string;
     };
 
-export async function attestDraw(_input: AttestInput): Promise<AttestResult> {
+type Deps = Parameters<typeof serviceAttestDraw>[1];
+
+let deps: Promise<Deps> | undefined;
+
+/** Built once from this server's own environment; the key file is read here. */
+function getDeps(keyFile: string): Promise<Deps> {
+  deps ??= (async () => {
+    const { signer } = await loadSigner(keyFile);
+    return {
+      attestor: signer,
+      chain: createChain({ rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com" }),
+      cc: createCollectorCrypt({
+        baseUrl: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
+      }),
+    };
+  })();
+  deps.catch(() => {
+    deps = undefined;
+  });
+  return deps;
+}
+
+export async function attestDraw(input: AttestInput): Promise<AttestResult> {
+  const keyFile = process.env.ATTESTOR_KEY_FILE;
+  if (!keyFile) {
+    return {
+      ok: false,
+      kind: "unavailable",
+      reason: "attestor-not-configured",
+      message: "ATTESTOR_KEY_FILE is not set on this server, so no Draw can be started.",
+    };
+  }
+  let resolved: Deps;
+  try {
+    resolved = await getDeps(keyFile);
+  } catch {
+    return {
+      ok: false,
+      kind: "unavailable",
+      reason: "attestor-not-configured",
+      message: "The Attestor's key file could not be read, so no Draw can be started.",
+    };
+  }
+  const outcome = await serviceAttestDraw(input, resolved);
+  if (!outcome.ok) {
+    return { ok: false, kind: outcome.kind, reason: outcome.reason, message: outcome.message };
+  }
+  const d = outcome.draw;
   return {
-    ok: false,
-    kind: "unavailable",
-    reason: "attestor-not-wired",
-    message: "The Attestor is not connected to this build yet, so a Draw cannot be built.",
+    ok: true,
+    transaction: outcome.transaction,
+    blockhash: outcome.blockhash,
+    lastValidBlockHeight: outcome.lastValidBlockHeight.toString(),
+    draw: {
+      card: d.card,
+      custody: d.custody,
+      loan: d.loan,
+      player: d.player,
+      attestor: d.attestor,
+      principal: d.principal.toString(),
+      fee: d.fee.toString(),
+      floor: d.floor.toString(),
+      windowEnd: d.windowEnd.toString(),
+      deadline: d.deadline.toString(),
+    },
   };
 }

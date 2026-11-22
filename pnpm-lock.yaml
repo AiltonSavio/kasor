@@ -50,6 +50,9 @@ importers:
       '@card-margin/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@card-margin/service':
+        specifier: workspace:*
+        version: link:../service
       '@solana-program/token':
         specifier: ^0.18.0
         version: 0.18.0(@solana/kit@8.6.0(typescript@7.0.2))
