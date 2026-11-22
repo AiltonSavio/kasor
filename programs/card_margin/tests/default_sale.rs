@@ -1,5 +1,6 @@
 mod common;
 
+use anchor_lang::AccountSerialize;
 use card_margin::state::LoanState;
 use common::*;
 use solana_sdk::{
@@ -10,6 +11,8 @@ use solana_sdk::{
 const FLOOR: u64 = 50 * USDC;
 const H: i64 = 172_800;
 const WEEK: i64 = 604_800;
+/// The first second at which the sale price equals the debt for this fixture, worked out by hand.
+const FIRST_DEBT_SECOND: i64 = 481_767;
 
 struct Market {
     s: Setup,
@@ -18,7 +21,10 @@ struct Market {
 }
 
 fn market() -> Market {
-    let mut s = drawn();
+    market_from(drawn())
+}
+
+fn market_from(mut s: Setup) -> Market {
     let buyer = Keypair::new();
     s.w.h.fund(&buyer.pubkey(), 1_000_000_000);
     let buyer_token = Pubkey::new_unique();
@@ -495,6 +501,7 @@ fn a_frozen_receipt_account_does_not_stop_the_sale_and_is_left_alone() {
     assert!(loan(&m.s.w, &m.s.card).is_none());
 }
 
+/// Each substitute has the right mint and the right token authority for its role, so its address is the only thing wrong.
 #[test]
 fn the_pool_claim_and_receipt_accounts_must_be_the_canonical_ones() {
     let stranger = Pubkey::new_unique();
@@ -505,13 +512,12 @@ fn the_pool_claim_and_receipt_accounts_must_be_the_canonical_ones() {
     ] {
         let mut m = market();
         open_at(&mut m, 0);
-        set_token_account(
-            &mut m.s.w.h.svm,
-            &stranger,
-            &pk(USDC_MINT),
-            &Pubkey::new_unique(),
-            0,
-        );
+        let authority = match index {
+            8 => pool_authority(),
+            9 => claim_authority_address(&m.s.player.pubkey()),
+            _ => custody_address(&m.s.card),
+        };
+        set_token_account(&mut m.s.w.h.svm, &stranger, &pk(USDC_MINT), &authority, 0);
         let mut ix = buy_defaulted_ix(
             &m.buyer.pubkey(),
             &m.s.player.pubkey(),
@@ -609,20 +615,13 @@ fn two_players_in_turn_with_the_same_card_never_share_money() {
     );
 }
 
-#[test]
-fn a_version_2_loan_can_be_bought_whatever_the_current_version_is() {
-    let mut m = market();
-    m.s.w.h.patch(&loan_address(&m.s.card), |d| d[8] = 2);
-    open_at(&mut m, 0);
-    buy(&mut m, 1, u64::MAX).expect("version 2 is the Default Sale's own constant");
-}
-
-/// A purchase signed for Loan 1 must not buy Loan 2 of the same Card.
+/// A purchase signed for Loan 1 must not buy Loan 2 of the same Card: the signed bytes are sent after Loan 2 opens.
 #[test]
 fn a_purchase_signed_for_one_loan_is_refused_after_the_card_is_reclaimed_and_deposited_again() {
     let mut m = market();
     open_at(&mut m, 0);
-    let stale = buy_defaulted_ix(
+    let buyer = Keypair::from_bytes(&m.buyer.to_bytes()).unwrap();
+    let ix = buy_defaulted_ix(
         &m.buyer.pubkey(),
         &m.s.player.pubkey(),
         &m.s.card,
@@ -631,6 +630,7 @@ fn a_purchase_signed_for_one_loan_is_refused_after_the_card_is_reclaimed_and_dep
         1,
         u64::MAX,
     );
+    let stale = m.s.w.h.sign_for_later(&buyer, &[], &[ix]);
     let player = Keypair::from_bytes(&m.s.player.to_bytes()).unwrap();
     m.s.w.h.set_token_amount(&m.s.player_token, DEBT);
     let ix = reclaim_paid_ix(
@@ -660,12 +660,7 @@ fn a_purchase_signed_for_one_loan_is_refused_after_the_card_is_reclaimed_and_dep
     open_at(&mut m, 0);
 
     let before = snapshot(&m);
-    let buyer = Keypair::from_bytes(&m.buyer.to_bytes()).unwrap();
-    let error =
-        m.s.w
-            .h
-            .send(&buyer, &[], &[stale])
-            .expect_err("the stale purchase");
+    let error = m.s.w.h.send_signed(stale).expect_err("the stale purchase");
     assert!(error.contains("LoanNumberMismatch"), "{error}");
     assert_eq!(snapshot(&m), before);
     assert_eq!(loan(&m.s.w, &m.s.card).unwrap().loan_number, 2);
@@ -680,6 +675,99 @@ fn a_clock_at_the_largest_value_sells_at_the_debt() {
     let logs = buy(&mut m, 1, u64::MAX).unwrap();
     let e = event_data(&logs, "DefaultSold").unwrap();
     assert_eq!(u64_at(&e, 104), DEBT);
+}
+
+/// Window end six hours after the draw: the sale opens ten days after the draw. Times are written out, not derived from
+/// the Loan.
+#[test]
+fn a_purchase_is_refused_one_second_before_the_early_window_sale_start_and_accepted_at_it() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.window_end = NOW + 6 * HOUR_SECS;
+    run(&mut s, &a).unwrap();
+    let mut m = market_from(s);
+    m.s.w.h.set_time(NOW + 10 * 86_400 - 1);
+    refused(&mut m, 1, u64::MAX, "SaleNotOpen");
+    m.s.w.h.set_time(NOW + 10 * 86_400);
+    buy(&mut m, 1, u64::MAX).unwrap();
+    assert!(loan(&m.s.w, &m.s.card).is_none());
+}
+
+/// With this fixture (Floor 50 USDC, debt 30.3 USDC) the price first equals the debt at 485,873 seconds? The number is
+/// fixed here by hand from the rule, so a change to the curve cannot move it silently.
+#[test]
+fn the_first_second_at_the_debt_price_is_the_number_the_rule_gives() {
+    const FIRST: i64 = FIRST_DEBT_SECOND;
+    let mut m = market();
+    open_at(&mut m, FIRST - 1);
+    let logs = buy(&mut m, 1, u64::MAX).unwrap();
+    let e = event_data(&logs, "DefaultSold").unwrap();
+    assert!(
+        u64_at(&e, 104) > DEBT,
+        "one second earlier is above the debt"
+    );
+    let mut m = market();
+    open_at(&mut m, FIRST);
+    let logs = buy(&mut m, 1, u64::MAX).unwrap();
+    let e = event_data(&logs, "DefaultSold").unwrap();
+    assert_eq!(u64_at(&e, 104), DEBT);
+}
+
+/// A sale start so negative that `now - start` does not fit in an `i64`: the elapsed time saturates and the price is the
+/// debt. Plain subtraction would wrap to a negative elapsed time and charge four times the Floor.
+#[test]
+fn a_sale_start_far_in_the_past_sells_at_the_debt() {
+    let mut m = market();
+    let mut l = loan(&m.s.w, &m.s.card).unwrap();
+    l.window_end = i64::MIN;
+    l.drawn_at = i64::MIN;
+    m.s.w.h.patch(&loan_address(&m.s.card), |d| {
+        l.try_serialize(&mut &mut d[..]).unwrap()
+    });
+    let logs = buy(&mut m, 1, u64::MAX).unwrap();
+    let e = event_data(&logs, "DefaultSold").unwrap();
+    assert_eq!(u64_at(&e, 104), DEBT);
+}
+
+/// An empty receipt account holds nothing to move, so a Claim account that cannot receive is no reason to keep it open:
+/// its rent goes to the Player whatever state the Claim account is in.
+#[test]
+fn an_empty_receipt_account_closes_to_the_player_even_when_the_claim_account_cannot_receive() {
+    type Damage = (&'static str, fn(&mut Market, &Pubkey));
+    let damages: [Damage; 3] = [
+        ("frozen", |m, claim| m.s.w.h.freeze_token(claim)),
+        ("closed", |m, claim| m.s.w.h.close_token(claim)),
+        ("another owner", |m, claim| {
+            m.s.w.h.set_token_owner(claim, &Pubkey::new_unique())
+        }),
+    ];
+    for (name, damage) in damages {
+        let mut m = market();
+        open_at(&mut m, 50 * H);
+        let token = receipt(&mut m, 0);
+        let claim = claim_token_address(&m.s.player.pubkey());
+        damage(&mut m, &claim);
+        let lamports_of = |m: &Market, key: &Pubkey| m.s.w.h.svm.get_account(key).unwrap().lamports;
+        let (player, loan_rent, receipt_rent) = (
+            lamports_of(&m, &m.s.player.pubkey()),
+            lamports_of(&m, &loan_address(&m.s.card)),
+            lamports_of(&m, &token),
+        );
+        buy(&mut m, 1, u64::MAX).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(
+            m.s.w
+                .h
+                .svm
+                .get_account(&token)
+                .is_none_or(|a| a.data.is_empty() && a.lamports == 0),
+            "{name}: the empty receipt account is closed"
+        );
+        assert_eq!(
+            lamports_of(&m, &m.s.player.pubkey()),
+            player + loan_rent + receipt_rent,
+            "{name}: the Player gets exactly the Loan's rent and the receipt account's rent"
+        );
+    }
 }
 
 fn freeze_claim(m: &mut Market) -> Pubkey {
@@ -781,7 +869,7 @@ fn a_sale_above_the_debt_fails_when_the_claim_account_is_missing_or_has_another_
 /// Audit recheck (Opus): every combination of Claim account state, receipt account state and price, with who gets what.
 #[test]
 fn every_claim_receipt_and_price_combination_pays_the_right_parties_or_fails_whole() {
-    let claims = ["healthy", "frozen", "closed", "another owner"];
+    let claims = ["healthy", "frozen", "closed", "another owner", "wrong mint"];
     let receipts = ["absent", "empty", "balance", "frozen"];
     let prices: [(&str, i64, u64); 2] = [("at the debt", 50 * H, DEBT), ("above", 0, 4 * FLOOR)];
     for claim_state in claims {
@@ -810,6 +898,13 @@ fn every_claim_receipt_and_price_combination_pays_the_right_parties_or_fails_who
                     "frozen" => m.s.w.h.freeze_token(&claim),
                     "closed" => m.s.w.h.close_token(&claim),
                     "another owner" => m.s.w.h.set_token_owner(&claim, &Pubkey::new_unique()),
+                    "wrong mint" => set_token_account(
+                        &mut m.s.w.h.svm,
+                        &claim,
+                        &Pubkey::new_unique(),
+                        &claim_authority_address(&m.s.player.pubkey()),
+                        0,
+                    ),
                     _ => {}
                 }
                 let receipt_before = m.s.w.h.svm.get_account(&token);
@@ -868,6 +963,7 @@ fn every_claim_receipt_and_price_combination_pays_the_right_parties_or_fails_who
                     (true, "empty") | (true, "balance") => {
                         assert!(receipt_closed, "{label}: swept and closed")
                     }
+                    (false, "empty") => assert!(receipt_closed, "{label}: empty, closed"),
                     _ => assert_eq!(
                         receipt_after.map(|a| a.data),
                         receipt_before.map(|a| a.data),

@@ -41,6 +41,7 @@ fn the_price_reaches_the_debt_at_one_second_and_stays_there() {
         first > 2 * H && first < 3 * H,
         "during the third two-day stretch: {first}"
     );
+    assert_eq!(first, 485_873, "the first second at the debt, by hand");
     assert!(price(first - 1) > u128::from(DEBT));
     for t in [first, first + 1, 3 * H, 10 * H, 1_000 * H, i64::MAX] {
         assert_eq!(price(t), u128::from(DEBT), "at {t}");

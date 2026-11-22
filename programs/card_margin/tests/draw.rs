@@ -586,23 +586,50 @@ fn a_draw_with_a_fee_above_max_fee_is_refused_and_one_at_the_fee_is_not() {
     run(&mut s, &a).unwrap();
 }
 
-#[test]
-fn a_draw_without_the_two_new_arguments_is_refused() {
+/// A Draw encoded as an older client wrote it is refused and changes nothing. Arguments are Borsh-positional, so each
+/// historical encoding is the current one with the later arguments removed: bytes 8..16 are `expected_loan_number`,
+/// 16 is `terms_version`, 17..25 `max_fee`, 25..33 `min_deadline`.
+///
+/// The refusal is an abort, not a named error: the shorter data shifts every later field, Borsh reads the quote memo's
+/// length from the wrong bytes and fails to allocate it, so the program panics before Anchor reports a deserialization
+/// error. The transaction fails whole; the sender loses only the fee. The test pins exactly that, so a Draw that is
+/// accepted, or that moves anything, fails it.
+fn an_older_draw_is_refused(removed: std::ops::Range<usize>, what: &str) {
     let mut s = setup();
     let mut a = Attempt::valid(&s);
-    a.data_tweak = Some(Box::new(|data| {
-        data.drain(16..25);
+    a.data_tweak = Some(Box::new(move |data| {
+        data.drain(removed.clone());
     }));
     let before = config_bytes(&s.w);
-    let error = run(&mut s, &a).expect_err("old shaped Draw");
+    let error = run(&mut s, &a).expect_err(what);
     assert!(
-        error.contains("InstructionDidNotDeserialize")
-            || error.contains("ProgramFailedToComplete")
-            || error.contains("Custom(102)"),
-        "{error}"
+        error.contains("ProgramFailedToComplete") && error.contains("memory allocation failed"),
+        "{what}: expected the allocation abort, got: {error}"
     );
-    assert_eq!(config_bytes(&s.w), before);
-    assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Deposited);
+    assert_eq!(config_bytes(&s.w), before, "{what}");
+    assert_eq!(
+        loan(&s.w, &s.card).unwrap().state,
+        LoanState::Deposited,
+        "{what}"
+    );
+    assert_eq!(s.w.h.token_balance(&s.player_token), 0, "{what}");
+    assert_eq!(
+        s.w.h.card_owner(),
+        s.custody,
+        "{what}: the Card stays in Custody"
+    );
+}
+
+/// The Draw of `main`: no consent arguments at all.
+#[test]
+fn the_draw_of_main_without_any_consent_argument_is_refused() {
+    an_older_draw_is_refused(16..33, "the Draw of main");
+}
+
+/// The Draw of `55626db`: terms version and fee, no Deadline.
+#[test]
+fn the_draw_of_55626db_without_a_min_deadline_is_refused() {
+    an_older_draw_is_refused(25..33, "the Draw of 55626db");
 }
 
 #[test]
@@ -635,7 +662,10 @@ fn a_draw_signed_for_one_fee_is_refused_after_the_configs_fee_is_raised() {
     let mut s = setup();
     let mut a = Attempt::valid(&s);
     a.max_fee = Some(300_000);
-    let signed = build(&s, &a);
+    let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    let ixs = build(&s, &a);
+    let signed = s.w.h.sign_for_later(&player, &[&attestor], &ixs);
 
     let ix = update_config_ix(
         &s.w.admin.pubkey(),
@@ -647,12 +677,7 @@ fn a_draw_signed_for_one_fee_is_refused_after_the_configs_fee_is_raised() {
     );
     s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
     let before = config_bytes(&s.w);
-    let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
-    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
-    let error =
-        s.w.h
-            .send(&player, &[&attestor], &signed)
-            .expect_err("the fee is now 2%");
+    let error = s.w.h.send_signed(signed).expect_err("the fee is now 2%");
     assert!(error.contains("FeeAboveMax"), "{error}");
     assert_eq!(config_bytes(&s.w), before);
     assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Deposited);
@@ -702,14 +727,15 @@ fn a_draw_signed_for_one_deadline_is_refused_after_the_config_moves_it_earlier()
         let mut s = setup();
         let mut a = Attempt::valid(&s);
         a.min_deadline = Some(DEADLINE);
-        let signed = build(&s, &a);
+        let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+        let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+        let ixs = build(&s, &a);
+        let signed = s.w.h.sign_for_later(&player, &[&attestor], &ixs);
 
         let ix = update_config_ix(&s.w.admin.pubkey(), s.w.attestor, limits);
         s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
         let before = config_bytes(&s.w);
-        let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
-        let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
-        let error = s.w.h.send(&player, &[&attestor], &signed).expect_err(what);
+        let error = s.w.h.send_signed(signed).expect_err(what);
         assert!(error.contains("DeadlineBelowMin"), "{what}: {error}");
         assert_eq!(config_bytes(&s.w), before, "{what}");
         assert_eq!(

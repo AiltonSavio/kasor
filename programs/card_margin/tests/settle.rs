@@ -983,10 +983,40 @@ fn a_version_1_loan_can_still_be_settled_by_its_player() {
     assert!(loan(&s.w, &s.card).is_none());
 }
 
-/// Loans of version 1 and version 2 keep Reclaim and Settle whatever `LOAN_VERSION` is: the supported versions are their
-/// own constants, so raising `LOAN_VERSION` for a new Loan must not take an exit from an open one.
+/// A version 1 Loan has no sale, so a Settle after the second its sale would have opened still works, for its Player and
+/// for a stranger, and pays the Player the rest.
 #[test]
-fn loans_of_version_1_and_2_keep_reclaim_and_settle_whatever_the_current_version_is() {
+fn a_version_1_loan_is_settled_after_the_time_its_sale_would_have_opened() {
+    for by_player in [true, false] {
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
+        let l = loan(&s.w, &s.card).unwrap();
+        let start = l.window_end.max(l.drawn_at + 259_200) + 604_800;
+        s.w.h.set_time(start + 172_800);
+        let sale = if by_player {
+            Sale::by_player(&s, FLOOR)
+        } else {
+            Sale::by_stranger(&mut s, FLOOR)
+        };
+        let player_before = s.w.h.token_balance(&s.player_token);
+        settle(&mut s, &sale)
+            .unwrap_or_else(|e| panic!("version 1 Settle (by player: {by_player}): {e}"));
+        assert!(loan(&s.w, &s.card).is_none());
+        if by_player {
+            assert_eq!(
+                s.w.h.token_balance(&s.player_token),
+                player_before + FLOOR - DEBT
+            );
+        } else {
+            assert_eq!(claim_balance(&s), FLOOR - DEBT);
+        }
+    }
+}
+
+/// Loans of version 1 and version 2 keep Reclaim and Settle. Which versions are supported is one list in `state.rs`,
+/// checked over every `u8` by its unit test; this test shows the two exits work on both listed versions.
+#[test]
+fn loans_of_version_1_and_2_keep_reclaim_and_settle() {
     for version in [1u8, 2] {
         let mut s = drawn();
         s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
