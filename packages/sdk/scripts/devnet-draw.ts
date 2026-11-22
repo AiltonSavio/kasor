@@ -68,6 +68,7 @@ const instructions = await getDrawInstructions({
   usdcMint: USDC_MINT,
   poolToken: await findPoolTokenAddress(USDC_MINT),
   playerToken,
+  expectedLoanNumber: BigInt(process.env.LOAN_NUMBER ?? "1"),
   principal,
   quote,
   windowEnd: end,
