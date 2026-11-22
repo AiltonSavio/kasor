@@ -982,3 +982,81 @@ fn a_version_1_loan_can_still_be_settled_by_its_player() {
     settle(&mut s, &sale).expect("a version 1 Loan settles");
     assert!(loan(&s.w, &s.card).is_none());
 }
+
+/// Loans of version 1 and version 2 keep Reclaim and Settle whatever `LOAN_VERSION` is: the supported versions are their
+/// own constants, so raising `LOAN_VERSION` for a new Loan must not take an exit from an open one.
+#[test]
+fn loans_of_version_1_and_2_keep_reclaim_and_settle_whatever_the_current_version_is() {
+    for version in [1u8, 2] {
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        s.w.h.set_token_amount(&s.player_token, DEBT);
+        let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+        let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
+        s.w.h
+            .send(&player, &[], &[ix])
+            .unwrap_or_else(|e| panic!("Reclaim of a version {version} Loan: {e}"));
+
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        let sale = Sale::by_player(&s, FLOOR);
+        settle(&mut s, &sale).unwrap_or_else(|e| panic!("Settle of a version {version} Loan: {e}"));
+    }
+}
+
+/// Reclaim and a valid Settle are both refused by name once a buyer has bought: the Loan no longer exists.
+#[test]
+fn after_a_default_sale_neither_reclaim_nor_a_valid_settle_works() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    s.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
+    let buyer = Keypair::new();
+    s.w.h.fund(&buyer.pubkey(), 1_000_000_000);
+    let buyer_token = Pubkey::new_unique();
+    set_token_account(
+        &mut s.w.h.svm,
+        &buyer_token,
+        &pk(USDC_MINT),
+        &buyer.pubkey(),
+        1_000 * USDC,
+    );
+    let ix = buy_defaulted_ix(
+        &buyer.pubkey(),
+        &s.player.pubkey(),
+        &s.card,
+        &s.collection,
+        &buyer_token,
+        1,
+        u64::MAX,
+    );
+    s.w.h.send(&buyer, &[], &[ix]).unwrap();
+
+    let sale = Sale::by_player(&s, FLOOR);
+    let error = settle(&mut s, &sale).expect_err("Settle on a bought Loan");
+    assert!(error.contains("AccountNotInitialized"), "{error}");
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
+    let error =
+        s.w.h
+            .send(&player, &[], &[ix])
+            .expect_err("Reclaim on a bought Loan");
+    assert!(error.contains("AccountNotInitialized"), "{error}");
+    assert_eq!(s.w.h.card_owner(), buyer.pubkey());
+}
+
+/// While a sale is open and nobody has bought, the Player can still Settle with a fresh Quote.
+#[test]
+fn the_player_settles_during_an_open_default_sale_while_nobody_has_bought() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    s.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800 + 172_800);
+    let sale = Sale::by_player(&s, FLOOR);
+    let pool = s.w.h.token_balance(&pool_token());
+    settle(&mut s, &sale).expect("Settle works while the sale is open");
+    assert_eq!(s.w.h.token_balance(&pool_token()), pool + DEBT);
+    assert!(loan(&s.w, &s.card).is_none());
+    assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
+}

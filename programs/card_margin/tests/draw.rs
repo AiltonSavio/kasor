@@ -340,7 +340,7 @@ fn a_policy_account_at_another_address_is_refused() {
         &s.player_token,
         Draw {
             expected_loan_number: 1,
-            terms_version: 2,
+            terms_version: card_margin::state::LOAN_VERSION,
             max_fee: u64::MAX,
             principal: a.principal,
             quote: a.quote.clone(),
@@ -612,7 +612,7 @@ fn a_draw_writes_version_2_and_a_loan_deposited_under_version_1_becomes_version_
     s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
     assert_eq!(loan_version(&s), 1);
     run_valid(&mut s).unwrap();
-    assert_eq!(loan_version(&s), 2);
+    assert_eq!(loan_version(&s), card_margin::state::LOAN_VERSION);
 }
 
 #[test]
@@ -623,4 +623,34 @@ fn a_draw_on_a_loan_with_an_unknown_version_is_refused() {
         let a = Attempt::valid(&s);
         refused(&mut s, &a, "UnknownLoanVersion", "unknown version");
     }
+}
+
+/// The Player signs a Draw with `max_fee` at the fee they were shown; the admin raises the fee before it lands.
+#[test]
+fn a_draw_signed_for_one_fee_is_refused_after_the_configs_fee_is_raised() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.max_fee = Some(300_000);
+    let signed = build(&s, &a);
+
+    let ix = update_config_ix(
+        &s.w.admin.pubkey(),
+        s.w.attestor,
+        card_margin::state::Limits {
+            fee_bps: 200,
+            ..default_limits()
+        },
+    );
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    let before = config_bytes(&s.w);
+    let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    let error =
+        s.w.h
+            .send(&player, &[&attestor], &signed)
+            .expect_err("the fee is now 2%");
+    assert!(error.contains("FeeAboveMax"), "{error}");
+    assert_eq!(config_bytes(&s.w), before);
+    assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Deposited);
+    assert_eq!(s.w.h.token_balance(&s.player_token), 0);
 }

@@ -70,7 +70,7 @@ fn the_claim_authority_and_account_are_the_pinned_addresses() {
         &s.player_token,
         card_margin::instruction::Draw {
             expected_loan_number: 1,
-            terms_version: 2,
+            terms_version: card_margin::state::LOAN_VERSION,
             max_fee: u64::MAX,
             principal: 30 * USDC,
             quote: quote_args(50 * USDC),

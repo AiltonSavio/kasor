@@ -32,6 +32,7 @@ import {
   getSettleInstructions,
   LoanState,
   salePrice,
+  TERMS_VERSION,
   transactionSize,
 } from "../src";
 import {
@@ -168,6 +169,7 @@ describe("Draw, Settle and Claim transactions", () => {
         poolToken,
         playerToken,
         expectedLoanNumber: 1n,
+        termsVersion: TERMS_VERSION,
         maxFee: 300_000n,
         principal: 30n * USDC,
         quote,
@@ -337,8 +339,50 @@ describe("the Sale Price in the SDK", () => {
     expect(salePrice(floor, debt, 2n * day)).toBe(51_000_000n);
     expect(salePrice(floor, debt, 1n)).toBe(204_000_000n - 102_000_000n / day);
     expect(salePrice(floor, debt, 10n * day)).toBe(debt);
+    // Odd Floor (audit finding): the same numbers as the Rust test `an_odd_floor_follows_the_integer_shift_rule`.
+    const [odd, oddDebt] = [51_000_001n, 10_100_000n];
+    expect(salePrice(odd, oddDebt, 0n)).toBe(204_000_004n);
+    expect(salePrice(odd, oddDebt, day)).toBe(102_000_002n);
+    expect(salePrice(odd, oddDebt, 2n * day)).toBe(51_000_001n);
+    expect(salePrice(odd, oddDebt, 3n * day)).toBe(25_500_000n);
+    expect(salePrice(odd, oddDebt, 2n * day + day / 2n)).toBe(38_250_001n);
     expect(salePrice(18_446_744_073_709_551_615n, debt, 0n)).toBe(4n * 18_446_744_073_709_551_615n);
     expect(defaultSaleStart(1_000n + 6n * 3_600n, 1_000n)).toBe(1_000n + 259_200n + 604_800n);
     expect(defaultSaleStart(1_000n + 100n * 3_600n, 1_000n)).toBe(1_000n + 100n * 3_600n + 604_800n);
+  });
+});
+
+describe("the Draw builder and the Player's consent", () => {
+  it("refuses a missing termsVersion or maxFee before it produces any instruction", async () => {
+    const player = await generateKeyPairSigner();
+    const attestor = await generateKeyPairSigner();
+    const quote = await testQuote(
+      await generateKeyPair(),
+      player.address,
+      player.address,
+      50n * USDC,
+      1_000n,
+    );
+    const base = {
+      player,
+      attestor,
+      card: player.address,
+      collection: player.address,
+      ccPolicy: POLICY,
+      usdcMint: USDC_MINT,
+      poolToken: player.address,
+      playerToken: player.address,
+      expectedLoanNumber: 1n,
+      principal: 30n * USDC,
+      quote,
+      windowEnd: 10_000n,
+    };
+    const complete = { ...base, termsVersion: 2, maxFee: 300_000n };
+    await expect(getDrawInstructions(complete)).resolves.toHaveLength(3);
+    // JavaScript callers do not get TypeScript's check, so each omission is tried at runtime.
+    const withoutVersion = { ...base, maxFee: 300_000n } as unknown as typeof complete;
+    const withoutFee = { ...base, termsVersion: 2 } as unknown as typeof complete;
+    await expect(getDrawInstructions(withoutVersion)).rejects.toThrow(/termsVersion and maxFee are required/);
+    await expect(getDrawInstructions(withoutFee)).rejects.toThrow(/termsVersion and maxFee are required/);
   });
 });

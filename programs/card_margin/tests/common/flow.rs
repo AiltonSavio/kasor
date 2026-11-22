@@ -121,7 +121,8 @@ impl Attempt {
     }
 }
 
-pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
+/// The instructions of a Draw exactly as the Player would sign them now.
+pub fn build(s: &Setup, a: &Attempt) -> Vec<Instruction> {
     let sq = &a.signed.quote;
     let digest = quote_digest_for(
         &a.signed.cc_program,
@@ -152,7 +153,7 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
             expected_loan_number: a
                 .loan_number
                 .unwrap_or_else(|| loan(&s.w, &s.card).unwrap().loan_number),
-            terms_version: a.terms_version.unwrap_or(2),
+            terms_version: a.terms_version.unwrap_or(card_margin::state::LOAN_VERSION),
             max_fee: a.max_fee.unwrap_or(u64::MAX),
             principal: a.principal,
             quote: a.quote.clone(),
@@ -175,6 +176,11 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
         fake.pubkey = Pubkey::new_unique();
     }
     ixs.push(draw);
+    ixs
+}
+
+pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
+    let ixs = build(s, a);
     let attestor = [&a.attestor];
     let extra: &[&Keypair] = if a.attestor_signs { &attestor } else { &[] };
     s.w.h.send(&s.player, extra, &ixs)

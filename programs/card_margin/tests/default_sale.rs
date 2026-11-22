@@ -257,23 +257,14 @@ fn after_a_sale_everything_adds_up_and_the_exits_are_gone() {
         1,
         &m.s.player_token,
     );
-    assert!(m.s.w.h.send(&player, &[], &[ix]).is_err(), "Reclaim fails");
-    let settle = settle_ix(
-        &SettleAccounts {
-            caller: player.pubkey(),
-            player: player.pubkey(),
-            card: m.s.card,
-            collection: m.s.collection,
-            destination: pk(DESTINATION_OWNER),
-            quote_marker: Pubkey::new_unique(),
-            player_destination: Some(m.s.player_token),
-        },
-        1,
-        quote_args(FLOOR),
-    );
+    let error =
+        m.s.w
+            .h
+            .send(&player, &[], &[ix])
+            .expect_err("Reclaim after the sale");
     assert!(
-        m.s.w.h.send(&player, &[], &[settle]).is_err(),
-        "Settle fails"
+        error.contains("AccountNotInitialized"),
+        "the Loan is gone: {error}"
     );
     assert_eq!(m.s.w.h.card_owner(), m.buyer.pubkey());
 }
@@ -505,7 +496,7 @@ fn a_frozen_receipt_account_does_not_stop_the_sale_and_is_left_alone() {
 }
 
 #[test]
-fn the_pool_claim_and_buyer_accounts_must_be_the_canonical_ones() {
+fn the_pool_claim_and_receipt_accounts_must_be_the_canonical_ones() {
     let stranger = Pubkey::new_unique();
     for (index, reason) in [
         (8usize, "WrongPoolToken"),
@@ -546,27 +537,6 @@ fn a_sale_is_not_blocked_by_a_pause() {
     m.s.w.h.send(&m.s.w.admin, &[], &[ix]).unwrap();
     open_at(&mut m, 0);
     buy(&mut m, 1, u64::MAX).unwrap();
-}
-
-#[test]
-fn settle_still_works_until_a_buyers_transaction_lands() {
-    let mut m = market();
-    open_at(&mut m, 0);
-    let before = m.s.w.h.token_balance(&pool_token());
-    buy(&mut m, 1, u64::MAX).unwrap();
-    assert_eq!(m.s.w.h.token_balance(&pool_token()), before + DEBT);
-    assert_eq!(config(&m.s.w).outstanding_principal, 0);
-}
-
-#[test]
-fn a_version_1_loan_keeps_its_exits() {
-    let mut s = drawn();
-    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
-    s.w.h.set_token_amount(&s.player_token, DEBT);
-    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
-    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
-    s.w.h.send(&player, &[], &[ix]).unwrap();
-    assert_eq!(s.w.h.card_owner(), player.pubkey());
 }
 
 #[test]
@@ -637,4 +607,77 @@ fn two_players_in_turn_with_the_same_card_never_share_money() {
         first_claim_balance,
         "the first Claim account is untouched"
     );
+}
+
+#[test]
+fn a_version_2_loan_can_be_bought_whatever_the_current_version_is() {
+    let mut m = market();
+    m.s.w.h.patch(&loan_address(&m.s.card), |d| d[8] = 2);
+    open_at(&mut m, 0);
+    buy(&mut m, 1, u64::MAX).expect("version 2 is the Default Sale's own constant");
+}
+
+/// A purchase signed for Loan 1 must not buy Loan 2 of the same Card.
+#[test]
+fn a_purchase_signed_for_one_loan_is_refused_after_the_card_is_reclaimed_and_deposited_again() {
+    let mut m = market();
+    open_at(&mut m, 0);
+    let stale = buy_defaulted_ix(
+        &m.buyer.pubkey(),
+        &m.s.player.pubkey(),
+        &m.s.card,
+        &m.s.collection,
+        &m.buyer_token,
+        1,
+        u64::MAX,
+    );
+    let player = Keypair::from_bytes(&m.s.player.to_bytes()).unwrap();
+    m.s.w.h.set_token_amount(&m.s.player_token, DEBT);
+    let ix = reclaim_paid_ix(
+        &player.pubkey(),
+        &m.s.card,
+        &m.s.collection,
+        1,
+        &m.s.player_token,
+    );
+    m.s.w.h.send(&player, &[], &[ix]).unwrap();
+    let ix = deposit_card_ix(&player.pubkey(), &m.s.card, &m.s.collection);
+    m.s.w.h.send(&player, &[], &[ix]).unwrap();
+    let now =
+        m.s.w
+            .h
+            .svm
+            .get_sysvar::<solana_sdk::clock::Clock>()
+            .unix_timestamp;
+    let mut attempt = Attempt::valid(&m.s);
+    attempt.window_end = now + 72 * HOUR_SECS;
+    attempt.quote.expires_at = now + 600;
+    attempt.signed.quote.expires_at = now + 600;
+    attempt.quote.quote_id = 91;
+    attempt.signed.quote.quote_id = 91;
+    run(&mut m.s, &attempt).unwrap();
+    assert_eq!(loan(&m.s.w, &m.s.card).unwrap().loan_number, 2);
+    open_at(&mut m, 0);
+
+    let before = snapshot(&m);
+    let buyer = Keypair::from_bytes(&m.buyer.to_bytes()).unwrap();
+    let error =
+        m.s.w
+            .h
+            .send(&buyer, &[], &[stale])
+            .expect_err("the stale purchase");
+    assert!(error.contains("LoanNumberMismatch"), "{error}");
+    assert_eq!(snapshot(&m), before);
+    assert_eq!(loan(&m.s.w, &m.s.card).unwrap().loan_number, 2);
+}
+
+/// `now - start` saturates: a clock at the top of the range sells at the debt. A real clock cannot reach the overflow,
+/// so this pins the behaviour but cannot fail on the change itself.
+#[test]
+fn a_clock_at_the_largest_value_sells_at_the_debt() {
+    let mut m = market();
+    m.s.w.h.set_time(i64::MAX);
+    let logs = buy(&mut m, 1, u64::MAX).unwrap();
+    let e = event_data(&logs, "DefaultSold").unwrap();
+    assert_eq!(u64_at(&e, 104), DEBT);
 }

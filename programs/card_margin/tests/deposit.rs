@@ -58,7 +58,7 @@ fn a_deposit_moves_the_card_to_its_custody_and_opens_a_deposited_loan() {
 
     assert_eq!(d.w.h.card_owner(), custody_address(&d.card));
     let l: Loan = loan(&d.w, &d.card).expect("a Loan exists");
-    assert_eq!(l.version, 2);
+    assert_eq!(l.version, card_margin::state::LOAN_VERSION);
     assert_eq!(l.state, LoanState::Deposited);
     assert_eq!(l.standard, 0);
     assert_eq!(l.loan_number, 1);

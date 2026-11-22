@@ -105,3 +105,23 @@ fn the_sale_opens_seven_days_after_the_later_of_the_window_end_and_72_hours_afte
     assert!(sale_start(i64::MAX, drawn).is_err(), "checked addition");
     assert!(sale_start(0, i64::MAX).is_err(), "checked addition");
 }
+
+/// Audit (Astra, finding 4): halvings are integer shifts, so an odd amount loses its half unit at each halving, and
+/// between two halvings the decrease rounds down. The SDK test asserts the same numbers.
+#[test]
+fn an_odd_floor_follows_the_integer_shift_rule() {
+    let (floor, debt) = (51_000_001, 10_100_000);
+    assert_eq!(sale_price(floor, debt, 0), 204_000_004);
+    assert_eq!(sale_price(floor, debt, H), 102_000_002);
+    assert_eq!(sale_price(floor, debt, 2 * H), 51_000_001);
+    assert_eq!(
+        sale_price(floor, debt, 3 * H),
+        25_500_000,
+        "25,500,000.5 loses its half unit"
+    );
+    assert_eq!(
+        sale_price(floor, debt, 2 * H + H / 2),
+        38_250_001,
+        "51,000,001 - floor(25,500,001 / 2)"
+    );
+}
