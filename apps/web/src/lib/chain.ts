@@ -1,0 +1,129 @@
+import { fetchMaybeConfig, findConfigPda } from "@card-margin/sdk";
+import {
+  AccountRole,
+  type Address,
+  address,
+  appendTransactionMessageInstruction,
+  type Base64EncodedWireTransaction,
+  compileTransaction,
+  createSolanaRpc,
+  createTransactionMessage,
+  getTransactionEncoder,
+  pipe,
+  type Signature,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  findAssociatedTokenPda,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@solana-program/token";
+import { DEFAULT_MAX_DRAW_BPS, RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
+
+export const rpc = createSolanaRpc(RPC_URL);
+
+const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
+const RENT_SYSVAR = address("SysvarRent111111111111111111111111111111111");
+/** Anchor discriminator of the faucet's `airdrop`: the first 8 bytes of sha256("global:airdrop"). */
+const AIRDROP_DISCRIMINATOR = [113, 173, 36, 238, 38, 152, 22, 117];
+/** Bump of the faucet's `["faucet-mint"]` PDA, which is the devnet USDC mint. */
+const FAUCET_MINT_BUMP = 255;
+
+export async function usdcBalance(owner: Address): Promise<bigint> {
+  const [token] = await findAssociatedTokenPda({
+    owner,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: USDC_MINT,
+  });
+  try {
+    const { value } = await rpc.getTokenAccountBalance(token, { commitment: "confirmed" }).send();
+    return BigInt(value.amount);
+  } catch {
+    return 0n;
+  }
+}
+
+export type DrawLimits = { maxDrawBps: number; maxLoan: bigint | undefined; source: "chain" | "default" };
+
+/** The largest Draw share (and Loan cap) from the on-chain Config; the spec's 75% when the Config cannot be read. */
+export async function readDrawLimits(): Promise<DrawLimits> {
+  try {
+    const [pda] = await findConfigPda();
+    const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
+    if (account.exists) {
+      const { maxDrawBps, maxLoan } = account.data.limits;
+      return { maxDrawBps, maxLoan, source: "chain" };
+    }
+  } catch {
+    // fall through to the spec's number
+  }
+  return { maxDrawBps: DEFAULT_MAX_DRAW_BPS, maxLoan: undefined, source: "default" };
+}
+
+/** Devnet only: the faucet program the Collector Crypt docs name mints any amount of devnet USDC to the signer. */
+export async function buildFaucetTransaction(owner: Address, usdc: bigint): Promise<Uint8Array> {
+  const [token] = await findAssociatedTokenPda({
+    owner,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: USDC_MINT,
+  });
+  const data = new Uint8Array(17);
+  data.set(AIRDROP_DISCRIMINATOR, 0);
+  data[8] = FAUCET_MINT_BUMP;
+  new DataView(data.buffer).setBigUint64(9, usdc * 1_000_000n, true);
+  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(owner, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) =>
+      appendTransactionMessageInstruction(
+        {
+          programAddress: USDC_FAUCET_PROGRAM,
+          data,
+          accounts: [
+            { address: USDC_MINT, role: AccountRole.WRITABLE },
+            { address: token, role: AccountRole.WRITABLE },
+            { address: owner, role: AccountRole.WRITABLE_SIGNER },
+            { address: owner, role: AccountRole.READONLY },
+            { address: SYSTEM_PROGRAM, role: AccountRole.READONLY },
+            { address: TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+            { address: ASSOCIATED_TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+            { address: RENT_SYSVAR, role: AccountRole.READONLY },
+          ],
+        },
+        m,
+      ),
+  );
+  return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
+}
+
+export const toBase64 = (bytes: Uint8Array) => {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+};
+
+export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+/** Sends a signed transaction through the RPC and waits until it is confirmed; throws when it failed. */
+export async function sendAndConfirm(signed: Uint8Array): Promise<Signature> {
+  const signature = await rpc
+    .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
+      encoding: "base64",
+      preflightCommitment: "confirmed",
+    })
+    .send();
+  for (let i = 0; i < 60; i++) {
+    const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
+    if (status?.err)
+      throw new Error(
+        `The transaction failed on chain: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+      );
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
+      return signature;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`The transaction did not confirm in time: ${signature}`);
+}

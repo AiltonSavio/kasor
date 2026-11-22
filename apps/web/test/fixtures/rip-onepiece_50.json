@@ -1,0 +1,156 @@
+{
+ "memo": "cc-10dcff78-cda8-43d7-a2f5-c4998fb2e685",
+ "nft": "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V",
+ "packType": "onepiece_50",
+ "open": {
+  "success": true,
+  "transactionSignature": "2FqcWv8q89x8mGSwb4otW3YwXB4GqQ2CfJivU5yvbSPrtAcy1yqNqdY5hrc2QTmytuVTRpgG6QwEUgoPQMtoH262",
+  "nft_address": "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V",
+  "nftWon": {
+   "id": "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V",
+   "content": {
+    "files": [
+     {
+      "uri": "https://nft-dev.collectorcrypt.com/front/2026090151C5275666",
+      "mime": "image/jpeg",
+      "cc_cdn": "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc",
+      "cdn_uri": "https://cdn.helius-rpc.com/cdn-cgi/image//https://nft-dev.collectorcrypt.com/front/2026090151C5275666"
+     },
+     {
+      "uri": "https://nft-dev.collectorcrypt.com/back/2026090151C5275666",
+      "mime": "image/jpeg",
+      "cc_cdn": "https://dq63y5568o1bp.cloudfront.net/mkw-0-xTC-5Vd0YhxGZnZ3tEqdimJoeV4XobxRLwmBE",
+      "cdn_uri": "https://cdn.helius-rpc.com/cdn-cgi/image//https://nft-dev.collectorcrypt.com/back/2026090151C5275666"
+     }
+    ],
+    "links": {
+     "image": "https://nft-dev.collectorcrypt.com/front/2026090151C5275666"
+    },
+    "json_uri": "https://arweave.net/dEmT89V_eSROt3hVQso4lPFOA7FU5dST7qjbBmYIbs0",
+    "metadata": {
+     "name": "2024 #013 Portgas D. Ace PSA 9 J",
+     "symbol": "",
+     "json_name": "2024 #013 Portgas D. Ace PSA 9 Japanese 2nd Anniversary Set One Piece",
+     "attributes": [
+      {
+       "value": "2026090151C5275666",
+       "trait_type": "Collector Crypt ID"
+      },
+      {
+       "value": "46",
+       "trait_type": "Serial Number"
+      },
+      {
+       "value": "Card",
+       "trait_type": "Type"
+      },
+      {
+       "value": "One Piece",
+       "trait_type": "Category"
+      },
+      {
+       "value": "Valid",
+       "trait_type": "Status"
+      },
+      {
+       "value": "2017",
+       "trait_type": "Year"
+      },
+      {
+       "value": "35",
+       "trait_type": "Insured Value"
+      },
+      {
+       "value": "PSA Vault",
+       "trait_type": "Vault"
+      },
+      {
+       "value": "PSA Vault, Collectors Universe, 900 West Basin Rd, New Castle, DE 19749",
+       "trait_type": "Location"
+      },
+      {
+       "value": "207352452",
+       "trait_type": "Vault ID"
+      },
+      {
+       "value": "61361596",
+       "trait_type": "Grading ID"
+      },
+      {
+       "value": "PSA",
+       "trait_type": "Grading Company"
+      },
+      {
+       "value": "false",
+       "trait_type": "Autographed"
+      },
+      {
+       "value": "MINT 9",
+       "trait_type": "The Grade"
+      },
+      {
+       "value": "true",
+       "trait_type": "Authenticated"
+      },
+      {
+       "value": "9",
+       "trait_type": "GradeNum"
+      },
+      {
+       "value": "Panini Donruss Optic",
+       "trait_type": "Set"
+      },
+      {
+       "value": "d89fbb2f445a9dab09aaf140f22dbf789af3a966",
+       "trait_type": "Gemrate Id"
+      },
+      {
+       "value": "d89fbb2f445a9dab09aaf140f22dbf789af3a966",
+       "trait_type": "Gemrate Universal Id"
+      },
+      {
+       "value": "g10",
+       "trait_type": "Gemrate Grade"
+      },
+      {
+       "value": "Stephen Curry",
+       "trait_type": "Card Name"
+      },
+      {
+       "value": "2017 Panini Donruss Optic Stephen Curry 46",
+       "trait_type": "Description"
+      },
+      {
+       "value": "2561000",
+       "trait_type": "Spec Id"
+      },
+      {
+       "value": "https://www.psacard.com/pop/basketball-cards/2017/panini-donruss-optic/156676",
+       "trait_type": "Set Url"
+      },
+      {
+       "value": "Base",
+       "trait_type": "Parallel"
+      }
+     ],
+     "description": "2024 #013 Portgas D. Ace PSA 9 Japanese 2nd Anniversary Set One Piece",
+     "insuredValue": "35"
+    }
+   },
+   "ownership": {
+    "owner": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z"
+   },
+   "nft_standard": "core"
+  },
+  "points": 154,
+  "roll": 35231925,
+  "vrfProof": "0xbcf0aa5dd9663139081c8d45e50b8e4be3b0efb534a361e6bc5cfab1893a75846c2793e6f8af8db060ea31bfcd25b894696d7e4077413e61ec309972113776d6d5f8c107828839df527654be2469e70b",
+  "insuredValue": 35,
+  "rarity": "Common"
+ },
+ "available": {
+  "available": true,
+  "amount": 29750000,
+  "buybackExpiresAt": "2026-12-22T11:18:25.462Z"
+ }
+}
