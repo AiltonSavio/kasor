@@ -2,12 +2,14 @@ import type { Address } from "@solana/kit";
 import type { AttestResult } from "@/server/attestor";
 import { type CustodyQuote, parseCustodyQuote } from "./cc";
 import { fromBase64, sendAndConfirm } from "./chain";
+import { CC_API } from "./config";
 import { custodyOf } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
 /** A Quote that names the Card's Custody as the seller: the offer the Settle will need, and the Draw's price. */
 export async function requestCustodyQuote(card: Address): Promise<CustodyQuote> {
-  const res = await fetch("/api/cc/buyback", {
+  const url = typeof window === "undefined" ? `${CC_API}/api/buyback` : "/api/cc/buyback";
+  const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({

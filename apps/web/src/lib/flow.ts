@@ -23,7 +23,9 @@ async function ccGet(path: string): Promise<{ status: number; body: unknown }> {
 }
 
 async function ccPost(endpoint: string, payload: unknown): Promise<{ status: number; body: unknown }> {
-  const res = await fetch(`/api/cc/${endpoint}`, {
+  // In a browser the POST goes through our proxy route (no CORS); a script on the server calls Collector Crypt directly.
+  const url = typeof window === "undefined" ? `${CC_API}/api/${endpoint}` : `/api/cc/${endpoint}`;
+  const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
