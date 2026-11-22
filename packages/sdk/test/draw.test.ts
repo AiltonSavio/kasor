@@ -7,13 +7,14 @@ import {
   getAddressEncoder,
   getAddressFromPublicKey,
   getBase64Decoder,
+  getProgramDerivedAddress,
   lamports,
   signBytes,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import {
   buildSignedTransaction,
-  type CollectorCryptQuote,
+  type CollectorCryptSettleQuote,
   decodeLoan,
   findCardMarginPda,
   findPoolTokenAddress,
@@ -24,6 +25,7 @@ import {
   getFundPoolInstructionAsync,
   getInitializeInstructionAsync,
   getLookupTableAddresses,
+  getSettleInstructions,
   LoanState,
   transactionSize,
 } from "../src";
@@ -51,10 +53,10 @@ async function testQuote(
   asset: Address,
   price: bigint,
   expiresAt: bigint,
-): Promise<CollectorCryptQuote> {
+  quoteId = 4242n,
+): Promise<CollectorCryptSettleQuote> {
   const destinationOwner = address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
-  const memo = "sdk-test:buyback";
-  const quoteId = 4242n;
+  const memo = `sdk-test-${quoteId}:buyback`;
   const digest = createHash("sha256")
     .update("cc-buyback-quote-v2")
     .update(encode(CC_PROGRAM))
@@ -68,6 +70,10 @@ async function testQuote(
     .update(memo)
     .digest();
   const signature = await signBytes(signer.privateKey, digest);
+  const [quoteMarker] = await getProgramDerivedAddress({
+    programAddress: CC_PROGRAM,
+    seeds: ["quote", digest],
+  });
   const data = new Uint8Array(144);
   data.set([1, 0], 0);
   new DataView(data.buffer).setUint16(2, 48, true);
@@ -86,6 +92,9 @@ async function testQuote(
     quoteId: quoteId.toString(),
     destinationOwner,
     memo,
+    treasury: fixtureAccount("lane_treasury").address,
+    rentVault: fixtureAccount("rent_vault").address,
+    quoteMarker,
     ed25519Instruction: {
       programId: "Ed25519SigVerify111111111111111111111111111",
       data: getBase64Decoder().decode(data),
@@ -200,5 +209,33 @@ describe("the Draw transaction", () => {
     expect(decoded.principal).toBe(30n * USDC);
     expect(decoded.floor).toBe(50n * USDC);
     expect(decoded.fee).toBe(300_000n);
+
+    const settleQuote = await testQuote(quoteKeys, custody, card, 50n * USDC, now + 600n, 4243n);
+    const settle = await getSettleInstructions({
+      caller: player,
+      player: player.address,
+      card,
+      collection,
+      ccPolicy: POLICY,
+      usdcMint: USDC_MINT,
+      quote: settleQuote,
+    });
+    const settleSize = async (lookupTables?: Record<Address, Address[]>) =>
+      transactionSize(
+        await buildSignedTransaction({
+          feePayer: player,
+          instructions: settle,
+          blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
+          lookupTables,
+        }),
+      );
+    const settleWithout = await settleSize();
+    const settleWith = await settleSize(lookupTables);
+    console.log(`Settle transaction: ${settleWithout} bytes without a lookup table, ${settleWith} with one`);
+    const settled = await send(svm, player, settle, lookupTables);
+    console.log(`Settle compute units: ${settled.result.computeUnitsConsumed()}`);
+    expect(tokenBalance(svm, poolToken)).toBe(300n * USDC + 300_000n);
+    expect(tokenBalance(svm, playerToken)).toBe(30n * USDC + 50n * USDC - 30_300_000n);
+    expect(svm.getAccount(loanAddress).exists).toBe(false);
   });
 });

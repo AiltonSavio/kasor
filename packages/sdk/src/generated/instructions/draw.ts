@@ -6,10 +6,11 @@
  * @see https://github.com/codama-idl/codama
  */
 
-import { addDecoderSizePrefix, addEncoderSizePrefix, combineCodec, fixDecoderSize, fixEncoderSize, getAddressDecoder, getAddressEncoder, getBytesDecoder, getBytesEncoder, getI64Decoder, getI64Encoder, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU32Decoder, getU32Encoder, getU64Decoder, getU64Encoder, getUtf8Decoder, getUtf8Encoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type Codec, type Decoder, type Encoder, type HasAddress, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount } from '@solana/kit';
+import { combineCodec, fixDecoderSize, fixEncoderSize, getBytesDecoder, getBytesEncoder, getI64Decoder, getI64Encoder, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU64Decoder, getU64Encoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type Codec, type Decoder, type Encoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount } from '@solana/kit';
 import { getAccountMetaFactory, getAddressFromResolvedInstructionAccount, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findConfigPda, findCustodyPda, findLoanPda, findPoolAuthorityPda } from '../pdas';
 import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
+import { getQuoteArgsDecoder, getQuoteArgsEncoder, type QuoteArgs, type QuoteArgsArgs } from '../types';
 
 export const DRAW_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([61, 40, 62, 184, 31, 176, 24, 130]);
 
@@ -18,16 +19,16 @@ export function getDrawDiscriminatorBytes(): ReadonlyUint8Array { return fixEnco
 export type DrawInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountPlayer extends string | AccountMeta<string> = string, TAccountAttestor extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountPoolAuthority extends string | AccountMeta<string> = string, TAccountPoolToken extends string | AccountMeta<string> = string, TAccountLoan extends string | AccountMeta<string> = string, TAccountCustody extends string | AccountMeta<string> = string, TAccountCard extends string | AccountMeta<string> = string, TAccountCollection extends string | AccountMeta<string> = string, TAccountCcPolicy extends string | AccountMeta<string> = string, TAccountUsdcMint extends string | AccountMeta<string> = string, TAccountPlayerToken extends string | AccountMeta<string> = string, TAccountInstructions extends string | AccountMeta<string> = "Sysvar1nstructions1111111111111111111111111", TAccountTokenProgram extends string | AccountMeta<string> = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountPlayer extends string ? ReadonlySignerAccount<TAccountPlayer> & AccountSignerMeta<TAccountPlayer> : TAccountPlayer, TAccountAttestor extends string ? ReadonlySignerAccount<TAccountAttestor> & AccountSignerMeta<TAccountAttestor> : TAccountAttestor, TAccountConfig extends string ? WritableAccount<TAccountConfig> : TAccountConfig, TAccountPoolAuthority extends string ? ReadonlyAccount<TAccountPoolAuthority> : TAccountPoolAuthority, TAccountPoolToken extends string ? WritableAccount<TAccountPoolToken> : TAccountPoolToken, TAccountLoan extends string ? WritableAccount<TAccountLoan> : TAccountLoan, TAccountCustody extends string ? ReadonlyAccount<TAccountCustody> : TAccountCustody, TAccountCard extends string ? ReadonlyAccount<TAccountCard> : TAccountCard, TAccountCollection extends string ? ReadonlyAccount<TAccountCollection> : TAccountCollection, TAccountCcPolicy extends string ? ReadonlyAccount<TAccountCcPolicy> : TAccountCcPolicy, TAccountUsdcMint extends string ? ReadonlyAccount<TAccountUsdcMint> : TAccountUsdcMint, TAccountPlayerToken extends string ? WritableAccount<TAccountPlayerToken> : TAccountPlayerToken, TAccountInstructions extends string ? ReadonlyAccount<TAccountInstructions> : TAccountInstructions, TAccountTokenProgram extends string ? ReadonlyAccount<TAccountTokenProgram> : TAccountTokenProgram, ...TRemainingAccounts]>;
 
-export type DrawInstructionData = { discriminator: ReadonlyUint8Array; principal: bigint; price: bigint; expiresAt: bigint; quoteId: bigint; destinationOwner: Address; memo: string; windowEnd: bigint; ed25519IxIndex: number;  };
+export type DrawInstructionData = { discriminator: ReadonlyUint8Array; principal: bigint; quote: QuoteArgs; windowEnd: bigint; ed25519IxIndex: number;  };
 
-export type DrawInstructionDataArgs = { principal: number | bigint; price: number | bigint; expiresAt: number | bigint; quoteId: number | bigint; destinationOwner: Address | HasAddress; memo: string; windowEnd: number | bigint; ed25519IxIndex: number;  };
+export type DrawInstructionDataArgs = { principal: number | bigint; quote: QuoteArgsArgs; windowEnd: number | bigint; ed25519IxIndex: number;  };
 
 export function getDrawInstructionDataEncoder(): Encoder<DrawInstructionDataArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['principal', getU64Encoder()], ['price', getU64Encoder()], ['expiresAt', getI64Encoder()], ['quoteId', getU64Encoder()], ['destinationOwner', getAddressEncoder()], ['memo', addEncoderSizePrefix(getUtf8Encoder(), getU32Encoder())], ['windowEnd', getI64Encoder()], ['ed25519IxIndex', getU16Encoder()]]), (value) => ({ ...value, discriminator: DRAW_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['principal', getU64Encoder()], ['quote', getQuoteArgsEncoder()], ['windowEnd', getI64Encoder()], ['ed25519IxIndex', getU16Encoder()]]), (value) => ({ ...value, discriminator: DRAW_DISCRIMINATOR }));
 }
 
 export function getDrawInstructionDataDecoder(): Decoder<DrawInstructionData> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['principal', getU64Decoder()], ['price', getU64Decoder()], ['expiresAt', getI64Decoder()], ['quoteId', getU64Decoder()], ['destinationOwner', getAddressDecoder()], ['memo', addDecoderSizePrefix(getUtf8Decoder(), getU32Decoder())], ['windowEnd', getI64Decoder()], ['ed25519IxIndex', getU16Decoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['principal', getU64Decoder()], ['quote', getQuoteArgsDecoder()], ['windowEnd', getI64Decoder()], ['ed25519IxIndex', getU16Decoder()]]);
 }
 
 export function getDrawInstructionDataCodec(): Codec<DrawInstructionDataArgs, DrawInstructionData> {
@@ -50,11 +51,7 @@ playerToken: TAccountPlayerToken;
 instructions?: TAccountInstructions;
 tokenProgram?: TAccountTokenProgram;
 principal: DrawInstructionDataArgs["principal"];
-price: DrawInstructionDataArgs["price"];
-expiresAt: DrawInstructionDataArgs["expiresAt"];
-quoteId: DrawInstructionDataArgs["quoteId"];
-destinationOwner: DrawInstructionDataArgs["destinationOwner"];
-memo: DrawInstructionDataArgs["memo"];
+quote: DrawInstructionDataArgs["quote"];
 windowEnd: DrawInstructionDataArgs["windowEnd"];
 ed25519IxIndex: DrawInstructionDataArgs["ed25519IxIndex"];
 }
@@ -115,11 +112,7 @@ playerToken: TAccountPlayerToken;
 instructions?: TAccountInstructions;
 tokenProgram?: TAccountTokenProgram;
 principal: DrawInstructionDataArgs["principal"];
-price: DrawInstructionDataArgs["price"];
-expiresAt: DrawInstructionDataArgs["expiresAt"];
-quoteId: DrawInstructionDataArgs["quoteId"];
-destinationOwner: DrawInstructionDataArgs["destinationOwner"];
-memo: DrawInstructionDataArgs["memo"];
+quote: DrawInstructionDataArgs["quote"];
 windowEnd: DrawInstructionDataArgs["windowEnd"];
 ed25519IxIndex: DrawInstructionDataArgs["ed25519IxIndex"];
 }

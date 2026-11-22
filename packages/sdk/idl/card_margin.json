@@ -599,6 +599,177 @@
       ]
     },
     {
+      "name": "settle",
+      "discriminator": [
+        175,
+        42,
+        185,
+        87,
+        144,
+        131,
+        102,
+        212
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "collection",
+          "writable": true
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "destination_owner"
+        },
+        {
+          "name": "treasury_token",
+          "writable": true
+        },
+        {
+          "name": "quote_marker",
+          "writable": true
+        },
+        {
+          "name": "rent_vault",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "memo_program",
+          "address": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+        },
+        {
+          "name": "cc_program"
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "quote",
+          "type": {
+            "defined": {
+              "name": "QuoteArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "update_config",
       "discriminator": [
         29,
@@ -978,6 +1149,61 @@
       "code": 6037,
       "name": "AboveTotalCap",
       "msg": "The principal would push the total outstanding above its cap"
+    },
+    {
+      "code": 6038,
+      "name": "LoanNotDrawn",
+      "msg": "The Loan has not been drawn"
+    },
+    {
+      "code": 6039,
+      "name": "OnlyPlayerBeforeDeadline",
+      "msg": "Before the Deadline only the Loan's Player may settle"
+    },
+    {
+      "code": 6040,
+      "name": "PriceBelowDebt",
+      "msg": "The price does not cover the debt"
+    },
+    {
+      "code": 6041,
+      "name": "PriceBelowFloor",
+      "msg": "The price is below the Floor"
+    },
+    {
+      "code": 6042,
+      "name": "PriceDoesNotCoverDebt",
+      "msg": "The price does not cover principal plus fee"
+    },
+    {
+      "code": 6043,
+      "name": "PayoutMismatch",
+      "msg": "The payout is not exactly the Quote's price"
+    },
+    {
+      "code": 6044,
+      "name": "WrongDestination",
+      "msg": "The destination is not the one the Quote names"
+    },
+    {
+      "code": 6045,
+      "name": "WrongCustodyToken",
+      "msg": "The account is not the Custody's USDC account"
+    },
+    {
+      "code": 6046,
+      "name": "WrongCcProgram",
+      "msg": "The program is not the Config's cc_buyback"
+    },
+    {
+      "code": 6047,
+      "name": "WrongCoreProgram",
+      "msg": "The program is not Metaplex Core"
+    },
+    {
+      "code": 6048,
+      "name": "WrongMemoProgram",
+      "msg": "The program is not the memo program"
     }
   ],
   "types": [

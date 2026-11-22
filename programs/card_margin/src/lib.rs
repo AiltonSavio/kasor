@@ -5,6 +5,7 @@ pub mod errors;
 pub mod events;
 pub mod instructions;
 pub mod quote;
+pub mod rules;
 pub mod state;
 
 use instructions::*;
@@ -49,6 +50,10 @@ pub mod card_margin {
 
     pub fn reclaim(ctx: Context<Reclaim>) -> Result<()> {
         instructions::reclaim::reclaim_handler(ctx)
+    }
+
+    pub fn settle(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
+        instructions::settle::settle_handler(ctx, quote)
     }
 
     pub fn fund_pool(ctx: Context<FundPool>, amount: u64) -> Result<()> {

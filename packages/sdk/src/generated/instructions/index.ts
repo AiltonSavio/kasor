@@ -12,5 +12,6 @@ export * from './fundPool';
 export * from './initialize';
 export * from './reclaim';
 export * from './setPaused';
+export * from './settle';
 export * from './updateConfig';
 export * from './withdrawPool';

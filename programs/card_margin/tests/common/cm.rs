@@ -370,3 +370,50 @@ pub fn compute_budget_ix(units: u32) -> Instruction {
         data,
     }
 }
+
+/// Everything `settle` needs about a Loan and a Quote.
+pub struct SettleAccounts {
+    pub caller: Pubkey,
+    pub player: Pubkey,
+    pub card: Pubkey,
+    pub collection: Pubkey,
+    pub destination: Pubkey,
+    pub quote_marker: Pubkey,
+}
+
+pub fn custody_token_address(card: &Pubkey) -> Pubkey {
+    get_associated_token_address(&custody_address(card), &pk(USDC_MINT))
+}
+
+pub fn settle_ix(a: &SettleAccounts, quote: card_margin::quote::QuoteArgs) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::Settle {
+            caller: a.caller,
+            config: config_address(),
+            loan: loan_address(&a.card),
+            player: a.player,
+            custody: custody_address(&a.card),
+            card: a.card,
+            collection: a.collection,
+            custody_token: custody_token_address(&a.card),
+            pool_token: pool_token(),
+            player_token: get_associated_token_address(&a.player, &pk(USDC_MINT)),
+            usdc_mint: pk(USDC_MINT),
+            cc_policy: pk(POLICY),
+            destination_owner: a.destination,
+            treasury_token: pk(LANE_TREASURY),
+            quote_marker: a.quote_marker,
+            rent_vault: pk(RENT_VAULT),
+            instructions: anchor_lang::solana_program::sysvar::instructions::ID,
+            memo_program: pk(MEMO_PROGRAM),
+            cc_program: pk(CC_PROGRAM),
+            core_program: pk(CORE_PROGRAM),
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::id(),
+        }
+        .to_account_metas(None),
+        data: instruction::Settle { quote }.data(),
+    }
+}

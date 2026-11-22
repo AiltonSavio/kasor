@@ -67,6 +67,8 @@ export async function newSvm(upgradeAuthority: Address, quoteSigner?: Address): 
     svm.setAccount({ ...policy, data });
   } else svm.setAccount(policy);
   svm.setAccount(fixtureAccount("usdc_mint"));
+  svm.setAccount(fixtureAccount("lane_treasury"));
+  svm.setAccount(fixtureAccount("rent_vault"));
   return svm;
 }
 

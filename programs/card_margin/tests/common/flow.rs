@@ -172,3 +172,22 @@ pub fn drawn() -> Setup {
 }
 
 pub const DEBT: u64 = 30_300_000;
+
+/// Opens a second Loan on a copy of the Card at a new address, drawing 30 USDC against a Quote of 50 USDC.
+pub fn open_second_loan(s: &mut Setup) -> Pubkey {
+    let card = Pubkey::new_unique();
+    let player = s.player.pubkey();
+    s.w.h.copy_card_to(&pk(CARD), card, &player);
+    let ix = deposit_card_ix(&player, &card, &s.collection);
+    s.w.h.send(&s.player, &[], &[ix]).unwrap();
+    let (first_card, first_custody) = (s.card, s.custody);
+    s.card = card;
+    s.custody = custody_address(&card);
+    let mut attempt = Attempt::valid(s);
+    attempt.quote.quote_id = 9;
+    attempt.signed.quote.quote_id = 9;
+    run(s, &attempt).unwrap();
+    s.card = first_card;
+    s.custody = first_custody;
+    card
+}

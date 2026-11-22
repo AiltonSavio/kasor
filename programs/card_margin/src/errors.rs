@@ -78,4 +78,26 @@ pub enum CardMarginError {
     AboveLoanCap,
     #[msg("The principal would push the total outstanding above its cap")]
     AboveTotalCap,
+    #[msg("The Loan has not been drawn")]
+    LoanNotDrawn,
+    #[msg("Before the Deadline only the Loan's Player may settle")]
+    OnlyPlayerBeforeDeadline,
+    #[msg("The price does not cover the debt")]
+    PriceBelowDebt,
+    #[msg("The price is below the Floor")]
+    PriceBelowFloor,
+    #[msg("The price does not cover principal plus fee")]
+    PriceDoesNotCoverDebt,
+    #[msg("The payout is not exactly the Quote's price")]
+    PayoutMismatch,
+    #[msg("The destination is not the one the Quote names")]
+    WrongDestination,
+    #[msg("The account is not the Custody's USDC account")]
+    WrongCustodyToken,
+    #[msg("The program is not the Config's cc_buyback")]
+    WrongCcProgram,
+    #[msg("The program is not Metaplex Core")]
+    WrongCoreProgram,
+    #[msg("The program is not the memo program")]
+    WrongMemoProgram,
 }
