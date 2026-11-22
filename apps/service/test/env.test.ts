@@ -7,7 +7,11 @@ const common = {
   PROGRAM_ID: CARD_MARGIN_PROGRAM_ADDRESS,
   CC_API_BASE: "https://dev-gacha.collectorcrypt.com",
 };
-const attestorEnv = { ...common, ATTESTOR_KEY_FILE: "/keys/attestor.json" };
+const attestorEnv = {
+  ...common,
+  ATTESTOR_KEY_FILE: "/keys/attestor.json",
+  LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
+};
 const botEnv = {
   ...common,
   BOT_KEY_FILE: "/keys/bot.json",
@@ -33,6 +37,9 @@ describe("Attestor configuration", () => {
       host: "127.0.0.1",
       port: 8787,
       quoteMinLifetimeSecs: 60n,
+      lookupTable: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
+      rateLimitPerMinute: 30,
+      ccMaxQueue: 20,
       ccMinGapMs: 1_000,
     });
   });
@@ -42,7 +49,14 @@ describe("Attestor configuration", () => {
       loadAttestorConfig({ RPC_URL: "ftp://x", PROGRAM_ID: "nope", ATTESTOR_HTTP_PORT: "70000" }),
     );
     const names = found.join("\n");
-    for (const name of ["RPC_URL", "PROGRAM_ID", "CC_API_BASE", "ATTESTOR_KEY_FILE", "ATTESTOR_HTTP_PORT"]) {
+    for (const name of [
+      "RPC_URL",
+      "PROGRAM_ID",
+      "CC_API_BASE",
+      "ATTESTOR_KEY_FILE",
+      "LOOKUP_TABLE",
+      "ATTESTOR_HTTP_PORT",
+    ]) {
       expect(names).toContain(name);
     }
   });

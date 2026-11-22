@@ -8,7 +8,9 @@ export type QuoteFailure =
   | "card-invalid"
   | "not-owner"
   | "signer-mismatch"
-  | "rejected";
+  | "rejected"
+  /** Too many requests are already waiting: this one was not sent. */
+  | "busy";
 
 export type QuoteOutcome =
   | { kind: "quote"; quote: CollectorCryptSettleQuote }
@@ -17,6 +19,7 @@ export type QuoteOutcome =
 export type WindowOutcome =
   | { kind: "window"; windowEnd: bigint; price: bigint }
   | { kind: "no-buyback" }
+  | { kind: "busy" }
   | { kind: "unreachable"; detail: string };
 
 export interface CollectorCrypt {
@@ -76,6 +79,8 @@ export interface CollectorCryptOptions {
   /** Least time between two requests from this process. */
   minGapMs?: number;
   timeoutMs?: number;
+  /** Most requests waiting or in flight at once; further ones are refused as `busy`. Default 20. */
+  maxQueue?: number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -85,12 +90,14 @@ export function createCollectorCrypt(options: CollectorCryptOptions): CollectorC
   const fetchFn = options.fetch ?? fetch;
   const minGapMs = options.minGapMs ?? 1_000;
   const timeoutMs = options.timeoutMs ?? 10_000;
+  const maxQueue = options.maxQueue ?? 20;
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   // One request at a time, with a gap after the last one: no loop in this service can hammer the API.
   let queue: Promise<unknown> = Promise.resolve();
   let lastAt = Number.NEGATIVE_INFINITY;
+  let pending = 0;
   const request = (url: string, init?: RequestInit) => {
     const run = async () => {
       const wait = lastAt + minGapMs - now();
@@ -103,14 +110,20 @@ export function createCollectorCrypt(options: CollectorCryptOptions): CollectorC
         return { status: 0, text: error instanceof Error ? error.message : String(error) };
       }
     };
-    const result = queue.then(run, run);
+    if (pending >= maxQueue) return Promise.resolve(null);
+    pending++;
+    const result = queue.then(run, run).finally(() => {
+      pending--;
+    });
     queue = result;
     return result;
   };
 
   return {
     async buybackWindow(card) {
-      const { status, text } = await request(`${base}/api/buyback/available?nft=${card}`);
+      const answer = await request(`${base}/api/buyback/available?nft=${card}`);
+      if (!answer) return { kind: "busy" };
+      const { status, text } = answer;
       if (status !== 200) return { kind: "unreachable", detail: `HTTP ${status}: ${text.slice(0, 200)}` };
       let body: { available?: unknown; amount?: unknown; buybackExpiresAt?: unknown };
       try {
@@ -127,11 +140,14 @@ export function createCollectorCrypt(options: CollectorCryptOptions): CollectorC
     },
 
     async requestQuote({ card, custody, sellerProgram }) {
-      const { status, text } = await request(`${base}/api/buyback`, {
+      const answer = await request(`${base}/api/buyback`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ playerAddress: custody, nftAddress: card, sellerProgram }),
       });
+      if (!answer)
+        return { kind: "unavailable", cause: "busy", status: 0, detail: "the request queue is full" };
+      const { status, text } = answer;
       if (status === 200) {
         let quote: CollectorCryptSettleQuote | null = null;
         try {

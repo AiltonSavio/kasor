@@ -28,6 +28,13 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+export interface ServerOptions {
+  /** Requests to `/attest` allowed per remote address in a minute. Default 30. */
+  rateLimitPerMinute?: number;
+  /** Milliseconds; for tests. */
+  now?: () => number;
+}
+
 const statusOf = (outcome: AttestOutcome) => (outcome.ok ? 200 : outcome.kind === "refused" ? 422 : 503);
 
 /**
@@ -35,7 +42,24 @@ const statusOf = (outcome: AttestOutcome) => (outcome.ok ? 200 : outcome.kind ==
  * named refusal, or 503 when the Attestor could not check. `GET /health` names the Attestor's public key. The web
  * app's own server can call `attestDraw` directly instead.
  */
-export function createAttestorServer(deps: AttestDeps, logger: Logger): Server {
+export function createAttestorServer(deps: AttestDeps, logger: Logger, options: ServerOptions = {}): Server {
+  const limit = options.rateLimitPerMinute ?? 30;
+  const now = options.now ?? Date.now;
+  const windows = new Map<string, { start: number; count: number }>();
+  /** True when this address has used up its requests for the current minute. */
+  const limited = (who: string) => {
+    const at = now();
+    if (windows.size > 1_000) {
+      for (const [key, w] of windows) if (at - w.start >= 60_000) windows.delete(key);
+    }
+    const w = windows.get(who);
+    if (!w || at - w.start >= 60_000) {
+      windows.set(who, { start: at, count: 1 });
+      return false;
+    }
+    w.count += 1;
+    return w.count > limit;
+  };
   return createServer(async (request, response) => {
     try {
       const path = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -46,6 +70,17 @@ export function createAttestorServer(deps: AttestDeps, logger: Logger): Server {
       if (path !== "/attest") return send(response, 404, { ok: false, error: "not found" });
       if (request.method !== "POST") return send(response, 405, { ok: false, error: "method not allowed" });
 
+      const who = request.socket.remoteAddress ?? "unknown";
+      if (limited(who)) {
+        logger.warn("draw-rate-limited", { address: who });
+        response.setHeader("retry-after", "60");
+        return send(response, 429, {
+          ok: false,
+          kind: "rate-limited",
+          reason: "rate-limited",
+          message: "Too many requests from this address; try again in a minute.",
+        });
+      }
       let body: AttestRequest;
       try {
         body = JSON.parse(await readBody(request));

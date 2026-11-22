@@ -13,6 +13,7 @@ import {
   appendTransactionMessageInstructions,
   assertIsTransactionWithinSizeLimit,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createNoopSigner,
   createTransactionMessage,
   getBase64Decoder,
@@ -29,7 +30,7 @@ import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { ED25519_PROGRAM, ed25519Message, parseQuote, quoteDigest } from "./quote";
-import { decodeV0Message } from "./transaction";
+import { decodeV0Message, resolveAccounts } from "./transaction";
 
 const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const BPS = 10_000n;
@@ -50,6 +51,11 @@ export interface AttestDeps {
   cc: CollectorCrypt;
   /** Unix seconds. */
   now?: () => bigint;
+  /**
+   * Address lookup tables (address to the addresses it holds) the Draw is built on. The transaction may name these tables and no
+   * others. Without one the Draw is about 1,160 bytes with a 256-byte memo, close to the 1,232 limit.
+   */
+  lookupTables?: Record<Address, Address[]>;
   /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
   quoteMinLifetimeSecs?: bigint;
 }
@@ -73,10 +79,11 @@ export type RefusalReason =
   | "below-smallest-draw"
   | "above-share-limit"
   | "above-loan-cap"
-  | "above-total-cap";
+  | "above-total-cap"
+  | "draw-too-large";
 
 /** The Attestor could not check, which is not a refusal: try again. */
-export type UnavailableReason = "collector-crypt-unreachable" | "chain-unreachable";
+export type UnavailableReason = "collector-crypt-unreachable" | "collector-crypt-busy" | "chain-unreachable";
 
 export interface DrawSummary {
   card: Address;
@@ -119,7 +126,9 @@ const unavailable = (reason: UnavailableReason, detail: string): AttestOutcome =
   message:
     reason === "chain-unreachable"
       ? "The Attestor could not read the chain; try again."
-      : "The Attestor could not reach Collector Crypt; try again.",
+      : reason === "collector-crypt-busy"
+        ? "The Attestor has too many requests waiting on Collector Crypt; try again shortly."
+        : "The Attestor could not reach Collector Crypt; try again.",
   detail,
 });
 
@@ -220,6 +229,8 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");
 
   const window = await deps.cc.buybackWindow(card);
+  if (window.kind === "busy")
+    return unavailable("collector-crypt-busy", "the Collector Crypt request queue is full");
   if (window.kind === "unreachable") return unavailable("collector-crypt-unreachable", window.detail);
   if (window.kind === "no-buyback")
     return refuse("no-buyback", "Collector Crypt offers no buyback for this Card.");
@@ -299,9 +310,18 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
       (m) => setTransactionMessageFeePayerSigner(playerSigner, m),
       (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
       (m) => appendTransactionMessageInstructions(instructions, m),
+      (m) =>
+        deps.lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, deps.lookupTables) : m,
     ),
   );
-  assertIsTransactionWithinSizeLimit(unsigned);
+  try {
+    assertIsTransactionWithinSizeLimit(unsigned);
+  } catch {
+    return refuse(
+      "draw-too-large",
+      "The Draw does not fit in one transaction; a Quote with a shorter memo is needed.",
+    );
+  }
   assertDrawTransaction(unsigned, {
     player,
     attestor: deps.attestor.address,
@@ -310,6 +330,7 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     expectedLoanNumber: loan.loanNumber,
     windowEnd,
     quote,
+    lookupTables: deps.lookupTables ?? {},
   });
 
   const [signatures] = await deps.attestor.signTransactions([unsigned]);
@@ -352,14 +373,22 @@ export function assertDrawTransaction(
     expectedLoanNumber: bigint;
     windowEnd: bigint;
     quote: CollectorCryptQuote;
+    /** The only lookup tables the transaction may use, with what each holds. */
+    lookupTables?: Record<Address, Address[]>;
   },
 ): void {
   const fail = (what: string): never => {
     throw new Error(`refusing to sign: ${what}`);
   };
   const message = decodeV0Message(transaction.messageBytes);
-  const accounts = message.staticAccounts;
-  if (message.addressTableLookups?.length) fail("the transaction uses lookup tables");
+  const tables = expected.lookupTables ?? {};
+  let accounts: Address[];
+  try {
+    accounts = resolveAccounts(message, tables);
+  } catch (error) {
+    fail(`${error instanceof Error ? error.message : "a lookup table was not the given one"} (lookup table)`);
+    return;
+  }
   if (accounts[0] !== expected.player) fail("the fee payer is not the Player");
   const signers = accounts.slice(0, message.header.numSignerAccounts);
   if (signers.length !== 2 || !signers.includes(expected.player) || !signers.includes(expected.attestor)) {

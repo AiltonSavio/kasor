@@ -97,6 +97,10 @@ export interface AttestorConfig extends CommonConfig {
   host: string;
   port: number;
   quoteMinLifetimeSecs: bigint;
+  /** The lookup table the Draw is built on. */
+  lookupTable: Address;
+  rateLimitPerMinute: number;
+  ccMaxQueue: number;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
@@ -107,6 +111,9 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     host: r.string("ATTESTOR_HTTP_HOST", "127.0.0.1"),
     port: r.int("ATTESTOR_HTTP_PORT", 8787, 1, 65_535),
     quoteMinLifetimeSecs: BigInt(r.int("QUOTE_MIN_LIFETIME_SECS", 60, 0, 600)),
+    lookupTable: r.address("LOOKUP_TABLE"),
+    rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
+    ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
   };
   r.finish();
   return config;

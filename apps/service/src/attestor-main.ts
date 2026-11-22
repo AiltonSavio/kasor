@@ -1,7 +1,7 @@
 // The Attestor as a local HTTP service: `pnpm --filter @card-margin/service attestor`. See README.md.
 
 import { createCollectorCrypt } from "./cc";
-import { createChain } from "./chain";
+import { createChain, loadLookupTable } from "./chain";
 import { ConfigError, loadAttestorConfig } from "./env";
 import { createAttestorServer } from "./http";
 import { KeyFileError, loadSigner } from "./keys";
@@ -13,14 +13,21 @@ try {
   const config = loadAttestorConfig(process.env);
   const { signer, looseMode } = await loadSigner(config.attestorKeyFile);
   if (looseMode) logger.warn("key-file-readable-by-others", { path: config.attestorKeyFile });
+  const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
   const server = createAttestorServer(
     {
       attestor: signer,
+      lookupTables,
       chain: createChain({ rpcUrl: config.rpcUrl }),
-      cc: createCollectorCrypt({ baseUrl: config.ccApiBase, minGapMs: config.ccMinGapMs }),
+      cc: createCollectorCrypt({
+        baseUrl: config.ccApiBase,
+        minGapMs: config.ccMinGapMs,
+        maxQueue: config.ccMaxQueue,
+      }),
       quoteMinLifetimeSecs: config.quoteMinLifetimeSecs,
     },
     logger,
+    { rateLimitPerMinute: config.rateLimitPerMinute },
   );
   server.listen(config.port, config.host, () => {
     logger.info("attestor-listening", {

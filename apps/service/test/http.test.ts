@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AttestDeps } from "../src/attestor";
-import { createAttestorServer } from "../src/http";
+import { createAttestorServer, type ServerOptions } from "../src/http";
 import { recordingLogger } from "../src/log";
 import {
   CARD,
@@ -20,7 +20,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
 });
 
-async function start(configure: Parameters<typeof world>[0] = {}) {
+async function start(configure: Parameters<typeof world>[0] = {}, options: ServerOptions = {}) {
   const w = await world(configure);
   const deps: AttestDeps = {
     attestor: w.attestor,
@@ -29,7 +29,7 @@ async function start(configure: Parameters<typeof world>[0] = {}) {
     now: () => NOW,
   };
   const logger = recordingLogger();
-  const server = createAttestorServer(deps, logger);
+  const server = createAttestorServer(deps, logger, options);
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -136,5 +136,30 @@ describe("GET /health", () => {
     const t = await start();
     const response = await fetch(`${t.base}/health`);
     expect(await response.json()).toEqual({ ok: true, attestor: t.w.attestor.address });
+  });
+});
+
+describe("the per-address limit", () => {
+  it("answers 429 with a named reason past the limit, and serves again once the minute is over", async () => {
+    let now = 1_000_000;
+    const t = await start({}, { rateLimitPerMinute: 3, now: () => now });
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) statuses.push((await post(t.base, t.body)).status);
+    expect(statuses).toEqual([200, 200, 200, 429, 429]);
+    const limited = await post(t.base, t.body);
+    expect(await limited.json()).toMatchObject({ ok: false, kind: "rate-limited", reason: "rate-limited" });
+    expect(limited.headers.get("retry-after")).toBeTruthy();
+    expect(t.logger.records.filter((r) => r.event === "draw-rate-limited").length).toBeGreaterThan(0);
+    now += 61_000;
+    expect((await post(t.base, t.body)).status).toBe(200);
+  });
+
+  it("does not count the health check, and does not call the Attestor for a limited request", async () => {
+    const t = await start({}, { rateLimitPerMinute: 1, now: () => 5 });
+    for (let i = 0; i < 4; i++) expect((await fetch(`${t.base}/health`)).status).toBe(200);
+    expect((await post(t.base, t.body)).status).toBe(200);
+    t.w.state.blockhashCalls = 0;
+    expect((await post(t.base, t.body)).status).toBe(429);
+    expect(t.w.state.blockhashCalls).toBe(0);
   });
 });
