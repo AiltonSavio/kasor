@@ -258,7 +258,7 @@ a:focus-visible {
 }
 
 .badge-text.mid .badge-amount {
-  font-size: 21px;
+  font-size: 19px;
 }
 
 .badge-text.long .badge-amount {
@@ -286,10 +286,14 @@ a:focus-visible {
 
 .title {
   font-weight: 800;
-  font-size: 34px;
+  font-size: 44px;
   line-height: 1.08;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+
+.title.long {
+  font-size: 32px;
 }
 
 .subtitle {
@@ -313,6 +317,8 @@ a:focus-visible {
 
 .row .btn {
   flex: 1;
+  padding: 6px 8px;
+  font-size: 17px;
 }
 
 /* ---- Home ---- */

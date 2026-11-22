@@ -160,7 +160,7 @@ export function RevealScreen({
         <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
       </Stage>
       <div className="below">
-        <h1 className="title">{reveal.card.name}</h1>
+        <h1 className={reveal.card.name.length > 18 ? "title long" : "title"}>{reveal.card.name}</h1>
       </div>
       <div className="actions">
         {error ? (
