@@ -1,6 +1,9 @@
 mod common;
 
-use card_margin::{instruction::Draw, state::LoanState};
+use card_margin::{
+    instruction::Draw,
+    state::{Limits, LoanState},
+};
 use common::*;
 use solana_sdk::{
     pubkey::Pubkey,
@@ -342,6 +345,7 @@ fn a_policy_account_at_another_address_is_refused() {
             expected_loan_number: 1,
             terms_version: card_margin::state::LOAN_VERSION,
             max_fee: u64::MAX,
+            min_deadline: i64::MIN,
             principal: a.principal,
             quote: a.quote.clone(),
             window_end: a.window_end,
@@ -653,4 +657,73 @@ fn a_draw_signed_for_one_fee_is_refused_after_the_configs_fee_is_raised() {
     assert_eq!(config_bytes(&s.w), before);
     assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Deposited);
     assert_eq!(s.w.h.token_balance(&s.player_token), 0);
+}
+
+/// The Deadline a plain Draw gets in these tests: 72 hours of window less the 4 hour buffer.
+const DEADLINE: i64 = NOW + 68 * HOUR;
+
+#[test]
+fn a_draw_accepts_a_deadline_equal_to_min_deadline_and_refuses_one_second_above() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.min_deadline = Some(DEADLINE + 1);
+    refused(
+        &mut s,
+        &a,
+        "DeadlineBelowMin",
+        "one second above the Deadline",
+    );
+    let mut a = Attempt::valid(&s);
+    a.min_deadline = Some(DEADLINE);
+    run(&mut s, &a).unwrap();
+    assert_eq!(loan(&s.w, &s.card).unwrap().deadline, DEADLINE);
+}
+
+/// The Player signs a Draw for the Deadline they were shown; the admin then changes a setting that would move it earlier.
+#[test]
+fn a_draw_signed_for_one_deadline_is_refused_after_the_config_moves_it_earlier() {
+    let changes: Vec<(&str, Limits)> = vec![
+        (
+            "a larger window buffer",
+            Limits {
+                window_buffer_secs: 5 * 3_600,
+                ..default_limits()
+            },
+        ),
+        (
+            "a shorter Longest Loan",
+            Limits {
+                longest_loan_secs: Some(3_600),
+                ..default_limits()
+            },
+        ),
+    ];
+    for (what, limits) in changes {
+        let mut s = setup();
+        let mut a = Attempt::valid(&s);
+        a.min_deadline = Some(DEADLINE);
+        let signed = build(&s, &a);
+
+        let ix = update_config_ix(&s.w.admin.pubkey(), s.w.attestor, limits);
+        s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+        let before = config_bytes(&s.w);
+        let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+        let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+        let error = s.w.h.send(&player, &[&attestor], &signed).expect_err(what);
+        assert!(error.contains("DeadlineBelowMin"), "{what}: {error}");
+        assert_eq!(config_bytes(&s.w), before, "{what}");
+        assert_eq!(
+            loan(&s.w, &s.card).unwrap().state,
+            LoanState::Deposited,
+            "{what}"
+        );
+        assert_eq!(s.w.h.token_balance(&s.player_token), 0, "{what}");
+        assert!(
+            s.w.h
+                .svm
+                .get_account(&claim_token_address(&s.player.pubkey()))
+                .is_none_or(|a| a.data.is_empty()),
+            "{what}: no account was created"
+        );
+    }
 }

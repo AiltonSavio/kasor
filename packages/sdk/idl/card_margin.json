@@ -503,6 +503,10 @@
           "type": "u64"
         },
         {
+          "name": "min_deadline",
+          "type": "i64"
+        },
+        {
           "name": "principal",
           "type": "u64"
         },
@@ -1572,6 +1576,11 @@
       "code": 6060,
       "name": "WrongBuyerToken",
       "msg": "The account is not a USDC account of the buyer"
+    },
+    {
+      "code": 6061,
+      "name": "DeadlineBelowMin",
+      "msg": "The Deadline is earlier than the earliest the Player accepted"
     }
   ],
   "types": [

@@ -63,14 +63,21 @@ export async function getDrawInstructions(input: {
   termsVersion: number;
   /** The largest fee the Player accepted, in USDC base units; `draw` refuses a higher fee. Required. */
   maxFee: bigint;
+  /**
+   * The earliest Deadline the Player accepted, in unix seconds; `draw` refuses a Draw whose Deadline would be earlier.
+   * Required: the Deadline is the last term a change of the Config could move after the Player signed.
+   */
+  minDeadline: bigint;
   principal: bigint;
   quote: CollectorCryptQuote;
   windowEnd: bigint;
   computeUnitLimit?: number;
 }): Promise<Instruction[]> {
   // TypeScript requires both, but a JavaScript caller can leave them out, and then no default may stand in for consent.
-  if (input.termsVersion === undefined || input.maxFee === undefined) {
-    throw new Error("termsVersion and maxFee are required: the Player must have accepted the terms");
+  if (input.termsVersion === undefined || input.maxFee === undefined || input.minDeadline === undefined) {
+    throw new Error(
+      "termsVersion, maxFee and minDeadline are required: the Player must have accepted the terms",
+    );
   }
   const { quote } = input;
   const computeBudget = getSetComputeUnitLimitInstruction({
@@ -90,6 +97,7 @@ export async function getDrawInstructions(input: {
     expectedLoanNumber: input.expectedLoanNumber,
     termsVersion: input.termsVersion,
     maxFee: input.maxFee,
+    minDeadline: input.minDeadline,
     principal: input.principal,
     quote: {
       price: BigInt(quote.price),

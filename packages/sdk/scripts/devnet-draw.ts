@@ -71,6 +71,7 @@ const instructions = await getDrawInstructions({
   playerToken,
   expectedLoanNumber: BigInt(process.env.LOAN_NUMBER ?? "1"),
   termsVersion: TERMS_VERSION,
+  minDeadline: BigInt(process.env.MIN_DEADLINE ?? "0"),
   maxFee: BigInt(process.env.MAX_FEE ?? "1000000"),
   principal,
   quote,

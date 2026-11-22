@@ -681,3 +681,99 @@ fn a_clock_at_the_largest_value_sells_at_the_debt() {
     let e = event_data(&logs, "DefaultSold").unwrap();
     assert_eq!(u64_at(&e, 104), DEBT);
 }
+
+fn freeze_claim(m: &mut Market) -> Pubkey {
+    let claim = claim_token_address(&m.s.player.pubkey());
+    m.s.w.h.freeze_token(&claim);
+    claim
+}
+
+/// A Claim account the sale cannot pay into must not let a deposit in the receipt account stop a sale that owes the Player
+/// nothing: the receipt account is left exactly as it is and the sale completes at the debt.
+#[test]
+fn a_sale_at_the_debt_completes_when_the_claim_account_cannot_receive_and_leaves_the_receipt_alone()
+{
+    type Damage = (&'static str, fn(&mut Market, &Pubkey));
+    let damages: [Damage; 3] = [
+        ("frozen", |m, claim| m.s.w.h.freeze_token(claim)),
+        ("closed", |m, claim| m.s.w.h.close_token(claim)),
+        ("another owner", |m, claim| {
+            m.s.w.h.set_token_owner(claim, &Pubkey::new_unique())
+        }),
+    ];
+    for (what, damage) in damages {
+        let mut m = market();
+        open_at(&mut m, 50 * H);
+        let token = receipt(&mut m, 7);
+        let claim = claim_token_address(&m.s.player.pubkey());
+        damage(&mut m, &claim);
+        let (pool, buyer_balance) = (
+            m.s.w.h.token_balance(&pool_token()),
+            m.s.w.h.token_balance(&m.buyer_token),
+        );
+        let logs = buy(&mut m, 1, u64::MAX).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(
+            m.s.w.h.card_owner(),
+            m.buyer.pubkey(),
+            "{what}: the buyer has the Card"
+        );
+        assert_eq!(
+            m.s.w.h.token_balance(&pool_token()),
+            pool + DEBT,
+            "{what}: the Pool got the debt"
+        );
+        assert_eq!(
+            m.s.w.h.token_balance(&m.buyer_token),
+            buyer_balance - DEBT,
+            "{what}: the buyer paid the debt"
+        );
+        assert_eq!(
+            m.s.w.h.token_balance(&token),
+            7,
+            "{what}: the receipt balance is untouched"
+        );
+        assert!(
+            m.s.w
+                .h
+                .svm
+                .get_account(&token)
+                .is_some_and(|a| a.data.len() == 165),
+            "{what}: and the account is not closed"
+        );
+        assert!(loan(&m.s.w, &m.s.card).is_none(), "{what}");
+        let e = event_data(&logs, "DefaultSold").unwrap();
+        assert_eq!(u64_at(&e, 104), DEBT, "{what}: price");
+        assert_eq!(u64_at(&e, 120), 0, "{what}: nothing credited to the Player");
+        assert_eq!(u64_at(&e, 128), 0, "{what}: prior balance is 0");
+    }
+}
+
+#[test]
+fn a_sale_above_the_debt_still_fails_while_the_claim_account_is_frozen() {
+    let mut m = market();
+    open_at(&mut m, 0);
+    receipt(&mut m, 7);
+    freeze_claim(&mut m);
+    let before = snapshot(&m);
+    let error = buy(&mut m, 1, u64::MAX).expect_err("the surplus cannot be delivered");
+    assert!(error.to_lowercase().contains("frozen"), "{error}");
+    assert_eq!(snapshot(&m), before);
+}
+
+#[test]
+fn a_sale_above_the_debt_fails_when_the_claim_account_is_missing_or_has_another_owner() {
+    for (what, reason) in [
+        ("closed", "WrongClaimToken"),
+        ("another owner", "WrongClaimToken"),
+    ] {
+        let mut m = market();
+        open_at(&mut m, 0);
+        let claim = claim_token_address(&m.s.player.pubkey());
+        if what == "closed" {
+            m.s.w.h.close_token(&claim);
+        } else {
+            m.s.w.h.set_token_owner(&claim, &Pubkey::new_unique());
+        }
+        refused(&mut m, 1, u64::MAX, reason);
+    }
+}

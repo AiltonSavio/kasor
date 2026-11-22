@@ -1060,3 +1060,14 @@ fn the_player_settles_during_an_open_default_sale_while_nobody_has_bought() {
     assert!(loan(&s.w, &s.card).is_none());
     assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
 }
+
+/// Found by a mutation check: removing the version check from Settle used to break no test.
+#[test]
+fn a_loan_with_an_unknown_version_cannot_be_settled() {
+    for version in [0u8, 3, 255] {
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        let sale = Sale::by_player(&s, FLOOR);
+        unchanged_after(&mut s, &sale, "UnknownLoanVersion");
+    }
+}

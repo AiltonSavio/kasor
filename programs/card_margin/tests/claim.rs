@@ -72,6 +72,7 @@ fn the_claim_authority_and_account_are_the_pinned_addresses() {
             expected_loan_number: 1,
             terms_version: card_margin::state::LOAN_VERSION,
             max_fee: u64::MAX,
+            min_deadline: i64::MIN,
             principal: 30 * USDC,
             quote: quote_args(50 * USDC),
             window_end: NOW + 72 * HOUR,

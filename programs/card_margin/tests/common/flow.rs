@@ -72,6 +72,7 @@ pub struct Attempt {
     pub loan_number: Option<u64>,
     pub terms_version: Option<u8>,
     pub max_fee: Option<u64>,
+    pub min_deadline: Option<i64>,
     pub data_tweak: Option<DataTweak>,
     pub ed_instruction: Option<EdBuilder>,
 }
@@ -109,6 +110,7 @@ impl Attempt {
             loan_number: None,
             terms_version: None,
             max_fee: None,
+            min_deadline: None,
             data_tweak: None,
             ed_instruction: None,
         }
@@ -155,6 +157,7 @@ pub fn build(s: &Setup, a: &Attempt) -> Vec<Instruction> {
                 .unwrap_or_else(|| loan(&s.w, &s.card).unwrap().loan_number),
             terms_version: a.terms_version.unwrap_or(card_margin::state::LOAN_VERSION),
             max_fee: a.max_fee.unwrap_or(u64::MAX),
+            min_deadline: a.min_deadline.unwrap_or(i64::MIN),
             principal: a.principal,
             quote: a.quote.clone(),
             window_end: a.window_end,
