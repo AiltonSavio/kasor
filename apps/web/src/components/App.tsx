@@ -16,7 +16,9 @@ import { formatUsdc, maxDraw } from "@/lib/money";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import { connectStandardWallet, listStandardWallets, onWalletsChange } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";
-import { Art } from "./Art";
+import { Badge } from "./Badge";
+import { Home } from "./Home";
+import { Stage } from "./Stage";
 
 type Screen =
   | { name: "start" }
@@ -66,10 +68,16 @@ export function App() {
 
   if (screen.name === "sold") {
     const { card } = screen.reveal;
+    const received = formatUsdc(screen.received);
     return (
       <main className="screen">
-        <Header title="Card sold" subtitle={`You receive ${formatUsdc(screen.received)}`} />
-        <Art image={card.imageUrl} name={card.name} dim chip={`Sold for ${formatUsdc(screen.received)}`} />
+        <Stage badge={<Badge label="Sold for" amount={received} />}>
+          <CardImage url={card.imageUrl} name={card.name} dim />
+        </Stage>
+        <div className="below center">
+          <h1 className="title">Card sold</h1>
+          <p className="subtitle">You receive {received}</p>
+        </div>
         <div className="actions">
           <button type="button" className="btn primary" onClick={() => setScreen({ name: "start" })}>
             Done
@@ -82,8 +90,15 @@ export function App() {
   if (screen.name === "ripping") {
     return (
       <main className="screen">
-        <Header title="Opening your pack" subtitle={STAGES[screen.stage]} live />
-        <Art spin />
+        <Stage>
+          <div className="slab-empty" />
+        </Stage>
+        <div className="below center">
+          <h1 className="title">Opening your pack</h1>
+          <p className="subtitle" aria-live="polite">
+            {STAGES[screen.stage]}
+          </p>
+        </div>
         <div className="actions" />
       </main>
     );
@@ -111,18 +126,10 @@ export function App() {
   );
 }
 
-function Header({ title, subtitle, live }: { title: string; subtitle?: string; live?: boolean }) {
-  const long = title.length > 18;
-  return (
-    <header className="head">
-      <h1 className={long ? "title long" : "title"}>{title}</h1>
-      {subtitle ? (
-        <p className="subtitle" aria-live={live ? "polite" : undefined}>
-          {subtitle}
-        </p>
-      ) : null}
-    </header>
-  );
+function CardImage({ url, name, dim }: { url?: string; name: string; dim?: boolean }) {
+  if (!url) return <div className="slab-empty" />;
+  // biome-ignore lint/performance/noImgElement: the Player's own Card, shown as Collector Crypt serves it
+  return <img className={dim ? "slab dim" : "slab"} src={url} alt={name} />;
 }
 
 export function RevealScreen({
@@ -149,8 +156,12 @@ export function RevealScreen({
 
   return (
     <main className="screen">
-      <Header title={reveal.card.name} subtitle={`Buyback Price ${price}`} />
-      <Art image={reveal.card.imageUrl} name={reveal.card.name} />
+      <Stage badge={<Badge label="Buyback Price" amount={price} />}>
+        <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+      </Stage>
+      <div className="below">
+        <h1 className="title">{reveal.card.name}</h1>
+      </div>
       <div className="actions">
         {error ? (
           <p className="error" role="alert">
@@ -167,7 +178,7 @@ export function RevealScreen({
         </div>
         <button type="button" className="btn primary two-line" disabled={selling}>
           Borrow and trade
-          <span className="sub">{draw ? `Draw up to ${draw}` : " "}</span>
+          <span className="sub">{draw ? `Draw up to ${draw}` : "\u00a0"}</span>
         </button>
       </div>
     </main>
@@ -255,69 +266,83 @@ function Start({
     [wallet],
   );
   const afford = balance !== undefined && price !== undefined && balance >= price;
+  const [connectOpen, setConnectOpen] = useState(false);
 
-  return (
-    <main className="screen">
-      <div className="topbar">
-        <span className="tag">Devnet</span>
-        {wallet ? (
-          <button type="button" className="link" onClick={() => onWallet(undefined)}>
-            {wallet.name} {short}
-          </button>
-        ) : null}
-      </div>
-      <Header
-        title={wallet && machine ? `Rip a $${machine.price} pack` : "Rip a pack"}
-        subtitle={wallet && balance !== undefined ? `Balance ${formatUsdc(balance)}` : undefined}
-      />
-      <Art />
-      <div className="actions">
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {wallet ? (
-          <>
-            <button type="button" className="btn secondary" onClick={getUsdc} disabled={busy}>
-              Get {FAUCET_USDC.toString()} devnet USDC
+  const bar = wallet ? (
+    <button
+      type="button"
+      className="pill"
+      onClick={() => onWallet(undefined)}
+      aria-label={`Disconnect ${wallet.name}`}
+    >
+      {short}
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="pill"
+      onClick={() => setConnectOpen((open) => !open)}
+      aria-expanded={connectOpen}
+    >
+      Connect wallet
+    </button>
+  );
+
+  const actions = (
+    <>
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {!wallet && connectOpen ? (
+        <div className="connect">
+          {wallets.map((w) => (
+            <button
+              key={w.name}
+              type="button"
+              className="btn secondary"
+              disabled={busy}
+              onClick={() => connect(() => connectStandardWallet(w))}
+            >
+              Connect {w.name}
             </button>
+          ))}
+          {DEV_WALLET_ENABLED && devAvailable ? (
             <button
               type="button"
-              className="btn primary"
-              disabled={busy || !afford}
-              onClick={() => onRip(PACK_TYPES)}
+              className="btn secondary"
+              disabled={busy}
+              onClick={() => connect(connectDevWallet)}
             >
-              {machine ? `Rip a $${machine.price} pack` : "Rip a pack"}
+              Use dev wallet (devnet only)
             </button>
-          </>
-        ) : (
-          <>
-            {wallets.map((w) => (
-              <button
-                key={w.name}
-                type="button"
-                className="btn secondary"
-                disabled={busy}
-                onClick={() => connect(() => connectStandardWallet(w))}
-              >
-                Connect {w.name}
-              </button>
-            ))}
-            {DEV_WALLET_ENABLED && devAvailable ? (
-              <button
-                type="button"
-                className="btn secondary"
-                disabled={busy}
-                onClick={() => connect(connectDevWallet)}
-              >
-                Use dev wallet (devnet only)
-              </button>
-            ) : null}
-            {wallets.length === 0 && !devAvailable ? <p className="error">No Solana wallet found</p> : null}
-          </>
-        )}
-      </div>
-    </main>
+          ) : null}
+          {wallets.length === 0 && !devAvailable ? <p className="error">No Solana wallet found</p> : null}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className="btn primary"
+        disabled={busy || (wallet !== undefined && !afford)}
+        onClick={() => (wallet ? onRip(PACK_TYPES) : setConnectOpen(true))}
+      >
+        Rip a pack
+      </button>
+      {wallet ? (
+        <div className="devnet">
+          <span className="tag">Devnet</span>
+          <span>
+            {machine ? `$${machine.price} pack` : "Pack"}
+            {balance !== undefined ? ` · Balance ${formatUsdc(balance)}` : ""}
+          </span>
+          <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
+            Get {FAUCET_USDC.toString()} devnet USDC
+          </button>
+        </div>
+      ) : null}
+    </>
   );
+
+  return <Home bar={bar} actions={actions} />;
 }

@@ -1,4 +1,4 @@
-// DEV ONLY: the Reveal with a real devnet Card (saved from a 2026-11-22 pull) and no wallet, for design checks.
+// DEV ONLY: the Reveal with a real devnet Card (the invented Glimmer Otter stand-in) and no wallet, for design checks.
 "use client";
 
 import { notFound } from "next/navigation";
@@ -7,12 +7,12 @@ import type { Reveal } from "@/lib/flow";
 
 const reveal: Reveal = {
   packType: "onepiece_50",
-  buyback: 29_750_000n,
+  buyback: 51_000_000n,
   buybackEndsAt: undefined,
   card: {
     address: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V",
-    name: "2024 #013 Portgas D. Ace PSA 9 J",
-    imageUrl: "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc",
+    name: "Glimmer Otter",
+    imageUrl: "/slab-glimmer-otter.webp",
     insuredValue: 35,
     rarity: "Common",
   },
