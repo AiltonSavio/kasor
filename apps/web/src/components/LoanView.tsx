@@ -118,6 +118,24 @@ export function LoanView({ card }: { card: string }) {
     };
   }, [trade]);
 
+  // The Loan is gone but the simulated order is still open: someone else sold the Card, so the order closes now.
+  useEffect(() => {
+    if (loan !== null || !trade || trade.status === "closed" || !isFilled(trade)) return;
+    let cancelled = false;
+    fetchSolPrice().then(
+      (p) => {
+        if (cancelled) return;
+        const closed = closeTrade(trade, p, Date.now());
+        saveTrade(closed);
+        setTrade(closed);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [loan, trade]);
+
   const refreshClaim = useCallback(async () => {
     if (!wallet) return setClaimable(0n);
     try {
@@ -267,7 +285,7 @@ export function LoanView({ card }: { card: string }) {
               : sold
                 ? claimable > 0n
                   ? "The Card was sold after its Deadline. Your share is waiting."
-                  : "The Card was sold after its Deadline. Any share was paid to you."
+                  : "The Card was sold after its Deadline. Your share was paid to you."
                 : "This Card has no Loan: it was returned or sold."}
           </p>
           {trade ? <TradeSteps trade={trade} /> : null}
