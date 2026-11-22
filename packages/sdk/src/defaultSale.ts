@@ -8,10 +8,24 @@ export const STANDARD_WINDOW_SECS = 259_200n;
 export const GRACE_SECS = 604_800n;
 export const SALE_HALVING_SECS = 172_800n;
 
-/** When the Default Sale opens: the Grace Period after the later of the window end and 72 hours after the Draw. */
+const I64_MIN = -(2n ** 63n);
+const I64_MAX = 2n ** 63n - 1n;
+
+function checkedI64(value: bigint, what: string): bigint {
+  if (value < I64_MIN || value > I64_MAX) {
+    throw new Error(`${what} does not fit a signed 64-bit time`);
+  }
+  return value;
+}
+
+/**
+ * When the Default Sale opens: the Grace Period after the later of the window end and 72 hours after the Draw. Refuses
+ * an opening time that does not fit a signed 64-bit integer, as the program does.
+ */
 export function defaultSaleStart(windowEnd: bigint, drawnAt: bigint): bigint {
-  const standardEnd = drawnAt + STANDARD_WINDOW_SECS;
-  return (windowEnd > standardEnd ? windowEnd : standardEnd) + GRACE_SECS;
+  const standardEnd = checkedI64(drawnAt + STANDARD_WINDOW_SECS, "The end of the standard window");
+  const later = windowEnd > standardEnd ? windowEnd : standardEnd;
+  return checkedI64(later + GRACE_SECS, "The Default Sale opening time");
 }
 
 /**

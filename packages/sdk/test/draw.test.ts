@@ -351,6 +351,15 @@ describe("the Sale Price in the SDK", () => {
     expect(defaultSaleStart(1_000n + 6n * 3_600n, 1_000n)).toBe(1_000n + 259_200n + 604_800n);
     expect(defaultSaleStart(1_000n + 100n * 3_600n, 1_000n)).toBe(1_000n + 100n * 3_600n + 604_800n);
   });
+
+  it("refuses a sale opening time that does not fit a signed 64-bit integer, as the program does", () => {
+    const max = 2n ** 63n - 1n;
+    expect(defaultSaleStart(max - 604_800n, 0n)).toBe(max);
+    expect(() => defaultSaleStart(max - 604_799n, 0n)).toThrow(/does not fit/);
+    expect(defaultSaleStart(0n, max - 259_200n - 604_800n)).toBe(max);
+    expect(() => defaultSaleStart(0n, max - 259_200n - 604_799n)).toThrow(/does not fit/);
+    expect(() => defaultSaleStart(0n, max - 259_199n)).toThrow(/does not fit/);
+  });
 });
 
 describe("the Draw builder and the Player's consent", () => {

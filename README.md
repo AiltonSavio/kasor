@@ -22,3 +22,7 @@ Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with p
 ```
 
 The test fixtures (devnet program binaries and accounts) are committed under `programs/card_margin/tests/fixtures`; `./scripts/dump-fixtures.sh` regenerates them.
+
+## Risks
+
+- **USDC sent to a Custody's receipt account from outside a Settle.** A Custody's receipt account (the USDC account of the Custody, where Collector Crypt pays a buyback) is meant to receive money only inside a Settle, which sweeps it in the same instruction. Money a stranger or a Player sends there by hand reduces no debt. A Reclaim leaves it behind, and it goes to the Player of whichever Loan next sweeps that account (a Settle, or a Default Sale whose Claim account can receive it). A Player who sends USDC there by mistake and then reclaims can lose it to the next Player who borrows against the same Card.
