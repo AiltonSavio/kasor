@@ -28,3 +28,15 @@ export async function findProgramDataAddress(
   });
   return programData;
 }
+
+/** The Loan (`"loan"`) or Custody (`"custody"`) address of a Card. */
+export async function findCardMarginPda(
+  kind: "loan" | "custody",
+  card: Address,
+  programAddress: Address = CARD_MARGIN_PROGRAM_ADDRESS,
+) {
+  return getProgramDerivedAddress({
+    programAddress,
+    seeds: [kind, getAddressEncoder().encode(card)],
+  });
+}

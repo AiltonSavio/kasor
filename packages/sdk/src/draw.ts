@@ -1,0 +1,70 @@
+import {
+  type Address,
+  address,
+  getBase64Encoder,
+  type Instruction,
+  type TransactionSigner,
+} from "@solana/kit";
+import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
+import { getDrawInstructionAsync } from "./generated";
+
+/** What a Draw uses with some room: the program measured about 90,000 on devnet. */
+export const DRAW_COMPUTE_UNIT_LIMIT = 200_000;
+
+/** The `quote` object of Collector Crypt's `POST /api/buyback` response when the request names a `sellerProgram`. */
+export interface CollectorCryptQuote {
+  price: string;
+  expiresAt: number;
+  quoteId: string;
+  destinationOwner: string;
+  memo: string;
+  ed25519Instruction: { programId: string; data: string };
+}
+
+/**
+ * The instructions of a Draw transaction, in order: compute budget, Collector Crypt's Ed25519 verification
+ * taken from the Quote response, and `draw` pointing at it. `windowEnd` is the end of the Buyback Window in
+ * unix seconds (`buybackExpiresAt`); the Attestor must sign the transaction.
+ */
+export async function getDrawInstructions(input: {
+  player: TransactionSigner;
+  attestor: TransactionSigner;
+  card: Address;
+  collection: Address;
+  ccPolicy: Address;
+  usdcMint: Address;
+  poolToken: Address;
+  playerToken: Address;
+  principal: bigint;
+  quote: CollectorCryptQuote;
+  windowEnd: bigint;
+  computeUnitLimit?: number;
+}): Promise<Instruction[]> {
+  const { quote } = input;
+  const computeBudget = getSetComputeUnitLimitInstruction({
+    units: input.computeUnitLimit ?? DRAW_COMPUTE_UNIT_LIMIT,
+  });
+  const verification: Instruction = {
+    programAddress: address(quote.ed25519Instruction.programId),
+    data: new Uint8Array(getBase64Encoder().encode(quote.ed25519Instruction.data)),
+  };
+  const draw = await getDrawInstructionAsync({
+    player: input.player,
+    attestor: input.attestor,
+    card: input.card,
+    collection: input.collection,
+    ccPolicy: input.ccPolicy,
+    usdcMint: input.usdcMint,
+    poolToken: input.poolToken,
+    playerToken: input.playerToken,
+    principal: input.principal,
+    price: BigInt(quote.price),
+    expiresAt: BigInt(quote.expiresAt),
+    quoteId: BigInt(quote.quoteId),
+    destinationOwner: address(quote.destinationOwner),
+    memo: quote.memo,
+    windowEnd: input.windowEnd,
+    ed25519IxIndex: 1,
+  });
+  return [computeBudget, verification, draw];
+}

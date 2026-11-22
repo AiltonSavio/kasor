@@ -40,13 +40,32 @@ export function fixtureAccount(name: string): EncodedAccount {
   };
 }
 
-export async function newSvm(upgradeAuthority: Address): Promise<LiteSVM> {
+export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
+
+/** Adds Metaplex Core, the Card's collection and a clean Card held by `holder`; returns the Card's address. */
+export function addCard(svm: LiteSVM, holder: Address): { card: Address; collection: Address } {
+  svm.addProgramFromFile(CORE_PROGRAM, `${fixtures}programs/mpl_core.so`);
+  const collection = fixtureAccount("collection");
+  const card = fixtureAccount("card");
+  const data = new Uint8Array(card.data);
+  data.set(getAddressEncoder().encode(holder), 1);
+  svm.setAccount(collection);
+  svm.setAccount({ ...card, data });
+  return { card: card.address, collection: collection.address };
+}
+
+export async function newSvm(upgradeAuthority: Address, quoteSigner?: Address): Promise<LiteSVM> {
   const svm = new LiteSVM();
   const elf = new Uint8Array(readFileSync(here("../../../target/deploy/card_margin.so")));
   svm.addProgram(CARD_MARGIN_PROGRAM_ADDRESS, elf);
   await makeUpgradeable(svm, elf, upgradeAuthority);
   svm.addProgramFromFile(CC_PROGRAM, `${fixtures}programs/cc_buyback.so`);
-  svm.setAccount(fixtureAccount("policy"));
+  const policy = fixtureAccount("policy");
+  if (quoteSigner) {
+    const data = new Uint8Array(policy.data);
+    data.set(getAddressEncoder().encode(quoteSigner), 72);
+    svm.setAccount({ ...policy, data });
+  } else svm.setAccount(policy);
   svm.setAccount(fixtureAccount("usdc_mint"));
   return svm;
 }
