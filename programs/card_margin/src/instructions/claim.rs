@@ -21,8 +21,7 @@ pub struct Claim<'info> {
     #[account(
         mut,
         constraint = destination.mint == config.usdc_mint
-            && destination.owner == player.key()
-            && destination.key() != claim_token.key() @ CardMarginError::WrongPlayerDestination,
+            && destination.owner == player.key() @ CardMarginError::WrongPlayerDestination,
     )]
     pub destination: Box<Account<'info, TokenAccount>>,
     #[account(address = config.usdc_mint @ CardMarginError::WrongMint)]

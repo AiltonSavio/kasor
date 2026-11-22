@@ -8,6 +8,7 @@ use solana_sdk::{
     signature::{Keypair, Signer},
 };
 
+type Prepare = fn(&mut Setup, &Pubkey);
 type Tweak = Box<dyn Fn(&mut solana_sdk::instruction::Instruction)>;
 
 const FLOOR: u64 = 50 * USDC;
@@ -408,7 +409,7 @@ fn a_quote_that_collector_crypt_still_honours_settles_after_the_window_end() {
 fn the_player_settles_into_the_account_they_pass_and_only_a_good_one() {
     let stranger = Keypair::new();
     let other_mint_token = Pubkey::new_unique();
-    let cases: Vec<(&str, Pubkey, Option<fn(&mut Setup, &Pubkey)>)> = vec![
+    let cases: Vec<(&str, Pubkey, Option<Prepare>)> = vec![
         (
             "wrong owner",
             token_of(&stranger.pubkey()),
