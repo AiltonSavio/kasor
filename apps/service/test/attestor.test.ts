@@ -1,0 +1,355 @@
+import { CARD_MARGIN_PROGRAM_ADDRESS, getDrawInstructionDataDecoder } from "@card-margin/sdk";
+import {
+  type Address,
+  getBase64Encoder,
+  getTransactionDecoder,
+  type KeyPairSigner,
+  verifySignature,
+} from "@solana/kit";
+import { describe, expect, it } from "vitest";
+import { type AttestDeps, type AttestOutcome, type AttestRequest, attestDraw } from "../src/attestor";
+import { decodeV0Message } from "../src/transaction";
+import {
+  ata,
+  CARD,
+  CUSTODY,
+  fakeCc,
+  fakeChain,
+  loanAddress,
+  NOW,
+  POLICY,
+  REAL_PRICE,
+  REAL_QUOTE,
+  REAL_WINDOW_END,
+  USDC,
+  USDC_MINT,
+  world,
+} from "./support";
+
+const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+const ED25519 = "Ed25519SigVerify111111111111111111111111111";
+
+async function setup(options: Parameters<typeof world>[0] = {}, window = REAL_WINDOW_END) {
+  const w = await world(options);
+  let signs = 0;
+  const attestor: KeyPairSigner = {
+    ...w.attestor,
+    signTransactions: async (...args: Parameters<KeyPairSigner["signTransactions"]>) => {
+      signs++;
+      return w.attestor.signTransactions(...args);
+    },
+  };
+  const cc = fakeCc({ kind: "window", windowEnd: window, price: REAL_PRICE });
+  const deps: AttestDeps = { attestor, chain: fakeChain(w.state), cc, now: () => NOW };
+  const request: AttestRequest = {
+    card: CARD,
+    player: w.player.address,
+    principal: (20n * USDC).toString(),
+    quote: REAL_QUOTE,
+  };
+  return { ...w, deps, cc, request, signs: () => signs, realAttestor: w.attestor };
+}
+
+function refused(outcome: AttestOutcome, reason: string) {
+  expect(outcome).toMatchObject({ ok: false, kind: "refused", reason });
+}
+
+function decode(wire: string) {
+  const tx = getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(wire)));
+  const message = decodeV0Message(tx.messageBytes);
+  return { tx, message };
+}
+
+describe("the transaction the Attestor builds", () => {
+  it("has the Player as fee payer, three instructions, and the Attestor's signature only", async () => {
+    const t = await setup();
+    const outcome = await attestDraw(t.request, t.deps);
+    if (!outcome.ok) throw new Error(`refused: ${outcome.reason}`);
+    const { tx, message } = decode(outcome.transaction);
+
+    expect(message.staticAccounts[0]).toBe(t.player.address);
+    expect(message.header.numSignerAccounts).toBe(2);
+    expect(Object.keys(tx.signatures).sort()).toEqual([t.player.address, t.attestor.address].sort());
+    expect(tx.signatures[t.player.address]).toBeNull();
+    const signature = tx.signatures[t.attestor.address];
+    expect(signature).toBeTruthy();
+    expect(await verifySignature(t.realAttestor.keyPair.publicKey, signature as never, tx.messageBytes)).toBe(
+      true,
+    );
+
+    const programs = message.instructions.map((i) => message.staticAccounts[i.programAddressIndex]);
+    expect(programs).toEqual([COMPUTE_BUDGET, ED25519, CARD_MARGIN_PROGRAM_ADDRESS]);
+    // The Ed25519 verification is Collector Crypt's own, byte for byte.
+    expect(Buffer.from(message.instructions[1]?.data ?? []).toString("base64")).toBe(
+      REAL_QUOTE.ed25519Instruction.data,
+    );
+  });
+
+  it("lists the Attestor as an account of `draw` only, and `draw` carries the Card, the Player and the window end", async () => {
+    const t = await setup();
+    const outcome = await attestDraw(t.request, t.deps);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const { message } = decode(outcome.transaction);
+    const attestorIndex = message.staticAccounts.indexOf(t.attestor.address);
+    const users = message.instructions
+      .map((ix, i) => ({ i, uses: ix.accountIndices?.includes(attestorIndex) ?? false }))
+      .filter((x) => x.uses)
+      .map((x) => x.i);
+    expect(users).toEqual([2]);
+
+    const draw = message.instructions[2];
+    const accounts = (draw?.accountIndices ?? []).map((i) => message.staticAccounts[i]);
+    expect(accounts).toContain(CARD);
+    expect(accounts).toContain(CUSTODY);
+    expect(accounts).toContain(t.player.address);
+    expect(accounts).toContain(await loanAddress());
+    expect(accounts).toContain(await ata(t.player.address));
+    expect(accounts).toContain(USDC_MINT);
+    expect(accounts).toContain(POLICY);
+    const data = getDrawInstructionDataDecoder().decode(draw?.data ?? new Uint8Array());
+    expect(data.principal).toBe(20n * USDC);
+    expect(data.windowEnd).toBe(REAL_WINDOW_END);
+    expect(data.ed25519IxIndex).toBe(1);
+    expect(data.quote.price).toBe(REAL_PRICE);
+    expect(data.quote.quoteId).toBe(BigInt(REAL_QUOTE.quoteId));
+    expect(data.quote.expiresAt).toBe(BigInt(REAL_QUOTE.expiresAt));
+    expect(data.quote.memo).toBe(REAL_QUOTE.memo);
+  });
+
+  it("reports what the Player is about to sign: fee, Floor, window end and the Deadline the Config implies", async () => {
+    const t = await setup();
+    const outcome = await attestDraw(t.request, t.deps);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    expect(outcome.draw).toMatchObject({
+      card: CARD,
+      custody: CUSTODY,
+      player: t.player.address,
+      attestor: t.attestor.address,
+      principal: 20n * USDC,
+      fee: 200_000n,
+      floor: REAL_PRICE,
+      windowEnd: REAL_WINDOW_END,
+      // devnet Longest Loan is 900 s, which comes before the window's end minus 4 hours
+      deadline: NOW + 900n,
+    });
+    expect(outcome.lastValidBlockHeight).toBe(1_000n);
+  });
+
+  it("with no Longest Loan the Deadline is the window end minus the buffer", async () => {
+    const t = await setup({
+      config: { limits: { ...(await world()).state.config.limits, longestLoanSecs: { __option: "None" } } },
+    });
+    const outcome = await attestDraw(t.request, t.deps);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    expect(outcome.draw.deadline).toBe(REAL_WINDOW_END - 4n * 3_600n);
+  });
+});
+
+describe("the end of the Buyback Window", () => {
+  it("is taken from Collector Crypt and never from the request", async () => {
+    const fromCc = NOW + 20n * 86_400n;
+    const t = await setup({}, fromCc);
+    const request = {
+      ...t.request,
+      windowEnd: "1",
+      window_end: 1,
+      buybackExpiresAt: "2030-01-01T00:00:00Z",
+    } as AttestRequest;
+    const outcome = await attestDraw(request, t.deps);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    expect(outcome.draw.windowEnd).toBe(fromCc);
+    const { message } = decode(outcome.transaction);
+    const data = getDrawInstructionDataDecoder().decode(message.instructions[2]?.data ?? new Uint8Array());
+    expect(data.windowEnd).toBe(fromCc);
+    expect(t.cc.windowCalls).toEqual([CARD]);
+  });
+});
+
+describe("refusals, so the Player is told before signing", () => {
+  it("refuses a request it cannot read", async () => {
+    const t = await setup();
+    for (const bad of [
+      { ...t.request, card: "not an address" },
+      { ...t.request, player: "" },
+      { ...t.request, principal: "0" },
+      { ...t.request, principal: "twenty" },
+      { ...t.request, principal: "-5" },
+      { ...t.request, quote: { price: "1" } },
+      { ...t.request, quote: undefined },
+      null,
+    ]) {
+      refused(await attestDraw(bad as never, t.deps), "invalid-request");
+    }
+    expect(t.signs()).toBe(0);
+  });
+
+  it("accepts the whole Collector Crypt response as well as its quote object", async () => {
+    const t = await setup();
+    const outcome = await attestDraw({ ...t.request, quote: { success: true, quote: REAL_QUOTE } }, t.deps);
+    expect(outcome.ok).toBe(true);
+  });
+
+  it("refuses a Loan that does not exist, is already drawn, or belongs to someone else", async () => {
+    const t = await setup();
+    t.state.loans.clear();
+    refused(await attestDraw(t.request, t.deps), "loan-not-found");
+
+    const drawn = await setup({ loan: { state: 1 } });
+    refused(await attestDraw(drawn.request, drawn.deps), "loan-already-drawn");
+
+    const other = await setup();
+    const stranger = await setup();
+    refused(
+      await attestDraw({ ...other.request, player: stranger.player.address }, other.deps),
+      "not-the-loans-player",
+    );
+    expect(other.signs() + drawn.signs()).toBe(0);
+  });
+
+  it("refuses while New Draws are paused", async () => {
+    const t = await setup({ config: { paused: true } });
+    refused(await attestDraw(t.request, t.deps), "paused");
+    expect(t.signs()).toBe(0);
+    expect(t.state.blockhashCalls).toBe(0);
+  });
+
+  it("refuses when its key is not the Attestor the Config names", async () => {
+    const t = await setup();
+    const stranger = await world();
+    t.state.config = stranger.state.config;
+    refused(await attestDraw(t.request, t.deps), "not-the-configured-attestor");
+    expect(t.signs()).toBe(0);
+  });
+
+  it("refuses a Card that its Custody does not hold, and a Player with no USDC account", async () => {
+    const t = await setup();
+    t.state.accounts.delete(CARD);
+    refused(await attestDraw(t.request, t.deps), "card-not-in-custody");
+    const elsewhere = await setup();
+    const card = elsewhere.state.accounts.get(CARD);
+    if (!card) throw new Error("the Card account is missing from the fake chain");
+    elsewhere.state.accounts.set(CARD, { ...card, data: new Uint8Array(10) });
+    refused(await attestDraw(elsewhere.request, elsewhere.deps), "card-not-in-custody");
+
+    const noAta = await setup();
+    noAta.state.accounts.delete(await ata(noAta.player.address));
+    refused(await attestDraw(noAta.request, noAta.deps), "player-usdc-account-missing");
+  });
+
+  it("refuses a Card Collector Crypt will not buy back", async () => {
+    const t = await setup();
+    const deps = { ...t.deps, cc: fakeCc({ kind: "no-buyback" }) };
+    refused(await attestDraw(t.request, deps), "no-buyback");
+    expect(t.signs()).toBe(0);
+  });
+
+  it("refuses a Quote that expires too soon to be signed and sent", async () => {
+    const t = await setup();
+    const soon = { ...t.deps, now: () => BigInt(REAL_QUOTE.expiresAt) - 59n };
+    refused(await attestDraw(t.request, soon), "quote-expired");
+    const fine = { ...t.deps, now: () => BigInt(REAL_QUOTE.expiresAt) - 61n };
+    expect((await attestDraw(t.request, fine)).ok).toBe(true);
+    const gone = { ...t.deps, now: () => BigInt(REAL_QUOTE.expiresAt) + 1n };
+    refused(await attestDraw(t.request, gone), "quote-expired");
+  });
+
+  it("refuses a Quote that is not Collector Crypt's offer for this Custody and Card", async () => {
+    const t = await setup();
+    refused(
+      await attestDraw({ ...t.request, quote: { ...REAL_QUOTE, price: "29750001" } }, t.deps),
+      "quote-does-not-match",
+    );
+    refused(
+      await attestDraw({ ...t.request, quote: { ...REAL_QUOTE, memo: "other" } }, t.deps),
+      "quote-does-not-match",
+    );
+    // a Quote for the same Card but another seller, as when the Player's own address was the seller, hashes differently
+    const other = await setup();
+    other.state.loans.clear();
+    const wrongCustody = await attestDraw(
+      { ...t.request, card: "BYbbpywfd3AuB98Djq1zqz2rbCHYiLKM6hG84pNoCe1z" },
+      t.deps,
+    );
+    expect(wrongCustody.ok).toBe(false);
+    expect(t.signs()).toBe(0);
+  });
+
+  it("refuses a window that has ended, or ends beyond the latest the Config accepts", async () => {
+    const ended = await setup({}, NOW);
+    refused(await attestDraw(ended.request, ended.deps), "window-ended");
+    const past = await setup({}, NOW - 5n);
+    refused(await attestDraw(past.request, past.deps), "window-ended");
+
+    const farLimit = NOW + 31n * 86_400n;
+    const atLimit = await setup({}, farLimit);
+    expect((await attestDraw(atLimit.request, atLimit.deps)).ok).toBe(true);
+    const beyond = await setup({}, farLimit + 1n);
+    refused(await attestDraw(beyond.request, beyond.deps), "window-too-far");
+  });
+
+  it("refuses when less than the buffer plus the least time left remains, and not at the boundary", async () => {
+    const need = 6n * 3_600n;
+    const short = await setup({}, NOW + need - 1n);
+    refused(await attestDraw(short.request, short.deps), "too-little-time-left");
+    expect(short.signs()).toBe(0);
+    const exact = await setup({}, NOW + need);
+    expect((await attestDraw(exact.request, exact.deps)).ok).toBe(true);
+  });
+
+  it("refuses a principal below the smallest Draw, above the share of the Price, above the Loan cap or the total cap", async () => {
+    const t = await setup();
+    const ask = (principal: bigint) => attestDraw({ ...t.request, principal: principal.toString() }, t.deps);
+    refused(await ask(10n * USDC - 1n), "below-smallest-draw");
+    expect((await ask(10n * USDC)).ok).toBe(true);
+    // 75% of 29.75 USDC is 22.3125 USDC
+    expect((await ask(22_312_500n)).ok).toBe(true);
+    refused(await ask(22_312_501n), "above-share-limit");
+
+    const cap = await setup({
+      config: { limits: { ...(await world()).state.config.limits, maxLoan: 15n * USDC } },
+    });
+    refused(await attestDraw(cap.request, cap.deps), "above-loan-cap");
+
+    const total = await setup({ config: { outstandingPrincipal: 981n * USDC } });
+    refused(await attestDraw(total.request, total.deps), "above-total-cap");
+    const justFits = await setup({ config: { outstandingPrincipal: 980n * USDC } });
+    expect((await attestDraw(justFits.request, justFits.deps)).ok).toBe(true);
+  });
+
+  it("never signs, or even fetches a blockhash, for a refused request", async () => {
+    const t = await setup({ config: { paused: true } });
+    await attestDraw(t.request, t.deps);
+    expect(t.signs()).toBe(0);
+    expect(t.state.blockhashCalls).toBe(0);
+  });
+
+  it("says it could not check, rather than refusing, when Collector Crypt or the chain cannot be reached", async () => {
+    const t = await setup();
+    const down = { ...t.deps, cc: fakeCc({ kind: "unreachable", detail: "HTTP 502" }) };
+    expect(await attestDraw(t.request, down)).toMatchObject({
+      ok: false,
+      kind: "unavailable",
+      reason: "collector-crypt-unreachable",
+    });
+    t.state.failWith = new Error("fetch failed");
+    expect(await attestDraw(t.request, t.deps)).toMatchObject({
+      ok: false,
+      kind: "unavailable",
+      reason: "chain-unreachable",
+    });
+    expect(t.signs()).toBe(0);
+  });
+});
+
+describe("what the Attestor will sign", () => {
+  it("signs once, for the transaction it built", async () => {
+    const t = await setup();
+    await attestDraw(t.request, t.deps);
+    expect(t.signs()).toBe(1);
+  });
+
+  it("is the same Address as the key in the Config, so an unrelated key cannot be used by accident", async () => {
+    const t = await setup();
+    expect(t.attestor.address as Address).toBe(t.state.config.attestor);
+  });
+});

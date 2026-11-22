@@ -1,5 +1,27 @@
 {
   "name": "@card-margin/service",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "attestor": "tsx src/attestor-main.ts",
+    "bot": "tsx src/bot-main.ts",
+    "lint": "biome check . && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@card-margin/sdk": "workspace:*",
+    "@solana-program/address-lookup-table": "^0.16.0",
+    "@solana-program/compute-budget": "^0.20.0",
+    "@solana-program/token": "^0.18.0",
+    "@solana/kit": "^8.6.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
 }

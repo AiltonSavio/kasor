@@ -1,0 +1,189 @@
+import {
+  buildSignedTransaction,
+  CARD_MARGIN_PROGRAM_ADDRESS,
+  type Config,
+  decodeConfig,
+  findConfigPda,
+  getLoanDecoder,
+  getLoanSize,
+  LOAN_DISCRIMINATOR,
+  type Loan,
+  LoanState,
+} from "@card-margin/sdk";
+import {
+  type Address,
+  type Blockhash,
+  createSolanaRpc,
+  fetchEncodedAccount,
+  getBase58Decoder,
+  getBase64EncodedWireTransaction,
+  getBase64Encoder,
+  type Instruction,
+  type Signature,
+  type TransactionSigner,
+} from "@solana/kit";
+
+export interface RawAccount {
+  address: Address;
+  owner: Address;
+  data: Uint8Array;
+}
+
+export interface BlockhashLifetime {
+  blockhash: Blockhash;
+  lastValidBlockHeight: bigint;
+}
+
+/** What the Attestor reads from the chain. */
+export interface Chain {
+  getConfig(): Promise<Config>;
+  getLoan(address: Address): Promise<Loan | null>;
+  getAccount(address: Address): Promise<RawAccount | null>;
+  getLatestBlockhash(): Promise<BlockhashLifetime>;
+}
+
+export type SendResult =
+  | { ok: true; signature: string }
+  /** `programError` is the name of our program's error when the transaction failed in it. */
+  | { ok: false; error: string; programError?: string };
+
+/** What the Settle Bot reads and sends. */
+export interface BotChain extends Chain {
+  listDrawnLoans(): Promise<{ address: Address; loan: Loan }[]>;
+  getBalance(address: Address): Promise<bigint>;
+  send(input: { feePayer: TransactionSigner; instructions: Instruction[] }): Promise<SendResult>;
+}
+
+/** Offset of `state` in a Loan account: the discriminator, then `version`, `bump` and `custody_bump`. */
+export const LOAN_STATE_OFFSET = 8 + 3;
+
+/** The name of our program's error in a failed transaction: Anchor's `Error Code` log line, else the `Custom` code. */
+export function programErrorName(error: unknown): string | undefined {
+  const text = (() => {
+    try {
+      return JSON.stringify(error, (_, v) => (typeof v === "bigint" ? v.toString() : v)) ?? "";
+    } catch {
+      return "";
+    }
+  })();
+  const named = /Error Code: (\w+)/.exec(text) ?? /Error Code: (\w+)/.exec(String((error as Error)?.message));
+  if (named?.[1]) return named[1];
+  const custom = /"Custom":(\d+)/.exec(text) ?? /custom program error: 0x([0-9a-f]+)/i.exec(text);
+  if (custom?.[1])
+    return `custom-error-${custom[0].startsWith('"Custom"') ? custom[1] : Number.parseInt(custom[1], 16)}`;
+  return undefined;
+}
+
+export function createChain(options: {
+  rpcUrl: string;
+  /** Address lookup tables (address to its addresses) the Settle transaction is compressed with. */
+  lookupTables?: Record<Address, Address[]>;
+  confirmTimeoutMs?: number;
+}): BotChain {
+  const rpc = createSolanaRpc(options.rpcUrl);
+  const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
+  const base58 = getBase58Decoder();
+
+  const getAccount = async (address: Address): Promise<RawAccount | null> => {
+    const account = await fetchEncodedAccount(rpc, address, { commitment: "confirmed" });
+    return account.exists
+      ? { address, owner: account.programAddress, data: new Uint8Array(account.data) }
+      : null;
+  };
+
+  return {
+    async getConfig() {
+      const [config] = await findConfigPda();
+      const account = await fetchEncodedAccount(rpc, config, { commitment: "confirmed" });
+      if (!account.exists) throw new Error(`the Config account ${config} does not exist`);
+      return decodeConfig(account).data;
+    },
+
+    async getLoan(address) {
+      const account = await getAccount(address);
+      if (!account || account.owner !== CARD_MARGIN_PROGRAM_ADDRESS) return null;
+      return getLoanDecoder().decode(account.data);
+    },
+
+    getAccount,
+
+    async getLatestBlockhash() {
+      return (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
+    },
+
+    async listDrawnLoans() {
+      const accounts = await rpc
+        .getProgramAccounts(CARD_MARGIN_PROGRAM_ADDRESS, {
+          commitment: "confirmed",
+          encoding: "base64",
+          filters: [
+            { dataSize: BigInt(getLoanSize()) },
+            { memcmp: { offset: 0n, bytes: base58.decode(LOAN_DISCRIMINATOR) as never, encoding: "base58" } },
+            {
+              memcmp: {
+                offset: BigInt(LOAN_STATE_OFFSET),
+                bytes: base58.decode(new Uint8Array([LoanState.Drawn])) as never,
+                encoding: "base58",
+              },
+            },
+          ],
+        })
+        .send();
+      return accounts.map(({ pubkey, account }) => ({
+        address: pubkey,
+        loan: getLoanDecoder().decode(new Uint8Array(getBase64Encoder().encode(account.data[0]))),
+      }));
+    },
+
+    async getBalance(address) {
+      return (await rpc.getBalance(address, { commitment: "confirmed" }).send()).value;
+    },
+
+    async send({ feePayer, instructions }) {
+      let signature: Signature;
+      let lastValidBlockHeight: bigint;
+      try {
+        const lifetime = await this.getLatestBlockhash();
+        lastValidBlockHeight = lifetime.lastValidBlockHeight;
+        const signed = await buildSignedTransaction({
+          feePayer,
+          instructions,
+          blockhash: lifetime,
+          lookupTables: options.lookupTables,
+        });
+        signature = await rpc
+          .sendTransaction(getBase64EncodedWireTransaction(signed), {
+            encoding: "base64",
+            preflightCommitment: "confirmed",
+          })
+          .send();
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+          programError: programErrorName(error),
+        };
+      }
+      const deadline = Date.now() + confirmTimeoutMs;
+      while (Date.now() < deadline) {
+        const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
+        if (status?.err) {
+          return {
+            ok: false,
+            error: `${signature} failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+            programError: programErrorName(status.err),
+          };
+        }
+        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
+          return { ok: true, signature };
+        }
+        if ((await rpc.getBlockHeight({ commitment: "confirmed" }).send()) > lastValidBlockHeight) break;
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+      return {
+        ok: false,
+        error: `${signature} was not confirmed before its blockhash expired or ${confirmTimeoutMs} ms passed`,
+      };
+    },
+  };
+}

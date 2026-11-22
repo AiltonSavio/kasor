@@ -1,0 +1,8 @@
+{
+  "note": "Real devnet capture, ticket 05, 2026-11-22: GET /api/buyback/available?nft=4jSyN6uP... after the Deposit",
+  "response": {
+    "available": true,
+    "amount": 29750000,
+    "buybackExpiresAt": "2026-12-22T12:45:24.090Z"
+  }
+}

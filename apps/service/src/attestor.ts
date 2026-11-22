@@ -1,0 +1,391 @@
+import {
+  CARD_MARGIN_PROGRAM_ADDRESS,
+  type CollectorCryptQuote,
+  findCardMarginPda,
+  findPoolTokenAddress,
+  getDrawInstructionDataDecoder,
+  getDrawInstructions,
+  LoanState,
+} from "@card-margin/sdk";
+import {
+  type Address,
+  address,
+  appendTransactionMessageInstructions,
+  assertIsTransactionWithinSizeLimit,
+  compileTransaction,
+  createNoopSigner,
+  createTransactionMessage,
+  getBase64Decoder,
+  getBase64Encoder,
+  getTransactionEncoder,
+  type KeyPairSigner,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
+  type Transaction,
+} from "@solana/kit";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import type { CollectorCrypt } from "./cc";
+import type { Chain } from "./chain";
+import { CORE_PROGRAM, parseCoreAsset } from "./core";
+import { ED25519_PROGRAM, ed25519Message, parseQuote, quoteDigest } from "./quote";
+import { decodeV0Message } from "./transaction";
+
+const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+const BPS = 10_000n;
+
+/** What a Player's client sends. The end of the Buyback Window is not in it: the Attestor reads that itself. */
+export interface AttestRequest {
+  card: string;
+  player: string;
+  /** USDC base units, a whole number. */
+  principal: string | bigint;
+  /** The `quote` object of Collector Crypt's response for the Card's Custody, or the whole response. */
+  quote: unknown;
+}
+
+export interface AttestDeps {
+  attestor: KeyPairSigner;
+  chain: Chain;
+  cc: CollectorCrypt;
+  /** Unix seconds. */
+  now?: () => bigint;
+  /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
+  quoteMinLifetimeSecs?: bigint;
+}
+
+/** The reasons the Attestor refuses a Draw, named so a client can tell the Player. */
+export type RefusalReason =
+  | "invalid-request"
+  | "loan-not-found"
+  | "loan-already-drawn"
+  | "not-the-loans-player"
+  | "paused"
+  | "not-the-configured-attestor"
+  | "card-not-in-custody"
+  | "player-usdc-account-missing"
+  | "no-buyback"
+  | "quote-expired"
+  | "quote-does-not-match"
+  | "window-ended"
+  | "window-too-far"
+  | "too-little-time-left"
+  | "below-smallest-draw"
+  | "above-share-limit"
+  | "above-loan-cap"
+  | "above-total-cap";
+
+/** The Attestor could not check, which is not a refusal: try again. */
+export type UnavailableReason = "collector-crypt-unreachable" | "chain-unreachable";
+
+export interface DrawSummary {
+  card: Address;
+  custody: Address;
+  loan: Address;
+  player: Address;
+  attestor: Address;
+  principal: bigint;
+  fee: bigint;
+  floor: bigint;
+  /** From Collector Crypt's `buybackExpiresAt`. */
+  windowEnd: bigint;
+  /** What the Config implies if the Draw lands now; the program fixes it with its own clock. */
+  deadline: bigint;
+}
+
+export type AttestOutcome =
+  | {
+      ok: true;
+      /** Base64 wire transaction, signed by the Attestor and waiting for the Player's signature. */
+      transaction: string;
+      blockhash: string;
+      lastValidBlockHeight: bigint;
+      draw: DrawSummary;
+    }
+  | { ok: false; kind: "refused"; reason: RefusalReason; message: string }
+  /** `detail` is for the service's own log: it can hold an RPC URL, so the HTTP wrapper does not send it. */
+  | { ok: false; kind: "unavailable"; reason: UnavailableReason; message: string; detail: string };
+
+const refuse = (reason: RefusalReason, message: string): AttestOutcome => ({
+  ok: false,
+  kind: "refused",
+  reason,
+  message,
+});
+const unavailable = (reason: UnavailableReason, detail: string): AttestOutcome => ({
+  ok: false,
+  kind: "unavailable",
+  reason,
+  message:
+    reason === "chain-unreachable"
+      ? "The Attestor could not read the chain; try again."
+      : "The Attestor could not reach Collector Crypt; try again.",
+  detail,
+});
+
+type ParsedRequest = { card: Address; player: Address; principal: bigint; quote: CollectorCryptQuote };
+
+function parseRequest(raw: unknown): ParsedRequest | { error: string } {
+  const request = raw as Partial<AttestRequest> | null;
+  if (!request || typeof request !== "object") return { error: "the request is not an object" };
+  let card: Address;
+  let player: Address;
+  try {
+    card = address(String(request.card));
+  } catch {
+    return { error: "card is not an address" };
+  }
+  try {
+    player = address(String(request.player));
+  } catch {
+    return { error: "player is not an address" };
+  }
+  const raw_principal = request.principal;
+  let principal: bigint;
+  if (typeof raw_principal === "bigint") principal = raw_principal;
+  else if (typeof raw_principal === "string" && /^\d{1,20}$/.test(raw_principal))
+    principal = BigInt(raw_principal);
+  else return { error: "principal is not a whole number of USDC base units" };
+  if (principal <= 0n) return { error: "principal must be above zero" };
+  const parsed = parseQuote(request.quote);
+  if ("error" in parsed) return { error: parsed.error };
+  return { card, player, principal, quote: parsed.quote };
+}
+
+async function readChain(chain: Chain, input: { loanAddress: Address; card: Address; player: Address }) {
+  const config = await chain.getConfig();
+  const [tokenAddress] = await findAssociatedTokenPda({
+    owner: input.player,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: config.usdcMint,
+  });
+  const [loan, cardAccount, tokenAccount] = await Promise.all([
+    chain.getLoan(input.loanAddress),
+    chain.getAccount(input.card),
+    chain.getAccount(tokenAddress),
+  ]);
+  return {
+    config,
+    loan,
+    cardAccount,
+    token: { address: tokenAddress, exists: tokenAccount?.owner === TOKEN_PROGRAM_ADDRESS },
+  };
+}
+
+/**
+ * Checks a Draw against the Loan, the Config and Collector Crypt, and when the program would accept it returns the Draw
+ * transaction signed by the Attestor and waiting for the Player. A Draw the program would refuse comes back as a named
+ * refusal and is never signed. The Attestor signs only the transaction built here, and only `draw` lists its key.
+ */
+export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): Promise<AttestOutcome> {
+  const parsed = parseRequest(rawRequest);
+  if ("error" in parsed) return refuse("invalid-request", parsed.error);
+  const { card, player, principal, quote } = parsed;
+  const now = (deps.now ?? (() => BigInt(Math.floor(Date.now() / 1_000))))();
+
+  const [[loanAddress], [custody]] = await Promise.all([
+    findCardMarginPda("loan", card),
+    findCardMarginPda("custody", card),
+  ]);
+
+  let read: Awaited<ReturnType<typeof readChain>>;
+  try {
+    read = await readChain(deps.chain, { loanAddress, card, player });
+  } catch (error) {
+    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+  }
+  const { config, loan, cardAccount, token } = read;
+
+  if (!loan) return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
+  if (loan.state !== LoanState.Deposited)
+    return refuse("loan-already-drawn", "This Loan has already been drawn.");
+  if (loan.player !== player)
+    return refuse("not-the-loans-player", "The Card was deposited by another Player.");
+  if (config.paused) return refuse("paused", "New Draws are paused.");
+  if (config.attestor !== deps.attestor.address) {
+    return refuse(
+      "not-the-configured-attestor",
+      "This service's key is not the Attestor named in the Config.",
+    );
+  }
+  const held = cardAccount && cardAccount.owner === CORE_PROGRAM ? parseCoreAsset(cardAccount.data) : null;
+  if (!held || held.holder !== custody)
+    return refuse("card-not-in-custody", "The Card is not held by its Custody.");
+  if (!token.exists)
+    return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");
+
+  const window = await deps.cc.buybackWindow(card);
+  if (window.kind === "unreachable") return unavailable("collector-crypt-unreachable", window.detail);
+  if (window.kind === "no-buyback")
+    return refuse("no-buyback", "Collector Crypt offers no buyback for this Card.");
+  const windowEnd = window.windowEnd;
+
+  const minLifetime = deps.quoteMinLifetimeSecs ?? 60n;
+  if (BigInt(quote.expiresAt) - now < minLifetime) {
+    return refuse(
+      "quote-expired",
+      "The Quote expires too soon to sign and send: ask Collector Crypt for a new one.",
+    );
+  }
+  const message = ed25519Message(Buffer.from(getBase64Encoder().encode(quote.ed25519Instruction.data)));
+  const digest = quoteDigest({
+    ccProgram: config.ccProgram,
+    seller: custody,
+    asset: card,
+    paymentMint: config.usdcMint,
+    quote,
+  });
+  if (!message || Buffer.compare(Buffer.from(message), Buffer.from(digest)) !== 0) {
+    return refuse(
+      "quote-does-not-match",
+      "The Quote is not Collector Crypt's offer for this Card's Custody.",
+    );
+  }
+
+  const limits = config.limits;
+  if (windowEnd <= now) return refuse("window-ended", "The Buyback Window has ended.");
+  if (windowEnd > now + limits.maxWindowSecs) {
+    return refuse("window-too-far", "The Buyback Window ends later than the Config accepts.");
+  }
+  const windowDeadline = windowEnd - limits.windowBufferSecs;
+  if (windowDeadline - now < limits.minTimeLeftSecs) {
+    return refuse("too-little-time-left", "Too little of the Buyback Window is left for a Loan.");
+  }
+  const longest = limits.longestLoanSecs.__option === "Some" ? now + limits.longestLoanSecs.value : null;
+  const deadline = longest !== null && longest < windowDeadline ? longest : windowDeadline;
+
+  const price = BigInt(quote.price);
+  if (principal < limits.minDraw)
+    return refuse("below-smallest-draw", "The principal is below the smallest Draw.");
+  if (principal > (price * BigInt(limits.maxDrawBps)) / BPS) {
+    return refuse(
+      "above-share-limit",
+      "The principal is above the share of the Buyback Price a Draw may take.",
+    );
+  }
+  if (principal > limits.maxLoan)
+    return refuse("above-loan-cap", "The principal is above the largest single Loan.");
+  if (config.outstandingPrincipal + principal > limits.maxOutstanding) {
+    return refuse("above-total-cap", "The Pool's total outstanding would pass its cap.");
+  }
+  const fee = (principal * BigInt(limits.feeBps) + BPS - 1n) / BPS;
+
+  const lifetime = await deps.chain.getLatestBlockhash().catch(() => null);
+  if (!lifetime) return unavailable("chain-unreachable", "could not get a blockhash");
+
+  const playerSigner = createNoopSigner(player);
+  const instructions = await getDrawInstructions({
+    player: playerSigner,
+    attestor: deps.attestor,
+    card,
+    collection: held.collection,
+    ccPolicy: config.ccPolicy,
+    usdcMint: config.usdcMint,
+    poolToken: await findPoolTokenAddress(config.usdcMint),
+    playerToken: token.address,
+    principal,
+    quote,
+    windowEnd,
+  });
+  const unsigned = compileTransaction(
+    pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayerSigner(playerSigner, m),
+      (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
+      (m) => appendTransactionMessageInstructions(instructions, m),
+    ),
+  );
+  assertIsTransactionWithinSizeLimit(unsigned);
+  assertDrawTransaction(unsigned, {
+    player,
+    attestor: deps.attestor.address,
+    card,
+    principal,
+    windowEnd,
+    quote,
+  });
+
+  const [signatures] = await deps.attestor.signTransactions([unsigned]);
+  const signature = signatures?.[deps.attestor.address];
+  if (!signature) throw new Error("the Attestor's signer returned no signature");
+  const signed = { ...unsigned, signatures: { ...unsigned.signatures, [deps.attestor.address]: signature } };
+
+  return {
+    ok: true,
+    transaction: getBase64Decoder().decode(getTransactionEncoder().encode(signed)),
+    blockhash: lifetime.blockhash,
+    lastValidBlockHeight: lifetime.lastValidBlockHeight,
+    draw: {
+      card,
+      custody,
+      loan: loanAddress,
+      player,
+      attestor: deps.attestor.address,
+      principal,
+      fee,
+      floor: price,
+      windowEnd,
+      deadline,
+    },
+  };
+}
+
+/**
+ * Throws unless `transaction` is exactly a Draw as built here: the Player pays the fee, three instructions
+ * (compute budget, Collector Crypt's Ed25519 verification, `draw`), only `draw` lists the Attestor, the two signers are
+ * the Player and the Attestor, and `draw`'s arguments are the ones the Attestor computed. It runs before anything is signed.
+ */
+export function assertDrawTransaction(
+  transaction: Transaction,
+  expected: {
+    player: Address;
+    attestor: Address;
+    card: Address;
+    principal: bigint;
+    windowEnd: bigint;
+    quote: CollectorCryptQuote;
+  },
+): void {
+  const fail = (what: string): never => {
+    throw new Error(`refusing to sign: ${what}`);
+  };
+  const message = decodeV0Message(transaction.messageBytes);
+  const accounts = message.staticAccounts;
+  if (message.addressTableLookups?.length) fail("the transaction uses lookup tables");
+  if (accounts[0] !== expected.player) fail("the fee payer is not the Player");
+  const signers = accounts.slice(0, message.header.numSignerAccounts);
+  if (signers.length !== 2 || !signers.includes(expected.player) || !signers.includes(expected.attestor)) {
+    fail("the signers are not exactly the Player and the Attestor");
+  }
+  const programs = message.instructions.map((ix) => accounts[ix.programAddressIndex]);
+  if (programs.join() !== [COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, CARD_MARGIN_PROGRAM_ADDRESS].join()) {
+    fail(`the instructions are not compute budget, Ed25519 and draw (found ${programs.join(", ")})`);
+  }
+  const attestorIndex = accounts.indexOf(expected.attestor);
+  const using = message.instructions.flatMap((ix, i) =>
+    ix.accountIndices?.includes(attestorIndex) ? [i] : [],
+  );
+  if (using.join() !== "2") fail("the Attestor is listed outside `draw`");
+  const [, verification, draw] = message.instructions;
+  const verificationData = Buffer.from(verification?.data ?? []).toString("base64");
+  if (
+    verificationData !== expected.quote.ed25519Instruction.data ||
+    (verification?.accountIndices?.length ?? 0) !== 0
+  ) {
+    fail("the Ed25519 instruction is not the Quote's own");
+  }
+  const drawAccounts = (draw?.accountIndices ?? []).map((i) => accounts[i]);
+  if (!drawAccounts.includes(expected.card)) fail("`draw` does not name the Card");
+  const data = getDrawInstructionDataDecoder().decode(draw?.data ?? new Uint8Array());
+  const quote = data.quote;
+  const matches =
+    data.principal === expected.principal &&
+    data.windowEnd === expected.windowEnd &&
+    data.ed25519IxIndex === 1 &&
+    quote.price === BigInt(expected.quote.price) &&
+    quote.expiresAt === BigInt(expected.quote.expiresAt) &&
+    quote.quoteId === BigInt(expected.quote.quoteId) &&
+    quote.destinationOwner === expected.quote.destinationOwner &&
+    quote.memo === expected.quote.memo;
+  if (!matches) fail("`draw`'s arguments are not the ones computed");
+}
