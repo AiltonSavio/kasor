@@ -8,6 +8,106 @@
   },
   "instructions": [
     {
+      "name": "deposit_card",
+      "discriminator": [
+        221,
+        131,
+        111,
+        52,
+        236,
+        215,
+        120,
+        228
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true
+        },
+        {
+          "name": "collection",
+          "writable": true
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "fund_pool",
       "discriminator": [
         36,
@@ -169,6 +269,90 @@
           }
         }
       ]
+    },
+    {
+      "name": "reclaim",
+      "discriminator": [
+        44,
+        177,
+        236,
+        249,
+        145,
+        109,
+        163,
+        186
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "collection",
+          "writable": true
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "set_paused",
@@ -364,6 +548,19 @@
         204,
         130
       ]
+    },
+    {
+      "name": "Loan",
+      "discriminator": [
+        20,
+        195,
+        70,
+        117,
+        165,
+        227,
+        182,
+        1
+      ]
     }
   ],
   "errors": [
@@ -386,6 +583,46 @@
       "code": 6003,
       "name": "NotUpgradeAuthority",
       "msg": "Only the program's upgrade authority may initialize it"
+    },
+    {
+      "code": 6004,
+      "name": "NotACoreAsset",
+      "msg": "The account is not a Metaplex Core asset"
+    },
+    {
+      "code": 6005,
+      "name": "MalformedCard",
+      "msg": "The Card's data is cut short or malformed"
+    },
+    {
+      "code": 6006,
+      "name": "CardNotHeldByPlayer",
+      "msg": "The Player does not hold the Card"
+    },
+    {
+      "code": 6007,
+      "name": "CollectionMismatch",
+      "msg": "The collection account is not the Card's collection"
+    },
+    {
+      "code": 6008,
+      "name": "CardFrozen",
+      "msg": "The Card is frozen"
+    },
+    {
+      "code": 6009,
+      "name": "CardHasForeignPlugin",
+      "msg": "The Card carries a plugin that Collector Crypt's Cards do not"
+    },
+    {
+      "code": 6010,
+      "name": "NotLoanPlayer",
+      "msg": "Only the Loan's Player may do this"
+    },
+    {
+      "code": 6011,
+      "name": "LoanNotDeposited",
+      "msg": "The Loan has a debt; this path only returns a Card that was never drawn against"
     }
   ],
   "types": [
@@ -528,6 +765,102 @@
             "type": {
               "option": "i64"
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Loan",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "custody_bump",
+            "type": "u8"
+          },
+          {
+            "name": "state",
+            "type": {
+              "defined": {
+                "name": "LoanState"
+              }
+            }
+          },
+          {
+            "name": "standard",
+            "docs": [
+              "0 is a Metaplex Core asset."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "loan_number",
+            "type": "u64"
+          },
+          {
+            "name": "pool",
+            "docs": [
+              "The Config address of the Pool this Loan draws from."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "card",
+            "type": "pubkey"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          },
+          {
+            "name": "floor",
+            "type": "u64"
+          },
+          {
+            "name": "window_end",
+            "type": "i64"
+          },
+          {
+            "name": "deadline",
+            "type": "i64"
+          },
+          {
+            "name": "deposited_at",
+            "type": "i64"
+          },
+          {
+            "name": "drawn_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LoanState",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Deposited"
+          },
+          {
+            "name": "Drawn"
           }
         ]
       }

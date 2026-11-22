@@ -1,0 +1,3 @@
+Read from devnet (https://api.devnet.solana.com) on 2026-11-22 at slot 525073685.
+card: a clean Collector Crypt Card (its only asset-level plugin is the permanent freeze delegate every Card carries, not frozen).
+card_listed: a Card listed on Collector Crypt's marketplace: an owner-added freeze delegate (frozen) and transfer delegate.

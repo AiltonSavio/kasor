@@ -3,6 +3,8 @@ use anchor_lang::prelude::*;
 
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const POOL_SEED: &[u8] = b"pool";
+pub const LOAN_SEED: &[u8] = b"loan";
+pub const CUSTODY_SEED: &[u8] = b"custody";
 
 pub const USDC: u64 = 1_000_000;
 pub const HARD_MAX_DRAW_BPS: u16 = 8_000;
@@ -13,6 +15,8 @@ pub const HARD_MAX_WINDOW_SECS: i64 = 31 * 86_400;
 pub const SHORTEST_LONGEST_LOAN_SECS: i64 = 60;
 
 pub const CONFIG_VERSION: u8 = 1;
+pub const LOAN_VERSION: u8 = 1;
+pub const STANDARD_CORE: u8 = 0;
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub struct Limits {
@@ -78,4 +82,33 @@ pub struct Config {
     /// USDC the admin has put in, net of what the admin has taken out. USDC sent by anyone else is not counted.
     pub funded: u64,
     pub next_loan_number: u64,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
+pub enum LoanState {
+    Deposited,
+    Drawn,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Loan {
+    pub version: u8,
+    pub bump: u8,
+    pub custody_bump: u8,
+    pub state: LoanState,
+    /// 0 is a Metaplex Core asset.
+    pub standard: u8,
+    pub loan_number: u64,
+    /// The Config address of the Pool this Loan draws from.
+    pub pool: Pubkey,
+    pub player: Pubkey,
+    pub card: Pubkey,
+    pub principal: u64,
+    pub fee: u64,
+    pub floor: u64,
+    pub window_end: i64,
+    pub deadline: i64,
+    pub deposited_at: i64,
+    pub drawn_at: i64,
 }

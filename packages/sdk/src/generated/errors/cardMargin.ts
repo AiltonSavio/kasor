@@ -17,12 +17,28 @@ export const CARD_MARGIN_ERROR__ZERO_AMOUNT = 0x1771; // 6001
 export const CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK = 0x1772; // 6002
 /** NotUpgradeAuthority: Only the program's upgrade authority may initialize it */
 export const CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY = 0x1773; // 6003
+/** NotACoreAsset: The account is not a Metaplex Core asset */
+export const CARD_MARGIN_ERROR__NOT_A_CORE_ASSET = 0x1774; // 6004
+/** MalformedCard: The Card's data is cut short or malformed */
+export const CARD_MARGIN_ERROR__MALFORMED_CARD = 0x1775; // 6005
+/** CardNotHeldByPlayer: The Player does not hold the Card */
+export const CARD_MARGIN_ERROR__CARD_NOT_HELD_BY_PLAYER = 0x1776; // 6006
+/** CollectionMismatch: The collection account is not the Card's collection */
+export const CARD_MARGIN_ERROR__COLLECTION_MISMATCH = 0x1777; // 6007
+/** CardFrozen: The Card is frozen */
+export const CARD_MARGIN_ERROR__CARD_FROZEN = 0x1778; // 6008
+/** CardHasForeignPlugin: The Card carries a plugin that Collector Crypt's Cards do not */
+export const CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN = 0x1779; // 6009
+/** NotLoanPlayer: Only the Loan's Player may do this */
+export const CARD_MARGIN_ERROR__NOT_LOAN_PLAYER = 0x177a; // 6010
+/** LoanNotDeposited: The Loan has a debt; this path only returns a Card that was never drawn against */
+export const CARD_MARGIN_ERROR__LOAN_NOT_DEPOSITED = 0x177b; // 6011
 
-export type CardMarginError = typeof CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY | typeof CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK | typeof CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__ZERO_AMOUNT;
+export type CardMarginError = typeof CARD_MARGIN_ERROR__CARD_FROZEN | typeof CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN | typeof CARD_MARGIN_ERROR__CARD_NOT_HELD_BY_PLAYER | typeof CARD_MARGIN_ERROR__COLLECTION_MISMATCH | typeof CARD_MARGIN_ERROR__LOAN_NOT_DEPOSITED | typeof CARD_MARGIN_ERROR__MALFORMED_CARD | typeof CARD_MARGIN_ERROR__NOT_A_CORE_ASSET | typeof CARD_MARGIN_ERROR__NOT_LOAN_PLAYER | typeof CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY | typeof CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK | typeof CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__ZERO_AMOUNT;
 
 let cardMarginErrorMessages: Record<CardMarginError, string> | undefined;
 if (process.env['NODE_ENV'] !== 'production') {
-  cardMarginErrorMessages = { [CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority may initialize it`, [CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK]: `The policy account is not owned by the cc_buyback program`, [CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS]: `A setting is outside its hard bounds`, [CARD_MARGIN_ERROR__ZERO_AMOUNT]: `The amount must be above zero` };
+  cardMarginErrorMessages = { [CARD_MARGIN_ERROR__CARD_FROZEN]: `The Card is frozen`, [CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN]: `The Card carries a plugin that Collector Crypt's Cards do not`, [CARD_MARGIN_ERROR__CARD_NOT_HELD_BY_PLAYER]: `The Player does not hold the Card`, [CARD_MARGIN_ERROR__COLLECTION_MISMATCH]: `The collection account is not the Card's collection`, [CARD_MARGIN_ERROR__LOAN_NOT_DEPOSITED]: `The Loan has a debt; this path only returns a Card that was never drawn against`, [CARD_MARGIN_ERROR__MALFORMED_CARD]: `The Card's data is cut short or malformed`, [CARD_MARGIN_ERROR__NOT_A_CORE_ASSET]: `The account is not a Metaplex Core asset`, [CARD_MARGIN_ERROR__NOT_LOAN_PLAYER]: `Only the Loan's Player may do this`, [CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority may initialize it`, [CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK]: `The policy account is not owned by the cc_buyback program`, [CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS]: `A setting is outside its hard bounds`, [CARD_MARGIN_ERROR__ZERO_AMOUNT]: `The amount must be above zero` };
 }
 
 export function getCardMarginErrorMessage(code: CardMarginError): string {

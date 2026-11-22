@@ -1,0 +1,227 @@
+use super::*;
+use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};
+use anchor_spl::associated_token::get_associated_token_address;
+use card_margin::{accounts, instruction, state::Config, state::Limits};
+use solana_sdk::{
+    instruction::Instruction,
+    pubkey::Pubkey,
+    signature::{Keypair, Signer},
+    system_program,
+};
+
+pub const USDC: u64 = 1_000_000;
+
+pub fn refused(result: Result<(), String>, reason: &str, what: &str) {
+    let error = result.expect_err(what);
+    assert!(
+        error.contains(reason),
+        "{what}: expected {reason}, got\n{error}"
+    );
+}
+
+pub fn config_address() -> Pubkey {
+    Pubkey::find_program_address(&[b"config"], &card_margin::ID).0
+}
+
+pub fn pool_authority() -> Pubkey {
+    Pubkey::find_program_address(&[b"pool"], &card_margin::ID).0
+}
+
+pub fn pool_token() -> Pubkey {
+    get_associated_token_address(&pool_authority(), &pk(USDC_MINT))
+}
+
+pub fn default_limits() -> Limits {
+    Limits {
+        max_draw_bps: 7_500,
+        fee_bps: 100,
+        min_draw: 10 * USDC,
+        max_loan: 200 * USDC,
+        max_outstanding: 1_000 * USDC,
+        window_buffer_secs: 4 * 3_600,
+        min_time_left_secs: 2 * 3_600,
+        max_window_secs: 72 * 3_600,
+        longest_loan_secs: None,
+    }
+}
+
+pub fn initialize_ix(admin: &Pubkey, attestor: Pubkey, limits: Limits) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::Initialize {
+            admin: *admin,
+            program: card_margin::ID,
+            program_data: program_data_address(),
+            config: config_address(),
+            pool_authority: pool_authority(),
+            usdc_mint: pk(USDC_MINT),
+            pool_token: pool_token(),
+            cc_program: pk(CC_PROGRAM),
+            cc_policy: pk(POLICY),
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::id(),
+        }
+        .to_account_metas(None),
+        data: instruction::Initialize { attestor, limits }.data(),
+    }
+}
+
+pub fn update_config_ix(admin: &Pubkey, attestor: Pubkey, limits: Limits) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::UpdateConfig {
+            admin: *admin,
+            config: config_address(),
+        }
+        .to_account_metas(None),
+        data: instruction::UpdateConfig { attestor, limits }.data(),
+    }
+}
+
+pub fn set_paused_ix(admin: &Pubkey, paused: bool) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::SetPaused {
+            admin: *admin,
+            config: config_address(),
+        }
+        .to_account_metas(None),
+        data: instruction::SetPaused { paused }.data(),
+    }
+}
+
+pub fn fund_pool_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::FundPool {
+            admin: *admin,
+            config: config_address(),
+            admin_token: *admin_token,
+            pool_token: pool_token(),
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::FundPool { amount }.data(),
+    }
+}
+
+pub fn withdraw_pool_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::WithdrawPool {
+            admin: *admin,
+            config: config_address(),
+            pool_authority: pool_authority(),
+            pool_token: pool_token(),
+            admin_token: *admin_token,
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::WithdrawPool { amount }.data(),
+    }
+}
+
+pub struct World {
+    pub h: Harness,
+    pub admin: Keypair,
+    pub attestor: Pubkey,
+    pub admin_token: Pubkey,
+}
+
+pub fn world() -> World {
+    let admin = Keypair::new();
+    let mut h = Harness::with_card_margin(&admin.pubkey());
+    h.fund(&admin.pubkey(), 10_000_000_000);
+    let admin_token = get_associated_token_address(&admin.pubkey(), &pk(USDC_MINT));
+    set_token_account(
+        &mut h.svm,
+        &admin_token,
+        &pk(USDC_MINT),
+        &admin.pubkey(),
+        500 * USDC,
+    );
+    World {
+        h,
+        admin,
+        attestor: Pubkey::new_unique(),
+        admin_token,
+    }
+}
+
+pub fn initialized() -> World {
+    let mut w = world();
+    let ix = initialize_ix(&w.admin.pubkey(), w.attestor, default_limits());
+    w.h.send(&w.admin, &[], &[ix]).unwrap();
+    w
+}
+
+pub fn stranger(w: &mut World, usdc: u64) -> (Keypair, Pubkey) {
+    let who = Keypair::new();
+    w.h.fund(&who.pubkey(), 1_000_000_000);
+    let token = get_associated_token_address(&who.pubkey(), &pk(USDC_MINT));
+    set_token_account(&mut w.h.svm, &token, &pk(USDC_MINT), &who.pubkey(), usdc);
+    (who, token)
+}
+
+pub fn config(w: &World) -> Config {
+    let data = w.h.svm.get_account(&config_address()).unwrap().data;
+    Config::try_deserialize(&mut data.as_slice()).unwrap()
+}
+
+pub fn config_bytes(w: &World) -> Vec<u8> {
+    w.h.svm.get_account(&config_address()).unwrap().data
+}
+
+pub fn loan_address(card: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[b"loan", card.as_ref()], &card_margin::ID).0
+}
+
+pub fn custody_address(card: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[b"custody", card.as_ref()], &card_margin::ID).0
+}
+
+pub fn deposit_card_ix(player: &Pubkey, card: &Pubkey, collection: &Pubkey) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::DepositCard {
+            player: *player,
+            config: config_address(),
+            loan: loan_address(card),
+            card: *card,
+            collection: *collection,
+            custody: custody_address(card),
+            core_program: pk(CORE_PROGRAM),
+            system_program: system_program::id(),
+        }
+        .to_account_metas(None),
+        data: instruction::DepositCard {}.data(),
+    }
+}
+
+pub fn reclaim_ix(player: &Pubkey, card: &Pubkey, collection: &Pubkey) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::Reclaim {
+            player: *player,
+            loan: loan_address(card),
+            card: *card,
+            collection: *collection,
+            custody: custody_address(card),
+            core_program: pk(CORE_PROGRAM),
+            system_program: system_program::id(),
+        }
+        .to_account_metas(None),
+        data: instruction::Reclaim {}.data(),
+    }
+}
+
+pub fn loan(w: &World, card: &Pubkey) -> Option<card_margin::state::Loan> {
+    let account = w.h.svm.get_account(&loan_address(card))?;
+    if account.data.is_empty() {
+        return None;
+    }
+    Some(card_margin::state::Loan::try_deserialize(&mut account.data.as_slice()).unwrap())
+}

@@ -8,26 +8,29 @@
 
 import { assertIsInstructionWithAccounts, containsBytes, extendClient, fixEncoderSize, getBytesEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT, SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION, SOLANA_ERROR__PROGRAM_CLIENTS__UNRECOGNIZED_INSTRUCTION_TYPE, SolanaError, type Address, type ClientWithRpc, type ClientWithTransactionPlanning, type ClientWithTransactionSending, type ExtendedClient, type GetAccountInfoApi, type GetMultipleAccountsApi, type HasAddress, type Instruction, type InstructionWithData, type ReadonlyUint8Array } from '@solana/kit';
 import { addSelfFetchFunctions, addSelfPlanAndSendFunctions, type SelfFetchFunctions, type SelfPlanAndSendFunctions } from '@solana/program-client-core';
-import { getConfigCodec, type Config, type ConfigArgs } from '../accounts';
-import { getFundPoolInstructionAsync, getInitializeInstructionAsync, getSetPausedInstructionAsync, getUpdateConfigInstructionAsync, getWithdrawPoolInstructionAsync, parseFundPoolInstruction, parseInitializeInstruction, parseSetPausedInstruction, parseUpdateConfigInstruction, parseWithdrawPoolInstruction, type FundPoolAsyncInput, type InitializeAsyncInput, type ParsedFundPoolInstruction, type ParsedInitializeInstruction, type ParsedSetPausedInstruction, type ParsedUpdateConfigInstruction, type ParsedWithdrawPoolInstruction, type SetPausedAsyncInput, type UpdateConfigAsyncInput, type WithdrawPoolAsyncInput } from '../instructions';
-import { findConfigPda, findPoolAuthorityPda } from '../pdas';
+import { getConfigCodec, getLoanCodec, type Config, type ConfigArgs, type Loan, type LoanArgs } from '../accounts';
+import { getDepositCardInstructionAsync, getFundPoolInstructionAsync, getInitializeInstructionAsync, getReclaimInstructionAsync, getSetPausedInstructionAsync, getUpdateConfigInstructionAsync, getWithdrawPoolInstructionAsync, parseDepositCardInstruction, parseFundPoolInstruction, parseInitializeInstruction, parseReclaimInstruction, parseSetPausedInstruction, parseUpdateConfigInstruction, parseWithdrawPoolInstruction, type DepositCardAsyncInput, type FundPoolAsyncInput, type InitializeAsyncInput, type ParsedDepositCardInstruction, type ParsedFundPoolInstruction, type ParsedInitializeInstruction, type ParsedReclaimInstruction, type ParsedSetPausedInstruction, type ParsedUpdateConfigInstruction, type ParsedWithdrawPoolInstruction, type ReclaimAsyncInput, type SetPausedAsyncInput, type UpdateConfigAsyncInput, type WithdrawPoolAsyncInput } from '../instructions';
+import { findConfigPda, findCustodyPda, findLoanPda, findPoolAuthorityPda } from '../pdas';
 
 export const CARD_MARGIN_PROGRAM_ADDRESS = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh" as Address<"DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh">;
 
-export enum CardMarginAccount { Config }
+export enum CardMarginAccount { Config, Loan }
 
 export function identifyCardMarginAccount(account: { data: ReadonlyUint8Array } | ReadonlyUint8Array): CardMarginAccount {
     const data = 'data' in account ? account.data : account;
     if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([155, 12, 170, 224, 30, 250, 204, 130])), 0)) { return CardMarginAccount.Config; }
+if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([20, 195, 70, 117, 165, 227, 182, 1])), 0)) { return CardMarginAccount.Loan; }
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT, { accountData: data, programName: "cardMargin" });
 }
 
-export enum CardMarginInstruction { FundPool, Initialize, SetPaused, UpdateConfig, WithdrawPool }
+export enum CardMarginInstruction { DepositCard, FundPool, Initialize, Reclaim, SetPaused, UpdateConfig, WithdrawPool }
 
 export function identifyCardMarginInstruction(instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array): CardMarginInstruction {
     const data = 'data' in instruction ? instruction.data : instruction;
-    if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([36, 57, 233, 176, 181, 20, 87, 159])), 0)) { return CardMarginInstruction.FundPool; }
+    if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([221, 131, 111, 52, 236, 215, 120, 228])), 0)) { return CardMarginInstruction.DepositCard; }
+if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([36, 57, 233, 176, 181, 20, 87, 159])), 0)) { return CardMarginInstruction.FundPool; }
 if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([175, 175, 109, 31, 13, 152, 155, 237])), 0)) { return CardMarginInstruction.Initialize; }
+if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([44, 177, 236, 249, 145, 109, 163, 186])), 0)) { return CardMarginInstruction.Reclaim; }
 if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([91, 60, 125, 192, 176, 225, 166, 218])), 0)) { return CardMarginInstruction.SetPaused; }
 if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([29, 158, 252, 191, 10, 83, 219, 99])), 0)) { return CardMarginInstruction.UpdateConfig; }
 if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([190, 43, 148, 248, 68, 5, 215, 136])), 0)) { return CardMarginInstruction.WithdrawPool; }
@@ -35,8 +38,10 @@ if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Arr
 }
 
 export type ParsedCardMarginInstruction<TProgram extends string = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"> =
+| { instructionType: CardMarginInstruction.DepositCard } & ParsedDepositCardInstruction<TProgram>
 | { instructionType: CardMarginInstruction.FundPool } & ParsedFundPoolInstruction<TProgram>
 | { instructionType: CardMarginInstruction.Initialize } & ParsedInitializeInstruction<TProgram>
+| { instructionType: CardMarginInstruction.Reclaim } & ParsedReclaimInstruction<TProgram>
 | { instructionType: CardMarginInstruction.SetPaused } & ParsedSetPausedInstruction<TProgram>
 | { instructionType: CardMarginInstruction.UpdateConfig } & ParsedUpdateConfigInstruction<TProgram>
 | { instructionType: CardMarginInstruction.WithdrawPool } & ParsedWithdrawPoolInstruction<TProgram>
@@ -48,10 +53,14 @@ export type ParsedCardMarginInstruction<TProgram extends string = "DApmD54mytd2r
         ): ParsedCardMarginInstruction<TProgram> {
             const instructionType = identifyCardMarginInstruction(instruction);
             switch (instructionType) {
-                case CardMarginInstruction.FundPool: { assertIsInstructionWithAccounts(instruction);
+                case CardMarginInstruction.DepositCard: { assertIsInstructionWithAccounts(instruction);
+return { instructionType: CardMarginInstruction.DepositCard, ...parseDepositCardInstruction(instruction) }; }
+case CardMarginInstruction.FundPool: { assertIsInstructionWithAccounts(instruction);
 return { instructionType: CardMarginInstruction.FundPool, ...parseFundPoolInstruction(instruction) }; }
 case CardMarginInstruction.Initialize: { assertIsInstructionWithAccounts(instruction);
 return { instructionType: CardMarginInstruction.Initialize, ...parseInitializeInstruction(instruction) }; }
+case CardMarginInstruction.Reclaim: { assertIsInstructionWithAccounts(instruction);
+return { instructionType: CardMarginInstruction.Reclaim, ...parseReclaimInstruction(instruction) }; }
 case CardMarginInstruction.SetPaused: { assertIsInstructionWithAccounts(instruction);
 return { instructionType: CardMarginInstruction.SetPaused, ...parseSetPausedInstruction(instruction) }; }
 case CardMarginInstruction.UpdateConfig: { assertIsInstructionWithAccounts(instruction);
@@ -64,16 +73,16 @@ return { instructionType: CardMarginInstruction.WithdrawPool, ...parseWithdrawPo
 
 export type CardMarginPlugin = { accounts: CardMarginPluginAccounts; instructions: CardMarginPluginInstructions; pdas: CardMarginPluginPdas; identifyAccount: typeof identifyCardMarginAccount; identifyInstruction: typeof identifyCardMarginInstruction; parseInstruction: typeof parseCardMarginInstruction; }
 
-export type CardMarginPluginAccounts = { config: ReturnType<typeof getConfigCodec> & SelfFetchFunctions<ConfigArgs, Config>; }
+export type CardMarginPluginAccounts = { config: ReturnType<typeof getConfigCodec> & SelfFetchFunctions<ConfigArgs, Config>; loan: ReturnType<typeof getLoanCodec> & SelfFetchFunctions<LoanArgs, Loan>; }
 
-export type CardMarginPluginInstructions = { fundPool: (input: FundPoolAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getFundPoolInstructionAsync> & SelfPlanAndSendFunctions; initialize: (input: InitializeAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getInitializeInstructionAsync> & SelfPlanAndSendFunctions; setPaused: (input: SetPausedAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getSetPausedInstructionAsync> & SelfPlanAndSendFunctions; updateConfig: (input: UpdateConfigAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getUpdateConfigInstructionAsync> & SelfPlanAndSendFunctions; withdrawPool: (input: WithdrawPoolAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getWithdrawPoolInstructionAsync> & SelfPlanAndSendFunctions; }
+export type CardMarginPluginInstructions = { depositCard: (input: DepositCardAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getDepositCardInstructionAsync> & SelfPlanAndSendFunctions; fundPool: (input: FundPoolAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getFundPoolInstructionAsync> & SelfPlanAndSendFunctions; initialize: (input: InitializeAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getInitializeInstructionAsync> & SelfPlanAndSendFunctions; reclaim: (input: ReclaimAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getReclaimInstructionAsync> & SelfPlanAndSendFunctions; setPaused: (input: SetPausedAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getSetPausedInstructionAsync> & SelfPlanAndSendFunctions; updateConfig: (input: UpdateConfigAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getUpdateConfigInstructionAsync> & SelfPlanAndSendFunctions; withdrawPool: (input: WithdrawPoolAsyncInput, config?: { programAddress?: Address | HasAddress }) => ReturnType<typeof getWithdrawPoolInstructionAsync> & SelfPlanAndSendFunctions; }
 
-export type CardMarginPluginPdas = { config: typeof findConfigPda; poolAuthority: typeof findPoolAuthorityPda; }
+export type CardMarginPluginPdas = { config: typeof findConfigPda; loan: typeof findLoanPda; custody: typeof findCustodyPda; poolAuthority: typeof findPoolAuthorityPda; }
 
 export type CardMarginPluginRequirements = ClientWithRpc<GetAccountInfoApi & GetMultipleAccountsApi> & ClientWithTransactionPlanning & ClientWithTransactionSending
 
 export function cardMarginProgram(config: { programAddress?: Address | HasAddress } = {}) {
     return <T extends CardMarginPluginRequirements>(client: T): ExtendedClient<T, { cardMargin: CardMarginPlugin }> => {
-        return extendClient(client, { cardMargin: <CardMarginPlugin>{ accounts: { config: addSelfFetchFunctions(client, getConfigCodec()) }, instructions: { fundPool: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getFundPoolInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), initialize: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getInitializeInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), setPaused: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getSetPausedInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), updateConfig: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getUpdateConfigInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), withdrawPool: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getWithdrawPoolInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })) }, pdas: { config: pdaConfig => findConfigPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }), poolAuthority: pdaConfig => findPoolAuthorityPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }) }, identifyAccount: identifyCardMarginAccount, identifyInstruction: identifyCardMarginInstruction, parseInstruction: parseCardMarginInstruction } });
+        return extendClient(client, { cardMargin: <CardMarginPlugin>{ accounts: { config: addSelfFetchFunctions(client, getConfigCodec()), loan: addSelfFetchFunctions(client, getLoanCodec()) }, instructions: { depositCard: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getDepositCardInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), fundPool: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getFundPoolInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), initialize: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getInitializeInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), reclaim: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getReclaimInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), setPaused: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getSetPausedInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), updateConfig: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getUpdateConfigInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })), withdrawPool: (input, instructionConfig) => addSelfPlanAndSendFunctions(client, getWithdrawPoolInstructionAsync(input, { programAddress: instructionConfig?.programAddress ?? config.programAddress })) }, pdas: { config: pdaConfig => findConfigPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }), loan: (seeds, pdaConfig) => findLoanPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }), custody: (seeds, pdaConfig) => findCustodyPda(seeds, { programAddress: pdaConfig?.programAddress ?? config.programAddress }), poolAuthority: pdaConfig => findPoolAuthorityPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }) }, identifyAccount: identifyCardMarginAccount, identifyInstruction: identifyCardMarginInstruction, parseInstruction: parseCardMarginInstruction } });
     };
 }

@@ -6,8 +6,10 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './depositCard';
 export * from './fundPool';
 export * from './initialize';
+export * from './reclaim';
 export * from './setPaused';
 export * from './updateConfig';
 export * from './withdrawPool';

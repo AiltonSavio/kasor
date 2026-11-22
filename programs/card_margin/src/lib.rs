@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 
+pub mod core_asset;
 pub mod errors;
 pub mod instructions;
 pub mod state;
@@ -27,6 +28,14 @@ pub mod card_margin {
 
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         instructions::set_paused::set_paused_handler(ctx, paused)
+    }
+
+    pub fn deposit_card(ctx: Context<DepositCard>) -> Result<()> {
+        instructions::deposit_card::deposit_card_handler(ctx)
+    }
+
+    pub fn reclaim(ctx: Context<Reclaim>) -> Result<()> {
+        instructions::reclaim::reclaim_handler(ctx)
     }
 
     pub fn fund_pool(ctx: Context<FundPool>, amount: u64) -> Result<()> {

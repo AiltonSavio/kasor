@@ -1,5 +1,9 @@
 #![allow(dead_code)]
 
+mod cm;
+#[allow(unused_imports)]
+pub use cm::*;
+
 use anchor_lang::prelude::Pubkey;
 use litesvm::LiteSVM;
 use solana_sdk::{
@@ -143,6 +147,32 @@ impl Harness {
         let mut card = read_account("card");
         card.data[1..33].copy_from_slice(&owner.to_bytes());
         self.svm.set_account(pk(CARD), card).unwrap();
+    }
+
+    pub fn place_fixture_card(&mut self, name: &str, owner: &Pubkey) -> Pubkey {
+        let path = fixtures_dir().join("accounts").join(format!("{name}.json"));
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let address = pk(json["pubkey"].as_str().unwrap());
+        let mut card = read_account(name);
+        card.data[1..33].copy_from_slice(&owner.to_bytes());
+        self.svm.set_account(address, card).unwrap();
+        address
+    }
+
+    pub fn patch(&mut self, address: &Pubkey, change: impl FnOnce(&mut Vec<u8>)) {
+        let mut account = self.svm.get_account(address).unwrap();
+        change(&mut account.data);
+        self.svm.set_account(*address, account).unwrap();
+    }
+
+    pub fn truncate(&mut self, address: &Pubkey, len: usize) {
+        self.patch(address, |data| data.truncate(len));
+    }
+
+    pub fn card_owner_of(&self, address: &Pubkey) -> Pubkey {
+        let data = self.svm.get_account(address).unwrap().data;
+        Pubkey::new_from_array(data[1..33].try_into().unwrap())
     }
 
     pub fn card_owner(&self) -> Pubkey {
