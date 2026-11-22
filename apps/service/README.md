@@ -28,6 +28,9 @@ Both read their configuration from environment variables, check it at start and 
 | `ATTESTOR_KEY_FILE` | Attestor | Key file of the Attestor. It must be the Attestor named in the program's Config, or every request is refused with `not-the-configured-attestor`. Required. |
 | `ATTESTOR_HTTP_HOST` | Attestor | Interface to listen on. Default `127.0.0.1`. |
 | `ATTESTOR_HTTP_PORT` | Attestor | Port. Default 8787. |
+| `LOOKUP_TABLE` | Attestor | Address lookup table the Draw is built on (the same one the Bot uses). Required: a Draw with a 256-byte memo does not fit in one packet without it, and is refused as `draw-too-large`. |
+| `ATTESTOR_RATE_LIMIT_PER_MIN` | Attestor | Requests to `/attest` per remote address per minute; more get 429 `rate-limited`. Default 30. |
+| `CC_MAX_QUEUE` | Attestor | Most requests waiting for Collector Crypt at once; more are refused (`collector-crypt-busy`). Default 20. |
 | `QUOTE_MIN_LIFETIME_SECS` | Attestor | A Quote with less time left than this is refused so the Player can sign and send. Default 60. |
 | `BOT_KEY_FILE` | Bot | Key file of the Bot. It pays the fees and the rent of the Custody's USDC account (returned in the same transaction). Keep a few tenths of a SOL on it. Required. |
 | `LOOKUP_TABLE` | Bot | Address lookup table that makes the Settle transaction fit in one packet (the SDK's `getLookupTableAddresses` lists what it holds). Required. |
@@ -53,10 +56,10 @@ const outcome = await attestDraw(
   { attestor, chain, cc },                         // attestor: KeyPairSigner; chain: createChain(...); cc: createCollectorCrypt(...)
 );
 if (outcome.ok) outcome.transaction; // base64 wire transaction: the Player signs it and sends it
-else outcome.reason;                 // why it was refused, or `collector-crypt-unreachable` / `chain-unreachable`
+else outcome.reason;                 // why it was refused, or `collector-crypt-unreachable` / `collector-crypt-busy` / `chain-unreachable`
 ```
 
-The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`. The Attestor does not judge the Quote's signature; the program does on chain.
+The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`, `draw-too-large`. The Attestor does not judge the Quote's signature; the program does on chain.
 
 The transaction is the Player's to pay for (the Player is the fee payer) and holds exactly three instructions, with the Loan's current number as `expected_loan_number` and the Player's Claim account (created by `draw`, rent paid by the Player the first time): compute budget, Collector Crypt's own Ed25519 verification, and `draw`. Before signing, the Attestor decodes what it built and refuses unless only `draw` lists its key and `draw` carries the Card, principal and window end it computed. The result also reports the fee, the Floor, the window end and the Deadline the Config implies.
 
@@ -68,6 +71,7 @@ The transaction is the Player's to pay for (the Player is the fee payer) and hol
 |---|---|
 | 200 | `{ ok: true, transaction, blockhash, lastValidBlockHeight, draw: { card, custody, loan, player, attestor, principal, fee, floor, windowEnd, deadline } }`, numbers as strings |
 | 422 | `{ ok: false, kind: "refused", reason, message }` |
+| 429 | `{ ok: false, kind: "rate-limited", reason: "rate-limited", message }` with `Retry-After` |
 | 503 | `{ ok: false, kind: "unavailable", reason, message }`: the chain or Collector Crypt could not be reached; try again |
 | 400, 404, 405, 413, 500 | unreadable JSON, unknown path, wrong method, body too large, an unexpected failure (logged, not described) |
 
