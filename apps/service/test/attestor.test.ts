@@ -436,6 +436,12 @@ describe("the check that runs before anything is signed", () => {
     };
     expect(() => assertDrawTransaction(compile([...draw, extra]), expected)).toThrow(/refusing to sign/);
     expect(() => assertDrawTransaction(compile([extra, ...draw]), expected)).toThrow(/refusing to sign/);
+    // the same three programs in the same order, but the compute budget instruction also names the Attestor
+    const [budget, ...rest] = draw as [Instruction, ...Instruction[]];
+    const sneaky = { ...budget, accounts: extra.accounts } as Instruction;
+    expect(() => assertDrawTransaction(compile([sneaky, ...rest]), expected)).toThrow(
+      /listed outside `draw`/,
+    );
   });
 
   it("refuses another fee payer, another principal or another window end", async () => {
