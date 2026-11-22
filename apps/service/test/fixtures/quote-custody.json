@@ -1,0 +1,36 @@
+{
+  "note": "Real devnet capture, ticket 05, 2026-11-22: POST /api/buyback for Card 4jSyN6uP... with playerAddress = its Custody under program DApmD54m...",
+  "request": {
+    "playerAddress": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    "nftAddress": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h"
+  },
+  "response": {
+    "success": true,
+    "memo": "cc-446ad966-3976-4a73-892f-cdaf51e189ac",
+    "refundAmount": 29750000,
+    "quote": {
+      "hash": "67PXSJZ3JKKgFJCBxS8SNutuPixfacS3C7gpCF1nHBbD",
+      "signature": "1WL0YCTB3lOzGKB9PfxDvHigtJwTw5cavH3rUOtiZxZfem3k0v36bd7+rbP+5BdbJnz1sGQdinQq0qtP6iBuDg==",
+      "ed25519Instruction": {
+        "programId": "Ed25519SigVerify111111111111111111111111111",
+        "keys": [],
+        "data": "AQAwAP//EAD//3AAIAD//4akCFBHeIP62Wfd1yRpn2NSJu3WGlYaXwdBjxcDWn9/1WL0YCTB3lOzGKB9PfxDvHigtJwTw5cavH3rUOtiZxZfem3k0v36bd7+rbP+5BdbJnz1sGQdinQq0qtP6iBuDkvtY2i8dazpgITflx9nncagpFyqL5Ud6EbWz7jtqrl4"
+      },
+      "quoteMarker": "359qBNWQ9LL9TCtuMHRTRY2gweGDkThPbSzGRjgA7y78",
+      "quoteId": "66445",
+      "price": "29750000",
+      "expiresAt": 1795352128,
+      "paymentMint": "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+      "destinationOwner": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+      "ccProgram": "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF",
+      "memo": "cc-446ad966-3976-4a73-892f-cdaf51e189ac:buyback",
+      "standard": "core",
+      "treasury": "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
+      "rentVault": "HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk",
+      "memoProgram": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+      "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "computeUnitLimit": 250000,
+      "addressLookupTable": null
+    }
+  }
+}

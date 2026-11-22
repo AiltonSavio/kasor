@@ -1,0 +1,15 @@
+{
+  "capturedAt": "2026-11-22",
+  "noMatchingNft": {
+    "status": 400,
+    "body": { "error": "No matching NFT found within the allowed time window" }
+  },
+  "notAvailable": { "status": 200, "body": { "available": false } },
+  "documented": {
+    "note": "Status codes and names are from https://docs.collectorcrypt.com/gacha/cc-buyback ('Errors'); the JSON body shape was not seen live, so the classifier reads the status and searches the body text for the name.",
+    "NOT_OWNER": 403,
+    "INSUFFICIENT_FLOAT": 503,
+    "QUOTE_SIGNER_MISMATCH": 503,
+    "CARD_INVALID": 409
+  }
+}
