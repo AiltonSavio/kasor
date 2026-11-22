@@ -944,3 +944,18 @@ fn the_same_double_paying_exactly_settles() {
     settle(&mut s, &sale).expect("the control case works");
     assert!(loan(&s.w, &s.card).is_none());
 }
+
+/// Re-audit (Opus): a stranger who passes the Player's own USDC account, here frozen, as `player_destination` still
+/// pays the Claim account. The program never reads what a stranger passes there.
+#[test]
+fn a_stranger_who_passes_the_players_own_account_still_pays_the_claim_account() {
+    let mut s = drawn();
+    s.w.h.freeze_token(&s.player_token);
+    let player_before = s.w.h.token_balance(&s.player_token);
+    s.w.h.set_time(deadline(&s));
+    let mut sale = Sale::by_stranger(&mut s, FLOOR);
+    sale.destination = Some(Some(s.player_token));
+    settle(&mut s, &sale).expect("the Player's account is ignored on a stranger's Settle");
+    assert_eq!(claim_balance(&s), FLOOR - DEBT);
+    assert_eq!(s.w.h.token_balance(&s.player_token), player_before);
+}
