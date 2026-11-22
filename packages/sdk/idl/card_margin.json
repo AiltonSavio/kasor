@@ -88,6 +88,13 @@
           "signer": true
         },
         {
+          "name": "program",
+          "address": "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"
+        },
+        {
+          "name": "program_data"
+        },
+        {
           "name": "config",
           "writable": true,
           "pda": {
@@ -374,6 +381,11 @@
       "code": 6002,
       "name": "PolicyNotOwnedByCcBuyback",
       "msg": "The policy account is not owned by the cc_buyback program"
+    },
+    {
+      "code": 6003,
+      "name": "NotUpgradeAuthority",
+      "msg": "Only the program's upgrade authority may initialize it"
     }
   ],
   "types": [

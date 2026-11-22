@@ -1,4 +1,4 @@
-import type { Address } from "@solana/kit";
+import { type Address, address, getAddressEncoder, getProgramDerivedAddress } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { CARD_MARGIN_PROGRAM_ADDRESS, findPoolAuthorityPda } from "./generated";
 
@@ -14,4 +14,17 @@ export async function findPoolTokenAddress(
     mint: usdcMint,
   });
   return poolToken;
+}
+
+const UPGRADEABLE_LOADER = address("BPFLoaderUpgradeab1e11111111111111111111111");
+
+/** The ProgramData account of an upgradeable program; `initialize` reads its upgrade authority. */
+export async function findProgramDataAddress(
+  programAddress: Address = CARD_MARGIN_PROGRAM_ADDRESS,
+): Promise<Address> {
+  const [programData] = await getProgramDerivedAddress({
+    programAddress: UPGRADEABLE_LOADER,
+    seeds: [getAddressEncoder().encode(programAddress)],
+  });
+  return programData;
 }

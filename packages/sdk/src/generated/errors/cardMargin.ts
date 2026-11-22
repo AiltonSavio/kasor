@@ -15,12 +15,14 @@ export const CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS = 0x1770; // 6000
 export const CARD_MARGIN_ERROR__ZERO_AMOUNT = 0x1771; // 6001
 /** PolicyNotOwnedByCcBuyback: The policy account is not owned by the cc_buyback program */
 export const CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK = 0x1772; // 6002
+/** NotUpgradeAuthority: Only the program's upgrade authority may initialize it */
+export const CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY = 0x1773; // 6003
 
-export type CardMarginError = typeof CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK | typeof CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__ZERO_AMOUNT;
+export type CardMarginError = typeof CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY | typeof CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK | typeof CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__ZERO_AMOUNT;
 
 let cardMarginErrorMessages: Record<CardMarginError, string> | undefined;
 if (process.env['NODE_ENV'] !== 'production') {
-  cardMarginErrorMessages = { [CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK]: `The policy account is not owned by the cc_buyback program`, [CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS]: `A setting is outside its hard bounds`, [CARD_MARGIN_ERROR__ZERO_AMOUNT]: `The amount must be above zero` };
+  cardMarginErrorMessages = { [CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority may initialize it`, [CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK]: `The policy account is not owned by the cc_buyback program`, [CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS]: `A setting is outside its hard bounds`, [CARD_MARGIN_ERROR__ZERO_AMOUNT]: `The amount must be above zero` };
 }
 
 export function getCardMarginErrorMessage(code: CardMarginError): string {

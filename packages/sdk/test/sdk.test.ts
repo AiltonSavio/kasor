@@ -8,6 +8,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import { decodeAddressLookupTable } from "@solana-program/address-lookup-table";
+import type { LiteSVM } from "litesvm";
 import { describe, expect, it } from "vitest";
 import {
   buildSignedTransaction,
@@ -16,6 +17,7 @@ import {
   findConfigPda,
   findPoolAuthorityPda,
   findPoolTokenAddress,
+  findProgramDataAddress,
   getCreateLookupTableInstructions,
   getFundPoolInstructionAsync,
   getInitializeInstructionAsync,
@@ -49,8 +51,8 @@ const LIMITS = {
 };
 
 async function setup() {
-  const svm = newSvm();
   const admin = await generateKeyPairSigner();
+  const svm = await newSvm(admin.address);
   const attestor = await generateKeyPairSigner();
   svm.airdrop(admin.address, lamports(10_000_000_000n));
   const adminToken = await usdcAccountOf(admin.address);
@@ -58,6 +60,7 @@ async function setup() {
   const poolToken = await findPoolTokenAddress(USDC_MINT);
   const initialize = await getInitializeInstructionAsync({
     admin,
+    programData: await findProgramDataAddress(),
     usdcMint: USDC_MINT,
     poolToken,
     ccProgram: CC_PROGRAM,
@@ -92,7 +95,7 @@ describe("generated client", () => {
   });
 });
 
-function fetchConfigFrom(svm: ReturnType<typeof newSvm>, configAddress: Address) {
+function fetchConfigFrom(svm: LiteSVM, configAddress: Address) {
   const account = svm.getAccount(configAddress);
   if (!account.exists) throw new Error("no Config");
   return decodeConfig(account);
@@ -206,7 +209,7 @@ describe("lookup table", () => {
 });
 
 async function sizeOf(
-  svm: ReturnType<typeof newSvm>,
+  svm: LiteSVM,
   feePayer: TransactionSigner,
   instructions: Instruction[],
   lookupTables?: Record<Address, Address[]>,

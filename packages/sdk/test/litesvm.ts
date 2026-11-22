@@ -12,7 +12,12 @@ import {
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { FailedTransactionMetadata, LiteSVM } from "litesvm";
-import { buildSignedTransaction, CARD_MARGIN_PROGRAM_ADDRESS, type LookupTables } from "../src";
+import {
+  buildSignedTransaction,
+  CARD_MARGIN_PROGRAM_ADDRESS,
+  findProgramDataAddress,
+  type LookupTables,
+} from "../src";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const fixtures = here("../../../programs/card_margin/tests/fixtures/");
@@ -35,9 +40,11 @@ export function fixtureAccount(name: string): EncodedAccount {
   };
 }
 
-export function newSvm(): LiteSVM {
+export async function newSvm(upgradeAuthority: Address): Promise<LiteSVM> {
   const svm = new LiteSVM();
-  svm.addProgramFromFile(CARD_MARGIN_PROGRAM_ADDRESS, here("../../../target/deploy/card_margin.so"));
+  const elf = new Uint8Array(readFileSync(here("../../../target/deploy/card_margin.so")));
+  svm.addProgram(CARD_MARGIN_PROGRAM_ADDRESS, elf);
+  await makeUpgradeable(svm, elf, upgradeAuthority);
   svm.addProgramFromFile(CC_PROGRAM, `${fixtures}programs/cc_buyback.so`);
   svm.setAccount(fixtureAccount("policy"));
   svm.setAccount(fixtureAccount("usdc_mint"));
@@ -97,4 +104,28 @@ export async function send(
 
 function getBase58Bytes(a: Address): Uint8Array {
   return new Uint8Array(getAddressEncoder().encode(a));
+}
+
+const UPGRADEABLE_LOADER = address("BPFLoaderUpgradeab1e11111111111111111111111");
+
+async function makeUpgradeable(svm: LiteSVM, elf: Uint8Array, upgradeAuthority: Address) {
+  const programData = await findProgramDataAddress();
+  const program = new Uint8Array(36);
+  program[0] = 2;
+  program.set(getBase58Bytes(programData), 4);
+  const data = new Uint8Array(45 + elf.length);
+  data[0] = 3;
+  data[12] = 1;
+  data.set(getBase58Bytes(upgradeAuthority), 13);
+  data.set(elf, 45);
+  const account = (address: Address, bytes: Uint8Array, executable: boolean): EncodedAccount => ({
+    address,
+    data: bytes,
+    executable,
+    lamports: lamports(1_000_000_000n),
+    programAddress: UPGRADEABLE_LOADER,
+    space: BigInt(bytes.length),
+  });
+  svm.setAccount(account(programData, data, false));
+  svm.setAccount(account(CARD_MARGIN_PROGRAM_ADDRESS, program, true));
 }

@@ -4,6 +4,7 @@ use anchor_lang::prelude::Pubkey;
 use litesvm::LiteSVM;
 use solana_sdk::{
     account::Account,
+    bpf_loader_upgradeable,
     clock::Clock,
     hash::hashv,
     instruction::{AccountMeta, Instruction},
@@ -26,6 +27,10 @@ pub const DESTINATION_OWNER: &str = "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z
 pub const ED25519_PROGRAM: &str = "Ed25519SigVerify111111111111111111111111111";
 pub const SIGNER_OFFSET: usize = 72;
 pub const NOW: i64 = 1_795_000_000;
+
+pub fn program_data_address() -> Pubkey {
+    Pubkey::find_program_address(&[card_margin::ID.as_ref()], &bpf_loader_upgradeable::id()).0
+}
 
 pub fn pk(s: &str) -> Pubkey {
     Pubkey::from_str(s).unwrap()
@@ -94,14 +99,40 @@ impl Harness {
         Self { svm, quote_signer }
     }
 
-    pub fn with_card_margin() -> Self {
+    pub fn with_card_margin(upgrade_authority: &Pubkey) -> Self {
         let mut h = Self::new();
         let so =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/card_margin.so");
         let bytes = std::fs::read(&so)
             .unwrap_or_else(|_| panic!("build the program first: {}", so.display()));
         h.svm.add_program(card_margin::ID, &bytes);
+        h.make_upgradeable(&bytes, upgrade_authority);
         h
+    }
+
+    fn make_upgradeable(&mut self, elf: &[u8], upgrade_authority: &Pubkey) {
+        let loader = bpf_loader_upgradeable::id();
+        let program_data = program_data_address();
+        let mut program = vec![2, 0, 0, 0];
+        program.extend_from_slice(program_data.as_ref());
+        let mut data = vec![3, 0, 0, 0];
+        data.extend_from_slice(&0u64.to_le_bytes());
+        data.push(1);
+        data.extend_from_slice(upgrade_authority.as_ref());
+        data.extend_from_slice(elf);
+        let account = |data: Vec<u8>, executable| Account {
+            lamports: 1_000_000_000,
+            data,
+            owner: loader,
+            executable,
+            rent_epoch: 0,
+        };
+        self.svm
+            .set_account(program_data, account(data, false))
+            .unwrap();
+        self.svm
+            .set_account(card_margin::ID, account(program, true))
+            .unwrap();
     }
 
     pub fn fund(&mut self, who: &Pubkey, lamports: u64) {

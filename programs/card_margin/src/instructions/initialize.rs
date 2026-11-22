@@ -1,4 +1,5 @@
 use crate::errors::CardMarginError;
+use crate::program::CardMargin;
 use crate::state::{Config, Limits, CONFIG_SEED, CONFIG_VERSION, POOL_SEED};
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::{self, AssociatedToken, Create};
@@ -8,6 +9,10 @@ use anchor_spl::token::{Mint, Token};
 pub struct Initialize<'info> {
     #[account(mut)]
     pub admin: Signer<'info>,
+    #[account(constraint = program.programdata_address()? == Some(program_data.key()) @ CardMarginError::NotUpgradeAuthority)]
+    pub program: Program<'info, CardMargin>,
+    #[account(constraint = program_data.upgrade_authority_address == Some(admin.key()) @ CardMarginError::NotUpgradeAuthority)]
+    pub program_data: Account<'info, ProgramData>,
     #[account(init, payer = admin, space = 8 + Config::INIT_SPACE, seeds = [CONFIG_SEED], bump)]
     pub config: Account<'info, Config>,
     /// CHECK: holds no data; only its address is used, as the owner of the Pool's USDC account.

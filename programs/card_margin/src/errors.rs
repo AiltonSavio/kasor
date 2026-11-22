@@ -8,4 +8,6 @@ pub enum CardMarginError {
     ZeroAmount,
     #[msg("The policy account is not owned by the cc_buyback program")]
     PolicyNotOwnedByCcBuyback,
+    #[msg("Only the program's upgrade authority may initialize it")]
+    NotUpgradeAuthority,
 }

@@ -52,6 +52,8 @@ fn initialize_ix(admin: &Pubkey, attestor: Pubkey, limits: Limits) -> Instructio
         program_id: card_margin::ID,
         accounts: accounts::Initialize {
             admin: *admin,
+            program: card_margin::ID,
+            program_data: program_data_address(),
             config: config_address(),
             pool_authority: pool_authority(),
             usdc_mint: pk(USDC_MINT),
@@ -132,8 +134,8 @@ struct World {
 }
 
 fn world() -> World {
-    let mut h = Harness::with_card_margin();
     let admin = Keypair::new();
+    let mut h = Harness::with_card_margin(&admin.pubkey());
     h.fund(&admin.pubkey(), 10_000_000_000);
     let admin_token = get_associated_token_address(&admin.pubkey(), &pk(USDC_MINT));
     set_token_account(
@@ -200,6 +202,32 @@ fn initialize_records_every_setting_and_creates_the_pool_account() {
         w.h.svm.get_account(&pool_authority()).is_none(),
         "the Pool authority holds no data"
     );
+}
+
+#[test]
+fn initialize_refuses_anyone_but_the_upgrade_authority() {
+    let mut w = world();
+    let (who, _) = stranger(&mut w, 0);
+    let ix = initialize_ix(&who.pubkey(), who.pubkey(), default_limits());
+    refused(
+        w.h.send(&who, &[], &[ix]),
+        "NotUpgradeAuthority",
+        "stranger initializes",
+    );
+    assert!(w.h.svm.get_account(&config_address()).is_none());
+
+    let mut ix = initialize_ix(&w.admin.pubkey(), w.attestor, default_limits());
+    let other = Pubkey::new_unique();
+    ix.accounts
+        .iter_mut()
+        .find(|m| m.pubkey == program_data_address())
+        .unwrap()
+        .pubkey = other;
+    assert!(
+        w.h.send(&w.admin, &[], &[ix]).is_err(),
+        "a ProgramData that is not the program's"
+    );
+    assert!(w.h.svm.get_account(&config_address()).is_none());
 }
 
 #[test]
