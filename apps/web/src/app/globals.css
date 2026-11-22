@@ -860,3 +860,11 @@ a.btn {
   flex-basis: 100%;
   margin: 4px 0 0;
 }
+
+.demo-note .link {
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  min-height: 0;
+  display: inline;
+}
