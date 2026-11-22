@@ -9,6 +9,7 @@ import {
   formatRange,
   PACK_PRICE_CEILING,
   packName,
+  packPolicy,
   parseMachines,
 } from "../src/lib/packs";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
@@ -88,5 +89,18 @@ describe("formatting", () => {
     expect(accentFor(250)).toBe("#ff6b4a");
     expect(accentFor(77)).toMatch(/^#[0-9a-f]{6}$/);
     expect(accentFor(77)).toBe(accentFor(77));
+  });
+});
+
+describe("the rule for each network lives in one place", () => {
+  it("devnet probes machines and offers partner machines; mainnet does neither", () => {
+    expect(packPolicy("devnet")).toEqual({ probe: true, partnerMachines: true });
+    expect(packPolicy("mainnet")).toEqual({ probe: false, partnerMachines: false });
+  });
+  it("without partner machines only Collector Crypt's own public machines are candidates", () => {
+    const groups = candidateGroups(packs, PACK_PRICE_CEILING, names, false);
+    expect(groups.flat().every((p) => p.isPublic)).toBe(true);
+    expect(groups.flat().map((p) => p.code)).toContain("onepiece_50");
+    expect(groups.flat().map((p) => p.code)).not.toContain("eibaseball_25");
   });
 });

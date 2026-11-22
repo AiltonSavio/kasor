@@ -1,9 +1,18 @@
 // The pack list: Collector Crypt's machines, narrowed to the ones that can be ripped right now. A machine's stock does
 // not say so (devnet's pokemon_250 lists 424 common cards and answers "Machine is empty"), so the server asks
-// `generatePack` with a throwaway address and caches the answer. Success is remembered for five minutes, a refusal for
+// `generatePack` with a throwaway address and caches the answer (devnet only: a mainnet build sends no made-up pack
+// requests and decides by stock; see `packPolicy`). Success is remembered for five minutes, a refusal for
 // one, so a machine that fills or empties shows up soon and Collector Crypt's 50-requests-per-ten-minutes limit holds.
-import { CC_API, PROBE_ADDRESS } from "../lib/config";
-import { candidateGroups, choosePacks, PACK_PRICE_CEILING, type Pack, parseMachines } from "../lib/packs";
+import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
+import {
+  candidateGroups,
+  choosePacks,
+  type Network,
+  PACK_PRICE_CEILING,
+  type Pack,
+  packPolicy,
+  parseMachines,
+} from "../lib/packs";
 
 type Probe = { rippable: boolean; at: number };
 const cache = new Map<string, Probe>();
@@ -39,8 +48,9 @@ export async function probeMachine(
 }
 
 export async function listPacks(
-  options: { now?: () => number; fetchFn?: typeof fetch; ceiling?: number } = {},
+  options: { now?: () => number; fetchFn?: typeof fetch; ceiling?: number; network?: Network } = {},
 ): Promise<Pack[]> {
+  const policy = packPolicy(options.network ?? NETWORK);
   const now = (options.now ?? Date.now)();
   const fetchFn = options.fetchFn ?? fetch;
   const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
@@ -51,10 +61,22 @@ export async function listPacks(
       m.code && m.name ? [[m.code, m.name] as const] : [],
     ),
   );
-  const groups = candidateGroups(parseMachines(body), options.ceiling ?? PACK_PRICE_CEILING, names);
+  const groups = candidateGroups(
+    parseMachines(body),
+    options.ceiling ?? PACK_PRICE_CEILING,
+    names,
+    policy.partnerMachines,
+  );
   const rippable = new Set<string>();
   for (const group of groups) {
     for (const pack of group) {
+      if (!policy.probe) {
+        // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
+        const reported = cache.get(pack.code);
+        if (reported && !reported.rippable && fresh(reported, now)) continue;
+        rippable.add(pack.code);
+        break;
+      }
       let known = cache.get(pack.code);
       if (!fresh(known, now)) {
         const answer = await probeMachine(pack.code, fetchFn);
