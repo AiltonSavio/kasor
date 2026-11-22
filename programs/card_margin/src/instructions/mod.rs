@@ -1,4 +1,5 @@
 pub mod deposit_card;
+pub mod draw;
 pub mod fund_pool;
 pub mod initialize;
 pub mod reclaim;
@@ -7,6 +8,7 @@ pub mod update_config;
 pub mod withdraw_pool;
 
 pub use deposit_card::*;
+pub use draw::*;
 pub use fund_pool::*;
 pub use initialize::*;
 pub use reclaim::*;

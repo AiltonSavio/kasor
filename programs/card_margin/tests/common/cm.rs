@@ -128,6 +128,7 @@ pub struct World {
     pub h: Harness,
     pub admin: Keypair,
     pub attestor: Pubkey,
+    pub attestor_key: Keypair,
     pub admin_token: Pubkey,
 }
 
@@ -143,10 +144,12 @@ pub fn world() -> World {
         &admin.pubkey(),
         500 * USDC,
     );
+    let attestor_key = Keypair::new();
     World {
         h,
         admin,
-        attestor: Pubkey::new_unique(),
+        attestor: attestor_key.pubkey(),
+        attestor_key,
         admin_token,
     }
 }
@@ -224,4 +227,121 @@ pub fn loan(w: &World, card: &Pubkey) -> Option<card_margin::state::Loan> {
         return None;
     }
     Some(card_margin::state::Loan::try_deserialize(&mut account.data.as_slice()).unwrap())
+}
+
+pub fn set_config(w: &mut World, change: impl FnOnce(&mut Config)) {
+    let mut c = config(w);
+    change(&mut c);
+    let mut data = Vec::new();
+    anchor_lang::AccountSerialize::try_serialize(&c, &mut data).unwrap();
+    w.h.patch(&config_address(), |bytes| *bytes = data);
+}
+
+pub fn draw_ix(
+    player: &Pubkey,
+    attestor: &Pubkey,
+    card: &Pubkey,
+    collection: &Pubkey,
+    player_token: &Pubkey,
+    args: card_margin::instruction::Draw,
+) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::Draw {
+            player: *player,
+            attestor: *attestor,
+            config: config_address(),
+            pool_authority: pool_authority(),
+            pool_token: pool_token(),
+            loan: loan_address(card),
+            custody: custody_address(card),
+            card: *card,
+            collection: *collection,
+            cc_policy: pk(POLICY),
+            usdc_mint: pk(USDC_MINT),
+            player_token: *player_token,
+            instructions: anchor_lang::solana_program::sysvar::instructions::ID,
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: args.data(),
+    }
+}
+
+#[derive(Clone)]
+pub struct Ed25519Spec {
+    pub num_signatures: u8,
+    pub offsets: [u16; 7],
+    pub public_key: Pubkey,
+    pub signature: [u8; 64],
+    pub message: Vec<u8>,
+}
+
+impl Ed25519Spec {
+    pub fn standard(public_key: Pubkey, signature: [u8; 64], message: Vec<u8>) -> Self {
+        let size = message.len() as u16;
+        Self {
+            num_signatures: 1,
+            offsets: [48, u16::MAX, 16, u16::MAX, 112, size, u16::MAX],
+            public_key,
+            signature,
+            message,
+        }
+    }
+
+    pub fn instruction(&self) -> Instruction {
+        let mut data = vec![self.num_signatures, 0];
+        for field in self.offsets {
+            data.extend_from_slice(&field.to_le_bytes());
+        }
+        data.extend_from_slice(&self.public_key.to_bytes());
+        data.extend_from_slice(&self.signature);
+        data.extend_from_slice(&self.message);
+        Instruction {
+            program_id: pk(ED25519_PROGRAM),
+            accounts: vec![],
+            data,
+        }
+    }
+}
+
+impl Ed25519Spec {
+    /// Two signatures over the same message, each with its own offsets: the precompile accepts it.
+    pub fn two_signatures(
+        public_key: Pubkey,
+        signature: [u8; 64],
+        message: Vec<u8>,
+    ) -> Instruction {
+        let size = message.len() as u16;
+        let body = 2 + 28;
+        let (pk, sig, msg) = (body as u16, (body + 32) as u16, (body + 96) as u16);
+        let mut data = vec![2u8, 0];
+        for _ in 0..2 {
+            for field in [sig, u16::MAX, pk, u16::MAX, msg, size, u16::MAX] {
+                data.extend_from_slice(&field.to_le_bytes());
+            }
+        }
+        data.extend_from_slice(&public_key.to_bytes());
+        data.extend_from_slice(&signature);
+        data.extend_from_slice(&message);
+        Instruction {
+            program_id: pk_ed25519(),
+            accounts: vec![],
+            data,
+        }
+    }
+}
+
+fn pk_ed25519() -> Pubkey {
+    pk(ED25519_PROGRAM)
+}
+
+pub fn compute_budget_ix(units: u32) -> Instruction {
+    let mut data = vec![2u8];
+    data.extend_from_slice(&units.to_le_bytes());
+    Instruction {
+        program_id: pk("ComputeBudget111111111111111111111111111111"),
+        accounts: vec![],
+        data,
+    }
 }

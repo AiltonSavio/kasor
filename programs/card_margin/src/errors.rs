@@ -26,4 +26,50 @@ pub enum CardMarginError {
     NotLoanPlayer,
     #[msg("The Loan has a debt; this path only returns a Card that was never drawn against")]
     LoanNotDeposited,
+    #[msg("New Draws are paused")]
+    Paused,
+    #[msg("The signer is not the Config's Attestor")]
+    NotAttestor,
+    #[msg("The Loan has already been drawn")]
+    LoanAlreadyDrawn,
+    #[msg("The Card is not held by its Custody")]
+    CardNotInCustody,
+    #[msg("The policy account is not the one in the Config")]
+    PolicyAddressMismatch,
+    #[msg("The policy account is not the length of a cc_buyback policy")]
+    PolicyWrongLength,
+    #[msg("The policy account does not carry the cc_buyback policy discriminator")]
+    PolicyWrongDiscriminator,
+    #[msg("The instructions account is not the instructions sysvar")]
+    NotInstructionsSysvar,
+    #[msg("The instruction at the given index is not an Ed25519 verification")]
+    NotAnEd25519Instruction,
+    #[msg("The Ed25519 instruction must verify exactly one signature")]
+    Ed25519WrongSignatureCount,
+    #[msg("The Ed25519 instruction reads its signature, key or message from another instruction")]
+    Ed25519ReferencesAnotherInstruction,
+    #[msg("The Ed25519 message is not 32 bytes")]
+    Ed25519WrongMessageSize,
+    #[msg("An Ed25519 offset points past the end of the instruction")]
+    Ed25519OutOfBounds,
+    #[msg("The Ed25519 signer is not the Quote signer in the cc_buyback policy")]
+    QuoteSignerMismatch,
+    #[msg("The signed message is not the Quote for this Custody and Card")]
+    QuoteMessageMismatch,
+    #[msg("The Quote has expired")]
+    QuoteExpired,
+    #[msg("The Quote's memo is over 256 bytes")]
+    MemoTooLong,
+    #[msg("The end of the Buyback Window is not in the future or is beyond the configured limit")]
+    WindowEndOutOfBounds,
+    #[msg("Too little time is left before the Deadline")]
+    TooLittleTimeLeft,
+    #[msg("The principal is below the smallest Draw")]
+    BelowSmallestDraw,
+    #[msg("The principal is above the share of the Buyback Price a Draw may take")]
+    AboveShareLimit,
+    #[msg("The principal is above the largest single Loan")]
+    AboveLoanCap,
+    #[msg("The principal would push the total outstanding above its cap")]
+    AboveTotalCap,
 }

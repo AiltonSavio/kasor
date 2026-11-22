@@ -1,0 +1,117 @@
+//! Collector Crypt's signed Quote: the message it signs and the Ed25519 instruction that carries the signature.
+use crate::errors::CardMarginError;
+use anchor_lang::prelude::*;
+use anchor_lang::solana_program::hash::hashv;
+
+pub const MEMO_MAX_LEN: usize = 256;
+pub const POLICY_LEN: usize = 1_932;
+pub const POLICY_DISCRIMINATOR: [u8; 8] = [0xde, 0x87, 0x07, 0xa3, 0xeb, 0xb1, 0x21, 0x44];
+pub const POLICY_SIGNER_OFFSET: usize = 72;
+pub const ED25519_PROGRAM: Pubkey = pubkey!("Ed25519SigVerify111111111111111111111111111");
+
+const MESSAGE_PREFIX: &[u8] = b"cc-buyback-quote-v2";
+const MESSAGE_LEN: usize = 32;
+const SIGNATURE_LEN: usize = 64;
+const PUBLIC_KEY_LEN: usize = 32;
+const OFFSETS_START: usize = 2;
+const OFFSETS_LEN: usize = 14;
+/// The index an Ed25519 instruction uses for "this instruction".
+const THIS_INSTRUCTION: u16 = u16::MAX;
+
+/// The fields of a Quote that the Player passes to `draw`; the rest are known to the program.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Eq, Debug)]
+pub struct QuoteArgs {
+    pub price: u64,
+    pub expires_at: i64,
+    pub quote_id: u64,
+    pub destination_owner: Pubkey,
+    pub memo: String,
+}
+
+/// The 32 bytes Collector Crypt signs: SHA-256 of the prefix, `cc_buyback`, the seller, the Card, the
+/// destination, the payment mint, then price, expiry and Quote id little-endian and the memo.
+pub fn quote_digest(
+    cc_program: &Pubkey,
+    seller: &Pubkey,
+    asset: &Pubkey,
+    payment_mint: &Pubkey,
+    quote: &QuoteArgs,
+) -> [u8; 32] {
+    hashv(&[
+        MESSAGE_PREFIX,
+        cc_program.as_ref(),
+        seller.as_ref(),
+        asset.as_ref(),
+        quote.destination_owner.as_ref(),
+        payment_mint.as_ref(),
+        &quote.price.to_le_bytes(),
+        &quote.expires_at.to_le_bytes(),
+        &quote.quote_id.to_le_bytes(),
+        quote.memo.as_bytes(),
+    ])
+    .to_bytes()
+}
+
+pub struct Ed25519Fields {
+    pub public_key: [u8; PUBLIC_KEY_LEN],
+    pub message: [u8; MESSAGE_LEN],
+}
+
+/// Reads the public key and message out of the data of an Ed25519 verification instruction, and
+/// requires that the instruction verified exactly one signature, that signature, key and message all
+/// live in the instruction itself, and that the message is 32 bytes. The precompile already verified
+/// the signature; this fixes which bytes it verified.
+pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
+    require!(
+        data.len() >= OFFSETS_START + OFFSETS_LEN,
+        CardMarginError::Ed25519OutOfBounds
+    );
+    require!(data[0] == 1, CardMarginError::Ed25519WrongSignatureCount);
+    let field = |i: usize| {
+        let at = OFFSETS_START + 2 * i;
+        u16::from_le_bytes([data[at], data[at + 1]])
+    };
+    let (signature_offset, signature_ix) = (field(0), field(1));
+    let (public_key_offset, public_key_ix) = (field(2), field(3));
+    let (message_offset, message_size, message_ix) = (field(4), field(5), field(6));
+    require!(
+        [signature_ix, public_key_ix, message_ix] == [THIS_INSTRUCTION; 3],
+        CardMarginError::Ed25519ReferencesAnotherInstruction
+    );
+    require!(
+        message_size as usize == MESSAGE_LEN,
+        CardMarginError::Ed25519WrongMessageSize
+    );
+    let slice = |offset: u16, len: usize| {
+        let start = offset as usize;
+        data.get(start..start + len)
+            .ok_or(CardMarginError::Ed25519OutOfBounds)
+    };
+    slice(signature_offset, SIGNATURE_LEN)?;
+    Ok(Ed25519Fields {
+        public_key: slice(public_key_offset, PUBLIC_KEY_LEN)?
+            .try_into()
+            .unwrap(),
+        message: slice(message_offset, MESSAGE_LEN)?.try_into().unwrap(),
+    })
+}
+
+/// The quote signer's key in a `cc_buyback` policy account, after checking the account's owner, length and discriminator.
+pub fn policy_signer(policy: &AccountInfo, cc_program: &Pubkey) -> Result<[u8; PUBLIC_KEY_LEN]> {
+    require_keys_eq!(
+        *policy.owner,
+        *cc_program,
+        CardMarginError::PolicyNotOwnedByCcBuyback
+    );
+    let data = policy.try_borrow_data()?;
+    require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
+    require!(
+        data[..8] == POLICY_DISCRIMINATOR,
+        CardMarginError::PolicyWrongDiscriminator
+    );
+    Ok(
+        data[POLICY_SIGNER_OFFSET..POLICY_SIGNER_OFFSET + PUBLIC_KEY_LEN]
+            .try_into()
+            .unwrap(),
+    )
+}

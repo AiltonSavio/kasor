@@ -108,6 +108,161 @@
       "args": []
     },
     {
+      "name": "draw",
+      "discriminator": [
+        61,
+        40,
+        62,
+        184,
+        31,
+        176,
+        24,
+        130
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "attestor",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "collection"
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "principal",
+          "type": "u64"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "defined": {
+              "name": "QuoteArgs"
+            }
+          }
+        },
+        {
+          "name": "window_end",
+          "type": "i64"
+        },
+        {
+          "name": "ed25519_ix_index",
+          "type": "u16"
+        }
+      ]
+    },
+    {
       "name": "fund_pool",
       "discriminator": [
         36,
@@ -623,6 +778,121 @@
       "code": 6011,
       "name": "LoanNotDeposited",
       "msg": "The Loan has a debt; this path only returns a Card that was never drawn against"
+    },
+    {
+      "code": 6012,
+      "name": "Paused",
+      "msg": "New Draws are paused"
+    },
+    {
+      "code": 6013,
+      "name": "NotAttestor",
+      "msg": "The signer is not the Config's Attestor"
+    },
+    {
+      "code": 6014,
+      "name": "LoanAlreadyDrawn",
+      "msg": "The Loan has already been drawn"
+    },
+    {
+      "code": 6015,
+      "name": "CardNotInCustody",
+      "msg": "The Card is not held by its Custody"
+    },
+    {
+      "code": 6016,
+      "name": "PolicyAddressMismatch",
+      "msg": "The policy account is not the one in the Config"
+    },
+    {
+      "code": 6017,
+      "name": "PolicyWrongLength",
+      "msg": "The policy account is not the length of a cc_buyback policy"
+    },
+    {
+      "code": 6018,
+      "name": "PolicyWrongDiscriminator",
+      "msg": "The policy account does not carry the cc_buyback policy discriminator"
+    },
+    {
+      "code": 6019,
+      "name": "NotInstructionsSysvar",
+      "msg": "The instructions account is not the instructions sysvar"
+    },
+    {
+      "code": 6020,
+      "name": "NotAnEd25519Instruction",
+      "msg": "The instruction at the given index is not an Ed25519 verification"
+    },
+    {
+      "code": 6021,
+      "name": "Ed25519WrongSignatureCount",
+      "msg": "The Ed25519 instruction must verify exactly one signature"
+    },
+    {
+      "code": 6022,
+      "name": "Ed25519ReferencesAnotherInstruction",
+      "msg": "The Ed25519 instruction reads its signature, key or message from another instruction"
+    },
+    {
+      "code": 6023,
+      "name": "Ed25519WrongMessageSize",
+      "msg": "The Ed25519 message is not 32 bytes"
+    },
+    {
+      "code": 6024,
+      "name": "Ed25519OutOfBounds",
+      "msg": "An Ed25519 offset points past the end of the instruction"
+    },
+    {
+      "code": 6025,
+      "name": "QuoteSignerMismatch",
+      "msg": "The Ed25519 signer is not the Quote signer in the cc_buyback policy"
+    },
+    {
+      "code": 6026,
+      "name": "QuoteMessageMismatch",
+      "msg": "The signed message is not the Quote for this Custody and Card"
+    },
+    {
+      "code": 6027,
+      "name": "QuoteExpired",
+      "msg": "The Quote has expired"
+    },
+    {
+      "code": 6028,
+      "name": "MemoTooLong",
+      "msg": "The Quote's memo is over 256 bytes"
+    },
+    {
+      "code": 6029,
+      "name": "WindowEndOutOfBounds",
+      "msg": "The end of the Buyback Window is not in the future or is beyond the configured limit"
+    },
+    {
+      "code": 6030,
+      "name": "TooLittleTimeLeft",
+      "msg": "Too little time is left before the Deadline"
+    },
+    {
+      "code": 6031,
+      "name": "BelowSmallestDraw",
+      "msg": "The principal is below the smallest Draw"
+    },
+    {
+      "code": 6032,
+      "name": "AboveShareLimit",
+      "msg": "The principal is above the share of the Buyback Price a Draw may take"
+    },
+    {
+      "code": 6033,
+      "name": "AboveLoanCap",
+      "msg": "The principal is above the largest single Loan"
+    },
+    {
+      "code": 6034,
+      "name": "AboveTotalCap",
+      "msg": "The principal would push the total outstanding above its cap"
     }
   ],
   "types": [
@@ -861,6 +1131,37 @@
           },
           {
             "name": "Drawn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuoteArgs",
+      "docs": [
+        "The fields of a Quote that the Player passes to `draw`; the rest are known to the program."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          },
+          {
+            "name": "quote_id",
+            "type": "u64"
+          },
+          {
+            "name": "destination_owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "memo",
+            "type": "string"
           }
         ]
       }

@@ -7,6 +7,7 @@
  */
 
 export * from './depositCard';
+export * from './draw';
 export * from './fundPool';
 export * from './initialize';
 export * from './reclaim';

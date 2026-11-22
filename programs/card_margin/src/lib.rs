@@ -3,9 +3,11 @@ use anchor_lang::prelude::*;
 pub mod core_asset;
 pub mod errors;
 pub mod instructions;
+pub mod quote;
 pub mod state;
 
 use instructions::*;
+use quote::QuoteArgs;
 use state::Limits;
 
 declare_id!("DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh");
@@ -32,6 +34,16 @@ pub mod card_margin {
 
     pub fn deposit_card(ctx: Context<DepositCard>) -> Result<()> {
         instructions::deposit_card::deposit_card_handler(ctx)
+    }
+
+    pub fn draw(
+        ctx: Context<Draw>,
+        principal: u64,
+        quote: QuoteArgs,
+        window_end: i64,
+        ed25519_ix_index: u16,
+    ) -> Result<()> {
+        instructions::draw::draw_handler(ctx, principal, quote, window_end, ed25519_ix_index)
     }
 
     pub fn reclaim(ctx: Context<Reclaim>) -> Result<()> {

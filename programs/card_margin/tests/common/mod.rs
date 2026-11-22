@@ -166,6 +166,12 @@ impl Harness {
         self.svm.set_account(*address, account).unwrap();
     }
 
+    pub fn copy_card_to(&mut self, from: &Pubkey, to: Pubkey, owner: &Pubkey) {
+        let mut account = self.svm.get_account(from).unwrap();
+        account.data[1..33].copy_from_slice(&owner.to_bytes());
+        self.svm.set_account(to, account).unwrap();
+    }
+
     pub fn truncate(&mut self, address: &Pubkey, len: usize) {
         self.patch(address, |data| data.truncate(len));
     }
@@ -245,13 +251,38 @@ pub fn quote_digest(
     quote_id: u64,
     memo: &str,
 ) -> [u8; 32] {
+    quote_digest_for(
+        &pk(CC_PROGRAM),
+        &pk(USDC_MINT),
+        seller,
+        asset,
+        destination,
+        price,
+        expires_at,
+        quote_id,
+        memo,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn quote_digest_for(
+    cc_program: &Pubkey,
+    mint: &Pubkey,
+    seller: &Pubkey,
+    asset: &Pubkey,
+    destination: &Pubkey,
+    price: u64,
+    expires_at: i64,
+    quote_id: u64,
+    memo: &str,
+) -> [u8; 32] {
     hashv(&[
         b"cc-buyback-quote-v2",
-        pk(CC_PROGRAM).as_ref(),
+        cc_program.as_ref(),
         seller.as_ref(),
         asset.as_ref(),
         destination.as_ref(),
-        pk(USDC_MINT).as_ref(),
+        mint.as_ref(),
         &price.to_le_bytes(),
         &expires_at.to_le_bytes(),
         &quote_id.to_le_bytes(),
