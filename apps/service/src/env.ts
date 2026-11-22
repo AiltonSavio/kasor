@@ -122,6 +122,8 @@ export interface BotConfig extends CommonConfig {
   alertWebhookUrl: string | undefined;
   /** Below this balance the Bot logs a warning at start and after each failed send. */
   minBotLamports: bigint;
+  /** Simulate instead of sending (`DRY_RUN=1`). */
+  dryRun: boolean;
 }
 
 export function loadBotConfig(env: Env): BotConfig {
@@ -142,6 +144,7 @@ export function loadBotConfig(env: Env): BotConfig {
     retryMaxSecs,
     confirmTimeoutSecs: r.int("CONFIRM_TIMEOUT_SECS", 60, 10, 600),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
+    dryRun: r.string("DRY_RUN", "") === "1",
     minBotLamports: BigInt(r.int("BOT_MIN_LAMPORTS", 50_000_000, 0, 10_000_000_000)),
   };
   r.finish();

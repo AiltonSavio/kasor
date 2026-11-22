@@ -87,6 +87,8 @@ export function createChain(options: {
   /** Address lookup tables (address to its addresses) the Settle transaction is compressed with. */
   lookupTables?: Record<Address, Address[]>;
   confirmTimeoutMs?: number;
+  /** Simulate each transaction instead of sending it; `send` then reports a failure that says what the simulation found. */
+  dryRun?: boolean;
 }): BotChain {
   const rpc = createSolanaRpc(options.rpcUrl);
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
@@ -159,6 +161,18 @@ export function createChain(options: {
           blockhash: lifetime,
           lookupTables: options.lookupTables,
         });
+        if (options.dryRun) {
+          const wire = getBase64EncodedWireTransaction(signed);
+          const { value } = await rpc
+            .simulateTransaction(wire, { encoding: "base64", commitment: "confirmed", sigVerify: false })
+            .send();
+          const logs = value.logs ?? [];
+          return {
+            ok: false,
+            error: `dry run, not sent: simulation ${value.err ? `failed ${JSON.stringify(value.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}` : "succeeded"} (${value.unitsConsumed} compute units)`,
+            programError: programErrorName({ logs }),
+          };
+        }
         signature = await rpc
           .sendTransaction(getBase64EncodedWireTransaction(signed), {
             encoding: "base64",

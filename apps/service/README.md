@@ -36,6 +36,7 @@ Both read their configuration from environment variables, check it at start and 
 | `RETRY_MAX_SECS` | Bot | Longest wait between attempts. Default 300. |
 | `CONFIRM_TIMEOUT_SECS` | Bot | How long to wait for a Settle to confirm. Default 60. |
 | `ALERT_WEBHOOK_URL` | Bot | If set, one POST (JSON, with a `text` field) for each Loan not settled before its Buyback Window ends. The alert is always logged at error level. |
+| `DRY_RUN` | Bot | `1` simulates each Settle instead of sending it and logs the result as a `settle-failed` with a dry-run message. Default off. |
 | `BOT_MIN_LAMPORTS` | Bot | The Bot warns when its balance is below this. Default 50,000,000. |
 
 ## The Attestor

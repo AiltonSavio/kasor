@@ -44,6 +44,7 @@ try {
     bot: signer.address,
     rpcHost: new URL(config.rpcUrl).host,
     lookupTable: config.lookupTable,
+    dryRun: config.dryRun,
     alerts: config.alertWebhookUrl ? "webhook" : "log only",
   });
   await bot.run(controller.signal, (seconds) =>
