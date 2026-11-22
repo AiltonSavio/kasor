@@ -1,0 +1,33 @@
+[package]
+name = "card_margin"
+version = "0.1.0"
+description = "Lends USDC against a freshly pulled Collector Crypt card, repaid by the card's buyback"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "card_margin"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+
+[dependencies]
+anchor-lang = "0.31.1"
+anchor-spl = "0.31.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[dev-dependencies]
+litesvm = "0.6"
+solana-sdk = "2"
+serde_json = "1"
+base64 = "0.22"

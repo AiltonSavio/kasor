@@ -1,0 +1,45 @@
+{
+ "request": {
+  "playerAddress": "HYug2mJTkyK2qP1gd66pqDaTTWLD6UMNq2U6gtDkm9o6",
+  "nftAddress": "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V"
+ },
+ "response": {
+  "success": true,
+  "memo": "cc-10dcff78-cda8-43d7-a2f5-c4998fb2e685",
+  "refundAmount": 29750000,
+  "quote": {
+   "hash": "AN7EcGZfJFrCHL1Nx1DRxqoeYnitFWQb2s7jc4So8Jrq",
+   "signature": "q/X4Ye82bA+tIayA4hKqIARuJO89QZzV8vnRaxEWGVXSXWH3FEaYPwKbgEJ/ReV1kzIg3ntt9bjsIn6gXmuhCQ==",
+   "ed25519Instruction": {
+    "programId": "Ed25519SigVerify111111111111111111111111111",
+    "keys": [],
+    "data": "AQAwAP//EAD//3AAIAD//4akCFBHeIP62Wfd1yRpn2NSJu3WGlYaXwdBjxcDWn9/q/X4Ye82bA+tIayA4hKqIARuJO89QZzV8vnRaxEWGVXSXWH3FEaYPwKbgEJ/ReV1kzIg3ntt9bjsIn6gXmuhCYshbchH2ci3eIKLV/jVckoBwr0IiZrWGMUu61TKZA+G"
+   },
+   "quoteMarker": "DGqyW6A5Tqj9yX7zhoKVX9D13fP7YGZkKidq5NKLPopZ",
+   "quoteId": "66441",
+   "price": "29750000",
+   "expiresAt": 1795346916,
+   "paymentMint": "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+   "destinationOwner": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+   "ccProgram": "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF",
+   "memo": "cc-10dcff78-cda8-43d7-a2f5-c4998fb2e685:buyback",
+   "standard": "core",
+   "treasury": "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
+   "rentVault": "HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk",
+   "memoProgram": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+   "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+   "computeUnitLimit": 250000,
+   "addressLookupTable": null
+  }
+ },
+ "availableBefore": {
+  "available": true,
+  "amount": 29750000,
+  "buybackExpiresAt": "2026-12-22T11:18:25.462Z"
+ },
+ "availableAfter": {
+  "available": true,
+  "amount": 29750000,
+  "buybackExpiresAt": "2026-12-22T11:18:25.462Z"
+ }
+}

@@ -1,0 +1,19 @@
+[toolchain]
+package_manager = "pnpm"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+card_margin = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"
+
+[programs.devnet]
+card_margin = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test -p card_margin"

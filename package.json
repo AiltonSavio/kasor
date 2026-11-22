@@ -1,0 +1,10 @@
+{
+  "name": "card-margin",
+  "private": true,
+  "packageManager": "pnpm@10.24.0",
+  "scripts": {
+    "program:build": "./scripts/build.sh",
+    "program:test": "./scripts/test.sh",
+    "lint": "./scripts/lint.sh && pnpm -r lint"
+  }
+}

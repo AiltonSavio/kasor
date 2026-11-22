@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+.anchor/
+test-ledger/
+*.log
+.env*
+AGENTS.md
+CLAUDE.md
+**/*-keypair.json

@@ -1,0 +1,226 @@
+#![allow(dead_code)]
+
+use anchor_lang::prelude::Pubkey;
+use litesvm::LiteSVM;
+use solana_sdk::{
+    account::Account,
+    clock::Clock,
+    hash::hashv,
+    instruction::{AccountMeta, Instruction},
+    signature::{Keypair, Signer},
+    system_program,
+    transaction::Transaction,
+};
+use std::{path::PathBuf, str::FromStr};
+
+pub const CC_PROGRAM: &str = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF";
+pub const CORE_PROGRAM: &str = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
+pub const POLICY: &str = "6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq";
+pub const COLLECTION: &str = "CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac";
+pub const CARD: &str = "G4ZGEWM4VQHczEQ6Ce3QMVvvUW6maED16nLjCct4E5vD";
+pub const LANE_TREASURY: &str = "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq";
+pub const USDC_MINT: &str = "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr";
+pub const RENT_VAULT: &str = "HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk";
+pub const MEMO_PROGRAM: &str = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+pub const DESTINATION_OWNER: &str = "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z";
+pub const ED25519_PROGRAM: &str = "Ed25519SigVerify111111111111111111111111111";
+pub const SIGNER_OFFSET: usize = 72;
+pub const NOW: i64 = 1_795_000_000;
+
+pub fn pk(s: &str) -> Pubkey {
+    Pubkey::from_str(s).unwrap()
+}
+
+pub fn fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+pub fn read_account(name: &str) -> Account {
+    let path = fixtures_dir().join("accounts").join(format!("{name}.json"));
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let account = &json["account"];
+    Account {
+        lamports: account["lamports"].as_u64().unwrap(),
+        data: base64_decode(account["data"][0].as_str().unwrap()),
+        owner: pk(account["owner"].as_str().unwrap()),
+        executable: false,
+        rent_epoch: 0,
+    }
+}
+
+fn base64_decode(s: &str) -> Vec<u8> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    STANDARD.decode(s).unwrap()
+}
+
+pub struct Quote {
+    pub price: u64,
+    pub quote_id: u64,
+    pub expires_at: i64,
+    pub memo: String,
+    pub digest: [u8; 32],
+    pub marker: Pubkey,
+    pub ed25519_ix: Instruction,
+}
+
+pub struct Harness {
+    pub svm: LiteSVM,
+    pub quote_signer: Keypair,
+}
+
+impl Harness {
+    pub fn new() -> Self {
+        let mut svm = LiteSVM::new();
+        let mut clock = svm.get_sysvar::<Clock>();
+        clock.unix_timestamp = NOW;
+        svm.set_sysvar(&clock);
+        for (id, file) in [(CC_PROGRAM, "cc_buyback"), (CORE_PROGRAM, "mpl_core")] {
+            let path = fixtures_dir().join("programs").join(format!("{file}.so"));
+            svm.add_program(pk(id), &std::fs::read(path).unwrap());
+        }
+        let quote_signer = Keypair::new();
+        let mut policy = read_account("policy");
+        policy.data[SIGNER_OFFSET..SIGNER_OFFSET + 32].copy_from_slice(&quote_signer.pubkey().to_bytes());
+        svm.set_account(pk(POLICY), policy).unwrap();
+        for (address, file) in [
+            (COLLECTION, "collection"),
+            (LANE_TREASURY, "lane_treasury"),
+            (USDC_MINT, "usdc_mint"),
+            (RENT_VAULT, "rent_vault"),
+        ] {
+            svm.set_account(pk(address), read_account(file)).unwrap();
+        }
+        Self { svm, quote_signer }
+    }
+
+    pub fn fund(&mut self, who: &Pubkey, lamports: u64) {
+        self.svm.airdrop(who, lamports).unwrap();
+    }
+
+    pub fn place_card(&mut self, owner: &Pubkey) {
+        let mut card = read_account("card");
+        card.data[1..33].copy_from_slice(&owner.to_bytes());
+        self.svm.set_account(pk(CARD), card).unwrap();
+    }
+
+    pub fn card_owner(&self) -> Pubkey {
+        let data = self.svm.get_account(&pk(CARD)).unwrap().data;
+        Pubkey::new_from_array(data[1..33].try_into().unwrap())
+    }
+
+    pub fn token_balance(&self, token_account: &Pubkey) -> u64 {
+        let data = self.svm.get_account(token_account).unwrap().data;
+        u64::from_le_bytes(data[64..72].try_into().unwrap())
+    }
+
+    pub fn sign_quote(&self, seller: &Pubkey, price: u64, quote_id: u64) -> Quote {
+        let expires_at = NOW + 600;
+        let memo = format!("harness-{quote_id}:buyback");
+        let digest = quote_digest(seller, &pk(CARD), &pk(DESTINATION_OWNER), price, expires_at, quote_id, &memo);
+        let marker = Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0;
+        let signature = self.quote_signer.sign_message(&digest);
+        Quote {
+            price,
+            quote_id,
+            expires_at,
+            memo,
+            digest,
+            marker,
+            ed25519_ix: ed25519_instruction(&self.quote_signer.pubkey(), signature.as_ref(), &digest),
+        }
+    }
+
+    pub fn send(&mut self, payer: &Keypair, extra: &[&Keypair], ixs: &[Instruction]) -> Result<(), String> {
+        let mut signers: Vec<&Keypair> = vec![payer];
+        signers.extend_from_slice(extra);
+        let tx = Transaction::new_signed_with_payer(ixs, Some(&payer.pubkey()), &signers, self.svm.latest_blockhash());
+        let result = self.svm.send_transaction(tx);
+        self.svm.expire_blockhash();
+        result.map(|_| ()).map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
+    }
+}
+
+pub fn quote_digest(seller: &Pubkey, asset: &Pubkey, destination: &Pubkey, price: u64, expires_at: i64, quote_id: u64, memo: &str) -> [u8; 32] {
+    hashv(&[
+        b"cc-buyback-quote-v2",
+        pk(CC_PROGRAM).as_ref(),
+        seller.as_ref(),
+        asset.as_ref(),
+        destination.as_ref(),
+        pk(USDC_MINT).as_ref(),
+        &price.to_le_bytes(),
+        &expires_at.to_le_bytes(),
+        &quote_id.to_le_bytes(),
+        memo.as_bytes(),
+    ])
+    .to_bytes()
+}
+
+pub fn ed25519_instruction(signer: &Pubkey, signature: &[u8], message: &[u8; 32]) -> Instruction {
+    let mut data = vec![1u8, 0];
+    for field in [48u16, u16::MAX, 16, u16::MAX, 112, 32, u16::MAX] {
+        data.extend_from_slice(&field.to_le_bytes());
+    }
+    data.extend_from_slice(&signer.to_bytes());
+    data.extend_from_slice(signature);
+    data.extend_from_slice(message);
+    Instruction { program_id: pk(ED25519_PROGRAM), accounts: vec![], data }
+}
+
+pub fn core_transfer(asset: &Pubkey, payer: &Pubkey, authority: &Pubkey, new_owner: &Pubkey) -> Instruction {
+    let core = pk(CORE_PROGRAM);
+    Instruction {
+        program_id: core,
+        accounts: vec![
+            AccountMeta::new(*asset, false),
+            AccountMeta::new_readonly(pk(COLLECTION), false),
+            AccountMeta::new(*payer, true),
+            AccountMeta::new_readonly(*authority, true),
+            AccountMeta::new_readonly(*new_owner, false),
+            AccountMeta::new_readonly(system_program::id(), false),
+            AccountMeta::new_readonly(core, false),
+        ],
+        data: vec![14, 0],
+    }
+}
+
+pub fn authorize_and_pay(quote: &Quote, seller: &Pubkey, seller_token: &Pubkey) -> Instruction {
+    let mut data = vec![196, 1, 233, 204, 98, 232, 22, 54];
+    data.extend_from_slice(&quote.price.to_le_bytes());
+    data.extend_from_slice(&quote.quote_id.to_le_bytes());
+    data.extend_from_slice(&quote.expires_at.to_le_bytes());
+    data.extend_from_slice(&(quote.memo.len() as u32).to_le_bytes());
+    data.extend_from_slice(quote.memo.as_bytes());
+    Instruction {
+        program_id: pk(CC_PROGRAM),
+        accounts: vec![
+            AccountMeta::new_readonly(pk(POLICY), false),
+            AccountMeta::new_readonly(*seller, true),
+            AccountMeta::new_readonly(pk(CARD), false),
+            AccountMeta::new_readonly(pk(DESTINATION_OWNER), false),
+            AccountMeta::new(pk(LANE_TREASURY), false),
+            AccountMeta::new(*seller_token, false),
+            AccountMeta::new_readonly(pk(USDC_MINT), false),
+            AccountMeta::new_readonly(anchor_lang::solana_program::sysvar::instructions::ID, false),
+            AccountMeta::new(quote.marker, false),
+            AccountMeta::new(pk(RENT_VAULT), false),
+            AccountMeta::new_readonly(system_program::id(), false),
+            AccountMeta::new_readonly(anchor_spl::token::ID, false),
+            AccountMeta::new_readonly(pk(MEMO_PROGRAM), false),
+        ],
+        data,
+    }
+}
+
+pub fn set_token_account(svm: &mut LiteSVM, address: &Pubkey, mint: &Pubkey, owner: &Pubkey, amount: u64) {
+    let mut data = vec![0u8; 165];
+    data[0..32].copy_from_slice(&mint.to_bytes());
+    data[32..64].copy_from_slice(&owner.to_bytes());
+    data[64..72].copy_from_slice(&amount.to_le_bytes());
+    data[108] = 1;
+    svm.set_account(
+        *address,
+        Account { lamports: 2_039_280, data, owner: anchor_spl::token::ID, executable: false, rent_epoch: 0 },
+    )
+    .unwrap();
+}
