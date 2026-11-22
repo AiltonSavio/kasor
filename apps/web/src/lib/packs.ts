@@ -83,6 +83,22 @@ export function parseMachines(body: unknown): Pack[] {
 const looksLikeTest = (code: string, apiName: string | undefined) =>
   /^(test|static)/i.test(code) || /test/i.test(apiName ?? "");
 
+export type Network = "devnet" | "mainnet";
+
+/**
+ * The one place that decides how the pack list is made on each network.
+ * - devnet: most machines are broken, so each candidate is asked with a throwaway `generatePack` whether it can be
+ *   ripped, and Collector Crypt's partner machines (`ei...`) are offered, since they are the only ones that rip at some
+ *   prices there.
+ * - mainnet: no made-up pack requests go to Collector Crypt's live service. Only its own public machines are offered,
+ *   chosen by stock alone; a rip that finds one empty reports it (`markEmpty`) and it drops out.
+ */
+export function packPolicy(network: Network): { probe: boolean; partnerMachines: boolean } {
+  return network === "mainnet"
+    ? { probe: false, partnerMachines: false }
+    : { probe: true, partnerMachines: true };
+}
+
 /**
  * Which machines are worth probing, grouped by price, cheapest first. A machine qualifies when it costs at most the
  * ceiling and every tier it can draw from has stock. Within a price, Collector Crypt's own public machine comes
@@ -95,9 +111,11 @@ export function candidateGroups(
   packs: Pack[],
   ceiling = PACK_PRICE_CEILING,
   names: Record<string, string> = {},
+  partnerMachines = true,
 ): Pack[][] {
   const eligible = packs.filter(
     (p) =>
+      (partnerMachines || p.isPublic) &&
       p.price > 0 &&
       p.price <= ceiling &&
       !looksLikeTest(p.code, names[p.code]) &&
@@ -144,12 +162,11 @@ export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(
 
 /** The light behind a pack and its coloured edge: one accent per price point. */
 const ACCENTS: Record<number, string> = {
-  25: "#4cc9a7",
+  25: "#19b5a5",
   50: "#fdb52a",
-  65: "#e879f9",
-  100: "#60a5fa",
-  250: "#ff6b4a",
-  1000: "#c4b5fd",
+  100: "#ff6b4a",
+  250: "#8b7bff",
+  1000: "#e8c26a",
 };
 
 function hslToHex(h: number, s: number, l: number): string {

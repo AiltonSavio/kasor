@@ -66,3 +66,33 @@ describe("probeMachine", () => {
     ).toBeUndefined();
   });
 });
+
+describe("listPacks on mainnet", () => {
+  it("never sends a pack request to Collector Crypt: it reads the list and decides by stock", async () => {
+    const cc = fakeCc(new Set());
+    const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 5_000_000_000, network: "mainnet" });
+    expect(cc.probed).toEqual([]);
+    expect(packs.length).toBeGreaterThan(0);
+    expect(packs.every((p) => p.isPublic)).toBe(true);
+    expect(packs.every((p) => p.price <= 250)).toBe(true);
+  });
+
+  it("drops a machine a rip found empty, then offers it again once the short memory has run out", async () => {
+    const cc = fakeCc(new Set());
+    const t = 6_000_000_000;
+    const before = await listPacks({ fetchFn: cc.fetchFn, now: () => t, network: "mainnet" });
+    const code = before[0]?.code as string;
+    markEmpty(code, t + 100);
+    const during = await listPacks({ fetchFn: cc.fetchFn, now: () => t + 1000, network: "mainnet" });
+    expect(during.map((p) => p.code)).not.toContain(code);
+    const after = await listPacks({ fetchFn: cc.fetchFn, now: () => t + 61_000, network: "mainnet" });
+    expect(after.map((p) => p.code)).toContain(code);
+    expect(cc.probed).toEqual([]);
+  });
+
+  it("devnet still probes", async () => {
+    const cc = fakeCc(new Set());
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 7_000_000_000, network: "devnet" });
+    expect(cc.probed.length).toBeGreaterThan(0);
+  });
+});

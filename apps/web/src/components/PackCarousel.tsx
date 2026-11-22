@@ -21,9 +21,6 @@ import {
 import { accentFor, type Pack } from "@/lib/packs";
 import { PackArt } from "./PackArt";
 
-/** Pack art that exists as a file, by price (filled in when the art lands in `public/packs/`). */
-const ART: Record<number, string> = {};
-
 function usePrefersReducedMotion() {
   const [reduce, setReduce] = useState(false);
   useEffect(() => {
@@ -119,7 +116,10 @@ export function PackCarousel({
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
-    const measure = () => setStep(Math.max(130, Math.min(el.clientWidth * 0.5, 300)));
+    const measure = () => {
+      const packWidth = el.querySelector<HTMLElement>(".carousel-item")?.offsetWidth ?? 200;
+      setStep(Math.max(130, Math.min(el.clientWidth * 0.5, packWidth * 1.2)));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -244,7 +244,7 @@ export function PackCarousel({
           >
             <div className={i === index ? "pack-lift selected" : "pack-lift"}>
               <div className="pack-float">
-                <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} art={ART[pack.price]} />
+                <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
               </div>
             </div>
           </div>
