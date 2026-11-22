@@ -1,0 +1,82 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { type AttestDeps, type AttestOutcome, type AttestRequest, attestDraw } from "./attestor";
+import type { Logger } from "./log";
+
+const MAX_BODY_BYTES = 64 * 1024;
+
+const json = (value: unknown) => JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+
+function send(response: ServerResponse, status: number, body: unknown) {
+  const text = json(body);
+  response.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(text),
+  });
+  response.end(text);
+}
+
+class TooLarge extends Error {}
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY_BYTES) throw new TooLarge();
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+const statusOf = (outcome: AttestOutcome) => (outcome.ok ? 200 : outcome.kind === "refused" ? 422 : 503);
+
+/**
+ * `POST /attest` with `{card, player, principal, quote}` answers 200 with the partly signed Draw transaction, 422 with a
+ * named refusal, or 503 when the Attestor could not check. `GET /health` names the Attestor's public key. The web
+ * app's own server can call `attestDraw` directly instead.
+ */
+export function createAttestorServer(deps: AttestDeps, logger: Logger): Server {
+  return createServer(async (request, response) => {
+    try {
+      const path = new URL(request.url ?? "/", "http://localhost").pathname;
+      if (path === "/health") {
+        if (request.method !== "GET") return send(response, 405, { ok: false, error: "method not allowed" });
+        return send(response, 200, { ok: true, attestor: deps.attestor.address });
+      }
+      if (path !== "/attest") return send(response, 404, { ok: false, error: "not found" });
+      if (request.method !== "POST") return send(response, 405, { ok: false, error: "method not allowed" });
+
+      let body: AttestRequest;
+      try {
+        body = JSON.parse(await readBody(request));
+      } catch (error) {
+        if (error instanceof TooLarge) return send(response, 413, { ok: false, error: "request too large" });
+        return send(response, 400, { ok: false, error: "the body is not JSON" });
+      }
+      const outcome = await attestDraw(body, deps);
+      if (outcome.ok) {
+        logger.info("draw-attested", {
+          card: outcome.draw.card,
+          player: outcome.draw.player,
+          principal: outcome.draw.principal,
+          windowEnd: outcome.draw.windowEnd,
+          deadline: outcome.draw.deadline,
+        });
+      } else {
+        logger.warn(outcome.kind === "refused" ? "draw-refused" : "draw-unavailable", {
+          reason: outcome.reason,
+          message: outcome.message,
+          ...(outcome.kind === "unavailable" ? { detail: outcome.detail } : {}),
+        });
+      }
+      if (!outcome.ok && outcome.kind === "unavailable") {
+        const { detail: _detail, ...visible } = outcome;
+        return send(response, 503, visible);
+      }
+      send(response, statusOf(outcome), outcome);
+    } catch (error) {
+      logger.error("attest-failed", { error: error instanceof Error ? error.message : String(error) });
+      send(response, 500, { ok: false, kind: "error", message: "the Attestor failed; see its log" });
+    }
+  });
+}

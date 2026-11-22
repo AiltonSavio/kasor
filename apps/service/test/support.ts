@@ -1,0 +1,186 @@
+import {
+  CARD_MARGIN_PROGRAM_ADDRESS,
+  type Config,
+  findCardMarginPda,
+  type Loan,
+  LoanState,
+} from "@card-margin/sdk";
+import {
+  type Address,
+  address,
+  generateKeyPairSigner,
+  getAddressEncoder,
+  type KeyPairSigner,
+} from "@solana/kit";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import type { CollectorCrypt, QuoteOutcome, WindowOutcome } from "../src/cc";
+import type { BlockhashLifetime, Chain, RawAccount } from "../src/chain";
+import { CORE_PROGRAM } from "../src/core";
+import availableFixture from "./fixtures/available.json";
+import quoteFixture from "./fixtures/quote-custody.json";
+
+export const USDC = 1_000_000n;
+export const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
+export const CC_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
+export const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
+export const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
+/** The Card and Custody of the real devnet Quote in `fixtures/quote-custody.json` (ticket 05). */
+export const CARD = address("4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h");
+export const CUSTODY = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+
+export const REAL_QUOTE = quoteFixture.response.quote;
+/** 2026-12-22T12:45:24Z, `buybackExpiresAt` in `fixtures/available.json`. */
+export const REAL_WINDOW_END = 1797943524n;
+export const REAL_PRICE = BigInt(availableFixture.response.amount);
+/** Five minutes before the real Quote expires. */
+export const NOW = BigInt(REAL_QUOTE.expiresAt) - 300n;
+
+/** The devnet limits ticket 05 initialized the program with. */
+export function devnetConfig(attestor: Address, overrides: Partial<Config> = {}): Config {
+  return {
+    discriminator: new Uint8Array(8),
+    version: 1,
+    bump: 255,
+    poolBump: 255,
+    paused: false,
+    admin: attestor,
+    attestor,
+    usdcMint: USDC_MINT,
+    ccProgram: CC_PROGRAM,
+    ccPolicy: POLICY,
+    limits: {
+      maxDrawBps: 7_500,
+      feeBps: 100,
+      minDraw: 10n * USDC,
+      maxLoan: 200n * USDC,
+      maxOutstanding: 1_000n * USDC,
+      windowBufferSecs: 4n * 3_600n,
+      minTimeLeftSecs: 2n * 3_600n,
+      maxWindowSecs: 31n * 86_400n,
+      longestLoanSecs: { __option: "Some", value: 900n },
+    },
+    outstandingPrincipal: 0n,
+    funded: 100n * USDC,
+    nextLoanNumber: 3n,
+    ...overrides,
+  } as Config;
+}
+
+export function loanFor(player: Address, overrides: Partial<Loan> = {}): Loan {
+  return {
+    discriminator: new Uint8Array(8),
+    version: 1,
+    bump: 255,
+    custodyBump: 255,
+    state: LoanState.Deposited,
+    standard: 0,
+    loanNumber: 2n,
+    pool: address("11111111111111111111111111111111"),
+    player,
+    card: CARD,
+    principal: 0n,
+    fee: 0n,
+    floor: 0n,
+    windowEnd: 0n,
+    deadline: 0n,
+    depositedAt: NOW - 600n,
+    drawnAt: 0n,
+    recoveryAt: 0n,
+    ...overrides,
+  };
+}
+
+/** A Core asset account: key, holder, update authority type `Collection` and the collection. */
+export function coreAsset(holder: Address): RawAccount {
+  const data = new Uint8Array(120);
+  data[0] = 1;
+  data.set(getAddressEncoder().encode(holder), 1);
+  data[33] = 2;
+  data.set(getAddressEncoder().encode(COLLECTION), 34);
+  return { address: CARD, owner: CORE_PROGRAM, data };
+}
+
+export async function ata(owner: Address): Promise<Address> {
+  const [account] = await findAssociatedTokenPda({
+    owner,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: USDC_MINT,
+  });
+  return account;
+}
+
+export async function loanAddress(card: Address = CARD): Promise<Address> {
+  return (await findCardMarginPda("loan", card))[0];
+}
+
+export interface FakeChainState {
+  config: Config;
+  loans: Map<Address, Loan>;
+  accounts: Map<Address, RawAccount>;
+  blockhashCalls: number;
+  failWith?: Error;
+}
+
+export function fakeChain(state: FakeChainState): Chain {
+  const guard = () => {
+    if (state.failWith) throw state.failWith;
+  };
+  return {
+    async getConfig() {
+      guard();
+      return state.config;
+    },
+    async getLoan(a) {
+      guard();
+      return state.loans.get(a) ?? null;
+    },
+    async getAccount(a) {
+      guard();
+      return state.accounts.get(a) ?? null;
+    },
+    async getLatestBlockhash(): Promise<BlockhashLifetime> {
+      guard();
+      state.blockhashCalls++;
+      return {
+        blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
+        lastValidBlockHeight: 1_000n,
+      };
+    },
+  };
+}
+
+export function fakeCc(
+  window: WindowOutcome,
+  quote?: QuoteOutcome,
+): CollectorCrypt & { windowCalls: string[] } {
+  const windowCalls: string[] = [];
+  return {
+    windowCalls,
+    async buybackWindow(card) {
+      windowCalls.push(card);
+      return window;
+    },
+    async requestQuote() {
+      if (!quote) throw new Error("no Quote set up");
+      return quote;
+    },
+  };
+}
+
+export async function world(overrides: { config?: Partial<Config>; loan?: Partial<Loan> } = {}) {
+  const attestor: KeyPairSigner = await generateKeyPairSigner();
+  const player: KeyPairSigner = await generateKeyPairSigner();
+  const state: FakeChainState = {
+    config: devnetConfig(attestor.address, overrides.config),
+    loans: new Map([[await loanAddress(), loanFor(player.address, overrides.loan)]]),
+    accounts: new Map([
+      [CARD, coreAsset(CUSTODY)],
+      [
+        await ata(player.address),
+        { address: await ata(player.address), owner: TOKEN_PROGRAM_ADDRESS, data: new Uint8Array(165) },
+      ],
+    ]),
+    blockhashCalls: 0,
+  };
+  return { attestor, player, state, programAddress: CARD_MARGIN_PROGRAM_ADDRESS };
+}
