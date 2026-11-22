@@ -340,6 +340,8 @@ fn a_policy_account_at_another_address_is_refused() {
         &s.player_token,
         Draw {
             expected_loan_number: 1,
+            terms_version: 2,
+            max_fee: u64::MAX,
             principal: a.principal,
             quote: a.quote.clone(),
             window_end: a.window_end,
@@ -553,4 +555,72 @@ fn a_draw_records_the_recovery_interval_one_hour_before_the_window_ends() {
     assert_eq!(l.window_end, NOW + 72 * HOUR);
     assert_eq!(l.recovery_at, l.window_end - 3_600);
     assert!(l.deadline < l.recovery_at);
+}
+
+fn loan_version(s: &Setup) -> u8 {
+    loan(&s.w, &s.card).unwrap().version
+}
+
+#[test]
+fn a_draw_with_another_terms_version_is_refused() {
+    for version in [0u8, 1, 3, 255] {
+        let mut s = setup();
+        let mut a = Attempt::valid(&s);
+        a.terms_version = Some(version);
+        refused(&mut s, &a, "WrongTermsVersion", "terms version");
+    }
+}
+
+#[test]
+fn a_draw_with_a_fee_above_max_fee_is_refused_and_one_at_the_fee_is_not() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.max_fee = Some(299_999);
+    refused(&mut s, &a, "FeeAboveMax", "fee one above the limit");
+    let mut a = Attempt::valid(&s);
+    a.max_fee = Some(300_000);
+    run(&mut s, &a).unwrap();
+}
+
+#[test]
+fn a_draw_without_the_two_new_arguments_is_refused() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.data_tweak = Some(Box::new(|data| {
+        data.drain(16..25);
+    }));
+    let before = config_bytes(&s.w);
+    let error = run(&mut s, &a).expect_err("old shaped Draw");
+    assert!(
+        error.contains("InstructionDidNotDeserialize")
+            || error.contains("ProgramFailedToComplete")
+            || error.contains("Custom(102)"),
+        "{error}"
+    );
+    assert_eq!(config_bytes(&s.w), before);
+    assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Deposited);
+}
+
+#[test]
+fn a_draw_writes_version_2_and_a_loan_deposited_under_version_1_becomes_version_2_here() {
+    let mut s = setup();
+    assert_eq!(
+        loan_version(&s),
+        2,
+        "a Deposit now writes the current version"
+    );
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
+    assert_eq!(loan_version(&s), 1);
+    run_valid(&mut s).unwrap();
+    assert_eq!(loan_version(&s), 2);
+}
+
+#[test]
+fn a_draw_on_a_loan_with_an_unknown_version_is_refused() {
+    for version in [0u8, 3, 255] {
+        let mut s = setup();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        let a = Attempt::valid(&s);
+        refused(&mut s, &a, "UnknownLoanVersion", "unknown version");
+    }
 }

@@ -9,6 +9,9 @@ import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budge
 import { getDrawInstructionAsync } from "./generated";
 import { findClaimTokenAddress } from "./pool";
 
+/** The terms version a Player accepts when drawing: Loans of this version have the Default Sale. */
+export const TERMS_VERSION = 2;
+
 /** What a Draw uses with some room: the program measured about 90,000 on devnet. */
 export const DRAW_COMPUTE_UNIT_LIMIT = 200_000;
 
@@ -53,6 +56,10 @@ export async function getDrawInstructions(input: {
   playerToken: Address;
   /** The Loan number the Player saw; `draw` refuses a Loan with another number. */
   expectedLoanNumber: bigint;
+  /** The terms version shown to the Player; defaults to the current one. `draw` refuses any other. */
+  termsVersion?: number;
+  /** The largest fee the Player accepted, in USDC base units; `draw` refuses a higher fee. */
+  maxFee: bigint;
   principal: bigint;
   quote: CollectorCryptQuote;
   windowEnd: bigint;
@@ -74,6 +81,8 @@ export async function getDrawInstructions(input: {
     playerToken: input.playerToken,
     claimToken: await findClaimTokenAddress(input.player.address, input.usdcMint),
     expectedLoanNumber: input.expectedLoanNumber,
+    termsVersion: input.termsVersion ?? TERMS_VERSION,
+    maxFee: input.maxFee,
     principal: input.principal,
     quote: {
       price: BigInt(quote.price),

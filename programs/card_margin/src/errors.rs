@@ -110,4 +110,18 @@ pub enum CardMarginError {
     PlayerDestinationMissing,
     #[msg("The Claim account holds nothing")]
     NothingToClaim,
+    #[msg("The terms version is not the one this program offers")]
+    WrongTermsVersion,
+    #[msg("The fee is above the largest fee the Player accepted")]
+    FeeAboveMax,
+    #[msg("The Loan's version is not one this program knows")]
+    UnknownLoanVersion,
+    #[msg("A version 1 Loan has no Default Sale")]
+    DefaultSaleNeedsVersion2,
+    #[msg("The Default Sale has not opened yet")]
+    SaleNotOpen,
+    #[msg("The Sale Price is above the most the buyer accepted")]
+    PriceAboveMax,
+    #[msg("The account is not a USDC account of the buyer")]
+    WrongBuyerToken,
 }

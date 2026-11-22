@@ -1,5 +1,6 @@
 //! The pure rules of a Settle: who may call at what price, and how the payout splits.
 use crate::errors::CardMarginError;
+use crate::state::{GRACE_SECS, SALE_HALVING_SECS, STANDARD_WINDOW_SECS};
 use anchor_lang::prelude::*;
 
 /// The Loan's Player may Settle at any time at a price that covers the debt. Anyone else may from the Deadline on at
@@ -46,4 +47,30 @@ pub fn payout(before: u64, after: u64, price: u64, debt: u64) -> Result<Payout> 
         to_player_side,
         prior_balance: before,
     })
+}
+
+/// When the Default Sale opens: the Grace Period after the later of the Buyback Window's end and 72 hours after the
+/// Draw, so on mainnet never earlier than ten days after the Draw, whatever window end the Attestor stated.
+pub fn sale_start(window_end: i64, drawn_at: i64) -> Result<i64> {
+    let standard_end = drawn_at
+        .checked_add(STANDARD_WINDOW_SECS)
+        .ok_or(CardMarginError::SaleNotOpen)?;
+    window_end
+        .max(standard_end)
+        .checked_add(GRACE_SECS)
+        .ok_or_else(|| error!(CardMarginError::SaleNotOpen))
+}
+
+/// The price of a defaulted Card `elapsed` seconds after the sale opened: four times the Floor, halving every
+/// `SALE_HALVING_SECS` in a straight line between halvings (the decrease rounds down, so the price rounds up),
+/// and never below the debt. It is a `u128` because four times a `u64` Floor can exceed `u64`.
+pub fn sale_price(floor: u64, debt: u64, elapsed: i64) -> u128 {
+    let elapsed = elapsed.max(0) as u128;
+    let halving = SALE_HALVING_SECS as u128;
+    let start = 4 * u128::from(floor);
+    let (steps, into) = (elapsed / halving, elapsed % halving);
+    let at = |n: u128| if n >= 128 { 0 } else { start >> n };
+    let (from, to) = (at(steps), at(steps + 1));
+    let price = from - (from - to) * into / halving;
+    price.max(u128::from(debt))
 }

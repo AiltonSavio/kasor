@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './buyDefaulted';
 export * from './claim';
 export * from './depositCard';
 export * from './draw';

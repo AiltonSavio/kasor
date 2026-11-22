@@ -31,3 +31,17 @@ pub struct Claimed {
     pub player: Pubkey,
     pub amount: u64,
 }
+
+/// A defaulted Card was bought. `to_player` is everything credited to the Player's Claim account, so
+/// `to_pool + to_player == price + prior_balance`.
+#[event]
+pub struct DefaultSold {
+    pub loan_number: u64,
+    pub card: Pubkey,
+    pub player: Pubkey,
+    pub buyer: Pubkey,
+    pub price: u64,
+    pub to_pool: u64,
+    pub to_player: u64,
+    pub prior_balance: u64,
+}

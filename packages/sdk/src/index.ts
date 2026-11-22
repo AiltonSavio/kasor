@@ -1,4 +1,5 @@
 export * from "./claim";
+export * from "./defaultSale";
 export * from "./draw";
 export * from "./generated";
 export * from "./lookupTable";

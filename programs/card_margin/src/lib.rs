@@ -7,6 +7,7 @@ pub mod instructions;
 pub mod quote;
 pub mod rules;
 pub mod state;
+pub mod tokens;
 
 use instructions::*;
 use quote::QuoteArgs;
@@ -38,9 +39,12 @@ pub mod card_margin {
         instructions::deposit_card::deposit_card_handler(ctx)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         ctx: Context<Draw>,
         expected_loan_number: u64,
+        terms_version: u8,
+        max_fee: u64,
         principal: u64,
         quote: QuoteArgs,
         window_end: i64,
@@ -49,6 +53,8 @@ pub mod card_margin {
         instructions::draw::draw_handler(
             ctx,
             expected_loan_number,
+            terms_version,
+            max_fee,
             principal,
             quote,
             window_end,
@@ -58,6 +64,14 @@ pub mod card_margin {
 
     pub fn reclaim(ctx: Context<Reclaim>, expected_loan_number: u64) -> Result<()> {
         instructions::reclaim::reclaim_handler(ctx, expected_loan_number)
+    }
+
+    pub fn buy_defaulted(
+        ctx: Context<BuyDefaulted>,
+        expected_loan_number: u64,
+        max_price: u64,
+    ) -> Result<()> {
+        instructions::buy_defaulted::buy_defaulted_handler(ctx, expected_loan_number, max_price)
     }
 
     pub fn claim(ctx: Context<Claim>) -> Result<()> {

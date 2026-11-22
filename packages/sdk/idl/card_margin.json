@@ -8,6 +8,148 @@
   },
   "instructions": [
     {
+      "name": "buy_defaulted",
+      "discriminator": [
+        146,
+        245,
+        13,
+        132,
+        133,
+        24,
+        166,
+        89
+      ],
+      "accounts": [
+        {
+          "name": "buyer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "collection",
+          "writable": true
+        },
+        {
+          "name": "buyer_token",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "max_price",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "claim",
       "discriminator": [
         62,
@@ -350,6 +492,14 @@
       "args": [
         {
           "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "terms_version",
+          "type": "u8"
+        },
+        {
+          "name": "max_fee",
           "type": "u64"
         },
         {
@@ -1078,6 +1228,19 @@
       ]
     },
     {
+      "name": "DefaultSold",
+      "discriminator": [
+        104,
+        45,
+        236,
+        253,
+        223,
+        139,
+        222,
+        57
+      ]
+    },
+    {
       "name": "Reclaimed",
       "discriminator": [
         230,
@@ -1374,6 +1537,41 @@
       "code": 6053,
       "name": "NothingToClaim",
       "msg": "The Claim account holds nothing"
+    },
+    {
+      "code": 6054,
+      "name": "WrongTermsVersion",
+      "msg": "The terms version is not the one this program offers"
+    },
+    {
+      "code": 6055,
+      "name": "FeeAboveMax",
+      "msg": "The fee is above the largest fee the Player accepted"
+    },
+    {
+      "code": 6056,
+      "name": "UnknownLoanVersion",
+      "msg": "The Loan's version is not one this program knows"
+    },
+    {
+      "code": 6057,
+      "name": "DefaultSaleNeedsVersion2",
+      "msg": "A version 1 Loan has no Default Sale"
+    },
+    {
+      "code": 6058,
+      "name": "SaleNotOpen",
+      "msg": "The Default Sale has not opened yet"
+    },
+    {
+      "code": 6059,
+      "name": "PriceAboveMax",
+      "msg": "The Sale Price is above the most the buyer accepted"
+    },
+    {
+      "code": 6060,
+      "name": "WrongBuyerToken",
+      "msg": "The account is not a USDC account of the buyer"
     }
   ],
   "types": [
@@ -1461,6 +1659,50 @@
           },
           {
             "name": "next_loan_number",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DefaultSold",
+      "docs": [
+        "A defaulted Card was bought. `to_player` is everything credited to the Player's Claim account, so",
+        "`to_pool + to_player == price + prior_balance`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "loan_number",
+            "type": "u64"
+          },
+          {
+            "name": "card",
+            "type": "pubkey"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "buyer",
+            "type": "pubkey"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "to_pool",
+            "type": "u64"
+          },
+          {
+            "name": "to_player",
+            "type": "u64"
+          },
+          {
+            "name": "prior_balance",
             "type": "u64"
           }
         ]

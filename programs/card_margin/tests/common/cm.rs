@@ -466,3 +466,40 @@ pub fn claim_ix(player: &Pubkey, destination: &Pubkey) -> Instruction {
         data: instruction::Claim {}.data(),
     }
 }
+
+pub fn buy_defaulted_ix(
+    buyer: &Pubkey,
+    player: &Pubkey,
+    card: &Pubkey,
+    collection: &Pubkey,
+    buyer_token: &Pubkey,
+    loan_number: u64,
+    max_price: u64,
+) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::BuyDefaulted {
+            buyer: *buyer,
+            config: config_address(),
+            loan: loan_address(card),
+            player: *player,
+            custody: custody_address(card),
+            card: *card,
+            collection: *collection,
+            buyer_token: *buyer_token,
+            pool_token: pool_token(),
+            claim_token: claim_token_address(player),
+            custody_token: custody_token_address(card),
+            usdc_mint: pk(USDC_MINT),
+            core_program: pk(CORE_PROGRAM),
+            token_program: anchor_spl::token::ID,
+            system_program: system_program::id(),
+        }
+        .to_account_metas(None),
+        data: instruction::BuyDefaulted {
+            expected_loan_number: loan_number,
+            max_price,
+        }
+        .data(),
+    }
+}

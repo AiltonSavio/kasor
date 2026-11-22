@@ -4,8 +4,8 @@ use crate::quote::{
     parse_ed25519_data, policy_signer, quote_digest, QuoteArgs, ED25519_PROGRAM, MEMO_MAX_LEN,
 };
 use crate::state::{
-    Config, Loan, LoanState, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED,
-    RECOVERY_SECS,
+    require_known_version, Config, Loan, LoanState, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED,
+    LOAN_SEED, LOAN_VERSION, POOL_SEED, RECOVERY_SECS,
 };
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions::{
@@ -72,9 +72,12 @@ pub struct Draw<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw_handler(
     ctx: Context<Draw>,
     expected_loan_number: u64,
+    terms_version: u8,
+    max_fee: u64,
     principal: u64,
     quote: QuoteArgs,
     window_end: i64,
@@ -86,6 +89,11 @@ pub fn draw_handler(
         a.loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );
+    require!(
+        terms_version == LOAN_VERSION,
+        CardMarginError::WrongTermsVersion
+    );
+    require_known_version(a.loan.version)?;
     require!(!config.paused, CardMarginError::Paused);
     require!(
         a.loan.state == LoanState::Deposited,
@@ -175,6 +183,7 @@ pub fn draw_handler(
         .ok_or(CardMarginError::AboveTotalCap)?;
     let fee = (u128::from(principal) * u128::from(limits.fee_bps)).div_ceil(BPS);
     let fee = u64::try_from(fee).map_err(|_| CardMarginError::AboveLoanCap)?;
+    require!(fee <= max_fee, CardMarginError::FeeAboveMax);
 
     associated_token::create_idempotent(CpiContext::new(
         a.associated_token_program.to_account_info(),
@@ -205,6 +214,7 @@ pub fn draw_handler(
     )?;
 
     let loan = &mut ctx.accounts.loan;
+    loan.version = LOAN_VERSION;
     loan.state = LoanState::Drawn;
     loan.principal = principal;
     loan.fee = fee;

@@ -19,8 +19,24 @@ pub const SHORTEST_LONGEST_LOAN_SECS: i64 = 60;
 pub const RECOVERY_SECS: i64 = 3_600;
 
 pub const CONFIG_VERSION: u8 = 1;
-pub const LOAN_VERSION: u8 = 1;
+/// Version 2 adds the Default Sale. The constants below belong to it; changing one means version 3.
+pub const LOAN_VERSION: u8 = 2;
+/// The Buyback Window Collector Crypt gives a Card on mainnet, in seconds.
+pub const STANDARD_WINDOW_SECS: i64 = 259_200;
+/// Time after the Buyback Window in which only the Player can take the Card back.
+pub const GRACE_SECS: i64 = 604_800;
+/// The Sale Price halves every this many seconds.
+pub const SALE_HALVING_SECS: i64 = 172_800;
 pub const STANDARD_CORE: u8 = 0;
+
+/// Loans of version 1 predate the Default Sale and keep their old exits; no other version is known.
+pub fn require_known_version(version: u8) -> Result<()> {
+    require!(
+        version == 1 || version == LOAN_VERSION,
+        CardMarginError::UnknownLoanVersion
+    );
+    Ok(())
+}
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub struct Limits {
