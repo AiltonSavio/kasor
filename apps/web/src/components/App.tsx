@@ -20,7 +20,7 @@ import { FAUCET_USDC, PACK_TYPES } from "@/lib/config";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "@/lib/draw";
 import { describeError, loadMachines, type Reveal, type RipStage, ripPack, sellCard } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
-import { fetchSolPrice, openSimulatedTrade, saveTrade } from "@/lib/trade";
+import { fetchSolPrice, fillTrade, requestSimulatedTrade, saveTrade } from "@/lib/trade";
 import { deposit, reclaimUndrawn } from "@/lib/txs";
 import { type LoanItem, useYours } from "@/lib/useYours";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
@@ -32,6 +32,7 @@ import { Collect } from "./Collect";
 import { Home } from "./Home";
 import { Sheet, type SheetChoice } from "./Sheet";
 import { Stage } from "./Stage";
+import { useWallet } from "./WalletContext";
 import { Yours } from "./Yours";
 
 type Screen =
@@ -49,7 +50,7 @@ const STAGES: Record<RipStage, string> = {
 };
 
 export function App() {
-  const [wallet, setWallet] = useState<AppWallet>();
+  const { wallet, chooseWallet } = useWallet();
   const [screen, setScreen] = useState<Screen>({ name: "start" });
   const [error, setError] = useState<string>();
 
@@ -87,26 +88,6 @@ export function App() {
       setBusy(false);
     }
   };
-  useEffect(() => {
-    // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
-    if (DEV_WALLET_ENABLED && localStorage.getItem("card-margin:wallet") === "dev") {
-      connectDevWallet().then(
-        (w) => w && setWallet(w),
-        () => undefined,
-      );
-    }
-  }, []);
-
-  const chooseWallet = useCallback((w: AppWallet | undefined) => {
-    setWallet(w);
-    try {
-      if (w?.name === "Dev wallet") localStorage.setItem("card-margin:wallet", "dev");
-      else localStorage.removeItem("card-margin:wallet");
-    } catch {
-      // storage can be blocked
-    }
-  }, []);
-
   /** The Deposit, the Quote, the Attestor's signature, the Draw and the trade. Stops at the first thing that fails. */
   const borrow = async (reveal: Reveal, resume: boolean, choice: SheetChoice) => {
     if (!wallet || !limits) return;
@@ -137,17 +118,19 @@ export function App() {
       setProgress("Approve the Draw in your wallet");
       await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
       setProgress("Placing the simulated trade");
-      const entry = await fetchSolPrice();
-      saveTrade(
-        openSimulatedTrade({
-          card,
-          side: choice.side,
-          leverage: choice.leverage,
-          collateral: choice.principal,
-          entryPrice: entry,
-          now: Date.now(),
-        }),
-      );
+      const requested = requestSimulatedTrade({
+        card,
+        side: choice.side,
+        leverage: choice.leverage,
+        collateral: choice.principal,
+        now: Date.now(),
+      });
+      saveTrade(requested);
+      try {
+        saveTrade(fillTrade(requested, await fetchSolPrice(), Date.now()));
+      } catch {
+        // the Loan screen fills the order when it can read a price
+      }
       void refresh();
       router.push(`/loan/${card}`);
     } catch (e) {

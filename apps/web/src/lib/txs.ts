@@ -3,6 +3,7 @@ import {
   type Address,
   appendTransactionMessageInstructions,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createNoopSigner,
   createTransactionMessage,
   getTransactionEncoder,
@@ -16,13 +17,18 @@ import { COLLECTION } from "./config";
 import { fetchLoanForCard } from "./loans";
 import type { AppWallet } from "./wallet/types";
 
-async function unsignedTransaction(payer: Address, instructions: Instruction[]): Promise<Uint8Array> {
+export async function unsignedTransaction(
+  payer: Address,
+  instructions: Instruction[],
+  lookupTables?: Record<Address, Address[]>,
+): Promise<Uint8Array> {
   const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(payer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
     (m) => appendTransactionMessageInstructions(instructions, m),
+    (m) => (lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, lookupTables) : m),
   );
   return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }

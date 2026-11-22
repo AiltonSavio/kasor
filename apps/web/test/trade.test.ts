@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { buildExecuteRequest, buildIncreaseRequest, parseIncreaseResponse } from "../src/lib/jupiter";
-import { markTrade, openSimulatedTrade, parseCoinbasePrice } from "../src/lib/trade";
+import {
+  closeTrade,
+  fillTrade,
+  markTrade,
+  openSimulatedTrade,
+  parseCoinbasePrice,
+  parseStoredTrade,
+  requestSimulatedTrade,
+} from "../src/lib/trade";
 import coinbase from "./fixtures/coinbase-sol.json";
 import increase from "./fixtures/jupiter-increase-response.json";
 
@@ -75,5 +83,41 @@ describe("the Jupiter path (request building against ticket 03's saved response)
   });
   it("sends the signed transaction back as an increase-position execute", () => {
     expect(buildExecuteRequest("AAAA")).toEqual({ action: "increase-position", serializedTxBase64: "AAAA" });
+  });
+});
+
+describe("a simulated trade has three separate states", () => {
+  const requested = requestSimulatedTrade({
+    card: "c",
+    side: "long",
+    leverage: 5,
+    collateral: 11_000_000n,
+    now: 1,
+  });
+  it("is requested first, with no price", () => {
+    expect(requested.status).toBe("requested");
+    expect(requested.entryPrice).toBeUndefined();
+  });
+  it("fills at an entry price, then closes at an exit price", () => {
+    const open = fillTrade(requested, 70_000_000n, 2);
+    expect(open).toMatchObject({ status: "open", entryPrice: 70_000_000n, filledAt: 2 });
+    const closed = closeTrade(open, 71_400_000n, 3);
+    expect(closed).toMatchObject({ status: "closed", exitPrice: 71_400_000n, closedAt: 3 });
+    expect(markTrade(closed, closed.exitPrice ?? 0n).pnl).toBe(1_100_000n);
+  });
+  it("cannot close a trade that never filled", () => {
+    expect(() => closeTrade(requested, 70_000_000n, 3)).toThrow();
+  });
+  it("reads a trade saved by the first build as an open trade", () => {
+    const old = JSON.stringify({
+      simulated: true,
+      card: "c",
+      side: "long",
+      leverage: 5,
+      collateral: "11000000",
+      entryPrice: "70000000",
+      openedAt: 7,
+    });
+    expect(parseStoredTrade(old)).toMatchObject({ status: "open", entryPrice: 70_000_000n, requestedAt: 7 });
   });
 });

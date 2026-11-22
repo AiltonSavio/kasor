@@ -29,3 +29,11 @@ export function maxDraw(buybackPrice: bigint, maxDrawBps: number, maxLoan?: bigi
   const share = (buybackPrice * BigInt(maxDrawBps)) / BPS;
   return maxLoan !== undefined && share > maxLoan ? maxLoan : share;
 }
+
+/** A signed amount with the sign and two decimals always shown: "+$6.00". The words carry gain or loss, not colour. */
+export function formatSigned(baseUnits: bigint): string {
+  const abs = baseUnits < 0n ? -baseUnits : baseUnits;
+  const cents = abs / CENT;
+  const text = `$${(cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${(cents % 100n).toString().padStart(2, "0")}`;
+  return baseUnits < 0n && cents > 0n ? `-${text}` : `+${text}`;
+}

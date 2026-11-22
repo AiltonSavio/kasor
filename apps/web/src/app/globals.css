@@ -794,3 +794,64 @@ a.btn {
 #collect .btn {
   width: 100%;
 }
+
+/* ---- live Card ---- */
+.live .live-head {
+  padding-top: 24px;
+}
+
+.pnl {
+  font-weight: 800;
+  font-size: 60px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin-top: 8px;
+}
+
+.numbers {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 22px;
+}
+
+.numbers .owed,
+.numbers .muted {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.chip.amber {
+  background: var(--amber);
+  color: var(--on-accent);
+  border-color: var(--amber);
+  font-size: 18px;
+  font-weight: 800;
+  padding: 6px 18px;
+}
+
+.steps-trade {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.steps-trade ol {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  color: var(--muted);
+}
+
+.steps-trade li.done {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.center {
+  text-align: center;
+}

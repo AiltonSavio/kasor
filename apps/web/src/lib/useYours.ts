@@ -16,7 +16,12 @@ import { fromBase64, rpc } from "./chain";
 import type { Reveal } from "./flow";
 import { fetchPlayerLoans, type OpenLoan } from "./loans";
 
-export type CardInfo = { address: string; name: string; imageUrl: string | undefined };
+export type CardInfo = {
+  address: string;
+  name: string;
+  imageUrl: string | undefined;
+  owner: string | undefined;
+};
 export type LoanItem = { loan: OpenLoan; card: CardInfo; buyback: BulkBuyback | undefined };
 
 export type Yours = { loans: LoanItem[]; held: Reveal[] };
@@ -39,6 +44,7 @@ export async function fetchCardInfo(card: Address): Promise<CardInfo> {
     address: card,
     name: asset?.name ?? card,
     imageUrl: asset ? await fetchCardImage(asset.uri) : undefined,
+    owner: asset?.owner,
   };
 }
 
