@@ -142,6 +142,14 @@ impl Harness {
             .unwrap();
     }
 
+    /// Replaces `cc_buyback` with the test double in `programs/cc_stub`, which pays a wrong amount on request.
+    pub fn use_stub_cc(&mut self) {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/cc_stub.so");
+        let bytes =
+            std::fs::read(&path).unwrap_or_else(|_| panic!("build first: {}", path.display()));
+        self.svm.add_program(pk(CC_PROGRAM), &bytes);
+    }
+
     pub fn fund(&mut self, who: &Pubkey, lamports: u64) {
         self.svm.airdrop(who, lamports).unwrap();
     }
@@ -193,6 +201,29 @@ impl Harness {
         self.patch(token, |data| {
             data[64..72].copy_from_slice(&amount.to_le_bytes())
         });
+    }
+
+    pub fn token_balance_or_zero(&self, token: &Pubkey) -> u64 {
+        match self.svm.get_account(token) {
+            Some(account) if account.data.len() == 165 => {
+                u64::from_le_bytes(account.data[64..72].try_into().unwrap())
+            }
+            _ => 0,
+        }
+    }
+
+    pub fn freeze_token(&mut self, token: &Pubkey) {
+        self.patch(token, |data| data[108] = 2);
+    }
+
+    pub fn set_token_owner(&mut self, token: &Pubkey, owner: &Pubkey) {
+        self.patch(token, |data| data[32..64].copy_from_slice(owner.as_ref()));
+    }
+
+    pub fn close_token(&mut self, token: &Pubkey) {
+        self.svm
+            .set_account(*token, solana_sdk::account::Account::default())
+            .unwrap();
     }
 
     pub fn token_balance(&self, token_account: &Pubkey) -> u64 {

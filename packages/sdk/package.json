@@ -10,7 +10,8 @@
     "test": "vitest run",
     "devnet-draw": "tsx scripts/devnet-draw.ts",
     "devnet-reclaim": "tsx scripts/devnet-reclaim.ts",
-    "devnet-settle": "tsx scripts/devnet-settle.ts"
+    "devnet-settle": "tsx scripts/devnet-settle.ts",
+    "devnet-claim": "tsx scripts/devnet-claim.ts"
   },
   "dependencies": {
     "@solana-program/address-lookup-table": "^0.16.0",

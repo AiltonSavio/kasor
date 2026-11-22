@@ -1,0 +1,18 @@
+[package]
+name = "cc_stub"
+version = "0.1.0"
+description = "Test double for cc_buyback that pays a chosen wrong amount; never deployed"
+edition = "2021"
+
+[features]
+custom-heap = []
+custom-panic = []
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program = "2.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

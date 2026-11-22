@@ -3,7 +3,7 @@ import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budge
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import { getSettleInstructionAsync } from "./generated";
-import { findCardMarginPda, findPoolTokenAddress } from "./pool";
+import { findCardMarginPda, findClaimTokenAddress, findPoolTokenAddress } from "./pool";
 
 const CC_BUYBACK_PROGRAM = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF";
 
@@ -22,6 +22,13 @@ export async function getSettleInstructions(input: {
   collection: Address;
   ccPolicy: Address;
   usdcMint: Address;
+  /** The Loan number the settler saw; `settle` refuses a Loan with another number. */
+  expectedLoanNumber: bigint;
+  /**
+   * Required when the caller is the Loan's Player: a USDC account of the Player that receives their share. When
+   * anyone else settles it is ignored and the share is credited to the Player's Claim account.
+   */
+  playerDestination?: Address;
   quote: CollectorCryptSettleQuote;
   computeUnitLimit?: number;
 }): Promise<Instruction[]> {
@@ -42,7 +49,9 @@ export async function getSettleInstructions(input: {
     collection: input.collection,
     custodyToken: await ata(custody),
     poolToken: await findPoolTokenAddress(input.usdcMint),
-    playerToken: await ata(input.player),
+    playerDestination: input.caller.address === input.player ? input.playerDestination : undefined,
+    claimToken: await findClaimTokenAddress(input.player, input.usdcMint),
+    expectedLoanNumber: input.expectedLoanNumber,
     usdcMint: input.usdcMint,
     ccPolicy: input.ccPolicy,
     destinationOwner: address(quote.destinationOwner),

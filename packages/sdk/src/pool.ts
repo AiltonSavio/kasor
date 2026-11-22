@@ -40,3 +40,29 @@ export async function findCardMarginPda(
     seeds: [kind, getAddressEncoder().encode(card)],
   });
 }
+
+/** The Claim authority of a Player: the PDA that owns the account where a stranger's Settle credits the Player. */
+export async function findClaimAuthorityAddress(
+  player: Address,
+  programAddress: Address = CARD_MARGIN_PROGRAM_ADDRESS,
+): Promise<Address> {
+  const [claimAuthority] = await getProgramDerivedAddress({
+    programAddress,
+    seeds: ["claim", getAddressEncoder().encode(player)],
+  });
+  return claimAuthority;
+}
+
+/** The Player's Claim account: the associated USDC account of their Claim authority. */
+export async function findClaimTokenAddress(
+  player: Address,
+  usdcMint: Address,
+  programAddress: Address = CARD_MARGIN_PROGRAM_ADDRESS,
+): Promise<Address> {
+  const [claimToken] = await findAssociatedTokenPda({
+    owner: await findClaimAuthorityAddress(player, programAddress),
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: usdcMint,
+  });
+  return claimToken;
+}

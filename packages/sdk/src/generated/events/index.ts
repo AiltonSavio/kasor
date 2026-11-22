@@ -6,5 +6,6 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './claimed';
 export * from './reclaimed';
 export * from './settled';

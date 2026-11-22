@@ -5,6 +5,7 @@ pub const CONFIG_SEED: &[u8] = b"config";
 pub const POOL_SEED: &[u8] = b"pool";
 pub const LOAN_SEED: &[u8] = b"loan";
 pub const CUSTODY_SEED: &[u8] = b"custody";
+pub const CLAIM_SEED: &[u8] = b"claim";
 
 pub const USDC: u64 = 1_000_000;
 pub const HARD_MAX_DRAW_BPS: u16 = 8_000;
@@ -13,6 +14,9 @@ pub const HARD_MAX_LOAN: u64 = 500 * USDC;
 pub const HARD_MAX_OUTSTANDING: u64 = 5_000 * USDC;
 pub const HARD_MAX_WINDOW_SECS: i64 = 31 * 86_400;
 pub const SHORTEST_LONGEST_LOAN_SECS: i64 = 60;
+
+/// The last stretch of a Buyback Window, in which anyone may settle at any price that covers the debt.
+pub const RECOVERY_SECS: i64 = 3_600;
 
 pub const CONFIG_VERSION: u8 = 1;
 pub const LOAN_VERSION: u8 = 1;
@@ -30,9 +34,11 @@ pub struct Limits {
     pub max_loan: u64,
     /// Largest total principal outstanding, in USDC base units.
     pub max_outstanding: u64,
-    /// Seconds kept free before the end of the Buyback Window.
+    /// Seconds kept free before the end of the Buyback Window; at least twice `RECOVERY_SECS`, so the
+    /// Deadline always comes an hour before the recovery interval.
     pub window_buffer_secs: i64,
-    /// Least time left to the Deadline at a Draw, in seconds.
+    /// Least time between a Draw and the end of the buffered Buyback Window (the window end minus
+    /// `window_buffer_secs`), in seconds. It is not a promise about the Longest Loan, which can end the Loan sooner.
     pub min_time_left_secs: i64,
     /// Latest acceptable end of the Buyback Window, in seconds after the Draw.
     pub max_window_secs: i64,
@@ -49,7 +55,7 @@ impl Limits {
             && self.max_loan <= HARD_MAX_LOAN
             && self.max_loan <= self.max_outstanding
             && self.max_outstanding <= HARD_MAX_OUTSTANDING
-            && self.window_buffer_secs >= 0
+            && self.window_buffer_secs >= 2 * RECOVERY_SECS
             && self.min_time_left_secs >= 0
             && self.max_window_secs <= HARD_MAX_WINDOW_SECS
             && self
@@ -111,4 +117,6 @@ pub struct Loan {
     pub deadline: i64,
     pub deposited_at: i64,
     pub drawn_at: i64,
+    /// From here on anyone may settle at any price that covers principal plus fee: `window_end - RECOVERY_SECS`.
+    pub recovery_at: i64,
 }

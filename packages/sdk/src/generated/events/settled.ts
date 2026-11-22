@@ -6,24 +6,24 @@
  * @see https://github.com/codama-idl/codama
  */
 
-import { combineCodec, containsBytes, fixEncoderSize, getAddressDecoder, getAddressEncoder, getBytesEncoder, getConstantDecoder, getConstantEncoder, getHiddenPrefixDecoder, getHiddenPrefixEncoder, getStructDecoder, getStructEncoder, getU64Decoder, getU64Encoder, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type HasAddress, type ReadonlyUint8Array } from '@solana/kit';
+import { combineCodec, containsBytes, fixEncoderSize, getAddressDecoder, getAddressEncoder, getBooleanDecoder, getBooleanEncoder, getBytesEncoder, getConstantDecoder, getConstantEncoder, getHiddenPrefixDecoder, getHiddenPrefixEncoder, getStructDecoder, getStructEncoder, getU64Decoder, getU64Encoder, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type HasAddress, type ReadonlyUint8Array } from '@solana/kit';
 
 export const SETTLED_EVENT_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([232, 210, 40, 17, 142, 124, 145, 238]);
 
 export function getSettledEventDiscriminatorBytes(): ReadonlyUint8Array { return fixEncoderSize(getBytesEncoder(), 8).encode(SETTLED_EVENT_DISCRIMINATOR); }
 
-export type SettledEvent = { loanNumber: bigint; card: Address; player: Address; caller: Address; price: bigint; toPool: bigint; toPlayer: bigint;  };
+export type SettledEvent = { loanNumber: bigint; card: Address; player: Address; caller: Address; price: bigint; toPool: bigint; toPlayer: bigint; priorBalance: bigint; toClaim: boolean;  };
 
-export type SettledEventArgs = { loanNumber: number | bigint; card: Address | HasAddress; player: Address | HasAddress; caller: Address | HasAddress; price: number | bigint; toPool: number | bigint; toPlayer: number | bigint;  };
+export type SettledEventArgs = { loanNumber: number | bigint; card: Address | HasAddress; player: Address | HasAddress; caller: Address | HasAddress; price: number | bigint; toPool: number | bigint; toPlayer: number | bigint; priorBalance: number | bigint; toClaim: boolean;  };
 
 /** Gets the encoder for {@link SettledEventArgs} event data. */
 export function getSettledEventEncoder(): FixedSizeEncoder<SettledEventArgs> {
-    return getHiddenPrefixEncoder(getStructEncoder([['loanNumber', getU64Encoder()], ['card', getAddressEncoder()], ['player', getAddressEncoder()], ['caller', getAddressEncoder()], ['price', getU64Encoder()], ['toPool', getU64Encoder()], ['toPlayer', getU64Encoder()]]), [getConstantEncoder(SETTLED_EVENT_DISCRIMINATOR)]);
+    return getHiddenPrefixEncoder(getStructEncoder([['loanNumber', getU64Encoder()], ['card', getAddressEncoder()], ['player', getAddressEncoder()], ['caller', getAddressEncoder()], ['price', getU64Encoder()], ['toPool', getU64Encoder()], ['toPlayer', getU64Encoder()], ['priorBalance', getU64Encoder()], ['toClaim', getBooleanEncoder()]]), [getConstantEncoder(SETTLED_EVENT_DISCRIMINATOR)]);
 }
 
 /** Gets the decoder for {@link SettledEvent} event data. */
 export function getSettledEventDecoder(): FixedSizeDecoder<SettledEvent> {
-    return getHiddenPrefixDecoder(getStructDecoder([['loanNumber', getU64Decoder()], ['card', getAddressDecoder()], ['player', getAddressDecoder()], ['caller', getAddressDecoder()], ['price', getU64Decoder()], ['toPool', getU64Decoder()], ['toPlayer', getU64Decoder()]]), [getConstantDecoder(SETTLED_EVENT_DISCRIMINATOR)]);
+    return getHiddenPrefixDecoder(getStructDecoder([['loanNumber', getU64Decoder()], ['card', getAddressDecoder()], ['player', getAddressDecoder()], ['caller', getAddressDecoder()], ['price', getU64Decoder()], ['toPool', getU64Decoder()], ['toPlayer', getU64Decoder()], ['priorBalance', getU64Decoder()], ['toClaim', getBooleanDecoder()]]), [getConstantDecoder(SETTLED_EVENT_DISCRIMINATOR)]);
 }
 
 /** Gets the codec for {@link SettledEvent} event data. */

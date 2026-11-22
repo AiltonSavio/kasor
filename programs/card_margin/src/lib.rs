@@ -40,20 +40,32 @@ pub mod card_margin {
 
     pub fn draw(
         ctx: Context<Draw>,
+        expected_loan_number: u64,
         principal: u64,
         quote: QuoteArgs,
         window_end: i64,
         ed25519_ix_index: u16,
     ) -> Result<()> {
-        instructions::draw::draw_handler(ctx, principal, quote, window_end, ed25519_ix_index)
+        instructions::draw::draw_handler(
+            ctx,
+            expected_loan_number,
+            principal,
+            quote,
+            window_end,
+            ed25519_ix_index,
+        )
     }
 
-    pub fn reclaim(ctx: Context<Reclaim>) -> Result<()> {
-        instructions::reclaim::reclaim_handler(ctx)
+    pub fn reclaim(ctx: Context<Reclaim>, expected_loan_number: u64) -> Result<()> {
+        instructions::reclaim::reclaim_handler(ctx, expected_loan_number)
     }
 
-    pub fn settle(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
-        instructions::settle::settle_handler(ctx, quote)
+    pub fn claim(ctx: Context<Claim>) -> Result<()> {
+        instructions::claim::claim_handler(ctx)
+    }
+
+    pub fn settle(ctx: Context<Settle>, expected_loan_number: u64, quote: QuoteArgs) -> Result<()> {
+        instructions::settle::settle_handler(ctx, expected_loan_number, quote)
     }
 
     pub fn fund_pool(ctx: Context<FundPool>, amount: u64) -> Result<()> {

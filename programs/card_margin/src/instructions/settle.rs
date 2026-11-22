@@ -2,8 +2,10 @@ use crate::core_asset::{Transfer, CORE_PROGRAM};
 use crate::errors::CardMarginError;
 use crate::events::Settled;
 use crate::quote::QuoteArgs;
-use crate::rules::{check_caller_and_price, split_payout};
-use crate::state::{Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED};
+use crate::rules::{check_caller_and_price, payout};
+use crate::state::{
+    Config, Loan, LoanState, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED,
+};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::solana_program::program::invoke_signed;
@@ -50,14 +52,20 @@ pub struct Settle<'info> {
     #[account(
         mut,
         address = get_associated_token_address(&pool_authority(config.pool_bump)?, &config.usdc_mint) @ CardMarginError::WrongPoolToken,
+        constraint = pool_token.owner == pool_authority(config.pool_bump)? @ CardMarginError::WrongPoolToken,
     )]
     pub pool_token: Box<Account<'info, TokenAccount>>,
-    /// CHECK: the Player's USDC account; created below when missing.
+    /// CHECK: the account the Player's share is paid to when the Player settles. It is read only on that path,
+    /// where it must be a USDC account of the Player; a stranger's Settle never touches it.
+    #[account(mut)]
+    pub player_destination: Option<UncheckedAccount<'info>>,
+    /// CHECK: the Player's Claim account, the associated USDC account of the Claim authority; it receives the
+    /// Player's share when anyone else settles, and is read only on that path.
     #[account(
         mut,
-        address = get_associated_token_address(&loan.player, &config.usdc_mint) @ CardMarginError::WrongPlayerToken,
+        address = get_associated_token_address(&claim_authority(&loan.player).0, &config.usdc_mint) @ CardMarginError::WrongClaimToken,
     )]
-    pub player_token: UncheckedAccount<'info>,
+    pub claim_token: UncheckedAccount<'info>,
     #[account(address = config.usdc_mint @ CardMarginError::WrongMint)]
     pub usdc_mint: Box<Account<'info, Mint>>,
     /// CHECK: `cc_buyback`'s policy account; `cc_buyback` reads it.
@@ -96,22 +104,47 @@ fn pool_authority(bump: u8) -> Result<Pubkey> {
         .map_err(|_| error!(CardMarginError::WrongPoolToken))
 }
 
-fn token_amount(account: &AccountInfo) -> Result<u64> {
-    require_keys_eq!(
-        *account.owner,
-        token::ID,
-        CardMarginError::WrongCustodyToken
-    );
-    let data = account.try_borrow_data()?;
-    require!(
-        data.len() == TokenAccount::LEN,
-        CardMarginError::WrongCustodyToken
-    );
-    Ok(u64::from_le_bytes(data[64..72].try_into().unwrap()))
+fn claim_authority(player: &Pubkey) -> (Pubkey, u8) {
+    Pubkey::find_program_address(&[CLAIM_SEED, player.as_ref()], &crate::ID)
 }
 
-pub fn settle_handler(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
+struct TokenView {
+    mint: Pubkey,
+    owner: Pubkey,
+    amount: u64,
+}
+
+/// Reads an initialized classic SPL token account, or `None` when the account is anything else.
+fn read_token_account(account: &AccountInfo) -> Option<TokenView> {
+    if *account.owner != token::ID {
+        return None;
+    }
+    let data = account.try_borrow_data().ok()?;
+    if data.len() != TokenAccount::LEN || data[108] == 0 {
+        return None;
+    }
+    Some(TokenView {
+        mint: Pubkey::new_from_array(data[0..32].try_into().unwrap()),
+        owner: Pubkey::new_from_array(data[32..64].try_into().unwrap()),
+        amount: u64::from_le_bytes(data[64..72].try_into().unwrap()),
+    })
+}
+
+fn custody_balance(account: &AccountInfo) -> Result<u64> {
+    let view = read_token_account(account).ok_or(CardMarginError::WrongCustodyToken)?;
+    Ok(view.amount)
+}
+
+pub fn settle_handler(
+    ctx: Context<Settle>,
+    expected_loan_number: u64,
+    quote: QuoteArgs,
+) -> Result<()> {
     let a = &ctx.accounts;
+    require!(
+        a.loan.loan_number == expected_loan_number,
+        CardMarginError::LoanNumberMismatch
+    );
     require!(
         a.loan.state == LoanState::Drawn,
         CardMarginError::LoanNotDrawn
@@ -121,10 +154,12 @@ pub fn settle_handler(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
         .principal
         .checked_add(a.loan.fee)
         .ok_or(CardMarginError::PriceDoesNotCoverDebt)?;
+    let by_player = a.caller.key() == a.loan.player;
     check_caller_and_price(
-        a.caller.key() == a.loan.player,
+        by_player,
         Clock::get()?.unix_timestamp,
         a.loan.deadline,
+        a.loan.recovery_at,
         quote.price,
         debt,
         a.loan.floor,
@@ -135,20 +170,18 @@ pub fn settle_handler(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
         CardMarginError::WrongDestination
     );
 
-    for (account, owner) in [(&a.custody_token, &a.custody), (&a.player_token, &a.player)] {
-        associated_token::create_idempotent(CpiContext::new(
-            a.associated_token_program.to_account_info(),
-            Create {
-                payer: a.caller.to_account_info(),
-                associated_token: account.to_account_info(),
-                authority: owner.to_account_info(),
-                mint: a.usdc_mint.to_account_info(),
-                system_program: a.system_program.to_account_info(),
-                token_program: a.token_program.to_account_info(),
-            },
-        ))?;
-    }
-    let before = token_amount(&a.custody_token)?;
+    associated_token::create_idempotent(CpiContext::new(
+        a.associated_token_program.to_account_info(),
+        Create {
+            payer: a.caller.to_account_info(),
+            associated_token: a.custody_token.to_account_info(),
+            authority: a.custody.to_account_info(),
+            mint: a.usdc_mint.to_account_info(),
+            system_program: a.system_program.to_account_info(),
+            token_program: a.token_program.to_account_info(),
+        },
+    ))?;
+    let before = custody_balance(&a.custody_token)?;
 
     let card = a.card.key();
     let seeds: &[&[u8]] = &[CUSTODY_SEED, card.as_ref(), &[a.loan.custody_bump]];
@@ -164,26 +197,12 @@ pub fn settle_handler(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
     .invoke(&[seeds])?;
     authorize_and_pay(a, &quote, seeds)?;
 
-    let after = token_amount(&a.custody_token)?;
-    let (to_pool, to_player) = split_payout(before, after, quote.price, debt)?;
-    for (to, amount) in [
-        (&a.pool_token.to_account_info(), to_pool),
-        (&a.player_token.to_account_info(), to_player),
-    ] {
-        token::transfer_checked(
-            CpiContext::new_with_signer(
-                a.token_program.to_account_info(),
-                TransferChecked {
-                    from: a.custody_token.to_account_info(),
-                    mint: a.usdc_mint.to_account_info(),
-                    to: to.clone(),
-                    authority: a.custody.to_account_info(),
-                },
-                &[seeds],
-            ),
-            amount,
-            a.usdc_mint.decimals,
-        )?;
+    let after = custody_balance(&a.custody_token)?;
+    let paid = payout(before, after, quote.price, debt)?;
+    pay_from_custody(a, &a.pool_token.to_account_info(), paid.to_pool, seeds)?;
+    if paid.to_player_side > 0 {
+        let to = player_side(a, by_player)?;
+        pay_from_custody(a, &to, paid.to_player_side, seeds)?;
     }
     token::close_account(CpiContext::new_with_signer(
         a.token_program.to_account_info(),
@@ -201,8 +220,10 @@ pub fn settle_handler(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
         player: a.loan.player,
         caller: a.caller.key(),
         price: quote.price,
-        to_pool,
-        to_player,
+        to_pool: paid.to_pool,
+        to_player: paid.to_player_side,
+        prior_balance: paid.prior_balance,
+        to_claim: !by_player,
     });
     let principal = a.loan.principal;
     let config = &mut ctx.accounts.config;
@@ -211,6 +232,55 @@ pub fn settle_handler(ctx: Context<Settle>, quote: QuoteArgs) -> Result<()> {
         .checked_sub(principal)
         .ok_or(CardMarginError::PayoutMismatch)?;
     Ok(())
+}
+
+/// Where the Player's share goes. The Player settles into an account they pass, which must be theirs; anyone else's
+/// Settle pays the Player's Claim account and reads nothing the Player controls.
+fn player_side<'info>(a: &Settle<'info>, by_player: bool) -> Result<AccountInfo<'info>> {
+    if by_player {
+        let destination = a
+            .player_destination
+            .as_ref()
+            .ok_or(CardMarginError::PlayerDestinationMissing)?;
+        let view =
+            read_token_account(destination).ok_or(CardMarginError::WrongPlayerDestination)?;
+        require!(
+            view.mint == a.config.usdc_mint
+                && view.owner == a.loan.player
+                && destination.key() != a.custody_token.key(),
+            CardMarginError::WrongPlayerDestination
+        );
+        Ok(destination.to_account_info())
+    } else {
+        let view = read_token_account(&a.claim_token).ok_or(CardMarginError::WrongClaimToken)?;
+        require!(
+            view.mint == a.config.usdc_mint && view.owner == claim_authority(&a.loan.player).0,
+            CardMarginError::WrongClaimToken
+        );
+        Ok(a.claim_token.to_account_info())
+    }
+}
+
+fn pay_from_custody<'info>(
+    a: &Settle<'info>,
+    to: &AccountInfo<'info>,
+    amount: u64,
+    seeds: &[&[u8]],
+) -> Result<()> {
+    token::transfer_checked(
+        CpiContext::new_with_signer(
+            a.token_program.to_account_info(),
+            TransferChecked {
+                from: a.custody_token.to_account_info(),
+                mint: a.usdc_mint.to_account_info(),
+                to: to.clone(),
+                authority: a.custody.to_account_info(),
+            },
+            &[seeds],
+        ),
+        amount,
+        a.usdc_mint.decimals,
+    )
 }
 
 /// `cc_buyback::authorize_and_pay` with the Custody as the seller. The Core transfer before it and this call are

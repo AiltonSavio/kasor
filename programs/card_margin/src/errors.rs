@@ -100,4 +100,14 @@ pub enum CardMarginError {
     WrongCoreProgram,
     #[msg("The program is not the memo program")]
     WrongMemoProgram,
+    #[msg("The Loan number is not the one the instruction was signed for")]
+    LoanNumberMismatch,
+    #[msg("The account is not the Player's Claim account")]
+    WrongClaimToken,
+    #[msg("The destination is not a USDC account of the Loan's Player")]
+    WrongPlayerDestination,
+    #[msg("The Player settles into a USDC account they pass; none was given")]
+    PlayerDestinationMissing,
+    #[msg("The Claim account holds nothing")]
+    NothingToClaim,
 }

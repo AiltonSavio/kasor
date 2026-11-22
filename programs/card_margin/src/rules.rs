@@ -2,17 +2,18 @@
 use crate::errors::CardMarginError;
 use anchor_lang::prelude::*;
 
-/// The Loan's Player may Settle at any time at a price that covers the debt; anyone else only from the
-/// Deadline on, and at a price at or above the Floor.
+/// The Loan's Player may Settle at any time at a price that covers the debt. Anyone else may from the Deadline on at
+/// or above the Floor, and from `recovery_at` on at any price that covers the debt.
 pub fn check_caller_and_price(
     caller_is_player: bool,
     now: i64,
     deadline: i64,
+    recovery_at: i64,
     price: u64,
     debt: u64,
     floor: u64,
 ) -> Result<()> {
-    if caller_is_player {
+    if caller_is_player || now >= recovery_at {
         require!(price >= debt, CardMarginError::PriceBelowDebt);
     } else {
         require!(now >= deadline, CardMarginError::OnlyPlayerBeforeDeadline);
@@ -22,15 +23,27 @@ pub fn check_caller_and_price(
     Ok(())
 }
 
-/// What the Pool and the Player receive from a payout that raised the Custody's USDC account from
-/// `before` to `after`. The increase must be exactly `price`.
-pub fn split_payout(before: u64, after: u64, price: u64, debt: u64) -> Result<(u64, u64)> {
+/// How the Custody's USDC account is emptied after a sale.
+pub struct Payout {
+    pub to_pool: u64,
+    /// Everything else in the account: the Quote's surplus over the debt and any balance that was there before.
+    pub to_player_side: u64,
+    pub prior_balance: u64,
+}
+
+/// The account went from `before` to `after`; the increase must be exactly `price`. The Pool gets the debt and the
+/// Player's side gets the rest of the whole balance.
+pub fn payout(before: u64, after: u64, price: u64, debt: u64) -> Result<Payout> {
     let increase = after
         .checked_sub(before)
         .ok_or(CardMarginError::PayoutMismatch)?;
     require!(increase == price, CardMarginError::PayoutMismatch);
-    let to_player = price
+    let to_player_side = after
         .checked_sub(debt)
         .ok_or(CardMarginError::PriceDoesNotCoverDebt)?;
-    Ok((debt, to_player))
+    Ok(Payout {
+        to_pool: debt,
+        to_player_side,
+        prior_balance: before,
+    })
 }

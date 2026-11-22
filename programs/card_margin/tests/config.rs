@@ -154,6 +154,13 @@ fn out_of_bounds() -> Vec<(&'static str, Limits)> {
             },
         ),
         (
+            "buffer under twice the recovery interval",
+            Limits {
+                window_buffer_secs: 7_199,
+                ..d()
+            },
+        ),
+        (
             "negative buffer",
             Limits {
                 window_buffer_secs: -1,
@@ -398,4 +405,16 @@ fn usdc_sent_to_the_pool_by_a_stranger_changes_neither_the_caps_nor_the_record()
     assert_eq!(c.funded, 100 * USDC);
     assert_eq!(c.limits, default_limits());
     assert_eq!(c.outstanding_principal, 0);
+}
+
+#[test]
+fn a_buffer_of_exactly_twice_the_recovery_interval_is_allowed() {
+    let mut w = initialized();
+    let limits = Limits {
+        window_buffer_secs: 7_200,
+        ..default_limits()
+    };
+    let ix = update_config_ix(&w.admin.pubkey(), w.attestor, limits);
+    w.h.send(&w.admin, &[], &[ix]).unwrap();
+    assert_eq!(config(&w).limits.window_buffer_secs, 7_200);
 }

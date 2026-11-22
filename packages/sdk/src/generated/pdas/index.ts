@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './claimAuthority';
 export * from './config';
 export * from './custody';
 export * from './loan';
