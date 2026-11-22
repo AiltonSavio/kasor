@@ -1,6 +1,6 @@
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { parseBulkAvailable, parseCardImage, parseCoreAsset } from "../src/lib/cards";
+import { parseBulkAvailable, parseCardImage, parseCoreAsset, selectHeld } from "../src/lib/cards";
 import { COLLECTION } from "../src/lib/config";
 import metadata from "./fixtures/cc-metadata-brook.json";
 import account from "./fixtures/core-asset-account.json";
@@ -51,5 +51,34 @@ describe("parseBulkAvailable (real response)", () => {
     });
     expect(map.get("x")).toEqual({ available: false });
     expect(map.has("y")).toBe(false);
+  });
+});
+
+describe("selectHeld: what survives a reload after a rip", () => {
+  const mk = (a: string) => ({
+    address: address(a),
+    owner: address("2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow"),
+    collection: COLLECTION,
+    name: a,
+    uri: "",
+  });
+  const brook = mk("9QDAc9bM9n2BuPgTakaE9yTXQZ1Tmkicnfck2MsxUEWu");
+  const luffy = mk("BVnVDpUFhLwVs5EWG6pqi8ZbLzkDy4XeEHNsGFPRpJi8");
+  const old = mk("8GwWW72jSgnbsDLiNZceuWPDzP4Na5yQxccfXqXmE9Ry");
+  const buybacks = new Map([
+    [brook.address, { available: true as const, price: 31_450_000n, expiresAt: undefined }],
+    [luffy.address, { available: true as const, price: 34_000_000n, expiresAt: undefined }],
+    [old.address, { available: false as const }],
+  ]);
+  it("keeps Cards with a buyback and no Loan", () => {
+    expect(selectHeld([brook, luffy], new Set(), buybacks).map((h) => h.asset.address)).toEqual([
+      brook.address,
+      luffy.address,
+    ]);
+  });
+  it("drops a Card whose buyback is gone and a Card that has a Loan", () => {
+    expect(
+      selectHeld([brook, luffy, old], new Set([luffy.address]), buybacks).map((h) => h.asset.address),
+    ).toEqual([brook.address]);
   });
 });

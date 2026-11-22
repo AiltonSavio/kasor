@@ -94,3 +94,19 @@ export function parseBulkAvailable(status: number, body: unknown): Map<string, B
   }
   return map;
 }
+
+/**
+ * Cards in the wallet that still need a decision: a buyback is available and no Loan exists for them. A Card that
+ * was sold back, is past its Buyback Window or sits in a Loan is left out.
+ */
+export function selectHeld(
+  owned: CoreAsset[],
+  loanCards: ReadonlySet<string>,
+  buybacks: ReadonlyMap<string, BulkBuyback>,
+): { asset: CoreAsset; price: bigint; expiresAt: Date | undefined }[] {
+  return owned.flatMap((asset) => {
+    const b = buybacks.get(asset.address);
+    if (!b?.available || loanCards.has(asset.address)) return [];
+    return [{ asset, price: b.price, expiresAt: b.expiresAt }];
+  });
+}

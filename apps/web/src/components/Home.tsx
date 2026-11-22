@@ -15,7 +15,7 @@ const RISKS = [
 ];
 
 /** The start screen: top bar, hero with the three slabs, and the two sections the top bar links to. */
-export function Home({ bar, actions }: { bar: ReactNode; actions: ReactNode }) {
+export function Home({ bar, actions, yours }: { bar: ReactNode; actions: ReactNode; yours?: ReactNode }) {
   return (
     <div className="home">
       <header className="topbar">
@@ -47,6 +47,7 @@ export function Home({ bar, actions }: { bar: ReactNode; actions: ReactNode }) {
           </div>
           <div className="hero-actions">{actions}</div>
         </section>
+        {yours}
         <section id="how" className="section">
           <h2 className="h2">How it works</h2>
           <ol className="steps">

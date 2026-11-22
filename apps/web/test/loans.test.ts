@@ -1,7 +1,7 @@
 import { getLoanEncoder, LoanState } from "@card-margin/sdk";
 import { address, getAddressEncoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { decodeLoanAccount, PLAYER_OFFSET } from "../src/lib/loans";
+import { decodeLoanAccount, loanAction, PLAYER_OFFSET } from "../src/lib/loans";
 
 const player = address("2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow");
 const card = address("9QDAc9bM9n2BuPgTakaE9yTXQZ1Tmkicnfck2MsxUEWu");
@@ -53,5 +53,14 @@ describe("Loan accounts", () => {
       deadline: 1_795_353_703n,
       drawnAt: 1_795_352_803n,
     });
+  });
+});
+
+describe("loanAction: what a reload offers", () => {
+  it("a Deposited Loan offers to continue or return the Card; a Drawn Loan opens its screen", () => {
+    expect(loanAction(decodeLoanAccount(card, new Uint8Array(encode(LoanState.Deposited))))).toBe(
+      "continue-or-return",
+    );
+    expect(loanAction(decodeLoanAccount(card, new Uint8Array(encode(LoanState.Drawn))))).toBe("view");
   });
 });

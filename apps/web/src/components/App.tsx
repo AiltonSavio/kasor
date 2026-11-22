@@ -1,7 +1,11 @@
 "use client";
 
+import { address } from "@solana/kit";
 import type { Wallet } from "@wallet-standard/base";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { drawRange } from "@/lib/borrow";
 import type { Machine } from "@/lib/cc";
 import {
   buildFaucetTransaction,
@@ -11,20 +15,29 @@ import {
   usdcBalance,
 } from "@/lib/chain";
 import { FAUCET_USDC, PACK_TYPES } from "@/lib/config";
+import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "@/lib/draw";
 import { describeError, loadMachines, type Reveal, type RipStage, ripPack, sellCard } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
+import { fetchSolPrice, openSimulatedTrade, saveTrade } from "@/lib/trade";
+import { deposit, reclaimUndrawn } from "@/lib/txs";
+import { type LoanItem, useYours } from "@/lib/useYours";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import { connectStandardWallet, listStandardWallets, onWalletsChange } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";
 import { Badge } from "./Badge";
+import { CardImage } from "./CardImage";
 import { Home } from "./Home";
+import { Sheet, type SheetChoice } from "./Sheet";
 import { Stage } from "./Stage";
+import { Yours } from "./Yours";
 
 type Screen =
   | { name: "start" }
   | { name: "ripping"; stage: RipStage }
   | { name: "reveal"; reveal: Reveal; selling?: boolean }
-  | { name: "sold"; reveal: Reveal; received: bigint };
+  | { name: "sold"; reveal: Reveal; received: bigint }
+  | { name: "sheet"; reveal: Reveal; resume: boolean }
+  | { name: "deposited"; reveal: Reveal; message?: string };
 
 const STAGES: Record<RipStage, string> = {
   paying: "Waiting for your approval, then paying",
@@ -38,6 +51,120 @@ export function App() {
   const [error, setError] = useState<string>();
 
   const fail = useCallback((e: unknown) => setError(describeError(e)), []);
+  const router = useRouter();
+  const { yours, error: yoursError, refresh } = useYours(wallet?.address);
+  const [limits, setLimits] = useState<LimitsRead>();
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<string>();
+  useEffect(() => {
+    readLimits().then(setLimits);
+  }, []);
+  useEffect(() => {
+    // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
+    if (DEV_WALLET_ENABLED && localStorage.getItem("card-margin:wallet") === "dev") {
+      connectDevWallet().then(
+        (w) => w && setWallet(w),
+        () => undefined,
+      );
+    }
+  }, []);
+
+  const chooseWallet = useCallback((w: AppWallet | undefined) => {
+    setWallet(w);
+    try {
+      if (w?.name === "Dev wallet") localStorage.setItem("card-margin:wallet", "dev");
+      else localStorage.removeItem("card-margin:wallet");
+    } catch {
+      // storage can be blocked
+    }
+  }, []);
+
+  /** The Deposit, the Quote, the Attestor's signature, the Draw and the trade. Stops at the first thing that fails. */
+  const borrow = async (reveal: Reveal, resume: boolean, choice: SheetChoice) => {
+    if (!wallet || !limits) return;
+    const card = address(reveal.card.address);
+    let deposited = resume;
+    setBusy(true);
+    setError(undefined);
+    try {
+      if (!resume) {
+        setProgress("Approve the Deposit in your wallet");
+        await deposit(wallet, card);
+        deposited = true;
+      }
+      setProgress("Asking Collector Crypt for a Quote that names the Custody");
+      const quote = await requestCustodyQuote(card);
+      const range = drawRange(BigInt(quote.price), limits.limits);
+      if (!range || choice.principal > range.max) {
+        throw new Error("The Quote's price allows a smaller Draw. Go back and choose a smaller amount.");
+      }
+      setProgress("Asking the Attestor to sign the Draw");
+      const attested = await requestAttestedDraw({
+        card,
+        player: wallet.address,
+        principal: choice.principal,
+        quote,
+      });
+      if (!attested.ok) throw new Error(attested.message);
+      setProgress("Approve the Draw in your wallet");
+      await signAndSendDraw(wallet, attested.transaction);
+      setProgress("Placing the simulated trade");
+      const entry = await fetchSolPrice();
+      saveTrade(
+        openSimulatedTrade({
+          card,
+          side: choice.side,
+          leverage: choice.leverage,
+          collateral: choice.principal,
+          entryPrice: entry,
+          now: Date.now(),
+        }),
+      );
+      void refresh();
+      router.push(`/loan/${card}`);
+    } catch (e) {
+      const message = describeError(e);
+      if (deposited) {
+        void refresh();
+        setScreen({ name: "deposited", reveal, message });
+      } else {
+        setError(message);
+      }
+    } finally {
+      setBusy(false);
+      setProgress(undefined);
+    }
+  };
+
+  const returnCard = async (reveal: Reveal) => {
+    if (!wallet) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await reclaimUndrawn(wallet, address(reveal.card.address));
+      await refresh();
+      setScreen({ name: "start" });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revealOf = (item: LoanItem): Reveal => ({
+    packType: "",
+    buyback: item.buyback?.available ? item.buyback.price : item.loan.floor,
+    buybackEndsAt: item.buyback?.available
+      ? item.buyback.expiresAt
+      : new Date(Number(item.loan.windowEnd) * 1000),
+    card: {
+      address: item.card.address,
+      name: item.card.name,
+      imageUrl: item.card.imageUrl,
+      insuredValue: undefined,
+      rarity: undefined,
+    },
+  });
 
   if (screen.name === "reveal") {
     return (
@@ -46,6 +173,10 @@ export function App() {
         selling={screen.selling}
         error={error}
         wallet={wallet}
+        onBorrow={() => {
+          setError(undefined);
+          setScreen({ name: "sheet", reveal: screen.reveal, resume: false });
+        }}
         onKeep={() => {
           setError(undefined);
           setScreen({ name: "start" });
@@ -63,6 +194,64 @@ export function App() {
           }
         }}
       />
+    );
+  }
+
+  if (screen.name === "sheet" && limits) {
+    const { reveal, resume } = screen;
+    return (
+      <Sheet
+        reveal={reveal}
+        limits={limits.limits}
+        busy={busy}
+        progress={progress}
+        error={error}
+        onBorrow={(choice) => borrow(reveal, resume, choice)}
+        onBack={() => {
+          setError(undefined);
+          setScreen(resume ? { name: "deposited", reveal } : { name: "reveal", reveal });
+        }}
+      />
+    );
+  }
+
+  if (screen.name === "deposited") {
+    const { reveal } = screen;
+    return (
+      <main className="screen">
+        <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
+          <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+        </Stage>
+        <div className="below">
+          <h1 className="title">Card deposited</h1>
+          <p className="subtitle">
+            Your Card is in its Custody and nothing is owed. You can take it back at any time.
+          </p>
+        </div>
+        <div className="actions">
+          {screen.message ? (
+            <p className="error" role="alert">
+              {screen.message}
+            </p>
+          ) : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => setScreen({ name: "sheet", reveal, resume: true })}
+          >
+            Continue
+          </button>
+          <button type="button" className="btn secondary" disabled={busy} onClick={() => returnCard(reveal)}>
+            {busy ? "Returning the Card" : "Return the Card"}
+          </button>
+        </div>
+      </main>
     );
   }
 
@@ -107,9 +296,21 @@ export function App() {
   return (
     <Start
       wallet={wallet}
-      onWallet={setWallet}
-      error={error}
+      onWallet={chooseWallet}
+      error={error ?? yoursError}
       setError={setError}
+      yours={
+        yours ? (
+          <Yours
+            loans={yours.loans}
+            held={yours.held}
+            busy={busy}
+            onOpen={(reveal) => setScreen({ name: "reveal", reveal })}
+            onContinue={(item) => setScreen({ name: "sheet", reveal: revealOf(item), resume: true })}
+            onReturn={(item) => returnCard(revealOf(item))}
+          />
+        ) : null
+      }
       onRip={async (packTypes) => {
         if (!wallet) return;
         setError(undefined);
@@ -126,12 +327,6 @@ export function App() {
   );
 }
 
-function CardImage({ url, name, dim }: { url?: string; name: string; dim?: boolean }) {
-  if (!url) return <div className="slab-empty" />;
-  // biome-ignore lint/performance/noImgElement: the Player's own Card, shown as Collector Crypt serves it
-  return <img className={dim ? "slab dim" : "slab"} src={url} alt={name} />;
-}
-
 export function RevealScreen({
   reveal,
   selling,
@@ -139,6 +334,7 @@ export function RevealScreen({
   wallet,
   onKeep,
   onSell,
+  onBorrow,
 }: {
   reveal: Reveal;
   selling?: boolean;
@@ -146,6 +342,7 @@ export function RevealScreen({
   wallet?: AppWallet;
   onKeep: () => void;
   onSell: () => void;
+  onBorrow?: () => void;
 }) {
   const [limits, setLimits] = useState<LimitsRead>();
   useEffect(() => {
@@ -178,7 +375,12 @@ export function RevealScreen({
             {selling ? "Selling" : `Sell for ${price}`}
           </button>
         </div>
-        <button type="button" className="btn primary two-line" disabled={selling}>
+        <button
+          type="button"
+          className="btn primary two-line"
+          disabled={selling || !wallet}
+          onClick={onBorrow}
+        >
           Borrow and trade
           <span className="sub">{draw ? `Draw up to ${draw}` : "\u00a0"}</span>
         </button>
@@ -192,12 +394,14 @@ function Start({
   onWallet,
   error,
   setError,
+  yours,
   onRip,
 }: {
   wallet?: AppWallet;
   onWallet: (wallet: AppWallet | undefined) => void;
   error?: string;
   setError: (message: string | undefined) => void;
+  yours: ReactNode;
   onRip: (packTypes: string[]) => void;
 }) {
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -346,5 +550,5 @@ function Start({
     </>
   );
 
-  return <Home bar={bar} actions={actions} />;
+  return <Home bar={bar} actions={actions} yours={yours} />;
 }

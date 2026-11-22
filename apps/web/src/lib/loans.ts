@@ -71,3 +71,13 @@ export async function fetchLoanForCard(card: Address): Promise<OpenLoan | undefi
     .send();
   return value ? decodeLoanAccount(loanAddress, fromBase64(value.data[0])) : undefined;
 }
+
+export type LoanAction = "continue-or-return" | "view";
+
+/**
+ * What the app offers for a Loan found on chain. A Deposited Loan means the Player stopped after the first approval
+ * (or reloaded): offer to continue to the Draw or to take the Card back. A Drawn Loan opens its Loan screen.
+ */
+export function loanAction(loan: Pick<OpenLoan, "state">): LoanAction {
+  return loan.state === "deposited" ? "continue-or-return" : "view";
+}
