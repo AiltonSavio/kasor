@@ -5,6 +5,7 @@ import type { Wallet } from "@wallet-standard/base";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { approvalLine } from "@/lib/approval";
 import { plainAttestMessage } from "@/lib/attestMessages";
 import { drawRange } from "@/lib/borrow";
 import type { Machine } from "@/lib/cc";
@@ -98,7 +99,7 @@ export function App() {
     setError(undefined);
     try {
       if (!resume) {
-        setProgress("Approve the Deposit in your wallet");
+        setProgress(approvalLine(wallet.name, "Deposit"));
         await deposit(wallet, card);
         deposited = true;
       }
@@ -116,7 +117,7 @@ export function App() {
         quote,
       });
       if (!attested.ok) throw new Error(plainAttestMessage(attested));
-      setProgress("Approve the Draw in your wallet");
+      setProgress(approvalLine(wallet.name, "Draw"));
       await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
       setProgress("Placing the simulated trade");
       const requested = requestSimulatedTrade({
