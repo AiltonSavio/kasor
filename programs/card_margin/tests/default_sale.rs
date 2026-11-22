@@ -258,6 +258,23 @@ fn after_a_sale_everything_adds_up_and_the_exits_are_gone() {
         &m.s.player_token,
     );
     assert!(m.s.w.h.send(&player, &[], &[ix]).is_err(), "Reclaim fails");
+    let settle = settle_ix(
+        &SettleAccounts {
+            caller: player.pubkey(),
+            player: player.pubkey(),
+            card: m.s.card,
+            collection: m.s.collection,
+            destination: pk(DESTINATION_OWNER),
+            quote_marker: Pubkey::new_unique(),
+            player_destination: Some(m.s.player_token),
+        },
+        1,
+        quote_args(FLOOR),
+    );
+    assert!(
+        m.s.w.h.send(&player, &[], &[settle]).is_err(),
+        "Settle fails"
+    );
     assert_eq!(m.s.w.h.card_owner(), m.buyer.pubkey());
 }
 
