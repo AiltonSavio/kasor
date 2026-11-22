@@ -56,15 +56,22 @@ export async function getDrawInstructions(input: {
   playerToken: Address;
   /** The Loan number the Player saw; `draw` refuses a Loan with another number. */
   expectedLoanNumber: bigint;
-  /** The terms version shown to the Player; defaults to the current one. `draw` refuses any other. */
-  termsVersion?: number;
-  /** The largest fee the Player accepted, in USDC base units; `draw` refuses a higher fee. */
+  /**
+   * The terms version the Player was shown and accepted; `draw` refuses any other. Required, with no default: a
+   * caller that never showed the terms must not produce a Draw.
+   */
+  termsVersion: number;
+  /** The largest fee the Player accepted, in USDC base units; `draw` refuses a higher fee. Required. */
   maxFee: bigint;
   principal: bigint;
   quote: CollectorCryptQuote;
   windowEnd: bigint;
   computeUnitLimit?: number;
 }): Promise<Instruction[]> {
+  // TypeScript requires both, but a JavaScript caller can leave them out, and then no default may stand in for consent.
+  if (input.termsVersion === undefined || input.maxFee === undefined) {
+    throw new Error("termsVersion and maxFee are required: the Player must have accepted the terms");
+  }
   const { quote } = input;
   const computeBudget = getSetComputeUnitLimitInstruction({
     units: input.computeUnitLimit ?? DRAW_COMPUTE_UNIT_LIMIT,
@@ -81,7 +88,7 @@ export async function getDrawInstructions(input: {
     playerToken: input.playerToken,
     claimToken: await findClaimTokenAddress(input.player.address, input.usdcMint),
     expectedLoanNumber: input.expectedLoanNumber,
-    termsVersion: input.termsVersion ?? TERMS_VERSION,
+    termsVersion: input.termsVersion,
     maxFee: input.maxFee,
     principal: input.principal,
     quote: {

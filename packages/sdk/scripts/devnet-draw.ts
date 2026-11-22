@@ -8,6 +8,7 @@ import {
   getCreateLookupTableInstructions,
   getDrawInstructions,
   getLookupTableAddresses,
+  TERMS_VERSION,
 } from "../src";
 import {
   COLLECTION,
@@ -69,6 +70,7 @@ const instructions = await getDrawInstructions({
   poolToken: await findPoolTokenAddress(USDC_MINT),
   playerToken,
   expectedLoanNumber: BigInt(process.env.LOAN_NUMBER ?? "1"),
+  termsVersion: TERMS_VERSION,
   maxFee: BigInt(process.env.MAX_FEE ?? "1000000"),
   principal,
   quote,
