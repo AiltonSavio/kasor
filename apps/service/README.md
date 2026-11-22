@@ -1,1 +1,94 @@
-Attestor endpoint and Settle Bot (ticket 09).
+# Card Margin service
+
+Two parts and no database. The Loans on chain are the state.
+
+- **Attestor.** `attestDraw(request, deps)` checks a Draw and returns the Draw transaction signed by the Attestor and waiting for the Player. Its key signs nothing else, never pays a fee, and signs only the transaction it built. It is a library function (the web app's server imports it) and also a small HTTP service for local use.
+- **Settle Bot.** A long-running process that settles each drawn Loan after its Deadline, from its own key.
+
+## Run
+
+```sh
+pnpm install
+pnpm --filter @card-margin/service attestor   # HTTP wrapper around attestDraw, 127.0.0.1:8787 by default
+pnpm --filter @card-margin/service bot        # the Settle Bot
+pnpm --filter @card-margin/service test       # unit tests; the LiteSVM test needs target/deploy/card_margin.so
+pnpm --filter @card-margin/service lint
+```
+
+Both read their configuration from environment variables, check it at start and stop with every problem listed when it is wrong. Keys are read from files (a JSON array of 64 bytes, as `solana-keygen` writes it) and are never printed. A key file readable by other users is logged as a warning.
+
+### Environment variables
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `RPC_URL` | both | Solana RPC endpoint (http or https). Required. |
+| `PROGRAM_ID` | both | The Card Margin program id. Required. It must equal the id this build of the SDK targets, because the SDK derives every address from it. |
+| `CC_API_BASE` | both | Collector Crypt's API, for example `https://dev-gacha.collectorcrypt.com` (devnet) or `https://gacha.collectorcrypt.com`. Required. |
+| `CC_MIN_REQUEST_GAP_MS` | both | Least time between two requests to Collector Crypt from one process. Default 1000, least 250. |
+| `ATTESTOR_KEY_FILE` | Attestor | Key file of the Attestor. It must be the Attestor named in the program's Config, or every request is refused with `not-the-configured-attestor`. Required. |
+| `ATTESTOR_HTTP_HOST` | Attestor | Interface to listen on. Default `127.0.0.1`. |
+| `ATTESTOR_HTTP_PORT` | Attestor | Port. Default 8787. |
+| `QUOTE_MIN_LIFETIME_SECS` | Attestor | A Quote with less time left than this is refused so the Player can sign and send. Default 60. |
+| `BOT_KEY_FILE` | Bot | Key file of the Bot. It pays the fees and the rent of the Custody's USDC account (returned in the same transaction). Keep a few tenths of a SOL on it. Required. |
+| `LOOKUP_TABLE` | Bot | Address lookup table that makes the Settle transaction fit in one packet (the SDK's `getLookupTableAddresses` lists what it holds). Required. |
+| `DISCOVERY_INTERVAL_SECS` | Bot | How often to look for newly drawn Loans (one filtered `getProgramAccounts`). Default 120. |
+| `RETRY_BASE_SECS` | Bot | Wait after a first failed attempt; it doubles with each failure. Default 15. |
+| `RETRY_MAX_SECS` | Bot | Longest wait between attempts. Default 300. |
+| `CONFIRM_TIMEOUT_SECS` | Bot | How long to wait for a Settle to confirm. Default 60. |
+| `ALERT_WEBHOOK_URL` | Bot | If set, one POST (JSON, with a `text` field) for each Loan not settled before its Buyback Window ends. The alert is always logged at error level. |
+| `BOT_MIN_LAMPORTS` | Bot | The Bot warns when its balance is below this. Default 50,000,000. |
+
+## The Attestor
+
+```ts
+import { attestDraw } from "@card-margin/service";
+
+const outcome = await attestDraw(
+  { card, player, principal: "20000000", quote }, // quote: the `quote` of Collector Crypt's response for the Card's Custody
+  { attestor, chain, cc },                         // attestor: KeyPairSigner; chain: createChain(...); cc: createCollectorCrypt(...)
+);
+if (outcome.ok) outcome.transaction; // base64 wire transaction: the Player signs it and sends it
+else outcome.reason;                 // why it was refused, or `collector-crypt-unreachable` / `chain-unreachable`
+```
+
+The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`. The Attestor does not judge the Quote's signature; the program does on chain.
+
+The transaction is the Player's to pay for (the Player is the fee payer) and holds exactly three instructions: compute budget, Collector Crypt's own Ed25519 verification, and `draw`. Before signing, the Attestor decodes what it built and refuses unless only `draw` lists its key and `draw` carries the Card, principal and window end it computed. The result also reports the fee, the Floor, the window end and the Deadline the Config implies.
+
+### HTTP
+
+`POST /attest` with `{ "card", "player", "principal", "quote" }` (JSON, at most 64 KiB):
+
+| Status | Body |
+|---|---|
+| 200 | `{ ok: true, transaction, blockhash, lastValidBlockHeight, draw: { card, custody, loan, player, attestor, principal, fee, floor, windowEnd, deadline } }`, numbers as strings |
+| 422 | `{ ok: false, kind: "refused", reason, message }` |
+| 503 | `{ ok: false, kind: "unavailable", reason, message }`: the chain or Collector Crypt could not be reached; try again |
+| 400, 404, 405, 413, 500 | unreadable JSON, unknown path, wrong method, body too large, an unexpected failure (logged, not described) |
+
+`GET /health` answers `{ ok: true, attestor }` with the Attestor's public key. The server has no authentication and listens on localhost by default: put it behind the web app's server rather than on a public address.
+
+## The Settle Bot
+
+On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Loans. It looks at each Loan again only when its Deadline comes (plus 2 seconds), not in between. Then it re-reads the Loan, asks Collector Crypt for a Quote naming the Custody, and if the price is at or above the Loan's Floor builds and sends Settle. These are logged as separate events (one JSON object per line):
+
+| Event | Meaning |
+|---|---|
+| `loan-discovered` | A drawn Loan was found; its Deadline and window end. |
+| `quote-unavailable` | No Quote, with `cause`: `api-down`, `rate-limited`, `insufficient-float`, `card-invalid`, `not-owner`, `signer-mismatch` or `rejected`. Retried. |
+| `price-below-floor` | The Quote's price is under the Floor. Not sent; retried. |
+| `settle-failed` | The transaction failed, with the program's error name when there is one. Retried. |
+| `loan-closed-by-other` | The Player or someone else closed the Loan first. Dropped. |
+| `loan-settled` | Settled, with the signature. |
+| `unsettled-at-window-end` | Error level, and one webhook POST: the Loan was still open when its Buyback Window ended. |
+| `bot-balance-low`, `discovery-failed`, `card-unreadable`, `alert-delivery-failed` | Operational warnings. |
+
+A retry waits `RETRY_BASE_SECS`, then twice as long each time up to `RETRY_MAX_SECS` (with 20% jitter), and never past the window's end. Requests to Collector Crypt go one at a time with at least `CC_MIN_REQUEST_GAP_MS` between them, and each attempt asks for a fresh Quote because a Quote lives only 600 seconds. After the alert the Bot stops trying that Loan.
+
+Anyone may Settle after the Deadline, so a second Bot, or a person, can run beside this one: the first Settle wins and the other sees `loan-closed-by-other`.
+
+## Tests
+
+`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot's decisions under a fake clock) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. The program binary is built on the VPS; copy `target/deploy/card_margin.so` to the repo root's `target/deploy/` to run the integration test, which is skipped without it.
+
+`scripts/` has the devnet runs: `devnet-deposit.ts` and `devnet-attest.ts` (see the headers).

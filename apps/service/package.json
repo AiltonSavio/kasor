@@ -8,7 +8,9 @@
     "attestor": "tsx src/attestor-main.ts",
     "bot": "tsx src/bot-main.ts",
     "lint": "biome check . && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "devnet-deposit": "tsx scripts/devnet-deposit.ts",
+    "devnet-attest": "tsx scripts/devnet-attest.ts"
   },
   "dependencies": {
     "@card-margin/sdk": "workspace:*",
