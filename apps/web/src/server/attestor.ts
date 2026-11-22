@@ -1,13 +1,9 @@
 // The one place the web app meets the Attestor: the service package's `attestDraw`, run in the route handler on the
 // server. The Attestor's key file is read here and nowhere else; it is never sent to the browser or logged. If its
 // path is not configured, no Draw is started and the answer says so plainly.
-import {
-  createChain,
-  createCollectorCrypt,
-  loadSigner,
-  attestDraw as serviceAttestDraw,
-} from "@card-margin/service";
+import { loadSigner, attestDraw as serviceAttestDraw } from "@card-margin/service";
 import type { CustodyQuote } from "@/lib/cc";
+import { createAttestorDeps } from "./attestor-deps";
 
 export type AttestInput = {
   /** The Card's address; the Attestor reads its `buybackExpiresAt` itself. */
@@ -81,13 +77,11 @@ let deps: Promise<Deps> | undefined;
 function getDeps(keyFile: string): Promise<Deps> {
   deps ??= (async () => {
     const { signer } = await loadSigner(keyFile);
-    return {
-      attestor: signer,
-      chain: createChain({ rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com" }),
-      cc: createCollectorCrypt({
-        baseUrl: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
-      }),
-    };
+    return createAttestorDeps({
+      signer,
+      rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+      ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
+    });
   })();
   deps.catch(() => {
     deps = undefined;

@@ -1,0 +1,26 @@
+import { createChain, createCollectorCrypt, loadLookupTable } from "@card-margin/service";
+import type { Address } from "@solana/kit";
+import { SETTLE_LOOKUP_TABLE } from "../lib/lookupTable";
+
+type Service = typeof import("@card-margin/service");
+type Deps = Parameters<Service["attestDraw"]>[1];
+
+/**
+ * What the Attestor needs, including the lookup table the Settle uses (one address, from `lib/lookupTable.ts`): without
+ * it a Draw with a long Collector Crypt memo does not fit in one transaction and the service refuses it.
+ */
+export async function createAttestorDeps(input: {
+  signer: Deps["attestor"];
+  rpcUrl: string;
+  ccApiBase: string;
+  /** Replaceable in tests. */
+  loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
+}): Promise<Deps> {
+  const load = input.loadTable ?? loadLookupTable;
+  return {
+    attestor: input.signer,
+    chain: createChain({ rpcUrl: input.rpcUrl }),
+    cc: createCollectorCrypt({ baseUrl: input.ccApiBase }),
+    lookupTables: await load(input.rpcUrl, SETTLE_LOOKUP_TABLE),
+  };
+}
