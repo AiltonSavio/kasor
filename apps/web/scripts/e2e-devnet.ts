@@ -61,7 +61,7 @@ log("fresh wallet", wallet.address);
 
 const funded = await createDripChain({ rpcUrl, funderKeyFile }).send(wallet.address, DEFAULT_DRIP);
 log("starter funds", funded);
-check("USDC arrived", (await usdcBalance(wallet.address)) === 100_000_000n, formatUsdc(await usdcBalance(wallet.address)));
+check("USDC arrived", (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n, formatUsdc(await usdcBalance(wallet.address)));
 
 const reveal = await ripPack(wallet, PACK_TYPES, (stage) => log("rip", stage));
 log("pack payment", reveal.paymentSignature);

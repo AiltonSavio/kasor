@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { listPacks, markEmpty, probeMachine } from "../src/server/packs";
+import machines from "./fixtures/machines-devnet-2026-11-22.json";
+
+/** A fake Collector Crypt: the machine list, and generatePack answering by code. */
+function fakeCc(emptyCodes: Set<string>) {
+  const probed: string[] = [];
+  const fetchFn = (async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/api/machines")) return new Response(JSON.stringify(machines), { status: 200 });
+    const { packType } = JSON.parse(String(init?.body)) as { packType: string };
+    probed.push(packType);
+    return emptyCodes.has(packType)
+      ? new Response(JSON.stringify({ error: "Internal server error", details: "Machine is empty" }), {
+          status: 500,
+        })
+      : new Response(JSON.stringify({ memo: `cc-${packType}`, transaction: "AAAA" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  return { fetchFn, probed };
+}
+
+describe("listPacks", () => {
+  it("offers one confirmed pack per price, cheapest first, never above the ceiling", async () => {
+    const cc = fakeCc(new Set(["pokemon_250", "onepiece_250"]));
+    const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 1_000_000_000 });
+    expect(packs.map((p) => p.price)).toEqual([...packs.map((p) => p.price)].sort((a, b) => a - b));
+    expect(new Set(packs.map((p) => p.price)).size).toBe(packs.length);
+    expect(packs.every((p) => p.price <= 250)).toBe(true);
+    expect(packs.map((p) => p.code)).not.toContain("pokemon_250");
+    expect(packs.find((p) => p.price === 50)?.code).toBe("onepiece_50");
+    expect(packs.find((p) => p.price === 250)?.code).not.toBe("onepiece_250");
+  });
+
+  it("does not ask again within the cache time, and asks again after it", async () => {
+    const cc = fakeCc(new Set());
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 });
+    const first = cc.probed.length;
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 60_000 });
+    expect(cc.probed.length).toBe(first);
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 6 * 60_000 });
+    expect(cc.probed.length).toBeGreaterThan(first);
+  });
+
+  it("leaves out a machine reported empty at rip time, until the short cache runs out", async () => {
+    const cc = fakeCc(new Set());
+    const t = 3_000_000_000;
+    const before = await listPacks({ fetchFn: cc.fetchFn, now: () => t });
+    const code = before.find((p) => p.price === 50)?.code as string;
+    markEmpty(code, t + 1000);
+    const after = await listPacks({ fetchFn: cc.fetchFn, now: () => t + 2000 });
+    expect(after.find((p) => p.price === 50)?.code).not.toBe(code);
+  });
+});
+
+describe("probeMachine", () => {
+  it("says true for a transaction, false for empty, low or off, and unknown for anything else", async () => {
+    const answer = (status: number, body: unknown) =>
+      (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+    expect(await probeMachine("x", answer(200, { memo: "cc-1", transaction: "AAAA" }))).toBe(true);
+    expect(await probeMachine("x", answer(500, { details: "Machine is empty" }))).toBe(false);
+    expect(await probeMachine("x", answer(500, { details: "Machine is off" }))).toBe(false);
+    expect(await probeMachine("x", answer(429, { error: "Too many requests" }))).toBeUndefined();
+    expect(
+      await probeMachine("x", (async () => {
+        throw new Error("offline");
+      }) as unknown as typeof fetch),
+    ).toBeUndefined();
+  });
+});

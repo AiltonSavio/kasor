@@ -33,10 +33,10 @@ function fixture(overrides: Partial<DripConfig> = {}, funder = 3_000_000_000n) {
 }
 
 describe("the starter drip", () => {
-  it("sends 0.02 SOL and 100 USDC to a new wallet", async () => {
+  it("sends 0.02 SOL and 300 USDC to a new wallet", async () => {
     const f = fixture();
     const r = await f.drip(W(1), "1.1.1.1");
-    expect(r).toMatchObject({ status: "dripped", lamports: "20000000", usdc: "100", signature: "sig-1" });
+    expect(r).toMatchObject({ status: "dripped", lamports: "20000000", usdc: "300", signature: "sig-1" });
     expect(f.sent).toEqual([W(1)]);
   });
 

@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  dragPosition,
+  hexToRgb,
+  isSettled,
+  lightAt,
+  settleTarget,
+  slotFor,
+  springStep,
+} from "../src/lib/carousel";
+
+describe("slotFor", () => {
+  it("puts the centre pack in the middle, largest and face on", () => {
+    expect(slotFor(0, 200)).toMatchObject({ x: 0, scale: 1, rotateY: 0, opacity: 1, z: 100 });
+  });
+  it("shrinks, turns away and fades neighbours, on the side they are on", () => {
+    const right = slotFor(1, 200);
+    const left = slotFor(-1, 200);
+    expect(right.x).toBe(200);
+    expect(left.x).toBe(-200);
+    expect(right.scale).toBeLessThan(1);
+    expect(right.rotateY).toBe(-left.rotateY);
+    expect(right.z).toBeLessThan(100);
+    expect(slotFor(2, 200).opacity).toBeLessThan(right.opacity);
+  });
+  it("hides packs far from the centre", () => {
+    expect(slotFor(3, 200).opacity).toBe(0);
+  });
+  it("moves smoothly between packs: halfway is between the two", () => {
+    const half = slotFor(0.5, 200);
+    expect(half.x).toBe(100);
+    expect(half.scale).toBeLessThan(1);
+    expect(half.scale).toBeGreaterThan(slotFor(1, 200).scale);
+  });
+});
+
+describe("dragPosition", () => {
+  it("follows the finger: dragging left by one step moves to the next pack", () => {
+    expect(dragPosition(1, -200, 200, 4)).toBe(2);
+    expect(dragPosition(1, 100, 200, 4)).toBe(0.5);
+  });
+  it("resists past the ends", () => {
+    expect(dragPosition(0, 200, 200, 4)).toBeCloseTo(-0.35);
+    expect(dragPosition(3, -200, 200, 4)).toBeCloseTo(3.35);
+  });
+});
+
+describe("settleTarget", () => {
+  it("snaps to the nearest pack when released slowly", () => {
+    expect(settleTarget(1.3, 0, 4)).toBe(1);
+    expect(settleTarget(1.6, 0, 4)).toBe(2);
+  });
+  it("a quick flick carries on to the next pack", () => {
+    expect(settleTarget(1.2, 3, 4)).toBe(2);
+    expect(settleTarget(1.2, -3, 4)).toBe(1);
+  });
+  it("never leaves the list", () => {
+    expect(settleTarget(-0.4, -9, 4)).toBe(0);
+    expect(settleTarget(3.4, 9, 4)).toBe(3);
+  });
+});
+
+describe("springStep", () => {
+  it("settles on the target and keeps the velocity it was given", () => {
+    let s = { pos: 0, vel: 4 };
+    const first = springStep(s, 1, 1 / 60);
+    expect(first.pos).toBeGreaterThan(0);
+    for (let i = 0; i < 240; i++) s = springStep(s, 1, 1 / 60);
+    expect(isSettled(s, 1)).toBe(true);
+  });
+  it("is interruptible: a new target from mid-flight carries the current velocity", () => {
+    let s = { pos: 0, vel: 0 };
+    for (let i = 0; i < 6; i++) s = springStep(s, 1, 1 / 60);
+    expect(s.vel).toBeGreaterThan(0);
+    const next = springStep(s, 0, 1 / 60);
+    expect(next.pos).toBeGreaterThan(s.pos - 0.5);
+  });
+});
+
+describe("lightAt", () => {
+  it("is the accent of a pack when centred and blends between two packs", () => {
+    const accents = ["#ff0000", "#0000ff"];
+    expect(lightAt(0, accents)).toEqual([255, 0, 0]);
+    expect(lightAt(1, accents)).toEqual([0, 0, 255]);
+    expect(lightAt(0.5, accents)).toEqual([128, 0, 128]);
+    expect(hexToRgb("#fdb52a")).toEqual([253, 181, 42]);
+  });
+});

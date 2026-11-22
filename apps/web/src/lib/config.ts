@@ -17,3 +17,9 @@ export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7
 /** Devnet unless `NEXT_PUBLIC_NETWORK=mainnet` at build time; the Jupiter path is for mainnet and untested live. */
 export const NETWORK: "devnet" | "mainnet" =
   process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
+
+/**
+ * A throwaway address with no funds, used only to ask Collector Crypt whether a pack machine can be ripped right now
+ * (`generatePack` for it builds an unpaid transaction and costs nothing).
+ */
+export const PROBE_ADDRESS = "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8";

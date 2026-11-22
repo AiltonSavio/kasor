@@ -1,0 +1,270 @@
+"use client";
+
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  dragPosition,
+  isSettled,
+  lightAt,
+  type SpringState,
+  settleTarget,
+  slotFor,
+  springStep,
+} from "@/lib/carousel";
+import { accentFor, type Pack } from "@/lib/packs";
+import { PackArt } from "./PackArt";
+
+/** Pack art that exists as a file, by price (filled in when the art lands in `public/packs/`). */
+const ART: Record<number, string> = {};
+
+function usePrefersReducedMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduce(query.matches);
+    const on = () => setReduce(query.matches);
+    query.addEventListener("change", on);
+    return () => query.removeEventListener("change", on);
+  }, []);
+  return reduce;
+}
+
+/**
+ * The pack carousel: the centre pack large, neighbours turned away and peeking in from the sides, a light behind it
+ * that takes the colour of the pack, an idle float. Works by touch and mouse drag (the pack follows the finger and a
+ * flick carries on), by arrow keys and by tapping a neighbour. The position is a spring that keeps its velocity when
+ * interrupted. Only transforms and opacity move; with reduced motion the packs switch at once.
+ */
+export function PackCarousel({
+  packs,
+  index,
+  onIndex,
+  leaving,
+}: {
+  packs: Pack[];
+  index: number;
+  onIndex: (next: number) => void;
+  /** The chosen pack is being ripped: neighbours fade away and the centre pack lifts. */
+  leaving: boolean;
+}) {
+  const reduce = usePrefersReducedMotion();
+  const viewport = useRef<HTMLDivElement>(null);
+  const items = useRef<(HTMLDivElement | null)[]>([]);
+  const light = useRef<HTMLDivElement>(null);
+  const spring = useRef<SpringState>({ pos: index, vel: 0 });
+  const target = useRef(index);
+  const frame = useRef<number | null>(null);
+  const last = useRef(0);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    start: number;
+    lastX: number;
+    lastT: number;
+    vel: number;
+    moved: boolean;
+  } | null>(null);
+  const [step, setStep] = useState(200);
+  const accents = useMemo(() => packs.map((p) => accentFor(p.price)), [packs]);
+  const shown = useRef(index);
+
+  const apply = useCallback(() => {
+    const { pos } = spring.current;
+    packs.forEach((_, i) => {
+      const el = items.current[i];
+      if (!el) return;
+      const s = slotFor(i - pos, step);
+      el.style.transform = `translate3d(${s.x}px,0,0) scale(${s.scale}) rotateY(${s.rotateY}deg)`;
+      el.style.opacity = String(s.opacity);
+      el.style.zIndex = String(s.z);
+      el.style.visibility = s.opacity === 0 ? "hidden" : "visible";
+    });
+    if (light.current) {
+      const [r, g, b] = lightAt(pos, accents);
+      light.current.style.background = `radial-gradient(closest-side at 50% 46%, rgba(${r},${g},${b},0.5), rgba(${r},${g},${b},0.16) 55%, rgba(${r},${g},${b},0) 100%)`;
+    }
+  }, [packs, step, accents]);
+
+  const run = useCallback(() => {
+    if (frame.current !== null) return;
+    last.current = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min((now - last.current) / 1000, 1 / 30);
+      last.current = now;
+      if (drag.current) {
+        frame.current = null;
+        return;
+      }
+      spring.current = springStep(spring.current, target.current, dt);
+      apply();
+      if (isSettled(spring.current, target.current)) {
+        spring.current = { pos: target.current, vel: 0 };
+        apply();
+        frame.current = null;
+        return;
+      }
+      frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+  }, [apply]);
+
+  // Measure: the distance between neighbours follows the width of the screen.
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const measure = () => setStep(Math.max(130, Math.min(el.clientWidth * 0.5, 300)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    apply();
+  }, [apply]);
+
+  // The parent changed the selected pack (arrow key, tap, dots): move there.
+  useEffect(() => {
+    if (drag.current) return;
+    target.current = index;
+    shown.current = index;
+    if (reduce) {
+      spring.current = { pos: index, vel: 0 };
+      apply();
+    } else run();
+  }, [index, reduce, apply, run]);
+
+  useEffect(
+    () => () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag.current || leaving || (e.pointerType === "mouse" && e.button !== 0)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      start: spring.current.pos,
+      lastX: e.clientX,
+      lastT: performance.now(),
+      vel: 0,
+      moved: false,
+    };
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    if (!d.moved && Math.abs(dx) < 6) return;
+    d.moved = true;
+    const now = performance.now();
+    const dt = Math.max(now - d.lastT, 1) / 1000;
+    d.vel = Math.max(-10, Math.min(10, d.vel * 0.6 + (-(e.clientX - d.lastX) / step / dt) * 0.4));
+    d.lastX = e.clientX;
+    d.lastT = now;
+    spring.current = { pos: dragPosition(d.start, dx, step, packs.length), vel: 0 };
+    apply();
+    const nearest = Math.max(0, Math.min(packs.length - 1, Math.round(spring.current.pos)));
+    if (nearest !== shown.current) {
+      shown.current = nearest;
+      onIndex(nearest);
+    }
+  };
+
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (d.moved) {
+      const next = settleTarget(spring.current.pos, d.vel, packs.length);
+      target.current = next;
+      spring.current = { ...spring.current, vel: reduce ? 0 : d.vel };
+      shown.current = next;
+      onIndex(next);
+      if (reduce) {
+        spring.current = { pos: next, vel: 0 };
+        apply();
+      } else run();
+    } else {
+      const tapped = (e.target as HTMLElement).closest<HTMLElement>("[data-pack]");
+      const i = tapped ? Number(tapped.dataset.pack) : index;
+      if (i !== index) onIndex(i);
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight") onIndex(Math.min(index + 1, packs.length - 1));
+    else if (e.key === "ArrowLeft") onIndex(Math.max(index - 1, 0));
+    else if (e.key === "Home") onIndex(0);
+    else if (e.key === "End") onIndex(packs.length - 1);
+    else return;
+    e.preventDefault();
+  };
+
+  return (
+    <div className={leaving ? "carousel leaving" : "carousel"}>
+      <div className="carousel-light" ref={light} aria-hidden="true" />
+      <div
+        className="carousel-viewport"
+        ref={viewport}
+        role="slider"
+        aria-label="Choose a pack. Use the left and right arrow keys, or swipe."
+        aria-valuemin={1}
+        aria-valuemax={packs.length}
+        aria-valuenow={index + 1}
+        aria-valuetext={packs[index] ? `${packs[index].name}, $${packs[index].price}` : undefined}
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={onKeyDown}
+      >
+        {packs.map((pack, i) => (
+          <div
+            key={pack.code}
+            className="carousel-item"
+            data-pack={i}
+            ref={(el) => {
+              items.current[i] = el;
+            }}
+            aria-hidden={i !== index}
+          >
+            <div className={i === index ? "pack-lift selected" : "pack-lift"}>
+              <div className="pack-float">
+                <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} art={ART[pack.price]} />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="visually-hidden" aria-live="polite">
+        {packs[index]
+          ? `Pack ${index + 1} of ${packs.length}: ${packs[index].name}, $${packs[index].price}`
+          : ""}
+      </p>
+      <div className="dots" aria-hidden="true">
+        {packs.map((p, i) => (
+          <button
+            key={p.code}
+            type="button"
+            tabIndex={-1}
+            className={i === index ? "dot on" : "dot"}
+            onClick={() => onIndex(i)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

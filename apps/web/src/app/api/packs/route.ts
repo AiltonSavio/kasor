@@ -1,0 +1,21 @@
+import { listPacks, markEmpty } from "@/server/packs";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    return Response.json({ packs: await listPacks() });
+  } catch {
+    return Response.json(
+      { packs: [], error: "Collector Crypt's pack list could not be read." },
+      { status: 502 },
+    );
+  }
+}
+
+/** The app reports a machine that turned out empty at rip time, so the next list leaves it out. */
+export async function POST(request: Request) {
+  const { code } = ((await request.json().catch(() => ({}))) as { code?: string }) ?? {};
+  if (typeof code === "string" && code.length < 64) markEmpty(code);
+  return Response.json({ ok: true });
+}

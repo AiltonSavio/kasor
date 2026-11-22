@@ -30,6 +30,33 @@ const USDC = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
 const AIRDROP = [113, 173, 36, 238, 38, 152, 22, 117];
 const MINT_BUMP = 255;
 
+/** The faucet's `airdrop`: mints `usdc` whole devnet USDC to `owner`'s token account, `payer` paying any account it creates. */
+export async function faucetAirdrop(
+  payer: { address: ReturnType<typeof address> },
+  owner: ReturnType<typeof address>,
+  usdc: bigint,
+): Promise<Instruction> {
+  const [token] = await findAssociatedTokenPda({ owner, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint: USDC });
+  const data = new Uint8Array(17);
+  data.set(AIRDROP, 0);
+  data[8] = MINT_BUMP;
+  new DataView(data.buffer).setBigUint64(9, usdc * 1_000_000n, true);
+  return {
+    programAddress: FAUCET,
+    data,
+    accounts: [
+      { address: USDC, role: AccountRole.WRITABLE },
+      { address: token, role: AccountRole.WRITABLE },
+      { address: payer.address, role: AccountRole.WRITABLE_SIGNER, signer: payer } as never,
+      { address: owner, role: AccountRole.READONLY },
+      { address: SYSTEM, role: AccountRole.READONLY },
+      { address: TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+      { address: ASSOCIATED_TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+      { address: RENT, role: AccountRole.READONLY },
+    ],
+  };
+}
+
 export function createDripChain(options: { rpcUrl: string; funderKeyFile: string }): DripChain {
   const rpc = createSolanaRpc(options.rpcUrl);
   let signer: ReturnType<typeof loadSigner> | undefined;
@@ -46,11 +73,6 @@ export function createDripChain(options: { rpcUrl: string; funderKeyFile: string
     async send(wallet: string, config: DripConfig) {
       const f = await funder();
       const player = address(wallet);
-      const [token] = await findAssociatedTokenPda({
-        owner: player,
-        tokenProgram: TOKEN_PROGRAM_ADDRESS,
-        mint: USDC,
-      });
 
       const transferData = new Uint8Array(12);
       new DataView(transferData.buffer).setUint32(0, 2, true);
@@ -64,24 +86,7 @@ export function createDripChain(options: { rpcUrl: string; funderKeyFile: string
         ],
       };
 
-      const airdropData = new Uint8Array(17);
-      airdropData.set(AIRDROP, 0);
-      airdropData[8] = MINT_BUMP;
-      new DataView(airdropData.buffer).setBigUint64(9, config.usdc * 1_000_000n, true);
-      const airdrop: Instruction = {
-        programAddress: FAUCET,
-        data: airdropData,
-        accounts: [
-          { address: USDC, role: AccountRole.WRITABLE },
-          { address: token, role: AccountRole.WRITABLE },
-          { address: f.address, role: AccountRole.WRITABLE_SIGNER, signer: f } as never,
-          { address: player, role: AccountRole.READONLY },
-          { address: SYSTEM, role: AccountRole.READONLY },
-          { address: TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
-          { address: ASSOCIATED_TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
-          { address: RENT, role: AccountRole.READONLY },
-        ],
-      };
+      const airdrop = await faucetAirdrop(f, player, config.usdc);
 
       const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
       const message = pipe(

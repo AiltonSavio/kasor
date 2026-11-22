@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import {
+  accentFor,
+  candidateGroups,
+  choosePacks,
+  commonRange,
+  epicOdds,
+  formatOdds,
+  formatRange,
+  PACK_PRICE_CEILING,
+  packName,
+  parseMachines,
+} from "../src/lib/packs";
+import machines from "./fixtures/machines-devnet-2026-11-22.json";
+
+const packs = parseMachines(machines);
+const names = Object.fromEntries(
+  (machines.machines as { code: string; name: string }[]).map((m) => [m.code, m.name]),
+);
+
+describe("parseMachines (the real devnet list, 2026-11-22)", () => {
+  it("reads price, buyback share, tiers with odds, value ranges and stock", () => {
+    const p = packs.find((x) => x.code === "onepiece_50");
+    expect(p).toMatchObject({ price: 50, buybackPct: 85, isPublic: true, name: "One Piece Pack" });
+    expect(commonRange(p as never)).toEqual({ from: 25, to: 50 });
+    expect(epicOdds(p as never)).toBe(0.01);
+    expect(p?.tiers.map((t) => t.key)).toEqual(["common", "uncommon", "rare", "epic"]);
+  });
+  it("skips entries without a code, a price or all four tiers", () => {
+    expect(
+      parseMachines({ machines: [{ price: 5 }, { code: "x" }, { code: "y", price: 1, odds: {} }] }),
+    ).toEqual([]);
+  });
+});
+
+describe("packName", () => {
+  it("names a pack by its category, from the code", () => {
+    expect(packName("eionepiece_25", "eionepiece_25")).toBe("One Piece Pack");
+    expect(packName("eibaseball_50", "EI Baseball $50")).toBe("Baseball Pack");
+    expect(packName("pokemon_250", "Legendary Pokémon Gacha Pack")).toBe("Pokémon Pack");
+  });
+});
+
+describe("which packs are offered", () => {
+  const groups = candidateGroups(packs, PACK_PRICE_CEILING, names);
+
+  it("only machines at or below the ceiling", () => {
+    expect(Math.max(...groups.map((g) => g[0]?.price ?? 0))).toBeLessThanOrEqual(250);
+    expect(candidateGroups(packs, 100, names).every((g) => (g[0]?.price ?? 0) <= 100)).toBe(true);
+    expect(groups.flat().some((p) => p.code === "pokemon_1000")).toBe(false);
+  });
+  it("never a machine with an empty tier it can draw from, nor a test machine", () => {
+    const codes = groups.flat().map((p) => p.code);
+    expect(codes).not.toContain("pokemon_25");
+    expect(codes).not.toContain("pokemon_50");
+    expect(codes).not.toContain("test_3");
+    expect(codes).not.toContain("static_65");
+  });
+  it("grouped by price, cheapest first", () => {
+    const prices = groups.map((g) => g[0]?.price ?? 0);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    expect(new Set(prices).size).toBe(prices.length);
+  });
+  it("puts Collector Crypt's own public machine first within a price", () => {
+    expect(groups.find((g) => g[0]?.price === 50)?.[0]?.code).toBe("onepiece_50");
+  });
+  it("offers one pack per price, the first the probe confirmed, and skips a price where none is rippable", () => {
+    const at250 = groups.find((g) => g[0]?.price === 250) ?? [];
+    expect(at250[0]?.code).toBe("onepiece_250");
+    const rippable = new Set(["onepiece_50", at250[1]?.code ?? "", "eibaseball_25"]);
+    const chosen = choosePacks(groups, rippable);
+    expect(chosen.map((p) => p.price)).toEqual([25, 50, 250]);
+    expect(chosen.find((p) => p.price === 250)?.code).toBe(at250[1]?.code);
+  });
+  it("offers nothing when nothing was confirmed", () => {
+    expect(choosePacks(groups, new Set())).toEqual([]);
+  });
+});
+
+describe("formatting", () => {
+  it("odds and ranges", () => {
+    expect(formatOdds(0.01)).toBe("1%");
+    expect(formatOdds(0.005)).toBe("0.5%");
+    expect(formatRange(25, 50)).toBe("$25 to $50");
+    expect(formatRange(12.5, 25)).toBe("$12.50 to $25");
+  });
+  it("one accent per price point", () => {
+    expect(accentFor(250)).toBe("#ff6b4a");
+    expect(accentFor(77)).toMatch(/^#[0-9a-f]{6}$/);
+    expect(accentFor(77)).toBe(accentFor(77));
+  });
+});

@@ -130,3 +130,8 @@ export function describeError(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "Something went wrong";
 }
+
+/** What to tell the Player when the pack they chose ran out between the list and the rip. */
+export function emptyPackMessage(packName: string): string {
+  return `The ${packName} just ran out. Choose another pack.`;
+}
