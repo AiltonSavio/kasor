@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rustfmt, clippy with warnings denied, then Biome and the TypeScript compiler. Run on the VPS (see scripts/remote.sh).
+# rustfmt, clippy with warnings denied, then Biome and the TypeScript compiler.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
