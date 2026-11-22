@@ -184,3 +184,16 @@ export async function world(overrides: { config?: Partial<Config>; loan?: Partia
   };
   return { attestor, player, state, programAddress: CARD_MARGIN_PROGRAM_ADDRESS };
 }
+
+/** A lookup table holding what every Draw repeats, under an arbitrary address. */
+export async function lookupTableFor(collection: Address = COLLECTION): Promise<Record<Address, Address[]>> {
+  const { getLookupTableAddresses } = await import("@card-margin/sdk");
+  const addresses = await getLookupTableAddresses({
+    usdcMint: USDC_MINT,
+    ccPolicy: POLICY,
+    laneTreasury: address("9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq"),
+    rentVault: address("HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"),
+    collection,
+  });
+  return { [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: addresses };
+}

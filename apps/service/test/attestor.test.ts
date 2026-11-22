@@ -11,6 +11,7 @@ import {
   address,
   appendTransactionMessageInstructions,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createNoopSigner,
   createTransactionMessage,
   getBase64Encoder,
@@ -31,16 +32,18 @@ import {
   attestDraw,
   createAttestor,
 } from "../src/attestor";
-import { parseQuote } from "../src/quote";
-import { decodeV0Message } from "../src/transaction";
+import { parseQuote, quoteDigest } from "../src/quote";
+import { decodeV0Message, resolveAccounts } from "../src/transaction";
 import {
   ata,
   CARD,
+  CC_PROGRAM,
   COLLECTION,
   CUSTODY,
   fakeCc,
   fakeChain,
   loanAddress,
+  lookupTableFor,
   NOW,
   POLICY,
   REAL_PRICE,
@@ -354,6 +357,17 @@ describe("refusals, so the Player is told before signing", () => {
     expect(t.state.blockhashCalls).toBe(0);
   });
 
+  it("says to try again when Collector Crypt's queue is full", async () => {
+    const t = await setup();
+    const deps = { ...t.deps, cc: fakeCc({ kind: "busy" }) };
+    expect(await attestDraw(t.request, deps)).toMatchObject({
+      ok: false,
+      kind: "unavailable",
+      reason: "collector-crypt-busy",
+    });
+    expect(t.signs()).toBe(0);
+  });
+
   it("says it could not check, rather than refusing, when Collector Crypt or the chain cannot be reached", async () => {
     const t = await setup();
     const down = { ...t.deps, cc: fakeCc({ kind: "unreachable", detail: "HTTP 502" }) };
@@ -492,5 +506,110 @@ describe("the Claim account", () => {
     expect(accounts).toContain(await findClaimTokenAddress(t.player.address, USDC_MINT));
     expect(accounts).toContain("11111111111111111111111111111111");
     expect(accounts).toContain("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+  });
+});
+
+describe("the lookup table", () => {
+  /** A Quote whose memo has the given length, with the message Collector Crypt would sign for it. */
+  async function quoteWithMemo(length: number, seller: Address = CUSTODY) {
+    const memo = "m".repeat(length);
+    const quote = { ...REAL_QUOTE, memo };
+    const parsed = parseQuote(quote);
+    if ("error" in parsed) throw new Error(parsed.error);
+    const digest = quoteDigest({
+      ccProgram: CC_PROGRAM,
+      seller,
+      asset: CARD,
+      paymentMint: USDC_MINT,
+      quote: parsed.quote,
+    });
+    const data = new Uint8Array(Buffer.from(REAL_QUOTE.ed25519Instruction.data, "base64"));
+    data.set(digest, 112);
+    return {
+      ...quote,
+      ed25519Instruction: { ...quote.ed25519Instruction, data: Buffer.from(data).toString("base64") },
+    };
+  }
+
+  it("builds the Draw on the table the service was given, and names only that table", async () => {
+    const t = await setup();
+    const tables = await lookupTableFor();
+    const [table] = Object.keys(tables) as Address[];
+    const outcome = await attestDraw(t.request, { ...t.deps, lookupTables: tables });
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const { message } = decode(outcome.transaction);
+    expect(message.addressTableLookups?.map((l) => l.lookupTableAddress)).toEqual([table]);
+    const accounts = resolveAccounts(message, tables);
+    const draw = message.instructions[2];
+    const used = (draw?.accountIndices ?? []).map((i) => accounts[i]);
+    expect(used).toContain(CARD);
+    expect(used).toContain(USDC_MINT);
+    expect(used).toContain(POLICY);
+  });
+
+  it("leaves the Draw with room to spare when the memo is at its 256-byte bound", async () => {
+    const t = await setup();
+    const tables = await lookupTableFor();
+    const quote = await quoteWithMemo(256);
+    const withTable = await attestDraw({ ...t.request, quote }, { ...t.deps, lookupTables: tables });
+    if (!withTable.ok) throw new Error(`refused: ${withTable.reason}`);
+    expect(Buffer.from(withTable.transaction, "base64").length).toBeLessThanOrEqual(1_232 - 100);
+    // without a table the same Draw does not fit, and that is a named refusal, not a crash
+    refused(await attestDraw({ ...t.request, quote }, t.deps), "draw-too-large");
+  });
+
+  it("refuses a transaction built on a table other than the one it was given", async () => {
+    const { t, draw, expected } = await (async () => {
+      const t = await setup();
+      const parsed = parseQuote(REAL_QUOTE);
+      if ("error" in parsed) throw new Error(parsed.error);
+      const draw = await getDrawInstructions({
+        player: createNoopSigner(t.player.address),
+        attestor: t.attestor,
+        card: CARD,
+        collection: COLLECTION,
+        ccPolicy: POLICY,
+        usdcMint: USDC_MINT,
+        poolToken: await findPoolTokenAddress(USDC_MINT),
+        playerToken: await ata(t.player.address),
+        expectedLoanNumber: 2n,
+        principal: 20n * USDC,
+        quote: parsed.quote,
+        windowEnd: REAL_WINDOW_END,
+      });
+      const expected = {
+        player: t.player.address,
+        attestor: t.attestor.address,
+        card: CARD,
+        principal: 20n * USDC,
+        expectedLoanNumber: 2n,
+        windowEnd: REAL_WINDOW_END,
+        quote: parsed.quote,
+      };
+      return { t, draw, expected };
+    })();
+    const tables = await lookupTableFor();
+    const compile = (given: Record<Address, Address[]>) =>
+      compileTransaction(
+        pipe(
+          createTransactionMessage({ version: 0 }),
+          (m) => setTransactionMessageFeePayerSigner(createNoopSigner(t.player.address), m),
+          (m) =>
+            setTransactionMessageLifetimeUsingBlockhash(
+              {
+                blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
+                lastValidBlockHeight: 1n,
+              },
+              m,
+            ),
+          (m) => appendTransactionMessageInstructions(draw, m),
+          (m) => compressTransactionMessageUsingAddressLookupTables(m, given),
+        ),
+      );
+    expect(() => assertDrawTransaction(compile(tables), { ...expected, lookupTables: tables })).not.toThrow();
+    // built on a table the check was not told about
+    expect(() => assertDrawTransaction(compile(tables), { ...expected, lookupTables: {} })).toThrow(
+      /lookup table/,
+    );
   });
 });

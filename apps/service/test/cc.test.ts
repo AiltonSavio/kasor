@@ -156,3 +156,39 @@ describe("being gentle", () => {
     expect(time.slept()).toBe(2_000);
   });
 });
+
+describe("a bounded queue", () => {
+  it("refuses requests beyond the queue's length instead of piling them up", async () => {
+    const time = clock();
+    const { fetchFn, calls } = fakeFetch(() => ({ status: 200, body: available.response }));
+    const cc = createCollectorCrypt({
+      baseUrl: "https://cc.example",
+      fetch: fetchFn,
+      minGapMs: 1_000,
+      maxQueue: 2,
+      now: time.now,
+      sleep: time.sleep,
+    });
+    const results = await Promise.all([1, 2, 3, 4].map(() => cc.buybackWindow(CARD)));
+    expect(results.map((r) => r.kind)).toEqual(["window", "window", "busy", "busy"]);
+    expect(calls).toHaveLength(2);
+    // once the queue has drained, requests are served again
+    expect((await cc.buybackWindow(CARD)).kind).toBe("window");
+  });
+
+  it("answers a Quote request that finds the queue full as `busy`", async () => {
+    const time = clock();
+    const { fetchFn } = fakeFetch(() => ({ status: 200, body: quoteFixture.response }));
+    const cc = createCollectorCrypt({
+      baseUrl: "https://cc.example",
+      fetch: fetchFn,
+      maxQueue: 1,
+      now: time.now,
+      sleep: time.sleep,
+    });
+    const input = { card: CARD, custody: CUSTODY, sellerProgram: PROGRAM };
+    const results = await Promise.all([cc.requestQuote(input), cc.requestQuote(input)]);
+    expect(results[0].kind).toBe("quote");
+    expect(results[1]).toMatchObject({ kind: "unavailable", cause: "busy" });
+  });
+});
