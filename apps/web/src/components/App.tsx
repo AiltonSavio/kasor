@@ -27,8 +27,8 @@ type Screen =
   | { name: "sold"; reveal: Reveal; received: bigint };
 
 const STAGES: Record<RipStage, string> = {
-  paying: "Paying for the pack",
-  opening: "Opening the pack",
+  paying: "Waiting for your approval, then paying",
+  opening: "Collector Crypt is drawing your Card",
   pricing: "Reading the Buyback Price",
 };
 

@@ -6,7 +6,7 @@
   --amber: #fdb52a;
   --coral: #ff6b4a;
   --on-accent: #1c1c1c;
-  --grid: #3b3b3b;
+  --grid: #4a4a4a;
   --line: #6a6a6a;
   --error: #ffb4a3;
   --font: var(--font-sans), system-ui, sans-serif;
@@ -30,6 +30,7 @@ body {
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 h1,
@@ -135,7 +136,7 @@ a:focus-visible {
 .floor {
   position: absolute;
   inset: auto 0 0 0;
-  height: 46%;
+  height: 52%;
   overflow: hidden;
   pointer-events: none;
 }
@@ -143,12 +144,16 @@ a:focus-visible {
 .floor .grid {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 34px,
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 56px 100%;
-  transform: perspective(300px) rotateX(55deg) scale(2.4, 1.4);
-  transform-origin: 50% 0;
-  mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  width: 100%;
+  height: 100%;
+  mask-image: linear-gradient(to bottom, transparent, #000 35%);
+}
+
+.grid-lines {
+  fill: none;
+  stroke: var(--grid);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .floor .trace {
@@ -167,9 +172,10 @@ a:focus-visible {
 
 .ribbon {
   position: absolute;
-  left: 0;
+  left: -3%;
   top: 0;
-  width: 100%;
+  width: 110%;
+  overflow: visible;
   height: auto;
   pointer-events: none;
 }
@@ -326,7 +332,6 @@ a:focus-visible {
   max-width: 1240px;
   margin: 0 auto;
   padding: 0 var(--gutter) 64px;
-  overflow-x: clip;
 }
 
 .topbar {
@@ -468,6 +473,10 @@ a:focus-visible {
 }
 
 @media (min-width: 900px) {
+  .hero-art .ribbon {
+    mask-image: linear-gradient(to right, #000 78%, transparent);
+  }
+
   .topbar {
     flex-wrap: nowrap;
     padding-top: 24px;
