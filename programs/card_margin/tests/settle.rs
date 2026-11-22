@@ -959,3 +959,26 @@ fn a_stranger_who_passes_the_players_own_account_still_pays_the_claim_account() 
     assert_eq!(claim_balance(&s), FLOOR - DEBT);
     assert_eq!(s.w.h.token_balance(&s.player_token), player_before);
 }
+
+/// Audit (Opus) coverage: a stranger's Settle still works once the Default Sale has opened, while nobody has bought.
+#[test]
+fn a_stranger_settles_during_an_open_default_sale() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    let start = l.window_end.max(l.drawn_at + 259_200) + 604_800;
+    s.w.h.set_time(start + 172_800);
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    settle(&mut s, &sale).expect("Settle works during the sale");
+    assert!(loan(&s.w, &s.card).is_none());
+    assert_eq!(claim_balance(&s), FLOOR - DEBT);
+}
+
+/// Audit (Opus) coverage: a version 1 Loan keeps Settle as well as Reclaim.
+#[test]
+fn a_version_1_loan_can_still_be_settled_by_its_player() {
+    let mut s = drawn();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
+    let sale = Sale::by_player(&s, FLOOR);
+    settle(&mut s, &sale).expect("a version 1 Loan settles");
+    assert!(loan(&s.w, &s.card).is_none());
+}
