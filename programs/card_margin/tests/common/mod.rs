@@ -80,7 +80,8 @@ impl Harness {
         }
         let quote_signer = Keypair::new();
         let mut policy = read_account("policy");
-        policy.data[SIGNER_OFFSET..SIGNER_OFFSET + 32].copy_from_slice(&quote_signer.pubkey().to_bytes());
+        policy.data[SIGNER_OFFSET..SIGNER_OFFSET + 32]
+            .copy_from_slice(&quote_signer.pubkey().to_bytes());
         svm.set_account(pk(POLICY), policy).unwrap();
         for (address, file) in [
             (COLLECTION, "collection"),
@@ -91,6 +92,16 @@ impl Harness {
             svm.set_account(pk(address), read_account(file)).unwrap();
         }
         Self { svm, quote_signer }
+    }
+
+    pub fn with_card_margin() -> Self {
+        let mut h = Self::new();
+        let so =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/card_margin.so");
+        let bytes = std::fs::read(&so)
+            .unwrap_or_else(|_| panic!("build the program first: {}", so.display()));
+        h.svm.add_program(card_margin::ID, &bytes);
+        h
     }
 
     pub fn fund(&mut self, who: &Pubkey, lamports: u64) {
@@ -116,7 +127,15 @@ impl Harness {
     pub fn sign_quote(&self, seller: &Pubkey, price: u64, quote_id: u64) -> Quote {
         let expires_at = NOW + 600;
         let memo = format!("harness-{quote_id}:buyback");
-        let digest = quote_digest(seller, &pk(CARD), &pk(DESTINATION_OWNER), price, expires_at, quote_id, &memo);
+        let digest = quote_digest(
+            seller,
+            &pk(CARD),
+            &pk(DESTINATION_OWNER),
+            price,
+            expires_at,
+            quote_id,
+            &memo,
+        );
         let marker = Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0;
         let signature = self.quote_signer.sign_message(&digest);
         Quote {
@@ -126,21 +145,45 @@ impl Harness {
             memo,
             digest,
             marker,
-            ed25519_ix: ed25519_instruction(&self.quote_signer.pubkey(), signature.as_ref(), &digest),
+            ed25519_ix: ed25519_instruction(
+                &self.quote_signer.pubkey(),
+                signature.as_ref(),
+                &digest,
+            ),
         }
     }
 
-    pub fn send(&mut self, payer: &Keypair, extra: &[&Keypair], ixs: &[Instruction]) -> Result<(), String> {
+    pub fn send(
+        &mut self,
+        payer: &Keypair,
+        extra: &[&Keypair],
+        ixs: &[Instruction],
+    ) -> Result<(), String> {
         let mut signers: Vec<&Keypair> = vec![payer];
         signers.extend_from_slice(extra);
-        let tx = Transaction::new_signed_with_payer(ixs, Some(&payer.pubkey()), &signers, self.svm.latest_blockhash());
+        let tx = Transaction::new_signed_with_payer(
+            ixs,
+            Some(&payer.pubkey()),
+            &signers,
+            self.svm.latest_blockhash(),
+        );
         let result = self.svm.send_transaction(tx);
         self.svm.expire_blockhash();
-        result.map(|_| ()).map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
+        result
+            .map(|_| ())
+            .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
     }
 }
 
-pub fn quote_digest(seller: &Pubkey, asset: &Pubkey, destination: &Pubkey, price: u64, expires_at: i64, quote_id: u64, memo: &str) -> [u8; 32] {
+pub fn quote_digest(
+    seller: &Pubkey,
+    asset: &Pubkey,
+    destination: &Pubkey,
+    price: u64,
+    expires_at: i64,
+    quote_id: u64,
+    memo: &str,
+) -> [u8; 32] {
     hashv(&[
         b"cc-buyback-quote-v2",
         pk(CC_PROGRAM).as_ref(),
@@ -164,10 +207,19 @@ pub fn ed25519_instruction(signer: &Pubkey, signature: &[u8], message: &[u8; 32]
     data.extend_from_slice(&signer.to_bytes());
     data.extend_from_slice(signature);
     data.extend_from_slice(message);
-    Instruction { program_id: pk(ED25519_PROGRAM), accounts: vec![], data }
+    Instruction {
+        program_id: pk(ED25519_PROGRAM),
+        accounts: vec![],
+        data,
+    }
 }
 
-pub fn core_transfer(asset: &Pubkey, payer: &Pubkey, authority: &Pubkey, new_owner: &Pubkey) -> Instruction {
+pub fn core_transfer(
+    asset: &Pubkey,
+    payer: &Pubkey,
+    authority: &Pubkey,
+    new_owner: &Pubkey,
+) -> Instruction {
     let core = pk(CORE_PROGRAM);
     Instruction {
         program_id: core,
@@ -212,7 +264,13 @@ pub fn authorize_and_pay(quote: &Quote, seller: &Pubkey, seller_token: &Pubkey) 
     }
 }
 
-pub fn set_token_account(svm: &mut LiteSVM, address: &Pubkey, mint: &Pubkey, owner: &Pubkey, amount: u64) {
+pub fn set_token_account(
+    svm: &mut LiteSVM,
+    address: &Pubkey,
+    mint: &Pubkey,
+    owner: &Pubkey,
+    amount: u64,
+) {
     let mut data = vec![0u8; 165];
     data[0..32].copy_from_slice(&mint.to_bytes());
     data[32..64].copy_from_slice(&owner.to_bytes());
@@ -220,7 +278,13 @@ pub fn set_token_account(svm: &mut LiteSVM, address: &Pubkey, mint: &Pubkey, own
     data[108] = 1;
     svm.set_account(
         *address,
-        Account { lamports: 2_039_280, data, owner: anchor_spl::token::ID, executable: false, rent_epoch: 0 },
+        Account {
+            lamports: 2_039_280,
+            data,
+            owner: anchor_spl::token::ID,
+            executable: false,
+            rent_epoch: 0,
+        },
     )
     .unwrap();
 }

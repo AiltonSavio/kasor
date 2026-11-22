@@ -1,6 +1,39 @@
 use anchor_lang::prelude::*;
 
+pub mod errors;
+pub mod instructions;
+pub mod state;
+
+use instructions::*;
+use state::Limits;
+
 declare_id!("DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh");
 
 #[program]
-pub mod card_margin {}
+pub mod card_margin {
+    use super::*;
+
+    pub fn initialize(ctx: Context<Initialize>, attestor: Pubkey, limits: Limits) -> Result<()> {
+        instructions::initialize::initialize_handler(ctx, attestor, limits)
+    }
+
+    pub fn update_config(
+        ctx: Context<UpdateConfig>,
+        attestor: Pubkey,
+        limits: Limits,
+    ) -> Result<()> {
+        instructions::update_config::update_config_handler(ctx, attestor, limits)
+    }
+
+    pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
+        instructions::set_paused::set_paused_handler(ctx, paused)
+    }
+
+    pub fn fund_pool(ctx: Context<FundPool>, amount: u64) -> Result<()> {
+        instructions::fund_pool::fund_pool_handler(ctx, amount)
+    }
+
+    pub fn withdraw_pool(ctx: Context<WithdrawPool>, amount: u64) -> Result<()> {
+        instructions::withdraw_pool::withdraw_pool_handler(ctx, amount)
+    }
+}

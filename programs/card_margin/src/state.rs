@@ -1,0 +1,81 @@
+use crate::errors::CardMarginError;
+use anchor_lang::prelude::*;
+
+pub const CONFIG_SEED: &[u8] = b"config";
+pub const POOL_SEED: &[u8] = b"pool";
+
+pub const USDC: u64 = 1_000_000;
+pub const HARD_MAX_DRAW_BPS: u16 = 8_000;
+pub const HARD_MAX_FEE_BPS: u16 = 500;
+pub const HARD_MAX_LOAN: u64 = 500 * USDC;
+pub const HARD_MAX_OUTSTANDING: u64 = 5_000 * USDC;
+pub const HARD_MAX_WINDOW_SECS: i64 = 31 * 86_400;
+pub const SHORTEST_LONGEST_LOAN_SECS: i64 = 60;
+
+pub const CONFIG_VERSION: u8 = 1;
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
+pub struct Limits {
+    /// Largest Draw as a share of the Buyback Price, in basis points.
+    pub max_draw_bps: u16,
+    /// Fee as a share of principal, in basis points.
+    pub fee_bps: u16,
+    /// Smallest Draw, in USDC base units.
+    pub min_draw: u64,
+    /// Largest single Loan, in USDC base units.
+    pub max_loan: u64,
+    /// Largest total principal outstanding, in USDC base units.
+    pub max_outstanding: u64,
+    /// Seconds kept free before the end of the Buyback Window.
+    pub window_buffer_secs: i64,
+    /// Least time left to the Deadline at a Draw, in seconds.
+    pub min_time_left_secs: i64,
+    /// Latest acceptable end of the Buyback Window, in seconds after the Draw.
+    pub max_window_secs: i64,
+    /// Longest Loan in seconds; `None` means the Deadline follows the Buyback Window only.
+    pub longest_loan_secs: Option<i64>,
+}
+
+impl Limits {
+    pub fn validate(&self) -> Result<()> {
+        let ok = (1..=HARD_MAX_DRAW_BPS).contains(&self.max_draw_bps)
+            && self.fee_bps <= HARD_MAX_FEE_BPS
+            && self.min_draw > 0
+            && self.min_draw <= self.max_loan
+            && self.max_loan <= HARD_MAX_LOAN
+            && self.max_loan <= self.max_outstanding
+            && self.max_outstanding <= HARD_MAX_OUTSTANDING
+            && self.window_buffer_secs >= 0
+            && self.min_time_left_secs >= 0
+            && self.max_window_secs <= HARD_MAX_WINDOW_SECS
+            && self
+                .window_buffer_secs
+                .saturating_add(self.min_time_left_secs)
+                < self.max_window_secs
+            && self.longest_loan_secs.is_none_or(|secs| {
+                (SHORTEST_LONGEST_LOAN_SECS..=self.max_window_secs).contains(&secs)
+            });
+        require!(ok, CardMarginError::SettingOutOfBounds);
+        Ok(())
+    }
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Config {
+    pub version: u8,
+    pub bump: u8,
+    pub pool_bump: u8,
+    pub paused: bool,
+    pub admin: Pubkey,
+    pub attestor: Pubkey,
+    pub usdc_mint: Pubkey,
+    pub cc_program: Pubkey,
+    pub cc_policy: Pubkey,
+    pub limits: Limits,
+    /// Principal of every Loan that has not been repaid, including a Loan Collector Crypt failed to buy back.
+    pub outstanding_principal: u64,
+    /// USDC the admin has put in, net of what the admin has taken out. USDC sent by anyone else is not counted.
+    pub funded: u64,
+    pub next_loan_number: u64,
+}
