@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
+import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
@@ -349,13 +350,20 @@ export function LoanView({ card }: { card: string }) {
             <p>Liquidation {formatUsdc(mark.liquidationPrice)}</p>
           </>
         ) : null}
-        <p className="owed">Owed {formatUsdc(owed)}</p>
         <p>
           <span className="chip amber" title="Time to the Deadline">
             {formatCountdown(left)}
           </span>
         </p>
-        <p className="muted">Deadline {formatDeadline(loan.deadline)}</p>
+        <p className="muted">
+          Owed {formatUsdc(owed)} · Deadline {formatDeadline(loan.deadline)}
+        </p>
+        {NETWORK === "devnet" && loan.deadline - loan.drawnAt <= 1800n ? (
+          <p className="muted">
+            The sandbox uses a short 15-minute Deadline so you can watch the automatic sale. On mainnet the
+            Deadline is hours before the buyback window ends.
+          </p>
+        ) : null}
         {left <= 0n ? (
           <p className="muted">
             The Deadline passed. Anyone can sell this Card now; your share would wait here to collect.

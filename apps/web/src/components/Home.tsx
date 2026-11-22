@@ -15,7 +15,18 @@ const RISKS = [
 ];
 
 /** The start screen: top bar, hero with the three slabs, and the two sections the top bar links to. */
-export function Home({ bar, actions, yours }: { bar: ReactNode; actions: ReactNode; yours?: ReactNode }) {
+export function Home({
+  bar,
+  actions,
+  yours,
+  collect,
+}: {
+  bar: ReactNode;
+  actions: ReactNode;
+  yours?: ReactNode;
+  /** Shown before the hero: the reason a Player came back. */
+  collect?: ReactNode;
+}) {
   return (
     <div className="home">
       <header className="topbar">
@@ -27,6 +38,7 @@ export function Home({ bar, actions, yours }: { bar: ReactNode; actions: ReactNo
         {bar}
       </header>
       <main>
+        {collect}
         <section className="hero">
           <div className="hero-text">
             <h1 className="headline">Risk the card, not your cash.</h1>

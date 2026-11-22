@@ -1,0 +1,107 @@
+// End to end on devnet with a fresh wallet and no manual step: rip, Deposit, Draw, then one exit.
+//
+//   FUNDER_KEY_FILE=<key file with devnet SOL> ATTESTOR_KEY_FILE=<the Config's Attestor key file> \
+//     pnpm --filter @card-margin/web e2e reclaim|settle|leave
+//
+// reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
+// leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
+// Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
+import {
+  address,
+  createKeyPairFromPrivateKeyBytes,
+  getAddressFromPublicKey,
+  getTransactionDecoder,
+  getTransactionEncoder,
+  partiallySignTransaction,
+} from "@solana/kit";
+import { usdcBalance } from "../src/lib/chain";
+import { PACK_TYPES } from "../src/lib/config";
+import { requestCustodyQuote, signAndSendDraw } from "../src/lib/draw";
+import { reclaimWithDebt, playerSettle } from "../src/lib/exits";
+import { ripPack } from "../src/lib/flow";
+import { fetchLoanForCard } from "../src/lib/loans";
+import { formatUsdc } from "../src/lib/money";
+import { deposit } from "../src/lib/txs";
+import { fetchCardInfo } from "../src/lib/useYours";
+import type { AppWallet } from "../src/lib/wallet/types";
+import { createDripChain } from "../src/server/drip-chain";
+import { DEFAULT_DRIP } from "../src/server/drip";
+import { attestDraw } from "../src/server/attestor";
+
+const mode = process.argv[2];
+if (mode !== "reclaim" && mode !== "settle" && mode !== "leave") {
+  console.error("usage: e2e-devnet.ts reclaim|settle|leave");
+  process.exit(2);
+}
+const funderKeyFile = process.env.FUNDER_KEY_FILE;
+if (!funderKeyFile || !process.env.ATTESTOR_KEY_FILE) {
+  console.error("FUNDER_KEY_FILE and ATTESTOR_KEY_FILE must name key files");
+  process.exit(2);
+}
+const rpcUrl = process.env.RPC_URL ?? "https://api.devnet.solana.com";
+const log = (label: string, value: unknown) => console.log(`${label.padEnd(24)} ${value}`);
+const check = (label: string, ok: boolean, detail: string) => {
+  log(`${ok ? "PASS" : "FAIL"} ${label}`, detail);
+  if (!ok) process.exitCode = 1;
+};
+
+// A fresh wallet that signs with its own key, as the browser's demo wallet does.
+const keyPair = await createKeyPairFromPrivateKeyBytes(crypto.getRandomValues(new Uint8Array(32)));
+const walletAddress = await getAddressFromPublicKey(keyPair.publicKey);
+const wallet: AppWallet = {
+  name: "e2e wallet",
+  address: walletAddress,
+  async signTransaction(tx) {
+    const signed = await partiallySignTransaction([keyPair], getTransactionDecoder().decode(tx));
+    return new Uint8Array(getTransactionEncoder().encode(signed));
+  },
+};
+log("mode", mode);
+log("fresh wallet", wallet.address);
+
+const funded = await createDripChain({ rpcUrl, funderKeyFile }).send(wallet.address, DEFAULT_DRIP);
+log("starter funds", funded);
+check("USDC arrived", (await usdcBalance(wallet.address)) === 100_000_000n, formatUsdc(await usdcBalance(wallet.address)));
+
+const reveal = await ripPack(wallet, PACK_TYPES, (stage) => log("rip", stage));
+log("pack payment", reveal.paymentSignature);
+log("card", `${reveal.card.name} (${reveal.card.address}), Buyback Price ${formatUsdc(reveal.buyback)}`);
+const card = address(reveal.card.address);
+
+log("deposit", await deposit(wallet, card));
+const loanAfterDeposit = await fetchLoanForCard(card);
+check("Loan is Deposited", loanAfterDeposit?.state === "deposited", `loan number ${loanAfterDeposit?.loanNumber}`);
+
+const principal = reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n < 10_000_000n ? 10_000_000n : reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n;
+const quote = await requestCustodyQuote(card);
+const attested = await attestDraw({ card, player: wallet.address, principal: principal.toString(), quote });
+if (!attested.ok) {
+  console.error("Attestor refused:", attested.reason, attested.message);
+  process.exit(1);
+}
+const drawSignature = await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
+log("draw", drawSignature);
+const loan = await fetchLoanForCard(card);
+check(
+  "Loan is Drawn with the amounts asked",
+  loan?.state === "drawn" && loan.principal === principal && loan.fee === principal / 100n + (principal % 100n === 0n ? 0n : 1n),
+  `principal ${formatUsdc(loan?.principal ?? 0n)}, fee ${formatUsdc(loan?.fee ?? 0n)}, deadline ${loan?.deadline}`,
+);
+if (!loan) process.exit(1);
+
+if (mode === "reclaim") {
+  log("reclaim", await reclaimWithDebt(wallet, loan));
+  check("Card is back", (await fetchCardInfo(card)).owner === wallet.address, "owner is the fresh wallet");
+  check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
+} else if (mode === "settle") {
+  const before = await usdcBalance(wallet.address);
+  const { signature, price } = await playerSettle(wallet, loan);
+  log("settle (give up)", signature);
+  const received = (await usdcBalance(wallet.address)) - before;
+  check("Player paid the share", received === price - loan.principal - loan.fee, `${formatUsdc(received)} of a ${formatUsdc(price)} sale`);
+  check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
+} else {
+  log("left open", `Loan ${loan.address} for the Settle Bot; deadline ${new Date(Number(loan.deadline) * 1000).toISOString()}`);
+  log("watch for it", `Loan account ${loan.address} should disappear after the deadline; the player's Claim then holds the share`);
+}
+console.log(process.exitCode ? "FAILED" : "DONE");

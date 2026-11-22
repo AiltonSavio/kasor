@@ -14,5 +14,6 @@ export const FAUCET_USDC = 100n;
 
 export const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
 export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
-/** This build is devnet only; the Jupiter path exists for mainnet and is never reached here. */
-export const NETWORK: "devnet" | "mainnet" = "devnet";
+/** Devnet unless `NEXT_PUBLIC_NETWORK=mainnet` at build time; the Jupiter path is for mainnet and untested live. */
+export const NETWORK: "devnet" | "mainnet" =
+  process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";

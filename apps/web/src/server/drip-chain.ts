@@ -1,0 +1,110 @@
+// The funder side of the starter drip: reads the funder's key file (named in the server's environment) once, and sends
+// one transaction per wallet: devnet SOL, plus devnet USDC from the faucet program the Collector Crypt docs name.
+// The key is never logged or returned.
+import { loadSigner } from "@card-margin/service";
+import {
+  AccountRole,
+  address,
+  appendTransactionMessageInstructions,
+  createSolanaRpc,
+  createTransactionMessage,
+  getBase64EncodedWireTransaction,
+  type Instruction,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
+  signTransactionMessageWithSigners,
+} from "@solana/kit";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  findAssociatedTokenPda,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@solana-program/token";
+import type { DripChain, DripConfig } from "./drip";
+
+const SYSTEM = address("11111111111111111111111111111111");
+const RENT = address("SysvarRent111111111111111111111111111111111");
+const FAUCET = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNtxM8RBK6A");
+const USDC = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
+/** Anchor discriminator of the faucet's `airdrop`, and the bump of its `["faucet-mint"]` PDA (the devnet USDC mint). */
+const AIRDROP = [113, 173, 36, 238, 38, 152, 22, 117];
+const MINT_BUMP = 255;
+
+export function createDripChain(options: { rpcUrl: string; funderKeyFile: string }): DripChain {
+  const rpc = createSolanaRpc(options.rpcUrl);
+  let signer: ReturnType<typeof loadSigner> | undefined;
+  const funder = () => {
+    signer ??= loadSigner(options.funderKeyFile);
+    return signer.then((s) => s.signer);
+  };
+
+  return {
+    async funderLamports() {
+      const f = await funder();
+      return (await rpc.getBalance(f.address, { commitment: "confirmed" }).send()).value;
+    },
+    async send(wallet: string, config: DripConfig) {
+      const f = await funder();
+      const player = address(wallet);
+      const [token] = await findAssociatedTokenPda({
+        owner: player,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+        mint: USDC,
+      });
+
+      const transferData = new Uint8Array(12);
+      new DataView(transferData.buffer).setUint32(0, 2, true);
+      new DataView(transferData.buffer).setBigUint64(4, config.lamports, true);
+      const transfer: Instruction = {
+        programAddress: SYSTEM,
+        data: transferData,
+        accounts: [
+          { address: f.address, role: AccountRole.WRITABLE_SIGNER, signer: f } as never,
+          { address: player, role: AccountRole.WRITABLE },
+        ],
+      };
+
+      const airdropData = new Uint8Array(17);
+      airdropData.set(AIRDROP, 0);
+      airdropData[8] = MINT_BUMP;
+      new DataView(airdropData.buffer).setBigUint64(9, config.usdc * 1_000_000n, true);
+      const airdrop: Instruction = {
+        programAddress: FAUCET,
+        data: airdropData,
+        accounts: [
+          { address: USDC, role: AccountRole.WRITABLE },
+          { address: token, role: AccountRole.WRITABLE },
+          { address: f.address, role: AccountRole.WRITABLE_SIGNER, signer: f } as never,
+          { address: player, role: AccountRole.READONLY },
+          { address: SYSTEM, role: AccountRole.READONLY },
+          { address: TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+          { address: ASSOCIATED_TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+          { address: RENT, role: AccountRole.READONLY },
+        ],
+      };
+
+      const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+      const message = pipe(
+        createTransactionMessage({ version: 0 }),
+        (m) => setTransactionMessageFeePayerSigner(f, m),
+        (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+        (m) => appendTransactionMessageInstructions([transfer, airdrop], m),
+      );
+      const signed = await signTransactionMessageWithSigners(message);
+      const signature = await rpc
+        .sendTransaction(getBase64EncodedWireTransaction(signed), {
+          encoding: "base64",
+          preflightCommitment: "confirmed",
+        })
+        .send();
+      for (let i = 0; i < 40; i++) {
+        const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
+        if (status?.err) throw new Error("the drip transaction failed");
+        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
+          return signature;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      throw new Error("the drip transaction did not confirm");
+    },
+  };
+}

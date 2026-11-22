@@ -13,6 +13,7 @@ import {
   type LimitsRead,
   readLimits,
   sendAndConfirm,
+  solBalance,
   usdcBalance,
 } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
@@ -310,20 +311,18 @@ export function App() {
       onWallet={chooseWallet}
       error={error ?? yoursError}
       setError={setError}
+      collect={<Collect amount={claimable} busy={busy} onCollect={collect} />}
       yours={
-        <>
-          <Collect amount={claimable} busy={busy} onCollect={collect} />
-          {yours ? (
-            <Yours
-              loans={yours.loans}
-              held={yours.held}
-              busy={busy}
-              onOpen={(reveal) => setScreen({ name: "reveal", reveal })}
-              onContinue={(item) => setScreen({ name: "sheet", reveal: revealOf(item), resume: true })}
-              onReturn={(item) => returnCard(revealOf(item))}
-            />
-          ) : null}
-        </>
+        yours ? (
+          <Yours
+            loans={yours.loans}
+            held={yours.held}
+            busy={busy}
+            onOpen={(reveal) => setScreen({ name: "reveal", reveal })}
+            onContinue={(item) => setScreen({ name: "sheet", reveal: revealOf(item), resume: true })}
+            onReturn={(item) => returnCard(revealOf(item))}
+          />
+        ) : null
       }
       onRip={async (packTypes) => {
         if (!wallet) return;
@@ -409,6 +408,7 @@ function Start({
   error,
   setError,
   yours,
+  collect,
   onRip,
 }: {
   wallet?: AppWallet;
@@ -416,11 +416,14 @@ function Start({
   error?: string;
   setError: (message: string | undefined) => void;
   yours: ReactNode;
+  collect: ReactNode;
   onRip: (packTypes: string[]) => void;
 }) {
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [machine, setMachine] = useState<Machine>();
   const [balance, setBalance] = useState<bigint>();
+  const [sol, setSol] = useState<bigint>();
+  const [funding, setFunding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [devAvailable, setDevAvailable] = useState(false);
 
@@ -443,7 +446,10 @@ function Start({
     );
   }, []);
   const refreshBalance = useCallback(async () => {
-    if (wallet) setBalance(await usdcBalance(wallet.address));
+    if (wallet) {
+      setBalance(await usdcBalance(wallet.address));
+      setSol(await solBalance(wallet.address));
+    }
   }, [wallet]);
   useEffect(() => {
     setBalance(undefined);
@@ -465,8 +471,51 @@ function Start({
     [onWallet, setError],
   );
 
+  /** Devnet sandbox: asks the server for starter SOL and USDC for this wallet. */
+  const getStarter = useCallback(
+    async (target: AppWallet) => {
+      if (process.env.NEXT_PUBLIC_NETWORK === "mainnet") return;
+      setFunding(true);
+      setError(undefined);
+      try {
+        const { requestStarterFunds } = await import("@/lib/drip");
+        const r = await requestStarterFunds(target.address);
+        if (!r.ok) setError(r.message);
+        setBalance(await usdcBalance(target.address));
+        setSol(await solBalance(target.address));
+      } finally {
+        setFunding(false);
+      }
+    },
+    [setError],
+  );
+
+  const tryDemo = useCallback(async () => {
+    if (process.env.NEXT_PUBLIC_NETWORK === "mainnet") return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { openDemoWallet } = await import("@/lib/wallet/demo");
+      const demo = await openDemoWallet();
+      onWallet(demo);
+      const [usdc, lamports] = await Promise.all([usdcBalance(demo.address), solBalance(demo.address)]);
+      if (usdc === 0n && lamports === 0n) await getStarter(demo);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [onWallet, setError, getStarter]);
+
+  const forgetDemo = useCallback(async () => {
+    if (process.env.NEXT_PUBLIC_NETWORK === "mainnet") return;
+    const { forgetDemoWallet } = await import("@/lib/wallet/demo");
+    forgetDemoWallet();
+    onWallet(undefined);
+  }, [onWallet]);
+
   const getUsdc = useCallback(async () => {
-    if (!wallet) return;
+    if (process.env.NEXT_PUBLIC_NETWORK === "mainnet" || !wallet) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -538,7 +587,20 @@ function Start({
               Use dev wallet (devnet only)
             </button>
           ) : null}
-          {wallets.length === 0 && !devAvailable ? <p className="error">No Solana wallet found</p> : null}
+          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
+            <>
+              <button type="button" className="btn secondary" disabled={busy} onClick={tryDemo}>
+                Try with a demo wallet
+              </button>
+              <p className="muted">
+                A demo wallet is a throwaway devnet wallet kept in this browser. It has no real value, and the
+                sandbox gives it starter funds.
+              </p>
+            </>
+          ) : null}
+          {wallets.length === 0 && !devAvailable && !(process.env.NEXT_PUBLIC_NETWORK !== "mainnet") ? (
+            <p className="error">No Solana wallet found</p>
+          ) : null}
         </div>
       ) : null}
       <button
@@ -556,13 +618,34 @@ function Start({
             {machine ? `$${machine.price} pack` : "Pack"}
             {balance !== undefined ? ` · Balance ${formatUsdc(balance)}` : ""}
           </span>
-          <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
-            Get {FAUCET_USDC.toString()} devnet USDC
-          </button>
+          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
+            sol !== undefined && sol < 5_000_000n ? (
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => getStarter(wallet)}
+                disabled={busy || funding}
+              >
+                {funding ? "Getting starter funds" : "Get starter funds"}
+              </button>
+            ) : (
+              <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
+                Get {FAUCET_USDC.toString()} devnet USDC
+              </button>
+            )
+          ) : null}
+          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && wallet.name === "Demo wallet" ? (
+            <p className="muted demo-note">
+              Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
+              <button type="button" className="link" onClick={forgetDemo}>
+                Forget it
+              </button>
+            </p>
+          ) : null}
         </div>
       ) : null}
     </>
   );
 
-  return <Home bar={bar} actions={actions} yours={yours} />;
+  return <Home bar={bar} actions={actions} yours={yours} collect={collect} />;
 }
