@@ -23,6 +23,15 @@ if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Arr
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT, { accountData: data, programName: "cardMargin" });
 }
 
+export enum CardMarginEvent { Reclaimed, Settled }
+
+export function identifyCardMarginEvent(event: { data: ReadonlyUint8Array } | ReadonlyUint8Array): CardMarginEvent {
+    const data = 'data' in event ? event.data : event;
+    if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([230, 25, 32, 135, 40, 167, 137, 130])), 0)) { return CardMarginEvent.Reclaimed; }
+if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([232, 210, 40, 17, 142, 124, 145, 238])), 0)) { return CardMarginEvent.Settled; }
+    throw new Error('The provided event could not be identified as a cardMargin event.');
+}
+
 export enum CardMarginInstruction { DepositCard, Draw, FundPool, Initialize, Reclaim, SetPaused, UpdateConfig, WithdrawPool }
 
 export function identifyCardMarginInstruction(instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array): CardMarginInstruction {

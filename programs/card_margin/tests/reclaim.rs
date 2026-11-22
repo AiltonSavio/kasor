@@ -1,0 +1,155 @@
+mod common;
+
+use card_margin::state::LoanState;
+use common::*;
+use solana_sdk::signature::{Keypair, Signer};
+
+fn player_key(s: &Setup) -> Keypair {
+    Keypair::from_bytes(&s.player.to_bytes()).unwrap()
+}
+
+fn reclaim(s: &mut Setup) -> Result<Vec<String>, String> {
+    let player = player_key(s);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, &s.player_token);
+    s.w.h.send_logs(&player, &[], &[ix])
+}
+
+fn expect_refused(s: &mut Setup, result: Result<Vec<String>, String>, reason: &str) {
+    let error = result.expect_err(reason);
+    assert!(error.contains(reason), "expected {reason}, got\n{error}");
+    assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Drawn);
+    assert_eq!(s.w.h.card_owner(), s.custody);
+    assert_eq!(config(&s.w).outstanding_principal, 30 * USDC);
+}
+
+#[test]
+fn paying_the_debt_returns_the_same_card_and_closes_the_loan() {
+    let mut s = drawn();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let pool_before = s.w.h.token_balance(&pool_token());
+    let rent =
+        s.w.h
+            .svm
+            .get_account(&loan_address(&s.card))
+            .unwrap()
+            .lamports;
+    let lamports_before = s.w.h.svm.get_account(&s.player.pubkey()).unwrap().lamports;
+    let logs = reclaim(&mut s).unwrap();
+
+    assert_eq!(s.w.h.card_owner(), s.player.pubkey());
+    assert_eq!(
+        s.w.h.token_balance(&pool_token()),
+        pool_before + DEBT,
+        "principal plus fee"
+    );
+    assert_eq!(s.w.h.token_balance(&s.player_token), 0);
+    assert_eq!(
+        config(&s.w).outstanding_principal,
+        0,
+        "fallen by the principal"
+    );
+    assert!(loan(&s.w, &s.card).is_none(), "the Loan is closed");
+    let lamports_after = s.w.h.svm.get_account(&s.player.pubkey()).unwrap().lamports;
+    assert_eq!(lamports_after, lamports_before + rent - 5_000);
+
+    let event = event_data(&logs, "Reclaimed").expect("a Reclaimed event");
+    assert_eq!(
+        u64::from_le_bytes(event[0..8].try_into().unwrap()),
+        1,
+        "loan number"
+    );
+    assert_eq!(&event[8..40], s.card.as_ref());
+    assert_eq!(&event[40..72], s.player.pubkey().as_ref());
+    assert_eq!(
+        u64::from_le_bytes(event[72..80].try_into().unwrap()),
+        DEBT,
+        "paid"
+    );
+}
+
+#[test]
+fn a_payment_short_of_the_debt_is_refused_and_nothing_changes() {
+    let mut s = drawn();
+    s.w.h.set_token_amount(&s.player_token, DEBT - 1);
+    let result = reclaim(&mut s);
+    expect_refused(&mut s, result, "insufficient funds");
+    assert_eq!(s.w.h.token_balance(&s.player_token), DEBT - 1);
+}
+
+#[test]
+fn only_the_loans_player_can_reclaim() {
+    let mut s = drawn();
+    let stranger = Keypair::new();
+    s.w.h.fund(&stranger.pubkey(), 1_000_000_000);
+    let token = player_token_for(&mut s.w, &stranger.pubkey());
+    s.w.h.set_token_amount(&token, DEBT);
+    let ix = reclaim_paid_ix(&stranger.pubkey(), &s.card, &s.collection, &token);
+    let result = s.w.h.send_logs(&stranger, &[], &[ix]);
+    expect_refused(&mut s, result, "NotLoanPlayer");
+}
+
+#[test]
+fn a_reclaim_works_after_the_deadline_and_after_the_buyback_window_ended() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    s.w.h.set_time(l.window_end + 1);
+    assert!(l.deadline < l.window_end);
+    reclaim(&mut s).unwrap();
+    assert_eq!(s.w.h.card_owner(), s.player.pubkey());
+}
+
+#[test]
+fn a_reclaim_is_not_blocked_by_a_pause() {
+    let mut s = drawn();
+    let ix = set_paused_ix(&s.w.admin.pubkey(), true);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    reclaim(&mut s).unwrap();
+    assert_eq!(s.w.h.card_owner(), s.player.pubkey());
+}
+
+#[test]
+fn a_payment_to_another_pool_account_or_from_another_players_account_is_refused() {
+    let mut s = drawn();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let player = player_key(&s);
+
+    let mut ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, &s.player_token);
+    let elsewhere = anchor_lang::prelude::Pubkey::new_unique();
+    set_token_account(
+        &mut s.w.h.svm,
+        &elsewhere,
+        &pk(USDC_MINT),
+        &player.pubkey(),
+        0,
+    );
+    ix.accounts[8].pubkey = elsewhere;
+    let result = s.w.h.send_logs(&player, &[], &[ix]);
+    expect_refused(&mut s, result, "WrongPoolToken");
+
+    let other = Keypair::new();
+    let their_token = player_token_for(&mut s.w, &other.pubkey());
+    s.w.h.set_token_amount(&their_token, DEBT);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, &their_token);
+    let result = s.w.h.send_logs(&player, &[], &[ix]);
+    expect_refused(&mut s, result, "WrongPlayerToken");
+}
+
+#[test]
+fn a_drawn_loan_needs_the_repayment_accounts() {
+    let mut s = drawn();
+    let player = player_key(&s);
+    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection);
+    let result = s.w.h.send_logs(&player, &[], &[ix]);
+    expect_refused(&mut s, result, "RepaymentAccountsMissing");
+}
+
+#[test]
+fn a_loan_with_no_debt_is_still_reclaimed_without_a_usdc_account() {
+    let mut s = setup();
+    let player = player_key(&s);
+    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection);
+    s.w.h.send(&player, &[], &[ix]).unwrap();
+    assert_eq!(s.w.h.card_owner(), s.player.pubkey());
+}

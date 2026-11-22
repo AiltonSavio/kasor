@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 
 pub mod core_asset;
 pub mod errors;
+pub mod events;
 pub mod instructions;
 pub mod quote;
 pub mod state;

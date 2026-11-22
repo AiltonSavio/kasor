@@ -1,8 +1,11 @@
 #![allow(dead_code)]
 
 mod cm;
+mod flow;
 #[allow(unused_imports)]
 pub use cm::*;
+#[allow(unused_imports)]
+pub use flow::*;
 
 use anchor_lang::prelude::Pubkey;
 use litesvm::LiteSVM;
@@ -186,6 +189,12 @@ impl Harness {
         Pubkey::new_from_array(data[1..33].try_into().unwrap())
     }
 
+    pub fn set_token_amount(&mut self, token: &Pubkey, amount: u64) {
+        self.patch(token, |data| {
+            data[64..72].copy_from_slice(&amount.to_le_bytes())
+        });
+    }
+
     pub fn token_balance(&self, token_account: &Pubkey) -> u64 {
         let data = self.svm.get_account(token_account).unwrap().data;
         u64::from_le_bytes(data[64..72].try_into().unwrap())
@@ -220,12 +229,28 @@ impl Harness {
         }
     }
 
+    pub fn set_time(&mut self, unix_timestamp: i64) {
+        let mut clock = self.svm.get_sysvar::<Clock>();
+        clock.unix_timestamp = unix_timestamp;
+        self.svm.set_sysvar(&clock);
+    }
+
     pub fn send(
         &mut self,
         payer: &Keypair,
         extra: &[&Keypair],
         ixs: &[Instruction],
     ) -> Result<(), String> {
+        self.send_logs(payer, extra, ixs).map(|_| ())
+    }
+
+    /// Sends a transaction and returns its logs; `Err` carries the error and the logs.
+    pub fn send_logs(
+        &mut self,
+        payer: &Keypair,
+        extra: &[&Keypair],
+        ixs: &[Instruction],
+    ) -> Result<Vec<String>, String> {
         let mut signers: Vec<&Keypair> = vec![payer];
         signers.extend_from_slice(extra);
         let tx = Transaction::new_signed_with_payer(
@@ -237,9 +262,20 @@ impl Harness {
         let result = self.svm.send_transaction(tx);
         self.svm.expire_blockhash();
         result
-            .map(|_| ())
+            .map(|meta| meta.logs)
             .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
     }
+}
+
+/// The data of the first event with this name in a transaction's logs, discriminator removed.
+pub fn event_data(logs: &[String], name: &str) -> Option<Vec<u8>> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let discriminator = &hashv(&[format!("event:{name}").as_bytes()]).to_bytes()[..8];
+    logs.iter()
+        .filter_map(|line| line.strip_prefix("Program data: "))
+        .filter_map(|data| STANDARD.decode(data).ok())
+        .find(|bytes| bytes.starts_with(discriminator))
+        .map(|bytes| bytes[8..].to_vec())
 }
 
 pub fn quote_digest(

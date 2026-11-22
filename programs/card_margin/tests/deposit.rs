@@ -142,7 +142,7 @@ fn only_the_loans_player_can_take_the_card_back() {
 }
 
 #[test]
-fn a_loan_with_a_debt_is_not_reclaimed_without_the_repayment_path() {
+fn a_drawn_loan_is_not_reclaimed_without_the_repayment_accounts() {
     let mut d = setup();
     d.deposit().unwrap();
     let address = loan_address(&d.card);
@@ -151,7 +151,7 @@ fn a_loan_with_a_debt_is_not_reclaimed_without_the_repayment_path() {
     d.w.h.svm.set_account(address, account).unwrap();
     let player = d.player_key();
     let error = d.reclaim(&player).expect_err("drawn loan");
-    assert!(error.contains("LoanNotDeposited"), "{error}");
+    assert!(error.contains("RepaymentAccountsMissing"), "{error}");
     assert_eq!(d.w.h.card_owner(), custody_address(&d.card));
 }
 

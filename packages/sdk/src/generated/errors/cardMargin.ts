@@ -31,60 +31,66 @@ export const CARD_MARGIN_ERROR__CARD_FROZEN = 0x1778; // 6008
 export const CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN = 0x1779; // 6009
 /** NotLoanPlayer: Only the Loan's Player may do this */
 export const CARD_MARGIN_ERROR__NOT_LOAN_PLAYER = 0x177a; // 6010
-/** LoanNotDeposited: The Loan has a debt; this path only returns a Card that was never drawn against */
-export const CARD_MARGIN_ERROR__LOAN_NOT_DEPOSITED = 0x177b; // 6011
+/** RepaymentAccountsMissing: A drawn Loan needs the Config, the Pool's and the Player's USDC accounts, the mint and the token program */
+export const CARD_MARGIN_ERROR__REPAYMENT_ACCOUNTS_MISSING = 0x177b; // 6011
+/** WrongMint: The mint is not the Config's USDC mint */
+export const CARD_MARGIN_ERROR__WRONG_MINT = 0x177c; // 6012
+/** WrongPoolToken: The account is not the Pool's USDC account */
+export const CARD_MARGIN_ERROR__WRONG_POOL_TOKEN = 0x177d; // 6013
+/** WrongPlayerToken: The account is not a USDC account of the Loan's Player */
+export const CARD_MARGIN_ERROR__WRONG_PLAYER_TOKEN = 0x177e; // 6014
 /** Paused: New Draws are paused */
-export const CARD_MARGIN_ERROR__PAUSED = 0x177c; // 6012
+export const CARD_MARGIN_ERROR__PAUSED = 0x177f; // 6015
 /** NotAttestor: The signer is not the Config's Attestor */
-export const CARD_MARGIN_ERROR__NOT_ATTESTOR = 0x177d; // 6013
+export const CARD_MARGIN_ERROR__NOT_ATTESTOR = 0x1780; // 6016
 /** LoanAlreadyDrawn: The Loan has already been drawn */
-export const CARD_MARGIN_ERROR__LOAN_ALREADY_DRAWN = 0x177e; // 6014
+export const CARD_MARGIN_ERROR__LOAN_ALREADY_DRAWN = 0x1781; // 6017
 /** CardNotInCustody: The Card is not held by its Custody */
-export const CARD_MARGIN_ERROR__CARD_NOT_IN_CUSTODY = 0x177f; // 6015
+export const CARD_MARGIN_ERROR__CARD_NOT_IN_CUSTODY = 0x1782; // 6018
 /** PolicyAddressMismatch: The policy account is not the one in the Config */
-export const CARD_MARGIN_ERROR__POLICY_ADDRESS_MISMATCH = 0x1780; // 6016
+export const CARD_MARGIN_ERROR__POLICY_ADDRESS_MISMATCH = 0x1783; // 6019
 /** PolicyWrongLength: The policy account is not the length of a cc_buyback policy */
-export const CARD_MARGIN_ERROR__POLICY_WRONG_LENGTH = 0x1781; // 6017
+export const CARD_MARGIN_ERROR__POLICY_WRONG_LENGTH = 0x1784; // 6020
 /** PolicyWrongDiscriminator: The policy account does not carry the cc_buyback policy discriminator */
-export const CARD_MARGIN_ERROR__POLICY_WRONG_DISCRIMINATOR = 0x1782; // 6018
+export const CARD_MARGIN_ERROR__POLICY_WRONG_DISCRIMINATOR = 0x1785; // 6021
 /** NotInstructionsSysvar: The instructions account is not the instructions sysvar */
-export const CARD_MARGIN_ERROR__NOT_INSTRUCTIONS_SYSVAR = 0x1783; // 6019
+export const CARD_MARGIN_ERROR__NOT_INSTRUCTIONS_SYSVAR = 0x1786; // 6022
 /** NotAnEd25519Instruction: The instruction at the given index is not an Ed25519 verification */
-export const CARD_MARGIN_ERROR__NOT_AN_ED25519_INSTRUCTION = 0x1784; // 6020
+export const CARD_MARGIN_ERROR__NOT_AN_ED25519_INSTRUCTION = 0x1787; // 6023
 /** Ed25519WrongSignatureCount: The Ed25519 instruction must verify exactly one signature */
-export const CARD_MARGIN_ERROR__ED25519_WRONG_SIGNATURE_COUNT = 0x1785; // 6021
+export const CARD_MARGIN_ERROR__ED25519_WRONG_SIGNATURE_COUNT = 0x1788; // 6024
 /** Ed25519ReferencesAnotherInstruction: The Ed25519 instruction reads its signature, key or message from another instruction */
-export const CARD_MARGIN_ERROR__ED25519_REFERENCES_ANOTHER_INSTRUCTION = 0x1786; // 6022
+export const CARD_MARGIN_ERROR__ED25519_REFERENCES_ANOTHER_INSTRUCTION = 0x1789; // 6025
 /** Ed25519WrongMessageSize: The Ed25519 message is not 32 bytes */
-export const CARD_MARGIN_ERROR__ED25519_WRONG_MESSAGE_SIZE = 0x1787; // 6023
+export const CARD_MARGIN_ERROR__ED25519_WRONG_MESSAGE_SIZE = 0x178a; // 6026
 /** Ed25519OutOfBounds: An Ed25519 offset points past the end of the instruction */
-export const CARD_MARGIN_ERROR__ED25519_OUT_OF_BOUNDS = 0x1788; // 6024
+export const CARD_MARGIN_ERROR__ED25519_OUT_OF_BOUNDS = 0x178b; // 6027
 /** QuoteSignerMismatch: The Ed25519 signer is not the Quote signer in the cc_buyback policy */
-export const CARD_MARGIN_ERROR__QUOTE_SIGNER_MISMATCH = 0x1789; // 6025
+export const CARD_MARGIN_ERROR__QUOTE_SIGNER_MISMATCH = 0x178c; // 6028
 /** QuoteMessageMismatch: The signed message is not the Quote for this Custody and Card */
-export const CARD_MARGIN_ERROR__QUOTE_MESSAGE_MISMATCH = 0x178a; // 6026
+export const CARD_MARGIN_ERROR__QUOTE_MESSAGE_MISMATCH = 0x178d; // 6029
 /** QuoteExpired: The Quote has expired */
-export const CARD_MARGIN_ERROR__QUOTE_EXPIRED = 0x178b; // 6027
+export const CARD_MARGIN_ERROR__QUOTE_EXPIRED = 0x178e; // 6030
 /** MemoTooLong: The Quote's memo is over 256 bytes */
-export const CARD_MARGIN_ERROR__MEMO_TOO_LONG = 0x178c; // 6028
+export const CARD_MARGIN_ERROR__MEMO_TOO_LONG = 0x178f; // 6031
 /** WindowEndOutOfBounds: The end of the Buyback Window is not in the future or is beyond the configured limit */
-export const CARD_MARGIN_ERROR__WINDOW_END_OUT_OF_BOUNDS = 0x178d; // 6029
+export const CARD_MARGIN_ERROR__WINDOW_END_OUT_OF_BOUNDS = 0x1790; // 6032
 /** TooLittleTimeLeft: Too little time is left before the Deadline */
-export const CARD_MARGIN_ERROR__TOO_LITTLE_TIME_LEFT = 0x178e; // 6030
+export const CARD_MARGIN_ERROR__TOO_LITTLE_TIME_LEFT = 0x1791; // 6033
 /** BelowSmallestDraw: The principal is below the smallest Draw */
-export const CARD_MARGIN_ERROR__BELOW_SMALLEST_DRAW = 0x178f; // 6031
+export const CARD_MARGIN_ERROR__BELOW_SMALLEST_DRAW = 0x1792; // 6034
 /** AboveShareLimit: The principal is above the share of the Buyback Price a Draw may take */
-export const CARD_MARGIN_ERROR__ABOVE_SHARE_LIMIT = 0x1790; // 6032
+export const CARD_MARGIN_ERROR__ABOVE_SHARE_LIMIT = 0x1793; // 6035
 /** AboveLoanCap: The principal is above the largest single Loan */
-export const CARD_MARGIN_ERROR__ABOVE_LOAN_CAP = 0x1791; // 6033
+export const CARD_MARGIN_ERROR__ABOVE_LOAN_CAP = 0x1794; // 6036
 /** AboveTotalCap: The principal would push the total outstanding above its cap */
-export const CARD_MARGIN_ERROR__ABOVE_TOTAL_CAP = 0x1792; // 6034
+export const CARD_MARGIN_ERROR__ABOVE_TOTAL_CAP = 0x1795; // 6037
 
-export type CardMarginError = typeof CARD_MARGIN_ERROR__ABOVE_LOAN_CAP | typeof CARD_MARGIN_ERROR__ABOVE_SHARE_LIMIT | typeof CARD_MARGIN_ERROR__ABOVE_TOTAL_CAP | typeof CARD_MARGIN_ERROR__BELOW_SMALLEST_DRAW | typeof CARD_MARGIN_ERROR__CARD_FROZEN | typeof CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN | typeof CARD_MARGIN_ERROR__CARD_NOT_HELD_BY_PLAYER | typeof CARD_MARGIN_ERROR__CARD_NOT_IN_CUSTODY | typeof CARD_MARGIN_ERROR__COLLECTION_MISMATCH | typeof CARD_MARGIN_ERROR__ED25519_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__ED25519_REFERENCES_ANOTHER_INSTRUCTION | typeof CARD_MARGIN_ERROR__ED25519_WRONG_MESSAGE_SIZE | typeof CARD_MARGIN_ERROR__ED25519_WRONG_SIGNATURE_COUNT | typeof CARD_MARGIN_ERROR__LOAN_ALREADY_DRAWN | typeof CARD_MARGIN_ERROR__LOAN_NOT_DEPOSITED | typeof CARD_MARGIN_ERROR__MALFORMED_CARD | typeof CARD_MARGIN_ERROR__MEMO_TOO_LONG | typeof CARD_MARGIN_ERROR__NOT_A_CORE_ASSET | typeof CARD_MARGIN_ERROR__NOT_AN_ED25519_INSTRUCTION | typeof CARD_MARGIN_ERROR__NOT_ATTESTOR | typeof CARD_MARGIN_ERROR__NOT_INSTRUCTIONS_SYSVAR | typeof CARD_MARGIN_ERROR__NOT_LOAN_PLAYER | typeof CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY | typeof CARD_MARGIN_ERROR__PAUSED | typeof CARD_MARGIN_ERROR__POLICY_ADDRESS_MISMATCH | typeof CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK | typeof CARD_MARGIN_ERROR__POLICY_WRONG_DISCRIMINATOR | typeof CARD_MARGIN_ERROR__POLICY_WRONG_LENGTH | typeof CARD_MARGIN_ERROR__QUOTE_EXPIRED | typeof CARD_MARGIN_ERROR__QUOTE_MESSAGE_MISMATCH | typeof CARD_MARGIN_ERROR__QUOTE_SIGNER_MISMATCH | typeof CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__TOO_LITTLE_TIME_LEFT | typeof CARD_MARGIN_ERROR__WINDOW_END_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__ZERO_AMOUNT;
+export type CardMarginError = typeof CARD_MARGIN_ERROR__ABOVE_LOAN_CAP | typeof CARD_MARGIN_ERROR__ABOVE_SHARE_LIMIT | typeof CARD_MARGIN_ERROR__ABOVE_TOTAL_CAP | typeof CARD_MARGIN_ERROR__BELOW_SMALLEST_DRAW | typeof CARD_MARGIN_ERROR__CARD_FROZEN | typeof CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN | typeof CARD_MARGIN_ERROR__CARD_NOT_HELD_BY_PLAYER | typeof CARD_MARGIN_ERROR__CARD_NOT_IN_CUSTODY | typeof CARD_MARGIN_ERROR__COLLECTION_MISMATCH | typeof CARD_MARGIN_ERROR__ED25519_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__ED25519_REFERENCES_ANOTHER_INSTRUCTION | typeof CARD_MARGIN_ERROR__ED25519_WRONG_MESSAGE_SIZE | typeof CARD_MARGIN_ERROR__ED25519_WRONG_SIGNATURE_COUNT | typeof CARD_MARGIN_ERROR__LOAN_ALREADY_DRAWN | typeof CARD_MARGIN_ERROR__MALFORMED_CARD | typeof CARD_MARGIN_ERROR__MEMO_TOO_LONG | typeof CARD_MARGIN_ERROR__NOT_A_CORE_ASSET | typeof CARD_MARGIN_ERROR__NOT_AN_ED25519_INSTRUCTION | typeof CARD_MARGIN_ERROR__NOT_ATTESTOR | typeof CARD_MARGIN_ERROR__NOT_INSTRUCTIONS_SYSVAR | typeof CARD_MARGIN_ERROR__NOT_LOAN_PLAYER | typeof CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY | typeof CARD_MARGIN_ERROR__PAUSED | typeof CARD_MARGIN_ERROR__POLICY_ADDRESS_MISMATCH | typeof CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK | typeof CARD_MARGIN_ERROR__POLICY_WRONG_DISCRIMINATOR | typeof CARD_MARGIN_ERROR__POLICY_WRONG_LENGTH | typeof CARD_MARGIN_ERROR__QUOTE_EXPIRED | typeof CARD_MARGIN_ERROR__QUOTE_MESSAGE_MISMATCH | typeof CARD_MARGIN_ERROR__QUOTE_SIGNER_MISMATCH | typeof CARD_MARGIN_ERROR__REPAYMENT_ACCOUNTS_MISSING | typeof CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__TOO_LITTLE_TIME_LEFT | typeof CARD_MARGIN_ERROR__WINDOW_END_OUT_OF_BOUNDS | typeof CARD_MARGIN_ERROR__WRONG_MINT | typeof CARD_MARGIN_ERROR__WRONG_PLAYER_TOKEN | typeof CARD_MARGIN_ERROR__WRONG_POOL_TOKEN | typeof CARD_MARGIN_ERROR__ZERO_AMOUNT;
 
 let cardMarginErrorMessages: Record<CardMarginError, string> | undefined;
 if (process.env['NODE_ENV'] !== 'production') {
-  cardMarginErrorMessages = { [CARD_MARGIN_ERROR__ABOVE_LOAN_CAP]: `The principal is above the largest single Loan`, [CARD_MARGIN_ERROR__ABOVE_SHARE_LIMIT]: `The principal is above the share of the Buyback Price a Draw may take`, [CARD_MARGIN_ERROR__ABOVE_TOTAL_CAP]: `The principal would push the total outstanding above its cap`, [CARD_MARGIN_ERROR__BELOW_SMALLEST_DRAW]: `The principal is below the smallest Draw`, [CARD_MARGIN_ERROR__CARD_FROZEN]: `The Card is frozen`, [CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN]: `The Card carries a plugin that Collector Crypt's Cards do not`, [CARD_MARGIN_ERROR__CARD_NOT_HELD_BY_PLAYER]: `The Player does not hold the Card`, [CARD_MARGIN_ERROR__CARD_NOT_IN_CUSTODY]: `The Card is not held by its Custody`, [CARD_MARGIN_ERROR__COLLECTION_MISMATCH]: `The collection account is not the Card's collection`, [CARD_MARGIN_ERROR__ED25519_OUT_OF_BOUNDS]: `An Ed25519 offset points past the end of the instruction`, [CARD_MARGIN_ERROR__ED25519_REFERENCES_ANOTHER_INSTRUCTION]: `The Ed25519 instruction reads its signature, key or message from another instruction`, [CARD_MARGIN_ERROR__ED25519_WRONG_MESSAGE_SIZE]: `The Ed25519 message is not 32 bytes`, [CARD_MARGIN_ERROR__ED25519_WRONG_SIGNATURE_COUNT]: `The Ed25519 instruction must verify exactly one signature`, [CARD_MARGIN_ERROR__LOAN_ALREADY_DRAWN]: `The Loan has already been drawn`, [CARD_MARGIN_ERROR__LOAN_NOT_DEPOSITED]: `The Loan has a debt; this path only returns a Card that was never drawn against`, [CARD_MARGIN_ERROR__MALFORMED_CARD]: `The Card's data is cut short or malformed`, [CARD_MARGIN_ERROR__MEMO_TOO_LONG]: `The Quote's memo is over 256 bytes`, [CARD_MARGIN_ERROR__NOT_A_CORE_ASSET]: `The account is not a Metaplex Core asset`, [CARD_MARGIN_ERROR__NOT_AN_ED25519_INSTRUCTION]: `The instruction at the given index is not an Ed25519 verification`, [CARD_MARGIN_ERROR__NOT_ATTESTOR]: `The signer is not the Config's Attestor`, [CARD_MARGIN_ERROR__NOT_INSTRUCTIONS_SYSVAR]: `The instructions account is not the instructions sysvar`, [CARD_MARGIN_ERROR__NOT_LOAN_PLAYER]: `Only the Loan's Player may do this`, [CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority may initialize it`, [CARD_MARGIN_ERROR__PAUSED]: `New Draws are paused`, [CARD_MARGIN_ERROR__POLICY_ADDRESS_MISMATCH]: `The policy account is not the one in the Config`, [CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK]: `The policy account is not owned by the cc_buyback program`, [CARD_MARGIN_ERROR__POLICY_WRONG_DISCRIMINATOR]: `The policy account does not carry the cc_buyback policy discriminator`, [CARD_MARGIN_ERROR__POLICY_WRONG_LENGTH]: `The policy account is not the length of a cc_buyback policy`, [CARD_MARGIN_ERROR__QUOTE_EXPIRED]: `The Quote has expired`, [CARD_MARGIN_ERROR__QUOTE_MESSAGE_MISMATCH]: `The signed message is not the Quote for this Custody and Card`, [CARD_MARGIN_ERROR__QUOTE_SIGNER_MISMATCH]: `The Ed25519 signer is not the Quote signer in the cc_buyback policy`, [CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS]: `A setting is outside its hard bounds`, [CARD_MARGIN_ERROR__TOO_LITTLE_TIME_LEFT]: `Too little time is left before the Deadline`, [CARD_MARGIN_ERROR__WINDOW_END_OUT_OF_BOUNDS]: `The end of the Buyback Window is not in the future or is beyond the configured limit`, [CARD_MARGIN_ERROR__ZERO_AMOUNT]: `The amount must be above zero` };
+  cardMarginErrorMessages = { [CARD_MARGIN_ERROR__ABOVE_LOAN_CAP]: `The principal is above the largest single Loan`, [CARD_MARGIN_ERROR__ABOVE_SHARE_LIMIT]: `The principal is above the share of the Buyback Price a Draw may take`, [CARD_MARGIN_ERROR__ABOVE_TOTAL_CAP]: `The principal would push the total outstanding above its cap`, [CARD_MARGIN_ERROR__BELOW_SMALLEST_DRAW]: `The principal is below the smallest Draw`, [CARD_MARGIN_ERROR__CARD_FROZEN]: `The Card is frozen`, [CARD_MARGIN_ERROR__CARD_HAS_FOREIGN_PLUGIN]: `The Card carries a plugin that Collector Crypt's Cards do not`, [CARD_MARGIN_ERROR__CARD_NOT_HELD_BY_PLAYER]: `The Player does not hold the Card`, [CARD_MARGIN_ERROR__CARD_NOT_IN_CUSTODY]: `The Card is not held by its Custody`, [CARD_MARGIN_ERROR__COLLECTION_MISMATCH]: `The collection account is not the Card's collection`, [CARD_MARGIN_ERROR__ED25519_OUT_OF_BOUNDS]: `An Ed25519 offset points past the end of the instruction`, [CARD_MARGIN_ERROR__ED25519_REFERENCES_ANOTHER_INSTRUCTION]: `The Ed25519 instruction reads its signature, key or message from another instruction`, [CARD_MARGIN_ERROR__ED25519_WRONG_MESSAGE_SIZE]: `The Ed25519 message is not 32 bytes`, [CARD_MARGIN_ERROR__ED25519_WRONG_SIGNATURE_COUNT]: `The Ed25519 instruction must verify exactly one signature`, [CARD_MARGIN_ERROR__LOAN_ALREADY_DRAWN]: `The Loan has already been drawn`, [CARD_MARGIN_ERROR__MALFORMED_CARD]: `The Card's data is cut short or malformed`, [CARD_MARGIN_ERROR__MEMO_TOO_LONG]: `The Quote's memo is over 256 bytes`, [CARD_MARGIN_ERROR__NOT_A_CORE_ASSET]: `The account is not a Metaplex Core asset`, [CARD_MARGIN_ERROR__NOT_AN_ED25519_INSTRUCTION]: `The instruction at the given index is not an Ed25519 verification`, [CARD_MARGIN_ERROR__NOT_ATTESTOR]: `The signer is not the Config's Attestor`, [CARD_MARGIN_ERROR__NOT_INSTRUCTIONS_SYSVAR]: `The instructions account is not the instructions sysvar`, [CARD_MARGIN_ERROR__NOT_LOAN_PLAYER]: `Only the Loan's Player may do this`, [CARD_MARGIN_ERROR__NOT_UPGRADE_AUTHORITY]: `Only the program's upgrade authority may initialize it`, [CARD_MARGIN_ERROR__PAUSED]: `New Draws are paused`, [CARD_MARGIN_ERROR__POLICY_ADDRESS_MISMATCH]: `The policy account is not the one in the Config`, [CARD_MARGIN_ERROR__POLICY_NOT_OWNED_BY_CC_BUYBACK]: `The policy account is not owned by the cc_buyback program`, [CARD_MARGIN_ERROR__POLICY_WRONG_DISCRIMINATOR]: `The policy account does not carry the cc_buyback policy discriminator`, [CARD_MARGIN_ERROR__POLICY_WRONG_LENGTH]: `The policy account is not the length of a cc_buyback policy`, [CARD_MARGIN_ERROR__QUOTE_EXPIRED]: `The Quote has expired`, [CARD_MARGIN_ERROR__QUOTE_MESSAGE_MISMATCH]: `The signed message is not the Quote for this Custody and Card`, [CARD_MARGIN_ERROR__QUOTE_SIGNER_MISMATCH]: `The Ed25519 signer is not the Quote signer in the cc_buyback policy`, [CARD_MARGIN_ERROR__REPAYMENT_ACCOUNTS_MISSING]: `A drawn Loan needs the Config, the Pool's and the Player's USDC accounts, the mint and the token program`, [CARD_MARGIN_ERROR__SETTING_OUT_OF_BOUNDS]: `A setting is outside its hard bounds`, [CARD_MARGIN_ERROR__TOO_LITTLE_TIME_LEFT]: `Too little time is left before the Deadline`, [CARD_MARGIN_ERROR__WINDOW_END_OUT_OF_BOUNDS]: `The end of the Buyback Window is not in the future or is beyond the configured limit`, [CARD_MARGIN_ERROR__WRONG_MINT]: `The mint is not the Config's USDC mint`, [CARD_MARGIN_ERROR__WRONG_PLAYER_TOKEN]: `The account is not a USDC account of the Loan's Player`, [CARD_MARGIN_ERROR__WRONG_POOL_TOKEN]: `The account is not the Pool's USDC account`, [CARD_MARGIN_ERROR__ZERO_AMOUNT]: `The amount must be above zero` };
 }
 
 export function getCardMarginErrorMessage(code: CardMarginError): string {

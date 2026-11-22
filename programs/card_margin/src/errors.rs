@@ -24,8 +24,14 @@ pub enum CardMarginError {
     CardHasForeignPlugin,
     #[msg("Only the Loan's Player may do this")]
     NotLoanPlayer,
-    #[msg("The Loan has a debt; this path only returns a Card that was never drawn against")]
-    LoanNotDeposited,
+    #[msg("A drawn Loan needs the Config, the Pool's and the Player's USDC accounts, the mint and the token program")]
+    RepaymentAccountsMissing,
+    #[msg("The mint is not the Config's USDC mint")]
+    WrongMint,
+    #[msg("The account is not the Pool's USDC account")]
+    WrongPoolToken,
+    #[msg("The account is not a USDC account of the Loan's Player")]
+    WrongPlayerToken,
     #[msg("New Draws are paused")]
     Paused,
     #[msg("The signer is not the Config's Attestor")]

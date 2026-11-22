@@ -205,6 +205,26 @@ pub fn deposit_card_ix(player: &Pubkey, card: &Pubkey, collection: &Pubkey) -> I
 }
 
 pub fn reclaim_ix(player: &Pubkey, card: &Pubkey, collection: &Pubkey) -> Instruction {
+    reclaim_with(player, card, collection, None)
+}
+
+/// A Reclaim that carries the accounts needed to pay a debt: the Player's USDC account.
+pub fn reclaim_paid_ix(
+    player: &Pubkey,
+    card: &Pubkey,
+    collection: &Pubkey,
+    player_token: &Pubkey,
+) -> Instruction {
+    reclaim_with(player, card, collection, Some(player_token))
+}
+
+fn reclaim_with(
+    player: &Pubkey,
+    card: &Pubkey,
+    collection: &Pubkey,
+    player_token: Option<&Pubkey>,
+) -> Instruction {
+    let some = |key: Pubkey| player_token.map(|_| key);
     Instruction {
         program_id: card_margin::ID,
         accounts: accounts::Reclaim {
@@ -215,6 +235,11 @@ pub fn reclaim_ix(player: &Pubkey, card: &Pubkey, collection: &Pubkey) -> Instru
             custody: custody_address(card),
             core_program: pk(CORE_PROGRAM),
             system_program: system_program::id(),
+            config: some(config_address()),
+            pool_token: some(pool_token()),
+            player_token: player_token.copied(),
+            usdc_mint: some(pk(USDC_MINT)),
+            token_program: some(anchor_spl::token::ID),
         }
         .to_account_metas(None),
         data: instruction::Reclaim {}.data(),
