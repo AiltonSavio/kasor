@@ -124,4 +124,6 @@ pub enum CardMarginError {
     PriceAboveMax,
     #[msg("The account is not a USDC account of the buyer")]
     WrongBuyerToken,
+    #[msg("The Deadline is earlier than the earliest the Player accepted")]
+    DeadlineBelowMin,
 }

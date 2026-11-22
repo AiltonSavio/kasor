@@ -116,11 +116,19 @@ pub fn buy_defaulted_handler(
 
     let card = a.card.key();
     let seeds: &[&[u8]] = &[CUSTODY_SEED, card.as_ref(), &[loan.custody_bump]];
-    let prior = sweep_receipt(a, seeds)?;
+    // The receipt account is swept only into a Claim account that can receive. Otherwise it is left exactly as it is,
+    // so a Claim account the sale cannot pay into never lets a stranger's deposit stop a sale that owes the Player
+    // nothing.
+    let prior = if claim_can_receive(a) {
+        sweep_receipt(a, seeds)?
+    } else {
+        0
+    };
     let to_player = to_player_from_price
         .checked_add(prior)
         .ok_or(CardMarginError::PriceAboveMax)?;
-    if to_player > 0 {
+    if to_player_from_price > 0 {
+        // The surplus is owed to the Player and must be delivered: a missing, wrong or frozen Claim account fails the sale.
         let claim = read_token_account(&a.claim_token).ok_or(CardMarginError::WrongClaimToken)?;
         require!(
             claim.mint == a.config.usdc_mint && claim.owner == claim_authority(&loan.player).0,
@@ -160,6 +168,16 @@ pub fn buy_defaulted_handler(
     Ok(())
 }
 
+/// Whether the Player's Claim account can receive money now: the canonical account, a token account of the right mint
+/// and owner, and not frozen.
+fn claim_can_receive(a: &BuyDefaulted) -> bool {
+    read_token_account(&a.claim_token).is_some_and(|claim| {
+        claim.mint == a.config.usdc_mint
+            && claim.owner == claim_authority(&a.loan.player).0
+            && !claim.frozen
+    })
+}
+
 /// Moves whatever the Custody's receipt account holds to the Player's Claim account and closes it to the Player. An
 /// absent account is left absent; a frozen one is left alone, because the sale must not depend on it. Returns the
 /// amount moved.
@@ -175,11 +193,6 @@ fn sweep_receipt(a: &BuyDefaulted, seeds: &[&[u8]]) -> Result<u64> {
         return Ok(0);
     }
     if view.amount > 0 {
-        let claim = read_token_account(&a.claim_token).ok_or(CardMarginError::WrongClaimToken)?;
-        require!(
-            claim.mint == a.config.usdc_mint && claim.owner == claim_authority(&a.loan.player).0,
-            CardMarginError::WrongClaimToken
-        );
         token::transfer_checked(
             CpiContext::new_with_signer(
                 a.token_program.to_account_info(),

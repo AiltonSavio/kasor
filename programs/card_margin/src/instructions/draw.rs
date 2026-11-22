@@ -78,6 +78,7 @@ pub fn draw_handler(
     expected_loan_number: u64,
     terms_version: u8,
     max_fee: u64,
+    min_deadline: i64,
     principal: u64,
     quote: QuoteArgs,
     window_end: i64,
@@ -165,6 +166,8 @@ pub fn draw_handler(
         ),
         None => window_deadline,
     };
+
+    require!(deadline >= min_deadline, CardMarginError::DeadlineBelowMin);
 
     require!(
         principal >= limits.min_draw,
