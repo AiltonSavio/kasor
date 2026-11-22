@@ -7,7 +7,8 @@
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "lint": "biome check . && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "devnet-draw": "tsx scripts/devnet-draw.ts"
   },
   "dependencies": {
     "@solana-program/address-lookup-table": "^0.16.0",
@@ -23,6 +24,7 @@
     "@types/node": "^26.6.6",
     "codama": "^1.11.0",
     "litesvm": "^1.6.2",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }
