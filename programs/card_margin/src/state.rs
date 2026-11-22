@@ -29,10 +29,16 @@ pub const GRACE_SECS: i64 = 604_800;
 pub const SALE_HALVING_SECS: i64 = 172_800;
 pub const STANDARD_CORE: u8 = 0;
 
-/// Loans of version 1 predate the Default Sale and keep their old exits; no other version is known.
+/// Loans of version 1 predate the Default Sale; they keep the exits they were drawn with.
+pub const VERSION_WITHOUT_SALE: u8 = 1;
+/// Loans of version 2 have the Default Sale. The sale's constants belong to this version alone.
+pub const VERSION_WITH_SALE: u8 = 2;
+
+/// Reclaim, Settle and Draw work on Loans of versions 1 and 2 and on the current version, whatever that is, so raising
+/// `LOAN_VERSION` never takes an exit from an open Loan. Any other number is refused.
 pub fn require_known_version(version: u8) -> Result<()> {
     require!(
-        version == 1 || version == LOAN_VERSION,
+        version == VERSION_WITHOUT_SALE || version == VERSION_WITH_SALE || version == LOAN_VERSION,
         CardMarginError::UnknownLoanVersion
     );
     Ok(())

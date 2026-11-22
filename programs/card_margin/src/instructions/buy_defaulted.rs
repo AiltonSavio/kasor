@@ -2,7 +2,10 @@ use crate::core_asset::{Transfer, CORE_PROGRAM};
 use crate::errors::CardMarginError;
 use crate::events::DefaultSold;
 use crate::rules::{sale_price, sale_start};
-use crate::state::{Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, LOAN_VERSION};
+use crate::state::{
+    Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, VERSION_WITHOUT_SALE,
+    VERSION_WITH_SALE,
+};
 use crate::tokens::{claim_authority, pool_authority, read_token_account};
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
@@ -89,8 +92,8 @@ pub fn buy_defaulted_handler(
         CardMarginError::LoanNotDrawn
     );
     match loan.version {
-        LOAN_VERSION => {}
-        1 => return err!(CardMarginError::DefaultSaleNeedsVersion2),
+        VERSION_WITH_SALE => {}
+        VERSION_WITHOUT_SALE => return err!(CardMarginError::DefaultSaleNeedsVersion2),
         _ => return err!(CardMarginError::UnknownLoanVersion),
     }
     let start = sale_start(loan.window_end, loan.drawn_at)?;
@@ -101,7 +104,7 @@ pub fn buy_defaulted_handler(
         .principal
         .checked_add(loan.fee)
         .ok_or(CardMarginError::PriceAboveMax)?;
-    let price = sale_price(loan.floor, debt, now - start);
+    let price = sale_price(loan.floor, debt, now.saturating_sub(start));
     require!(
         price <= u128::from(max_price),
         CardMarginError::PriceAboveMax

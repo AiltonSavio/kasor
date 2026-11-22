@@ -15,8 +15,11 @@ export function defaultSaleStart(windowEnd: bigint, drawnAt: bigint): bigint {
 }
 
 /**
- * The Sale Price `elapsed` seconds after the sale opened: four times the Floor, halving every two days in a straight
- * line between halvings, never below the debt. The same arithmetic as the program, rounding included.
+ * The Sale Price `elapsed` seconds after the sale opened, in USDC base units. The rule, exactly: start at four times
+ * the Floor; the price at the n-th halving is that number shifted right by n (an integer shift, so an odd amount loses
+ * its half unit at each halving: a Floor of 51,000,001 gives 25,500,000, not 25,500,000.5, at the third halving);
+ * between two halvings the price falls in a straight line with the decrease rounded down; it never goes below the
+ * debt. The program computes exactly the same number.
  */
 export function salePrice(floor: bigint, debt: bigint, elapsed: bigint): bigint {
   const t = elapsed > 0n ? elapsed : 0n;

@@ -61,9 +61,13 @@ pub fn sale_start(window_end: i64, drawn_at: i64) -> Result<i64> {
         .ok_or_else(|| error!(CardMarginError::SaleNotOpen))
 }
 
-/// The price of a defaulted Card `elapsed` seconds after the sale opened: four times the Floor, halving every
-/// `SALE_HALVING_SECS` in a straight line between halvings (the decrease rounds down, so the price rounds up),
-/// and never below the debt. It is a `u128` because four times a `u64` Floor can exceed `u64`.
+/// The price of a defaulted Card `elapsed` seconds after the sale opened, in USDC base units.
+///
+/// The rule, exactly: start at four times the Floor; the price at the n-th halving is that number shifted right by n
+/// (an integer shift, so an odd amount loses its half unit at each halving, 51,000,001 x 4 at the third halving being
+/// 25,500,000 and not 25,500,000.5); between two halvings the price falls in a straight line, and the decrease is
+/// rounded down, so the price is rounded up between the two integer endpoints; it never goes below the debt. It is a
+/// `u128` because four times a `u64` Floor can exceed `u64`.
 pub fn sale_price(floor: u64, debt: u64, elapsed: i64) -> u128 {
     let elapsed = elapsed.max(0) as u128;
     let halving = SALE_HALVING_SECS as u128;

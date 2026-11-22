@@ -25,4 +25,4 @@ One term per thing.
 | Settle Bot | Our service that calls Settle at each Deadline. |
 | Grace Period | The seven days after a Loan's Buyback Window ends (and never fewer than ten days from the Draw) in which only the Player can take the Card back. |
 | Default Sale | The sale of a Card whose Loan was not repaid or settled, open to anyone once the Grace Period is over. The buyer pays the Sale Price; the Pool gets the debt and the Player everything above it. |
-| Sale Price | What a buyer pays in a Default Sale: four times the Floor, halving every two days in a straight line, never below the debt. |
+| Sale Price | What a buyer pays in a Default Sale: four times the Floor, then halved every two days, never below the debt. Each halving is an integer shift (an odd amount loses its half unit) and between two halvings the price falls in a straight line with the decrease rounded down. |
