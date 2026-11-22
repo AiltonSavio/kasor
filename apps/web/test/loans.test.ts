@@ -25,6 +25,7 @@ function encode(state: LoanState) {
     deadline: state === LoanState.Drawn ? 1_795_353_703n : 0n,
     depositedAt: 1_795_352_000n,
     drawnAt: state === LoanState.Drawn ? 1_795_352_803n : 0n,
+    recoveryAt: 1_797_941_194n,
   });
 }
 
@@ -52,6 +53,7 @@ describe("Loan accounts", () => {
       floor: 51_000_000n,
       deadline: 1_795_353_703n,
       drawnAt: 1_795_352_803n,
+      recoveryAt: 1_797_941_194n,
     });
   });
 });

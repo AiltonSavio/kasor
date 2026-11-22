@@ -32,6 +32,12 @@ const AIRDROP_DISCRIMINATOR = [113, 173, 36, 238, 38, 152, 22, 117];
 /** Bump of the faucet's `["faucet-mint"]` PDA, which is the devnet USDC mint. */
 const FAUCET_MINT_BUMP = 255;
 
+/** The amount of an SPL token account: the u64 at byte 64. */
+export function tokenAccountAmount(data: Uint8Array): bigint {
+  if (data.length < 72) throw new Error("Not a token account");
+  return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
+}
+
 /** The wallet's USDC; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
 export async function usdcBalance(owner: Address): Promise<bigint> {
   const [token] = await findAssociatedTokenPda({
@@ -40,9 +46,7 @@ export async function usdcBalance(owner: Address): Promise<bigint> {
     mint: USDC_MINT,
   });
   const { value } = await rpc.getAccountInfo(token, { commitment: "confirmed", encoding: "base64" }).send();
-  if (!value) return 0n;
-  const data = fromBase64(value.data[0]);
-  return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
+  return value ? tokenAccountAmount(fromBase64(value.data[0])) : 0n;
 }
 
 export type LimitsRead = { limits: Limits; source: "chain" | "spec" };

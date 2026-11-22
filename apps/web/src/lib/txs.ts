@@ -13,6 +13,7 @@ import {
 } from "@solana/kit";
 import { rpc, sendAndConfirm } from "./chain";
 import { COLLECTION } from "./config";
+import { fetchLoanForCard } from "./loans";
 import type { AppWallet } from "./wallet/types";
 
 async function unsignedTransaction(payer: Address, instructions: Instruction[]): Promise<Uint8Array> {
@@ -39,7 +40,10 @@ export async function deposit(wallet: AppWallet, card: Address): Promise<string>
 
 /** `reclaim` for a Loan that was never drawn: the Card comes back and nothing is paid. */
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
+  const loan = await fetchLoanForCard(card);
+  if (!loan) throw new Error("This Card has no Loan to take back.");
   const instruction = await getReclaimInstructionAsync({
+    expectedLoanNumber: loan.loanNumber,
     player: createNoopSigner(wallet.address),
     card,
     collection: COLLECTION,

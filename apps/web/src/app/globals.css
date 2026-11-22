@@ -786,3 +786,11 @@ a.btn {
 .simulated {
   margin: -2px 4px 8px;
 }
+
+.collect-note {
+  margin: -8px 0 14px;
+}
+
+#collect .btn {
+  width: 100%;
+}

@@ -153,12 +153,16 @@ export function Sheet({
       <div className="print">
         <p>
           If the trade loses, you can pay {owed} to keep the Card, or let it go and receive{" "}
-          {formatUsdc(summary.receiveIfLetGo)}.
+          {formatUsdc(summary.receiveIfLetGo)}, which you collect here after the sale.
         </p>
         <p>Or sell now for {price} and trade with part of it.</p>
         <p>
           The {price} buyback is Collector Crypt's promise. If it is not paid, you repay {owed} to get the
           Card back.
+        </p>
+        <p>
+          In the last hour before the buyback window ends, anyone can sell the Card at any price that repays
+          the loan, so you may then receive less than {formatUsdc(summary.receiveIfLetGo)}.
         </p>
         <p className="approvals">
           {NETWORK === "devnet"

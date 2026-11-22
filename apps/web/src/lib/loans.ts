@@ -21,6 +21,8 @@ export type OpenLoan = {
   deadline: bigint;
   depositedAt: bigint;
   drawnAt: bigint;
+  /** From here anyone may settle at any price that covers principal plus fee: the window end minus one hour. */
+  recoveryAt: bigint;
 };
 
 /** Where the Player's address sits in a Loan account: 8 discriminator, 5 single bytes, 8 loan number, 32 pool. */
@@ -41,6 +43,7 @@ export function decodeLoanAccount(loanAddress: Address, data: Uint8Array): OpenL
     deadline: loan.deadline,
     depositedAt: loan.depositedAt,
     drawnAt: loan.drawnAt,
+    recoveryAt: loan.recoveryAt,
   };
 }
 

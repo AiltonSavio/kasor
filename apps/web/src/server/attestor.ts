@@ -13,19 +13,46 @@ export type AttestInput = {
   quote: CustodyQuote;
 };
 
-export type AttestRefusal = "ATTESTOR_NOT_WIRED" | "TOO_LITTLE_TIME" | "NOT_ELIGIBLE" | "REFUSED";
+/** Lower-case kebab reasons the service's function returns; amount refusals carry their own names. */
+export type AttestReason =
+  | "attestor-not-wired"
+  | "loan-not-found"
+  | "loan-already-drawn"
+  | "not-the-loans-player"
+  | "paused"
+  | "card-not-in-custody"
+  | "player-usdc-account-missing"
+  | "no-buyback"
+  | "quote-expired"
+  | "quote-does-not-match"
+  | "window-ended"
+  | "window-too-far"
+  | "too-little-time-left"
+  | (string & {});
 
 export type AttestResult =
   | {
-      ok: true /** A base64 Draw transaction already signed by the Attestor, waiting for the Player's signature. */;
+      ok: true;
+      /** A base64 Draw transaction already signed by the Attestor, waiting for the Player's signature. */
       transaction: string;
+      blockhash: string;
+      lastValidBlockHeight: string;
+      /** What the Draw will set on the Loan, as decimal strings (USDC base units, unix seconds). */
+      draw: { principal: string; fee: string; floor: string; windowEnd: string; deadline: string };
     }
-  | { ok: false; reason: AttestRefusal; message: string };
+  | {
+      ok: false;
+      /** "refused": the request cannot succeed as asked. "unavailable": try again later. */
+      kind: "refused" | "unavailable";
+      reason: AttestReason;
+      message: string;
+    };
 
 export async function attestDraw(_input: AttestInput): Promise<AttestResult> {
   return {
     ok: false,
-    reason: "ATTESTOR_NOT_WIRED",
+    kind: "unavailable",
+    reason: "attestor-not-wired",
     message: "The Attestor is not connected to this build yet, so a Draw cannot be built.",
   };
 }

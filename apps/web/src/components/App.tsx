@@ -5,6 +5,7 @@ import type { Wallet } from "@wallet-standard/base";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { plainAttestMessage } from "@/lib/attestMessages";
 import { drawRange } from "@/lib/borrow";
 import type { Machine } from "@/lib/cc";
 import {
@@ -14,6 +15,7 @@ import {
   sendAndConfirm,
   usdcBalance,
 } from "@/lib/chain";
+import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { FAUCET_USDC, PACK_TYPES } from "@/lib/config";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "@/lib/draw";
 import { describeError, loadMachines, type Reveal, type RipStage, ripPack, sellCard } from "@/lib/flow";
@@ -26,6 +28,7 @@ import { connectStandardWallet, listStandardWallets, onWalletsChange } from "@/l
 import type { AppWallet } from "@/lib/wallet/types";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
+import { Collect } from "./Collect";
 import { Home } from "./Home";
 import { Sheet, type SheetChoice } from "./Sheet";
 import { Stage } from "./Stage";
@@ -56,9 +59,34 @@ export function App() {
   const [limits, setLimits] = useState<LimitsRead>();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string>();
+  const [claimable, setClaimable] = useState<bigint>(0n);
   useEffect(() => {
     readLimits().then(setLimits);
   }, []);
+  const refreshClaim = useCallback(async () => {
+    if (!wallet) return setClaimable(0n);
+    try {
+      setClaimable(await readClaimBalance(wallet.address));
+    } catch {
+      setClaimable(0n);
+    }
+  }, [wallet]);
+  useEffect(() => {
+    void refreshClaim();
+  }, [refreshClaim]);
+  const collect = async () => {
+    if (!wallet) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await collectClaim(wallet);
+      await refreshClaim();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   useEffect(() => {
     // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
     if (DEV_WALLET_ENABLED && localStorage.getItem("card-margin:wallet") === "dev") {
@@ -105,7 +133,7 @@ export function App() {
         principal: choice.principal,
         quote,
       });
-      if (!attested.ok) throw new Error(attested.message);
+      if (!attested.ok) throw new Error(plainAttestMessage(attested));
       setProgress("Approve the Draw in your wallet");
       await signAndSendDraw(wallet, attested.transaction);
       setProgress("Placing the simulated trade");
@@ -300,16 +328,19 @@ export function App() {
       error={error ?? yoursError}
       setError={setError}
       yours={
-        yours ? (
-          <Yours
-            loans={yours.loans}
-            held={yours.held}
-            busy={busy}
-            onOpen={(reveal) => setScreen({ name: "reveal", reveal })}
-            onContinue={(item) => setScreen({ name: "sheet", reveal: revealOf(item), resume: true })}
-            onReturn={(item) => returnCard(revealOf(item))}
-          />
-        ) : null
+        <>
+          <Collect amount={claimable} busy={busy} onCollect={collect} />
+          {yours ? (
+            <Yours
+              loans={yours.loans}
+              held={yours.held}
+              busy={busy}
+              onOpen={(reveal) => setScreen({ name: "reveal", reveal })}
+              onContinue={(item) => setScreen({ name: "sheet", reveal: revealOf(item), resume: true })}
+              onReturn={(item) => returnCard(revealOf(item))}
+            />
+          ) : null}
+        </>
       }
       onRip={async (packTypes) => {
         if (!wallet) return;
