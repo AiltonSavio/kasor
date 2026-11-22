@@ -898,7 +898,6 @@ a.btn {
   padding: 0 var(--gutter) 28px;
   display: flex;
   flex-direction: column;
-  overflow-x: clip;
 }
 
 .packs-screen .topbar {
@@ -956,9 +955,9 @@ a.btn {
 
 .carousel {
   position: relative;
-  width: calc(100% + var(--gutter) * 2);
+  width: 100vw;
+  flex-shrink: 0;
   height: clamp(320px, 50dvh, 500px);
-  margin: 0 calc(var(--gutter) * -1);
   --pack-w: clamp(170px, 54vw, 250px);
 }
 
@@ -1366,4 +1365,11 @@ a.btn {
     padding: 6px 12px;
     min-height: 40px;
   }
+}
+
+.demo-note .link {
+  font: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
