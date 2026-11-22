@@ -13,6 +13,8 @@ export async function getReclaimWithDebtInstruction(input: {
   card: Address;
   collection: Address;
   usdcMint: Address;
+  /** The Loan number the Player saw; `reclaim` refuses a Loan with another number. */
+  expectedLoanNumber: bigint;
 }) {
   const [config] = await findConfigPda();
   const [playerToken] = await findAssociatedTokenPda({
@@ -29,5 +31,16 @@ export async function getReclaimWithDebtInstruction(input: {
     playerToken,
     usdcMint: input.usdcMint,
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    expectedLoanNumber: input.expectedLoanNumber,
   });
+}
+
+/** `reclaim` for a Loan that was never drawn: no USDC accounts are needed. */
+export function getReclaimUndrawnInstruction(input: {
+  player: TransactionSigner;
+  card: Address;
+  collection: Address;
+  expectedLoanNumber: bigint;
+}) {
+  return getReclaimInstructionAsync(input);
 }

@@ -8,6 +8,80 @@
   },
   "instructions": [
     {
+      "name": "claim",
+      "discriminator": [
+        62,
+        198,
+        214,
+        193,
+        213,
+        159,
+        108,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "deposit_card",
       "discriminator": [
         221,
@@ -122,6 +196,7 @@
       "accounts": [
         {
           "name": "player",
+          "writable": true,
           "signer": true
         },
         {
@@ -231,15 +306,52 @@
           "writable": true
         },
         {
+          "name": "claim_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
           "name": "instructions",
           "address": "Sysvar1nstructions1111111111111111111111111"
         },
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
         {
           "name": "principal",
           "type": "u64"
@@ -549,7 +661,12 @@
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "set_paused",
@@ -706,7 +823,18 @@
           "writable": true
         },
         {
-          "name": "player_token",
+          "name": "player_destination",
+          "docs": [
+            "where it must be a USDC account of the Player; a stranger's Settle never touches it."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "claim_token",
+          "docs": [
+            "Player's share when anyone else settles, and is read only on that path."
+          ],
           "writable": true
         },
         {
@@ -759,6 +887,10 @@
         }
       ],
       "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
         {
           "name": "quote",
           "type": {
@@ -932,6 +1064,19 @@
     }
   ],
   "events": [
+    {
+      "name": "Claimed",
+      "discriminator": [
+        217,
+        192,
+        123,
+        72,
+        108,
+        150,
+        248,
+        33
+      ]
+    },
     {
       "name": "Reclaimed",
       "discriminator": [
@@ -1204,9 +1349,53 @@
       "code": 6048,
       "name": "WrongMemoProgram",
       "msg": "The program is not the memo program"
+    },
+    {
+      "code": 6049,
+      "name": "LoanNumberMismatch",
+      "msg": "The Loan number is not the one the instruction was signed for"
+    },
+    {
+      "code": 6050,
+      "name": "WrongClaimToken",
+      "msg": "The account is not the Player's Claim account"
+    },
+    {
+      "code": 6051,
+      "name": "WrongPlayerDestination",
+      "msg": "The destination is not a USDC account of the Loan's Player"
+    },
+    {
+      "code": 6052,
+      "name": "PlayerDestinationMissing",
+      "msg": "The Player settles into a USDC account they pass; none was given"
+    },
+    {
+      "code": 6053,
+      "name": "NothingToClaim",
+      "msg": "The Claim account holds nothing"
     }
   ],
   "types": [
+    {
+      "name": "Claimed",
+      "docs": [
+        "The Player moved the whole balance of their Claim account to an account of their own."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
     {
       "name": "Config",
       "type": {
@@ -1320,14 +1509,16 @@
           {
             "name": "window_buffer_secs",
             "docs": [
-              "Seconds kept free before the end of the Buyback Window."
+              "Seconds kept free before the end of the Buyback Window; at least twice `RECOVERY_SECS`, so the",
+              "Deadline always comes an hour before the recovery interval."
             ],
             "type": "i64"
           },
           {
             "name": "min_time_left_secs",
             "docs": [
-              "Least time left to the Deadline at a Draw, in seconds."
+              "Least time between a Draw and the end of the buffered Buyback Window (the window end minus",
+              "`window_buffer_secs`), in seconds. It is not a promise about the Longest Loan, which can end the Loan sooner."
             ],
             "type": "i64"
           },
@@ -1428,6 +1619,13 @@
           {
             "name": "drawn_at",
             "type": "i64"
+          },
+          {
+            "name": "recovery_at",
+            "docs": [
+              "From here on anyone may settle at any price that covers principal plus fee: `window_end - RECOVERY_SECS`."
+            ],
+            "type": "i64"
           }
         ]
       }
@@ -1507,7 +1705,9 @@
     {
       "name": "Settled",
       "docs": [
-        "A Loan was closed by a sale of its Card to Collector Crypt."
+        "A Loan was closed by a sale of its Card to Collector Crypt. `to_player` is everything the Custody's USDC account held",
+        "beyond the debt, so it can exceed `price - to_pool` by `prior_balance`; it went to the Claim account when",
+        "`to_claim` is true and to the Player's own account otherwise."
       ],
       "type": {
         "kind": "struct",
@@ -1539,6 +1739,14 @@
           {
             "name": "to_player",
             "type": "u64"
+          },
+          {
+            "name": "prior_balance",
+            "type": "u64"
+          },
+          {
+            "name": "to_claim",
+            "type": "bool"
           }
         ]
       }

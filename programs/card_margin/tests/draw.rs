@@ -339,6 +339,7 @@ fn a_policy_account_at_another_address_is_refused() {
         &s.collection,
         &s.player_token,
         Draw {
+            expected_loan_number: 1,
             principal: a.principal,
             quote: a.quote.clone(),
             window_end: a.window_end,
@@ -534,4 +535,22 @@ fn the_deadline_is_the_earlier_of_the_window_deadline_and_the_longest_loan() {
         NOW + 2 * HOUR,
         "equal"
     );
+}
+
+#[test]
+fn a_draw_for_another_loan_number_is_refused_before_anything_moves() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.loan_number = Some(2);
+    refused(&mut s, &a, "LoanNumberMismatch", "stale loan number");
+}
+
+#[test]
+fn a_draw_records_the_recovery_interval_one_hour_before_the_window_ends() {
+    let mut s = setup();
+    run_valid(&mut s).unwrap();
+    let l = loan(&s.w, &s.card).unwrap();
+    assert_eq!(l.window_end, NOW + 72 * HOUR);
+    assert_eq!(l.recovery_at, l.window_end - 3_600);
+    assert!(l.deadline < l.recovery_at);
 }

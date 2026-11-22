@@ -10,7 +10,7 @@ fn player_key(s: &Setup) -> Keypair {
 
 fn reclaim(s: &mut Setup) -> Result<Vec<String>, String> {
     let player = player_key(s);
-    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, &s.player_token);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
     s.w.h.send_logs(&player, &[], &[ix])
 }
 
@@ -83,7 +83,7 @@ fn only_the_loans_player_can_reclaim() {
     s.w.h.fund(&stranger.pubkey(), 1_000_000_000);
     let token = player_token_for(&mut s.w, &stranger.pubkey());
     s.w.h.set_token_amount(&token, DEBT);
-    let ix = reclaim_paid_ix(&stranger.pubkey(), &s.card, &s.collection, &token);
+    let ix = reclaim_paid_ix(&stranger.pubkey(), &s.card, &s.collection, 1, &token);
     let result = s.w.h.send_logs(&stranger, &[], &[ix]);
     expect_refused(&mut s, result, "NotLoanPlayer");
 }
@@ -115,7 +115,7 @@ fn a_payment_to_another_pool_account_or_from_another_players_account_is_refused(
     s.w.h.set_token_amount(&s.player_token, DEBT);
     let player = player_key(&s);
 
-    let mut ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, &s.player_token);
+    let mut ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
     let elsewhere = anchor_lang::prelude::Pubkey::new_unique();
     set_token_account(
         &mut s.w.h.svm,
@@ -131,7 +131,7 @@ fn a_payment_to_another_pool_account_or_from_another_players_account_is_refused(
     let other = Keypair::new();
     let their_token = player_token_for(&mut s.w, &other.pubkey());
     s.w.h.set_token_amount(&their_token, DEBT);
-    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, &their_token);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &their_token);
     let result = s.w.h.send_logs(&player, &[], &[ix]);
     expect_refused(&mut s, result, "WrongPlayerToken");
 }
@@ -140,7 +140,7 @@ fn a_payment_to_another_pool_account_or_from_another_players_account_is_refused(
 fn a_drawn_loan_needs_the_repayment_accounts() {
     let mut s = drawn();
     let player = player_key(&s);
-    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection);
+    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection, 1);
     let result = s.w.h.send_logs(&player, &[], &[ix]);
     expect_refused(&mut s, result, "RepaymentAccountsMissing");
 }
@@ -149,7 +149,51 @@ fn a_drawn_loan_needs_the_repayment_accounts() {
 fn a_loan_with_no_debt_is_still_reclaimed_without_a_usdc_account() {
     let mut s = setup();
     let player = player_key(&s);
-    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection);
+    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection, 1);
     s.w.h.send(&player, &[], &[ix]).unwrap();
     assert_eq!(s.w.h.card_owner(), s.player.pubkey());
+}
+
+#[test]
+fn a_reclaim_for_another_loan_number_is_refused_before_any_payment() {
+    let mut s = drawn();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let player = player_key(&s);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 2, &s.player_token);
+    let result = s.w.h.send_logs(&player, &[], &[ix]);
+    expect_refused(&mut s, result, "LoanNumberMismatch");
+    assert_eq!(s.w.h.token_balance(&s.player_token), DEBT);
+}
+
+/// Audit finding 3: Ana signs a Reclaim for Loan 1; another transaction closes that Loan; she deposits the Card again and
+/// draws Loan 2. The first Reclaim, still valid, used to repay Loan 2.
+#[test]
+fn a_reclaim_signed_for_one_loan_cannot_repay_a_later_loan_on_the_same_card() {
+    let mut s = drawn();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let player = player_key(&s);
+    let signed_for_loan_1 =
+        reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
+    reclaim(&mut s).unwrap();
+    assert!(loan(&s.w, &s.card).is_none());
+
+    let ix = deposit_card_ix(&player.pubkey(), &s.card, &s.collection);
+    s.w.h.send(&player, &[], &[ix]).unwrap();
+    let attempt = Attempt::valid(&s);
+    let mut attempt = attempt.priced(80 * USDC);
+    attempt.principal = 40 * USDC;
+    attempt.quote.quote_id = 50;
+    attempt.signed.quote.quote_id = 50;
+    run(&mut s, &attempt).unwrap();
+    assert_eq!(loan(&s.w, &s.card).unwrap().loan_number, 2);
+
+    s.w.h.set_token_amount(&s.player_token, 100 * USDC);
+    let error =
+        s.w.h
+            .send(&player, &[], &[signed_for_loan_1])
+            .expect_err("the stale Reclaim");
+    assert!(error.contains("LoanNumberMismatch"), "{error}");
+    assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Drawn);
+    assert_eq!(s.w.h.card_owner(), s.custody);
+    assert_eq!(s.w.h.token_balance(&s.player_token), 100 * USDC);
 }

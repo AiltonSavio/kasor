@@ -7,6 +7,7 @@ import {
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { getDrawInstructionAsync } from "./generated";
+import { findClaimTokenAddress } from "./pool";
 
 /** What a Draw uses with some room: the program measured about 90,000 on devnet. */
 export const DRAW_COMPUTE_UNIT_LIMIT = 200_000;
@@ -31,7 +32,8 @@ export interface CollectorCryptSettleQuote extends CollectorCryptQuote {
 /**
  * The instructions of a Draw transaction, in order: compute budget, Collector Crypt's Ed25519 verification
  * taken from the Quote response, and `draw` pointing at it. `windowEnd` is the end of the Buyback Window in
- * unix seconds (`buybackExpiresAt`); the Attestor must sign the transaction.
+ * unix seconds (`buybackExpiresAt`); the Attestor must sign the transaction. The Player pays the rent of their
+ * Claim account the first time they draw.
  */
 export function getVerificationInstruction(quote: CollectorCryptQuote): Instruction {
   return {
@@ -49,6 +51,8 @@ export async function getDrawInstructions(input: {
   usdcMint: Address;
   poolToken: Address;
   playerToken: Address;
+  /** The Loan number the Player saw; `draw` refuses a Loan with another number. */
+  expectedLoanNumber: bigint;
   principal: bigint;
   quote: CollectorCryptQuote;
   windowEnd: bigint;
@@ -68,6 +72,8 @@ export async function getDrawInstructions(input: {
     usdcMint: input.usdcMint,
     poolToken: input.poolToken,
     playerToken: input.playerToken,
+    claimToken: await findClaimTokenAddress(input.player.address, input.usdcMint),
+    expectedLoanNumber: input.expectedLoanNumber,
     principal: input.principal,
     quote: {
       price: BigInt(quote.price),

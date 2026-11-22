@@ -43,7 +43,11 @@ pub struct Reclaim<'info> {
     pub token_program: Option<Program<'info, Token>>,
 }
 
-pub fn reclaim_handler(ctx: Context<Reclaim>) -> Result<()> {
+pub fn reclaim_handler(ctx: Context<Reclaim>, expected_loan_number: u64) -> Result<()> {
+    require!(
+        ctx.accounts.loan.loan_number == expected_loan_number,
+        CardMarginError::LoanNumberMismatch
+    );
     let paid = match ctx.accounts.loan.state {
         LoanState::Deposited => 0,
         LoanState::Drawn => repay(&mut ctx.accounts.config_and_payment()?)?,

@@ -41,7 +41,7 @@ impl Deposit {
     }
 
     fn reclaim(&mut self, by: &Keypair) -> Result<(), String> {
-        let ix = reclaim_ix(&by.pubkey(), &self.card, &self.collection);
+        let ix = reclaim_ix(&by.pubkey(), &self.card, &self.collection, 1);
         self.w.h.send(by, &[], &[ix])
     }
 

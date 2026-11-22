@@ -19,9 +19,15 @@ minDraw: bigint;
 maxLoan: bigint; 
 /** Largest total principal outstanding, in USDC base units. */
 maxOutstanding: bigint; 
-/** Seconds kept free before the end of the Buyback Window. */
+/**
+ * Seconds kept free before the end of the Buyback Window; at least twice `RECOVERY_SECS`, so the
+ * Deadline always comes an hour before the recovery interval.
+ */
 windowBufferSecs: bigint; 
-/** Least time left to the Deadline at a Draw, in seconds. */
+/**
+ * Least time between a Draw and the end of the buffered Buyback Window (the window end minus
+ * `window_buffer_secs`), in seconds. It is not a promise about the Longest Loan, which can end the Loan sooner.
+ */
 minTimeLeftSecs: bigint; 
 /** Latest acceptable end of the Buyback Window, in seconds after the Draw. */
 maxWindowSecs: bigint; 
@@ -39,9 +45,15 @@ minDraw: number | bigint;
 maxLoan: number | bigint; 
 /** Largest total principal outstanding, in USDC base units. */
 maxOutstanding: number | bigint; 
-/** Seconds kept free before the end of the Buyback Window. */
+/**
+ * Seconds kept free before the end of the Buyback Window; at least twice `RECOVERY_SECS`, so the
+ * Deadline always comes an hour before the recovery interval.
+ */
 windowBufferSecs: number | bigint; 
-/** Least time left to the Deadline at a Draw, in seconds. */
+/**
+ * Least time between a Draw and the end of the buffered Buyback Window (the window end minus
+ * `window_buffer_secs`), in seconds. It is not a promise about the Longest Loan, which can end the Loan sooner.
+ */
 minTimeLeftSecs: number | bigint; 
 /** Latest acceptable end of the Buyback Window, in seconds after the Draw. */
 maxWindowSecs: number | bigint; 

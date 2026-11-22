@@ -8,6 +8,7 @@ use solana_sdk::{
     signature::{Keypair, Signer},
 };
 
+type Prepare = fn(&mut Setup, &Pubkey);
 type Tweak = Box<dyn Fn(&mut solana_sdk::instruction::Instruction)>;
 
 const FLOOR: u64 = 50 * USDC;
@@ -19,7 +20,10 @@ struct Sale {
     price: u64,
     quote_id: u64,
     expires_at: i64,
+    memo_prefix: String,
     signed_asset: Option<Pubkey>,
+    loan_number: Option<u64>,
+    destination: Option<Option<Pubkey>>,
     tweak: Option<Tweak>,
 }
 
@@ -37,7 +41,10 @@ impl Sale {
                 .get_sysvar::<solana_sdk::clock::Clock>()
                 .unix_timestamp
                 + 600,
+            memo_prefix: String::new(),
             signed_asset: None,
+            loan_number: None,
+            destination: None,
             tweak: None,
         }
     }
@@ -59,7 +66,7 @@ fn quote_for(sale: &Sale) -> QuoteArgs {
         expires_at: sale.expires_at,
         quote_id: sale.quote_id,
         destination_owner: pk(DESTINATION_OWNER),
-        memo: format!("settle-{}:buyback", sale.quote_id),
+        memo: format!("{}settle-{}:buyback", sale.memo_prefix, sale.quote_id),
     }
 }
 
@@ -87,6 +94,15 @@ fn settle(s: &mut Setup, sale: &Sale) -> Result<Vec<String>, String> {
     let verify = Ed25519Spec::standard(s.w.h.quote_signer.pubkey(), signature, digest.to_vec())
         .instruction();
     let marker = Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0;
+    let by_player = sale.caller.pubkey() == s.player.pubkey();
+    let player_destination = sale.destination.unwrap_or(if by_player {
+        Some(s.player_token)
+    } else {
+        None
+    });
+    let loan_number = sale
+        .loan_number
+        .unwrap_or_else(|| loan(&s.w, &sale.card).map_or(1, |l| l.loan_number));
     let mut ix = settle_ix(
         &SettleAccounts {
             caller: sale.caller.pubkey(),
@@ -95,7 +111,9 @@ fn settle(s: &mut Setup, sale: &Sale) -> Result<Vec<String>, String> {
             collection: s.collection,
             destination: pk(DESTINATION_OWNER),
             quote_marker: marker,
+            player_destination,
         },
+        loan_number,
         quote,
     );
     if let Some(tweak) = &sale.tweak {
@@ -120,7 +138,8 @@ fn account_index(name: &str) -> usize {
         "collection",
         "custody_token",
         "pool_token",
-        "player_token",
+        "player_destination",
+        "claim_token",
         "usdc_mint",
         "cc_policy",
         "destination_owner",
@@ -138,73 +157,86 @@ fn account_index(name: &str) -> usize {
     names.iter().position(|n| *n == name).unwrap()
 }
 
+fn claim_balance(s: &Setup) -> u64 {
+    s.w.h
+        .token_balance_or_zero(&claim_token_address(&s.player.pubkey()))
+}
+
+fn snapshot(s: &Setup, card: &Pubkey) -> (Vec<u8>, u64, u64, u64, Pubkey, bool) {
+    (
+        config_bytes(&s.w),
+        s.w.h.token_balance(&pool_token()),
+        claim_balance(s),
+        s.w.h.token_balance_or_zero(&s.player_token),
+        s.w.h.card_owner_of(card),
+        loan(&s.w, card).is_some_and(|l| l.state == LoanState::Drawn),
+    )
+}
+
 fn unchanged_after(s: &mut Setup, sale: &Sale, reason: &str) {
-    let (config_before, pool_before) = (config_bytes(&s.w), s.w.h.token_balance(&pool_token()));
+    let before = snapshot(s, &sale.card);
     let error = settle(s, sale).expect_err(reason);
     assert!(error.contains(reason), "expected {reason}, got\n{error}");
-    assert_eq!(loan(&s.w, &sale.card).unwrap().state, LoanState::Drawn);
+    assert_eq!(snapshot(s, &sale.card), before, "{reason}: state unchanged");
     assert_eq!(s.w.h.card_owner_of(&sale.card), custody_address(&sale.card));
-    assert_eq!(config_bytes(&s.w), config_before);
-    assert_eq!(s.w.h.token_balance(&pool_token()), pool_before);
+    assert!(
+        s.w.h
+            .svm
+            .get_account(&custody_token_address(&sale.card))
+            .is_none_or(|a| a.data.is_empty()),
+        "{reason}: no receipt account was left behind"
+    );
 }
 
 fn deadline(s: &Setup) -> i64 {
     loan(&s.w, &s.card).unwrap().deadline
 }
 
+fn event(logs: &[String], name: &str) -> Vec<u8> {
+    event_data(logs, name).unwrap_or_else(|| panic!("a {name} event"))
+}
+
+fn u64_at(data: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(data[at..at + 8].try_into().unwrap())
+}
+
 #[test]
-fn the_player_settles_before_the_deadline_and_everything_closes() {
+fn the_player_settles_before_the_deadline_and_is_paid_directly() {
     let mut s = drawn();
-    let pool_before = s.w.h.token_balance(&pool_token());
-    let player_before = s.w.h.token_balance(&s.player_token);
+    let (pool_before, player_before) = (
+        s.w.h.token_balance(&pool_token()),
+        s.w.h.token_balance(&s.player_token),
+    );
     let sale = Sale::by_player(&s, FLOOR);
     let logs = settle(&mut s, &sale).unwrap();
 
-    assert_eq!(
-        s.w.h.token_balance(&pool_token()),
-        pool_before + DEBT,
-        "principal plus fee to the Pool"
-    );
+    assert_eq!(s.w.h.token_balance(&pool_token()), pool_before + DEBT);
     assert_eq!(
         s.w.h.token_balance(&s.player_token),
         player_before + FLOOR - DEBT,
-        "the rest to the Player"
+        "the rest goes to the account the Player passed"
     );
-    assert_eq!(
-        s.w.h.card_owner(),
-        pk(DESTINATION_OWNER),
-        "the Card is at the Quote's destination"
-    );
-    assert!(
-        s.w.h
-            .svm
-            .get_account(&custody_token_address(&s.card))
-            .is_none_or(|a| a.data.is_empty()),
-        "receipt account closed"
-    );
-    assert!(loan(&s.w, &s.card).is_none(), "the Loan is closed");
+    assert_eq!(claim_balance(&s), 0, "the Claim account is not used");
+    assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
+    assert!(s
+        .w
+        .h
+        .svm
+        .get_account(&custody_token_address(&s.card))
+        .is_none_or(|a| a.data.is_empty()));
+    assert!(loan(&s.w, &s.card).is_none());
     assert_eq!(config(&s.w).outstanding_principal, 0);
 
-    let event = event_data(&logs, "Settled").expect("a Settled event");
-    assert_eq!(u64::from_le_bytes(event[0..8].try_into().unwrap()), 1);
-    assert_eq!(&event[8..40], s.card.as_ref());
-    assert_eq!(&event[40..72], s.player.pubkey().as_ref());
-    assert_eq!(&event[72..104], s.player.pubkey().as_ref(), "the caller");
-    assert_eq!(
-        u64::from_le_bytes(event[104..112].try_into().unwrap()),
-        FLOOR,
-        "price"
-    );
-    assert_eq!(
-        u64::from_le_bytes(event[112..120].try_into().unwrap()),
-        DEBT,
-        "to the Pool"
-    );
-    assert_eq!(
-        u64::from_le_bytes(event[120..128].try_into().unwrap()),
-        FLOOR - DEBT,
-        "to the Player"
-    );
+    let e = event(&logs, "Settled");
+    assert_eq!(u64_at(&e, 0), 1, "loan number");
+    assert_eq!(&e[8..40], s.card.as_ref());
+    assert_eq!(&e[40..72], s.player.pubkey().as_ref());
+    assert_eq!(&e[72..104], s.player.pubkey().as_ref(), "the caller");
+    assert_eq!(u64_at(&e, 104), FLOOR, "price");
+    assert_eq!(u64_at(&e, 112), DEBT, "to the Pool");
+    assert_eq!(u64_at(&e, 120), FLOOR - DEBT, "to the Player's side");
+    assert_eq!(u64_at(&e, 128), 0, "prior balance");
+    assert_eq!(e[136], 0, "not paid to the Claim account");
 }
 
 #[test]
@@ -215,11 +247,7 @@ fn the_player_settles_at_exactly_the_debt_and_not_below_it() {
     let sale = Sale::by_player(&s, DEBT);
     let player_before = s.w.h.token_balance(&s.player_token);
     settle(&mut s, &sale).unwrap();
-    assert_eq!(
-        s.w.h.token_balance(&s.player_token),
-        player_before,
-        "nothing is left for the Player"
-    );
+    assert_eq!(s.w.h.token_balance(&s.player_token), player_before);
 }
 
 #[test]
@@ -234,7 +262,8 @@ fn a_stranger_cannot_settle_before_the_deadline() {
 }
 
 #[test]
-fn after_the_deadline_a_stranger_settles_at_or_above_the_floor_and_the_player_gets_the_rest() {
+fn after_the_deadline_a_stranger_settles_at_or_above_the_floor_and_the_surplus_is_credited_to_the_claim_account(
+) {
     for (price, ok) in [(FLOOR - 1, false), (FLOOR, true), (PRICE_BIG, true)] {
         let mut s = drawn();
         s.w.h.set_time(deadline(&s));
@@ -243,17 +272,23 @@ fn after_the_deadline_a_stranger_settles_at_or_above_the_floor_and_the_player_ge
             unchanged_after(&mut s, &sale, "PriceBelowFloor");
             continue;
         }
+        let player_before = s.w.h.token_balance(&s.player_token);
         let caller_before =
             s.w.h
                 .svm
                 .get_account(&sale.caller.pubkey())
                 .unwrap()
                 .lamports;
-        let player_before = s.w.h.token_balance(&s.player_token);
-        settle(&mut s, &sale).unwrap();
+        let logs = settle(&mut s, &sale).unwrap();
+        assert_eq!(
+            claim_balance(&s),
+            price - DEBT,
+            "credited to the Claim account"
+        );
         assert_eq!(
             s.w.h.token_balance(&s.player_token),
-            player_before + price - DEBT
+            player_before,
+            "the Player's own account is not touched"
         );
         assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
         let caller_after =
@@ -264,64 +299,172 @@ fn after_the_deadline_a_stranger_settles_at_or_above_the_floor_and_the_player_ge
                 .lamports;
         assert_eq!(
             caller_before - caller_after,
-            5_000 * 2,
-            "the caller pays two signatures and gets the receipt account's rent back"
+            10_000,
+            "two signature fees; the receipt account's rent comes back"
         );
+        let e = event(&logs, "Settled");
+        assert_eq!(u64_at(&e, 120), price - DEBT);
+        assert_eq!(e[136], 1, "paid to the Claim account");
     }
 }
 
 #[test]
-fn two_loans_settle_independently() {
+fn two_loans_settle_independently_and_their_surpluses_add_up_in_one_claim_account() {
     let mut s = drawn();
     let second = open_second_loan(&mut s);
     assert_eq!(config(&s.w).outstanding_principal, 60 * USDC);
-    let sale = Sale::by_player(&s, FLOOR);
+    let last = loan(&s.w, &second).unwrap().deadline.max(deadline(&s));
+    s.w.h.set_time(last);
+
+    let sale = Sale::by_stranger(&mut s, FLOOR);
     settle(&mut s, &sale).unwrap();
     assert_eq!(config(&s.w).outstanding_principal, 30 * USDC);
     assert!(loan(&s.w, &second).is_some());
     assert_eq!(s.w.h.card_owner_of(&second), custody_address(&second));
+    assert_eq!(claim_balance(&s), FLOOR - DEBT);
 
-    let mut sale = Sale::by_player(&s, FLOOR);
+    let mut sale = Sale::by_stranger(&mut s, FLOOR);
     sale.card = second;
     sale.quote_id = 101;
     settle(&mut s, &sale).unwrap();
     assert_eq!(config(&s.w).outstanding_principal, 0);
     assert!(loan(&s.w, &second).is_none());
+    assert_eq!(claim_balance(&s), 2 * (FLOOR - DEBT));
 }
 
 #[test]
-fn a_missing_player_account_is_created_by_the_caller() {
+fn a_stranger_settles_whatever_the_player_does_to_their_own_accounts() {
+    type Damage = (&'static str, fn(&mut Setup));
+    let damages: [Damage; 4] = [
+        ("owner reassigned", |s| {
+            let other = Keypair::new();
+            s.w.h.set_token_owner(&s.player_token, &other.pubkey());
+        }),
+        ("closed", |s| s.w.h.close_token(&s.player_token)),
+        ("frozen", |s| s.w.h.freeze_token(&s.player_token)),
+        ("emptied of its mint", |s| {
+            s.w.h
+                .patch(&s.player_token, |d| d[0..32].copy_from_slice(&[7; 32]));
+        }),
+    ];
+    for (what, damage) in damages {
+        let mut s = drawn();
+        damage(&mut s);
+        s.w.h.set_time(deadline(&s));
+        let sale = Sale::by_stranger(&mut s, FLOOR);
+        settle(&mut s, &sale).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(claim_balance(&s), FLOOR - DEBT, "{what}");
+        assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER), "{what}");
+    }
+}
+
+#[test]
+fn a_zero_surplus_never_touches_the_claim_account() {
+    let mut s = drawn();
+    let claim = claim_token_address(&s.player.pubkey());
+    s.w.h.freeze_token(&claim);
+    let recovery = loan(&s.w, &s.card).unwrap().recovery_at;
+    s.w.h.set_time(recovery);
+    let sale = Sale::by_stranger(&mut s, DEBT);
+    settle(&mut s, &sale).unwrap();
+    assert_eq!(s.w.h.token_balance(&claim), 0);
+    assert!(loan(&s.w, &s.card).is_none());
+}
+
+#[test]
+fn the_recovery_interval_lets_anyone_settle_at_any_price_that_covers_the_debt() {
+    let recovery_of = |s: &Setup| loan(&s.w, &s.card).unwrap().recovery_at;
+    let window_end = |s: &Setup| loan(&s.w, &s.card).unwrap().window_end;
+    {
+        let s = drawn();
+        assert_eq!(recovery_of(&s), window_end(&s) - 3_600);
+    }
+    let mut s = drawn();
+    s.w.h.set_time(recovery_of(&s) - 1);
+    let sale = Sale::by_stranger(&mut s, DEBT);
+    unchanged_after(&mut s, &sale, "PriceBelowFloor");
+
+    s.w.h.set_time(recovery_of(&s));
+    let mut sale = Sale::by_stranger(&mut s, DEBT - 1);
+    sale.quote_id = 101;
+    unchanged_after(&mut s, &sale, "PriceBelowDebt");
+    let mut sale = Sale::by_stranger(&mut s, DEBT);
+    sale.quote_id = 102;
+    settle(&mut s, &sale).unwrap();
+    assert!(loan(&s.w, &s.card).is_none());
+    assert_eq!(claim_balance(&s), 0);
+}
+
+#[test]
+fn a_quote_that_collector_crypt_still_honours_settles_after_the_window_end() {
     let mut s = drawn();
     s.w.h
-        .svm
-        .set_account(s.player_token, solana_sdk::account::Account::default())
-        .unwrap();
-    s.w.h.set_time(deadline(&s));
-    let sale = Sale::by_stranger(&mut s, FLOOR);
-    let caller_before =
-        s.w.h
-            .svm
-            .get_account(&sale.caller.pubkey())
-            .unwrap()
-            .lamports;
+        .set_time(loan(&s.w, &s.card).unwrap().window_end + 100);
+    let sale = Sale::by_stranger(&mut s, DEBT + 5);
     settle(&mut s, &sale).unwrap();
-    let account = s.w.h.svm.get_account(&s.player_token).unwrap();
-    assert_eq!(
-        &account.data[32..64],
-        s.player.pubkey().as_ref(),
-        "owned by the Player"
+    assert_eq!(claim_balance(&s), 5);
+}
+
+#[test]
+fn the_player_settles_into_the_account_they_pass_and_only_a_good_one() {
+    let stranger = Keypair::new();
+    let other_mint_token = Pubkey::new_unique();
+    let cases: Vec<(&str, Pubkey, Option<Prepare>)> = vec![
+        (
+            "wrong owner",
+            token_of(&stranger.pubkey()),
+            Some(|s, t| {
+                set_token_account(&mut s.w.h.svm, t, &pk(USDC_MINT), &Pubkey::new_unique(), 0)
+            }),
+        ),
+        (
+            "wrong mint",
+            other_mint_token,
+            Some(|s, t| {
+                set_token_account(
+                    &mut s.w.h.svm,
+                    t,
+                    &Pubkey::new_unique(),
+                    &s.player.pubkey(),
+                    0,
+                )
+            }),
+        ),
+        (
+            "the Custody's own account",
+            custody_token_address(&pk(CARD)),
+            None,
+        ),
+        ("not a token account", Pubkey::new_unique(), None),
+    ];
+    for (what, destination, setup) in cases {
+        let mut s = drawn();
+        if let Some(setup) = setup {
+            setup(&mut s, &destination);
+        }
+        let mut sale = Sale::by_player(&s, FLOOR);
+        sale.destination = Some(Some(destination));
+        unchanged_after(&mut s, &sale, "WrongPlayerDestination");
+        let _ = what;
+    }
+    let mut s = drawn();
+    let mut sale = Sale::by_player(&s, FLOOR);
+    sale.destination = Some(None);
+    unchanged_after(&mut s, &sale, "PlayerDestinationMissing");
+
+    let mut s = drawn();
+    let elsewhere = token_of(&Pubkey::new_unique());
+    set_token_account(
+        &mut s.w.h.svm,
+        &elsewhere,
+        &pk(USDC_MINT),
+        &s.player.pubkey(),
+        3,
     );
-    assert_eq!(s.w.h.token_balance(&s.player_token), FLOOR - DEBT);
-    let caller_after =
-        s.w.h
-            .svm
-            .get_account(&sale.caller.pubkey())
-            .unwrap()
-            .lamports;
-    assert!(
-        caller_before - caller_after >= 2_039_280,
-        "the caller paid for the account"
-    );
+    let mut sale = Sale::by_player(&s, FLOOR);
+    sale.destination = Some(Some(elsewhere));
+    settle(&mut s, &sale).unwrap();
+    assert_eq!(s.w.h.token_balance(&elsewhere), 3 + FLOOR - DEBT);
 }
 
 #[test]
@@ -329,9 +472,9 @@ fn payout_accounts_that_are_not_derived_from_the_loan_are_refused() {
     let stranger = Keypair::new();
     let stranger_token = token_of(&stranger.pubkey());
     let cases: Vec<(&str, &str, Pubkey)> = vec![
-        ("player_token", "WrongPlayerToken", stranger_token),
         ("custody_token", "WrongCustodyToken", stranger_token),
         ("pool_token", "WrongPoolToken", stranger_token),
+        ("claim_token", "WrongClaimToken", stranger_token),
         ("usdc_mint", "WrongMint", Pubkey::new_unique()),
         ("cc_policy", "PolicyAddressMismatch", Pubkey::new_unique()),
         ("cc_program", "WrongCcProgram", Pubkey::new_unique()),
@@ -398,7 +541,7 @@ fn when_cc_buyback_refuses_to_pay_nothing_changes_and_reclaim_still_works() {
 
     s.w.h.set_token_amount(&s.player_token, DEBT);
     let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
-    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, &s.player_token);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
     s.w.h.send(&player, &[], &[ix]).unwrap();
     assert_eq!(s.w.h.card_owner(), s.player.pubkey());
 }
@@ -426,6 +569,14 @@ fn a_loan_that_was_never_drawn_cannot_be_settled() {
 }
 
 #[test]
+fn a_settle_for_another_loan_number_is_refused_before_anything_moves() {
+    let mut s = drawn();
+    let mut sale = Sale::by_player(&s, FLOOR);
+    sale.loan_number = Some(2);
+    unchanged_after(&mut s, &sale, "LoanNumberMismatch");
+}
+
+#[test]
 fn a_settle_is_not_blocked_by_a_pause() {
     let mut s = drawn();
     let ix = set_paused_ix(&s.w.admin.pubkey(), true);
@@ -434,31 +585,362 @@ fn a_settle_is_not_blocked_by_a_pause() {
     settle(&mut s, &sale).unwrap();
 }
 
+/// Only the fixed SPL Token program ever receives the Pool authority's signature, and `cc_buyback` and Core never
+/// receive that authority at all: it is in no account list of a Settle.
 #[test]
-fn the_pool_authority_is_not_among_the_accounts_of_a_settle() {
+fn the_pool_authority_is_in_no_account_list_of_a_settle() {
     let mut s = drawn();
     let sale = Sale::by_player(&s, FLOOR);
     let logs = settle(&mut s, &sale).unwrap();
-    let pool_authority = pool_authority().to_string();
-    assert!(
-        !logs.iter().any(|line| line.contains(&pool_authority)),
-        "the Pool authority appears in the logs"
-    );
-    let ix = {
-        let accounts = SettleAccounts {
+    let pool_authority = pool_authority();
+    assert!(!logs.iter().any(|l| l.contains(&pool_authority.to_string())));
+    let ix = settle_ix(
+        &SettleAccounts {
             caller: s.player.pubkey(),
             player: s.player.pubkey(),
             card: s.card,
             collection: s.collection,
             destination: pk(DESTINATION_OWNER),
             quote_marker: Pubkey::new_unique(),
-        };
-        settle_ix(&accounts, quote_args(FLOOR))
-    };
-    assert!(
-        ix.accounts
-            .iter()
-            .all(|m| m.pubkey != pool_authority.parse::<Pubkey>().unwrap()),
-        "the Pool authority is not in the transaction's accounts, so neither CPI can carry it"
+            player_destination: Some(s.player_token),
+        },
+        1,
+        quote_args(FLOOR),
     );
+    assert!(ix.accounts.iter().all(|m| m.pubkey != pool_authority));
+}
+
+/// What each account a Settle touches may be, and whether Settle must still succeed. A frozen or non-empty
+/// account is an ordinary state of USDC; an account with another owner cannot exist at an associated address on
+/// chain, so those rows only show that the program fails closed.
+#[test]
+fn what_an_adversary_can_put_in_each_account_a_settle_touches() {
+    struct Case {
+        account: &'static str,
+        state: &'static str,
+        works: bool,
+    }
+    let cases = [
+        Case {
+            account: "custody_token",
+            state: "exists and empty",
+            works: true,
+        },
+        Case {
+            account: "custody_token",
+            state: "holds a balance",
+            works: true,
+        },
+        Case {
+            account: "custody_token",
+            state: "has another owner",
+            works: false,
+        },
+        Case {
+            account: "custody_token",
+            state: "frozen",
+            works: false,
+        },
+        Case {
+            account: "claim_token",
+            state: "exists and empty",
+            works: true,
+        },
+        Case {
+            account: "claim_token",
+            state: "holds a balance",
+            works: true,
+        },
+        Case {
+            account: "claim_token",
+            state: "has another owner",
+            works: false,
+        },
+        Case {
+            account: "claim_token",
+            state: "frozen",
+            works: false,
+        },
+        Case {
+            account: "pool_token",
+            state: "exists and empty",
+            works: true,
+        },
+        Case {
+            account: "pool_token",
+            state: "holds a balance",
+            works: true,
+        },
+        Case {
+            account: "pool_token",
+            state: "has another owner",
+            works: false,
+        },
+        Case {
+            account: "pool_token",
+            state: "frozen",
+            works: false,
+        },
+        Case {
+            account: "player_destination",
+            state: "exists and empty",
+            works: true,
+        },
+        Case {
+            account: "player_destination",
+            state: "holds a balance",
+            works: true,
+        },
+        Case {
+            account: "player_destination",
+            state: "has another owner",
+            works: false,
+        },
+        Case {
+            account: "player_destination",
+            state: "frozen",
+            works: false,
+        },
+    ];
+    for case in cases {
+        let mut s = drawn();
+        let token = match case.account {
+            "custody_token" => custody_token_address(&s.card),
+            "claim_token" => claim_token_address(&s.player.pubkey()),
+            "pool_token" => pool_token(),
+            _ => s.player_token,
+        };
+        if case.account == "custody_token" {
+            let custody = custody_address(&s.card);
+            set_token_account(&mut s.w.h.svm, &token, &pk(USDC_MINT), &custody, 0);
+        }
+        match case.state {
+            "holds a balance" => {
+                let amount = s.w.h.token_balance(&token) + 7;
+                s.w.h.set_token_amount(&token, amount);
+            }
+            "has another owner" => s.w.h.set_token_owner(&token, &Pubkey::new_unique()),
+            "frozen" => s.w.h.freeze_token(&token),
+            _ => {}
+        }
+        let by_player = case.account == "player_destination";
+        let sale = if by_player {
+            Sale::by_player(&s, FLOOR)
+        } else {
+            s.w.h.set_time(deadline(&s));
+            Sale::by_stranger(&mut s, FLOOR)
+        };
+        let result = settle(&mut s, &sale);
+        let label = format!("{} {}", case.account, case.state);
+        assert_eq!(result.is_ok(), case.works, "{label}: {result:?}");
+        if !case.works {
+            assert_eq!(
+                loan(&s.w, &s.card).unwrap().state,
+                LoanState::Drawn,
+                "{label}"
+            );
+            assert_eq!(s.w.h.card_owner(), s.custody, "{label}");
+        }
+    }
+}
+
+fn create_usdc_account(payer: &Pubkey, wallet: &Pubkey) -> solana_sdk::instruction::Instruction {
+    use solana_sdk::instruction::AccountMeta;
+    solana_sdk::instruction::Instruction {
+        program_id: anchor_spl::associated_token::ID,
+        accounts: vec![
+            AccountMeta::new(*payer, true),
+            AccountMeta::new(token_of(wallet), false),
+            AccountMeta::new_readonly(*wallet, false),
+            AccountMeta::new_readonly(pk(USDC_MINT), false),
+            AccountMeta::new_readonly(solana_sdk::system_program::id(), false),
+            AccountMeta::new_readonly(anchor_spl::token::ID, false),
+        ],
+        data: vec![1],
+    }
+}
+
+fn spl_transfer(
+    from: &Pubkey,
+    to: &Pubkey,
+    authority: &Pubkey,
+    amount: u64,
+) -> solana_sdk::instruction::Instruction {
+    use solana_sdk::instruction::AccountMeta;
+    let mut data = vec![3];
+    data.extend_from_slice(&amount.to_le_bytes());
+    solana_sdk::instruction::Instruction {
+        program_id: anchor_spl::token::ID,
+        accounts: vec![
+            AccountMeta::new(*from, false),
+            AccountMeta::new(*to, false),
+            AccountMeta::new_readonly(*authority, true),
+        ],
+        data,
+    }
+}
+
+/// Audit finding 1 (Opus, Astra): anyone sends one base unit of USDC to the Custody's account. The sale pays
+/// exactly the price and the account used to be closed with the unit still in it, which SPL Token refuses.
+#[test]
+fn one_unit_of_usdc_in_the_custody_account_does_not_block_a_settle() {
+    for by_player in [false, true] {
+        let mut s = drawn();
+        let (griefer, griefer_token) = stranger(&mut s.w, 1);
+        let custody = custody_address(&s.card);
+        s.w.h
+            .send(
+                &griefer,
+                &[],
+                &[
+                    create_usdc_account(&griefer.pubkey(), &custody),
+                    spl_transfer(
+                        &griefer_token,
+                        &custody_token_address(&s.card),
+                        &griefer.pubkey(),
+                        1,
+                    ),
+                ],
+            )
+            .expect("the ATA program and SPL Token let anyone do this");
+        assert_eq!(s.w.h.token_balance(&custody_token_address(&s.card)), 1);
+
+        s.w.h.set_time(deadline(&s));
+        let sale = if by_player {
+            Sale::by_player(&s, FLOOR)
+        } else {
+            Sale::by_stranger(&mut s, FLOOR)
+        };
+        let (pool_before, player_before) = (
+            s.w.h.token_balance(&pool_token()),
+            s.w.h.token_balance(&s.player_token),
+        );
+        let logs = settle(&mut s, &sale).expect("the stray unit no longer blocks the Settle");
+        assert_eq!(s.w.h.token_balance(&pool_token()), pool_before + DEBT);
+        let credited = if by_player {
+            s.w.h.token_balance(&s.player_token) - player_before
+        } else {
+            claim_balance(&s)
+        };
+        assert_eq!(
+            credited,
+            FLOOR - DEBT + 1,
+            "the stray unit goes to the Player's side"
+        );
+        assert!(loan(&s.w, &s.card).is_none());
+        assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
+        let e = event(&logs, "Settled");
+        assert_eq!(u64_at(&e, 120), FLOOR - DEBT + 1);
+        assert_eq!(u64_at(&e, 128), 1, "the prior balance is accounted for");
+    }
+}
+
+fn set_account_owner(
+    account: &Pubkey,
+    current: &Pubkey,
+    new_owner: &Pubkey,
+) -> solana_sdk::instruction::Instruction {
+    use solana_sdk::instruction::AccountMeta;
+    let mut data = vec![6, 2, 1];
+    data.extend_from_slice(new_owner.as_ref());
+    solana_sdk::instruction::Instruction {
+        program_id: anchor_spl::token::ID,
+        accounts: vec![
+            AccountMeta::new(*account, false),
+            AccountMeta::new_readonly(*current, true),
+        ],
+        data,
+    }
+}
+
+/// Audit finding 2 (Opus, Astra): the Player hands their USDC account to another key with SPL Token's
+/// `SetAuthority`, which made the Settle Bot's account creation fail. The Bot now never touches that account.
+#[test]
+fn a_player_who_reassigns_their_usdc_account_cannot_block_the_settle_bot_and_claims_later() {
+    let mut s = drawn();
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    let other = Keypair::new();
+    s.w.h
+        .send(
+            &player,
+            &[],
+            &[set_account_owner(
+                &s.player_token,
+                &player.pubkey(),
+                &other.pubkey(),
+            )],
+        )
+        .expect("classic SPL Token lets a holder reassign an associated account");
+    s.w.h.set_time(deadline(&s));
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    settle(&mut s, &sale).expect("the Bot settles");
+    assert_eq!(claim_balance(&s), FLOOR - DEBT);
+
+    let destination = token_of(&Pubkey::new_unique());
+    set_token_account(
+        &mut s.w.h.svm,
+        &destination,
+        &pk(USDC_MINT),
+        &player.pubkey(),
+        0,
+    );
+    s.w.h
+        .send(&player, &[], &[claim_ix(&player.pubkey(), &destination)])
+        .unwrap();
+    assert_eq!(s.w.h.token_balance(&destination), FLOOR - DEBT);
+}
+
+fn stub_snapshot(s: &Setup) -> (Vec<u8>, u64, u64, Pubkey, bool, bool) {
+    (
+        config_bytes(&s.w),
+        s.w.h.token_balance(&pool_token()),
+        claim_balance(s),
+        s.w.h.card_owner_of(&s.card),
+        loan(&s.w, &s.card).is_some_and(|l| l.state == LoanState::Drawn),
+        s.w.h
+            .svm
+            .get_account(&custody_token_address(&s.card))
+            .is_some_and(|a| !a.data.is_empty()),
+    )
+}
+
+/// `cc_buyback` is replaced by a double that returns success but pays the wrong amount. `settle` measures the
+/// Custody's account itself and fails, so the whole transaction reverts.
+#[test]
+fn a_cc_buyback_that_pays_the_wrong_amount_is_caught_by_settle_after_its_cpi_succeeded() {
+    for prefix in ["short:", "long:", "none:", "debit:"] {
+        for by_player in [true, false] {
+            let mut s = drawn();
+            s.w.h.use_stub_cc();
+            s.w.h.set_time(deadline(&s));
+            let mut sale = if by_player {
+                Sale::by_player(&s, FLOOR)
+            } else {
+                Sale::by_stranger(&mut s, FLOOR)
+            };
+            sale.memo_prefix = prefix.to_string();
+            let before = stub_snapshot(&s);
+            let error = settle(&mut s, &sale).expect_err(prefix);
+            assert!(
+                error.contains(&format!("Program {CC_PROGRAM} success")),
+                "{prefix}: the CPI itself succeeded\n{error}"
+            );
+            assert!(
+                error.contains("PayoutMismatch"),
+                "{prefix}: settle raised PayoutMismatch\n{error}"
+            );
+            assert_eq!(stub_snapshot(&s), before, "{prefix}: nothing changed");
+            assert!(loan(&s.w, &s.card).is_some(), "{prefix}: the Loan is open");
+        }
+    }
+}
+
+#[test]
+fn the_same_double_paying_exactly_settles() {
+    let mut s = drawn();
+    s.w.h.use_stub_cc();
+    let mut sale = Sale::by_player(&s, FLOOR);
+    sale.memo_prefix = "exact:".to_string();
+    settle(&mut s, &sale).expect("the control case works");
+    assert!(loan(&s.w, &s.card).is_none());
 }
