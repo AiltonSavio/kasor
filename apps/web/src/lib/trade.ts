@@ -1,0 +1,145 @@
+import type { Side } from "./borrow";
+
+export type TradeStatus = "requested" | "open" | "closed";
+
+/**
+ * A simulated devnet trade: no order exists anywhere. It has three separate states, as a real order would:
+ * requested (sent, no price yet), open (filled at an entry price) and closed (exited at an exit price).
+ */
+export type SimulatedTrade = {
+  simulated: true;
+  card: string;
+  side: Side;
+  leverage: number;
+  /** USDC base units drawn: the collateral. */
+  collateral: bigint;
+  status: TradeStatus;
+  requestedAt: number;
+  /** Entry price in USD micro-units (1e6); set when the order fills. */
+  entryPrice?: bigint;
+  filledAt?: number;
+  exitPrice?: bigint;
+  closedAt?: number;
+};
+
+const MICRO = 1_000_000;
+
+export function parseCoinbasePrice(body: unknown): bigint {
+  const amount = (body as { data?: { amount?: unknown } })?.data?.amount;
+  const price = typeof amount === "string" ? Number(amount) : Number.NaN;
+  if (!Number.isFinite(price) || price <= 0) throw new Error("The SOL price source returned no price");
+  return BigInt(Math.round(price * MICRO));
+}
+
+/** The live SOL/USD price from Coinbase's public spot endpoint (it answers with CORS `*`). */
+export async function fetchSolPrice(): Promise<bigint> {
+  const res = await fetch("https://api.coinbase.com/v2/prices/SOL-USD/spot");
+  if (!res.ok) throw new Error(`The SOL price source answered ${res.status}`);
+  return parseCoinbasePrice(await res.json());
+}
+
+/** A trade with an entry price. */
+export type FilledTrade = SimulatedTrade & { entryPrice: bigint };
+
+export function requestSimulatedTrade(input: {
+  card: string;
+  side: Side;
+  leverage: number;
+  collateral: bigint;
+  now: number;
+}): SimulatedTrade {
+  return {
+    simulated: true,
+    card: input.card,
+    side: input.side,
+    leverage: input.leverage,
+    collateral: input.collateral,
+    status: "requested",
+    requestedAt: input.now,
+  };
+}
+
+export function fillTrade(trade: SimulatedTrade, price: bigint, now: number): FilledTrade {
+  return { ...trade, status: "open", entryPrice: price, filledAt: now };
+}
+
+export function closeTrade(trade: SimulatedTrade, price: bigint, now: number): FilledTrade {
+  if (trade.entryPrice === undefined)
+    throw new Error("A trade that never filled cannot be closed at a price");
+  return { ...trade, status: "closed", exitPrice: price, closedAt: now, entryPrice: trade.entryPrice };
+}
+
+/** Request and fill in one step, for callers that already have the price. */
+export function openSimulatedTrade(input: {
+  card: string;
+  side: Side;
+  leverage: number;
+  collateral: bigint;
+  entryPrice: bigint;
+  now: number;
+}): FilledTrade {
+  return fillTrade(requestSimulatedTrade(input), input.entryPrice, input.now);
+}
+
+export type Mark = { pnl: bigint; value: bigint; liquidationPrice: bigint };
+
+/** Profit or loss, position value and liquidation price of a trade at `price`, in USDC base units / USD micro-units. */
+export function markTrade(trade: FilledTrade, price: bigint): Mark {
+  const size = trade.collateral * BigInt(trade.leverage);
+  const direction = trade.side === "long" ? 1n : -1n;
+  const pnl = (direction * size * (price - trade.entryPrice)) / trade.entryPrice;
+  const leverage = BigInt(trade.leverage);
+  // The position is liquidated when the loss reaches the collateral: a move of 1/leverage against the entry.
+  const move = (trade.entryPrice * 1n) / leverage;
+  const liquidationPrice = trade.side === "long" ? trade.entryPrice - move : trade.entryPrice + move;
+  return { pnl, value: size + pnl, liquidationPrice };
+}
+
+const KEY = (card: string) => `card-margin:simulated-trade:${card}`;
+
+type Stored = Omit<SimulatedTrade, "collateral" | "entryPrice" | "exitPrice"> & {
+  collateral: string;
+  entryPrice?: string;
+  exitPrice?: string;
+};
+
+export function saveTrade(trade: SimulatedTrade): void {
+  try {
+    const stored: Stored = {
+      ...trade,
+      collateral: trade.collateral.toString(),
+      entryPrice: trade.entryPrice?.toString(),
+      exitPrice: trade.exitPrice?.toString(),
+    };
+    localStorage.setItem(KEY(trade.card), JSON.stringify(stored));
+  } catch {
+    // storage can be blocked; the trade is then not remembered
+  }
+}
+
+/** Reads a saved trade; one saved by the first build (no status) is an open trade. */
+export function parseStoredTrade(raw: string): SimulatedTrade {
+  const s = JSON.parse(raw) as Stored & { openedAt?: number };
+  return {
+    ...s,
+    collateral: BigInt(s.collateral),
+    entryPrice: s.entryPrice === undefined ? undefined : BigInt(s.entryPrice),
+    exitPrice: s.exitPrice === undefined ? undefined : BigInt(s.exitPrice),
+    status: s.status ?? "open",
+    requestedAt: s.requestedAt ?? s.openedAt ?? 0,
+  };
+}
+
+export function loadTrade(card: string): SimulatedTrade | undefined {
+  try {
+    const raw = localStorage.getItem(KEY(card));
+    return raw ? parseStoredTrade(raw) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a trade has an entry price to mark against. */
+export function isFilled(trade: SimulatedTrade): trade is FilledTrade {
+  return trade.entryPrice !== undefined;
+}
