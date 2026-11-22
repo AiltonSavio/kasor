@@ -116,14 +116,10 @@ pub fn buy_defaulted_handler(
 
     let card = a.card.key();
     let seeds: &[&[u8]] = &[CUSTODY_SEED, card.as_ref(), &[loan.custody_bump]];
-    // The receipt account is swept only into a Claim account that can receive. Otherwise it is left exactly as it is,
-    // so a Claim account the sale cannot pay into never lets a stranger's deposit stop a sale that owes the Player
-    // nothing.
-    let prior = if claim_can_receive(a) {
-        sweep_receipt(a, seeds)?
-    } else {
-        0
-    };
+    // A positive receipt balance is moved only into a Claim account that can receive; otherwise it is left exactly as
+    // it is, so a Claim account the sale cannot pay into never lets a stranger's deposit stop a sale that owes the
+    // Player nothing. An empty receipt account has nothing to move and always closes to the Player.
+    let prior = sweep_receipt(a, seeds, claim_can_receive(a))?;
     let to_player = to_player_from_price
         .checked_add(prior)
         .ok_or(CardMarginError::PriceAboveMax)?;
@@ -179,9 +175,9 @@ fn claim_can_receive(a: &BuyDefaulted) -> bool {
 }
 
 /// Moves whatever the Custody's receipt account holds to the Player's Claim account and closes it to the Player. An
-/// absent account is left absent; a frozen one is left alone, because the sale must not depend on it. Returns the
-/// amount moved.
-fn sweep_receipt(a: &BuyDefaulted, seeds: &[&[u8]]) -> Result<u64> {
+/// absent account is left absent; a frozen one is left alone, because the sale must not depend on it; one holding a
+/// balance the Claim account cannot receive is left alone for the same reason. Returns the amount moved.
+fn sweep_receipt(a: &BuyDefaulted, seeds: &[&[u8]], claim_can_receive: bool) -> Result<u64> {
     let Some(view) = read_token_account(&a.custody_token) else {
         return Ok(0);
     };
@@ -189,7 +185,7 @@ fn sweep_receipt(a: &BuyDefaulted, seeds: &[&[u8]]) -> Result<u64> {
         view.mint == a.config.usdc_mint && view.owner == a.custody.key(),
         CardMarginError::WrongCustodyToken
     );
-    if view.frozen {
+    if view.frozen || (view.amount > 0 && !claim_can_receive) {
         return Ok(0);
     }
     if view.amount > 0 {

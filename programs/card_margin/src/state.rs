@@ -34,11 +34,30 @@ pub const VERSION_WITHOUT_SALE: u8 = 1;
 /// Loans of version 2 have the Default Sale. The sale's constants belong to this version alone.
 pub const VERSION_WITH_SALE: u8 = 2;
 
-/// Reclaim, Settle and Draw work on Loans of versions 1 and 2 and on the current version, whatever that is, so raising
-/// `LOAN_VERSION` never takes an exit from an open Loan. Any other number is refused.
+/// Every Loan version whose open Loans keep Reclaim and Settle. A version is taken off this list never: an open Loan
+/// would lose its exits. Raising `LOAN_VERSION` means adding the new number here, with its exit rules, in the same change.
+pub const SUPPORTED_VERSIONS: [u8; 2] = [VERSION_WITHOUT_SALE, VERSION_WITH_SALE];
+
+pub const fn is_supported_version(version: u8) -> bool {
+    let mut i = 0;
+    while i < SUPPORTED_VERSIONS.len() {
+        if SUPPORTED_VERSIONS[i] == version {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+const _: () = assert!(
+    is_supported_version(LOAN_VERSION),
+    "LOAN_VERSION is not in SUPPORTED_VERSIONS: add the new version and its exit rules to SUPPORTED_VERSIONS (state.rs), Reclaim, Settle and the Default Sale"
+);
+
+/// Draw, Reclaim and Settle accept the versions in `SUPPORTED_VERSIONS` and refuse any other number.
 pub fn require_known_version(version: u8) -> Result<()> {
     require!(
-        version == VERSION_WITHOUT_SALE || version == VERSION_WITH_SALE || version == LOAN_VERSION,
+        is_supported_version(version),
         CardMarginError::UnknownLoanVersion
     );
     Ok(())
@@ -141,4 +160,20 @@ pub struct Loan {
     pub drawn_at: i64,
     /// From here on anyone may settle at any price that covers principal plus fee: `window_end - RECOVERY_SECS`.
     pub recovery_at: i64,
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn exactly_versions_1_and_2_are_supported() {
+        for version in 0..=u8::MAX {
+            assert_eq!(
+                is_supported_version(version),
+                version == 1 || version == 2,
+                "version {version}"
+            );
+        }
+    }
 }
