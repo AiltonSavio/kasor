@@ -17,8 +17,10 @@ import {
   type CollectorCryptSettleQuote,
   decodeLoan,
   findCardMarginPda,
+  findClaimTokenAddress,
   findPoolTokenAddress,
   findProgramDataAddress,
+  getClaimToWalletInstruction,
   getCreateLookupTableInstructions,
   getDepositCardInstructionAsync,
   getDrawInstructions,
@@ -102,140 +104,177 @@ async function testQuote(
   };
 }
 
-describe("the Draw transaction", () => {
-  it("draws against a deposited Card, and a lookup table makes the transaction smaller", async () => {
-    const quoteKeys = await generateKeyPair();
-    const admin = await generateKeyPairSigner();
-    const attestor = await generateKeyPairSigner();
-    const player = await generateKeyPairSigner();
-    const svm = await newSvm(admin.address, await getAddressFromPublicKey(quoteKeys.publicKey));
-    for (const who of [admin, player]) svm.airdrop(who.address, lamports(10_000_000_000n));
-    const adminToken = await usdcAccountOf(admin.address);
-    setTokenAccount(svm, adminToken, admin.address, 500n * USDC);
-    const playerToken = await usdcAccountOf(player.address);
-    setTokenAccount(svm, playerToken, player.address, 0n);
-    const poolToken = await findPoolTokenAddress(USDC_MINT);
-    const { card, collection } = addCard(svm, player.address);
+describe("Draw, Settle and Claim transactions", () => {
+  it.each(["the Player", "a stranger"] as const)(
+    "draws, then %s settles, on a lookup table",
+    async (settler) => {
+      const quoteKeys = await generateKeyPair();
+      const admin = await generateKeyPairSigner();
+      const attestor = await generateKeyPairSigner();
+      const player = await generateKeyPairSigner();
+      const svm = await newSvm(admin.address, await getAddressFromPublicKey(quoteKeys.publicKey));
+      for (const who of [admin, player]) svm.airdrop(who.address, lamports(10_000_000_000n));
+      const adminToken = await usdcAccountOf(admin.address);
+      setTokenAccount(svm, adminToken, admin.address, 500n * USDC);
+      const playerToken = await usdcAccountOf(player.address);
+      setTokenAccount(svm, playerToken, player.address, 0n);
+      const poolToken = await findPoolTokenAddress(USDC_MINT);
+      const { card, collection } = addCard(svm, player.address);
 
-    const initialize = await getInitializeInstructionAsync({
-      admin,
-      programData: await findProgramDataAddress(),
-      usdcMint: USDC_MINT,
-      poolToken,
-      ccProgram: CC_PROGRAM,
-      ccPolicy: POLICY,
-      attestor: attestor.address,
-      limits: {
-        maxDrawBps: 7_500,
-        feeBps: 100,
-        minDraw: 10n * USDC,
-        maxLoan: 200n * USDC,
-        maxOutstanding: 1_000n * USDC,
-        windowBufferSecs: 4n * 3_600n,
-        minTimeLeftSecs: 2n * 3_600n,
-        maxWindowSecs: 72n * 3_600n,
-        longestLoanSecs: null,
-      },
-    });
-    await send(svm, admin, [initialize]);
-    const fund = await getFundPoolInstructionAsync({
-      admin,
-      adminToken,
-      poolToken,
-      usdcMint: USDC_MINT,
-      amount: 300n * USDC,
-    });
-    await send(svm, admin, [fund]);
-    await send(svm, player, [await getDepositCardInstructionAsync({ player, card, collection })]);
+      const initialize = await getInitializeInstructionAsync({
+        admin,
+        programData: await findProgramDataAddress(),
+        usdcMint: USDC_MINT,
+        poolToken,
+        ccProgram: CC_PROGRAM,
+        ccPolicy: POLICY,
+        attestor: attestor.address,
+        limits: {
+          maxDrawBps: 7_500,
+          feeBps: 100,
+          minDraw: 10n * USDC,
+          maxLoan: 200n * USDC,
+          maxOutstanding: 1_000n * USDC,
+          windowBufferSecs: 4n * 3_600n,
+          minTimeLeftSecs: 2n * 3_600n,
+          maxWindowSecs: 72n * 3_600n,
+          longestLoanSecs: null,
+        },
+      });
+      await send(svm, admin, [initialize]);
+      const fund = await getFundPoolInstructionAsync({
+        admin,
+        adminToken,
+        poolToken,
+        usdcMint: USDC_MINT,
+        amount: 300n * USDC,
+      });
+      await send(svm, admin, [fund]);
+      await send(svm, player, [await getDepositCardInstructionAsync({ player, card, collection })]);
 
-    const [custody] = await findCardMarginPda("custody", card);
-    const now = svm.getClock().unixTimestamp;
-    const quote = await testQuote(quoteKeys, custody, card, 50n * USDC, now + 600n);
-    const draw = await getDrawInstructions({
-      player,
-      attestor,
-      card,
-      collection,
-      ccPolicy: POLICY,
-      usdcMint: USDC_MINT,
-      poolToken,
-      playerToken,
-      principal: 30n * USDC,
-      quote,
-      windowEnd: now + 72n * 3_600n,
-    });
+      const [custody] = await findCardMarginPda("custody", card);
+      const now = svm.getClock().unixTimestamp;
+      const quote = await testQuote(quoteKeys, custody, card, 50n * USDC, now + 600n);
+      const draw = await getDrawInstructions({
+        player,
+        attestor,
+        card,
+        collection,
+        ccPolicy: POLICY,
+        usdcMint: USDC_MINT,
+        poolToken,
+        playerToken,
+        expectedLoanNumber: 1n,
+        principal: 30n * USDC,
+        quote,
+        windowEnd: now + 72n * 3_600n,
+      });
 
-    const sizeFor = async (lookupTables?: Record<Address, Address[]>) =>
-      transactionSize(
-        await buildSignedTransaction({
-          feePayer: player,
-          instructions: draw,
-          blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
-          lookupTables,
-        }),
+      const sizeFor = async (lookupTables?: Record<Address, Address[]>) =>
+        transactionSize(
+          await buildSignedTransaction({
+            feePayer: player,
+            instructions: draw,
+            blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
+            lookupTables,
+          }),
+        );
+      const without = await sizeFor();
+
+      const addresses = await getLookupTableAddresses({
+        usdcMint: USDC_MINT,
+        ccPolicy: POLICY,
+        laneTreasury: fixtureAccount("lane_treasury").address,
+        rentVault: fixtureAccount("rent_vault").address,
+        collection,
+      });
+      const recentSlot = svm.getSlotHashes()[0].slot;
+      const created = await getCreateLookupTableInstructions({
+        authority: admin,
+        payer: admin,
+        recentSlot,
+        addresses,
+      });
+      await send(svm, admin, created.instructions);
+      svm.warpToSlot(recentSlot + 1n);
+      const lookupTables = { [created.lookupTable]: addresses };
+      const withTable = await sizeFor(lookupTables);
+      console.log(`Draw transaction: ${without} bytes without a lookup table, ${withTable} with one`);
+      expect(withTable).toBeLessThan(without);
+      expect(withTable).toBeLessThanOrEqual(1_232);
+
+      const { result } = await send(svm, player, draw, lookupTables);
+      console.log(`Draw compute units: ${result.computeUnitsConsumed()}`);
+      expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
+      const [loanAddress] = await findCardMarginPda("loan", card);
+      const loan = svm.getAccount(loanAddress);
+      if (!loan.exists) throw new Error("no Loan");
+      const decoded = decodeLoan(loan).data;
+      expect(decoded.state).toBe(LoanState.Drawn);
+      expect(decoded.principal).toBe(30n * USDC);
+      expect(decoded.floor).toBe(50n * USDC);
+      expect(decoded.fee).toBe(300_000n);
+
+      const byPlayer = settler === "the Player";
+      const caller = byPlayer ? player : await generateKeyPairSigner();
+      let settleTime = now;
+      if (!byPlayer) {
+        svm.airdrop(caller.address, lamports(1_000_000_000n));
+        settleTime = decoded.deadline;
+        const clock = svm.getClock();
+        clock.unixTimestamp = settleTime;
+        svm.setClock(clock);
+      }
+      const settleQuote = await testQuote(quoteKeys, custody, card, 50n * USDC, settleTime + 600n, 4243n);
+      const settle = await getSettleInstructions({
+        caller,
+        player: player.address,
+        playerDestination: playerToken,
+        expectedLoanNumber: 1n,
+        card,
+        collection,
+        ccPolicy: POLICY,
+        usdcMint: USDC_MINT,
+        quote: settleQuote,
+      });
+      const settleSize = async (lookupTables?: Record<Address, Address[]>) =>
+        transactionSize(
+          await buildSignedTransaction({
+            feePayer: caller,
+            instructions: settle,
+            blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
+            lookupTables,
+          }),
+        );
+      const settleWithout = await settleSize();
+      const settleWith = await settleSize(lookupTables);
+      console.log(
+        `Settle by ${settler}: ${settleWithout} bytes without a lookup table, ${settleWith} with one`,
       );
-    const without = await sizeFor();
+      expect(settleWith).toBeLessThanOrEqual(1_232);
+      const settled = await send(svm, caller, settle, lookupTables);
+      console.log(`Settle by ${settler}: ${settled.result.computeUnitsConsumed()} compute units`);
+      expect(tokenBalance(svm, poolToken)).toBe(300n * USDC + 300_000n);
+      expect(svm.getAccount(loanAddress).exists).toBe(false);
+      const surplus = 50n * USDC - 30_300_000n;
+      const claimToken = await findClaimTokenAddress(player.address, USDC_MINT);
+      if (byPlayer) {
+        expect(tokenBalance(svm, playerToken)).toBe(30n * USDC + surplus);
+        expect(tokenBalance(svm, claimToken)).toBe(0n);
+        return;
+      }
+      expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
+      expect(tokenBalance(svm, claimToken)).toBe(surplus);
 
-    const addresses = await getLookupTableAddresses({
-      usdcMint: USDC_MINT,
-      ccPolicy: POLICY,
-      laneTreasury: fixtureAccount("lane_treasury").address,
-      rentVault: fixtureAccount("rent_vault").address,
-      collection,
-    });
-    const recentSlot = svm.getSlotHashes()[0].slot;
-    const created = await getCreateLookupTableInstructions({
-      authority: admin,
-      payer: admin,
-      recentSlot,
-      addresses,
-    });
-    await send(svm, admin, created.instructions);
-    svm.warpToSlot(recentSlot + 1n);
-    const lookupTables = { [created.lookupTable]: addresses };
-    const withTable = await sizeFor(lookupTables);
-    console.log(`Draw transaction: ${without} bytes without a lookup table, ${withTable} with one`);
-    expect(withTable).toBeLessThan(without);
-    expect(withTable).toBeLessThanOrEqual(1_232);
-
-    const { result } = await send(svm, player, draw, lookupTables);
-    console.log(`Draw compute units: ${result.computeUnitsConsumed()}`);
-    expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
-    const [loanAddress] = await findCardMarginPda("loan", card);
-    const loan = svm.getAccount(loanAddress);
-    if (!loan.exists) throw new Error("no Loan");
-    const decoded = decodeLoan(loan).data;
-    expect(decoded.state).toBe(LoanState.Drawn);
-    expect(decoded.principal).toBe(30n * USDC);
-    expect(decoded.floor).toBe(50n * USDC);
-    expect(decoded.fee).toBe(300_000n);
-
-    const settleQuote = await testQuote(quoteKeys, custody, card, 50n * USDC, now + 600n, 4243n);
-    const settle = await getSettleInstructions({
-      caller: player,
-      player: player.address,
-      card,
-      collection,
-      ccPolicy: POLICY,
-      usdcMint: USDC_MINT,
-      quote: settleQuote,
-    });
-    const settleSize = async (lookupTables?: Record<Address, Address[]>) =>
-      transactionSize(
-        await buildSignedTransaction({
-          feePayer: player,
-          instructions: settle,
-          blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
-          lookupTables,
-        }),
-      );
-    const settleWithout = await settleSize();
-    const settleWith = await settleSize(lookupTables);
-    console.log(`Settle transaction: ${settleWithout} bytes without a lookup table, ${settleWith} with one`);
-    const settled = await send(svm, player, settle, lookupTables);
-    console.log(`Settle compute units: ${settled.result.computeUnitsConsumed()}`);
-    expect(tokenBalance(svm, poolToken)).toBe(300n * USDC + 300_000n);
-    expect(tokenBalance(svm, playerToken)).toBe(30n * USDC + 50n * USDC - 30_300_000n);
-    expect(svm.getAccount(loanAddress).exists).toBe(false);
-  });
+      const claim = await getClaimToWalletInstruction({
+        player,
+        destination: playerToken,
+        usdcMint: USDC_MINT,
+      });
+      const claimed = await send(svm, player, [claim]);
+      console.log(`Claim: ${claimed.result.computeUnitsConsumed()} compute units`);
+      expect(tokenBalance(svm, playerToken)).toBe(30n * USDC + surplus);
+      expect(tokenBalance(svm, claimToken)).toBe(0n);
+    },
+  );
 });

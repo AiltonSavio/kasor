@@ -178,6 +178,14 @@ pub fn config_bytes(w: &World) -> Vec<u8> {
     w.h.svm.get_account(&config_address()).unwrap().data
 }
 
+pub fn claim_authority_address(player: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[b"claim", player.as_ref()], &card_margin::ID).0
+}
+
+pub fn claim_token_address(player: &Pubkey) -> Pubkey {
+    get_associated_token_address(&claim_authority_address(player), &pk(USDC_MINT))
+}
+
 pub fn loan_address(card: &Pubkey) -> Pubkey {
     Pubkey::find_program_address(&[b"loan", card.as_ref()], &card_margin::ID).0
 }
@@ -204,8 +212,13 @@ pub fn deposit_card_ix(player: &Pubkey, card: &Pubkey, collection: &Pubkey) -> I
     }
 }
 
-pub fn reclaim_ix(player: &Pubkey, card: &Pubkey, collection: &Pubkey) -> Instruction {
-    reclaim_with(player, card, collection, None)
+pub fn reclaim_ix(
+    player: &Pubkey,
+    card: &Pubkey,
+    collection: &Pubkey,
+    loan_number: u64,
+) -> Instruction {
+    reclaim_with(player, card, collection, loan_number, None)
 }
 
 /// A Reclaim that carries the accounts needed to pay a debt: the Player's USDC account.
@@ -213,15 +226,17 @@ pub fn reclaim_paid_ix(
     player: &Pubkey,
     card: &Pubkey,
     collection: &Pubkey,
+    loan_number: u64,
     player_token: &Pubkey,
 ) -> Instruction {
-    reclaim_with(player, card, collection, Some(player_token))
+    reclaim_with(player, card, collection, loan_number, Some(player_token))
 }
 
 fn reclaim_with(
     player: &Pubkey,
     card: &Pubkey,
     collection: &Pubkey,
+    loan_number: u64,
     player_token: Option<&Pubkey>,
 ) -> Instruction {
     let some = |key: Pubkey| player_token.map(|_| key);
@@ -242,7 +257,10 @@ fn reclaim_with(
             token_program: some(anchor_spl::token::ID),
         }
         .to_account_metas(None),
-        data: instruction::Reclaim {}.data(),
+        data: instruction::Reclaim {
+            expected_loan_number: loan_number,
+        }
+        .data(),
     }
 }
 
@@ -285,8 +303,12 @@ pub fn draw_ix(
             cc_policy: pk(POLICY),
             usdc_mint: pk(USDC_MINT),
             player_token: *player_token,
+            claim_authority: claim_authority_address(player),
+            claim_token: claim_token_address(player),
             instructions: anchor_lang::solana_program::sysvar::instructions::ID,
             token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::id(),
         }
         .to_account_metas(None),
         data: args.data(),
@@ -371,7 +393,7 @@ pub fn compute_budget_ix(units: u32) -> Instruction {
     }
 }
 
-/// Everything `settle` needs about a Loan and a Quote.
+/// Everything `settle` needs about a Loan and a Quote. `player_destination` is only read when the Player settles.
 pub struct SettleAccounts {
     pub caller: Pubkey,
     pub player: Pubkey,
@@ -379,13 +401,18 @@ pub struct SettleAccounts {
     pub collection: Pubkey,
     pub destination: Pubkey,
     pub quote_marker: Pubkey,
+    pub player_destination: Option<Pubkey>,
 }
 
 pub fn custody_token_address(card: &Pubkey) -> Pubkey {
     get_associated_token_address(&custody_address(card), &pk(USDC_MINT))
 }
 
-pub fn settle_ix(a: &SettleAccounts, quote: card_margin::quote::QuoteArgs) -> Instruction {
+pub fn settle_ix(
+    a: &SettleAccounts,
+    loan_number: u64,
+    quote: card_margin::quote::QuoteArgs,
+) -> Instruction {
     Instruction {
         program_id: card_margin::ID,
         accounts: accounts::Settle {
@@ -398,7 +425,8 @@ pub fn settle_ix(a: &SettleAccounts, quote: card_margin::quote::QuoteArgs) -> In
             collection: a.collection,
             custody_token: custody_token_address(&a.card),
             pool_token: pool_token(),
-            player_token: get_associated_token_address(&a.player, &pk(USDC_MINT)),
+            player_destination: a.player_destination,
+            claim_token: claim_token_address(&a.player),
             usdc_mint: pk(USDC_MINT),
             cc_policy: pk(POLICY),
             destination_owner: a.destination,
@@ -414,6 +442,27 @@ pub fn settle_ix(a: &SettleAccounts, quote: card_margin::quote::QuoteArgs) -> In
             system_program: system_program::id(),
         }
         .to_account_metas(None),
-        data: instruction::Settle { quote }.data(),
+        data: instruction::Settle {
+            expected_loan_number: loan_number,
+            quote,
+        }
+        .data(),
+    }
+}
+
+pub fn claim_ix(player: &Pubkey, destination: &Pubkey) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::Claim {
+            player: *player,
+            config: config_address(),
+            claim_authority: claim_authority_address(player),
+            claim_token: claim_token_address(player),
+            destination: *destination,
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::Claim {}.data(),
     }
 }

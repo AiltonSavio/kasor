@@ -46,6 +46,8 @@ const instructions = await getSettleInstructions({
   collection: COLLECTION,
   ccPolicy: POLICY,
   usdcMint: USDC_MINT,
+  expectedLoanNumber: BigInt(process.env.LOAN_NUMBER ?? "1"),
+  playerDestination: process.env.PLAYER_DESTINATION ? address(process.env.PLAYER_DESTINATION) : undefined,
   quote,
 });
 const tables = lookupTable ? { [lookupTable]: addresses } : undefined;

@@ -17,22 +17,26 @@ export type Loan = { discriminator: ReadonlyUint8Array; version: number; bump: n
 /** 0 is a Metaplex Core asset. */
 standard: number; loanNumber: bigint; 
 /** The Config address of the Pool this Loan draws from. */
-pool: Address; player: Address; card: Address; principal: bigint; fee: bigint; floor: bigint; windowEnd: bigint; deadline: bigint; depositedAt: bigint; drawnAt: bigint;  };
+pool: Address; player: Address; card: Address; principal: bigint; fee: bigint; floor: bigint; windowEnd: bigint; deadline: bigint; depositedAt: bigint; drawnAt: bigint; 
+/** From here on anyone may settle at any price that covers principal plus fee: `window_end - RECOVERY_SECS`. */
+recoveryAt: bigint;  };
 
 export type LoanArgs = { version: number; bump: number; custodyBump: number; state: LoanStateArgs; 
 /** 0 is a Metaplex Core asset. */
 standard: number; loanNumber: number | bigint; 
 /** The Config address of the Pool this Loan draws from. */
-pool: Address | HasAddress; player: Address | HasAddress; card: Address | HasAddress; principal: number | bigint; fee: number | bigint; floor: number | bigint; windowEnd: number | bigint; deadline: number | bigint; depositedAt: number | bigint; drawnAt: number | bigint;  };
+pool: Address | HasAddress; player: Address | HasAddress; card: Address | HasAddress; principal: number | bigint; fee: number | bigint; floor: number | bigint; windowEnd: number | bigint; deadline: number | bigint; depositedAt: number | bigint; drawnAt: number | bigint; 
+/** From here on anyone may settle at any price that covers principal plus fee: `window_end - RECOVERY_SECS`. */
+recoveryAt: number | bigint;  };
 
 /** Gets the encoder for {@link LoanArgs} account data. */
 export function getLoanEncoder(): FixedSizeEncoder<LoanArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['custodyBump', getU8Encoder()], ['state', getLoanStateEncoder()], ['standard', getU8Encoder()], ['loanNumber', getU64Encoder()], ['pool', getAddressEncoder()], ['player', getAddressEncoder()], ['card', getAddressEncoder()], ['principal', getU64Encoder()], ['fee', getU64Encoder()], ['floor', getU64Encoder()], ['windowEnd', getI64Encoder()], ['deadline', getI64Encoder()], ['depositedAt', getI64Encoder()], ['drawnAt', getI64Encoder()]]), (value) => ({ ...value, discriminator: LOAN_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['custodyBump', getU8Encoder()], ['state', getLoanStateEncoder()], ['standard', getU8Encoder()], ['loanNumber', getU64Encoder()], ['pool', getAddressEncoder()], ['player', getAddressEncoder()], ['card', getAddressEncoder()], ['principal', getU64Encoder()], ['fee', getU64Encoder()], ['floor', getU64Encoder()], ['windowEnd', getI64Encoder()], ['deadline', getI64Encoder()], ['depositedAt', getI64Encoder()], ['drawnAt', getI64Encoder()], ['recoveryAt', getI64Encoder()]]), (value) => ({ ...value, discriminator: LOAN_DISCRIMINATOR }));
 }
 
 /** Gets the decoder for {@link Loan} account data. */
 export function getLoanDecoder(): FixedSizeDecoder<Loan> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['custodyBump', getU8Decoder()], ['state', getLoanStateDecoder()], ['standard', getU8Decoder()], ['loanNumber', getU64Decoder()], ['pool', getAddressDecoder()], ['player', getAddressDecoder()], ['card', getAddressDecoder()], ['principal', getU64Decoder()], ['fee', getU64Decoder()], ['floor', getU64Decoder()], ['windowEnd', getI64Decoder()], ['deadline', getI64Decoder()], ['depositedAt', getI64Decoder()], ['drawnAt', getI64Decoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['custodyBump', getU8Decoder()], ['state', getLoanStateDecoder()], ['standard', getU8Decoder()], ['loanNumber', getU64Decoder()], ['pool', getAddressDecoder()], ['player', getAddressDecoder()], ['card', getAddressDecoder()], ['principal', getU64Decoder()], ['fee', getU64Decoder()], ['floor', getU64Decoder()], ['windowEnd', getI64Decoder()], ['deadline', getI64Decoder()], ['depositedAt', getI64Decoder()], ['drawnAt', getI64Decoder()], ['recoveryAt', getI64Decoder()]]);
 }
 
 /** Gets the codec for {@link Loan} account data. */
@@ -85,5 +89,5 @@ export async function fetchAllMaybeLoan(
 }
 
 export function getLoanSize(): number {
-  return 173;
+  return 181;
 }

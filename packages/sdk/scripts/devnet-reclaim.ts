@@ -11,6 +11,7 @@ const instruction = await getReclaimWithDebtInstruction({
   card,
   collection: COLLECTION,
   usdcMint: USDC_MINT,
+  expectedLoanNumber: BigInt(process.env.LOAN_NUMBER ?? "1"),
 });
 const result = await send(player, [instruction]);
 console.log(`Reclaim: ${result.signature}`);

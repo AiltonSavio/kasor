@@ -68,6 +68,7 @@ pub struct Attempt {
     pub fake_sysvar: bool,
     pub before: Vec<Instruction>,
     pub ed_index: Option<u16>,
+    pub loan_number: Option<u64>,
     pub ed_instruction: Option<EdBuilder>,
 }
 
@@ -101,6 +102,7 @@ impl Attempt {
             fake_sysvar: false,
             before: vec![],
             ed_index: None,
+            loan_number: None,
             ed_instruction: None,
         }
     }
@@ -140,6 +142,9 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
         &s.collection,
         &s.player_token,
         Draw {
+            expected_loan_number: a
+                .loan_number
+                .unwrap_or_else(|| loan(&s.w, &s.card).unwrap().loan_number),
             principal: a.principal,
             quote: a.quote.clone(),
             window_end: a.window_end,

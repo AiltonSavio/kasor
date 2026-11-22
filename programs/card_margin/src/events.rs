@@ -9,7 +9,9 @@ pub struct Reclaimed {
     pub paid: u64,
 }
 
-/// A Loan was closed by a sale of its Card to Collector Crypt.
+/// A Loan was closed by a sale of its Card to Collector Crypt. `to_player` is everything the Custody's USDC account held
+/// beyond the debt, so it can exceed `price - to_pool` by `prior_balance`; it went to the Claim account when
+/// `to_claim` is true and to the Player's own account otherwise.
 #[event]
 pub struct Settled {
     pub loan_number: u64,
@@ -19,4 +21,13 @@ pub struct Settled {
     pub price: u64,
     pub to_pool: u64,
     pub to_player: u64,
+    pub prior_balance: u64,
+    pub to_claim: bool,
+}
+
+/// The Player moved the whole balance of their Claim account to an account of their own.
+#[event]
+pub struct Claimed {
+    pub player: Pubkey,
+    pub amount: u64,
 }
