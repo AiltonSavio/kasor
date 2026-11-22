@@ -825,9 +825,9 @@ a.btn {
   background: var(--amber);
   color: var(--on-accent);
   border-color: var(--amber);
-  font-size: 18px;
+  font-size: 26px;
   font-weight: 800;
-  padding: 6px 18px;
+  padding: 6px 22px;
 }
 
 .steps-trade {
@@ -854,4 +854,9 @@ a.btn {
 
 .center {
   text-align: center;
+}
+
+.demo-note {
+  flex-basis: 100%;
+  margin: 4px 0 0;
 }

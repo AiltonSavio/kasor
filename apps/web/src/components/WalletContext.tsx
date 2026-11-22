@@ -15,6 +15,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
     try {
+      if (
+        process.env.NEXT_PUBLIC_NETWORK !== "mainnet" &&
+        localStorage.getItem("card-margin:wallet") === "demo"
+      ) {
+        import("@/lib/wallet/demo").then(
+          (m) => {
+            if (m.hasDemoWallet()) void m.openDemoWallet().then(setWallet);
+          },
+          () => undefined,
+        );
+      }
       if (DEV_WALLET_ENABLED && localStorage.getItem("card-margin:wallet") === "dev") {
         connectDevWallet().then(
           (w) => w && setWallet(w),
@@ -30,6 +41,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setWallet(w);
     try {
       if (w?.name === "Dev wallet") localStorage.setItem("card-margin:wallet", "dev");
+      else if (w?.name === "Demo wallet") localStorage.setItem("card-margin:wallet", "demo");
       else localStorage.removeItem("card-margin:wallet");
     } catch {
       // storage can be blocked

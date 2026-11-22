@@ -32,6 +32,11 @@ const AIRDROP_DISCRIMINATOR = [113, 173, 36, 238, 38, 152, 22, 117];
 /** Bump of the faucet's `["faucet-mint"]` PDA, which is the devnet USDC mint. */
 const FAUCET_MINT_BUMP = 255;
 
+/** The wallet's SOL in lamports. */
+export async function solBalance(owner: Address): Promise<bigint> {
+  return (await rpc.getBalance(owner, { commitment: "confirmed" }).send()).value;
+}
+
 /** The amount of an SPL token account: the u64 at byte 64. */
 export function tokenAccountAmount(data: Uint8Array): bigint {
   if (data.length < 72) throw new Error("Not a token account");
