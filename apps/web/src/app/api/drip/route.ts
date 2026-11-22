@@ -1,7 +1,5 @@
 // Starter funds for the devnet sandbox. Absent from a mainnet build: the handler answers 404 and the module that reads
 // the funder's key is never imported.
-import { SANDBOX } from "@/lib/config";
-
 export const dynamic = "force-dynamic";
 
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
@@ -9,7 +7,7 @@ const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 let drip: ((wallet: string, ip: string) => Promise<import("@/server/drip").DripResult>) | undefined;
 
 export async function POST(request: Request) {
-  if (!SANDBOX) return notFound();
+  if (process.env.NEXT_PUBLIC_NETWORK === "mainnet") return notFound();
   const keyFile = process.env.DRIP_FUNDER_KEY_FILE;
   if (!keyFile) {
     return Response.json(

@@ -17,7 +17,7 @@ import {
   usdcBalance,
 } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
-import { FAUCET_USDC, PACK_TYPES, SANDBOX } from "@/lib/config";
+import { FAUCET_USDC, PACK_TYPES } from "@/lib/config";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "@/lib/draw";
 import { describeError, loadMachines, type Reveal, type RipStage, ripPack, sellCard } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
@@ -515,7 +515,7 @@ function Start({
   }, [onWallet]);
 
   const getUsdc = useCallback(async () => {
-    if (!wallet) return;
+    if (process.env.NEXT_PUBLIC_NETWORK === "mainnet" || !wallet) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -587,7 +587,7 @@ function Start({
               Use dev wallet (devnet only)
             </button>
           ) : null}
-          {SANDBOX ? (
+          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
             <>
               <button type="button" className="btn secondary" disabled={busy} onClick={tryDemo}>
                 Try with a demo wallet
@@ -598,7 +598,7 @@ function Start({
               </p>
             </>
           ) : null}
-          {wallets.length === 0 && !devAvailable && !SANDBOX ? (
+          {wallets.length === 0 && !devAvailable && !(process.env.NEXT_PUBLIC_NETWORK !== "mainnet") ? (
             <p className="error">No Solana wallet found</p>
           ) : null}
         </div>
@@ -618,21 +618,23 @@ function Start({
             {machine ? `$${machine.price} pack` : "Pack"}
             {balance !== undefined ? ` · Balance ${formatUsdc(balance)}` : ""}
           </span>
-          {SANDBOX && sol !== undefined && sol < 5_000_000n ? (
-            <button
-              type="button"
-              className="btn secondary small"
-              onClick={() => getStarter(wallet)}
-              disabled={busy || funding}
-            >
-              {funding ? "Getting starter funds" : "Get starter funds"}
-            </button>
-          ) : (
-            <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
-              Get {FAUCET_USDC.toString()} devnet USDC
-            </button>
-          )}
-          {SANDBOX && wallet.name === "Demo wallet" ? (
+          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
+            sol !== undefined && sol < 5_000_000n ? (
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => getStarter(wallet)}
+                disabled={busy || funding}
+              >
+                {funding ? "Getting starter funds" : "Get starter funds"}
+              </button>
+            ) : (
+              <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
+                Get {FAUCET_USDC.toString()} devnet USDC
+              </button>
+            )
+          ) : null}
+          {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && wallet.name === "Demo wallet" ? (
             <p className="muted demo-note">
               Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
               <button type="button" className="link" onClick={forgetDemo}>

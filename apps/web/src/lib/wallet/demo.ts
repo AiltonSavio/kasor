@@ -1,5 +1,5 @@
 // The demo wallet: a throwaway devnet keypair made in the browser and kept in its local storage, so a judge with no
-// Solana wallet can try the sandbox. Imported only behind `SANDBOX`, so a mainnet build never contains it.
+// Solana wallet can try the sandbox. Imported only behind a `NEXT_PUBLIC_NETWORK !== "mainnet"` check, so a mainnet build never contains it.
 import {
   createKeyPairFromPrivateKeyBytes,
   getAddressFromPublicKey,

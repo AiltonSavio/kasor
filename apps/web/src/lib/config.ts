@@ -17,6 +17,3 @@ export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7
 /** Devnet unless `NEXT_PUBLIC_NETWORK=mainnet` at build time; the Jupiter path is for mainnet and untested live. */
 export const NETWORK: "devnet" | "mainnet" =
   process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
-
-/** The demo wallet and the starter drip exist on the devnet build only; a mainnet build compiles them out. */
-export const SANDBOX = process.env.NEXT_PUBLIC_NETWORK !== "mainnet";
