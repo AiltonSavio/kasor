@@ -30,18 +30,17 @@ const AIRDROP_DISCRIMINATOR = [113, 173, 36, 238, 38, 152, 22, 117];
 /** Bump of the faucet's `["faucet-mint"]` PDA, which is the devnet USDC mint. */
 const FAUCET_MINT_BUMP = 255;
 
+/** The wallet's USDC; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
 export async function usdcBalance(owner: Address): Promise<bigint> {
   const [token] = await findAssociatedTokenPda({
     owner,
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
     mint: USDC_MINT,
   });
-  try {
-    const { value } = await rpc.getTokenAccountBalance(token, { commitment: "confirmed" }).send();
-    return BigInt(value.amount);
-  } catch {
-    return 0n;
-  }
+  const { value } = await rpc.getAccountInfo(token, { commitment: "confirmed", encoding: "base64" }).send();
+  if (!value) return 0n;
+  const data = fromBase64(value.data[0]);
+  return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
 }
 
 export type DrawLimits = { maxDrawBps: number; maxLoan: bigint | undefined; source: "chain" | "default" };

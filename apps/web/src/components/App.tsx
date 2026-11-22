@@ -216,8 +216,8 @@ function Start({
   }, [wallet]);
   useEffect(() => {
     setBalance(undefined);
-    refreshBalance().catch(() => setBalance(undefined));
-  }, [refreshBalance]);
+    refreshBalance().catch(() => setError("Could not read your USDC balance. Try again in a moment."));
+  }, [refreshBalance, setError]);
 
   const connect = useCallback(
     async (connector: () => Promise<AppWallet | undefined>) => {

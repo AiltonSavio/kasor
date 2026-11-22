@@ -77,12 +77,8 @@ body {
 }
 
 .title.long {
-  font-size: 32px;
+  font-size: 30px;
   line-height: 1.08;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .subtitle {
@@ -143,8 +139,7 @@ body {
 }
 
 .slab.dim img {
-  opacity: 0.55;
-  filter: saturate(0.6);
+  filter: brightness(0.55) saturate(0.7);
 }
 
 .chip-sold {
@@ -180,10 +175,10 @@ body {
   font-family: var(--font-display), system-ui, sans-serif;
   font-weight: 800;
   font-size: 19px;
-  white-space: nowrap;
   min-height: 56px;
   border-radius: 12px;
-  padding: 0 14px;
+  padding: 6px 10px;
+  line-height: 1.1;
   cursor: pointer;
   border: 2px solid var(--ink);
   background: transparent;
@@ -202,7 +197,7 @@ body {
   border-color: var(--coral);
   color: var(--on-coral);
   min-height: 65px;
-  font-size: 22px;
+  font-size: 24px;
 }
 
 .btn.two-line {
