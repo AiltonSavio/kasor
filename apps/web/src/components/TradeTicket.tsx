@@ -310,29 +310,28 @@ export function TradeTicket({
           {NETWORK === "devnet" ? (
             <p className="muted ticket-note">Simulated on devnet: no order is placed.</p>
           ) : null}
+          <PinnedBar className="ticket-bar">
+            {progress ? (
+              <p className="progress" aria-live="polite">
+                {progress}
+              </p>
+            ) : null}
+            {error ? (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <div className="ticket-actions">
+              <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
+                Long
+              </button>
+              <button type="button" className="btn-short" disabled={!canAct} onClick={() => start("short")}>
+                Short
+              </button>
+            </div>
+          </PinnedBar>
         </div>
       </div>
-
-      <PinnedBar className="ticket-bar">
-        {progress ? (
-          <p className="progress" aria-live="polite">
-            {progress}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className="ticket-actions">
-          <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
-            Long
-          </button>
-          <button type="button" className="btn-short" disabled={!canAct} onClick={() => start("short")}>
-            Short
-          </button>
-        </div>
-      </PinnedBar>
     </div>
   );
 }

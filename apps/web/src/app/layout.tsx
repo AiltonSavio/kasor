@@ -12,7 +12,7 @@ import "./globals.css";
 const sans = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = { title: "Card Margin" };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1e1e1e" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0d0d0f" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

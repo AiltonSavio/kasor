@@ -191,32 +191,31 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
           ) : null}
 
           {note ? <p className="muted">{note}</p> : null}
+          <PinnedBar className="action-bar">
+            {error ? (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="btn primary two-line"
+              disabled={selling || !canAct || (!onBorrow && Boolean(note))}
+              onClick={onBorrow}
+            >
+              Borrow and trade
+              <span className="sub">
+                {borrowUpTo !== undefined
+                  ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
+                  : " "}
+              </span>
+            </button>
+            <button type="button" className="link-btn" disabled={selling || !canAct} onClick={onSell}>
+              {selling ? "Selling" : `Sell for ${price}`}
+            </button>
+          </PinnedBar>
         </div>
       </div>
-
-      <PinnedBar className="action-bar">
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          className="btn primary two-line"
-          disabled={selling || !canAct || (!onBorrow && Boolean(note))}
-          onClick={onBorrow}
-        >
-          Borrow and trade
-          <span className="sub">
-            {borrowUpTo !== undefined
-              ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
-              : " "}
-          </span>
-        </button>
-        <button type="button" className="link-btn" disabled={selling || !canAct} onClick={onSell}>
-          {selling ? "Selling" : `Sell for ${price}`}
-        </button>
-      </PinnedBar>
     </div>
   );
 }

@@ -281,13 +281,17 @@ for (const [w, h, mobile, label] of BAR_SIZES) {
     await sleep(2500);
     // The page's bottom padding must be at least the bar's height. (The pack screen loads more cards as its end comes into
     // view and never ends, so its end cannot be scrolled to; a Card screen is also scrolled to its end and measured.)
-    const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height })`));
-    check(`${label} ${name}: the page's bottom padding is at least the bar's height`, pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
+    const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed" })`));
+    check(`${label} ${name}: the page's bottom padding is at least the bar's height`, !pad.fixed || pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
+    if (name !== "pack screen" && w >= 900) {
+      const fixedBar = await js(`getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed"`);
+      check(`${label} ${name}: on a wide window its actions end the panel, no fixed band covers or cuts the page`, fixedBar === false);
+    }
     if (name === "pack screen") continue;
     await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
     await sleep(600);
-    const m = JSON.parse(await js(`JSON.stringify({ scrolled: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight, bar: document.querySelector(".pinned-bar").getBoundingClientRect().top, foot: document.querySelector(".site-foot")?.getBoundingClientRect().bottom ?? null })`));
-    const gap = Math.round(m.bar - m.foot);
+    const m = JSON.parse(await js(`JSON.stringify({ scrolled: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight, bar: document.querySelector(".pinned-bar").getBoundingClientRect().top, barBottom: document.querySelector(".pinned-bar").getBoundingClientRect().bottom, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed", foot: document.querySelector(".site-foot")?.getBoundingClientRect().bottom ?? null, footTop: document.querySelector(".site-foot")?.getBoundingClientRect().top ?? null })`));
+    const gap = Math.round(m.fixed ? m.bar - m.foot : m.footTop - m.barBottom);
     check(`${label} ${name}: the end of the page clears the bar`, gap >= 0, `${gap}px between the footer and the bar (scrolled ${m.scrolled} of ${m.height - m.view})`);
   }
 }
@@ -328,11 +332,11 @@ if (process.env.WITH_WALLET) {
     for (const [w, h, mobile, label] of BAR_SIZES) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
       await sleep(1500);
-      const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height })`));
-      ok(`${label} owned Card: the page's bottom padding is at least the bar's height`, pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
+      const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed" })`));
+      ok(`${label} owned Card: the page's bottom padding is at least the bar's height`, !pad.fixed || pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
       await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
       await sleep(600);
-      const gap = await js(`Math.round(document.querySelector(".pinned-bar").getBoundingClientRect().top - document.querySelector(".site-foot").getBoundingClientRect().bottom)`);
+      const gap = await js(`(() => { const b = document.querySelector(".pinned-bar"); const f = document.querySelector(".site-foot").getBoundingClientRect(); const r = b.getBoundingClientRect(); return getComputedStyle(b).position === "fixed" ? Math.round(r.top - f.bottom) : Math.round(f.top - r.bottom); })()`);
       ok(`${label} owned Card: the end of the page clears the bar`, gap >= 0, `${gap}px`);
       await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
       // the trade ticket: Perps (Predictions soon), three markets with a price, the chart, the amount, leverage on 3x,
@@ -358,10 +362,10 @@ if (process.env.WITH_WALLET) {
         ok(`${label} trade ticket: Perps chosen and Predictions disabled as Soon`, t.perps && t.soon);
         ok(`${label} trade ticket: three markets with live prices, a chart and the order's numbers`, live && t.markets === 3 && t.chart && ["Size", "Entry price", "Liquidation price", "Fee", "Repay by"].every((l) => t.labels.includes(l)), t.labels.join(", "));
         ok(`${label} trade ticket: opens on 3x`, t.leverage === "3x", t.leverage);
-        ok(`${label} trade ticket: Long and Short are pinned inside the window`, t.actions.join() === "Long,Short" && t.barBottom <= t.vh, `bar bottom ${t.barBottom} of ${t.vh}`);
+        ok(`${label} trade ticket: Long and Short are the two actions, pinned inside the window on a phone and ending the panel on a wide window`, t.actions.join() === "Long,Short" && (t.barBottom <= t.vh || (await js(`getComputedStyle(document.querySelector(".ticket-bar")).position`)) === "static"), `bar bottom ${t.barBottom} of ${t.vh}`);
         await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
         await sleep(500);
-        const clear = await js(`Math.round(document.querySelector(".ticket-bar").getBoundingClientRect().top - document.querySelector(".site-foot").getBoundingClientRect().bottom)`);
+        const clear = await js(`(() => { const b = document.querySelector(".ticket-bar"); const f = document.querySelector(".site-foot").getBoundingClientRect(); const r = b.getBoundingClientRect(); return getComputedStyle(b).position === "fixed" ? Math.round(r.top - f.bottom) : Math.round(f.top - r.bottom); })()`);
         ok(`${label} trade ticket: the end of the page clears the bar`, clear >= 0, `${clear}px`);
         await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
         await js(`document.querySelector(".ticket .back-arrow").click()`);

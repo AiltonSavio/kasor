@@ -1,6 +1,6 @@
 /* Tokens: change the look here. */
 :root {
-  --ground: #1e1e1e;
+  --ground: #0d0d0f;
   --ink: #fbf7f2;
   --muted: #c4bfb9;
   --amber: #fdb52a;
@@ -15,8 +15,8 @@
   /* the two actions of a trade, and the rounded tiles of direction C */
   --long: #3fae5a;
   --short: #e5545e;
-  --tile: #2a2b2e;
-  --tile-line: #3c3d42;
+  --tile: #1a1a1d;
+  --tile-line: #34343a;
   --font: var(--font-sans), system-ui, sans-serif;
   --radius-pill: 999px;
   --radius-tile: 16px;
@@ -1671,7 +1671,7 @@ html.dialog-open {
 
 .terms,
 .cards-screen {
-  max-width: 640px;
+  max-width: min(1100px, 100%);
   margin: 0 auto;
   padding: 28px 0 24px;
   display: grid;
@@ -2051,7 +2051,7 @@ body:has(.pinned-bar) {
 }
 
 .card-page-slab .glow-slab {
-  width: min(62%, 260px);
+  width: min(62%, 260px, 23vh);
 }
 
 .card-page-slab .back-arrow {
@@ -2197,9 +2197,8 @@ body:has(.pinned-bar) {
 
 .chart-svg {
   width: 100%;
-  height: 128px;
+  height: 150px;
   display: block;
-  overflow: visible;
 }
 
 .chart-line {
@@ -2218,6 +2217,7 @@ body:has(.pinned-bar) {
   stroke: var(--loss);
 }
 
+.chart-mark,
 .chart-entry,
 .chart-liq {
   stroke-width: 1.5;
@@ -2225,65 +2225,39 @@ body:has(.pinned-bar) {
   vector-effect: non-scaling-stroke;
 }
 
+.chart-mark,
 .chart-entry {
   stroke: var(--ink);
-  opacity: 0.7;
+  opacity: 0.45;
 }
 
 .chart-liq {
   stroke: var(--loss);
 }
 
-.chart-dot {
-  fill: var(--muted);
+.chart-plot {
+  position: relative;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+  overflow: hidden;
 }
 
-.chart-dot.chart-profit {
-  fill: var(--profit);
+.chart-label {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-110%);
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--tile);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
-.chart-dot.chart-loss {
-  fill: var(--loss);
-}
-
-.chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  font-size: 14px;
-}
-
-.chart-legend .liq-label {
+.chart-label-liq {
+  transform: translateY(-110%);
   color: var(--loss);
-}
-
-.swatch {
-  display: inline-block;
-  width: 14px;
-  height: 0;
-  margin-right: 4px;
-  vertical-align: middle;
-  border-top: 2px dashed var(--ink);
-}
-
-.swatch-liq {
-  border-top-color: var(--loss);
-}
-
-.swatch-dot {
-  height: 10px;
-  width: 10px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
-.swatch-dot.swatch-profit {
-  background: var(--profit);
-}
-
-.swatch-dot.swatch-loss {
-  background: var(--loss);
 }
 
 .chart-empty {
@@ -2460,11 +2434,13 @@ body:has(.pinned-bar) {
   font-size: 16px;
 }
 
-.yours-pnl.pnl-profit {
+.yours-pnl.pnl-profit,
+.yours-pnl.tone-profit {
   color: var(--profit);
 }
 
-.yours-pnl.pnl-loss {
+.yours-pnl.pnl-loss,
+.yours-pnl.tone-loss {
   color: var(--loss);
 }
 
@@ -2622,12 +2598,12 @@ body:has(.pinned-bar) {
 /* desktop: the same content in a centred column with the slab beside it */
 @media (min-width: 900px) {
   .card-page {
-    max-width: 920px;
+    max-width: 1200px;
   }
 
   .card-page-grid {
     display: grid;
-    grid-template-columns: minmax(0, 340px) minmax(0, 480px);
+    grid-template-columns: minmax(0, 440px) minmax(0, 640px);
     justify-content: center;
     gap: 64px;
     align-items: start;
@@ -2645,18 +2621,6 @@ body:has(.pinned-bar) {
 
   .card-page-body {
     padding-top: 28px;
-  }
-
-  .action-bar {
-    width: 480px;
-    left: calc(50% - 38px);
-    transform: none;
-    border-left: 0;
-    border-right: 0;
-    /* the bar sits on a half pixel beside the column: cover the sliver of the content behind it */
-    box-shadow:
-      -3px 0 0 var(--ground),
-      3px 0 0 var(--ground);
   }
 }
 
@@ -2790,12 +2754,13 @@ body:has(.pinned-bar) {
 
 .stat-label {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
+  opacity: 0.8;
 }
 
 .stat-value {
-  font-weight: 800;
-  font-size: 24px;
+  font-weight: 700;
+  font-size: 22px;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -2865,7 +2830,7 @@ body:has(.pinned-bar) {
 
 .big-value {
   font-weight: 800;
-  font-size: 48px;
+  font-size: 44px;
   letter-spacing: -0.02em;
   line-height: 1.05;
 }
@@ -2905,7 +2870,7 @@ body:has(.pinned-bar) {
 }
 
 .seg-c.on {
-  background: #f3ede3;
+  background: #fbf3e6;
   color: var(--on-accent);
 }
 
@@ -3023,14 +2988,41 @@ body:has(.pinned-bar) {
   text-overflow: ellipsis;
 }
 
+.ticket-card {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.ticket-card .ticket-card-strip {
+  order: 2;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.ticket-card .ticket-thumb {
+  display: none;
+}
+
+.ticket-card .ticket-card-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
 .ticket-slab {
-  width: min(62%, 280px);
-  margin: 14px auto 0;
+  order: 1;
+  width: 100px;
+  margin: 0;
 }
 
 .ticket-controls {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
 .market-chips {
@@ -3060,6 +3052,7 @@ body:has(.pinned-bar) {
 .market-chip.on {
   border-color: var(--ink);
   box-shadow: 0 0 0 1px var(--ink);
+  background: #232328;
 }
 
 .market-name {
@@ -3105,7 +3098,7 @@ body:has(.pinned-bar) {
 .ticket-chart svg {
   display: block;
   width: 100%;
-  height: 120px;
+  height: 70px;
   border-radius: 12px;
 }
 
@@ -3243,38 +3236,75 @@ body:has(.pinned-bar) {
 
 @media (min-width: 900px) {
   .ticket {
-    max-width: 1080px;
+    max-width: 1200px;
   }
 
   .ticket-grid {
-    grid-template-columns: minmax(0, 420px) minmax(0, 580px);
+    grid-template-columns: minmax(0, 1fr) 540px;
     justify-content: center;
     gap: 48px;
     align-items: start;
   }
 
   .ticket-card {
+    display: block;
     position: sticky;
     top: 24px;
   }
 
-  .ticket-slab {
-    width: min(100%, 360px);
+  .ticket-card .ticket-card-strip {
+    padding: 10px 16px;
+    border: 1px solid var(--tile-line);
+    background: var(--tile);
   }
 
-  .ticket-bar {
-    width: 580px;
-    left: calc(50% - 56px);
-    transform: none;
-    box-shadow:
-      -3px 0 0 var(--ground),
-      3px 0 0 var(--ground);
+  .ticket-card .ticket-thumb {
+    display: block;
+  }
+
+  .ticket-card .ticket-card-name {
+    white-space: nowrap;
+    display: block;
+  }
+
+  .ticket-slab {
+    width: min(100%, calc((100dvh - 260px) * 0.5));
+    margin: 16px auto 0;
+  }
+
+  .ticket-chart svg {
+    height: 110px;
+  }
+
+  .ticket-controls .stat-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ticket-controls .stat-row .stat-value {
+    font-size: 19px;
+  }
+
+  .ticket-controls .liq-pair {
+    font-size: 14px;
+  }
+
+  .ticket-chart-caption {
+    display: none;
+  }
+
+  .ticket-controls {
+    gap: 8px;
+  }
+
+  .ticket-controls .stat-tile {
+    padding: 8px 14px 10px;
   }
 }
 
 /* ---- the Card on a perp (direction C) ---- */
 .perp-body {
-  gap: 14px;
+  gap: 10px;
+  padding-top: 10px;
 }
 
 .perp-tags {
@@ -3284,11 +3314,14 @@ body:has(.pinned-bar) {
   gap: 10px;
 }
 
-.perp-name {
+.perp-name.card-title {
   margin: 0;
   text-align: center;
-  font-size: 18px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--muted);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .center {
@@ -3296,7 +3329,11 @@ body:has(.pinned-bar) {
 }
 
 .perp-body .big-number {
-  margin-top: 6px;
+  margin-top: 0;
+}
+
+.perp-body .big-label {
+  font-size: 15px;
 }
 
 .site-foot button.link {
@@ -3322,8 +3359,9 @@ body:has(.pinned-bar) {
   text-align: center;
 }
 
-.owned-head .card-title {
+.owned-head .card-title.card-title {
   text-align: center;
+  font-size: 22px;
 }
 
 .owned-grade {
@@ -3433,25 +3471,60 @@ body:has(.pinned-bar) {
   border-top: 1px solid var(--tile-line);
 }
 
-.yours-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  align-content: center;
-  gap: 8px;
+.yours-tag {
   grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+}
+
+.yours-result {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+}
+
+.yours-row .yours-text {
+  grid-column: 2 / -1;
 }
 
 @media (min-width: 700px) {
   .yours-row {
-    grid-template-columns: 80px minmax(0, 1fr) auto;
+    grid-template-columns: 52px minmax(0, 1fr) 130px 150px;
+    align-items: center;
+    gap: 6px 20px;
+    padding: 8px 0;
   }
 
-  .yours-pills {
-    grid-column: auto;
-    justify-content: flex-end;
-    max-width: 260px;
+  .yours-row .yours-thumb {
+    grid-row: 1;
+    width: 52px;
   }
+
+  .yours-row .yours-text {
+    grid-column: 2;
+  }
+
+  .yours-tag {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .yours-result {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .yours-card {
+    padding: 0 22px;
+  }
+
+  .stat-row.totals3 .stat-tile .stat-value {
+    font-size: 28px;
+  }
+}
+
+.yours-row .yours-pnl {
+  font-size: 18px;
 }
 
 .yours-sub {
@@ -3698,5 +3771,24 @@ body:has(.pinned-bar) {
   .tear-half,
   .tear-rays {
     display: none;
+  }
+}
+
+/* ---- on a wide window the Card screens' actions end the panel; only phones pin them ---- */
+@media (min-width: 900px) {
+  .ticket-bar,
+  .action-bar {
+    position: static;
+    left: auto;
+    transform: none;
+    width: auto;
+    padding: 6px 0 0;
+    border: 0;
+    background: none;
+  }
+
+  body:has(.ticket-bar),
+  body:has(.action-bar) {
+    padding-bottom: 32px;
   }
 }
