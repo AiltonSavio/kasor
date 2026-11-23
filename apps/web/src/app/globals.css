@@ -1765,7 +1765,7 @@ html.dialog-open {
 /* What's inside, and the pack's own screen */
 .inside {
   width: 100%;
-  max-width: 420px;
+  max-width: none;
   margin: 18px auto 0;
   text-align: left;
 }
@@ -3468,4 +3468,52 @@ body:has(.pinned-bar) {
 
 .yours-sub {
   font-size: 14px;
+}
+
+/* ---- What's inside (direction C): odds as tiles ---- */
+.odds-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.odds-tile {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 14px 10px;
+  border: 1px solid var(--tile-line);
+  border-radius: 18px;
+  background: var(--tile);
+  text-align: center;
+}
+
+.odds-name {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.odds-pct {
+  font-weight: 800;
+  font-size: 40px;
+  line-height: 1.1;
+}
+
+.odds-range {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+@media (min-width: 900px) {
+  .odds-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .odds-pct {
+    font-size: 56px;
+  }
 }
