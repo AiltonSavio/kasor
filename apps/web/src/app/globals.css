@@ -1869,7 +1869,7 @@ body:has(.pinned-bar) {
 /* tabs and the grid of cards under a pack */
 .pack-tabs {
   width: 100%;
-  max-width: 1100px;
+  max-width: 1200px;
   margin-top: 18px;
   text-align: left;
 }
