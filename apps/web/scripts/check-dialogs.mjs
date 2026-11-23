@@ -146,6 +146,35 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   }
 }
 
+// Screens with a bar fixed to the bottom (Rip, Reclaim, Borrow and trade): scrolled to the end, the last element of the
+// page must sit above the bar, at both sizes. The pack screen needs no wallet. A Card on loan opens without one too (its
+// buttons are disabled): pass its address as LOAN_CARD. The owned Card screen and the borrow dialog need a wallet that
+// holds a Card, so they are checked by hand.
+const packs = await (await fetch(`${BASE}/api/packs`)).json().catch(() => ({ packs: [] }));
+const screens = [];
+if (packs.packs?.[0]) screens.push(["pack screen", `/packs/${packs.packs[0].code}`]);
+if (process.env.LOAN_CARD) screens.push(["Card on loan", `/cards/${process.env.LOAN_CARD}`]);
+for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+  for (const [name, path] of screens) {
+    await send("Page.navigate", { url: `${BASE}${path}` });
+    const ready = await waitFor(`!!document.querySelector(".pinned-bar") && document.body.innerText.length > 80`);
+    check(`${label} ${name}: has its pinned bar`, ready);
+    if (!ready) continue;
+    await sleep(2500);
+    // The page's bottom padding must be at least the bar's height. (The pack screen loads more cards as its end comes into
+    // view and never ends, so its end cannot be scrolled to; a Card screen is also scrolled to its end and measured.)
+    const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height })`));
+    check(`${label} ${name}: the page's bottom padding is at least the bar's height`, pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
+    if (name === "pack screen") continue;
+    await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+    await sleep(600);
+    const m = JSON.parse(await js(`JSON.stringify({ scrolled: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight, bar: document.querySelector(".pinned-bar").getBoundingClientRect().top, foot: document.querySelector(".site-foot")?.getBoundingClientRect().bottom ?? null })`));
+    const gap = Math.round(m.bar - m.foot);
+    check(`${label} ${name}: the end of the page clears the bar`, gap >= 0, `${gap}px between the footer and the bar (scrolled ${m.scrolled} of ${m.height - m.view})`);
+  }
+}
+
 chrome.kill();
 await sleep(500);
 rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

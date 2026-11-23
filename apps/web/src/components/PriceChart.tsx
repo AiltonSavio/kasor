@@ -1,3 +1,5 @@
+import type { Side } from "@/lib/borrow";
+import { chartRange } from "@/lib/chartRange";
 import { formatUsdc } from "@/lib/money";
 import type { PositionState } from "@/lib/position";
 
@@ -17,18 +19,24 @@ export function PriceChart({
   mark,
   liquidation,
   state,
+  side,
 }: {
   points: Point[];
   entry: bigint;
   mark: bigint;
   liquidation: bigint;
   state: PositionState;
+  side: Side;
 }) {
-  const prices = [...points.map((p) => Number(p.price)), Number(entry), Number(liquidation), Number(mark)];
-  const lo = Math.min(...prices);
-  const hi = Math.max(...prices);
-  const span = hi - lo || 1;
-  const y = (v: bigint | number) => PAD + (1 - (Number(v) - lo) / span) * (H - 2 * PAD);
+  const range = chartRange({ prices: points.map((p) => p.price), entry, mark, liquidation, side });
+  const span = range.hi - range.lo || 1;
+  const y = (v: bigint) => PAD + (1 - (Number(v) / 1_000_000 - range.lo) / span) * (H - 2 * PAD);
+  const liqY =
+    range.liquidation.pinned === "bottom"
+      ? H - PAD
+      : range.liquidation.pinned === "top"
+        ? PAD
+        : y(liquidation);
   const t0 = points[0]?.time ?? 0;
   const t1 = points[points.length - 1]?.time ?? 1;
   const x = (t: number) => PAD + ((t - t0) / Math.max(t1 - t0, 1)) * (W - 2 * PAD);
@@ -46,7 +54,7 @@ export function PriceChart({
           aria-label="SOL price since entry"
         >
           <line x1={PAD} x2={W - PAD} y1={y(entry)} y2={y(entry)} className="chart-entry" />
-          <line x1={PAD} x2={W - PAD} y1={y(liquidation)} y2={y(liquidation)} className="chart-liq" />
+          <line x1={PAD} x2={W - PAD} y1={liqY} y2={liqY} className="chart-liq" />
           <polyline points={line} fill="none" className={`chart-line chart-${state}`} />
           {last ? (
             <circle cx={x(last.time)} cy={y(mark)} r="4.5" className={`chart-dot chart-${state}`} />
@@ -63,7 +71,8 @@ export function PriceChart({
           <i className={`swatch swatch-dot swatch-${state}`} aria-hidden="true" /> Mark {formatUsdc(mark)}
         </span>
         <span className="liq-label">
-          <i className="swatch swatch-liq" aria-hidden="true" /> Liquidation {formatUsdc(liquidation)}
+          <i className="swatch swatch-liq" aria-hidden="true" /> Liquidation {formatUsdc(liquidation)} ·{" "}
+          {range.liquidation.distancePct}% {range.liquidation.direction}
         </span>
       </figcaption>
     </figure>

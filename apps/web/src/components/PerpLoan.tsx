@@ -7,8 +7,10 @@ import { formatUsdc } from "@/lib/money";
 import { pnlText, positionWord } from "@/lib/position";
 import { CARDS } from "@/lib/routes";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
+import { useCardNames } from "@/lib/useCardNames";
 import { GlowSlab } from "./GlowSlab";
 import { Meter } from "./Meter";
+import { PinnedBar } from "./PinnedBar";
 import { PriceChart } from "./PriceChart";
 
 type Props = {
@@ -33,6 +35,8 @@ type Props = {
 
 /** A Card on loan with a perp: slab with its glow, what is owed, the Deadline, the position, profit or loss, the chart. */
 export function PerpLoan(p: Props) {
+  const nameOf = useCardNames([{ card: p.loan.card, name: p.name }]);
+  const name = nameOf(p.loan.card, p.name);
   const { loan, trade, mark } = p;
   const owed = loan.principal + loan.fee;
   const left = loan.deadline - p.now;
@@ -49,35 +53,11 @@ export function PerpLoan(p: Props) {
               <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
             </svg>
           </Link>
-          <GlowSlab url={p.imageUrl} name={p.name} state={pnl?.state} />
+          <GlowSlab url={p.imageUrl} name={name} state={pnl?.state} />
         </div>
 
         <div className="card-page-body">
-          <h1 className="card-title">{p.name}</h1>
-
-          <section className="fact-block">
-            <p className="owed-line">
-              Owed <strong>{formatUsdc(owed)}</strong> of <strong>{formatUsdc(loan.floor)}</strong> Buyback
-              Price
-            </p>
-            <Meter fraction={Number(owed) / Math.max(Number(loan.floor), 1)} />
-          </section>
-
-          <section className="fact-block">
-            <div className="line-row">
-              <span className="line-label">Deadline</span>
-              <span className="line-value">
-                {formatDeadline(loan.deadline)}
-                <span className="b-chip">{formatCountdown(left)}</span>
-              </span>
-            </div>
-            <Meter fraction={elapsed} />
-          </section>
-
-          <div className="line-row ruled">
-            <span className="line-label">Fee</span>
-            <span className="line-value">{formatUsdc(loan.fee)}</span>
-          </div>
+          <h1 className="card-title">{name}</h1>
 
           {trade ? (
             <div className="position-line ruled">
@@ -105,27 +85,56 @@ export function PerpLoan(p: Props) {
             </div>
           ) : null}
 
-          {mark && trade && pnl ? (
-            <>
-              <div className="line-row ruled">
-                <span className="line-label">Position</span>
-                <span className="line-value">{formatUsdc(mark.value)}</span>
-              </div>
-              <div className={`pnl-big pnl-${pnl.state}`}>
-                <span className="line-label">{pnl.word}</span>
-                <span className="pnl-amount">{pnl.amount}</span>
-              </div>
-              <PriceChart
-                points={p.points}
-                entry={trade.entryPrice ?? 0n}
-                mark={p.price ?? trade.entryPrice ?? 0n}
-                liquidation={mark.liquidationPrice}
-                state={pnl.state}
-              />
-            </>
+          {pnl ? (
+            <div className={`pnl-big pnl-${pnl.state}`}>
+              <span className="line-label">{pnl.word}</span>
+              <span className="pnl-amount">{pnl.amount}</span>
+            </div>
           ) : (
             <p className="muted">Waiting for the order to fill.</p>
           )}
+
+          <section className="fact-block">
+            <p className="owed-line">
+              Owed <strong>{formatUsdc(owed)}</strong> of <strong>{formatUsdc(loan.floor)}</strong> Buyback
+              Price
+            </p>
+            <Meter fraction={Number(owed) / Math.max(Number(loan.floor), 1)} />
+          </section>
+
+          <section className="fact-block">
+            <div className="line-row">
+              <span className="line-label">Deadline</span>
+              <span className="line-value">
+                {formatDeadline(loan.deadline)}
+                <span className="b-chip">{formatCountdown(left)}</span>
+              </span>
+            </div>
+            <Meter fraction={elapsed} />
+          </section>
+
+          <div className="line-row ruled">
+            <span className="line-label">Fee</span>
+            <span className="line-value">{formatUsdc(loan.fee)}</span>
+          </div>
+
+          {mark ? (
+            <div className="line-row ruled">
+              <span className="line-label">Position</span>
+              <span className="line-value">{formatUsdc(mark.value)}</span>
+            </div>
+          ) : null}
+
+          {mark && trade && pnl ? (
+            <PriceChart
+              points={p.points}
+              entry={trade.entryPrice ?? 0n}
+              mark={p.price ?? trade.entryPrice ?? 0n}
+              liquidation={mark.liquidationPrice}
+              state={pnl.state}
+              side={trade.side}
+            />
+          ) : null}
 
           <p className="deadline-note">
             At the Deadline the Card is sold for {formatUsdc(loan.floor)} and you receive what is left after{" "}
@@ -150,7 +159,7 @@ export function PerpLoan(p: Props) {
         </div>
       </div>
 
-      <div className="action-bar">
+      <PinnedBar className="action-bar">
         {p.error ? (
           <p className="error" role="alert">
             {p.error}
@@ -172,7 +181,7 @@ export function PerpLoan(p: Props) {
         >
           {p.busy === "settle" ? "Selling" : "Give up the Card"}
         </button>
-      </div>
+      </PinnedBar>
     </div>
   );
 }

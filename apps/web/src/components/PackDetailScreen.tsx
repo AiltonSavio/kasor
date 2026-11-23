@@ -6,6 +6,7 @@ import { accentFor, commonRange, epicOdds, formatOdds, formatRange, type Pack } 
 import { HOME } from "@/lib/routes";
 import { PackArt } from "./PackArt";
 import { PackTabs } from "./PackTabs";
+import { PinnedBar } from "./PinnedBar";
 import { SiteHeader } from "./SiteHeader";
 
 export type PackDetailProps = {
@@ -39,7 +40,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
             <PackArt pack={pack} accent={accentFor(pack.price)} />
           </div>
           <PackTabs pack={pack} />
-          <div className="rip-bar">
+          <PinnedBar className="rip-bar">
             {error ? (
               <p className="error" role="alert">
                 {error}
@@ -54,7 +55,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
             >
               {rip.label}
             </button>
-          </div>
+          </PinnedBar>
         </main>
       ) : (
         <main className="pack-page-main">

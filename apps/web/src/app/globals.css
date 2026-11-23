@@ -1792,8 +1792,8 @@ html.dialog-open {
   margin: 14px auto 6px;
 }
 
-body:has(.rip-bar) {
-  padding-bottom: 96px;
+body:has(.pinned-bar) {
+  padding-bottom: calc(var(--bar-h, 150px) + 8px);
 }
 
 .rip-bar {
@@ -1834,6 +1834,7 @@ body:has(.rip-bar) {
 }
 
 .card-page-body .card-data {
+  width: 100%;
   padding: 0;
 }
 
@@ -2007,7 +2008,7 @@ body:has(.rip-bar) {
 .card-page {
   max-width: 480px;
   margin: 0 auto;
-  padding: 0 0 150px;
+  padding: 0 0 24px;
 }
 
 .card-page-slab {
@@ -2124,8 +2125,8 @@ body:has(.rip-bar) {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0 4px;
-  border-top: 1px solid var(--line);
+  padding: 4px 0 14px;
+  border-bottom: 1px solid var(--line);
   font-size: 20px;
 }
 
@@ -2267,10 +2268,6 @@ body:has(.rip-bar) {
 
 .action-bar .link-btn {
   justify-self: center;
-}
-
-body:has(.action-bar) {
-  padding-bottom: 0;
 }
 
 /* ---- Your Cards: totals, sections and rows (round 9, variant a) ---- */
@@ -2576,7 +2573,6 @@ body:has(.action-bar) {
 @media (min-width: 900px) {
   .card-page {
     max-width: 920px;
-    padding-bottom: 150px;
   }
 
   .card-page-grid {
@@ -2607,5 +2603,9 @@ body:has(.action-bar) {
     transform: none;
     border-left: 0;
     border-right: 0;
+    /* the bar sits on a half pixel beside the column: cover the sliver of the content behind it */
+    box-shadow:
+      -3px 0 0 var(--ground),
+      3px 0 0 var(--ground);
   }
 }

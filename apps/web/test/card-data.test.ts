@@ -137,3 +137,12 @@ describe("the numbers behind the facts", () => {
     expect(d.askPrice).toBeUndefined();
   });
 });
+
+describe("the full name", () => {
+  it("is Collector Crypt's item name", () => {
+    expect(detailsFromRecords(mainCard, mainMarket, "mainnet").fullName).toBe(
+      "2007 #nan Leafeon LV.X-Holo 1st Edition PSA 10 Japanese Diamond & Pearl Dawn Dash Pokemon",
+    );
+    expect(detailsFromRecords({}, undefined, "devnet").fullName).toBeUndefined();
+  });
+});
