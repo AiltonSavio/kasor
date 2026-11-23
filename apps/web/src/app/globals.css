@@ -1793,7 +1793,7 @@ html.dialog-open {
 }
 
 body:has(.pinned-bar) {
-  padding-bottom: var(--bar-h, 150px);
+  padding-bottom: calc(var(--bar-h, 150px) + 8px);
 }
 
 .rip-bar {
