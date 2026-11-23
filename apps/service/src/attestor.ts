@@ -27,6 +27,7 @@ import {
   type Transaction,
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { readTokenAllowance } from "./allowance";
 import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
@@ -67,6 +68,12 @@ export interface AttestDeps {
    * others. Without one the Draw is about 1,160 bytes with a 256-byte memo, close to the 1,232 limit.
    */
   lookupTables?: Record<Address, Address[]>;
+  /**
+   * Collector Crypt's USDC treasury account, the one `cc_buyback` pays a Settle from as a delegate. When set, the Attestor
+   * reads its delegate and delegated amount before co-signing and refuses a Draw the allowance could not pay. Leave it
+   * out to switch the check off.
+   */
+  allowance?: { treasury: Address };
   /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
   quoteMinLifetimeSecs?: bigint;
 }
@@ -91,6 +98,8 @@ export type RefusalReason =
   | "above-share-limit"
   | "above-loan-cap"
   | "above-total-cap"
+  | "buyback-allowance-too-low"
+  | "buyback-allowance-unavailable"
   | "terms-version-unsupported"
   | "fee-above-max"
   | "deadline-below-min"
@@ -156,7 +165,7 @@ type ParsedRequest = {
   termsVersion: number;
   maxFee: bigint;
   minDeadline: bigint;
-  quote: CollectorCryptQuote;
+  quote: CollectorCryptQuote & { treasury?: string };
 };
 
 /** A whole number sent as a string of digits or a bigint; never a JavaScript number, which loses precision. */
@@ -201,6 +210,42 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   const parsed = parseQuote(request.quote);
   if ("error" in parsed) return { error: parsed.error };
   return { card, player, principal, termsVersion, maxFee, minDeadline, quote: parsed.quote };
+}
+
+const ALLOWANCE_WORDS =
+  "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
+
+/**
+ * Collector Crypt pays a Settle from its treasury account as a delegate with a spending allowance. A Draw whose Quote
+ * is above what is left would fail to settle, so it is refused. Anything the check cannot establish refuses too: the
+ * treasury is missing, is not a token account, has another delegate, is not the one the Quote names, or cannot be read.
+ */
+async function checkAllowance(
+  deps: AttestDeps,
+  input: { policy: Address; quote: CollectorCryptQuote & { treasury?: string } },
+): Promise<AttestOutcome | null> {
+  const treasury = deps.allowance?.treasury;
+  if (!treasury) return null;
+  const unavailableRefusal = (why: string) =>
+    refuse("buyback-allowance-unavailable", `${ALLOWANCE_WORDS} (${why})`);
+  if (input.quote.treasury !== undefined && input.quote.treasury !== treasury) {
+    return unavailableRefusal("the Quote names another treasury than the one checked");
+  }
+  let account: Awaited<ReturnType<Chain["getAccount"]>>;
+  try {
+    account = await deps.chain.getAccount(treasury);
+  } catch {
+    return unavailableRefusal("the treasury account could not be read");
+  }
+  const allowance =
+    account && account.owner === TOKEN_PROGRAM_ADDRESS ? readTokenAllowance(account.data) : null;
+  if (!allowance) return unavailableRefusal("the treasury is not a token account");
+  if (allowance.delegate !== input.policy)
+    return unavailableRefusal("the treasury has no delegate or another one");
+  if (BigInt(input.quote.price) > allowance.delegatedAmount) {
+    return refuse("buyback-allowance-too-low", ALLOWANCE_WORDS);
+  }
+  return null;
 }
 
 async function readChain(chain: Chain, input: { loanAddress: Address; card: Address; player: Address }) {
@@ -304,6 +349,11 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
       "quote-does-not-match",
       "The Quote is not Collector Crypt's offer for this Card's Custody.",
     );
+  }
+
+  if (deps.allowance) {
+    const refusal = await checkAllowance(deps, { policy: config.ccPolicy, quote });
+    if (refusal) return refusal;
   }
 
   const limits = config.limits;
