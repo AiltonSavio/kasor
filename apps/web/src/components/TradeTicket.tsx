@@ -13,6 +13,7 @@ import {
   type Side,
   summarise,
 } from "@/lib/borrow";
+import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { changeText, fetchStats, type Stats, statsChange } from "@/lib/marketStats";
@@ -160,7 +161,7 @@ export function TradeTicket({
               <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
             </div>
             <div className="ticket-card-text">
-              <span className="ticket-card-name">{reveal.card.name}</span>
+              <span className="ticket-card-name">{niceName(reveal.card.name)}</span>
               <span className="muted">Borrow up to {borrowUpTo}</span>
             </div>
           </div>

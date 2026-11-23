@@ -14,11 +14,11 @@ describe("the Card's name", () => {
   });
   it("keeps it when the full name does not continue the on-chain one", () => {
     expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", "2019 Other Card PSA 10")).toBe(
-      "2024 #CPABM BRADEN MONTGOMERY PS",
+      "2024 #CPABM Braden Montgomery PS",
     );
   });
   it("keeps it when there is no full name", () => {
-    expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", "")).toBe("2024 #CPABM BRADEN MONTGOMERY PS");
+    expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", "")).toBe("2024 #CPABM Braden Montgomery PS");
   });
 });
 

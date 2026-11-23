@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { sendAndConfirmFailure } from "@/lib/errors";
@@ -321,7 +322,7 @@ export function LoanView({ card }: { card: string }) {
           <h1 className="title">{mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}</h1>
           <p className="subtitle">
             {mine
-              ? `You have ${info.name} back.`
+              ? `You have ${niceName(info.name)} back.`
               : sold
                 ? exitRead
                   ? exitMessage(exit)
@@ -356,7 +357,9 @@ export function LoanView({ card }: { card: string }) {
         {art(<Badge label="Buyback Price" amount={formatUsdc(loan.floor)} />)}
         <div className="below center">
           <h1 className="title">Card deposited</h1>
-          <p className="subtitle">{info.name}. Nothing is owed. Go home to continue or take it back.</p>
+          <p className="subtitle">
+            {niceName(info.name)}. Nothing is owed. Go home to continue or take it back.
+          </p>
         </div>
         <div className="actions">
           <Link className="btn primary" href="/">
