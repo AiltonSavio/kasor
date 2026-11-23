@@ -333,26 +333,37 @@ if (process.env.WITH_WALLET) {
       const gap = await js(`Math.round(document.querySelector(".pinned-bar").getBoundingClientRect().top - document.querySelector(".site-foot").getBoundingClientRect().bottom)`);
       ok(`${label} owned Card: the end of the page clears the bar`, gap >= 0, `${gap}px`);
       await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
-      // the borrow dialog: modal, fits, 3x preselected, the Borrow button inside the window, Escape closes it
+      // the trade ticket: Perps (Predictions soon), three markets with a price, the chart, the amount, leverage on 3x,
+      // the order's numbers, Long and Short pinned inside the window, and Back returns to the Card
       await js(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Borrow and trade")).click()`);
-      const open = await waitFor(`document.querySelectorAll("dialog[open] .b-sheet").length === 1`);
-      ok(`${label} borrow dialog: opens as one modal dialog`, open);
+      const open = await waitFor(`!!document.querySelector(".ticket .ticket-bar")`);
+      ok(`${label} trade ticket: opens`, open);
       if (open) {
-        await sleep(600);
-        const st = JSON.parse(await js(`JSON.stringify({ modal: document.querySelector("dialog[open]").matches(":modal"), leverage: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Leverage"] .b-pill.on')].map((b) => b.textContent).join(), market: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill.on')].map((b) => b.textContent).join(), markets: document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill').length, button: Math.round([...document.querySelectorAll("dialog[open] .btn.primary")].find((b) => /^Borrow /.test(b.textContent)).getBoundingClientRect().bottom), vh: innerHeight, overflow: getComputedStyle(document.documentElement).overflow })`));
-        if (!mobile) {
-          const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
-          ok(`${label} borrow dialog: a centred modal on a desktop, 560 px at most`, Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0, `${Math.round(m.width)}px wide`);
-        }
-        ok(`${label} borrow dialog: is modal and the page behind does not scroll`, st.modal && st.overflow === "hidden");
-        const live = await waitFor(`[...document.querySelectorAll("dialog[open] .b-row")].every((r) => !/Reading/.test(r.innerText))`, 20000);
-        const rows = JSON.parse(await js(`JSON.stringify({ labels: [...document.querySelectorAll("dialog[open] .b-row .b-label")].map((l) => l.textContent), liq: [...document.querySelectorAll("dialog[open] .b-row")].find((r) => /Liquidation/.test(r.innerText))?.innerText ?? "", lines: document.querySelectorAll("dialog[open] .b-print p").length })`));
-        ok(`${label} borrow dialog: shows the market price, entry, size, liquidation, fee and Deadline, live`, live && ["Entry price", "Size", "Liquidation price", "Fee", "Deadline"].every((l) => rows.labels.includes(l)) && rows.labels.some((l) => /price$/.test(l)) && /\$/.test(rows.liq), `${rows.labels.join(", ")} | ${rows.liq.replace(/\s+/g, " ")}`);
-        ok(`${label} borrow dialog: at most two short lines and a Terms link`, rows.lines <= 3, `${rows.lines} paragraphs`);
-        ok(`${label} borrow dialog: opens on 3x and offers three markets`, st.leverage === "3x" && st.markets === 3, `leverage ${st.leverage}, ${st.markets} markets, ${st.market} chosen`);
-        ok(`${label} borrow dialog: the Borrow button is inside the window`, st.button <= st.vh, `bottom ${st.button} of ${st.vh}`);
-        await key("Escape", 27);
-        ok(`${label} borrow dialog: Escape closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`));
+        const live = await waitFor(`[...document.querySelectorAll(".ticket .market-chip")].every((c) => /\\$/.test(c.innerText)) && ![...document.querySelectorAll(".ticket .stat-tile")].some((t) => /…/.test(t.innerText))`, 25000);
+        await sleep(800);
+        const t = JSON.parse(await js(`JSON.stringify({
+          perps: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => b.textContent === "Perps" && b.getAttribute("aria-pressed") === "true"),
+          soon: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => /Predictions/.test(b.textContent) && b.disabled && /Soon/.test(b.textContent)),
+          markets: document.querySelectorAll(".ticket .market-chip").length,
+          leverage: [...document.querySelectorAll('.ticket fieldset[aria-label="Leverage"] .seg-c[aria-pressed="true"]')].map((b) => b.textContent).join(),
+          labels: [...document.querySelectorAll(".ticket .stat-label")].map((l) => l.textContent),
+          chart: !!document.querySelector(".ticket .ticket-chart svg"),
+          actions: [...document.querySelectorAll(".ticket .ticket-actions button")].map((b) => b.textContent),
+          barBottom: Math.round(document.querySelector(".ticket-bar").getBoundingClientRect().bottom),
+          vh: innerHeight,
+          caps: !!document.querySelector(".ticket .ticket-line-text")
+        })`));
+        ok(`${label} trade ticket: Perps chosen and Predictions disabled as Soon`, t.perps && t.soon);
+        ok(`${label} trade ticket: three markets with live prices, a chart and the order's numbers`, live && t.markets === 3 && t.chart && ["Size", "Entry price", "Liquidation price", "Fee", "Repay by"].every((l) => t.labels.includes(l)), t.labels.join(", "));
+        ok(`${label} trade ticket: opens on 3x`, t.leverage === "3x", t.leverage);
+        ok(`${label} trade ticket: Long and Short are pinned inside the window`, t.actions.join() === "Long,Short" && t.barBottom <= t.vh, `bar bottom ${t.barBottom} of ${t.vh}`);
+        await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+        await sleep(500);
+        const clear = await js(`Math.round(document.querySelector(".ticket-bar").getBoundingClientRect().top - document.querySelector(".site-foot").getBoundingClientRect().bottom)`);
+        ok(`${label} trade ticket: the end of the page clears the bar`, clear >= 0, `${clear}px`);
+        await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
+        await js(`document.querySelector(".ticket .back-arrow").click()`);
+        ok(`${label} trade ticket: Back returns to the Card`, await waitFor(`!document.querySelector(".ticket") && !!document.querySelector(".card-title")`, 8000));
       }
     }
   }

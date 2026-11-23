@@ -14,11 +14,10 @@ import { cardPath } from "@/lib/routes";
 import { reclaimUndrawn } from "@/lib/txs";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
-import { Dialog } from "./Dialog";
 import { OwnedScreen } from "./OwnedScreen";
-import { Sheet } from "./Sheet";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
+import { TradeTicket } from "./TradeTicket";
 import { useWallet } from "./WalletContext";
 
 /**
@@ -120,13 +119,13 @@ export function OwnedCard({
   }
 
   const closeSheet = () => {
-    if (busy) return; // the Deposit and the Draw are under way: the sheet stays until they finish
+    if (busy) return; // the Deposit and the loan are under way: the ticket stays until they finish
     setError(undefined);
     setSheet(false);
   };
-  const borrowSheet = limits ? (
-    <Dialog pinned open={sheet} title="Borrow and trade" onClose={closeSheet}>
-      <Sheet
+  if (sheet && limits) {
+    return (
+      <TradeTicket
         reveal={reveal}
         limits={limits.limits}
         busy={busy}
@@ -135,58 +134,52 @@ export function OwnedCard({
         onBorrow={borrow}
         onBack={closeSheet}
       />
-    </Dialog>
-  ) : null;
+    );
+  }
 
   if (resume) {
     return (
-      <>
-        <main className="screen">
-          <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
-            <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
-          </Stage>
-          <div className="below">
-            <h1 className="title">Card deposited</h1>
-            <p className="subtitle">
-              Your Card is in its Custody and nothing is owed. You can take it back at any time.
+      <main className="screen">
+        <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
+          <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+        </Stage>
+        <div className="below">
+          <h1 className="title">Card deposited</h1>
+          <p className="subtitle">
+            Your Card is in its Custody and nothing is owed. You can take it back at any time.
+          </p>
+        </div>
+        <div className="actions">
+          {error ? (
+            <p className="error" role="alert">
+              {error}
             </p>
-          </div>
-          <div className="actions">
-            {error ? (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            <button type="button" className="btn primary" disabled={busy} onClick={() => setSheet(true)}>
-              Continue
-            </button>
-            <button type="button" className="btn secondary" disabled={busy} onClick={giveBack}>
-              {busy ? "Returning the Card" : "Return the Card"}
-            </button>
-          </div>
-        </main>
-        {borrowSheet}
-      </>
+          ) : null}
+          <button type="button" className="btn primary" disabled={busy} onClick={() => setSheet(true)}>
+            Continue
+          </button>
+          <button type="button" className="btn secondary" disabled={busy} onClick={giveBack}>
+            {busy ? "Returning the Card" : "Return the Card"}
+          </button>
+        </div>
+      </main>
     );
   }
 
   return (
-    <>
-      <OwnedScreen
-        reveal={reveal}
-        pack={pack}
-        selling={busy}
-        error={error}
-        canAct={wallet !== undefined}
-        onSell={sell}
-        onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
-        note={
-          borrowable
-            ? undefined
-            : "This Card is not a Metaplex Core asset, so it cannot be borrowed against. You can still sell it back."
-        }
-      />
-      {borrowSheet}
-    </>
+    <OwnedScreen
+      reveal={reveal}
+      pack={pack}
+      selling={busy}
+      error={error}
+      canAct={wallet !== undefined}
+      onSell={sell}
+      onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
+      note={
+        borrowable
+          ? undefined
+          : "This Card is not a Metaplex Core asset, so it cannot be borrowed against. You can still sell it back."
+      }
+    />
   );
 }
