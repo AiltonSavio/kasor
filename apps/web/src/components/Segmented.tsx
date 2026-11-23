@@ -27,7 +27,7 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={`segmented-c ${className}`.trim()} role="group" aria-label={label}>
+    <fieldset className={`segmented-c ${className}`.trim()} aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -41,6 +41,6 @@ export function Segmented<T extends string>({
           {o.note ? <span className="seg-note">{o.note}</span> : null}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }

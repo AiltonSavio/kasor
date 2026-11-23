@@ -40,7 +40,7 @@ describe("the pieces of direction C", () => {
         ]}
       />,
     );
-    expect(html).toContain('role="group"');
+    expect(html).toContain("<fieldset");
     expect(html).toMatch(/aria-pressed="true"[^>]*>Perps/);
     expect(html).toMatch(/aria-pressed="false"[^>]*disabled[^>]*>Predictions/);
     expect(html).toContain("Soon");

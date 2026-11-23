@@ -72,3 +72,11 @@ export function chartPoints(
     .map((c) => ({ time: c.time, price: c.close }));
   return [entry, ...between, mark];
 }
+
+export type ChartRange = "1H" | "1D" | "1W";
+export const RANGE_SECONDS: Record<ChartRange, number> = { "1H": 3600, "1D": 86_400, "1W": 604_800 };
+
+/** Where a chart range starts, in unix seconds, counting back from `nowSeconds`. */
+export function rangeStart(range: ChartRange, nowSeconds: number): number {
+  return nowSeconds - RANGE_SECONDS[range];
+}

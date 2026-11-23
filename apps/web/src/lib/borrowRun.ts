@@ -1,5 +1,5 @@
 import { address } from "@solana/kit";
-import type { SheetChoice } from "@/components/Sheet";
+import type { TicketChoice } from "@/components/TradeTicket";
 import { approvalLine } from "./approval";
 import { plainAttestMessage } from "./attestMessages";
 import { drawRange } from "./borrow";
@@ -24,7 +24,7 @@ export async function runBorrow(input: {
   limits: LimitsRead;
   reveal: Reveal;
   resume: boolean;
-  choice: SheetChoice;
+  choice: TicketChoice;
   onProgress: (line: string) => void;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, choice, onProgress } = input;
