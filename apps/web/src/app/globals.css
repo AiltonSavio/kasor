@@ -3321,3 +3321,99 @@ body:has(.pinned-bar) {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* ---- a Card she owns (direction C) ---- */
+.owned-body {
+  gap: 14px;
+}
+
+.owned-head {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  text-align: center;
+}
+
+.owned-head .card-title {
+  text-align: center;
+}
+
+.owned-grade {
+  margin: 4px 0 0;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.owned-cert {
+  margin: 0;
+}
+
+.owned-cert a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.stat-sub {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.owned-section {
+  display: grid;
+  gap: 10px;
+}
+
+.tier-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tier-tile {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+}
+
+.tier-tile.here {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.tier-tile-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tier-tile-name {
+  flex: 1;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.tier-check {
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.window-tile {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.window-tile .stat-chip {
+  position: static;
+  transform: none;
+}
+
+.window-tile .meter {
+  grid-column: 1 / -1;
+}
