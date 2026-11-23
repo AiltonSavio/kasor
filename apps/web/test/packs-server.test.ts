@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { listPacks as listPacksFor, markEmpty, probeMachine } from "../src/server/packs";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  currentPacks,
+  evaluatePacks,
+  forgetPackList,
+  listPacks as listPacksFor,
+  markEmpty,
+  probeMachine,
+} from "../src/server/packs";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
 
 type Options = Parameters<typeof listPacksFor>[0];
@@ -134,5 +141,100 @@ describe("listPacks offers only machines whose cards are Core", () => {
       isCoreMachine: async (code) => code !== "onepiece_50",
     });
     expect(cc.probed).not.toContain("onepiece_50");
+  });
+});
+
+describe("a machine whose Core check could not be read", () => {
+  it("is not offered, and the evaluation says it is incomplete", async () => {
+    const cc = fakeCc(new Set());
+    const result = await evaluatePacks({
+      fetchFn: cc.fetchFn,
+      now: () => 20_000_000_000,
+      isCoreMachine: async (code) => (code === "eipokemon_100" ? undefined : true),
+    });
+    expect(result.complete).toBe(false);
+    expect(result.packs.map((p) => p.code)).not.toContain("eipokemon_100");
+  });
+  it("is complete when every check was answered, even if some machines are not Core", async () => {
+    const cc = fakeCc(new Set());
+    const result = await evaluatePacks({
+      fetchFn: cc.fetchFn,
+      now: () => 21_000_000_000,
+      isCoreMachine: async (code) => code !== "onepiece_50",
+    });
+    expect(result.complete).toBe(true);
+  });
+});
+
+describe("currentPacks: never a partial row", () => {
+  beforeEach(() => forgetPackList());
+  const gate = () => {
+    let release: () => void = () => undefined;
+    const open = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { open, release };
+  };
+
+  it("on a cold start waits for the whole evaluation once", async () => {
+    const cc = fakeCc(new Set());
+    const g = gate();
+    const slow = async () => {
+      await g.open;
+      return true;
+    };
+    const first = currentPacks({ fetchFn: cc.fetchFn, now: () => 30_000_000_000, isCoreMachine: slow });
+    let settled = false;
+    void first.then(() => {
+      settled = true;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settled).toBe(false);
+    g.release();
+    const packs = await first;
+    expect(packs.length).toBe((await listPacks({ fetchFn: cc.fetchFn, now: () => 30_000_000_000 })).length);
+  });
+
+  it("answers from the last good list when a later check fails, and refreshes in the background", async () => {
+    const cc = fakeCc(new Set());
+    const t = 31_000_000_000;
+    const good = await currentPacks({ fetchFn: cc.fetchFn, now: () => t, isCoreMachine: async () => true });
+    expect(good.length).toBeGreaterThan(2);
+    const during = await currentPacks({
+      fetchFn: cc.fetchFn,
+      now: () => t + 5 * 60_000,
+      isCoreMachine: async () => undefined,
+    });
+    expect(during.map((p) => p.code)).toEqual(good.map((p) => p.code));
+  });
+
+  it("never stores an incomplete evaluation as the good list", async () => {
+    const cc = fakeCc(new Set());
+    const t = 32_000_000_000;
+    const partial = await currentPacks({
+      fetchFn: cc.fetchFn,
+      now: () => t,
+      isCoreMachine: async (code) => (code.endsWith("_100") ? undefined : true),
+    });
+    const next = await currentPacks({
+      fetchFn: cc.fetchFn,
+      now: () => t + 1000,
+      isCoreMachine: async () => true,
+    });
+    expect(next.length).toBeGreaterThan(partial.length);
+  });
+
+  it("drops a machine a rip found empty from the list at once", async () => {
+    const cc = fakeCc(new Set());
+    const t = 33_000_000_000;
+    const before = await currentPacks({ fetchFn: cc.fetchFn, now: () => t, isCoreMachine: async () => true });
+    const victim = before[0]?.code ?? "";
+    markEmpty(victim, t + 1000);
+    const after = await currentPacks({
+      fetchFn: cc.fetchFn,
+      now: () => t + 2000,
+      isCoreMachine: async () => true,
+    });
+    expect(after.map((p) => p.code)).not.toContain(victim);
   });
 });

@@ -101,21 +101,25 @@ describe("paging and the cache", () => {
 
 describe("a machine is offered only when its cards are Core", () => {
   const ok = (async () => new Response(nfts, { status: 200 })) as unknown as typeof fetch;
+  const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+  const token = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
   const owners =
     (programFor: (address: string, index: number) => string | undefined): OwnersOf =>
     async (addresses) =>
       new Map(addresses.map((a, i) => [a, programFor(a, i)]));
+  const failing: OwnersOf = async () => {
+    throw new Error("rpc down");
+  };
 
   it("accepts a page where every card account is owned by the Core program", async () => {
     expect(await machineIsCore("m1", { fetchFn: ok, owners: owners(() => CORE_PROGRAM) })).toBe(true);
   });
-  it("rejects a machine with one token or programmable NFT on its page", async () => {
-    const token = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  it("rejects a machine with one token or programmable NFT on its page, as read from the chain", async () => {
     expect(
       await machineIsCore("m2", { fetchFn: ok, owners: owners((_, i) => (i === 1 ? token : CORE_PROGRAM)) }),
     ).toBe(false);
   });
-  it("rejects a card whose account does not exist", async () => {
+  it("rejects a card whose account the chain says does not exist", async () => {
     expect(
       await machineIsCore("m3", {
         fetchFn: ok,
@@ -123,12 +127,38 @@ describe("a machine is offered only when its cards are Core", () => {
       }),
     ).toBe(false);
   });
-  it("rejects a machine whose page cannot be read, or whose accounts cannot", async () => {
-    const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
-    expect(await machineIsCore("m4", { fetchFn: down, owners: owners(() => CORE_PROGRAM) })).toBe(false);
-    const failing: OwnersOf = async () => {
-      throw new Error("rpc down");
+
+  it("says unknown, not 'not Core', when the page or the chain cannot be read and nothing was known before", async () => {
+    expect(await machineIsCore("m4", { fetchFn: down, owners: owners(() => CORE_PROGRAM) })).toBeUndefined();
+    expect(await machineIsCore("m5", { fetchFn: ok, owners: failing })).toBeUndefined();
+  });
+  it("keeps the last verdict read from the chain when a later read fails", async () => {
+    const t = 1_000_000;
+    expect(await machineIsCore("m6", { fetchFn: ok, owners: owners(() => CORE_PROGRAM), now: () => t })).toBe(
+      true,
+    );
+    expect(await machineIsCore("m6", { fetchFn: ok, owners: failing, now: () => t + 10 * 60_000 })).toBe(
+      true,
+    );
+    expect(await machineIsCore("m6", { fetchFn: down, owners: failing, now: () => t + 20 * 60_000 })).toBe(
+      true,
+    );
+    expect(await machineIsCore("m7", { fetchFn: ok, owners: owners(() => token), now: () => t })).toBe(false);
+    expect(await machineIsCore("m7", { fetchFn: ok, owners: failing, now: () => t + 10 * 60_000 })).toBe(
+      false,
+    );
+  });
+  it("reads the chain once per five minutes per machine", async () => {
+    let reads = 0;
+    const counting: OwnersOf = async (addresses) => {
+      reads++;
+      return new Map(addresses.map((a) => [a, CORE_PROGRAM]));
     };
-    expect(await machineIsCore("m5", { fetchFn: ok, owners: failing })).toBe(false);
+    const t = 5_000_000;
+    await machineIsCore("m8", { fetchFn: ok, owners: counting, now: () => t });
+    await machineIsCore("m8", { fetchFn: ok, owners: counting, now: () => t + 60_000 });
+    expect(reads).toBe(1);
+    await machineIsCore("m8", { fetchFn: ok, owners: counting, now: () => t + 6 * 60_000 });
+    expect(reads).toBe(2);
   });
 });

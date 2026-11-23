@@ -48,16 +48,22 @@ export async function probeMachine(
   }
 }
 
-export async function listPacks(
+export type Evaluation = { packs: Pack[]; complete: boolean };
+
+/**
+ * The offered packs, and whether every question that decides them was answered. A Core check that could not be read
+ * leaves its machine out for now and makes the evaluation incomplete, so the caller never keeps it as the good list.
+ */
+export async function evaluatePacks(
   options: {
     now?: () => number;
     fetchFn?: typeof fetch;
     ceiling?: number;
     network?: Network;
     /** Whether every card on the machine is a Metaplex Core asset; a machine that fails it is not offered. */
-    isCoreMachine?: (code: string) => Promise<boolean>;
+    isCoreMachine?: (code: string) => Promise<boolean | undefined>;
   } = {},
-): Promise<Pack[]> {
+): Promise<Evaluation> {
   const policy = packPolicy(options.network ?? NETWORK);
   const now = (options.now ?? Date.now)();
   const fetchFn = options.fetchFn ?? fetch;
@@ -77,11 +83,17 @@ export async function listPacks(
   );
   const isCore =
     options.isCoreMachine ?? ((code: string) => machineIsCore(code, { now: () => now, fetchFn }));
+  let complete = true;
   const rippable = new Set<string>();
   for (const group of groups) {
     for (const pack of group) {
       // A pull we cannot hold is a pack where Borrow and trade never appears: such a machine is skipped before it is probed.
-      if (!(await isCore(pack.code))) continue;
+      const core = await isCore(pack.code);
+      if (core === undefined) {
+        complete = false;
+        continue;
+      }
+      if (!core) continue;
       if (!policy.probe) {
         // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
         const reported = cache.get(pack.code);
@@ -103,10 +115,53 @@ export async function listPacks(
       }
     }
   }
-  return choosePacks(groups, rippable);
+  return { packs: choosePacks(groups, rippable), complete };
+}
+
+export async function listPacks(options: Parameters<typeof evaluatePacks>[0] = {}): Promise<Pack[]> {
+  return (await evaluatePacks(options)).packs;
+}
+
+type Options = Parameters<typeof evaluatePacks>[0];
+let good: { packs: Pack[]; at: number } | undefined;
+let running: Promise<Evaluation> | undefined;
+const FRESH_MS = 60_000;
+
+function evaluateOnce(options: Options, now: number): Promise<Evaluation> {
+  running ??= evaluatePacks(options)
+    .then((result) => {
+      if (result.complete) good = { packs: result.packs, at: now };
+      return result;
+    })
+    .finally(() => {
+      running = undefined;
+    });
+  return running;
+}
+
+/**
+ * The pack row the route answers with. Once a complete evaluation exists it answers from it at once and, when it is
+ * a minute old, refreshes it in the background; an evaluation with an unanswered question is never kept as the good
+ * list, so a flaky read cannot shrink the row. On a cold start there is nothing to answer from, so it waits for one
+ * whole evaluation.
+ */
+export async function currentPacks(options: Options = {}): Promise<Pack[]> {
+  const now = (options.now ?? Date.now)();
+  if (good) {
+    if (now - good.at >= FRESH_MS) void evaluateOnce(options, now).catch(() => undefined);
+    return good.packs;
+  }
+  return (await evaluateOnce(options, now)).packs;
+}
+
+export function forgetPackList(): void {
+  good = undefined;
+  running = undefined;
 }
 
 /** Forgets what was learnt about a machine, for example after a rip found it empty. */
 export function markEmpty(code: string, now = Date.now()): void {
   cache.set(code, { rippable: false, at: now });
+  // The row drops it at once; the next answer is a fresh evaluation that may bring another machine in at that price.
+  if (good) good = { packs: good.packs.filter((p) => p.code !== code), at: 0 };
 }

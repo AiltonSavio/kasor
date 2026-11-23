@@ -141,22 +141,35 @@ export const ownersOnChain: OwnersOf = async (addresses) => {
   return new Map(addresses.map((a, i) => [a, value[i]?.owner]));
 };
 
+const verdicts = new Map<string, { at: number; core: boolean }>();
+
 /**
- * True when every card on the machine's first page is a Metaplex Core asset, the only kind our program can hold.
- * `getNfts` does not say which standard a card is, so the owner of each card's account decides. A machine whose page
- * or accounts cannot be read is not offered, and neither is one with a single token or programmable NFT on its page.
+ * Whether every card on the machine's first page is a Metaplex Core asset, the only kind our program can hold.
+ * `getNfts` does not say which standard a card is, so the owner of each card's account decides. Only a verdict read
+ * from the chain is a verdict: it is kept for five minutes and, when a later read fails, it stands as the last known
+ * one. When nothing was ever read (the page or the chain could not be asked) the answer is undefined: unknown, which
+ * is not the same as "not Core".
  */
-export async function machineIsCore(code: string, deps: Deps & { owners?: OwnersOf } = {}): Promise<boolean> {
+export async function machineIsCore(
+  code: string,
+  deps: Deps & { owners?: OwnersOf } = {},
+): Promise<boolean | undefined> {
+  const now = (deps.now ?? Date.now)();
+  const known = verdicts.get(code);
+  if (known && now - known.at < TTL_MS) return known.core;
   const page = await packPage(code, undefined, deps);
-  if (!page) return false;
+  if (!page) return known?.core;
   try {
     const owners = await (deps.owners ?? ownersOnChain)(page.items.map((c) => c.address));
-    return page.items.every((c) => owners.get(c.address) === CORE_PROGRAM);
+    const core = page.items.every((c) => owners.get(c.address) === CORE_PROGRAM);
+    verdicts.set(code, { at: now, core });
+    return core;
   } catch {
-    return false;
+    return known?.core;
   }
 }
 
 export function forgetPackPages(): void {
   pages.clear();
+  verdicts.clear();
 }

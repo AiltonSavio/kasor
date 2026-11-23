@@ -1,10 +1,10 @@
-import { listPacks, markEmpty } from "@/server/packs";
+import { currentPacks, markEmpty } from "@/server/packs";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    return Response.json({ packs: await listPacks() });
+    return Response.json({ packs: await currentPacks() });
   } catch {
     return Response.json(
       { packs: [], error: "Collector Crypt's pack list could not be read." },
