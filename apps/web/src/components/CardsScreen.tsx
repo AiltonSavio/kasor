@@ -204,8 +204,11 @@ export function CardsScreen() {
                             {r.name}
                           </span>
                         </span>
-                        <span className="yours-pills">
-                          <Pill>Sold {formatUsdc(BigInt(r.refund))}</Pill>
+                        <span className="yours-tag">
+                          <Pill>Sold</Pill>
+                        </span>
+                        <span className="yours-result">
+                          <span className="yours-pnl tone-flat">{formatUsdc(BigInt(r.refund))}</span>
                         </span>
                       </Link>
                     </li>

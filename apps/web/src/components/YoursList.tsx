@@ -12,12 +12,14 @@ function Frame({
   row,
   glow,
   sub,
-  pills,
+  tag,
+  result,
 }: {
   row: YoursRow;
   glow?: "profit" | "loss" | "flat";
   sub?: React.ReactNode;
-  pills: React.ReactNode;
+  tag: React.ReactNode;
+  result: React.ReactNode;
 }) {
   return (
     <li>
@@ -29,19 +31,20 @@ function Frame({
           </span>
           {sub ? <span className="muted yours-sub">{sub}</span> : null}
         </span>
-        <span className="yours-pills">{pills}</span>
+        <span className="yours-tag">{tag}</span>
+        <span className="yours-result">{result}</span>
       </Link>
     </li>
   );
 }
 
-function PnlPill({ pnl }: { pnl: bigint }) {
+function PnlText({ pnl }: { pnl: bigint }) {
   const t = pnlText(pnl);
   return (
-    <Pill tone={t.state === "flat" ? "neutral" : t.state}>
+    <span className={`yours-pnl tone-${t.state}`}>
       <span className="visually-hidden">{t.word} </span>
       {t.amount}
-    </Pill>
+    </span>
   );
 }
 
@@ -56,12 +59,8 @@ function Perp({ row, now }: { row: PerpRow; now: bigint }) {
           {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
         </>
       }
-      pills={
-        <>
-          <Pill tone={row.side === "long" ? "profit" : "loss"}>{positionWord(row.side, row.leverage)}</Pill>
-          <PnlPill pnl={row.pnl} />
-        </>
-      }
+      tag={<Pill tone={row.side === "long" ? "profit" : "loss"}>{positionWord(row.side, row.leverage)}</Pill>}
+      result={<PnlText pnl={row.pnl} />}
     />
   );
 }
@@ -77,12 +76,10 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
           {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
         </>
       }
-      pills={
-        <>
-          <Pill tone={row.outcome === "yes" ? "profit" : "loss"}>{row.outcome === "yes" ? "Yes" : "No"}</Pill>
-          <PnlPill pnl={row.pnl} />
-        </>
+      tag={
+        <Pill tone={row.outcome === "yes" ? "profit" : "loss"}>{row.outcome === "yes" ? "Yes" : "No"}</Pill>
       }
+      result={<PnlText pnl={row.pnl} />}
     />
   );
 }
@@ -93,12 +90,8 @@ function Owned({ row, nowDate }: { row: OwnedRow; nowDate: Date }) {
     <Frame
       row={row}
       sub={[row.grade, left ? `Buyback Window ${left}` : undefined].filter(Boolean).join(" · ") || undefined}
-      pills={
-        <>
-          {row.status ? <Pill>{row.status}</Pill> : <Pill>Kept</Pill>}
-          <Pill>{formatUsdc(row.value)}</Pill>
-        </>
-      }
+      tag={<Pill>{row.status ?? "Kept"}</Pill>}
+      result={<span className="yours-pnl tone-flat">{formatUsdc(row.value)}</span>}
     />
   );
 }

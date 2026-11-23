@@ -11,8 +11,8 @@ const H = 128;
 const PAD = 8;
 
 /**
- * The market's price since the position's entry, with dashed lines at the entry price and at the liquidation price and a dot
- * at the mark, each named in a legend under the chart (13 px, no label sits on a line). The price is Coinbase's.
+ * The market's price since the position's entry, with dashed lines at the mark, the entry price and the liquidation price
+ * at the mark, a soft fill under the line, each dashed line named with its price at the right edge. The price is Coinbase's.
  */
 export function PriceChart({
   points,
@@ -44,40 +44,55 @@ export function PriceChart({
   const t1 = points[points.length - 1]?.time ?? 1;
   const x = (t: number) => PAD + ((t - t0) / Math.max(t1 - t0, 1)) * (W - 2 * PAD);
   const line = points.map((p) => `${x(p.time).toFixed(1)},${y(p.price).toFixed(1)}`).join(" ");
-  const last = points[points.length - 1];
+
+  const labels = [
+    { key: "mark", name: "Mark", value: mark, top: y(mark) },
+    { key: "entry", name: "Entry", value: entry, top: y(entry) },
+    { key: "liq", name: "Liquidation", value: liquidation, top: liqY },
+  ];
+  const tone = state === "flat" ? "flat" : state;
+  const gradient = `chart-fill-${market}-${tone}`;
+  const color = state === "loss" ? "#ff5d5d" : state === "profit" ? "#3ddc84" : "#c4bfb9";
 
   return (
     <figure className="chart">
       {points.length >= 2 ? (
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          preserveAspectRatio="none"
-          className="chart-svg"
-          role="img"
-          aria-label={`${market} price since entry`}
-        >
-          <line x1={PAD} x2={W - PAD} y1={y(entry)} y2={y(entry)} className="chart-entry" />
-          <line x1={PAD} x2={W - PAD} y1={liqY} y2={liqY} className="chart-liq" />
-          <polyline points={line} fill="none" className={`chart-line chart-${state}`} />
-          {last ? (
-            <circle cx={x(last.time)} cy={y(mark)} r="4.5" className={`chart-dot chart-${state}`} />
-          ) : null}
-        </svg>
+        <div className="chart-plot">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            preserveAspectRatio="none"
+            className="chart-svg"
+            role="img"
+            aria-label={`${market} price since entry, entry ${formatUsdc(entry)}, liquidation ${formatUsdc(liquidation)}, ${range.liquidation.distancePct}% ${range.liquidation.direction}`}
+          >
+            <defs>
+              <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor={color} stopOpacity="0.4" />
+                <stop offset="1" stopColor={color} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <polygon
+              points={`${x(t0).toFixed(1)},${H} ${line} ${x(t1).toFixed(1)},${H}`}
+              fill={`url(#${gradient})`}
+            />
+            <line x1={PAD} x2={W - PAD} y1={y(mark)} y2={y(mark)} className="chart-mark" />
+            <line x1={PAD} x2={W - PAD} y1={y(entry)} y2={y(entry)} className="chart-entry" />
+            <line x1={PAD} x2={W - PAD} y1={liqY} y2={liqY} className="chart-liq" />
+            <polyline points={line} fill="none" className={`chart-line chart-${state}`} />
+          </svg>
+          {labels.map((l) => (
+            <span
+              key={l.key}
+              className={`chart-label chart-label-${l.key}`}
+              style={{ top: `${(l.top / H) * 100}%` }}
+            >
+              {l.name} {formatUsdc(l.value)}
+            </span>
+          ))}
+        </div>
       ) : (
         <p className="muted chart-empty">The price history since entry could not be read.</p>
       )}
-      <figcaption className="chart-legend">
-        <span>
-          <i className="swatch swatch-entry" aria-hidden="true" /> Entry {formatUsdc(entry)}
-        </span>
-        <span>
-          <i className={`swatch swatch-dot swatch-${state}`} aria-hidden="true" /> Mark {formatUsdc(mark)}
-        </span>
-        <span className="liq-label">
-          <i className="swatch swatch-liq" aria-hidden="true" /> Liquidation {formatUsdc(liquidation)} ·{" "}
-          {range.liquidation.distancePct}% {range.liquidation.direction}
-        </span>
-      </figcaption>
     </figure>
   );
 }

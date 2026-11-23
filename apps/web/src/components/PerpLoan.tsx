@@ -59,6 +59,10 @@ export function PerpLoan(p: Props) {
         </div>
 
         <div className="card-page-body perp-body">
+          <h1 className={`card-title perp-name title-${titleSize(name)}`} title={name}>
+            {name}
+          </h1>
+
           {mark && trade && pnl ? (
             <BigNumber
               label={pnl.word}
@@ -80,10 +84,6 @@ export function PerpLoan(p: Props) {
               <span className="muted">{trade.market}</span>
             </div>
           ) : null}
-
-          <h1 className={`card-title perp-name title-${titleSize(name)}`} title={name}>
-            {name}
-          </h1>
 
           {mark && trade ? (
             <div className="stat-row">
@@ -131,32 +131,31 @@ export function PerpLoan(p: Props) {
           {!p.isPlayer ? (
             <p className="muted">Connect the wallet that borrowed to repay or give up this Card.</p>
           ) : null}
+          <PinnedBar className="action-bar">
+            {p.error ? (
+              <p className="error" role="alert">
+                {p.error}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!p.isPlayer || p.busy !== undefined}
+              onClick={p.onReclaim}
+            >
+              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatUsdc(owed)}`}
+            </button>
+            <button
+              type="button"
+              className="link-btn"
+              disabled={!p.isPlayer || p.busy !== undefined}
+              onClick={p.onGiveUp}
+            >
+              {p.busy === "settle" ? "Selling" : "Give up the Card"}
+            </button>
+          </PinnedBar>
         </div>
       </div>
-
-      <PinnedBar className="action-bar">
-        {p.error ? (
-          <p className="error" role="alert">
-            {p.error}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          className="btn primary"
-          disabled={!p.isPlayer || p.busy !== undefined}
-          onClick={p.onReclaim}
-        >
-          {p.busy === "reclaim" ? "Repaying" : `Repay ${formatUsdc(owed)}`}
-        </button>
-        <button
-          type="button"
-          className="link-btn"
-          disabled={!p.isPlayer || p.busy !== undefined}
-          onClick={p.onGiveUp}
-        >
-          {p.busy === "settle" ? "Selling" : "Give up the Card"}
-        </button>
-      </PinnedBar>
     </div>
   );
 }
