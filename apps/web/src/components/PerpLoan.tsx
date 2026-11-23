@@ -3,6 +3,7 @@ import { formatDeadline } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
 import type { OpenLoan } from "@/lib/loans";
+import { MARKETS } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionWord } from "@/lib/position";
 import { CARDS } from "@/lib/routes";
@@ -19,7 +20,7 @@ type Props = {
   loan: OpenLoan;
   trade?: SimulatedTrade;
   mark?: Mark;
-  /** SOL's live price, in USD micro-units. */
+  /** The market's live price, in USD micro-units. */
   price?: bigint;
   now: bigint;
   points: { time: number; price: bigint }[];
@@ -62,7 +63,7 @@ export function PerpLoan(p: Props) {
           {trade ? (
             <div className="position-line ruled">
               <span className="coin" aria-hidden="true">
-                S
+                {MARKETS[trade.market].glyph}
               </span>
               <svg
                 className={`dir dir-${trade.side}`}
@@ -81,7 +82,7 @@ export function PerpLoan(p: Props) {
                 />
               </svg>
               <strong>{positionWord(trade.side, trade.leverage)}</strong>
-              <span className="muted">SOL</span>
+              <span className="muted">{trade.market}</span>
             </div>
           ) : null}
 
@@ -133,6 +134,7 @@ export function PerpLoan(p: Props) {
               liquidation={mark.liquidationPrice}
               state={pnl.state}
               side={trade.side}
+              market={trade.market}
             />
           ) : null}
 

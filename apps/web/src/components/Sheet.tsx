@@ -13,11 +13,15 @@ import {
 } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
+import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 
-export type SheetChoice = { principal: bigint; side: Side; leverage: Leverage };
+export type SheetChoice = { principal: bigint; market: MarketKey; side: Side; leverage: Leverage };
+
+/** Leverage is preselected at 3x when the sheet opens; 10x stays the top. */
+const DEFAULT_LEVERAGE: Leverage = 3;
 
 const CENT = 10_000n;
 
@@ -45,8 +49,9 @@ export function Sheet({
     const half = (range.max / 2n / 1_000_000n) * 1_000_000n;
     return half < range.min ? range.min : half;
   });
+  const [market, setMarket] = useState<MarketKey>(DEFAULT_MARKET);
   const [side, setSide] = useState<Side>("long");
-  const [leverage, setLeverage] = useState<Leverage>(5);
+  const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   useEffect(() => {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
@@ -102,7 +107,20 @@ export function Sheet({
         <section className="b-section" aria-label="Trade">
           <div className="b-row bare">
             <span className="b-label">Trade</span>
-            <span className="b-value">SOL</span>
+            <fieldset className="b-pillset" aria-label="Market">
+              {MARKET_KEYS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={market === m}
+                  className={market === m ? "b-pill on" : "b-pill"}
+                  disabled={busy}
+                  onClick={() => setMarket(m)}
+                >
+                  {m}
+                </button>
+              ))}
+            </fieldset>
           </div>
           <div className="b-pills">
             <fieldset className="b-pillset" aria-label="Direction">
@@ -195,7 +213,7 @@ export function Sheet({
           type="button"
           className="btn primary"
           disabled={busy || !canBorrow}
-          onClick={() => onBorrow({ principal, side, leverage })}
+          onClick={() => onBorrow({ principal, market, side, leverage })}
         >
           Borrow {formatUsdc(principal)} and trade
         </button>

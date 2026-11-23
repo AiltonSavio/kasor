@@ -6,7 +6,7 @@ import { drawRange } from "./borrow";
 import type { LimitsRead } from "./chain";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { describeError, type Reveal } from "./flow";
-import { fetchSolPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
+import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
@@ -55,6 +55,7 @@ export async function runBorrow(input: {
     onProgress("Placing the simulated trade");
     const requested = requestSimulatedTrade({
       card,
+      market: choice.market,
       side: choice.side,
       leverage: choice.leverage,
       collateral: choice.principal,
@@ -62,7 +63,7 @@ export async function runBorrow(input: {
     });
     saveTrade(requested);
     try {
-      saveTrade(fillTrade(requested, await fetchSolPrice(), Date.now()));
+      saveTrade(fillTrade(requested, await fetchMarketPrice(choice.market), Date.now()));
     } catch {
       // the Card screen fills the order when it can read a price
     }

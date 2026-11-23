@@ -1,4 +1,5 @@
 import type { Side } from "./borrow";
+import { MARKETS, type MarketKey, marketOf } from "./markets";
 
 export type TradeStatus = "requested" | "open" | "closed";
 
@@ -9,6 +10,8 @@ export type TradeStatus = "requested" | "open" | "closed";
 export type SimulatedTrade = {
   simulated: true;
   card: string;
+  /** The perp market the trade follows. A trade remembered before markets existed has none and reads as the default. */
+  market: MarketKey;
   side: Side;
   leverage: number;
   /** USDC base units drawn: the collateral. */
@@ -27,14 +30,18 @@ const MICRO = 1_000_000;
 export function parseCoinbasePrice(body: unknown): bigint {
   const amount = (body as { data?: { amount?: unknown } })?.data?.amount;
   const price = typeof amount === "string" ? Number(amount) : Number.NaN;
-  if (!Number.isFinite(price) || price <= 0) throw new Error("The SOL price source returned no price");
+  if (!Number.isFinite(price) || price <= 0) throw new Error("The price source returned no price");
   return BigInt(Math.round(price * MICRO));
 }
 
-/** The live SOL/USD price from Coinbase's public spot endpoint (it answers with CORS `*`). */
-export async function fetchSolPrice(): Promise<bigint> {
-  const res = await fetch("https://api.coinbase.com/v2/prices/SOL-USD/spot");
-  if (!res.ok) throw new Error(`The SOL price source answered ${res.status}`);
+export function spotUrl(market: MarketKey): string {
+  return `https://api.coinbase.com/v2/prices/${MARKETS[market].coinbaseProduct}/spot`;
+}
+
+/** The live price of a market in USD from Coinbase's public spot endpoint (it answers with CORS `*`). */
+export async function fetchMarketPrice(market: MarketKey): Promise<bigint> {
+  const res = await fetch(spotUrl(market));
+  if (!res.ok) throw new Error(`The ${market} price source answered ${res.status}`);
   return parseCoinbasePrice(await res.json());
 }
 
@@ -43,6 +50,7 @@ export type FilledTrade = SimulatedTrade & { entryPrice: bigint };
 
 export function requestSimulatedTrade(input: {
   card: string;
+  market: MarketKey;
   side: Side;
   leverage: number;
   collateral: bigint;
@@ -51,6 +59,7 @@ export function requestSimulatedTrade(input: {
   return {
     simulated: true,
     card: input.card,
+    market: input.market,
     side: input.side,
     leverage: input.leverage,
     collateral: input.collateral,
@@ -72,6 +81,7 @@ export function closeTrade(trade: SimulatedTrade, price: bigint, now: number): F
 /** Request and fill in one step, for callers that already have the price. */
 export function openSimulatedTrade(input: {
   card: string;
+  market: MarketKey;
   side: Side;
   leverage: number;
   collateral: bigint;
@@ -97,7 +107,8 @@ export function markTrade(trade: FilledTrade, price: bigint): Mark {
 
 const KEY = (card: string) => `card-margin:simulated-trade:${card}`;
 
-type Stored = Omit<SimulatedTrade, "collateral" | "entryPrice" | "exitPrice"> & {
+type Stored = Omit<SimulatedTrade, "collateral" | "entryPrice" | "exitPrice" | "market"> & {
+  market?: string;
   collateral: string;
   entryPrice?: string;
   exitPrice?: string;
@@ -122,6 +133,7 @@ export function parseStoredTrade(raw: string): SimulatedTrade {
   const s = JSON.parse(raw) as Stored & { openedAt?: number };
   return {
     ...s,
+    market: marketOf(s.market).key,
     collateral: BigInt(s.collateral),
     entryPrice: s.entryPrice === undefined ? undefined : BigInt(s.entryPrice),
     exitPrice: s.exitPrice === undefined ? undefined : BigInt(s.exitPrice),

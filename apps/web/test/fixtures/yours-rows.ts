@@ -11,6 +11,7 @@ export const owned: OwnedRow = {
 };
 export const longRow: PerpRow = {
   kind: "perp",
+  market: "BTC",
   card: "LongCard11111111111111111111111111111111111",
   name: "Moss Heron PSA 10",
   value: 226_000_000n,
@@ -23,6 +24,7 @@ export const longRow: PerpRow = {
 };
 export const shortRow: PerpRow = {
   kind: "perp",
+  market: "ETH",
   card: "ShortCard1111111111111111111111111111111111",
   name: "Tide Beetle PSA 10",
   value: 150_000_000n,

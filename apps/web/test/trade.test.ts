@@ -25,6 +25,7 @@ describe("parseCoinbasePrice (real response)", () => {
 describe("a simulated 5x SOL long on $30 (the walk-through)", () => {
   const trade = openSimulatedTrade({
     card: "c",
+    market: "SOL",
     side: "long",
     leverage: 5,
     collateral: 30_000_000n,
@@ -52,6 +53,7 @@ describe("the Jupiter path (request building against ticket 03's saved response)
       buildIncreaseRequest({
         wallet: "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab",
         principal: 30_000_000n,
+        market: "SOL",
         side: "long",
         leverage: 5,
       }),
@@ -67,7 +69,7 @@ describe("the Jupiter path (request building against ticket 03's saved response)
   });
   it("refuses collateral under Jupiter's $10 minimum", () => {
     expect(() =>
-      buildIncreaseRequest({ wallet: "w", principal: 9_000_000n, side: "long", leverage: 2 }),
+      buildIncreaseRequest({ wallet: "w", market: "SOL", principal: 9_000_000n, side: "long", leverage: 2 }),
     ).toThrow(/\$10/);
   });
   it("parses the saved response: position, transaction and quote", () => {
@@ -89,6 +91,7 @@ describe("the Jupiter path (request building against ticket 03's saved response)
 describe("a simulated trade has three separate states", () => {
   const requested = requestSimulatedTrade({
     card: "c",
+    market: "SOL",
     side: "long",
     leverage: 5,
     collateral: 11_000_000n,

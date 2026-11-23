@@ -1,5 +1,6 @@
 import type { Side } from "@/lib/borrow";
 import { chartRange } from "@/lib/chartRange";
+import type { MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import type { PositionState } from "@/lib/position";
 
@@ -10,7 +11,7 @@ const H = 128;
 const PAD = 8;
 
 /**
- * SOL's price since the position's entry, with dashed lines at the entry price and at the liquidation price and a dot
+ * The market's price since the position's entry, with dashed lines at the entry price and at the liquidation price and a dot
  * at the mark, each named in a legend under the chart (13 px, no label sits on a line). The price is Coinbase's.
  */
 export function PriceChart({
@@ -20,6 +21,7 @@ export function PriceChart({
   liquidation,
   state,
   side,
+  market,
 }: {
   points: Point[];
   entry: bigint;
@@ -27,6 +29,7 @@ export function PriceChart({
   liquidation: bigint;
   state: PositionState;
   side: Side;
+  market: MarketKey;
 }) {
   const range = chartRange({ prices: points.map((p) => p.price), entry, mark, liquidation, side });
   const span = range.hi - range.lo || 1;
@@ -51,7 +54,7 @@ export function PriceChart({
           preserveAspectRatio="none"
           className="chart-svg"
           role="img"
-          aria-label="SOL price since entry"
+          aria-label={`${market} price since entry`}
         >
           <line x1={PAD} x2={W - PAD} y1={y(entry)} y2={y(entry)} className="chart-entry" />
           <line x1={PAD} x2={W - PAD} y1={liqY} y2={liqY} className="chart-liq" />

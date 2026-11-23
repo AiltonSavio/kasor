@@ -1,4 +1,5 @@
 import type { Leverage, Side } from "./borrow";
+import { MARKETS, type MarketKey } from "./markets";
 
 /**
  * Mainnet only, and never reached in this devnet build: after the Draw confirms, Jupiter's API builds the
@@ -9,7 +10,7 @@ export const JUPITER_PERPS = "https://perps-api.jup.ag/v2";
 const MAX_SLIPPAGE_BPS = "200";
 
 export type IncreaseRequest = {
-  asset: "SOL";
+  asset: string;
   inputToken: "USDC";
   inputTokenAmount: string;
   side: Side;
@@ -20,6 +21,7 @@ export type IncreaseRequest = {
 
 export function buildIncreaseRequest(input: {
   wallet: string;
+  market: MarketKey;
   /** Principal in USDC base units; Jupiter needs at least $10 of collateral. */
   principal: bigint;
   side: Side;
@@ -27,7 +29,7 @@ export function buildIncreaseRequest(input: {
 }): IncreaseRequest {
   if (input.principal < 10_000_000n) throw new Error("Jupiter Perps needs at least $10 of collateral");
   return {
-    asset: "SOL",
+    asset: MARKETS[input.market].jupiterAsset,
     inputToken: "USDC",
     inputTokenAmount: input.principal.toString(),
     side: input.side,

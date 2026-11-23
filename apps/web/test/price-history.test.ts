@@ -35,6 +35,7 @@ describe("how fine the candles are", () => {
 describe("the position's profit and loss since entry", () => {
   const trade = openSimulatedTrade({
     card: "c",
+    market: "SOL",
     side: "long",
     leverage: 5,
     collateral: 84_000_000n,

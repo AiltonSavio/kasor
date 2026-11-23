@@ -1,3 +1,4 @@
+import { MARKETS, type MarketKey } from "./markets";
 import type { FilledTrade } from "./trade";
 
 export type Candle = { time: number; close: bigint };
@@ -26,14 +27,20 @@ export function chooseGranularity(spanSeconds: number): number {
   return SIZES.find((g) => spanSeconds / g <= MAX_CANDLES) ?? SIZES[SIZES.length - 1] ?? 86_400;
 }
 
-/** SOL/USD closes from `fromSeconds` to now, from Coinbase's public candles (CORS open). Empty when it cannot be read. */
-export async function fetchCandles(fromSeconds: number, toSeconds: number): Promise<Candle[]> {
+export function candlesUrl(market: MarketKey, granularity: number, startIso: string, endIso: string): string {
+  return `https://api.exchange.coinbase.com/products/${MARKETS[market].coinbaseProduct}/candles?granularity=${granularity}&start=${startIso}&end=${endIso}`;
+}
+
+/** A market's USD closes from `fromSeconds` to `toSeconds`, from Coinbase's public candles (CORS open). Empty when it cannot be read. */
+export async function fetchCandles(
+  market: MarketKey,
+  fromSeconds: number,
+  toSeconds: number,
+): Promise<Candle[]> {
   const granularity = chooseGranularity(Math.max(toSeconds - fromSeconds, 60));
   const iso = (s: number) => new Date(s * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
   try {
-    const res = await fetch(
-      `https://api.exchange.coinbase.com/products/SOL-USD/candles?granularity=${granularity}&start=${iso(fromSeconds)}&end=${iso(toSeconds)}`,
-    );
+    const res = await fetch(candlesUrl(market, granularity, iso(fromSeconds), iso(toSeconds)));
     return res.ok ? parseCandles(await res.json()) : [];
   } catch {
     return [];
