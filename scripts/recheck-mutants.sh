@@ -33,7 +33,7 @@ run_mutant() {
 VERSIONS="[VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant list-loses-1 $S/state.rs "$VERSIONS" "[VERSION_WITH_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant list-loses-2 $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_FORFEIT, VERSION_WITHOUT_FORFEIT];"
-run_mutant loan-version-3 $S/state.rs "pub const LOAN_VERSION: u8 = 2;" "pub const LOAN_VERSION: u8 = 3;"
+run_mutant loan-version-3 $S/state.rs "pub const LOAN_VERSION: u8 = 3;" "pub const LOAN_VERSION: u8 = 4;"
 run_mutant receipt-fix-reverted $S/instructions/forfeit.rs \
   "if view.frozen || (view.amount > 0 && !claim_can_receive) {" "if view.frozen || !claim_can_receive {"
 run_mutant version-check-removed $S/instructions/forfeit.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion2)," "VERSION_WITHOUT_FORFEIT => {}"
@@ -48,7 +48,12 @@ run_mutant loan-number-check-removed $S/instructions/forfeit.rs "loan.loan_numbe
 run_mutant treasury-can-be-reset $S/instructions/set_treasury.rs "config.treasury == Pubkey::default()," "true,"
 run_mutant draw-without-treasury $S/instructions/draw.rs "config.treasury != Pubkey::default()," "true,"
 run_mutant cap-ignores-forfeited $S/instructions/draw.rs ".checked_add(config.forfeited_unpaid)" ".checked_add(0)"
-run_mutant repay-above-unpaid $S/instructions/repay_forfeited.rs "amount <= ctx.accounts.config.forfeited_unpaid," "true,"
+run_mutant repay-without-transfer $S/instructions/repay_forfeited.rs "    token::transfer_checked(" "    std::mem::drop((" \
+  $S/instructions/repay_forfeited.rs "        a.usdc_mint.decimals,
+    )?;" "        a.usdc_mint.decimals,
+    ));"
+run_mutant forfeit-accepts-version-2 $S/instructions/forfeit.rs "VERSION_WITH_FORFEIT => {}" "VERSION_WITH_FORFEIT | 2 => {}"
+run_mutant migrate-version-not-bumped $S/instructions/migrate_config.rs "        version: CONFIG_VERSION," "        version: old.version,"
 run_mutant repay-total-not-lowered $S/instructions/repay_forfeited.rs ".checked_sub(amount)" ".checked_sub(0)"
 run_mutant migrate-any-signer $S/instructions/migrate_config.rs "    require_keys_eq!(
         old.admin,

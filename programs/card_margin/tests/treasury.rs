@@ -212,3 +212,100 @@ fn only_the_admin_can_repay_and_an_admin_without_the_usdc_changes_nothing() {
         "the total falls only when the USDC arrived"
     );
 }
+
+// ---------------------------------------------------------------- nothing else touches them
+
+#[test]
+fn update_config_cannot_touch_the_treasury_or_the_forfeited_total() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 55 * USDC);
+    let before = config(&s.w);
+    assert_ne!(before.treasury, Pubkey::default());
+    let ix = update_config_ix(
+        &s.w.admin.pubkey(),
+        Pubkey::new_unique(),
+        card_margin::state::Limits {
+            fee_bps: 200,
+            ..default_limits()
+        },
+    );
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    let after = config(&s.w);
+    assert_eq!(after.limits.fee_bps, 200);
+    assert_eq!(
+        (
+            after.treasury,
+            after.forfeited_unpaid,
+            after.outstanding_principal,
+            after.funded
+        ),
+        (
+            before.treasury,
+            before.forfeited_unpaid,
+            before.outstanding_principal,
+            before.funded
+        )
+    );
+}
+
+/// The whole path with no stand-in: a real forfeiture raises the forfeited total, the cap then refuses a Draw, and a real
+/// repayment lets it through.
+#[test]
+fn a_real_forfeiture_uses_up_the_cap_until_the_admin_repays_it() {
+    let mut s = setup();
+    let ix = update_config_ix(
+        &s.w.admin.pubkey(),
+        s.w.attestor,
+        card_margin::state::Limits {
+            max_loan: 30 * USDC,
+            max_outstanding: 30 * USDC,
+            ..default_limits()
+        },
+    );
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    let a = Attempt::valid(&s);
+    run(&mut s, &a).unwrap();
+    let l = loan(&s.w, &s.card).unwrap();
+    s.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let treasury = s.w.treasury.pubkey();
+    let ix = forfeit_ix(
+        &caller.pubkey(),
+        &s.player.pubkey(),
+        &s.card,
+        &s.collection,
+        &treasury,
+        1,
+    );
+    s.w.h.send(&caller, &[], &[ix]).unwrap();
+    assert_eq!(config(&s.w).forfeited_unpaid, 30 * USDC);
+
+    // A second Card, deposited by the same Player.
+    let second = Pubkey::new_unique();
+    let player = s.player.pubkey();
+    s.w.h.copy_card_to(&pk(CARD), second, &player);
+    let ix = deposit_card_ix(&player, &second, &s.collection);
+    s.w.h.send(&s.player, &[], &[ix]).unwrap();
+    s.card = second;
+    s.custody = custody_address(&second);
+    let now =
+        s.w.h
+            .svm
+            .get_sysvar::<solana_sdk::clock::Clock>()
+            .unix_timestamp;
+    let mut a = Attempt::valid(&s);
+    a.window_end = now + 72 * 3_600;
+    a.quote.expires_at = now + 600;
+    a.signed.quote.expires_at = now + 600;
+    a.quote.quote_id = 5;
+    a.signed.quote.quote_id = 5;
+    let error = run(&mut s, &a).expect_err("the forfeited principal fills the cap");
+    assert!(error.contains("AboveTotalCap"), "{error}");
+
+    let admin = s.w.admin.pubkey();
+    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 30 * USDC);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    run(&mut s, &a).expect("after the repayment the Draw fits");
+}

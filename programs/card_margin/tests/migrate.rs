@@ -191,3 +191,50 @@ fn the_new_fields_do_not_sit_at_a_fixed_offset_when_longest_loan_is_none() {
     anchor_lang::AnchorSerialize::serialize(&some, &mut bytes).unwrap();
     assert_eq!(bytes.len(), CONFIG_V1_LEN, "Some fills the allocation");
 }
+
+/// The Config account as it stands on devnet (read-only dump, 257 bytes, version 1), with only the admin key replaced by
+/// the test's, because the real admin's key is not ours to sign with.
+#[test]
+fn the_real_devnet_config_migrates_with_every_field_kept() {
+    let mut w = initialized();
+    let mut account = read_account("devnet_config_v1");
+    assert_eq!((account.data.len(), account.data[8]), (CONFIG_V1_LEN, 1));
+    account.data[12..44].copy_from_slice(w.admin.pubkey().as_ref());
+    let old: ConfigV1 =
+        anchor_lang::AnchorDeserialize::deserialize(&mut &account.data[8..]).unwrap();
+    w.h.svm.set_account(config_address(), account).unwrap();
+    let ix = migrate_config_ix(&w.admin.pubkey());
+    w.h.send(&w.admin, &[], &[ix]).unwrap();
+    assert_preserved_except_paused(&w, &old);
+}
+
+fn assert_preserved_except_paused(w: &World, old: &ConfigV1) {
+    let c = config(w);
+    assert_eq!(c.version, 2);
+    assert_eq!(c.paused, old.paused);
+    assert_eq!(c.limits, old.limits);
+    assert_eq!(
+        (c.bump, c.pool_bump, c.admin, c.attestor),
+        (old.bump, old.pool_bump, old.admin, old.attestor)
+    );
+    assert_eq!(
+        (c.usdc_mint, c.cc_program, c.cc_policy),
+        (old.usdc_mint, old.cc_program, old.cc_policy)
+    );
+    assert_eq!(
+        (c.outstanding_principal, c.funded, c.next_loan_number),
+        (old.outstanding_principal, old.funded, old.next_loan_number)
+    );
+    assert_eq!((c.treasury, c.forfeited_unpaid), (Pubkey::default(), 0));
+}
+
+/// A Deposited Loan's Reclaim takes no Config, so it keeps working on a Config nobody has migrated yet.
+#[test]
+fn a_deposited_loans_reclaim_works_on_an_unmigrated_config() {
+    let mut s = setup();
+    downgrade_to_version_1(&mut s.w, None);
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection, 1);
+    s.w.h.send(&player, &[], &[ix]).unwrap();
+    assert_eq!(s.w.h.card_owner(), player.pubkey());
+}
