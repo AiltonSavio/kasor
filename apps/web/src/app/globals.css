@@ -2675,7 +2675,7 @@ body:has(.pinned-bar) {
 .guide-heading {
   margin: 0;
   font-weight: 800;
-  font-size: 24px;
+  font-size: 30px;
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
@@ -2690,9 +2690,10 @@ body:has(.pinned-bar) {
   display: grid;
   gap: 10px;
   justify-items: start;
-  padding: 18px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  padding: 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: 18px;
+  background: var(--tile);
 }
 
 .guide-figure .meter {
@@ -2707,7 +2708,7 @@ body:has(.pinned-bar) {
 
 .guide-big {
   font-weight: 800;
-  font-size: 44px;
+  font-size: 48px;
   letter-spacing: -0.02em;
   line-height: 1;
 }
@@ -2741,19 +2742,6 @@ body:has(.pinned-bar) {
 .account {
   display: grid;
   gap: 14px;
-}
-
-.account-row {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.account-label {
-  font-weight: 800;
-  font-size: 18px;
 }
 
 .account-address {
@@ -3516,4 +3504,28 @@ body:has(.pinned-bar) {
   .odds-pct {
     font-size: 56px;
   }
+}
+
+.account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-short {
+  font-weight: 800;
+  font-size: 24px;
+}
+
+.account-copy {
+  margin-left: auto;
+}
+
+.stat-tile.wide.account-balance .stat-value {
+  font-size: 40px;
+}
+
+.account-out {
+  justify-self: center;
 }

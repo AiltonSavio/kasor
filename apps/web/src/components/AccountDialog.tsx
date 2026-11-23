@@ -6,8 +6,11 @@ import { accountMenuReducer, initialMenu } from "@/lib/accountMenu";
 import { formatUsdc } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
 import { Dialog } from "./Dialog";
+import { Pill } from "./Pill";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
+
+const shortAddress = (a: string) => `${a.slice(0, 4)}...${a.slice(-4)}`;
 
 /**
  * The connected wallet's account menu: its address with a copy button, the wallet's name, the USDC balance, on devnet the
@@ -42,23 +45,24 @@ export function AccountDialog() {
     <Dialog open={accountOpen && wallet !== undefined} title="Account" onClose={closeAccount}>
       {wallet ? (
         <div className="account">
-          <div className="account-row">
-            <span className="account-label">{wallet.name}</span>
-            <span className="account-address">{wallet.address}</span>
-            <button type="button" className="btn secondary small" onClick={copy}>
+          <div className="account-head">
+            <span className="account-short">{shortAddress(wallet.address)}</span>
+            {!MAINNET ? <Pill tone="amber">Devnet</Pill> : null}
+            <button type="button" className="btn secondary small account-copy" onClick={copy}>
               {menu.copied ? "Copied" : "Copy address"}
             </button>
           </div>
-          <div className="b-row">
-            <span className="b-label">USDC balance</span>
-            <span className="b-value">{balance !== undefined ? formatUsdc(balance) : "Reading"}</span>
+          <p className="muted account-address">{wallet.address}</p>
+          <div className="stat-tile wide account-balance">
+            <span className="stat-label">USDC balance</span>
+            <span className="stat-value">{balance !== undefined ? formatUsdc(balance) : "Reading"}</span>
           </div>
           {fundingAction === "starter" ? (
-            <button type="button" className="btn secondary small" onClick={starter} disabled={busy}>
+            <button type="button" className="btn primary" onClick={starter} disabled={busy}>
               {busy ? "Getting starter funds" : "Get starter funds"}
             </button>
           ) : fundingAction === "faucet" ? (
-            <button type="button" className="btn secondary small" onClick={faucet} disabled={busy}>
+            <button type="button" className="btn primary" onClick={faucet} disabled={busy}>
               Get {faucetAmount.toString()} devnet USDC
             </button>
           ) : null}
@@ -71,7 +75,7 @@ export function AccountDialog() {
           <Link href={CARDS} className="account-link" onClick={closeAccount}>
             Your Cards
           </Link>
-          <button type="button" className="btn secondary" onClick={disconnect}>
+          <button type="button" className="link-btn account-out" onClick={disconnect}>
             Disconnect
           </button>
         </div>

@@ -307,7 +307,9 @@ if (process.env.WITH_WALLET) {
   const menuOpen = await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
   ok("wallet: its button opens the account menu", menuOpen);
   if (menuOpen) {
-    const m = JSON.parse(await js(`JSON.stringify({ title: document.querySelector("dialog[open] .dialog-title")?.textContent, connectList: !!document.querySelector("dialog[open] .wallet-rows"), address: document.querySelector("dialog[open] .account-address")?.textContent.length > 30, copy: !![...document.querySelectorAll("dialog[open] button")].find((b) => /Copy address/.test(b.textContent)), balance: /USDC balance/.test(document.querySelector("dialog[open]").innerText), cards: !!document.querySelector('dialog[open] a[href="/cards"]'), disconnect: !![...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Disconnect") })`));
+    await sleep(700);
+    await shot(`account-menu-wallet.png`);
+  const m = JSON.parse(await js(`JSON.stringify({ title: document.querySelector("dialog[open] .dialog-title")?.textContent, connectList: !!document.querySelector("dialog[open] .wallet-rows"), address: document.querySelector("dialog[open] .account-address")?.textContent.length > 30, copy: !![...document.querySelectorAll("dialog[open] button")].find((b) => /Copy address/.test(b.textContent)), balance: /USDC balance/.test(document.querySelector("dialog[open]").innerText), cards: !!document.querySelector('dialog[open] a[href="/cards"]'), disconnect: !![...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Disconnect") })`));
     ok("wallet: the account menu shows the address, copy, balance, Your Cards and Disconnect, not the Connect list", m.title === "Account" && !m.connectList && m.address && m.copy && m.balance && m.cards && m.disconnect, JSON.stringify(m));
     await key("Escape", 27);
     ok("wallet: Escape closes the account menu", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 5000));

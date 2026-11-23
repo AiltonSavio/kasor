@@ -5,6 +5,7 @@ import { browserStorage, createGuide, type GuideEnd, guideStepper, runWithGuide 
 import { GUIDE_STEPS } from "@/lib/guideSteps";
 import { Dialog } from "./Dialog";
 import { Meter } from "./Meter";
+import { Pill } from "./Pill";
 
 type GuideApi = {
   /** Shows the guide now (from "How it works"); resolves when it is finished or skipped. */
@@ -97,8 +98,8 @@ export function GuideProvider({ children }: { children: ReactNode }) {
       <Dialog open={open} title="How it works" onClose={() => end("skipped")}>
         {step ? (
           <div className="guide">
-            <p className="muted guide-counter" aria-live="polite">
-              {s.counter}
+            <p className="guide-counter" aria-live="polite">
+              <Pill>{s.counter}</Pill>
             </p>
             <h3 className="guide-heading">{step.heading}</h3>
             <p className="guide-line">{step.line}</p>
