@@ -45,6 +45,17 @@ run_mutant forfeited-total-not-moved $S/instructions/forfeit.rs ".checked_add(pr
 run_mutant open-total-not-reduced $S/instructions/forfeit.rs ".checked_sub(principal)" ".checked_sub(0)"
 run_mutant player-rent-not-returned $S/instructions/forfeit.rs "close = player," ""
 run_mutant loan-number-check-removed $S/instructions/forfeit.rs "loan.loan_number == expected_loan_number," "true,"
+run_mutant treasury-can-be-reset $S/instructions/set_treasury.rs "config.treasury == Pubkey::default()," "true,"
+run_mutant draw-without-treasury $S/instructions/draw.rs "config.treasury != Pubkey::default()," "true,"
+run_mutant cap-ignores-forfeited $S/instructions/draw.rs ".checked_add(config.forfeited_unpaid)" ".checked_add(0)"
+run_mutant repay-above-unpaid $S/instructions/repay_forfeited.rs "amount <= ctx.accounts.config.forfeited_unpaid," "true,"
+run_mutant repay-total-not-lowered $S/instructions/repay_forfeited.rs ".checked_sub(amount)" ".checked_sub(0)"
+run_mutant migrate-any-signer $S/instructions/migrate_config.rs "    require_keys_eq!(
+        old.admin,
+        ctx.accounts.admin.key(),
+        CardMarginError::NotAdmin
+    );" ""
+run_mutant migrate-tail-not-zeroed $S/instructions/migrate_config.rs "data[8..].fill(0);" "data[8..].fill(1);"
 run_mutant fee-check-removed $S/instructions/draw.rs "require!(fee <= max_fee, CardMarginError::FeeAboveMax);" ""
 run_mutant min-deadline-removed $S/instructions/draw.rs \
   "require!(deadline >= min_deadline, CardMarginError::DeadlineBelowMin);" ""

@@ -124,4 +124,16 @@ pub enum CardMarginError {
     WrongTreasury,
     #[msg("The Deadline is earlier than the earliest the Player accepted")]
     DeadlineBelowMin,
+    #[msg("The Treasury is not set yet")]
+    TreasuryNotSet,
+    #[msg("The Treasury is already set and cannot be changed")]
+    TreasuryAlreadySet,
+    #[msg("The Treasury must be a real address")]
+    InvalidTreasury,
+    #[msg("The Config account has a size or version this migration does not know")]
+    UnknownConfigLayout,
+    #[msg("Only the Config's admin may do this")]
+    NotAdmin,
+    #[msg("The amount is above the forfeited principal not yet paid back")]
+    AboveForfeitedUnpaid,
 }

@@ -91,6 +91,48 @@ pub fn set_paused_ix(admin: &Pubkey, paused: bool) -> Instruction {
     }
 }
 
+pub fn set_treasury_ix(admin: &Pubkey, treasury: &Pubkey) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::SetTreasury {
+            admin: *admin,
+            treasury: *treasury,
+            config: config_address(),
+        }
+        .to_account_metas(None),
+        data: instruction::SetTreasury {}.data(),
+    }
+}
+
+pub fn migrate_config_ix(admin: &Pubkey) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::MigrateConfig {
+            admin: *admin,
+            config: config_address(),
+            system_program: system_program::id(),
+        }
+        .to_account_metas(None),
+        data: instruction::MigrateConfig {}.data(),
+    }
+}
+
+pub fn repay_forfeited_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::RepayForfeited {
+            admin: *admin,
+            config: config_address(),
+            admin_token: *admin_token,
+            pool_token: pool_token(),
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::RepayForfeited { amount }.data(),
+    }
+}
+
 pub fn fund_pool_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> Instruction {
     Instruction {
         program_id: card_margin::ID,
@@ -127,6 +169,7 @@ pub fn withdraw_pool_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> In
 pub struct World {
     pub h: Harness,
     pub admin: Keypair,
+    pub treasury: Keypair,
     pub attestor: Pubkey,
     pub attestor_key: Keypair,
     pub admin_token: Pubkey,
@@ -145,19 +188,31 @@ pub fn world() -> World {
         500 * USDC,
     );
     let attestor_key = Keypair::new();
+    let treasury = Keypair::new();
+    h.fund(&treasury.pubkey(), 2_000_000_000);
     World {
         h,
         admin,
+        treasury,
         attestor: attestor_key.pubkey(),
         attestor_key,
         admin_token,
     }
 }
 
+/// The Config exists and the Treasury is still unset.
 pub fn initialized() -> World {
     let mut w = world();
     let ix = initialize_ix(&w.admin.pubkey(), w.attestor, default_limits());
     w.h.send(&w.admin, &[], &[ix]).unwrap();
+    w
+}
+
+/// The Config exists and the Treasury is set, as a Draw requires.
+pub fn initialized_with_treasury() -> World {
+    let mut w = initialized();
+    let ix = set_treasury_ix(&w.admin.pubkey(), &w.treasury.pubkey());
+    w.h.send(&w.admin, &[&w.treasury], &[ix]).unwrap();
     w
 }
 

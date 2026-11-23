@@ -686,6 +686,50 @@
       ]
     },
     {
+      "name": "migrate_config",
+      "discriminator": [
+        92,
+        131,
+        58,
+        105,
+        210,
+        154,
+        224,
+        193
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "reclaim",
       "discriminator": [
         44,
@@ -817,6 +861,68 @@
       ]
     },
     {
+      "name": "repay_forfeited",
+      "discriminator": [
+        75,
+        102,
+        227,
+        127,
+        230,
+        193,
+        235,
+        130
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin_token",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "set_paused",
       "discriminator": [
         91,
@@ -862,6 +968,55 @@
           "type": "bool"
         }
       ]
+    },
+    {
+      "name": "set_treasury",
+      "discriminator": [
+        57,
+        97,
+        196,
+        95,
+        195,
+        206,
+        106,
+        136
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "treasury",
+          "docs": [
+            "The wallet that will receive every forfeited Card. It signs, so an address nobody holds the key to cannot be set."
+          ],
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
     },
     {
       "name": "settle",
@@ -1570,6 +1725,36 @@
       "code": 6060,
       "name": "DeadlineBelowMin",
       "msg": "The Deadline is earlier than the earliest the Player accepted"
+    },
+    {
+      "code": 6061,
+      "name": "TreasuryNotSet",
+      "msg": "The Treasury is not set yet"
+    },
+    {
+      "code": 6062,
+      "name": "TreasuryAlreadySet",
+      "msg": "The Treasury is already set and cannot be changed"
+    },
+    {
+      "code": 6063,
+      "name": "InvalidTreasury",
+      "msg": "The Treasury must be a real address"
+    },
+    {
+      "code": 6064,
+      "name": "UnknownConfigLayout",
+      "msg": "The Config account has a size or version this migration does not know"
+    },
+    {
+      "code": 6065,
+      "name": "NotAdmin",
+      "msg": "Only the Config's admin may do this"
+    },
+    {
+      "code": 6066,
+      "name": "AboveForfeitedUnpaid",
+      "msg": "The amount is above the forfeited principal not yet paid back"
     }
   ],
   "types": [
@@ -1679,8 +1864,8 @@
     {
       "name": "Forfeited",
       "docs": [
-        "A Loan was forfeited: its Card went to the Treasury and its debt was cleared. `prior_balance` is what the Custody's",
-        "USDC account held and was moved to the Player's Claim account (0 when it was left or absent)."
+        "A Loan was forfeited: its Card went to the Treasury and its debt was cleared. `receipt_balance` is what the Custody's",
+        "USDC account held, and `receipt_swept` is what moved to the Player's Claim account (0 when it was left or absent)."
       ],
       "type": {
         "kind": "struct",
@@ -1714,7 +1899,11 @@
             "type": "u64"
           },
           {
-            "name": "prior_balance",
+            "name": "receipt_balance",
+            "type": "u64"
+          },
+          {
+            "name": "receipt_swept",
             "type": "u64"
           }
         ]

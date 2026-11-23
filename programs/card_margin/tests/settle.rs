@@ -1032,11 +1032,11 @@ fn a_version_1_loan_is_settled_after_the_time_its_sale_would_have_opened() {
     }
 }
 
-/// Loans of version 1 and version 2 keep Reclaim and Settle. Which versions are supported is one list in `state.rs`,
+/// Loans of version 1 and version 3 keep Reclaim and Settle. Which versions are supported is one list in `state.rs`,
 /// checked over every `u8` by its unit test; this test shows the two exits work on both listed versions.
 #[test]
-fn loans_of_version_1_and_2_keep_reclaim_and_settle() {
-    for version in [1u8, 2] {
+fn loans_of_version_1_and_3_keep_reclaim_and_settle() {
+    for version in [1u8, 3] {
         let mut s = drawn();
         s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
         s.w.h.set_token_amount(&s.player_token, DEBT);
@@ -1062,8 +1062,7 @@ fn after_a_forfeiture_neither_reclaim_nor_a_valid_settle_works() {
         .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
     let caller = Keypair::new();
     s.w.h.fund(&caller.pubkey(), 1_000_000_000);
-    let treasury = Pubkey::new_unique();
-    set_config(&mut s.w, |c| c.treasury = treasury);
+    let treasury = s.w.treasury.pubkey();
     let ix = forfeit_ix(
         &caller.pubkey(),
         &s.player.pubkey(),
@@ -1106,7 +1105,7 @@ fn the_player_settles_after_the_forfeiture_opened_while_nobody_has_forfeited() {
 /// Found by a mutation check: removing the version check from Settle used to break no test.
 #[test]
 fn a_loan_with_an_unknown_version_cannot_be_settled() {
-    for version in [0u8, 3, 255] {
+    for version in [0u8, 2, 4, 255] {
         let mut s = drawn();
         s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
         let sale = Sale::by_player(&s, FLOOR);

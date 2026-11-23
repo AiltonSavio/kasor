@@ -1,0 +1,214 @@
+mod common;
+
+use common::*;
+use solana_sdk::{
+    pubkey::Pubkey,
+    signature::{Keypair, Signer},
+};
+
+// ---------------------------------------------------------------- set_treasury
+
+#[test]
+fn the_treasury_is_set_once_with_the_admins_and_the_treasurys_signatures() {
+    let mut w = initialized();
+    assert_eq!(config(&w).treasury, Pubkey::default(), "unset at first");
+    let treasury = Keypair::new();
+    let ix = set_treasury_ix(&w.admin.pubkey(), &treasury.pubkey());
+    w.h.send(&w.admin, &[&treasury], &[ix]).unwrap();
+    assert_eq!(config(&w).treasury, treasury.pubkey());
+
+    let other = Keypair::new();
+    let before = config_bytes(&w);
+    let ix = set_treasury_ix(&w.admin.pubkey(), &other.pubkey());
+    let error =
+        w.h.send(&w.admin, &[&other], &[ix])
+            .expect_err("second time");
+    assert!(error.contains("TreasuryAlreadySet"), "{error}");
+    assert_eq!(config_bytes(&w), before, "never changed");
+}
+
+#[test]
+fn only_the_admin_can_set_the_treasury() {
+    let mut w = initialized();
+    let (stranger, _) = stranger(&mut w, 0);
+    let treasury = Keypair::new();
+    let before = config_bytes(&w);
+    let ix = set_treasury_ix(&stranger.pubkey(), &treasury.pubkey());
+    let error =
+        w.h.send(&stranger, &[&treasury], &[ix])
+            .expect_err("not the admin");
+    assert!(error.contains("ConstraintHasOne"), "{error}");
+    assert_eq!(config_bytes(&w), before);
+}
+
+#[test]
+fn a_treasury_nobody_signed_for_is_refused() {
+    let mut w = initialized();
+    let treasury = Pubkey::new_unique();
+    let before = config_bytes(&w);
+    let mut ix = set_treasury_ix(&w.admin.pubkey(), &treasury);
+    ix.accounts[1].is_signer = false;
+    let error =
+        w.h.send(&w.admin, &[], &[ix])
+            .expect_err("no signature of the Treasury");
+    assert!(error.contains("AccountNotSigner"), "{error}");
+    assert_eq!(config_bytes(&w), before);
+}
+
+// ---------------------------------------------------------------- draw needs a Treasury
+
+#[test]
+fn a_draw_is_refused_while_the_treasury_is_unset_and_allowed_after() {
+    let mut w = initialized();
+    let admin = w.admin.pubkey();
+    let ix = fund_pool_ix(&admin, &w.admin_token, 300 * USDC);
+    w.h.send(&w.admin, &[], &[ix]).unwrap();
+    let player = Keypair::new();
+    w.h.fund(&player.pubkey(), 1_000_000_000);
+    w.h.place_card(&player.pubkey());
+    let (card, collection) = (pk(CARD), pk(COLLECTION));
+    let ix = deposit_card_ix(&player.pubkey(), &card, &collection);
+    w.h.send(&player, &[], &[ix]).unwrap();
+    let player_token = player_token_for(&mut w, &player.pubkey());
+    let mut s = Setup {
+        w,
+        player,
+        card,
+        collection,
+        custody: custody_address(&card),
+        player_token,
+    };
+    let a = Attempt::valid(&s);
+    let before = config_bytes(&s.w);
+    let error = run(&mut s, &a).expect_err("no Treasury");
+    assert!(error.contains("TreasuryNotSet"), "{error}");
+    assert_eq!(config_bytes(&s.w), before);
+
+    let treasury = Keypair::new();
+    let ix = set_treasury_ix(&s.w.admin.pubkey(), &treasury.pubkey());
+    s.w.h.send(&s.w.admin, &[&treasury], &[ix]).unwrap();
+    let a = Attempt::valid(&s);
+    run(&mut s, &a).unwrap();
+}
+
+// ---------------------------------------------------------------- the cap counts forfeited principal
+
+fn try_draw(s: &mut Setup) -> Result<(), String> {
+    let a = Attempt::valid(s);
+    run(s, &a)
+}
+
+#[test]
+fn forfeited_principal_counts_against_the_cap_until_it_is_paid_back() {
+    // max_outstanding is 1,000 USDC and a Draw here is 30.
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 1_000 * USDC);
+    let before = config_bytes(&s.w);
+    let error = try_draw(&mut s).expect_err("the cap is used up by forfeited principal");
+    assert!(error.contains("AboveTotalCap"), "{error}");
+    assert_eq!(config_bytes(&s.w), before);
+
+    let admin = s.w.admin.pubkey();
+    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 200 * USDC);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    assert_eq!(config(&s.w).forfeited_unpaid, 800 * USDC);
+    try_draw(&mut s).expect("paying 200 back allows one more");
+}
+
+#[test]
+fn the_cap_is_met_exactly_and_not_exceeded_by_one_base_unit() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 970 * USDC);
+    try_draw(&mut s).expect("970 + 30 equals the cap");
+
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 970 * USDC + 1);
+    let error = try_draw(&mut s).expect_err("one base unit over");
+    assert!(error.contains("AboveTotalCap"), "{error}");
+}
+
+#[test]
+fn open_and_forfeited_principal_add_up_against_the_cap() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| {
+        c.outstanding_principal = 500 * USDC;
+        c.forfeited_unpaid = 471 * USDC;
+    });
+    let error = try_draw(&mut s).expect_err("500 + 471 + 30 is above 1,000");
+    assert!(error.contains("AboveTotalCap"), "{error}");
+}
+
+// ---------------------------------------------------------------- repay_forfeited
+
+#[test]
+fn repaying_moves_real_usdc_into_the_pool_lowers_the_forfeited_total_and_leaves_funded_alone() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
+    let admin = s.w.admin.pubkey();
+    let (pool, admin_balance, funded) = (
+        s.w.h.token_balance(&pool_token()),
+        s.w.h.token_balance(&s.w.admin_token),
+        config(&s.w).funded,
+    );
+    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 40 * USDC);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    assert_eq!(s.w.h.token_balance(&pool_token()), pool + 40 * USDC);
+    assert_eq!(
+        s.w.h.token_balance(&s.w.admin_token),
+        admin_balance - 40 * USDC
+    );
+    let c = config(&s.w);
+    assert_eq!(c.forfeited_unpaid, 60 * USDC);
+    assert_eq!(
+        c.funded, funded,
+        "funded replaces lent principal, it is not new funding"
+    );
+}
+
+#[test]
+fn a_repayment_of_nothing_or_of_more_than_is_unpaid_is_refused() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
+    let admin = s.w.admin.pubkey();
+    for (amount, reason) in [(0, "ZeroAmount"), (100 * USDC + 1, "AboveForfeitedUnpaid")] {
+        let before = (config_bytes(&s.w), s.w.h.token_balance(&pool_token()));
+        let ix = repay_forfeited_ix(&admin, &s.w.admin_token, amount);
+        let error = s.w.h.send(&s.w.admin, &[], &[ix]).expect_err(reason);
+        assert!(error.contains(reason), "{reason}: {error}");
+        assert_eq!(
+            (config_bytes(&s.w), s.w.h.token_balance(&pool_token())),
+            before
+        );
+    }
+    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 100 * USDC);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    assert_eq!(config(&s.w).forfeited_unpaid, 0);
+}
+
+#[test]
+fn only_the_admin_can_repay_and_an_admin_without_the_usdc_changes_nothing() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
+    let (stranger, stranger_token) = stranger(&mut s.w, 500 * USDC);
+    let ix = repay_forfeited_ix(&stranger.pubkey(), &stranger_token, 10 * USDC);
+    let error =
+        s.w.h
+            .send(&stranger, &[], &[ix])
+            .expect_err("not the admin");
+    assert!(error.contains("ConstraintHasOne"), "{error}");
+
+    let admin = s.w.admin.pubkey();
+    s.w.h.set_token_amount(&s.w.admin_token, 5 * USDC);
+    let before = (config_bytes(&s.w), s.w.h.token_balance(&pool_token()));
+    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 10 * USDC);
+    let error =
+        s.w.h
+            .send(&s.w.admin, &[], &[ix])
+            .expect_err("not enough USDC");
+    assert!(error.contains("insufficient funds"), "{error}");
+    assert_eq!(
+        (config_bytes(&s.w), s.w.h.token_balance(&pool_token())),
+        before,
+        "the total falls only when the USDC arrived"
+    );
+}

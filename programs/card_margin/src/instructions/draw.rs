@@ -97,6 +97,10 @@ pub fn draw_handler(
     require_known_version(a.loan.version)?;
     require!(!config.paused, CardMarginError::Paused);
     require!(
+        config.treasury != Pubkey::default(),
+        CardMarginError::TreasuryNotSet
+    );
+    require!(
         a.loan.state == LoanState::Deposited,
         CardMarginError::LoanAlreadyDrawn
     );
@@ -182,8 +186,14 @@ pub fn draw_handler(
     let outstanding = config
         .outstanding_principal
         .checked_add(principal)
-        .filter(|total| *total <= limits.max_outstanding)
         .ok_or(CardMarginError::AboveTotalCap)?;
+    // Forfeited principal counts against the cap until the admin pays it back; only the open principal is stored.
+    require!(
+        outstanding
+            .checked_add(config.forfeited_unpaid)
+            .is_some_and(|total| total <= limits.max_outstanding),
+        CardMarginError::AboveTotalCap
+    );
     let fee = (u128::from(principal) * u128::from(limits.fee_bps)).div_ceil(BPS);
     let fee = u64::try_from(fee).map_err(|_| CardMarginError::AboveLoanCap)?;
     require!(fee <= max_fee, CardMarginError::FeeAboveMax);

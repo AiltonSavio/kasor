@@ -18,9 +18,14 @@ pub const SHORTEST_LONGEST_LOAN_SECS: i64 = 60;
 /// The last stretch of a Buyback Window, in which anyone may settle at any price that covers the debt.
 pub const RECOVERY_SECS: i64 = 3_600;
 
-pub const CONFIG_VERSION: u8 = 1;
-/// Version 2 can be forfeited. The constants below belong to it; changing one means version 3.
-pub const LOAN_VERSION: u8 = 2;
+/// Version 2 adds the Treasury and the forfeited total. Version 1 is the layout devnet's Config account still has.
+pub const CONFIG_VERSION: u8 = 2;
+/// The size of a version 1 Config account, discriminator included: the only old size `migrate_config` accepts.
+pub const CONFIG_V1_LEN: usize = 257;
+/// Version 3 can be forfeited. The constants below belong to it; changing one means version 4. Version 2 was the
+/// Default Sale's terms (the Player keeps the surplus); it was never deployed and is refused everywhere as unknown, so
+/// no number ever means two sets of terms a Player can sign.
+pub const LOAN_VERSION: u8 = 3;
 /// The Buyback Window Collector Crypt gives a Card on mainnet, in seconds.
 pub const STANDARD_WINDOW_SECS: i64 = 259_200;
 /// Time after the Buyback Window in which only the Player can take the Card back.
@@ -29,8 +34,8 @@ pub const STANDARD_CORE: u8 = 0;
 
 /// Loans of version 1 predate forfeiture; they keep the exits they were drawn with and can never be forfeited.
 pub const VERSION_WITHOUT_FORFEIT: u8 = 1;
-/// Loans of version 2 can be forfeited once the Grace Period has passed. The forfeiture constants belong to this version alone.
-pub const VERSION_WITH_FORFEIT: u8 = 2;
+/// Loans of version 3 can be forfeited once the Grace Period has passed. The forfeiture constants belong to this version alone.
+pub const VERSION_WITH_FORFEIT: u8 = 3;
 
 /// Every Loan version whose open Loans keep Reclaim and Settle. A version is taken off this list never: an open Loan
 /// would lose its exits. Raising `LOAN_VERSION` means adding the new number here, with its exit rules, in the same change.
@@ -133,6 +138,26 @@ pub struct Config {
     pub forfeited_unpaid: u64,
 }
 
+/// The version 1 Config layout, kept only so `migrate_config` can read an account written before the Treasury existed.
+/// `Limits::longest_loan_secs` is an `Option`, so a version 1 account's fields can end up to eight bytes before the end
+/// of its allocation: the new fields cannot simply be appended at a fixed offset.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ConfigV1 {
+    pub version: u8,
+    pub bump: u8,
+    pub pool_bump: u8,
+    pub paused: bool,
+    pub admin: Pubkey,
+    pub attestor: Pubkey,
+    pub usdc_mint: Pubkey,
+    pub cc_program: Pubkey,
+    pub cc_policy: Pubkey,
+    pub limits: Limits,
+    pub outstanding_principal: u64,
+    pub funded: u64,
+    pub next_loan_number: u64,
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum LoanState {
     Deposited,
@@ -169,11 +194,11 @@ mod version_tests {
     use super::*;
 
     #[test]
-    fn exactly_versions_1_and_2_are_supported() {
+    fn exactly_versions_1_and_3_are_supported() {
         for version in 0..=u8::MAX {
             assert_eq!(
                 is_supported_version(version),
-                version == 1 || version == 2,
+                version == 1 || version == 3,
                 "version {version}"
             );
         }

@@ -65,7 +65,7 @@ pub struct Forfeit<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Anyone may forfeit a Drawn Loan of version 2 once the Grace Period has passed: the Card goes to the Treasury, the Loan
+/// Anyone may forfeit a Drawn Loan of version 3 once the Grace Period has passed: the Card goes to the Treasury, the Loan
 /// closes with its rent to the Player, and the principal moves from the open total to the forfeited total. No USDC moves
 /// from the caller. If the Card cannot be transferred the whole transaction fails.
 pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Result<()> {
@@ -93,7 +93,7 @@ pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Resu
     // A positive receipt balance is moved only into a Claim account that can receive; otherwise it is left exactly as
     // it is, so a Claim account the forfeiture cannot pay into never stops it. An empty receipt account has nothing to
     // move and always closes to the Player.
-    let prior = sweep_receipt(a, seeds, claim_can_receive(a))?;
+    let (receipt_balance, receipt_swept) = sweep_receipt(a, seeds, claim_can_receive(a))?;
     Transfer {
         core_program: &a.core_program,
         asset: &a.card,
@@ -113,7 +113,8 @@ pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Resu
         treasury: a.treasury.key(),
         principal: loan.principal,
         fee: loan.fee,
-        prior_balance: prior,
+        receipt_balance,
+        receipt_swept,
     });
     let principal = loan.principal;
     let config = &mut ctx.accounts.config;
@@ -139,18 +140,19 @@ fn claim_can_receive(a: &Forfeit) -> bool {
 }
 
 /// Moves whatever the Custody's receipt account holds to the Player's Claim account and closes it to the Player. An
-/// absent account is left absent; a frozen one is left alone, because the sale must not depend on it; one holding a
-/// balance the Claim account cannot receive is left alone for the same reason. Returns the amount moved.
-fn sweep_receipt(a: &Forfeit, seeds: &[&[u8]], claim_can_receive: bool) -> Result<u64> {
+/// absent account is left absent; a frozen one is left alone, because a forfeiture must not depend on it; one holding a
+/// balance the Claim account cannot receive is left alone for the same reason. Returns what the account held and what
+/// was moved.
+fn sweep_receipt(a: &Forfeit, seeds: &[&[u8]], claim_can_receive: bool) -> Result<(u64, u64)> {
     let Some(view) = read_token_account(&a.custody_token) else {
-        return Ok(0);
+        return Ok((0, 0));
     };
     require!(
         view.mint == a.config.usdc_mint && view.owner == a.custody.key(),
         CardMarginError::WrongCustodyToken
     );
     if view.frozen || (view.amount > 0 && !claim_can_receive) {
-        return Ok(0);
+        return Ok((view.amount, 0));
     }
     if view.amount > 0 {
         token::transfer_checked(
@@ -177,5 +179,5 @@ fn sweep_receipt(a: &Forfeit, seeds: &[&[u8]], claim_can_receive: bool) -> Resul
         },
         &[seeds],
     ))?;
-    Ok(view.amount)
+    Ok((view.amount, view.amount))
 }

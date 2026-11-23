@@ -15,9 +15,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildSignedTransaction,
   type CollectorCryptSettleQuote,
+  decodeConfig,
   decodeLoan,
   findCardMarginPda,
   findClaimTokenAddress,
+  findConfigPda,
   findPoolTokenAddress,
   findProgramDataAddress,
   forfeitStart,
@@ -25,9 +27,11 @@ import {
   getCreateLookupTableInstructions,
   getDepositCardInstructionAsync,
   getDrawInstructions,
+  getForfeitLoanInstruction,
   getFundPoolInstructionAsync,
   getInitializeInstructionAsync,
   getLookupTableAddresses,
+  getSetTreasuryInstructionAsync,
   getSettleInstructions,
   LoanState,
   TERMS_VERSION,
@@ -107,7 +111,7 @@ async function testQuote(
 }
 
 describe("Draw, Settle and Claim transactions", () => {
-  it.each(["the Player", "a stranger"] as const)(
+  it.each(["the Player", "a stranger", "a stranger who forfeits after the grace period"] as const)(
     "draws, then %s settles, on a lookup table",
     async (settler) => {
       const quoteKeys = await generateKeyPair();
@@ -143,7 +147,10 @@ describe("Draw, Settle and Claim transactions", () => {
           longestLoanSecs: null,
         },
       });
-      await send(svm, admin, [initialize]);
+      const treasury = await generateKeyPairSigner();
+      svm.airdrop(treasury.address, lamports(1_000_000_000n));
+      const setTreasury = await getSetTreasuryInstructionAsync({ admin, treasury });
+      await send(svm, admin, [initialize, setTreasury]);
       const fund = await getFundPoolInstructionAsync({
         admin,
         adminToken,
@@ -220,6 +227,33 @@ describe("Draw, Settle and Claim transactions", () => {
       expect(decoded.floor).toBe(50n * USDC);
       expect(decoded.fee).toBe(300_000n);
 
+      if (settler === "a stranger who forfeits after the grace period") {
+        const caller = await generateKeyPairSigner();
+        svm.airdrop(caller.address, lamports(1_000_000_000n));
+        const clock = svm.getClock();
+        clock.unixTimestamp = forfeitStart(decoded.windowEnd, decoded.drawnAt);
+        svm.setClock(clock);
+        const forfeit = [
+          await getForfeitLoanInstruction({
+            caller,
+            player: player.address,
+            card,
+            collection,
+            treasury: treasury.address,
+            usdcMint: USDC_MINT,
+            expectedLoanNumber: 1n,
+          }),
+        ];
+        const forfeited = await send(svm, caller, forfeit, lookupTables);
+        console.log(`Forfeit: ${forfeited.result.computeUnitsConsumed()} compute units`);
+        expect(svm.getAccount(loanAddress).exists).toBe(false);
+        expect(tokenBalance(svm, poolToken)).toBe(300n * USDC - 30n * USDC + 0n);
+        const [config] = await findConfigPda();
+        const decodedConfig = decodeConfig(svm.getAccount(config) as never).data;
+        expect(decodedConfig.outstandingPrincipal).toBe(0n);
+        expect(decodedConfig.forfeitedUnpaid).toBe(30n * USDC);
+        return;
+      }
       const byPlayer = settler === "the Player";
       const caller = byPlayer ? player : await generateKeyPairSigner();
       let settleTime = now;
@@ -325,12 +359,12 @@ describe("the Draw builder and the Player's consent", () => {
       quote,
       windowEnd: 10_000n,
     };
-    const complete = { ...base, termsVersion: 2, maxFee: 300_000n, minDeadline: 5_000n };
+    const complete = { ...base, termsVersion: 3, maxFee: 300_000n, minDeadline: 5_000n };
     await expect(getDrawInstructions(complete)).resolves.toHaveLength(3);
     // JavaScript callers do not get TypeScript's check, so each omission is tried at runtime.
     const withoutVersion = { ...base, maxFee: 300_000n, minDeadline: 5_000n } as unknown as typeof complete;
-    const withoutFee = { ...base, termsVersion: 2, minDeadline: 5_000n } as unknown as typeof complete;
-    const withoutDeadline = { ...base, termsVersion: 2, maxFee: 300_000n } as unknown as typeof complete;
+    const withoutFee = { ...base, termsVersion: 3, minDeadline: 5_000n } as unknown as typeof complete;
+    const withoutDeadline = { ...base, termsVersion: 3, maxFee: 300_000n } as unknown as typeof complete;
     await expect(getDrawInstructions(withoutVersion)).rejects.toThrow(
       /termsVersion, maxFee and minDeadline are required/,
     );

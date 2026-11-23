@@ -3,7 +3,7 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import { getForfeitInstructionAsync } from "./generated";
 import { findCardMarginPda, findClaimTokenAddress } from "./pool";
 
-/** The constants of terms version 2; changing one means version 3. */
+/** The constants of terms version 3; changing one means version 4. */
 export const STANDARD_WINDOW_SECS = 259_200n;
 export const GRACE_SECS = 604_800n;
 

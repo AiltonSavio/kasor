@@ -22,7 +22,7 @@ pub struct Setup {
 }
 
 pub fn setup() -> Setup {
-    let mut w = initialized();
+    let mut w = initialized_with_treasury();
     let admin = w.admin.pubkey();
     let ix = fund_pool_ix(&admin, &w.admin_token, 300 * USDC);
     w.h.send(&w.admin, &[], &[ix]).unwrap();

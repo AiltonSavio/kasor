@@ -12,18 +12,18 @@ export const FORFEITED_EVENT_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array(
 
 export function getForfeitedEventDiscriminatorBytes(): ReadonlyUint8Array { return fixEncoderSize(getBytesEncoder(), 8).encode(FORFEITED_EVENT_DISCRIMINATOR); }
 
-export type ForfeitedEvent = { loanNumber: bigint; card: Address; player: Address; caller: Address; treasury: Address; principal: bigint; fee: bigint; priorBalance: bigint;  };
+export type ForfeitedEvent = { loanNumber: bigint; card: Address; player: Address; caller: Address; treasury: Address; principal: bigint; fee: bigint; receiptBalance: bigint; receiptSwept: bigint;  };
 
-export type ForfeitedEventArgs = { loanNumber: number | bigint; card: Address | HasAddress; player: Address | HasAddress; caller: Address | HasAddress; treasury: Address | HasAddress; principal: number | bigint; fee: number | bigint; priorBalance: number | bigint;  };
+export type ForfeitedEventArgs = { loanNumber: number | bigint; card: Address | HasAddress; player: Address | HasAddress; caller: Address | HasAddress; treasury: Address | HasAddress; principal: number | bigint; fee: number | bigint; receiptBalance: number | bigint; receiptSwept: number | bigint;  };
 
 /** Gets the encoder for {@link ForfeitedEventArgs} event data. */
 export function getForfeitedEventEncoder(): FixedSizeEncoder<ForfeitedEventArgs> {
-    return getHiddenPrefixEncoder(getStructEncoder([['loanNumber', getU64Encoder()], ['card', getAddressEncoder()], ['player', getAddressEncoder()], ['caller', getAddressEncoder()], ['treasury', getAddressEncoder()], ['principal', getU64Encoder()], ['fee', getU64Encoder()], ['priorBalance', getU64Encoder()]]), [getConstantEncoder(FORFEITED_EVENT_DISCRIMINATOR)]);
+    return getHiddenPrefixEncoder(getStructEncoder([['loanNumber', getU64Encoder()], ['card', getAddressEncoder()], ['player', getAddressEncoder()], ['caller', getAddressEncoder()], ['treasury', getAddressEncoder()], ['principal', getU64Encoder()], ['fee', getU64Encoder()], ['receiptBalance', getU64Encoder()], ['receiptSwept', getU64Encoder()]]), [getConstantEncoder(FORFEITED_EVENT_DISCRIMINATOR)]);
 }
 
 /** Gets the decoder for {@link ForfeitedEvent} event data. */
 export function getForfeitedEventDecoder(): FixedSizeDecoder<ForfeitedEvent> {
-    return getHiddenPrefixDecoder(getStructDecoder([['loanNumber', getU64Decoder()], ['card', getAddressDecoder()], ['player', getAddressDecoder()], ['caller', getAddressDecoder()], ['treasury', getAddressDecoder()], ['principal', getU64Decoder()], ['fee', getU64Decoder()], ['priorBalance', getU64Decoder()]]), [getConstantDecoder(FORFEITED_EVENT_DISCRIMINATOR)]);
+    return getHiddenPrefixDecoder(getStructDecoder([['loanNumber', getU64Decoder()], ['card', getAddressDecoder()], ['player', getAddressDecoder()], ['caller', getAddressDecoder()], ['treasury', getAddressDecoder()], ['principal', getU64Decoder()], ['fee', getU64Decoder()], ['receiptBalance', getU64Decoder()], ['receiptSwept', getU64Decoder()]]), [getConstantDecoder(FORFEITED_EVENT_DISCRIMINATOR)]);
 }
 
 /** Gets the codec for {@link ForfeitedEvent} event data. */

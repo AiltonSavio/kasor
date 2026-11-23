@@ -31,6 +31,18 @@ pub mod card_margin {
         instructions::update_config::update_config_handler(ctx, attestor, limits)
     }
 
+    pub fn migrate_config(ctx: Context<MigrateConfig>) -> Result<()> {
+        instructions::migrate_config::migrate_config_handler(ctx)
+    }
+
+    pub fn set_treasury(ctx: Context<SetTreasury>) -> Result<()> {
+        instructions::set_treasury::set_treasury_handler(ctx)
+    }
+
+    pub fn repay_forfeited(ctx: Context<RepayForfeited>, amount: u64) -> Result<()> {
+        instructions::repay_forfeited::repay_forfeited_handler(ctx, amount)
+    }
+
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         instructions::set_paused::set_paused_handler(ctx, paused)
     }

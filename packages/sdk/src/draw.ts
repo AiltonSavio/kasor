@@ -10,7 +10,7 @@ import { getDrawInstructionAsync } from "./generated";
 import { findClaimTokenAddress } from "./pool";
 
 /** The terms version a Player accepts when drawing: Loans of this version can be forfeited. */
-export const TERMS_VERSION = 2;
+export const TERMS_VERSION = 3;
 
 /** What a Draw uses with some room: the program measured about 90,000 on devnet. */
 export const DRAW_COMPUTE_UNIT_LIMIT = 200_000;

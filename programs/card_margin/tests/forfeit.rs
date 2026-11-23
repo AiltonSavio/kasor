@@ -26,10 +26,7 @@ fn fx() -> Fx {
 fn fx_from(mut s: Setup) -> Fx {
     let caller = Keypair::new();
     s.w.h.fund(&caller.pubkey(), 1_000_000_000);
-    let treasury = Keypair::new();
-    s.w.h.fund(&treasury.pubkey(), 2_000_000_000);
-    let key = treasury.pubkey();
-    set_config(&mut s.w, |c| c.treasury = key);
+    let treasury = Keypair::from_bytes(&s.w.treasury.to_bytes()).unwrap();
     Fx {
         s,
         caller,
@@ -172,7 +169,8 @@ fn a_loan_never_drawn_a_version_1_loan_and_an_unknown_version_cannot_be_forfeite
     for (version, reason) in [
         (1u8, "ForfeitNeedsVersion2"),
         (0, "UnknownLoanVersion"),
-        (3, "UnknownLoanVersion"),
+        (2, "UnknownLoanVersion"),
+        (4, "UnknownLoanVersion"),
     ] {
         let mut f = fx();
         open_at(&mut f, 0);
@@ -244,7 +242,8 @@ fn a_forfeiture_gives_the_card_to_the_treasury_moves_the_totals_and_closes_the_l
     assert_eq!(&e[104..136], f.treasury.pubkey().as_ref());
     assert_eq!(u64_at(&e, 136), l.principal);
     assert_eq!(u64_at(&e, 144), l.fee);
-    assert_eq!(u64_at(&e, 152), 0, "no prior balance");
+    assert_eq!(u64_at(&e, 152), 0, "no receipt balance");
+    assert_eq!(u64_at(&e, 160), 0, "nothing swept");
 }
 
 #[test]
@@ -379,6 +378,31 @@ fn a_frozen_card_fails_the_forfeiture_and_leaves_the_loan_and_the_players_rights
         .h
         .send(&player, &[], &[ix])
         .expect("the Player can still Reclaim");
+}
+
+/// A Loan of a version that is not on the list has no Reclaim either: version 2 was the Default Sale's and is retired.
+#[test]
+fn a_loan_of_a_retired_or_unknown_version_cannot_be_reclaimed_or_forfeited() {
+    for version in [0u8, 2, 4, 255] {
+        let mut f = fx();
+        open_at(&mut f, 0);
+        f.s.w.h.patch(&loan_address(&f.s.card), |d| d[8] = version);
+        f.s.w.h.set_token_amount(&f.s.player_token, DEBT);
+        let player = Keypair::from_bytes(&f.s.player.to_bytes()).unwrap();
+        let ix = reclaim_paid_ix(
+            &player.pubkey(),
+            &f.s.card,
+            &f.s.collection,
+            1,
+            &f.s.player_token,
+        );
+        let error = f.s.w.h.send(&player, &[], &[ix]).expect_err("Reclaim");
+        assert!(
+            error.contains("UnknownLoanVersion"),
+            "version {version}: {error}"
+        );
+        refused(&mut f, 1, "UnknownLoanVersion");
+    }
 }
 
 // ---------------------------------------------------------------- the exits, in both orders
@@ -578,7 +602,8 @@ fn a_receipt_balance_goes_to_the_players_claim_account_and_the_account_closes_to
         "both rents go to the Player"
     );
     let e = event_data(&logs, "Forfeited").unwrap();
-    assert_eq!(u64_at(&e, 152), 7, "prior balance");
+    assert_eq!(u64_at(&e, 152), 7, "receipt balance");
+    assert_eq!(u64_at(&e, 160), 7, "swept");
 }
 
 #[test]
@@ -674,7 +699,13 @@ fn every_claim_and_receipt_state_forfeits_whole_and_pays_the_right_party() {
                 ),
             }
             let e = event_data(&logs, "Forfeited").unwrap();
-            assert_eq!(u64_at(&e, 152), swept, "{label}: event prior");
+            let held = if matches!(receipt_state, "balance" | "frozen") {
+                7
+            } else {
+                0
+            };
+            assert_eq!(u64_at(&e, 152), held, "{label}: event receipt balance");
+            assert_eq!(u64_at(&e, 160), swept, "{label}: event receipt swept");
         }
     }
 }

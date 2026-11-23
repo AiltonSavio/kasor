@@ -567,7 +567,7 @@ fn loan_version(s: &Setup) -> u8 {
 
 #[test]
 fn a_draw_with_another_terms_version_is_refused() {
-    for version in [0u8, 1, 3, 255] {
+    for version in [0u8, 1, 2, 4, 255] {
         let mut s = setup();
         let mut a = Attempt::valid(&s);
         a.terms_version = Some(version);
@@ -641,11 +641,11 @@ fn an_old_draw_encoding_of_55626db_is_never_accepted_and_changes_nothing() {
 }
 
 #[test]
-fn a_draw_writes_version_2_and_a_loan_deposited_under_version_1_becomes_version_2_here() {
+fn a_draw_writes_version_3_and_a_loan_deposited_under_version_1_becomes_version_3_here() {
     let mut s = setup();
     assert_eq!(
         loan_version(&s),
-        2,
+        3,
         "a Deposit now writes the current version"
     );
     s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
@@ -656,7 +656,7 @@ fn a_draw_writes_version_2_and_a_loan_deposited_under_version_1_becomes_version_
 
 #[test]
 fn a_draw_on_a_loan_with_an_unknown_version_is_refused() {
-    for version in [0u8, 3, 255] {
+    for version in [0u8, 2, 4, 255] {
         let mut s = setup();
         s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
         let a = Attempt::valid(&s);
