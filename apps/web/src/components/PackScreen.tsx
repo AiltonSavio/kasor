@@ -55,7 +55,7 @@ export function PackScreen(p: PackScreenProps) {
               onOpen={(i) => p.packs?.[i] && p.onOpen(p.packs[i])}
               leaving={p.leaving}
             />
-            <div className="pack-info" key={pack.code}>
+            <div className="pack-info" key={`info-${pack.code}`}>
               <h1 className="pack-title">{pack.name}</h1>
               <p className="pack-facts">
                 A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
@@ -77,7 +77,7 @@ export function PackScreen(p: PackScreenProps) {
               </button>
               {p.rip.hint}
             </div>
-            <PackTabs pack={pack} key={pack.code} />
+            <PackTabs pack={pack} key={`tabs-${pack.code}`} />
           </>
         ) : null}
       </main>

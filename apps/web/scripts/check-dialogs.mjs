@@ -23,6 +23,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "dialogs-"));
 const chrome = spawn("chromium", ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
 let failed = 0;
+const consoleErrors = [];
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
   if (!ok) failed++;
@@ -40,6 +41,10 @@ async function connect() {
         const pending = new Map();
         ws.addEventListener("message", (ev) => {
           const m = JSON.parse(ev.data);
+          // console errors, uncaught exceptions and failed requests logged by the browser, for the clean-load checks
+          if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
+          else if (m.method === "Runtime.exceptionThrown") consoleErrors.push(`exception: ${(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300)}`);
+          else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(`${m.params.entry.text.slice(0, 160)} ${m.params.entry.url ?? ""}`);
           if (m.id && pending.has(m.id)) {
             const { resolve, reject } = pending.get(m.id);
             pending.delete(m.id);
@@ -97,6 +102,8 @@ const OPENERS = {
 };
 
 await send("Page.enable");
+await send("Runtime.enable");
+await send("Log.enable");
 for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
@@ -177,11 +184,27 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   check(`${label} guide: Skip closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`));
 }
 
+const packs = await (await fetch(`${BASE}/api/packs`)).json().catch(() => ({ packs: [] }));
+// Every main screen loads with no console error and no Next dev-overlay issue (a duplicate React key, a hydration
+// mismatch, a failed request logged as an error). The Card screen is checked when LOAN_CARD names one.
+const cleanScreens = [["home", "/"], ["/cards", "/cards"], ["/terms", "/terms"]];
+if (packs.packs?.[0]) cleanScreens.push(["pack screen", `/packs/${packs.packs[0].code}`]);
+if (process.env.LOAN_CARD) cleanScreens.push(["Card screen", `/cards/${process.env.LOAN_CARD}`]);
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+for (const [name, path] of cleanScreens) {
+  consoleErrors.length = 0;
+  await send("Page.navigate", { url: `${BASE}${path}` });
+  await waitFor(`document.body.innerText.length > 60`, 45000);
+  await sleep(6000);
+  const issues = await js(`(() => { const t = document.querySelector("nextjs-portal")?.shadowRoot?.textContent ?? ""; const m = t.match(/(\\d+)\\s+Issues?\\b/); return m ? Number(m[1]) : 0; })()`);
+  check(`${name}: loads with no console error`, consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
+  check(`${name}: shows no dev overlay issue`, issues === 0, `${issues} issue(s)`);
+}
+
 // Screens with a bar fixed to the bottom (Rip, Reclaim, Borrow and trade): scrolled to the end, the last element of the
 // page must sit above the bar, at both sizes. The pack screen needs no wallet. A Card on loan opens without one too (its
 // buttons are disabled): pass its address as LOAN_CARD. The owned Card screen and the borrow dialog need a wallet that
 // holds a Card, so they are checked by hand.
-const packs = await (await fetch(`${BASE}/api/packs`)).json().catch(() => ({ packs: [] }));
 const screens = [];
 if (packs.packs?.[0]) screens.push(["pack screen", `/packs/${packs.packs[0].code}`]);
 if (process.env.LOAN_CARD) screens.push(["Card on loan", `/cards/${process.env.LOAN_CARD}`]);

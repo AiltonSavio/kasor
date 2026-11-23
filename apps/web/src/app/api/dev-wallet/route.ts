@@ -22,7 +22,8 @@ async function loadKeyPair() {
 export async function GET() {
   if (process.env.NODE_ENV === "production") return disabled();
   const keyPair = await loadKeyPair();
-  if (!keyPair) return disabled();
+  // No key configured is an ordinary answer, not an error: the browser would log a 404 as a console error.
+  if (!keyPair) return Response.json({ address: null });
   return Response.json({ address: await getAddressFromPublicKey(keyPair.publicKey) });
 }
 

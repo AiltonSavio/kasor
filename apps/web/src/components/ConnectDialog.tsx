@@ -25,10 +25,12 @@ export function ConnectDialog() {
   }, []);
   useEffect(() => {
     if (!DEV_WALLET_ENABLED) return;
-    fetch("/api/dev-wallet").then(
-      (r) => setDevAvailable(r.ok),
-      () => setDevAvailable(false),
-    );
+    fetch("/api/dev-wallet")
+      .then((r) => (r.ok ? (r.json() as Promise<{ address: string | null }>) : { address: null }))
+      .then(
+        (body) => setDevAvailable(Boolean(body.address)),
+        () => setDevAvailable(false),
+      );
   }, []);
   useEffect(() => {
     if (connectOpen) setError(undefined);
