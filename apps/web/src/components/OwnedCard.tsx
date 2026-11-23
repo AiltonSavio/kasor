@@ -4,16 +4,18 @@ import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { runBorrow } from "@/lib/borrowRun";
+import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { describeError, type Reveal, sellCard } from "@/lib/flow";
 import { browserStore, recordSold } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
+import type { Pack } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
 import { reclaimUndrawn } from "@/lib/txs";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 import { Dialog } from "./Dialog";
-import { RevealScreen } from "./RevealScreen";
+import { OwnedScreen } from "./OwnedScreen";
 import { Sheet } from "./Sheet";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
@@ -43,6 +45,16 @@ export function OwnedCard({
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
+  const [pack, setPack] = useState<Pack>();
+  // Where the pull sits in its pack needs the pack's odds: the one this browser ripped the Card from, when known.
+  useEffect(() => {
+    const code = reveal.packType || packOf(reveal.card.address);
+    if (!code) return;
+    fetch("/api/packs")
+      .then((r) => r.json() as Promise<{ packs?: Pack[] }>)
+      .then((body) => setPack(body.packs?.find((p) => p.code === code)))
+      .catch(() => undefined);
+  }, [reveal.packType, reveal.card.address]);
   useEffect(() => {
     readLimits().then(setLimits);
   }, []);
@@ -160,11 +172,12 @@ export function OwnedCard({
 
   return (
     <>
-      <RevealScreen
+      <OwnedScreen
         reveal={reveal}
+        pack={pack}
         selling={busy}
         error={error}
-        wallet={wallet}
+        canAct={wallet !== undefined}
         onSell={sell}
         onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
         note={

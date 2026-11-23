@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type CardFact, cardFacts, factsFromRecords, forgetCardFacts } from "../src/server/cardData";
+import {
+  type CardFact,
+  cardFacts,
+  detailsFromRecords,
+  factsFromRecords,
+  forgetCardFacts,
+} from "../src/server/cardData";
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
@@ -111,5 +117,23 @@ describe("cardFacts", () => {
   it("answers with no facts, and remembers nothing, when the record cannot be read", async () => {
     const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
     expect(await cardFacts("m", { fetchFn: down, now: () => 5, network: "devnet" })).toEqual([]);
+  });
+});
+
+describe("the numbers behind the facts", () => {
+  it("gives insured value and population from a mainnet record, and no asking price when unlisted", () => {
+    const d = detailsFromRecords(mainCard, mainMarket, "mainnet");
+    expect(d.insuredValue).toBe(4000);
+    expect(d.population).toEqual({ atGrade: 314, total: 837, updated: "2026-10-30T18:47:50.631Z" });
+    expect(d.askPrice).toBeUndefined();
+  });
+  it("gives the asking price of a listed card", () => {
+    expect(detailsFromRecords(listedCard, listedMarket, "mainnet").askPrice).toBe(32.6);
+  });
+  it("gives the insured value and nothing invented for a devnet card", () => {
+    const d = detailsFromRecords(devCard, devMarket, "devnet");
+    expect(d.insuredValue).toBeCloseTo(4843.44, 2);
+    expect(d.population).toBeUndefined();
+    expect(d.askPrice).toBeUndefined();
   });
 });

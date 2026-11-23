@@ -71,8 +71,41 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
   return facts;
 }
 
+export type CardDetails = {
+  facts: CardFact[];
+  /** Collector Crypt's insured value in dollars. */
+  insuredValue?: number;
+  /** What a seller asks on Collector Crypt's marketplace, in dollars, when the Card is listed. */
+  askPrice?: number;
+  /** PSA population: cards at this grade and all graded, with the date of the count. */
+  population?: { atGrade: number; total: number; updated?: string };
+};
+
+const positive = (v: unknown) => {
+  const n = Number(text(v));
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+};
+
+/** The numbers behind the facts, for the Card screen's bars and dots; each only when its source returned it. */
+export function detailsFromRecords(record: unknown, market: unknown, network: Network): CardDetails {
+  const r = rec(record);
+  const pop = rec(r.population);
+  const atGrade = Number(pop.gradePopulation);
+  const total = Number(pop.totalPopulation);
+  const updated = text(pop.lastUpdated);
+  return {
+    facts: factsFromRecords(record, market, network),
+    insuredValue: positive(r.insuredValue),
+    askPrice: positive(rec(rec(market).listing).price),
+    population:
+      Number.isFinite(atGrade) && Number.isFinite(total) && total > 0 && atGrade >= 0
+        ? { atGrade, total, updated: updated || undefined }
+        : undefined,
+  };
+}
+
 type Deps = { now?: () => number; fetchFn?: typeof fetch; network?: Network };
-const cache = new Map<string, { at: number; facts: CardFact[] }>();
+const cache = new Map<string, { at: number; details: CardDetails }>();
 const TTL_MS = 5 * 60_000;
 
 export function forgetCardFacts(): void {
@@ -88,17 +121,21 @@ async function getJson(url: string, fetchFn: typeof fetch): Promise<unknown> {
   }
 }
 
-/** The facts for one Card, cached five minutes per Card; none when its record cannot be read. */
 export async function cardFacts(card: string, deps: Deps = {}): Promise<CardFact[]> {
+  return (await cardDetails(card, deps)).facts;
+}
+
+/** The facts and numbers for one Card, cached five minutes per Card; none when its record cannot be read. */
+export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDetails> {
   const network = deps.network ?? NETWORK;
   const now = (deps.now ?? Date.now)();
   const hit = cache.get(`${network}|${card}`);
-  if (hit && now - hit.at < TTL_MS) return hit.facts;
+  if (hit && now - hit.at < TTL_MS) return hit.details;
   const fetchFn = deps.fetchFn ?? fetch;
   const base = `${MARKET_API[network]}/cards/publicNft/${encodeURIComponent(card)}`;
   const [record, market] = await Promise.all([getJson(base, fetchFn), getJson(`${base}/market`, fetchFn)]);
-  if (!record) return [];
-  const facts = factsFromRecords(record, market, network);
-  cache.set(`${network}|${card}`, { at: now, facts });
-  return facts;
+  if (!record) return { facts: [] };
+  const details = detailsFromRecords(record, market, network);
+  cache.set(`${network}|${card}`, { at: now, details });
+  return details;
 }
