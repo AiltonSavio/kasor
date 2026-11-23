@@ -77,47 +77,62 @@ export function ConnectDialog() {
     demo: process.env.NEXT_PUBLIC_NETWORK !== "mainnet",
   });
 
+  const demoRow = rows.find((r) => r.kind === "demo");
+  const others = rows.filter((r) => r.kind !== "demo");
+  const actionFor = (row: (typeof rows)[number]) =>
+    row.kind === "dev"
+      ? () => connect(connectDevWallet)
+      : () => {
+          const w = wallets.find((x) => x.name === row.name);
+          if (w) void connect(() => connectStandardWallet(w));
+        };
+
   return (
-    <Dialog open={connectOpen && !wallet} title="Connect a wallet" onClose={closeConnect}>
-      {rows.length === 0 ? <p className="error">No Solana wallet found in this browser.</p> : null}
-      <div className="wallet-rows">
-        {rows.map((row) => {
-          const action =
-            row.kind === "demo"
-              ? tryDemo
-              : row.kind === "dev"
-                ? () => connect(connectDevWallet)
-                : () => {
-                    const w = wallets.find((x) => x.name === row.name);
-                    if (w) void connect(() => connectStandardWallet(w));
-                  };
-          return (
+    <Dialog tall open={connectOpen && !wallet} title="Connect wallet" onClose={closeConnect}>
+      <div className="connect-body">
+        {others.length === 0 && !demoRow ? (
+          <p className="error">No Solana wallet found in this browser.</p>
+        ) : null}
+        <div className="wallet-rows">
+          {others.map((row) => (
             <button
               key={`${row.kind}:${row.name}`}
               type="button"
-              className="btn secondary wallet-row"
+              className="wallet-row"
               disabled={busy}
-              onClick={action}
+              onClick={actionFor(row)}
             >
               {row.kind === "wallet" && row.icon ? (
                 // biome-ignore lint/performance/noImgElement: the wallet's own icon, a data URI it supplies
                 <img src={row.icon} alt="" />
-              ) : null}
-              {row.name}
+              ) : (
+                <span className="wallet-mark" aria-hidden="true">
+                  {row.name.slice(0, 1)}
+                </span>
+              )}
+              <span className="wallet-name">{row.name}</span>
+              <svg className="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+              </svg>
             </button>
-          );
-        })}
+          ))}
+        </div>
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {demoRow ? (
+          <div className="connect-foot">
+            <button type="button" className="btn secondary" disabled={busy} onClick={tryDemo}>
+              {demoRow.name}
+            </button>
+            <p className="muted">
+              A throwaway devnet wallet in this browser. No real value; the sandbox gives it starter funds.
+            </p>
+          </div>
+        ) : null}
       </div>
-      {rows.some((r) => r.kind === "demo") ? (
-        <p className="muted">
-          A throwaway devnet wallet kept in this browser. No real value; the sandbox gives it starter funds.
-        </p>
-      ) : null}
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
     </Dialog>
   );
 }

@@ -13,11 +13,14 @@ export function Dialog({
   open,
   title,
   onClose,
+  tall,
   children,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  /** On a phone, fill most of the window instead of fitting the content (Connect wallet). */
+  tall?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -69,17 +72,20 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={tall ? "dialog tall" : "dialog"}
       aria-label={title}
       onCancel={onCancel}
       onClick={onBackdrop}
       onKeyDown={onKeyDown}
     >
       <div className="dialog-panel">
+        <span className="dialog-grabber" aria-hidden="true" />
         <div className="dialog-head">
           <h2 className="dialog-title">{title}</h2>
-          <button type="button" className="pill" onClick={onClose}>
-            Close
+          <button type="button" className="dialog-x" aria-label="Close" onClick={onClose}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
           </button>
         </div>
         <div className="dialog-body">{children}</div>
