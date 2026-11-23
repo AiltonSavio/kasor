@@ -5,13 +5,15 @@ One term per thing.
 | Term | Meaning |
 |---|---|
 | Card | A Collector Crypt asset (Metaplex Core) that its gacha sent out. |
+| Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
+| Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |
 | Quote | Collector Crypt's signed offer to buy one Card from one named seller at one price. It lives 600 seconds. |
 | Player | The person who deposits a Card. |
 | Custody | The program-owned address that holds one deposited Card and receives its sale money. One per Card. |
-| Pool | The USDC the program lends. Ours, for the hackathon. |
+| Pool | The USDC the program lends. All of it is ours; there are no outside lenders. |
 | Loan | The record for one deposited Card: who owns it, what was drawn, and the exit terms. |
 | Deposit | Move a Card into Custody. Nothing is owed yet. |
 | Draw | Borrow USDC from the Pool against a deposited Card. Once per Loan. |
