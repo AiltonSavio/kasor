@@ -1954,3 +1954,32 @@ body:has(.rip-bar) {
 .grid-empty {
   margin: 16px 0;
 }
+
+.fact {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fact-label {
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.fact-value {
+  font-size: 15px;
+  text-align: right;
+}
+
+.fact-value a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.fact-source {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+}
