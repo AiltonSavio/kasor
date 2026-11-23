@@ -21,7 +21,7 @@ export type LoanExit =
       /** True when the Player's share went to their Claim account, to Collect. */
       toClaim: boolean;
     }
-  | { kind: "reclaimed" };
+  | { kind: "reclaimed"; player: string };
 
 /** The exit event in one transaction's logs, or undefined when it has none. */
 export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
@@ -48,12 +48,27 @@ export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
         };
       }
       if (is(RECLAIMED_EVENT_DISCRIMINATOR as Uint8Array)) {
-        getReclaimedEventDecoder().decode(bytes);
-        return { kind: "reclaimed" };
+        return { kind: "reclaimed", player: getReclaimedEventDecoder().decode(bytes).player };
       }
     } catch {
       // An event that does not decode is not one we can say anything about.
     }
+  }
+  return undefined;
+}
+
+/**
+ * The newest exit in a history (newest transaction first, each as its logs) that belongs to `viewer`. A Card can come
+ * back to a machine and be pulled, borrowed against and settled by someone else, so another Player's exit is never shown.
+ */
+export function exitForPlayer(
+  history: readonly (readonly string[])[],
+  viewer: string | undefined,
+): LoanExit | undefined {
+  if (!viewer) return undefined;
+  for (const logs of history) {
+    const exit = exitFromLogs(logs);
+    if (exit?.player === viewer) return exit;
   }
   return undefined;
 }
@@ -70,14 +85,18 @@ export function exitMessage(exit: LoanExit | undefined): string {
 }
 
 /**
- * How the Card's last Loan ended. A Loan address belongs to the Card, so its newest closing event is the one wanted;
- * undefined when the history cannot be read or holds none.
+ * How the Card's last Loan of `viewer` ended, from the newest exit event naming them as the Player; undefined when the
+ * history cannot be read or holds none for them.
  */
-export async function fetchLastExit(card: Address): Promise<LoanExit | undefined> {
+export async function fetchLastExit(
+  card: Address,
+  viewer: string | undefined,
+): Promise<LoanExit | undefined> {
+  if (!viewer) return undefined;
   try {
     const [loanAddress] = await findLoanPda({ card });
     const history = await rpc
-      .getSignaturesForAddress(loanAddress, { limit: 20, commitment: "confirmed" })
+      .getSignaturesForAddress(loanAddress, { limit: 50, commitment: "confirmed" })
       .send();
     for (const entry of history) {
       if (entry.err) continue;
@@ -88,7 +107,7 @@ export async function fetchLastExit(card: Address): Promise<LoanExit | undefined
           commitment: "confirmed",
         })
         .send();
-      const exit = exitFromLogs(tx?.meta?.logMessages ?? []);
+      const exit = exitForPlayer([tx?.meta?.logMessages ?? []], viewer);
       if (exit) return exit;
     }
   } catch {

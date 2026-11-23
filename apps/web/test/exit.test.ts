@@ -1,7 +1,7 @@
 import { getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { exitFromLogs, exitMessage } from "../src/lib/exit";
+import { exitForPlayer, exitFromLogs, exitMessage } from "../src/lib/exit";
 
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
@@ -75,5 +75,39 @@ describe("what the Card screen says", () => {
   });
   it("says only what is known when the event cannot be read", () => {
     expect(exitMessage(undefined)).toBe("This Loan is closed.");
+  });
+});
+
+describe("whose exit a closed Loan shows", () => {
+  const CY = "CyPlayer111111111111111111111111111111111111";
+  const forPlayer = (player: string, caller: string) =>
+    line(
+      new Uint8Array(
+        getSettledEventEncoder().encode({
+          loanNumber: 1n,
+          card: CARD as never,
+          player: player as never,
+          caller: caller as never,
+          price: 10_000_000n,
+          toPool: 4_000_000n,
+          toPlayer: 6_000_000n,
+          priorBalance: 0n,
+          toClaim: false,
+        }),
+      ),
+    );
+  // Newest first: Ben's sale of the same Card came after Ana's.
+  const history = [[forPlayer(BOT, BOT)], [forPlayer(PLAYER, PLAYER)]];
+
+  it("shows Ana her own exit, not Ben's newer one", () => {
+    expect(exitForPlayer(history, PLAYER)).toMatchObject({ player: PLAYER, kind: "settled" });
+  });
+  it("shows Ben his own", () => {
+    expect(exitForPlayer(history, BOT)).toMatchObject({ player: BOT });
+  });
+  it("shows a third wallet nothing, so the screen says only that the Loan is closed", () => {
+    expect(exitForPlayer(history, CY)).toBeUndefined();
+    expect(exitForPlayer(history, undefined)).toBeUndefined();
+    expect(exitMessage(exitForPlayer(history, CY))).toBe("This Loan is closed.");
   });
 });

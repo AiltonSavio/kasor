@@ -120,7 +120,7 @@ export function LoanView({ card }: { card: string }) {
   useEffect(() => {
     if (loan !== null) return;
     let cancelled = false;
-    fetchLastExit(address(card)).then((found) => {
+    fetchLastExit(address(card), wallet?.address).then((found) => {
       if (cancelled) return;
       setExit(found);
       setExitRead(true);
@@ -128,7 +128,7 @@ export function LoanView({ card }: { card: string }) {
     return () => {
       cancelled = true;
     };
-  }, [loan, card]);
+  }, [loan, card, wallet?.address]);
 
   // The live price: read every ten seconds while a trade is open; fills a trade that was only requested.
   useEffect(() => {
