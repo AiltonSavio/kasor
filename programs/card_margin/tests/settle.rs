@@ -960,17 +960,36 @@ fn a_stranger_who_passes_the_players_own_account_still_pays_the_claim_account() 
     assert_eq!(s.w.h.token_balance(&s.player_token), player_before);
 }
 
-/// Audit (Opus) coverage: a stranger's Settle still works once the Default Sale has opened, while nobody has bought.
+/// A stranger's Settle still works once a forfeiture is allowed, as long as nobody has forfeited. If it lands first, a
+/// later forfeit finds no Loan and the Card stays with Collector Crypt's destination.
 #[test]
-fn a_stranger_settles_during_an_open_default_sale() {
+fn a_stranger_settles_after_the_forfeiture_opened_and_a_later_forfeit_finds_no_loan() {
     let mut s = drawn();
     let l = loan(&s.w, &s.card).unwrap();
     let start = l.window_end.max(l.drawn_at + 259_200) + 604_800;
     s.w.h.set_time(start + 172_800);
     let sale = Sale::by_stranger(&mut s, FLOOR);
-    settle(&mut s, &sale).expect("Settle works during the sale");
+    settle(&mut s, &sale).expect("Settle works once a forfeiture would be allowed");
     assert!(loan(&s.w, &s.card).is_none());
     assert_eq!(claim_balance(&s), FLOOR - DEBT);
+
+    let treasury = Pubkey::new_unique();
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let ix = forfeit_ix(
+        &caller.pubkey(),
+        &s.player.pubkey(),
+        &s.card,
+        &s.collection,
+        &treasury,
+        1,
+    );
+    let error =
+        s.w.h
+            .send(&caller, &[], &[ix])
+            .expect_err("forfeit after Settle");
+    assert!(error.contains("AccountNotInitialized"), "{error}");
+    assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
 }
 
 /// Audit (Opus) coverage: a version 1 Loan keeps Settle as well as Reclaim.
@@ -983,7 +1002,7 @@ fn a_version_1_loan_can_still_be_settled_by_its_player() {
     assert!(loan(&s.w, &s.card).is_none());
 }
 
-/// A version 1 Loan has no sale, so a Settle after the second its sale would have opened still works, for its Player and
+/// A version 1 Loan cannot be forfeited, so a Settle after the second a forfeiture would have opened still works, for its Player and
 /// for a stranger, and pays the Player the rest.
 #[test]
 fn a_version_1_loan_is_settled_after_the_time_its_sale_would_have_opened() {
@@ -1034,36 +1053,29 @@ fn loans_of_version_1_and_2_keep_reclaim_and_settle() {
     }
 }
 
-/// Reclaim and a valid Settle are both refused by name once a buyer has bought: the Loan no longer exists.
+/// Reclaim and a valid Settle are both refused by name once a forfeiture has landed: the Loan no longer exists.
 #[test]
-fn after_a_default_sale_neither_reclaim_nor_a_valid_settle_works() {
+fn after_a_forfeiture_neither_reclaim_nor_a_valid_settle_works() {
     let mut s = drawn();
     let l = loan(&s.w, &s.card).unwrap();
     s.w.h
         .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
-    let buyer = Keypair::new();
-    s.w.h.fund(&buyer.pubkey(), 1_000_000_000);
-    let buyer_token = Pubkey::new_unique();
-    set_token_account(
-        &mut s.w.h.svm,
-        &buyer_token,
-        &pk(USDC_MINT),
-        &buyer.pubkey(),
-        1_000 * USDC,
-    );
-    let ix = buy_defaulted_ix(
-        &buyer.pubkey(),
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let treasury = Pubkey::new_unique();
+    set_config(&mut s.w, |c| c.treasury = treasury);
+    let ix = forfeit_ix(
+        &caller.pubkey(),
         &s.player.pubkey(),
         &s.card,
         &s.collection,
-        &buyer_token,
+        &treasury,
         1,
-        u64::MAX,
     );
-    s.w.h.send(&buyer, &[], &[ix]).unwrap();
+    s.w.h.send(&caller, &[], &[ix]).unwrap();
 
     let sale = Sale::by_player(&s, FLOOR);
-    let error = settle(&mut s, &sale).expect_err("Settle on a bought Loan");
+    let error = settle(&mut s, &sale).expect_err("Settle on a forfeited Loan");
     assert!(error.contains("AccountNotInitialized"), "{error}");
     let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
     s.w.h.set_token_amount(&s.player_token, DEBT);
@@ -1071,21 +1083,21 @@ fn after_a_default_sale_neither_reclaim_nor_a_valid_settle_works() {
     let error =
         s.w.h
             .send(&player, &[], &[ix])
-            .expect_err("Reclaim on a bought Loan");
+            .expect_err("Reclaim on a forfeited Loan");
     assert!(error.contains("AccountNotInitialized"), "{error}");
-    assert_eq!(s.w.h.card_owner(), buyer.pubkey());
+    assert_eq!(s.w.h.card_owner(), treasury);
 }
 
-/// While a sale is open and nobody has bought, the Player can still Settle with a fresh Quote.
+/// Once a forfeiture is allowed and nobody has forfeited, the Player can still Settle with a fresh Quote.
 #[test]
-fn the_player_settles_during_an_open_default_sale_while_nobody_has_bought() {
+fn the_player_settles_after_the_forfeiture_opened_while_nobody_has_forfeited() {
     let mut s = drawn();
     let l = loan(&s.w, &s.card).unwrap();
     s.w.h
         .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800 + 172_800);
     let sale = Sale::by_player(&s, FLOOR);
     let pool = s.w.h.token_balance(&pool_token());
-    settle(&mut s, &sale).expect("Settle works while the sale is open");
+    settle(&mut s, &sale).expect("Settle works once a forfeiture would be allowed");
     assert_eq!(s.w.h.token_balance(&pool_token()), pool + DEBT);
     assert!(loan(&s.w, &s.card).is_none());
     assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));

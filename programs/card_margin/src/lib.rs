@@ -68,12 +68,8 @@ pub mod card_margin {
         instructions::reclaim::reclaim_handler(ctx, expected_loan_number)
     }
 
-    pub fn buy_defaulted(
-        ctx: Context<BuyDefaulted>,
-        expected_loan_number: u64,
-        max_price: u64,
-    ) -> Result<()> {
-        instructions::buy_defaulted::buy_defaulted_handler(ctx, expected_loan_number, max_price)
+    pub fn forfeit(ctx: Context<Forfeit>, expected_loan_number: u64) -> Result<()> {
+        instructions::forfeit::forfeit_handler(ctx, expected_loan_number)
     }
 
     pub fn claim(ctx: Context<Claim>) -> Result<()> {

@@ -30,14 +30,21 @@ run_mutant() {
   fi
   for f in "${files[@]}"; do mv "$f.orig" "$f"; touch "$f"; done
 }
-VERSIONS="[VERSION_WITHOUT_SALE, VERSION_WITH_SALE];"
-run_mutant list-loses-1 $S/state.rs "$VERSIONS" "[VERSION_WITH_SALE, VERSION_WITH_SALE];"
-run_mutant list-loses-2 $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_SALE, VERSION_WITHOUT_SALE];"
+VERSIONS="[VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];"
+run_mutant list-loses-1 $S/state.rs "$VERSIONS" "[VERSION_WITH_FORFEIT, VERSION_WITH_FORFEIT];"
+run_mutant list-loses-2 $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_FORFEIT, VERSION_WITHOUT_FORFEIT];"
 run_mutant loan-version-3 $S/state.rs "pub const LOAN_VERSION: u8 = 2;" "pub const LOAN_VERSION: u8 = 3;"
-run_mutant receipt-fix-reverted $S/instructions/buy_defaulted.rs \
+run_mutant receipt-fix-reverted $S/instructions/forfeit.rs \
   "if view.frozen || (view.amount > 0 && !claim_can_receive) {" "if view.frozen || !claim_can_receive {"
-run_mutant wrapping-sub $S/instructions/buy_defaulted.rs "now.saturating_sub(start)" "now.wrapping_sub(start)"
-run_mutant loan-number-check-removed $S/instructions/buy_defaulted.rs "loan.loan_number == expected_loan_number," "true,"
+run_mutant version-check-removed $S/instructions/forfeit.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion2)," "VERSION_WITHOUT_FORFEIT => {}"
+run_mutant opening-time-removed $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" ""
+run_mutant opening-time-off-by-one $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" "require!(now > start, CardMarginError::ForfeitNotOpen);"
+run_mutant card-to-caller $S/instructions/forfeit.rs "new_owner: &a.treasury," "new_owner: &a.caller,"
+run_mutant treasury-unchecked $S/instructions/forfeit.rs "#[account(address = config.treasury @ CardMarginError::WrongTreasury)]" ""
+run_mutant forfeited-total-not-moved $S/instructions/forfeit.rs ".checked_add(principal)" ".checked_add(0)"
+run_mutant open-total-not-reduced $S/instructions/forfeit.rs ".checked_sub(principal)" ".checked_sub(0)"
+run_mutant player-rent-not-returned $S/instructions/forfeit.rs "close = player," ""
+run_mutant loan-number-check-removed $S/instructions/forfeit.rs "loan.loan_number == expected_loan_number," "true,"
 run_mutant fee-check-removed $S/instructions/draw.rs "require!(fee <= max_fee, CardMarginError::FeeAboveMax);" ""
 run_mutant min-deadline-removed $S/instructions/draw.rs \
   "require!(deadline >= min_deadline, CardMarginError::DeadlineBelowMin);" ""

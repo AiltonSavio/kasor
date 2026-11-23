@@ -65,5 +65,7 @@ pub fn initialize_handler(
     config.outstanding_principal = 0;
     config.funded = 0;
     config.next_loan_number = 1;
+    config.treasury = Pubkey::default();
+    config.forfeited_unpaid = 0;
     Ok(())
 }

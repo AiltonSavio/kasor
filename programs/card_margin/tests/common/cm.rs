@@ -467,27 +467,25 @@ pub fn claim_ix(player: &Pubkey, destination: &Pubkey) -> Instruction {
     }
 }
 
-pub fn buy_defaulted_ix(
-    buyer: &Pubkey,
+pub fn forfeit_ix(
+    caller: &Pubkey,
     player: &Pubkey,
     card: &Pubkey,
     collection: &Pubkey,
-    buyer_token: &Pubkey,
+    treasury: &Pubkey,
     loan_number: u64,
-    max_price: u64,
 ) -> Instruction {
     Instruction {
         program_id: card_margin::ID,
-        accounts: accounts::BuyDefaulted {
-            buyer: *buyer,
+        accounts: accounts::Forfeit {
+            caller: *caller,
             config: config_address(),
             loan: loan_address(card),
             player: *player,
             custody: custody_address(card),
             card: *card,
             collection: *collection,
-            buyer_token: *buyer_token,
-            pool_token: pool_token(),
+            treasury: *treasury,
             claim_token: claim_token_address(player),
             custody_token: custody_token_address(card),
             usdc_mint: pk(USDC_MINT),
@@ -496,9 +494,8 @@ pub fn buy_defaulted_ix(
             system_program: system_program::id(),
         }
         .to_account_metas(None),
-        data: instruction::BuyDefaulted {
+        data: instruction::Forfeit {
             expected_loan_number: loan_number,
-            max_price,
         }
         .data(),
     }

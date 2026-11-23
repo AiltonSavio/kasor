@@ -1,7 +1,7 @@
-pub mod buy_defaulted;
 pub mod claim;
 pub mod deposit_card;
 pub mod draw;
+pub mod forfeit;
 pub mod fund_pool;
 pub mod initialize;
 pub mod reclaim;
@@ -10,10 +10,10 @@ pub mod settle;
 pub mod update_config;
 pub mod withdraw_pool;
 
-pub use buy_defaulted::*;
 pub use claim::*;
 pub use deposit_card::*;
 pub use draw::*;
+pub use forfeit::*;
 pub use fund_pool::*;
 pub use initialize::*;
 pub use reclaim::*;

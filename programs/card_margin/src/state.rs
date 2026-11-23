@@ -19,24 +19,22 @@ pub const SHORTEST_LONGEST_LOAN_SECS: i64 = 60;
 pub const RECOVERY_SECS: i64 = 3_600;
 
 pub const CONFIG_VERSION: u8 = 1;
-/// Version 2 adds the Default Sale. The constants below belong to it; changing one means version 3.
+/// Version 2 can be forfeited. The constants below belong to it; changing one means version 3.
 pub const LOAN_VERSION: u8 = 2;
 /// The Buyback Window Collector Crypt gives a Card on mainnet, in seconds.
 pub const STANDARD_WINDOW_SECS: i64 = 259_200;
 /// Time after the Buyback Window in which only the Player can take the Card back.
 pub const GRACE_SECS: i64 = 604_800;
-/// The Sale Price halves every this many seconds.
-pub const SALE_HALVING_SECS: i64 = 172_800;
 pub const STANDARD_CORE: u8 = 0;
 
-/// Loans of version 1 predate the Default Sale; they keep the exits they were drawn with.
-pub const VERSION_WITHOUT_SALE: u8 = 1;
-/// Loans of version 2 have the Default Sale. The sale's constants belong to this version alone.
-pub const VERSION_WITH_SALE: u8 = 2;
+/// Loans of version 1 predate forfeiture; they keep the exits they were drawn with and can never be forfeited.
+pub const VERSION_WITHOUT_FORFEIT: u8 = 1;
+/// Loans of version 2 can be forfeited once the Grace Period has passed. The forfeiture constants belong to this version alone.
+pub const VERSION_WITH_FORFEIT: u8 = 2;
 
 /// Every Loan version whose open Loans keep Reclaim and Settle. A version is taken off this list never: an open Loan
 /// would lose its exits. Raising `LOAN_VERSION` means adding the new number here, with its exit rules, in the same change.
-pub const SUPPORTED_VERSIONS: [u8; 2] = [VERSION_WITHOUT_SALE, VERSION_WITH_SALE];
+pub const SUPPORTED_VERSIONS: [u8; 2] = [VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];
 
 pub const fn is_supported_version(version: u8) -> bool {
     let mut i = 0;
@@ -51,7 +49,7 @@ pub const fn is_supported_version(version: u8) -> bool {
 
 const _: () = assert!(
     is_supported_version(LOAN_VERSION),
-    "LOAN_VERSION is not in SUPPORTED_VERSIONS: add the new version and its exit rules to SUPPORTED_VERSIONS (state.rs), Reclaim, Settle and the Default Sale"
+    "LOAN_VERSION is not in SUPPORTED_VERSIONS: add the new version and its exit rules to SUPPORTED_VERSIONS (state.rs), Reclaim, Settle and Forfeit"
 );
 
 /// Draw, Reclaim and Settle accept the versions in `SUPPORTED_VERSIONS` and refuse any other number.
@@ -129,6 +127,10 @@ pub struct Config {
     /// USDC the admin has put in, net of what the admin has taken out. USDC sent by anyone else is not counted.
     pub funded: u64,
     pub next_loan_number: u64,
+    /// The wallet every forfeited Card goes to. The default (all zero) key means it is not set yet.
+    pub treasury: Pubkey,
+    /// Principal of forfeited Loans the admin has not yet paid back into the Pool. It counts against the cap.
+    pub forfeited_unpaid: u64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]

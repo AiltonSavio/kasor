@@ -7,6 +7,6 @@
  */
 
 export * from './claimed';
-export * from './defaultSold';
+export * from './forfeited';
 export * from './reclaimed';
 export * from './settled';

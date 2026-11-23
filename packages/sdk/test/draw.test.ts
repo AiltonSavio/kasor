@@ -16,14 +16,13 @@ import {
   buildSignedTransaction,
   type CollectorCryptSettleQuote,
   decodeLoan,
-  defaultSaleStart,
   findCardMarginPda,
   findClaimTokenAddress,
   findPoolTokenAddress,
   findProgramDataAddress,
+  forfeitStart,
   getClaimToWalletInstruction,
   getCreateLookupTableInstructions,
-  getDefaultSaleBuyInstruction,
   getDepositCardInstructionAsync,
   getDrawInstructions,
   getFundPoolInstructionAsync,
@@ -31,7 +30,6 @@ import {
   getLookupTableAddresses,
   getSettleInstructions,
   LoanState,
-  salePrice,
   TERMS_VERSION,
   transactionSize,
 } from "../src";
@@ -109,7 +107,7 @@ async function testQuote(
 }
 
 describe("Draw, Settle and Claim transactions", () => {
-  it.each(["the Player", "a stranger", "a buyer after the grace period"] as const)(
+  it.each(["the Player", "a stranger"] as const)(
     "draws, then %s settles, on a lookup table",
     async (settler) => {
       const quoteKeys = await generateKeyPair();
@@ -222,50 +220,6 @@ describe("Draw, Settle and Claim transactions", () => {
       expect(decoded.floor).toBe(50n * USDC);
       expect(decoded.fee).toBe(300_000n);
 
-      if (settler === "a buyer after the grace period") {
-        const buyer = await generateKeyPairSigner();
-        svm.airdrop(buyer.address, lamports(1_000_000_000n));
-        const buyerToken = await usdcAccountOf(buyer.address);
-        setTokenAccount(svm, buyerToken, buyer.address, 1_000n * USDC);
-        const start = defaultSaleStart(decoded.windowEnd, decoded.drawnAt);
-        const clock = svm.getClock();
-        clock.unixTimestamp = start + 172_800n;
-        svm.setClock(clock);
-        const debt = 30_300_000n;
-        const price = salePrice(decoded.floor, debt, 172_800n);
-        expect(price).toBe(100n * USDC);
-        const buy = [
-          await getDefaultSaleBuyInstruction({
-            buyer,
-            player: player.address,
-            card,
-            collection,
-            usdcMint: USDC_MINT,
-            buyerToken,
-            expectedLoanNumber: 1n,
-            maxPrice: price,
-          }),
-        ];
-        const sizeOf = async (tables?: Record<Address, Address[]>) =>
-          transactionSize(
-            await buildSignedTransaction({
-              feePayer: buyer,
-              instructions: buy,
-              blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
-              lookupTables: tables,
-            }),
-          );
-        console.log(
-          `Default Sale buy: ${await sizeOf()} bytes without a lookup table, ${await sizeOf(lookupTables)} with one`,
-        );
-        const bought = await send(svm, buyer, buy, lookupTables);
-        console.log(`Default Sale buy: ${bought.result.computeUnitsConsumed()} compute units`);
-        expect(tokenBalance(svm, poolToken)).toBe(300n * USDC + 300_000n);
-        expect(tokenBalance(svm, buyerToken)).toBe(1_000n * USDC - price);
-        expect(tokenBalance(svm, await findClaimTokenAddress(player.address, USDC_MINT))).toBe(price - debt);
-        expect(svm.getAccount(loanAddress).exists).toBe(false);
-        return;
-      }
       const byPlayer = settler === "the Player";
       const caller = byPlayer ? player : await generateKeyPairSigner();
       let settleTime = now;
@@ -330,35 +284,19 @@ describe("Draw, Settle and Claim transactions", () => {
   );
 });
 
-describe("the Sale Price in the SDK", () => {
-  it("matches the program's curve and start rule", () => {
-    const [floor, debt] = [51_000_000n, 30_300_000n];
-    const day = 172_800n;
-    expect(salePrice(floor, debt, 0n)).toBe(204_000_000n);
-    expect(salePrice(floor, debt, day)).toBe(102_000_000n);
-    expect(salePrice(floor, debt, day / 2n)).toBe(153_000_000n);
-    expect(salePrice(floor, debt, 2n * day)).toBe(51_000_000n);
-    expect(salePrice(floor, debt, 1n)).toBe(204_000_000n - 102_000_000n / day);
-    expect(salePrice(floor, debt, 10n * day)).toBe(debt);
-    // Odd Floor (audit finding): the same numbers as the Rust test `an_odd_floor_follows_the_integer_shift_rule`.
-    const [odd, oddDebt] = [51_000_001n, 10_100_000n];
-    expect(salePrice(odd, oddDebt, 0n)).toBe(204_000_004n);
-    expect(salePrice(odd, oddDebt, day)).toBe(102_000_002n);
-    expect(salePrice(odd, oddDebt, 2n * day)).toBe(51_000_001n);
-    expect(salePrice(odd, oddDebt, 3n * day)).toBe(25_500_000n);
-    expect(salePrice(odd, oddDebt, 2n * day + day / 2n)).toBe(38_250_001n);
-    expect(salePrice(18_446_744_073_709_551_615n, debt, 0n)).toBe(4n * 18_446_744_073_709_551_615n);
-    expect(defaultSaleStart(1_000n + 6n * 3_600n, 1_000n)).toBe(1_000n + 259_200n + 604_800n);
-    expect(defaultSaleStart(1_000n + 100n * 3_600n, 1_000n)).toBe(1_000n + 100n * 3_600n + 604_800n);
+describe("the forfeiture opening time in the SDK", () => {
+  it("matches the program's start rule", () => {
+    expect(forfeitStart(1_000n + 6n * 3_600n, 1_000n)).toBe(1_000n + 259_200n + 604_800n);
+    expect(forfeitStart(1_000n + 100n * 3_600n, 1_000n)).toBe(1_000n + 100n * 3_600n + 604_800n);
   });
 
-  it("refuses a sale opening time that does not fit a signed 64-bit integer, as the program does", () => {
+  it("refuses a forfeiture opening time that does not fit a signed 64-bit integer, as the program does", () => {
     const max = 2n ** 63n - 1n;
-    expect(defaultSaleStart(max - 604_800n, 0n)).toBe(max);
-    expect(() => defaultSaleStart(max - 604_799n, 0n)).toThrow(/does not fit/);
-    expect(defaultSaleStart(0n, max - 259_200n - 604_800n)).toBe(max);
-    expect(() => defaultSaleStart(0n, max - 259_200n - 604_799n)).toThrow(/does not fit/);
-    expect(() => defaultSaleStart(0n, max - 259_199n)).toThrow(/does not fit/);
+    expect(forfeitStart(max - 604_800n, 0n)).toBe(max);
+    expect(() => forfeitStart(max - 604_799n, 0n)).toThrow(/does not fit/);
+    expect(forfeitStart(0n, max - 259_200n - 604_800n)).toBe(max);
+    expect(() => forfeitStart(0n, max - 259_200n - 604_799n)).toThrow(/does not fit/);
+    expect(() => forfeitStart(0n, max - 259_199n)).toThrow(/does not fit/);
   });
 });
 

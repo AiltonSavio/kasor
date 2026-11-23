@@ -9,7 +9,7 @@ import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budge
 import { getDrawInstructionAsync } from "./generated";
 import { findClaimTokenAddress } from "./pool";
 
-/** The terms version a Player accepts when drawing: Loans of this version have the Default Sale. */
+/** The terms version a Player accepts when drawing: Loans of this version can be forfeited. */
 export const TERMS_VERSION = 2;
 
 /** What a Draw uses with some room: the program measured about 90,000 on devnet. */

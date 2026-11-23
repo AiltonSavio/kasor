@@ -17,22 +17,30 @@ export type Config = { discriminator: ReadonlyUint8Array; version: number; bump:
 /** Principal of every Loan that has not been repaid, including a Loan Collector Crypt failed to buy back. */
 outstandingPrincipal: bigint; 
 /** USDC the admin has put in, net of what the admin has taken out. USDC sent by anyone else is not counted. */
-funded: bigint; nextLoanNumber: bigint;  };
+funded: bigint; nextLoanNumber: bigint; 
+/** The wallet every forfeited Card goes to. The default (all zero) key means it is not set yet. */
+treasury: Address; 
+/** Principal of forfeited Loans the admin has not yet paid back into the Pool. It counts against the cap. */
+forfeitedUnpaid: bigint;  };
 
 export type ConfigArgs = { version: number; bump: number; poolBump: number; paused: boolean; admin: Address | HasAddress; attestor: Address | HasAddress; usdcMint: Address | HasAddress; ccProgram: Address | HasAddress; ccPolicy: Address | HasAddress; limits: LimitsArgs; 
 /** Principal of every Loan that has not been repaid, including a Loan Collector Crypt failed to buy back. */
 outstandingPrincipal: number | bigint; 
 /** USDC the admin has put in, net of what the admin has taken out. USDC sent by anyone else is not counted. */
-funded: number | bigint; nextLoanNumber: number | bigint;  };
+funded: number | bigint; nextLoanNumber: number | bigint; 
+/** The wallet every forfeited Card goes to. The default (all zero) key means it is not set yet. */
+treasury: Address | HasAddress; 
+/** Principal of forfeited Loans the admin has not yet paid back into the Pool. It counts against the cap. */
+forfeitedUnpaid: number | bigint;  };
 
 /** Gets the encoder for {@link ConfigArgs} account data. */
 export function getConfigEncoder(): Encoder<ConfigArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['poolBump', getU8Encoder()], ['paused', getBooleanEncoder()], ['admin', getAddressEncoder()], ['attestor', getAddressEncoder()], ['usdcMint', getAddressEncoder()], ['ccProgram', getAddressEncoder()], ['ccPolicy', getAddressEncoder()], ['limits', getLimitsEncoder()], ['outstandingPrincipal', getU64Encoder()], ['funded', getU64Encoder()], ['nextLoanNumber', getU64Encoder()]]), (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['poolBump', getU8Encoder()], ['paused', getBooleanEncoder()], ['admin', getAddressEncoder()], ['attestor', getAddressEncoder()], ['usdcMint', getAddressEncoder()], ['ccProgram', getAddressEncoder()], ['ccPolicy', getAddressEncoder()], ['limits', getLimitsEncoder()], ['outstandingPrincipal', getU64Encoder()], ['funded', getU64Encoder()], ['nextLoanNumber', getU64Encoder()], ['treasury', getAddressEncoder()], ['forfeitedUnpaid', getU64Encoder()]]), (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }));
 }
 
 /** Gets the decoder for {@link Config} account data. */
 export function getConfigDecoder(): Decoder<Config> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['poolBump', getU8Decoder()], ['paused', getBooleanDecoder()], ['admin', getAddressDecoder()], ['attestor', getAddressDecoder()], ['usdcMint', getAddressDecoder()], ['ccProgram', getAddressDecoder()], ['ccPolicy', getAddressDecoder()], ['limits', getLimitsDecoder()], ['outstandingPrincipal', getU64Decoder()], ['funded', getU64Decoder()], ['nextLoanNumber', getU64Decoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['poolBump', getU8Decoder()], ['paused', getBooleanDecoder()], ['admin', getAddressDecoder()], ['attestor', getAddressDecoder()], ['usdcMint', getAddressDecoder()], ['ccProgram', getAddressDecoder()], ['ccPolicy', getAddressDecoder()], ['limits', getLimitsDecoder()], ['outstandingPrincipal', getU64Decoder()], ['funded', getU64Decoder()], ['nextLoanNumber', getU64Decoder()], ['treasury', getAddressDecoder()], ['forfeitedUnpaid', getU64Decoder()]]);
 }
 
 /** Gets the codec for {@link Config} account data. */

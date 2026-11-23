@@ -8,148 +8,6 @@
   },
   "instructions": [
     {
-      "name": "buy_defaulted",
-      "discriminator": [
-        146,
-        245,
-        13,
-        132,
-        133,
-        24,
-        166,
-        89
-      ],
-      "accounts": [
-        {
-          "name": "buyer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "config",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "loan",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  108,
-                  111,
-                  97,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "card"
-              }
-            ]
-          }
-        },
-        {
-          "name": "player",
-          "writable": true,
-          "relations": [
-            "loan"
-          ]
-        },
-        {
-          "name": "custody",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  117,
-                  115,
-                  116,
-                  111,
-                  100,
-                  121
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "card"
-              }
-            ]
-          }
-        },
-        {
-          "name": "card",
-          "writable": true,
-          "relations": [
-            "loan"
-          ]
-        },
-        {
-          "name": "collection",
-          "writable": true
-        },
-        {
-          "name": "buyer_token",
-          "writable": true
-        },
-        {
-          "name": "pool_token",
-          "writable": true
-        },
-        {
-          "name": "claim_token",
-          "writable": true
-        },
-        {
-          "name": "custody_token",
-          "writable": true
-        },
-        {
-          "name": "usdc_mint"
-        },
-        {
-          "name": "core_program",
-          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
-        },
-        {
-          "name": "token_program",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "expected_loan_number",
-          "type": "u64"
-        },
-        {
-          "name": "max_price",
-          "type": "u64"
-        }
-      ]
-    },
-    {
       "name": "claim",
       "discriminator": [
         62,
@@ -525,6 +383,142 @@
         {
           "name": "ed25519_ix_index",
           "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "forfeit",
+      "discriminator": [
+        80,
+        154,
+        237,
+        158,
+        244,
+        198,
+        154,
+        9
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone. Pays nothing and never receives the Card."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "collection",
+          "writable": true
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
         }
       ]
     },
@@ -1232,16 +1226,16 @@
       ]
     },
     {
-      "name": "DefaultSold",
+      "name": "Forfeited",
       "discriminator": [
-        104,
-        45,
-        236,
-        253,
-        223,
-        139,
-        222,
-        57
+        80,
+        140,
+        117,
+        204,
+        15,
+        230,
+        158,
+        241
       ]
     },
     {
@@ -1559,26 +1553,21 @@
     },
     {
       "code": 6057,
-      "name": "DefaultSaleNeedsVersion2",
-      "msg": "A version 1 Loan has no Default Sale"
+      "name": "ForfeitNeedsVersion2",
+      "msg": "A version 1 Loan cannot be forfeited"
     },
     {
       "code": 6058,
-      "name": "SaleNotOpen",
-      "msg": "The Default Sale has not opened yet"
+      "name": "ForfeitNotOpen",
+      "msg": "The Loan cannot be forfeited yet"
     },
     {
       "code": 6059,
-      "name": "PriceAboveMax",
-      "msg": "The Sale Price is above the most the buyer accepted"
+      "name": "WrongTreasury",
+      "msg": "The account is not the Treasury named in the Config"
     },
     {
       "code": 6060,
-      "name": "WrongBuyerToken",
-      "msg": "The account is not a USDC account of the buyer"
-    },
-    {
-      "code": 6061,
       "name": "DeadlineBelowMin",
       "msg": "The Deadline is earlier than the earliest the Player accepted"
     }
@@ -1669,15 +1658,29 @@
           {
             "name": "next_loan_number",
             "type": "u64"
+          },
+          {
+            "name": "treasury",
+            "docs": [
+              "The wallet every forfeited Card goes to. The default (all zero) key means it is not set yet."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "forfeited_unpaid",
+            "docs": [
+              "Principal of forfeited Loans the admin has not yet paid back into the Pool. It counts against the cap."
+            ],
+            "type": "u64"
           }
         ]
       }
     },
     {
-      "name": "DefaultSold",
+      "name": "Forfeited",
       "docs": [
-        "A defaulted Card was bought. `to_player` is everything credited to the Player's Claim account, so",
-        "`to_pool + to_player == price + prior_balance`."
+        "A Loan was forfeited: its Card went to the Treasury and its debt was cleared. `prior_balance` is what the Custody's",
+        "USDC account held and was moved to the Player's Claim account (0 when it was left or absent)."
       ],
       "type": {
         "kind": "struct",
@@ -1695,19 +1698,19 @@
             "type": "pubkey"
           },
           {
-            "name": "buyer",
+            "name": "caller",
             "type": "pubkey"
           },
           {
-            "name": "price",
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "principal",
             "type": "u64"
           },
           {
-            "name": "to_pool",
-            "type": "u64"
-          },
-          {
-            "name": "to_player",
+            "name": "fee",
             "type": "u64"
           },
           {

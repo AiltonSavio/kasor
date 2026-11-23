@@ -116,14 +116,12 @@ pub enum CardMarginError {
     FeeAboveMax,
     #[msg("The Loan's version is not one this program knows")]
     UnknownLoanVersion,
-    #[msg("A version 1 Loan has no Default Sale")]
-    DefaultSaleNeedsVersion2,
-    #[msg("The Default Sale has not opened yet")]
-    SaleNotOpen,
-    #[msg("The Sale Price is above the most the buyer accepted")]
-    PriceAboveMax,
-    #[msg("The account is not a USDC account of the buyer")]
-    WrongBuyerToken,
+    #[msg("A version 1 Loan cannot be forfeited")]
+    ForfeitNeedsVersion2,
+    #[msg("The Loan cannot be forfeited yet")]
+    ForfeitNotOpen,
+    #[msg("The account is not the Treasury named in the Config")]
+    WrongTreasury,
     #[msg("The Deadline is earlier than the earliest the Player accepted")]
     DeadlineBelowMin,
 }
