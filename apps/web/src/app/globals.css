@@ -2731,3 +2731,44 @@ body:has(.pinned-bar) {
 .terms section .terms-sub {
   margin-bottom: 8px;
 }
+
+/* ---- the account menu ---- */
+.account {
+  display: grid;
+  gap: 14px;
+}
+
+.account-row {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-label {
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.account-address {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.account-note {
+  margin: 0;
+}
+
+.account-link {
+  display: block;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 18px;
+  text-decoration: none;
+}

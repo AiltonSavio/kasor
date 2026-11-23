@@ -11,6 +11,10 @@ type Ctx = {
   connectOpen: boolean;
   openConnect: () => void;
   closeConnect: () => void;
+  /** The account menu, open from the header's wallet button when a wallet is connected. */
+  accountOpen: boolean;
+  openAccount: () => void;
+  closeAccount: () => void;
   /** Counts up when starter funds arrive, so a screen showing balances reads them again. */
   fundedTick: number;
   notifyFunded: () => void;
@@ -22,6 +26,9 @@ const WalletContext = createContext<Ctx>({
   connectOpen: false,
   openConnect: () => undefined,
   closeConnect: () => undefined,
+  accountOpen: false,
+  openAccount: () => undefined,
+  closeAccount: () => undefined,
   fundedTick: 0,
   notifyFunded: () => undefined,
 });
@@ -32,6 +39,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [connectOpen, setConnectOpen] = useState(false);
   const openConnect = useCallback(() => setConnectOpen(true), []);
   const closeConnect = useCallback(() => setConnectOpen(false), []);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const openAccount = useCallback(() => setAccountOpen(true), []);
+  const closeAccount = useCallback(() => setAccountOpen(false), []);
   const [fundedTick, setFundedTick] = useState(0);
   const notifyFunded = useCallback(() => setFundedTick((n) => n + 1), []);
 
@@ -72,8 +82,30 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ wallet, chooseWallet, connectOpen, openConnect, closeConnect, fundedTick, notifyFunded }),
-    [wallet, chooseWallet, connectOpen, openConnect, closeConnect, fundedTick, notifyFunded],
+    () => ({
+      wallet,
+      chooseWallet,
+      connectOpen,
+      openConnect,
+      closeConnect,
+      accountOpen,
+      openAccount,
+      closeAccount,
+      fundedTick,
+      notifyFunded,
+    }),
+    [
+      wallet,
+      chooseWallet,
+      connectOpen,
+      openConnect,
+      closeConnect,
+      accountOpen,
+      openAccount,
+      closeAccount,
+      fundedTick,
+      notifyFunded,
+    ],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }

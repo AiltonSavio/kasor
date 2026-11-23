@@ -284,6 +284,16 @@ if (process.env.WITH_WALLET) {
   await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   ok("wallet: the demo wallet gets starter funds", await waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90000));
+  // the connected wallet's button opens the account menu, not the Connect list
+  await js(`document.querySelector(".site-header .pill").click()`);
+  const menuOpen = await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
+  ok("wallet: its button opens the account menu", menuOpen);
+  if (menuOpen) {
+    const m = JSON.parse(await js(`JSON.stringify({ title: document.querySelector("dialog[open] .dialog-title")?.textContent, connectList: !!document.querySelector("dialog[open] .wallet-rows"), address: document.querySelector("dialog[open] .account-address")?.textContent.length > 30, copy: !![...document.querySelectorAll("dialog[open] button")].find((b) => /Copy address/.test(b.textContent)), balance: /USDC balance/.test(document.querySelector("dialog[open]").innerText), cards: !!document.querySelector('dialog[open] a[href="/cards"]'), disconnect: !![...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Disconnect") })`));
+    ok("wallet: the account menu shows the address, copy, balance, Your Cards and Disconnect, not the Connect list", m.title === "Account" && !m.connectList && m.address && m.copy && m.balance && m.cards && m.disconnect, JSON.stringify(m));
+    await key("Escape", 27);
+    ok("wallet: Escape closes the account menu", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 5000));
+  }
   await js(`localStorage.removeItem("card-margin:guide-seen")`);
   await js(`document.querySelector(".carousel-viewport").focus()`);
   await js(`document.querySelector(".btn.rip").click()`);
