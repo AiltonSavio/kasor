@@ -16,7 +16,7 @@
   --long: #3fae5a;
   --short: #e5545e;
   --tile: #1a1a1d;
-  --tile-line: #34343a;
+  --tile-line: #26262b;
   --font: var(--font-sans), system-ui, sans-serif;
   --radius-pill: 999px;
   --radius-tile: 16px;
@@ -634,14 +634,6 @@ a:focus-visible {
 
 a.btn {
   text-decoration: none;
-}
-
-.collect-note {
-  margin: -8px 0 14px;
-}
-
-#collect .btn {
-  width: 100%;
 }
 
 /* ---- live Card ---- */
@@ -3273,19 +3265,7 @@ body:has(.pinned-bar) {
   }
 
   .ticket-chart svg {
-    height: 110px;
-  }
-
-  .ticket-controls .stat-row {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .ticket-controls .stat-row .stat-value {
-    font-size: 19px;
-  }
-
-  .ticket-controls .liq-pair {
-    font-size: 14px;
+    height: 72px;
   }
 
   .ticket-chart-caption {
@@ -3297,7 +3277,7 @@ body:has(.pinned-bar) {
   }
 
   .ticket-controls .stat-tile {
-    padding: 8px 14px 10px;
+    padding: 6px 14px 8px;
   }
 }
 
@@ -3790,5 +3770,41 @@ body:has(.pinned-bar) {
   body:has(.ticket-bar),
   body:has(.action-bar) {
     padding-bottom: 32px;
+  }
+}
+
+.collect-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+}
+
+.collect-text {
+  margin: 0;
+  font-size: 15px;
+}
+
+.collect-amount {
+  margin-left: 8px;
+  font-weight: 800;
+  font-size: 20px;
+}
+
+@media (min-width: 900px) {
+  .ticket-controls .stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ticket-controls .stat-row .stat-value {
+    font-size: 22px;
+  }
+
+  .ticket-controls .liq-pair {
+    font-size: 17px;
   }
 }
