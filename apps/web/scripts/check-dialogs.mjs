@@ -129,6 +129,11 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     check(`${tag}: is modal and labelled`, st.modal && Boolean(st.label), st.label);
     check(`${tag}: focus starts inside`, st.inside);
     check(`${tag}: fits the window`, st.top >= 0 && st.bottom <= st.vh + 0.5 && st.left >= 0 && st.right <= st.vw + 0.5, `top ${Math.round(st.top)} bottom ${Math.round(st.bottom)} of ${st.vh}${st.bodyScrolls ? ", body scrolls inside" : ""}`);
+    if (!mobile) {
+      const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
+      const centred = Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0;
+      check(`${tag}: on a desktop it is a centred modal, not a side panel`, centred, `${Math.round(m.width)}px wide, ${Math.round(m.left)}px from the left, ${Math.round(m.vw - m.right)}px from the right`);
+    }
     check(`${tag}: page behind does not scroll`, st.htmlOverflow === "hidden", `overflow ${st.htmlOverflow}`);
     await shot(`dialog-${name.toLowerCase().replace(/[^a-z]+/g, "-")}-${label}.png`);
     // focus stays inside through a full Tab cycle and a Shift+Tab
@@ -169,6 +174,10 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   check(`${label} guide: "How it works" in the footer opens it`, opened);
   if (!opened) continue;
   await sleep(500);
+  if (!mobile) {
+    const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
+    check(`${label} guide: a centred modal on a desktop`, Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0, `${Math.round(m.width)}px wide`);
+  }
   let allSteps = true;
   let skipEverywhere = true;
   for (let i = 1; i <= 6; i++) {
@@ -303,6 +312,10 @@ if (process.env.WITH_WALLET) {
       if (open) {
         await sleep(600);
         const st = JSON.parse(await js(`JSON.stringify({ modal: document.querySelector("dialog[open]").matches(":modal"), leverage: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Leverage"] .b-pill.on')].map((b) => b.textContent).join(), market: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill.on')].map((b) => b.textContent).join(), markets: document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill').length, button: Math.round([...document.querySelectorAll("dialog[open] .btn.primary")].find((b) => /^Borrow /.test(b.textContent)).getBoundingClientRect().bottom), vh: innerHeight, overflow: getComputedStyle(document.documentElement).overflow })`));
+        if (!mobile) {
+          const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
+          ok(`${label} borrow dialog: a centred modal on a desktop, 560 px at most`, Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0, `${Math.round(m.width)}px wide`);
+        }
         ok(`${label} borrow dialog: is modal and the page behind does not scroll`, st.modal && st.overflow === "hidden");
         ok(`${label} borrow dialog: opens on 3x and offers three markets`, st.leverage === "3x" && st.markets === 3, `leverage ${st.leverage}, ${st.markets} markets, ${st.market} chosen`);
         ok(`${label} borrow dialog: the Borrow button is inside the window`, st.button <= st.vh, `bottom ${st.button} of ${st.vh}`);

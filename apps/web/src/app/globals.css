@@ -1032,34 +1032,42 @@ html.dialog-open {
   overflow: hidden;
 }
 
-/* Direction B: a bottom sheet with a grabber on a phone, a full-height right panel with the page dimmed beside it */
+/* A bottom sheet with a grabber on a phone; from 600 px up, a centred modal with the page dimmed behind it */
 .dialog {
   padding: 0;
-  border: 0;
-  border-left: 1px solid var(--line);
+  border: 1px solid var(--line);
   background: var(--ground);
   color: var(--ink);
-  width: min(520px, 100%);
+  border-radius: 22px;
+  width: min(480px, calc(100% - 32px));
   max-width: 100%;
-  height: 100dvh;
-  max-height: 100dvh;
-  margin: 0 0 0 auto;
+  height: auto;
+  max-height: min(90dvh, 820px);
+  margin: auto;
   overflow: hidden;
-  transform: translateX(100%);
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
   transition:
-    transform 280ms var(--ease-drawer),
-    overlay 280ms allow-discrete,
-    display 280ms allow-discrete;
+    opacity 200ms var(--ease-out),
+    transform 240ms var(--ease-drawer),
+    overlay 240ms allow-discrete,
+    display 240ms allow-discrete;
+}
+
+.dialog.wide {
+  width: min(560px, calc(100% - 32px));
 }
 
 .dialog[open] {
+  opacity: 1;
   transform: none;
   display: flex;
 }
 
 @starting-style {
   .dialog[open] {
-    transform: translateX(100%);
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
   }
 }
 
@@ -1085,7 +1093,7 @@ html.dialog-open {
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100%;
+  max-height: inherit;
   min-height: 0;
   position: relative;
 }
@@ -1147,14 +1155,20 @@ html.dialog-open {
 }
 
 @media (max-width: 600px) {
+  .dialog.wide {
+    width: 100%;
+  }
+
   .dialog {
     width: 100%;
     height: auto;
     max-height: 88dvh;
     margin: auto 0 0;
     border-left: 0;
-    border-top: 1px solid var(--line);
+    border-right: 0;
+    border-bottom: 0;
     border-radius: 22px 22px 0 0;
+    opacity: 1;
     transform: translateY(100%);
   }
 
