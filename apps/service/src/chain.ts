@@ -2,13 +2,18 @@ import {
   buildSignedTransaction,
   CARD_MARGIN_PROGRAM_ADDRESS,
   type Config,
+  DEFAULT_SOLD_EVENT_DISCRIMINATOR,
   decodeConfig,
   findConfigPda,
+  getDefaultSoldEventDecoder,
   getLoanDecoder,
   getLoanSize,
+  getSettledEventDecoder,
   LOAN_DISCRIMINATOR,
   type Loan,
   LoanState,
+  RECLAIMED_EVENT_DISCRIMINATOR,
+  SETTLED_EVENT_DISCRIMINATOR,
 } from "@card-margin/sdk";
 import {
   type Address,
@@ -48,10 +53,25 @@ export type SendResult =
   /** `programError` is the name of our program's error when the transaction failed in it. */
   | { ok: false; error: string; programError?: string };
 
+/** How a Loan that is gone ended, from the exit event in its last transaction. */
+export type LoanExit =
+  | {
+      kind: "default-sold";
+      signature: string;
+      buyer: Address;
+      price: bigint;
+      toPool: bigint;
+      toPlayer: bigint;
+    }
+  | { kind: "settled"; signature: string; caller: Address; price: bigint }
+  | { kind: "reclaimed"; signature: string };
+
 /** What the Settle Bot reads and sends. */
 export interface BotChain extends Chain {
   listDrawnLoans(): Promise<{ address: Address; loan: Loan }[]>;
   getBalance(address: Address): Promise<bigint>;
+  /** How the Loan at `loan` ended, or null when the history shows no exit event. May throw when it cannot be read. */
+  exitOf(loan: Address): Promise<LoanExit | null>;
   send(input: { feePayer: TransactionSigner; instructions: Instruction[] }): Promise<SendResult>;
 }
 
@@ -80,6 +100,32 @@ export function programErrorName(error: unknown): string | undefined {
 export async function loadLookupTable(rpcUrl: string, table: Address): Promise<Record<Address, Address[]>> {
   const account = await fetchAddressLookupTable(createSolanaRpc(rpcUrl), table, { commitment: "confirmed" });
   return { [table]: [...account.data.addresses] };
+}
+
+/** The exit event (`DefaultSold`, `Settled` or `Reclaimed`) in a transaction's logs, if it has one. */
+export function exitFromLogs(signature: string, logs: readonly string[]): LoanExit | null {
+  for (const line of logs) {
+    if (!line.startsWith("Program data: ")) continue;
+    const bytes = new Uint8Array(getBase64Encoder().encode(line.slice("Program data: ".length)));
+    const is = (discriminator: Uint8Array) => discriminator.every((b, i) => bytes[i] === b);
+    if (is(DEFAULT_SOLD_EVENT_DISCRIMINATOR as Uint8Array)) {
+      const event = getDefaultSoldEventDecoder().decode(bytes);
+      return {
+        kind: "default-sold",
+        signature,
+        buyer: event.buyer,
+        price: event.price,
+        toPool: event.toPool,
+        toPlayer: event.toPlayer,
+      };
+    }
+    if (is(SETTLED_EVENT_DISCRIMINATOR as Uint8Array)) {
+      const event = getSettledEventDecoder().decode(bytes);
+      return { kind: "settled", signature, caller: event.caller, price: event.price };
+    }
+    if (is(RECLAIMED_EVENT_DISCRIMINATOR as Uint8Array)) return { kind: "reclaimed", signature };
+  }
+  return null;
 }
 
 export function createChain(options: {
@@ -143,6 +189,25 @@ export function createChain(options: {
         address: pubkey,
         loan: getLoanDecoder().decode(new Uint8Array(getBase64Encoder().encode(account.data[0]))),
       }));
+    },
+
+    async exitOf(loan) {
+      const signatures = await rpc
+        .getSignaturesForAddress(loan, { limit: 10, commitment: "confirmed" })
+        .send();
+      for (const entry of signatures) {
+        if (entry.err) continue;
+        const tx = await rpc
+          .getTransaction(entry.signature, {
+            maxSupportedTransactionVersion: 0,
+            encoding: "json",
+            commitment: "confirmed",
+          })
+          .send();
+        const exit = exitFromLogs(entry.signature, tx?.meta?.logMessages ?? []);
+        if (exit) return exit;
+      }
+      return null;
     },
 
     async getBalance(address) {

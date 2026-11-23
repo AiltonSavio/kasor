@@ -77,6 +77,7 @@ describe("Settle Bot configuration", () => {
       discoveryIntervalSecs: 120,
       retryBaseSecs: 15,
       retryMaxSecs: 300,
+      graceRetrySecs: 21_600,
       alertWebhookUrl: undefined,
     });
   });

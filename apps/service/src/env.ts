@@ -125,6 +125,7 @@ export interface BotConfig extends CommonConfig {
   discoveryIntervalSecs: number;
   retryBaseSecs: number;
   retryMaxSecs: number;
+  graceRetrySecs: number;
   confirmTimeoutSecs: number;
   alertWebhookUrl: string | undefined;
   /** Below this balance the Bot logs a warning at start and after each failed send. */
@@ -149,6 +150,7 @@ export function loadBotConfig(env: Env): BotConfig {
     discoveryIntervalSecs,
     retryBaseSecs,
     retryMaxSecs,
+    graceRetrySecs: r.int("GRACE_RETRY_SECS", 21_600, 600, 604_800),
     confirmTimeoutSecs: r.int("CONFIRM_TIMEOUT_SECS", 60, 10, 600),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
     dryRun: r.string("DRY_RUN", "") === "1",

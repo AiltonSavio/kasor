@@ -38,6 +38,7 @@ Both read their configuration from environment variables, check it at start and 
 | `RETRY_BASE_SECS` | Bot | Wait after a first failed attempt; it doubles with each failure. Default 15. |
 | `RETRY_MAX_SECS` | Bot | Longest wait between attempts. Default 300. |
 | `CONFIRM_TIMEOUT_SECS` | Bot | How long to wait for a Settle to confirm. Default 60. |
+| `GRACE_RETRY_SECS` | Bot | After a Loan's Buyback Window has ended, a Settle can still land until a buyer's Default Sale does, so the Bot keeps asking at this interval (a few times a day). Default 21600, least 600. |
 | `ALERT_WEBHOOK_URL` | Bot | If set, one POST (JSON, with a `text` field) for each Loan not settled before its Buyback Window ends. The alert is always logged at error level. |
 | `DRY_RUN` | Bot | `1` simulates each Settle instead of sending it and logs the result as a `settle-failed` with a dry-run message. Default off. |
 | `BOT_MIN_LAMPORTS` | Bot | The Bot warns when its balance is below this. Default 50,000,000. |
@@ -52,14 +53,14 @@ Package `@card-margin/service` (`apps/service/package.json`), entry `src/index.t
 import { attestDraw } from "@card-margin/service";
 
 const outcome = await attestDraw(
-  { card, player, principal: "20000000", quote }, // quote: the `quote` of Collector Crypt's response for the Card's Custody
+  { card, player, principal: "20000000", termsVersion: 2, maxFee: "200000", minDeadline: "1795358941", quote }, // quote: the `quote` of Collector Crypt's response for the Card's Custody
   { attestor, chain, cc },                         // attestor: KeyPairSigner; chain: createChain(...); cc: createCollectorCrypt(...)
 );
 if (outcome.ok) outcome.transaction; // base64 wire transaction: the Player signs it and sends it
 else outcome.reason;                 // why it was refused, or `collector-crypt-unreachable` / `collector-crypt-busy` / `chain-unreachable`
 ```
 
-The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`, `draw-too-large`. The Attestor does not judge the Quote's signature; the program does on chain.
+The request carries what the Player was shown and accepted, all three required and none defaulted: `termsVersion` (a number, this build serves `TERMS_VERSION` only), `maxFee` (USDC base units, a digit string or bigint) and `minDeadline` (unix seconds). A request without them, such as an old browser tab sends, is refused as `invalid-request`. The three are written into `draw` as asked, and the pre-signing check refuses a transaction whose values differ. The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`, `draw-too-large`, `terms-version-unsupported`, `fee-above-max` (the fee the Config implies is above `maxFee`), `deadline-below-min` (the Deadline it implies is earlier than `minDeadline`). The Attestor does not judge the Quote's signature; the program does on chain.
 
 The transaction is the Player's to pay for (the Player is the fee payer) and holds exactly three instructions, with the Loan's current number as `expected_loan_number` and the Player's Claim account (created by `draw`, rent paid by the Player the first time): compute budget, Collector Crypt's own Ed25519 verification, and `draw`. Before signing, the Attestor decodes what it built and refuses unless only `draw` lists its key and `draw` carries the Card, principal and window end it computed. The result also reports the fee, the Floor, the window end and the Deadline the Config implies.
 
@@ -89,12 +90,14 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `price-below-debt` | From `recovery_at` the Floor no longer applies, but the price does not cover principal plus fee. Not sent; retried. |
 | `loan-number-changed` | The Card now has a different Loan number than the one discovered (a new Deposit); the job is dropped and the new Loan is found at the next discovery. |
 | `settle-failed` | The transaction failed, with the program's error name when there is one. Retried. |
-| `loan-closed-by-other` | The Player or someone else closed the Loan first. Dropped. |
+| `loan-default-sold` | A buyer's Default Sale closed the Loan (from its `DefaultSold` event). The job is finished, not an error; no more Quotes. |
+| `loan-settled-by-other`, `loan-reclaimed` | Someone else's Settle, or the Player's Reclaim, closed the Loan first. Dropped. |
+| `loan-closed-by-other` | The Loan is gone and the history shows no exit event (or could not be read). Dropped. |
 | `loan-settled` | Settled, with the signature. |
 | `unsettled-at-window-end` | Error level, and one webhook POST: the Loan was still open when its Buyback Window ended. |
 | `bot-balance-low`, `discovery-failed`, `card-unreadable`, `alert-delivery-failed` | Operational warnings. |
 
-A retry waits `RETRY_BASE_SECS`, then twice as long each time up to `RETRY_MAX_SECS` (with 20% jitter), and never past the window's end. Requests to Collector Crypt go one at a time with at least `CC_MIN_REQUEST_GAP_MS` between them, and each attempt asks for a fresh Quote because a Quote lives only 600 seconds. After the alert the Bot stops trying that Loan.
+A retry waits `RETRY_BASE_SECS`, then twice as long each time up to `RETRY_MAX_SECS` (with 20% jitter), and never past the window's end. Requests to Collector Crypt go one at a time with at least `CC_MIN_REQUEST_GAP_MS` between them, and each attempt asks for a fresh Quote because a Quote lives only 600 seconds. At the end of the Buyback Window the Bot raises the alert once and then goes on asking every `GRACE_RETRY_SECS` through the Grace Period, because a Settle still works until a Default Sale lands.
 
 Anyone may Settle after the Deadline, so a second Bot, or a person, can run beside this one: the first Settle wins and the other sees `loan-closed-by-other`.
 

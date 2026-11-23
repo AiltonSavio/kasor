@@ -6,6 +6,7 @@ import {
   getDrawInstructionDataDecoder,
   getDrawInstructions,
   LoanState,
+  TERMS_VERSION,
 } from "@card-margin/sdk";
 import {
   type Address,
@@ -41,6 +42,16 @@ export interface AttestRequest {
   player: string;
   /** USDC base units, a whole number. */
   principal: string | bigint;
+  /**
+   * What the Player was shown and accepted, all three required and none defaulted: a browser tab opened before the
+   * terms existed sends none of them and is refused, not handed a Draw.
+   */
+  /** The terms version, a whole number; this service builds `TERMS_VERSION` only. */
+  termsVersion: number;
+  /** The most the Player accepted as a fee, USDC base units. */
+  maxFee: string | bigint;
+  /** The earliest Deadline the Player accepted, unix seconds. */
+  minDeadline: string | bigint;
   /** The `quote` object of Collector Crypt's response for the Card's Custody, or the whole response. */
   quote: unknown;
 }
@@ -80,6 +91,9 @@ export type RefusalReason =
   | "above-share-limit"
   | "above-loan-cap"
   | "above-total-cap"
+  | "terms-version-unsupported"
+  | "fee-above-max"
+  | "deadline-below-min"
   | "draw-too-large";
 
 /** The Attestor could not check, which is not a refusal: try again. */
@@ -92,6 +106,9 @@ export interface DrawSummary {
   player: Address;
   attestor: Address;
   principal: bigint;
+  termsVersion: number;
+  maxFee: bigint;
+  minDeadline: bigint;
   fee: bigint;
   floor: bigint;
   /** From Collector Crypt's `buybackExpiresAt`. */
@@ -132,7 +149,22 @@ const unavailable = (reason: UnavailableReason, detail: string): AttestOutcome =
   detail,
 });
 
-type ParsedRequest = { card: Address; player: Address; principal: bigint; quote: CollectorCryptQuote };
+type ParsedRequest = {
+  card: Address;
+  player: Address;
+  principal: bigint;
+  termsVersion: number;
+  maxFee: bigint;
+  minDeadline: bigint;
+  quote: CollectorCryptQuote;
+};
+
+/** A whole number sent as a string of digits or a bigint; never a JavaScript number, which loses precision. */
+function wholeNumber(value: unknown): bigint | null {
+  if (typeof value === "bigint") return value >= 0n ? value : null;
+  if (typeof value === "string" && /^\d{1,20}$/.test(value)) return BigInt(value);
+  return null;
+}
 
 function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   const request = raw as Partial<AttestRequest> | null;
@@ -156,9 +188,19 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
     principal = BigInt(raw_principal);
   else return { error: "principal is not a whole number of USDC base units" };
   if (principal <= 0n) return { error: "principal must be above zero" };
+  const termsVersion = request.termsVersion;
+  if (typeof termsVersion !== "number" || !Number.isInteger(termsVersion) || termsVersion < 0) {
+    return { error: "termsVersion is required: the terms version the Player accepted" };
+  }
+  const maxFee = wholeNumber(request.maxFee);
+  if (maxFee === null)
+    return { error: "maxFee is required: the most the Player accepted as a fee, in USDC base units" };
+  const minDeadline = wholeNumber(request.minDeadline);
+  if (minDeadline === null)
+    return { error: "minDeadline is required: the earliest Deadline the Player accepted, in unix seconds" };
   const parsed = parseQuote(request.quote);
   if ("error" in parsed) return { error: parsed.error };
-  return { card, player, principal, quote: parsed.quote };
+  return { card, player, principal, termsVersion, maxFee, minDeadline, quote: parsed.quote };
 }
 
 async function readChain(chain: Chain, input: { loanAddress: Address; card: Address; player: Address }) {
@@ -194,7 +236,13 @@ export function createAttestor(deps: AttestDeps): (input: AttestRequest) => Prom
 export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
-  const { card, player, principal, quote } = parsed;
+  const { card, player, principal, termsVersion, maxFee, minDeadline, quote } = parsed;
+  if (termsVersion !== TERMS_VERSION) {
+    return refuse(
+      "terms-version-unsupported",
+      `This service builds terms version ${TERMS_VERSION}; the request accepted version ${termsVersion}.`,
+    );
+  }
   const now = (deps.now ?? (() => BigInt(Math.floor(Date.now() / 1_000))))();
 
   const [[loanAddress], [custody]] = await Promise.all([
@@ -270,6 +318,13 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
   const longest = limits.longestLoanSecs.__option === "Some" ? now + limits.longestLoanSecs.value : null;
   const deadline = longest !== null && longest < windowDeadline ? longest : windowDeadline;
 
+  if (deadline < minDeadline) {
+    return refuse(
+      "deadline-below-min",
+      "The Deadline would be earlier than the earliest the Player accepted.",
+    );
+  }
+
   const price = BigInt(quote.price);
   if (principal < limits.minDraw)
     return refuse("below-smallest-draw", "The principal is below the smallest Draw.");
@@ -285,6 +340,7 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     return refuse("above-total-cap", "The Pool's total outstanding would pass its cap.");
   }
   const fee = (principal * BigInt(limits.feeBps) + BPS - 1n) / BPS;
+  if (fee > maxFee) return refuse("fee-above-max", "The fee is higher than the most the Player accepted.");
 
   const lifetime = await deps.chain.getLatestBlockhash().catch(() => null);
   if (!lifetime) return unavailable("chain-unreachable", "could not get a blockhash");
@@ -300,6 +356,9 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     poolToken: await findPoolTokenAddress(config.usdcMint),
     playerToken: token.address,
     expectedLoanNumber: loan.loanNumber,
+    termsVersion,
+    maxFee,
+    minDeadline,
     principal,
     quote,
     windowEnd,
@@ -328,6 +387,9 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     card,
     principal,
     expectedLoanNumber: loan.loanNumber,
+    termsVersion,
+    maxFee,
+    minDeadline,
     windowEnd,
     quote,
     lookupTables: deps.lookupTables ?? {},
@@ -350,6 +412,9 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
       player,
       attestor: deps.attestor.address,
       principal,
+      termsVersion,
+      maxFee,
+      minDeadline,
       fee,
       floor: price,
       windowEnd,
@@ -371,6 +436,9 @@ export function assertDrawTransaction(
     card: Address;
     principal: bigint;
     expectedLoanNumber: bigint;
+    termsVersion: number;
+    maxFee: bigint;
+    minDeadline: bigint;
     windowEnd: bigint;
     quote: CollectorCryptQuote;
     /** The only lookup tables the transaction may use, with what each holds. */
@@ -418,6 +486,9 @@ export function assertDrawTransaction(
   const matches =
     data.principal === expected.principal &&
     data.expectedLoanNumber === expected.expectedLoanNumber &&
+    data.termsVersion === expected.termsVersion &&
+    data.maxFee === expected.maxFee &&
+    data.minDeadline === expected.minDeadline &&
     data.windowEnd === expected.windowEnd &&
     data.ed25519IxIndex === 1 &&
     quote.price === BigInt(expected.quote.price) &&
