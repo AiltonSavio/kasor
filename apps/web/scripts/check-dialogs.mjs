@@ -150,6 +150,33 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   }
 }
 
+// The first-time guide, reopened from "How it works" in the footer: six steps, a counter, Back and Next, Skip on every
+// step, fits the window, closes on Skip.
+for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+  await send("Page.navigate", { url: BASE });
+  await waitFor(`!!document.querySelector(".pack-title") && !!document.querySelector(".site-foot button")`, 45000);
+  await sleep(800);
+  await js(`[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`);
+  const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+  check(`${label} guide: "How it works" in the footer opens it`, opened);
+  if (!opened) continue;
+  await sleep(500);
+  let allSteps = true;
+  let skipEverywhere = true;
+  for (let i = 1; i <= 6; i++) {
+    const st = JSON.parse(await js(`JSON.stringify({ counter: document.querySelector(".guide-counter")?.textContent, skip: !!document.querySelector(".guide-skip"), top: document.querySelector("dialog[open]").getBoundingClientRect().top, bottom: document.querySelector("dialog[open]").getBoundingClientRect().bottom, vh: innerHeight, scrolls: (() => { const b = document.querySelector("dialog[open] .dialog-body"); return b.scrollHeight > b.clientHeight + 1; })() })`));
+    allSteps &&= st.counter === `Step ${i} of 6` && st.bottom <= st.vh + 0.5 && st.top >= 0;
+    skipEverywhere &&= st.skip;
+    if (i === 3) await shot(`guide-step-3-${label}.png`);
+    if (i < 6) await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent === "Next").click()`);
+  }
+  check(`${label} guide: six steps with a counter, each inside the window`, allSteps);
+  check(`${label} guide: Skip is on every step`, skipEverywhere);
+  await js(`[...document.querySelectorAll(".guide-skip")][0].click()`);
+  check(`${label} guide: Skip closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`));
+}
+
 // Screens with a bar fixed to the bottom (Rip, Reclaim, Borrow and trade): scrolled to the end, the last element of the
 // page must sit above the bar, at both sizes. The pack screen needs no wallet. A Card on loan opens without one too (its
 // buttons are disabled): pass its address as LOAN_CARD. The owned Card screen and the borrow dialog need a wallet that
@@ -189,8 +216,14 @@ if (process.env.WITH_WALLET) {
   await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   ok("wallet: the demo wallet gets starter funds", await waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90000));
+  await js(`localStorage.removeItem("card-margin:guide-seen")`);
   await js(`document.querySelector(".carousel-viewport").focus()`);
   await js(`document.querySelector(".btn.rip").click()`);
+  // the first purchase on this device shows the guide before any approval: step through to the end and carry on
+  ok("wallet: the first purchase shows the guide", await waitFor(`!!document.querySelector(".guide-counter")`));
+  for (let i = 0; i < 5; i++) await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent === "Next").click()`);
+  ok("wallet: the last step offers to continue to the pack", await waitFor(`[...document.querySelectorAll(".guide-actions .btn")].some((b) => b.textContent.includes("Continue to my pack"))`));
+  await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent.includes("Continue to my pack")).click()`);
   const landed = await waitFor(`location.pathname.startsWith("/cards/") && !!document.querySelector(".pinned-bar")`, 120000);
   ok("wallet: a rip lands on the owned Card screen", landed);
   if (landed) {

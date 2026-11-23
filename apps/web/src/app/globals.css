@@ -2631,3 +2631,65 @@ body:has(.pinned-bar) {
       3px 0 0 var(--ground);
   }
 }
+
+/* ---- the first-time guide ---- */
+.guide {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.guide-counter {
+  margin: 0;
+  font-size: 14px;
+}
+
+.guide-heading {
+  margin: 0;
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.guide-line {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.guide-figure {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.guide-figure .meter {
+  width: 100%;
+}
+
+.guide-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guide-big {
+  font-weight: 800;
+  font-size: 44px;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.guide-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.guide-skip {
+  justify-self: center;
+}
