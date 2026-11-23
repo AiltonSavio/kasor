@@ -119,3 +119,46 @@ describe("the Jupiter Perps request per market", () => {
     });
   }
 });
+
+describe("what the borrow sheet shows before the order: entry, size and liquidation", () => {
+  it("quotes a 3x BTC long on $30 at $60,000: entry is the price, size $90, liquidation a third below", async () => {
+    const { tradeQuote } = await import("../src/lib/trade");
+    expect(tradeQuote({ side: "long", leverage: 3, principal: 30_000_000n, price: 60_000_000_000n })).toEqual(
+      {
+        entry: 60_000_000_000n,
+        size: 90_000_000n,
+        liquidation: 40_000_000_000n,
+      },
+    );
+  });
+  it("quotes a 5x ETH short: liquidation a fifth above", async () => {
+    const { tradeQuote } = await import("../src/lib/trade");
+    expect(tradeQuote({ side: "short", leverage: 5, principal: 10_000_000n, price: 1_800_000_000n })).toEqual(
+      {
+        entry: 1_800_000_000n,
+        size: 50_000_000n,
+        liquidation: 2_160_000_000n,
+      },
+    );
+  });
+  it("is the same liquidation price the live Card shows", async () => {
+    const { tradeQuote } = await import("../src/lib/trade");
+    const quote = tradeQuote({ side: "long", leverage: 10, principal: 20_000_000n, price: 73_320_000n });
+    const trade = openSimulatedTrade({
+      card: "c",
+      market: "SOL",
+      side: "long",
+      leverage: 10,
+      collateral: 20_000_000n,
+      entryPrice: 73_320_000n,
+      now: 0,
+    });
+    expect(markTrade(trade, 73_320_000n).liquidationPrice).toBe(quote?.liquidation);
+  });
+  it("has no quote without a price", async () => {
+    const { tradeQuote } = await import("../src/lib/trade");
+    expect(
+      tradeQuote({ side: "long", leverage: 3, principal: 30_000_000n, price: undefined }),
+    ).toBeUndefined();
+  });
+});

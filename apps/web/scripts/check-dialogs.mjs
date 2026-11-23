@@ -327,6 +327,10 @@ if (process.env.WITH_WALLET) {
           ok(`${label} borrow dialog: a centred modal on a desktop, 560 px at most`, Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0, `${Math.round(m.width)}px wide`);
         }
         ok(`${label} borrow dialog: is modal and the page behind does not scroll`, st.modal && st.overflow === "hidden");
+        const live = await waitFor(`[...document.querySelectorAll("dialog[open] .b-row")].every((r) => !/Reading/.test(r.innerText))`, 20000);
+        const rows = JSON.parse(await js(`JSON.stringify({ labels: [...document.querySelectorAll("dialog[open] .b-row .b-label")].map((l) => l.textContent), liq: [...document.querySelectorAll("dialog[open] .b-row")].find((r) => /Liquidation/.test(r.innerText))?.innerText ?? "", lines: document.querySelectorAll("dialog[open] .b-print p").length })`));
+        ok(`${label} borrow dialog: shows the market price, entry, size, liquidation, fee and Deadline, live`, live && ["Entry price", "Size", "Liquidation price", "Fee", "Deadline"].every((l) => rows.labels.includes(l)) && rows.labels.some((l) => /price$/.test(l)) && /\$/.test(rows.liq), `${rows.labels.join(", ")} | ${rows.liq.replace(/\s+/g, " ")}`);
+        ok(`${label} borrow dialog: at most two short lines and a Terms link`, rows.lines <= 3, `${rows.lines} paragraphs`);
         ok(`${label} borrow dialog: opens on 3x and offers three markets`, st.leverage === "3x" && st.markets === 3, `leverage ${st.leverage}, ${st.markets} markets, ${st.market} chosen`);
         ok(`${label} borrow dialog: the Borrow button is inside the window`, st.button <= st.vh, `bottom ${st.button} of ${st.vh}`);
         await key("Escape", 27);
