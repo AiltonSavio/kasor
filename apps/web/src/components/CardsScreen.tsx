@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
+import { browserStore, readSold } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { cardPath, HOME } from "@/lib/routes";
 import { loadTrade } from "@/lib/trade";
@@ -75,6 +76,9 @@ export function CardsScreen() {
         ),
       ]
     : [];
+  const sold = wallet
+    ? readSold(browserStore(), wallet.address).filter((r) => !rows.some((row) => row.card === r.card))
+    : [];
   const total = rows.reduce((sum, r) => sum + (r.value ?? 0n), 0n);
 
   return (
@@ -99,7 +103,7 @@ export function CardsScreen() {
           <p className="muted" aria-live="polite">
             {error ?? "Reading your Cards"}
           </p>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && sold.length === 0 ? (
           <div className="cards-empty">
             <p>You have no Cards yet.</p>
             <Link className="btn secondary" href={HOME}>
@@ -129,6 +133,23 @@ export function CardsScreen() {
                     <span className="card-row-value">
                       {row.value !== undefined ? formatUsdc(row.value) : ""}
                     </span>
+                  </Link>
+                </li>
+              ))}
+              {sold.map((r) => (
+                <li key={r.card}>
+                  <Link className="card-row" href={cardPath(r.card)}>
+                    {r.imageUrl ? (
+                      // biome-ignore lint/performance/noImgElement: the Player's own Card from Collector Crypt
+                      <img className="card-thumb dim" src={r.imageUrl} alt="" />
+                    ) : (
+                      <span className="card-thumb" />
+                    )}
+                    <span className="card-row-text">
+                      <span className="card-row-name">{r.name}</span>
+                      <span className="muted">Sold</span>
+                    </span>
+                    <span className="card-row-value">{formatUsdc(BigInt(r.refund))}</span>
                   </Link>
                 </li>
               ))}

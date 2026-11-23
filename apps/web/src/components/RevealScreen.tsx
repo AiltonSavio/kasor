@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { windowLeft } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
@@ -35,6 +36,7 @@ export function RevealScreen({
     readLimits().then(setLimits);
   }, []);
   const price = formatUsdc(reveal.buyback);
+  const left = windowLeft(reveal.buybackEndsAt, new Date());
   const draw = limits
     ? formatUsdc(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan))
     : undefined;
@@ -46,6 +48,11 @@ export function RevealScreen({
       </Stage>
       <div className="below">
         <h1 className={reveal.card.name.length > 18 ? "title long" : "title"}>{reveal.card.name}</h1>
+        {left ? (
+          <p className="muted window-left">
+            Buyback Window <strong>{left}</strong>
+          </p>
+        ) : null}
       </div>
       <div className="actions">
         {error ? (

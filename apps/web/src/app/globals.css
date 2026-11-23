@@ -1790,3 +1790,27 @@ html.dialog-open {
 .rip-bar .btn.rip {
   margin-top: 0;
 }
+
+.window-left {
+  margin: 4px 0 0;
+}
+
+.window-left strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.card-thumb.dim {
+  opacity: 0.55;
+}
+
+.card-data {
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 0 var(--gutter) 40px;
+}
+
+.card-data dl,
+.card-data dd {
+  margin: 0;
+}
