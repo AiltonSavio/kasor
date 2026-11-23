@@ -4,13 +4,36 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import type { AppWallet } from "@/lib/wallet/types";
 
-type Ctx = { wallet: AppWallet | undefined; chooseWallet: (wallet: AppWallet | undefined) => void };
+type Ctx = {
+  wallet: AppWallet | undefined;
+  chooseWallet: (wallet: AppWallet | undefined) => void;
+  /** The connect dialog, open from any screen. */
+  connectOpen: boolean;
+  openConnect: () => void;
+  closeConnect: () => void;
+  /** Counts up when starter funds arrive, so a screen showing balances reads them again. */
+  fundedTick: number;
+  notifyFunded: () => void;
+};
 
-const WalletContext = createContext<Ctx>({ wallet: undefined, chooseWallet: () => undefined });
+const WalletContext = createContext<Ctx>({
+  wallet: undefined,
+  chooseWallet: () => undefined,
+  connectOpen: false,
+  openConnect: () => undefined,
+  closeConnect: () => undefined,
+  fundedTick: 0,
+  notifyFunded: () => undefined,
+});
 
 /** The connected wallet, shared by every page so a Loan screen can act for the Player. */
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<AppWallet>();
+  const [connectOpen, setConnectOpen] = useState(false);
+  const openConnect = useCallback(() => setConnectOpen(true), []);
+  const closeConnect = useCallback(() => setConnectOpen(false), []);
+  const [fundedTick, setFundedTick] = useState(0);
+  const notifyFunded = useCallback(() => setFundedTick((n) => n + 1), []);
 
   useEffect(() => {
     // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
@@ -48,7 +71,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ wallet, chooseWallet }), [wallet, chooseWallet]);
+  const value = useMemo(
+    () => ({ wallet, chooseWallet, connectOpen, openConnect, closeConnect, fundedTick, notifyFunded }),
+    [wallet, chooseWallet, connectOpen, openConnect, closeConnect, fundedTick, notifyFunded],
+  );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 

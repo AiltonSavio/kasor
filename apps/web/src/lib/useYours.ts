@@ -13,10 +13,13 @@ import {
   selectHeld,
 } from "./cards";
 import { fromBase64, rpc } from "./chain";
+import { CORE_PROGRAM } from "./config";
 import type { Reveal } from "./flow";
 import { fetchPlayerLoans, type OpenLoan } from "./loans";
 
 export type CardInfo = {
+  /** False when the Card is not a Metaplex Core asset, so it can be sold back but not borrowed against. */
+  core: boolean;
   address: string;
   name: string;
   imageUrl: string | undefined;
@@ -39,9 +42,13 @@ async function postBulk(addresses: string[]): Promise<Map<string, BulkBuyback>> 
 /** A Card's name and image from its Core account and metadata; works for a Card the Custody holds. */
 export async function fetchCardInfo(card: Address): Promise<CardInfo> {
   const { value } = await rpc.getAccountInfo(card, { commitment: "confirmed", encoding: "base64" }).send();
-  const asset: CoreAsset | undefined = value ? parseCoreAsset(card, fromBase64(value.data[0])) : undefined;
+  // A Card minted another way (a token mint, for example) is not a Core asset: the program cannot hold it.
+  const isCore = value?.owner === CORE_PROGRAM;
+  const asset: CoreAsset | undefined =
+    value && isCore ? parseCoreAsset(card, fromBase64(value.data[0])) : undefined;
   return {
     address: card,
+    core: isCore,
     name: asset?.name ?? card,
     imageUrl: asset ? await fetchCardImage(asset.uri) : undefined,
     owner: asset?.owner,

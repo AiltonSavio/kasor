@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import Link from "next/link";
+import { ConnectDialog } from "@/components/ConnectDialog";
 import { WalletProvider } from "@/components/WalletContext";
 import "./globals.css";
 
@@ -12,7 +14,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${sans.variable}`}>
       <body>
-        <WalletProvider>{children}</WalletProvider>
+        <WalletProvider>
+          {children}
+          <footer className="site-foot">
+            <Link href="/terms">Terms</Link>
+          </footer>
+          <ConnectDialog />
+        </WalletProvider>
       </body>
     </html>
   );
