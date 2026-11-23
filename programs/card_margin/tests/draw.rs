@@ -601,6 +601,7 @@ fn an_older_draw_is_refused(removed: std::ops::Range<usize>, what: &str) {
         data.drain(removed.clone());
     }));
     let before = config_bytes(&s.w);
+    let pool_before = s.w.h.token_balance_or_zero(&pool_token());
     let error = run(&mut s, &a).expect_err(what);
     assert!(
         error.contains("ProgramFailedToComplete") && error.contains("memory allocation failed"),
@@ -613,6 +614,11 @@ fn an_older_draw_is_refused(removed: std::ops::Range<usize>, what: &str) {
         "{what}"
     );
     assert_eq!(s.w.h.token_balance(&s.player_token), 0, "{what}");
+    assert_eq!(
+        s.w.h.token_balance_or_zero(&pool_token()),
+        pool_before,
+        "{what}: the Pool's balance"
+    );
     assert_eq!(
         s.w.h.card_owner(),
         s.custody,
