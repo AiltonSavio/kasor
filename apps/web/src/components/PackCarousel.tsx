@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import {
+  classifyPointer,
   dragPosition,
   isSettled,
   lightAt,
@@ -17,6 +18,7 @@ import {
   settleTarget,
   slotFor,
   springStep,
+  tapAction,
 } from "@/lib/carousel";
 import { accentFor, type Pack } from "@/lib/packs";
 import { PackArt } from "./PackArt";
@@ -43,11 +45,14 @@ export function PackCarousel({
   packs,
   index,
   onIndex,
+  onOpen,
   leaving,
 }: {
   packs: Pack[];
   index: number;
   onIndex: (next: number) => void;
+  /** A tap on the centre pack, or Enter: open that pack's own screen. The end of a drag never does. */
+  onOpen: (index: number) => void;
   /** The chosen pack is being ripped: neighbours fade away and the centre pack lifts. */
   leaving: boolean;
 }) {
@@ -62,6 +67,8 @@ export function PackCarousel({
   const drag = useRef<{
     id: number;
     x: number;
+    y: number;
+    t: number;
     start: number;
     lastX: number;
     lastT: number;
@@ -155,6 +162,8 @@ export function PackCarousel({
     drag.current = {
       id: e.pointerId,
       x: e.clientX,
+      y: e.clientY,
+      t: performance.now(),
       start: spring.current.pos,
       lastX: e.clientX,
       lastT: performance.now(),
@@ -198,9 +207,13 @@ export function PackCarousel({
         apply();
       } else run();
     } else {
-      const tapped = (e.target as HTMLElement).closest<HTMLElement>("[data-pack]");
-      const i = tapped ? Number(tapped.dataset.pack) : index;
-      if (i !== index) onIndex(i);
+      const kind = classifyPointer({ dx: e.clientX - d.x, dy: e.clientY - d.y, ms: performance.now() - d.t });
+      // The pointer is captured by the viewport, so the pack under the finger is found by position.
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-pack]");
+      const tapped = el ? Number(el.dataset.pack) : undefined;
+      const action = tapAction(kind, tapped, index);
+      if (action.kind === "open") onOpen(action.index);
+      else if (action.kind === "select") onIndex(action.index);
     }
   };
 
@@ -209,6 +222,7 @@ export function PackCarousel({
     else if (e.key === "ArrowLeft") onIndex(Math.max(index - 1, 0));
     else if (e.key === "Home") onIndex(0);
     else if (e.key === "End") onIndex(packs.length - 1);
+    else if (e.key === "Enter") onOpen(index);
     else return;
     e.preventDefault();
   };

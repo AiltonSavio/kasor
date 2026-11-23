@@ -73,3 +73,27 @@ export function lightAt(pos: number, accents: string[]): Rgb {
     Math.round((a[i] as number) + ((b[i] as number) - (a[i] as number)) * t),
   ) as Rgb;
 }
+
+export type PointerKind = "tap" | "drag" | "press";
+
+/**
+ * What a pointer gesture on the carousel was, from how far and how long it moved. A drag moves the packs and ends on
+ * whichever pack it settles on; only a tap (short and still) opens a pack or picks a neighbour. A long press does
+ * nothing. A mostly vertical move is the page scrolling, not a tap.
+ */
+export function classifyPointer(gesture: { dx: number; dy: number; ms: number }): PointerKind {
+  const moved = Math.abs(gesture.dx) >= 6 || Math.abs(gesture.dy) >= 10;
+  if (moved) return "drag";
+  return gesture.ms > 600 ? "press" : "tap";
+}
+
+export type TapAction =
+  | { kind: "open"; index: number }
+  | { kind: "select"; index: number }
+  | { kind: "none" };
+
+/** A tap on the centre pack opens it; a tap on a neighbour brings it to the centre; the end of a drag does neither. */
+export function tapAction(kind: PointerKind, tapped: number | undefined, current: number): TapAction {
+  if (kind !== "tap" || tapped === undefined) return { kind: "none" };
+  return tapped === current ? { kind: "open", index: tapped } : { kind: "select", index: tapped };
+}

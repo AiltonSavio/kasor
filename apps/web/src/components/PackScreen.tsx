@@ -1,11 +1,10 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
-import { Dialog } from "./Dialog";
 import { PackCarousel } from "./PackCarousel";
-import { PackDetails } from "./PackDetails";
 import { SiteHeader } from "./SiteHeader";
+import { WhatsInside } from "./WhatsInside";
 
 export type PackScreenProps = {
   packs: Pack[] | undefined;
@@ -13,6 +12,8 @@ export type PackScreenProps = {
   onRetryPacks: () => void;
   index: number;
   onIndex: (next: number) => void;
+  /** A tap on the centre pack: open its own screen. */
+  onOpen: (pack: Pack) => void;
   /** "Your share is ready", above the carousel. */
   collect: ReactNode;
   /** The rip button's state. */
@@ -25,9 +26,7 @@ export type PackScreenProps = {
 
 /** The first screen: a pack to choose and rip. No cards, no landing text. */
 export function PackScreen(p: PackScreenProps) {
-  const [sheet, setSheet] = useState<"details" | null>(null);
   const pack = p.packs?.[p.index];
-  const close = () => setSheet(null);
 
   return (
     <div className={p.leaving ? "packs-screen leaving" : "packs-screen"}>
@@ -51,7 +50,13 @@ export function PackScreen(p: PackScreenProps) {
 
         {p.packs && p.packs.length > 0 && pack ? (
           <>
-            <PackCarousel packs={p.packs} index={p.index} onIndex={p.onIndex} leaving={p.leaving} />
+            <PackCarousel
+              packs={p.packs}
+              index={p.index}
+              onIndex={p.onIndex}
+              onOpen={(i) => p.packs?.[i] && p.onOpen(p.packs[i])}
+              leaving={p.leaving}
+            />
             <div className="pack-info" key={pack.code}>
               <h1 className="pack-title">{pack.name}</h1>
               <p className="pack-facts">
@@ -73,22 +78,12 @@ export function PackScreen(p: PackScreenProps) {
                 {p.rip.label}
               </button>
               {p.rip.hint}
-              <button type="button" className="link-btn inside" onClick={() => setSheet("details")}>
-                What's inside
-              </button>
             </div>
+            <WhatsInside pack={pack} />
             {p.devnet}
           </>
         ) : null}
       </main>
-
-      <Dialog
-        open={sheet === "details"}
-        title={pack ? `${pack.name}: what's inside` : "What's inside"}
-        onClose={close}
-      >
-        {pack ? <PackDetails pack={pack} /> : null}
-      </Dialog>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  classifyPointer,
   dragPosition,
   hexToRgb,
   isSettled,
@@ -7,6 +8,7 @@ import {
   settleTarget,
   slotFor,
   springStep,
+  tapAction,
 } from "../src/lib/carousel";
 
 describe("slotFor", () => {
@@ -84,5 +86,27 @@ describe("lightAt", () => {
     expect(lightAt(1, accents)).toEqual([0, 0, 255]);
     expect(lightAt(0.5, accents)).toEqual([128, 0, 128]);
     expect(hexToRgb("#fdb52a")).toEqual([253, 181, 42]);
+  });
+});
+
+describe("tap versus drag", () => {
+  it("a short, still press is a tap; any real movement is a drag", () => {
+    expect(classifyPointer({ dx: 0, dy: 0, ms: 80 })).toBe("tap");
+    expect(classifyPointer({ dx: 4, dy: 3, ms: 120 })).toBe("tap");
+    expect(classifyPointer({ dx: 6, dy: 0, ms: 80 })).toBe("drag");
+    expect(classifyPointer({ dx: -40, dy: 2, ms: 200 })).toBe("drag");
+    expect(classifyPointer({ dx: 0, dy: 12, ms: 90 })).toBe("drag");
+  });
+  it("a long still press is neither", () => {
+    expect(classifyPointer({ dx: 0, dy: 0, ms: 900 })).toBe("press");
+  });
+  it("the end of a drag never opens a pack, even when it ends over the centre pack", () => {
+    expect(tapAction("drag", 1, 1)).toEqual({ kind: "none" });
+    expect(tapAction("press", 1, 1)).toEqual({ kind: "none" });
+  });
+  it("a tap on the centre pack opens it and a tap on a neighbour selects it", () => {
+    expect(tapAction("tap", 2, 2)).toEqual({ kind: "open", index: 2 });
+    expect(tapAction("tap", 3, 2)).toEqual({ kind: "select", index: 3 });
+    expect(tapAction("tap", undefined, 2)).toEqual({ kind: "none" });
   });
 });

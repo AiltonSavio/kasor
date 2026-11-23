@@ -8,11 +8,13 @@ import { buildFaucetTransaction, sendAndConfirm, solBalance, usdcBalance } from 
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { FAUCET_USDC } from "@/lib/config";
 import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/flow";
+import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardPath } from "@/lib/routes";
+import { cardPath, packPath } from "@/lib/routes";
 import { Collect } from "./Collect";
 import { PackArt } from "./PackArt";
+import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
 import { SiteHeader } from "./SiteHeader";
 import { useWallet } from "./WalletContext";
@@ -26,7 +28,13 @@ const STAGES: Record<RipStage, string> = {
 type Screen = { name: "start" } | { name: "ripping"; stage: RipStage; pack: Pack };
 
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
-export function App({ initialPackCode }: { initialPackCode?: string } = {}) {
+export function App({
+  initialPackCode,
+  view = "carousel",
+}: {
+  initialPackCode?: string;
+  view?: "carousel" | "pack";
+} = {}) {
   const { wallet, chooseWallet, openConnect, fundedTick } = useWallet();
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>({ name: "start" });
@@ -80,7 +88,8 @@ export function App({ initialPackCode }: { initialPackCode?: string } = {}) {
       if (!res.ok || !body.packs) throw new Error("no packs");
       const list = body.packs;
       setPacks(list);
-      const wanted = initialPackCode ? list.findIndex((p) => p.code === initialPackCode) : -1;
+      const want = initialPackCode ?? readLastPack();
+      const wanted = want ? list.findIndex((p) => p.code === want) : -1;
       setIndexState((i) =>
         wanted >= 0 && !chosenByPlayer.current ? wanted : Math.min(i, Math.max(0, list.length - 1)),
       );
@@ -143,6 +152,9 @@ export function App({ initialPackCode }: { initialPackCode?: string } = {}) {
   }, [wallet, refreshBalance]);
 
   const pack = packs?.[index];
+  useEffect(() => {
+    if (pack) rememberPack(pack.code);
+  }, [pack]);
   const price = pack ? BigInt(pack.price) * 1_000_000n : undefined;
   const afford = balance !== undefined && price !== undefined && balance >= price;
   const needMore =
@@ -245,6 +257,20 @@ export function App({ initialPackCode }: { initialPackCode?: string } = {}) {
     </div>
   ) : null;
 
+  if (view === "pack") {
+    // The pack's own address names the pack; the list only supplies its facts.
+    const named = packs?.find((p) => p.code === initialPackCode);
+    return (
+      <PackDetailScreen
+        pack={named}
+        loading={packs === undefined && !packsError}
+        rip={rip}
+        devnet={devnet}
+        error={error}
+      />
+    );
+  }
+
   return (
     <PackScreen
       packs={packs}
@@ -252,6 +278,7 @@ export function App({ initialPackCode }: { initialPackCode?: string } = {}) {
       onRetryPacks={() => void loadPacks()}
       index={index}
       onIndex={setIndex}
+      onOpen={(opened) => router.push(packPath(opened.code))}
       collect={<Collect amount={claimable} busy={busy} onCollect={collect} />}
       rip={rip}
       devnet={devnet}
