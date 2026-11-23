@@ -99,15 +99,15 @@ export function Sheet({
         </div>
 
         {range ? (
-          <section className="b-section" aria-label="Draw">
+          <section className="b-section" aria-label="Borrow">
             <div className="b-row bare">
-              <span className="b-label">Draw</span>
+              <span className="b-label">Borrow</span>
               <span className="b-value big">{formatUsdc(principal)}</span>
             </div>
             <input
               className="b-range"
               type="range"
-              aria-label="Amount to draw"
+              aria-label="Amount to borrow"
               min={Number(range.min / CENT)}
               max={Number(range.max / CENT)}
               step={1}
@@ -122,7 +122,8 @@ export function Sheet({
           </section>
         ) : (
           <p className="error">
-            This Card is too small to borrow against: the smallest Draw is {formatUsdc(limits.minDraw)}.
+            This Card is too small to borrow against: the smallest amount to borrow is{" "}
+            {formatUsdc(limits.minDraw)}.
           </p>
         )}
 

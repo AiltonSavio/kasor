@@ -40,9 +40,11 @@ export async function runBorrow(input: {
     const quote = await requestCustodyQuote(card);
     const range = drawRange(BigInt(quote.price), limits.limits);
     if (!range || choice.principal > range.max) {
-      throw new Error("The Quote's price allows a smaller Draw. Go back and choose a smaller amount.");
+      throw new Error(
+        "The Quote's price allows a smaller amount to borrow. Go back and choose a smaller amount.",
+      );
     }
-    onProgress("Asking the Attestor to sign the Draw");
+    onProgress("Asking the Attestor to sign the loan");
     const attested = await requestAttestedDraw({
       card,
       player: wallet.address,
@@ -50,7 +52,7 @@ export async function runBorrow(input: {
       quote,
     });
     if (!attested.ok) throw new Error(plainAttestMessage(attested));
-    onProgress(approvalLine(wallet.name, "Draw"));
+    onProgress(approvalLine(wallet.name, "Borrow"));
     await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
     onProgress("Placing the simulated trade");
     const requested = requestSimulatedTrade({

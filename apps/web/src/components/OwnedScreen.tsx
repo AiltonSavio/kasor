@@ -236,7 +236,7 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
           Borrow and trade
           <span className="sub">
             {borrowUpTo !== undefined
-              ? `Draw up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
+              ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
               : " "}
           </span>
         </button>
