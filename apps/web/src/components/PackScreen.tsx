@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { PackCarousel } from "./PackCarousel";
+import { PackTabs } from "./PackTabs";
 import { SiteHeader } from "./SiteHeader";
-import { WhatsInside } from "./WhatsInside";
 
 export type PackScreenProps = {
   packs: Pack[] | undefined;
@@ -18,8 +18,6 @@ export type PackScreenProps = {
   collect: ReactNode;
   /** The rip button's state. */
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
-  /** The devnet strip under the button: balance, starter funds, the demo wallet note. */
-  devnet: ReactNode;
   error?: string;
   leaving: boolean;
 };
@@ -79,8 +77,7 @@ export function PackScreen(p: PackScreenProps) {
               </button>
               {p.rip.hint}
             </div>
-            <WhatsInside pack={pack} />
-            {p.devnet}
+            <PackTabs pack={pack} key={pack.code} />
           </>
         ) : null}
       </main>

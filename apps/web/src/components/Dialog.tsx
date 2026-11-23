@@ -14,6 +14,7 @@ export function Dialog({
   title,
   onClose,
   tall,
+  pinned,
   children,
 }: {
   open: boolean;
@@ -21,6 +22,8 @@ export function Dialog({
   onClose: () => void;
   /** On a phone, fill most of the window instead of fitting the content (Connect wallet). */
   tall?: boolean;
+  /** The content manages its own scrolling and pins its actions (the borrow sheet). */
+  pinned?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -80,7 +83,7 @@ export function Dialog({
     >
       <div className="dialog-panel">
         <span className="dialog-grabber" aria-hidden="true" />
-        <div className="dialog-head">
+        <div className={pinned ? "dialog-head pinned" : "dialog-head"}>
           <h2 className="dialog-title">{title}</h2>
           <button type="button" className="dialog-x" aria-label="Close" onClick={onClose}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -88,7 +91,7 @@ export function Dialog({
             </svg>
           </button>
         </div>
-        <div className="dialog-body">{children}</div>
+        <div className={pinned ? "dialog-body pinned" : "dialog-body"}>{children}</div>
       </div>
     </dialog>
   );

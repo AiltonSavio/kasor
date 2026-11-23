@@ -4,9 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
-import { buildFaucetTransaction, sendAndConfirm, solBalance, usdcBalance } from "@/lib/chain";
+import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
-import { FAUCET_USDC } from "@/lib/config";
 import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/flow";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
@@ -35,7 +34,7 @@ export function App({
   initialPackCode?: string;
   view?: "carousel" | "pack";
 } = {}) {
-  const { wallet, chooseWallet, openConnect, fundedTick } = useWallet();
+  const { wallet, openConnect, fundedTick } = useWallet();
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>({ name: "start" });
   const [error, setError] = useState<string>();
@@ -51,8 +50,6 @@ export function App({
     setIndexState(next);
   }, []);
   const [balance, setBalance] = useState<bigint>();
-  const [sol, setSol] = useState<bigint>();
-  const [funding, setFunding] = useState(false);
 
   const refreshClaim = useCallback(async () => {
     if (!wallet) return setClaimable(0n);
@@ -105,7 +102,6 @@ export function App({
   const refreshBalance = useCallback(async () => {
     if (wallet) {
       setBalance(await usdcBalance(wallet.address));
-      setSol(await solBalance(wallet.address));
     }
   }, [wallet]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
@@ -113,43 +109,6 @@ export function App({
     setBalance(undefined);
     refreshBalance().catch(() => setError("Could not read your USDC balance. Try again in a moment."));
   }, [refreshBalance, fundedTick]);
-
-  /** Devnet sandbox: asks the server for starter SOL and USDC for this wallet. */
-  const getStarter = useCallback(async () => {
-    if (process.env.NEXT_PUBLIC_NETWORK === "mainnet" || !wallet) return;
-    setFunding(true);
-    setError(undefined);
-    try {
-      const { requestStarterFunds } = await import("@/lib/drip");
-      const r = await requestStarterFunds(wallet.address);
-      if (!r.ok) setError(r.message);
-      await refreshBalance();
-    } finally {
-      setFunding(false);
-    }
-  }, [wallet, refreshBalance]);
-
-  const forgetDemo = useCallback(async () => {
-    if (process.env.NEXT_PUBLIC_NETWORK === "mainnet") return;
-    const { forgetDemoWallet } = await import("@/lib/wallet/demo");
-    forgetDemoWallet();
-    chooseWallet(undefined);
-  }, [chooseWallet]);
-
-  const getUsdc = useCallback(async () => {
-    if (process.env.NEXT_PUBLIC_NETWORK === "mainnet" || !wallet) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const signed = await wallet.signTransaction(await buildFaucetTransaction(wallet.address, FAUCET_USDC));
-      await sendAndConfirm(signed);
-      await refreshBalance();
-    } catch (e) {
-      setError(describeError(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [wallet, refreshBalance]);
 
   const pack = packs?.[index];
   useEffect(() => {
@@ -226,48 +185,11 @@ export function App({
       ) : undefined,
   };
 
-  const devnet = wallet ? (
-    <div className="devnet">
-      <span className="tag">Devnet</span>
-      <span>{balance !== undefined ? `Balance ${formatUsdc(balance)}` : "Reading balance"}</span>
-      {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
-        sol !== undefined && sol < 5_000_000n ? (
-          <button
-            type="button"
-            className="btn secondary small"
-            onClick={getStarter}
-            disabled={busy || funding}
-          >
-            {funding ? "Getting starter funds" : "Get starter funds"}
-          </button>
-        ) : (
-          <button type="button" className="btn secondary small" onClick={getUsdc} disabled={busy}>
-            Get {FAUCET_USDC.toString()} devnet USDC
-          </button>
-        )
-      ) : null}
-      {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && wallet.name === "Demo wallet" ? (
-        <p className="muted demo-note">
-          Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
-          <button type="button" className="link" onClick={forgetDemo}>
-            Forget it
-          </button>
-        </p>
-      ) : null}
-    </div>
-  ) : null;
-
   if (view === "pack") {
     // The pack's own address names the pack; the list only supplies its facts.
     const named = packs?.find((p) => p.code === initialPackCode);
     return (
-      <PackDetailScreen
-        pack={named}
-        loading={packs === undefined && !packsError}
-        rip={rip}
-        devnet={devnet}
-        error={error}
-      />
+      <PackDetailScreen pack={named} loading={packs === undefined && !packsError} rip={rip} error={error} />
     );
   }
 
@@ -281,7 +203,6 @@ export function App({
       onOpen={(opened) => router.push(packPath(opened.code))}
       collect={<Collect amount={claimable} busy={busy} onCollect={collect} />}
       rip={rip}
-      devnet={devnet}
       error={error}
       leaving={leaving}
     />

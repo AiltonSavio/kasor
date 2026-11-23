@@ -5,20 +5,18 @@ import type { ReactNode } from "react";
 import { accentFor, commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
 import { PackArt } from "./PackArt";
-import { PackCards } from "./PackCards";
+import { PackTabs } from "./PackTabs";
 import { SiteHeader } from "./SiteHeader";
-import { WhatsInside } from "./WhatsInside";
 
 export type PackDetailProps = {
   pack: Pack | undefined;
   loading: boolean;
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
-  devnet: ReactNode;
   error?: string;
 };
 
 /** One pack on its own screen: back arrow, title, the large pack, what's inside, and the Rip button fixed below. */
-export function PackDetailScreen({ pack, loading, rip, devnet, error }: PackDetailProps) {
+export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps) {
   return (
     <div className="page pack-page">
       <SiteHeader />
@@ -40,10 +38,7 @@ export function PackDetailScreen({ pack, loading, rip, devnet, error }: PackDeta
           <div className="pack-page-art">
             <PackArt pack={pack} accent={accentFor(pack.price)} />
           </div>
-          <WhatsInside pack={pack} />
-          <PackCards code={pack.code} />
-          {devnet}
-          <div className="rip-spacer" />
+          <PackTabs pack={pack} />
           <div className="rip-bar">
             {error ? (
               <p className="error" role="alert">

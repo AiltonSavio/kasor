@@ -113,7 +113,7 @@ export function OwnedCard({
     setSheet(false);
   };
   const borrowSheet = limits ? (
-    <Dialog open={sheet} title="Borrow and trade" onClose={closeSheet}>
+    <Dialog pinned open={sheet} title="Borrow and trade" onClose={closeSheet}>
       <Sheet
         reveal={reveal}
         limits={limits.limits}

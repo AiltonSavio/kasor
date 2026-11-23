@@ -5,10 +5,7 @@ const TIER_NAMES = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic:
 /** What's inside: one line, then the four tiers with their odds and the value range of a card in each. */
 export function WhatsInside({ pack }: { pack: Pack }) {
   return (
-    <section className="inside" aria-labelledby="inside-title">
-      <h2 id="inside-title" className="inside-title">
-        What's inside
-      </h2>
+    <div className="inside">
       <p className="muted inside-line">One card per pack, worth its insured value at Collector Crypt.</p>
       <ul className="tiers">
         {pack.tiers.map((tier) => (
@@ -19,6 +16,6 @@ export function WhatsInside({ pack }: { pack: Pack }) {
           </li>
         ))}
       </ul>
-    </section>
+    </div>
   );
 }
