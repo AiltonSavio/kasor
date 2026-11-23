@@ -8,6 +8,7 @@ import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
+import { exitMessage, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { formatCountdown, reclaimOutcome, settleOutcome } from "@/lib/live";
@@ -78,6 +79,8 @@ export function LoanView({ card }: { card: string }) {
   const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | undefined>();
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<Result>();
+  const [exit, setExit] = useState<LoanExit>();
+  const [exitRead, setExitRead] = useState(false);
 
   const load = useCallback(async () => {
     const cardAddress = address(card);
@@ -92,6 +95,20 @@ export function LoanView({ card }: { card: string }) {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);
     return () => clearInterval(id);
   }, [load]);
+
+  // The Loan is gone: how it ended is in the chain's own event, not in what this browser remembers.
+  useEffect(() => {
+    if (loan !== null) return;
+    let cancelled = false;
+    fetchLastExit(address(card)).then((found) => {
+      if (cancelled) return;
+      setExit(found);
+      setExitRead(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loan, card]);
 
   // The live price: read every ten seconds while a trade is open; fills a trade that was only requested.
   useEffect(() => {
@@ -274,7 +291,7 @@ export function LoanView({ card }: { card: string }) {
   // No Loan: it was returned, or sold (perhaps by the Bot while the Player was away).
   if (loan === null) {
     const mine = wallet !== undefined && info.owner === wallet.address;
-    const sold = !mine && trade !== undefined;
+    const sold = !mine && (trade !== undefined || exit?.kind === "settled");
     return (
       <main className="screen">
         {art(null, sold)}
@@ -284,9 +301,9 @@ export function LoanView({ card }: { card: string }) {
             {mine
               ? `You have ${info.name} back.`
               : sold
-                ? claimable > 0n
-                  ? "The Card was sold after its Deadline. Your share is waiting."
-                  : "The Card was sold after its Deadline. Your share was paid to you."
+                ? exitRead
+                  ? exitMessage(exit)
+                  : "Reading how this Loan ended."
                 : "This Card has no Loan: it was returned or sold."}
           </p>
           {trade ? <TradeSteps trade={trade} /> : null}
