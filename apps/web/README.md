@@ -1,7 +1,7 @@
 Phone-first web app: the pack, the Reveal and the live Card (tickets 11 to 13).
 
-## Environment
+## Terms on mainnet
 
-The settings the build and the server read are listed, with comments, in `.env.example`.
+A mainnet build has no Terms page (it answers 404), and the borrow sheet shows no link to it, until `TERMS_APPROVED` is true in `src/lib/operator.ts` and the operator's name and email are set there. The draft line "Draft: not yet read by the operator." appears only while `TERMS_APPROVED` is false.
 
-Mainnet deploy notes: build with `NEXT_PUBLIC_NETWORK=mainnet`. The Terms page names the operator, and a mainnet build has **no Terms page** (it answers 404) if the operator's name or contact email is empty. They come from `src/lib/operator.ts`, or from `NEXT_PUBLIC_OPERATOR_NAME` and `NEXT_PUBLIC_OPERATOR_EMAIL` when set; do not set either to an empty string. The devnet sandbox keeps its own short Terms page whatever is set.
+To preview the draft on a mainnet build, build with `NEXT_PUBLIC_NETWORK=mainnet NEXT_PUBLIC_TERMS_PREVIEW=1`. Never ship that build.

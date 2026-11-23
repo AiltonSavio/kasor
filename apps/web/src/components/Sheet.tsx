@@ -15,6 +15,8 @@ import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
+import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
+import { termsAvailable } from "@/lib/termsText";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 
@@ -196,6 +198,14 @@ export function Sheet({
               ? "Two approvals: the Deposit, then the Draw. The trade is simulated on devnet; no order is placed."
               : "Three approvals: the Deposit, the Draw, then the trade on Jupiter."}
           </p>
+          {NETWORK === "mainnet" && termsAvailable(TERMS_AVAILABLE_NOW) ? (
+            <p>
+              <a href="/terms" target="_blank" rel="noreferrer">
+                Read the Terms and the Risks
+              </a>{" "}
+              before you approve.
+            </p>
+          ) : null}
         </div>
       </div>
       <div className="b-actions">

@@ -5,7 +5,6 @@ dist/
 test-ledger/
 *.log
 .env*
-!.env.example
 AGENTS.md
 CLAUDE.md
 **/*-keypair.json
