@@ -10,10 +10,12 @@ import { pnlText, positionWord } from "@/lib/position";
 import { CARDS } from "@/lib/routes";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
+import { BigNumber } from "./BigNumber";
 import { GlowSlab } from "./GlowSlab";
-import { Meter } from "./Meter";
+import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { PriceChart } from "./PriceChart";
+import { Tile } from "./Tile";
 
 type Props = {
   name: string;
@@ -42,8 +44,6 @@ export function PerpLoan(p: Props) {
   const { loan, trade, mark } = p;
   const owed = loan.principal + loan.fee;
   const left = loan.deadline - p.now;
-  const span = loan.deadline - loan.drawnAt;
-  const elapsed = span > 0n ? Number(p.now - loan.drawnAt) / Number(span) : 1;
   const pnl = mark ? pnlText(mark.pnl) : undefined;
 
   return (
@@ -58,74 +58,39 @@ export function PerpLoan(p: Props) {
           <GlowSlab url={p.imageUrl} name={name} state={pnl?.state} />
         </div>
 
-        <div className="card-page-body">
-          <h1 className={`card-title title-${titleSize(name)}`} title={name}>
-            {name}
-          </h1>
+        <div className="card-page-body perp-body">
+          {mark && trade && pnl ? (
+            <BigNumber
+              label={pnl.word}
+              value={pnl.amount}
+              tone={pnl.state === "flat" ? "neutral" : pnl.state}
+            />
+          ) : (
+            <p className="muted center">Waiting for the order to fill.</p>
+          )}
 
           {trade ? (
-            <div className="position-line ruled">
+            <div className="perp-tags">
               <span className="coin" aria-hidden="true">
                 {MARKETS[trade.market].glyph}
               </span>
-              <svg
-                className={`dir dir-${trade.side}`}
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d={trade.side === "long" ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M6 13l6 6 6-6"}
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <strong>{positionWord(trade.side, trade.leverage)}</strong>
+              <Pill tone={trade.side === "long" ? "profit" : "loss"}>
+                {positionWord(trade.side, trade.leverage)}
+              </Pill>
               <span className="muted">{trade.market}</span>
             </div>
           ) : null}
 
-          {pnl ? (
-            <div className={`pnl-big pnl-${pnl.state}`}>
-              <span className="line-label">{pnl.word}</span>
-              <span className="pnl-amount">{pnl.amount}</span>
-            </div>
-          ) : (
-            <p className="muted">Waiting for the order to fill.</p>
-          )}
+          <h1 className={`card-title perp-name title-${titleSize(name)}`} title={name}>
+            {name}
+          </h1>
 
-          <section className="fact-block">
-            <p className="owed-line">
-              Owed <strong>{formatUsdc(owed)}</strong> of <strong>{formatUsdc(loan.floor)}</strong> Buyback
-              Price
-            </p>
-            <Meter fraction={Number(owed) / Math.max(Number(loan.floor), 1)} />
-          </section>
-
-          <section className="fact-block">
-            <div className="line-row">
-              <span className="line-label">Deadline</span>
-              <span className="line-value">
-                {formatDeadline(loan.deadline)}
-                <span className="b-chip">{formatCountdown(left)}</span>
-              </span>
-            </div>
-            <Meter fraction={elapsed} />
-          </section>
-
-          <div className="line-row ruled">
-            <span className="line-label">Fee</span>
-            <span className="line-value">{formatUsdc(loan.fee)}</span>
-          </div>
-
-          {mark ? (
-            <div className="line-row ruled">
-              <span className="line-label">Position</span>
-              <span className="line-value">{formatUsdc(mark.value)}</span>
+          {mark && trade ? (
+            <div className="stat-row">
+              <Tile label="Size" value={formatUsdc(mark.value)} />
+              <Tile label="Entry" value={formatUsdc(trade.entryPrice ?? 0n)} />
+              <Tile label="Mark" value={formatUsdc(p.price ?? trade.entryPrice ?? 0n)} />
+              <Tile label="Liquidation" value={formatUsdc(mark.liquidationPrice)} />
             </div>
           ) : null}
 
@@ -140,6 +105,11 @@ export function PerpLoan(p: Props) {
               market={trade.market}
             />
           ) : null}
+
+          <div className="stat-row">
+            <Tile label="Owed" value={formatUsdc(owed)} />
+            <Tile label="Repay by" value={formatDeadline(loan.deadline)} chip={formatCountdown(left)} />
+          </div>
 
           <p className="deadline-note">
             At the Deadline the Card is sold for {formatUsdc(loan.floor)} and you receive what is left after{" "}
@@ -159,7 +129,7 @@ export function PerpLoan(p: Props) {
           {p.steps}
           {p.facts}
           {!p.isPlayer ? (
-            <p className="muted">Connect the wallet that borrowed to reclaim or give up this Card.</p>
+            <p className="muted">Connect the wallet that borrowed to repay or give up this Card.</p>
           ) : null}
         </div>
       </div>
@@ -176,7 +146,7 @@ export function PerpLoan(p: Props) {
           disabled={!p.isPlayer || p.busy !== undefined}
           onClick={p.onReclaim}
         >
-          {p.busy === "reclaim" ? "Reclaiming" : `Reclaim for ${formatUsdc(owed)}`}
+          {p.busy === "reclaim" ? "Repaying" : `Repay ${formatUsdc(owed)}`}
         </button>
         <button
           type="button"
