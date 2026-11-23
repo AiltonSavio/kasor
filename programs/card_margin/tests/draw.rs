@@ -620,15 +620,17 @@ fn an_older_draw_is_refused(removed: std::ops::Range<usize>, what: &str) {
     );
 }
 
-/// The Draw of `main`: no consent arguments at all.
+/// The Draw of `main` (no consent arguments): an old draw encoding is never accepted and changes nothing. It aborts rather
+/// than returning a named error because the shifted bytes give the quote memo a huge length; do not loosen the assertion.
 #[test]
-fn the_draw_of_main_without_any_consent_argument_is_refused() {
+fn an_old_draw_encoding_of_main_is_never_accepted_and_changes_nothing() {
     an_older_draw_is_refused(16..33, "the Draw of main");
 }
 
-/// The Draw of `55626db`: terms version and fee, no Deadline.
+/// The Draw of `55626db` (terms version and fee, no Deadline): never accepted, changes nothing. It aborts rather than
+/// returning a named error because the shifted bytes give the quote memo a huge length; do not loosen the assertion.
 #[test]
-fn the_draw_of_55626db_without_a_min_deadline_is_refused() {
+fn an_old_draw_encoding_of_55626db_is_never_accepted_and_changes_nothing() {
     an_older_draw_is_refused(25..33, "the Draw of 55626db");
 }
 
