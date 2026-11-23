@@ -1394,6 +1394,19 @@
       ]
     },
     {
+      "name": "ForfeitedRepaid",
+      "discriminator": [
+        239,
+        36,
+        78,
+        20,
+        112,
+        34,
+        105,
+        119
+      ]
+    },
+    {
       "name": "Reclaimed",
       "discriminator": [
         230,
@@ -1417,6 +1430,19 @@
         124,
         145,
         238
+      ]
+    },
+    {
+      "name": "TreasurySet",
+      "discriminator": [
+        69,
+        231,
+        163,
+        135,
+        254,
+        194,
+        109,
+        166
       ]
     }
   ],
@@ -1910,6 +1936,25 @@
       }
     },
     {
+      "name": "ForfeitedRepaid",
+      "docs": [
+        "The admin paid forfeited principal back into the Pool. `remaining` is the forfeited principal still unpaid."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "remaining",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "Limits",
       "type": {
         "kind": "struct",
@@ -2190,6 +2235,21 @@
           {
             "name": "to_claim",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TreasurySet",
+      "docs": [
+        "The Treasury was named, once."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "treasury",
+            "type": "pubkey"
           }
         ]
       }

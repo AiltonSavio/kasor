@@ -3,6 +3,7 @@ mod common;
 use anchor_lang::Discriminator;
 use card_margin::state::{Config, ConfigV1, Limits, CONFIG_V1_LEN};
 use common::*;
+use solana_sdk::instruction::Instruction;
 use solana_sdk::{
     pubkey::Pubkey,
     signature::{Keypair, Signer},
@@ -86,28 +87,137 @@ fn a_version_1_config_migrates_with_every_field_kept_whether_longest_loan_is_set
     }
 }
 
+/// Every instruction that reads the Config fails on the old layout and leaves it alone; only `migrate_config` works.
 #[test]
-fn between_the_upgrade_and_the_migration_only_migrate_config_works() {
-    let mut w = initialized();
-    downgrade_to_version_1(&mut w, None);
-    let before = w.h.svm.get_account(&config_address()).unwrap().data;
-    let ix = set_paused_ix(&w.admin.pubkey(), false);
-    assert!(
-        w.h.send(&w.admin, &[], &[ix]).is_err(),
-        "set_paused on the old layout"
-    );
+fn every_instruction_that_reads_the_config_fails_on_the_old_layout_and_changes_nothing() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    s.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
+    downgrade_to_version_1(&mut s.w, None);
+    let before = s.w.h.svm.get_account(&config_address()).unwrap().data;
+    let admin = s.w.admin.pubkey();
     let treasury = Keypair::new();
-    let ix = set_treasury_ix(&w.admin.pubkey(), &treasury.pubkey());
-    assert!(
-        w.h.send(&w.admin, &[&treasury], &[ix]).is_err(),
-        "set_treasury on the old layout"
+    let stranger = Keypair::new();
+    s.w.h.fund(&stranger.pubkey(), 1_000_000_000);
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    let second_card = Pubkey::new_unique();
+    s.w.h.copy_card_to(&pk(CARD), second_card, &player.pubkey());
+    let draw_attempt = Attempt::valid(&s);
+    let draw = build(&s, &draw_attempt);
+    let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+    type Case = (&'static str, Vec<Instruction>, Vec<Keypair>, Keypair);
+    let cases: Vec<Case> = vec![
+        (
+            "update_config",
+            vec![update_config_ix(&admin, s.w.attestor, default_limits())],
+            vec![],
+            Keypair::from_bytes(&s.w.admin.to_bytes()).unwrap(),
+        ),
+        (
+            "set_paused",
+            vec![set_paused_ix(&admin, false)],
+            vec![],
+            Keypair::from_bytes(&s.w.admin.to_bytes()).unwrap(),
+        ),
+        (
+            "set_treasury",
+            vec![set_treasury_ix(&admin, &treasury.pubkey())],
+            vec![Keypair::from_bytes(&treasury.to_bytes()).unwrap()],
+            Keypair::from_bytes(&s.w.admin.to_bytes()).unwrap(),
+        ),
+        (
+            "fund_pool",
+            vec![fund_pool_ix(&admin, &s.w.admin_token, USDC)],
+            vec![],
+            Keypair::from_bytes(&s.w.admin.to_bytes()).unwrap(),
+        ),
+        (
+            "withdraw_pool",
+            vec![withdraw_pool_ix(&admin, &s.w.admin_token, USDC)],
+            vec![],
+            Keypair::from_bytes(&s.w.admin.to_bytes()).unwrap(),
+        ),
+        (
+            "repay_forfeited",
+            vec![repay_forfeited_ix(&admin, &s.w.admin_token, USDC)],
+            vec![],
+            Keypair::from_bytes(&s.w.admin.to_bytes()).unwrap(),
+        ),
+        (
+            "deposit_card",
+            vec![deposit_card_ix(
+                &player.pubkey(),
+                &second_card,
+                &s.collection,
+            )],
+            vec![],
+            Keypair::from_bytes(&player.to_bytes()).unwrap(),
+        ),
+        (
+            "claim",
+            vec![claim_ix(&player.pubkey(), &s.player_token)],
+            vec![],
+            Keypair::from_bytes(&player.to_bytes()).unwrap(),
+        ),
+        (
+            "reclaim of a drawn Loan",
+            vec![reclaim_paid_ix(
+                &player.pubkey(),
+                &s.card,
+                &s.collection,
+                1,
+                &s.player_token,
+            )],
+            vec![],
+            Keypair::from_bytes(&player.to_bytes()).unwrap(),
+        ),
+        (
+            "forfeit",
+            vec![forfeit_ix(
+                &stranger.pubkey(),
+                &player.pubkey(),
+                &s.card,
+                &s.collection,
+                &s.w.treasury.pubkey(),
+                1,
+            )],
+            vec![],
+            Keypair::from_bytes(&stranger.to_bytes()).unwrap(),
+        ),
+        (
+            "draw",
+            draw,
+            vec![attestor],
+            Keypair::from_bytes(&player.to_bytes()).unwrap(),
+        ),
+    ];
+    for (name, ixs, extra, payer) in cases {
+        let extra_refs: Vec<&Keypair> = extra.iter().collect();
+        let error =
+            s.w.h
+                .send(&payer, &extra_refs, &ixs)
+                .expect_err(&format!("{name} must not work on the old layout"));
+        assert!(
+            error.contains("AccountDidNotDeserialize") || error.contains("3003"),
+            "{name} fails because the Config does not deserialize: {error}"
+        );
+        assert_eq!(
+            s.w.h.svm.get_account(&config_address()).unwrap().data,
+            before,
+            "{name} changed the old Config"
+        );
+    }
+    assert_eq!(
+        s.w.h.card_owner_of(&s.card),
+        s.custody,
+        "the Card did not move"
     );
-    assert_eq!(w.h.svm.get_account(&config_address()).unwrap().data, before);
-    let ix = migrate_config_ix(&w.admin.pubkey());
-    w.h.send(&w.admin, &[], &[ix]).unwrap();
-    let ix = set_treasury_ix(&w.admin.pubkey(), &treasury.pubkey());
-    w.h.send(&w.admin, &[&treasury], &[ix]).unwrap();
-    assert_eq!(config(&w).treasury, treasury.pubkey());
+    let ix = migrate_config_ix(&admin);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    let ix = set_treasury_ix(&admin, &treasury.pubkey());
+    s.w.h.send(&s.w.admin, &[&treasury], &[ix]).unwrap();
+    assert_eq!(config(&s.w).treasury, treasury.pubkey());
 }
 
 #[test]

@@ -1,6 +1,8 @@
 // Draws against a deposited Card on devnet with the SDK: requests a Quote that names the Card's Custody, builds the
 // Draw transaction on a lookup table (created unless LOOKUP_TABLE is set) and sends it.
-//   PLAYER_KEY=player.json ATTESTOR_KEY=attestor.json CARD=<address> PRINCIPAL_USDC=20 pnpm --filter @card-margin/sdk devnet-draw
+//   PLAYER_KEY=player.json ATTESTOR_KEY=attestor.json CARD=<address> PRINCIPAL_USDC=20 \
+//   TERMS_VERSION=3 MAX_FEE=<base units> MIN_DEADLINE=<unix seconds> pnpm --filter @card-margin/sdk devnet-draw
+// The three terms the Player signs are inputs, never defaults, and are printed before anything is signed.
 import { type Address, address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import {
@@ -8,7 +10,6 @@ import {
   getCreateLookupTableInstructions,
   getDrawInstructions,
   getLookupTableAddresses,
-  TERMS_VERSION,
 } from "../src";
 import {
   COLLECTION,
@@ -28,6 +29,19 @@ const player = await signerFrom(process.env.PLAYER_KEY);
 const attestor = await signerFrom(process.env.ATTESTOR_KEY);
 const card = address(process.env.CARD ?? "");
 const principal = BigInt(Math.round(Number(process.env.PRINCIPAL_USDC ?? "20") * 1_000_000));
+function required(name: string): bigint {
+  const value = process.env[name];
+  if (value === undefined || !/^-?\d+$/.test(value)) {
+    throw new Error(`${name} is required: an integer, the term the Player is signing`);
+  }
+  return BigInt(value);
+}
+const termsVersion = Number(required("TERMS_VERSION"));
+const maxFee = required("MAX_FEE");
+const minDeadline = required("MIN_DEADLINE");
+console.log(
+  `Terms to be signed: version ${termsVersion}, fee at most ${maxFee} base units, Deadline at least ${minDeadline} (${new Date(Number(minDeadline) * 1000).toISOString()}), principal ${principal}`,
+);
 
 const quote = await quoteFor(card);
 const end = await windowEnd(card);
@@ -70,9 +84,9 @@ const instructions = await getDrawInstructions({
   poolToken: await findPoolTokenAddress(USDC_MINT),
   playerToken,
   expectedLoanNumber: BigInt(process.env.LOAN_NUMBER ?? "1"),
-  termsVersion: TERMS_VERSION,
-  minDeadline: BigInt(process.env.MIN_DEADLINE ?? "0"),
-  maxFee: BigInt(process.env.MAX_FEE ?? "1000000"),
+  termsVersion,
+  minDeadline,
+  maxFee,
   principal,
   quote,
   windowEnd: end,

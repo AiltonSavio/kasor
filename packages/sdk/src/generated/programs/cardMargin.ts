@@ -23,14 +23,16 @@ if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Arr
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT, { accountData: data, programName: "cardMargin" });
 }
 
-export enum CardMarginEvent { Claimed, Forfeited, Reclaimed, Settled }
+export enum CardMarginEvent { Claimed, Forfeited, ForfeitedRepaid, Reclaimed, Settled, TreasurySet }
 
 export function identifyCardMarginEvent(event: { data: ReadonlyUint8Array } | ReadonlyUint8Array): CardMarginEvent {
     const data = 'data' in event ? event.data : event;
     if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([217, 192, 123, 72, 108, 150, 248, 33])), 0)) { return CardMarginEvent.Claimed; }
 if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([80, 140, 117, 204, 15, 230, 158, 241])), 0)) { return CardMarginEvent.Forfeited; }
+if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([239, 36, 78, 20, 112, 34, 105, 119])), 0)) { return CardMarginEvent.ForfeitedRepaid; }
 if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([230, 25, 32, 135, 40, 167, 137, 130])), 0)) { return CardMarginEvent.Reclaimed; }
 if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([232, 210, 40, 17, 142, 124, 145, 238])), 0)) { return CardMarginEvent.Settled; }
+if (containsBytes(data, fixEncoderSize(getBytesEncoder(), 8).encode(new Uint8Array([69, 231, 163, 135, 254, 194, 109, 166])), 0)) { return CardMarginEvent.TreasurySet; }
     throw new Error('The provided event could not be identified as a cardMargin event.');
 }
 

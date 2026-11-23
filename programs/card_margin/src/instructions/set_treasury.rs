@@ -1,4 +1,5 @@
 use crate::errors::CardMarginError;
+use crate::events::TreasurySet;
 use crate::state::{Config, CONFIG_SEED};
 use anchor_lang::prelude::*;
 
@@ -25,5 +26,6 @@ pub fn set_treasury_handler(ctx: Context<SetTreasury>) -> Result<()> {
         CardMarginError::TreasuryAlreadySet
     );
     config.treasury = treasury;
+    emit!(TreasurySet { treasury });
     Ok(())
 }

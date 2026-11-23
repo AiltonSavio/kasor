@@ -46,3 +46,16 @@ pub struct Forfeited {
     pub receipt_balance: u64,
     pub receipt_swept: u64,
 }
+
+/// The Treasury was named, once.
+#[event]
+pub struct TreasurySet {
+    pub treasury: Pubkey,
+}
+
+/// The admin paid forfeited principal back into the Pool. `remaining` is the forfeited principal still unpaid.
+#[event]
+pub struct ForfeitedRepaid {
+    pub amount: u64,
+    pub remaining: u64,
+}

@@ -1,4 +1,5 @@
 use crate::errors::CardMarginError;
+use crate::events::ForfeitedRepaid;
 use crate::state::{Config, CONFIG_SEED, POOL_SEED};
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
@@ -49,5 +50,9 @@ pub fn repay_forfeited_handler(ctx: Context<RepayForfeited>, amount: u64) -> Res
         .forfeited_unpaid
         .checked_sub(amount)
         .ok_or(CardMarginError::AboveForfeitedUnpaid)?;
+    emit!(ForfeitedRepaid {
+        amount,
+        remaining: config.forfeited_unpaid,
+    });
     Ok(())
 }

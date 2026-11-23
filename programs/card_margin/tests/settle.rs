@@ -1112,3 +1112,38 @@ fn a_loan_with_an_unknown_version_cannot_be_settled() {
         unchanged_after(&mut s, &sale, "UnknownLoanVersion");
     }
 }
+
+/// An executable Player account does not stop a stranger's Settle either (see the forfeiture test of the same kind).
+#[test]
+fn a_stranger_settles_after_the_deadline_when_the_players_account_has_become_executable() {
+    let mut s = drawn();
+    let key = s.player.pubkey();
+    let mut account = s.w.h.svm.get_account(&key).unwrap();
+    account.executable = true;
+    account.owner = solana_sdk::bpf_loader_upgradeable::id();
+    account.data = [vec![2, 0, 0, 0], program_data_address().to_bytes().to_vec()].concat();
+    s.w.h.svm.set_account(key, account).unwrap();
+    s.w.h.set_time(deadline(&s));
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    settle(&mut s, &sale).unwrap();
+    assert!(loan(&s.w, &s.card).is_none());
+}
+
+/// Settle reads the Config too, so it fails on a Config nobody has migrated and changes nothing.
+#[test]
+fn a_settle_fails_on_a_config_that_has_not_been_migrated() {
+    let mut s = drawn();
+    s.w.h.set_time(deadline(&s));
+    let mut account = s.w.h.svm.get_account(&config_address()).unwrap();
+    account.data.truncate(257);
+    account.data[8] = 1;
+    s.w.h.svm.set_account(config_address(), account).unwrap();
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    let before = snapshot(&s, &s.card);
+    let error = settle(&mut s, &sale).expect_err("old layout");
+    assert!(
+        error.contains("AccountDidNotDeserialize") || error.contains("3003"),
+        "{error}"
+    );
+    assert_eq!(snapshot(&s, &s.card), before);
+}

@@ -794,3 +794,124 @@ fn a_receipt_balance_left_by_one_loan_goes_to_the_player_of_the_next_loan_that_s
     );
     assert_eq!(f.s.w.h.token_balance(&first_claim), first_balance);
 }
+
+// ---------------------------------------------------------------- an executable Player account
+
+/// Marks the Player's wallet address as an executable account owned by the upgradeable loader, as if its keypair had
+/// been used as a program id after the wallet was emptied.
+fn make_player_executable(s: &mut Setup) {
+    let key = s.player.pubkey();
+    let mut account = s.w.h.svm.get_account(&key).unwrap();
+    account.executable = true;
+    account.owner = solana_sdk::bpf_loader_upgradeable::id();
+    account.data = [vec![2, 0, 0, 0], program_data_address().to_bytes().to_vec()].concat();
+    s.w.h.svm.set_account(key, account).unwrap();
+}
+
+/// An executable Player account does not stop a forfeiture: SIMD-0162 removed the runtime's executable-account lamport
+/// checks (active on devnet since epoch 903 and on mainnet since epoch 811), and LiteSVM 0.6.1 agrees.
+#[test]
+fn a_forfeiture_still_works_when_the_players_account_has_become_executable() {
+    let mut f = fx();
+    make_player_executable(&mut f.s);
+    let (player, rent) = (
+        lamports(&f.s, &f.s.player.pubkey()),
+        lamports(&f.s, &loan_address(&f.s.card)),
+    );
+    open_at(&mut f, 0);
+    forfeit(&mut f, 1).unwrap();
+    assert_eq!(f.s.w.h.card_owner(), f.treasury.pubkey());
+    assert_eq!(lamports(&f.s, &f.s.player.pubkey()), player + rent);
+}
+
+// ---------------------------------------------------------------- audit additions
+
+/// Removing `has_one = player` would pass every other test: a stranger's account named as the Player is refused.
+#[test]
+fn another_account_named_as_the_player_is_refused() {
+    let mut f = fx();
+    open_at(&mut f, 0);
+    let other = Pubkey::new_unique();
+    let ix = forfeit_ix(
+        &f.caller.pubkey(),
+        &other,
+        &f.s.card,
+        &f.s.collection,
+        &f.treasury.pubkey(),
+        1,
+    );
+    let caller = Keypair::from_bytes(&f.caller.to_bytes()).unwrap();
+    let before = snapshot(&f);
+    let error =
+        f.s.w
+            .h
+            .send(&caller, &[], &[ix])
+            .expect_err("not the Loan's Player");
+    assert!(error.contains("ConstraintHasOne"), "{error}");
+    assert_eq!(snapshot(&f), before);
+    assert_eq!(f.s.w.h.card_owner_of(&f.s.card), f.s.custody);
+}
+
+/// The compute units of a forfeiture that sweeps a funded receipt account (the dearest path).
+#[test]
+fn a_forfeiture_that_sweeps_a_funded_receipt_stays_within_the_compute_budget() {
+    let mut f = fx();
+    open_at(&mut f, 0);
+    receipt(&mut f, 7);
+    let logs = forfeit(&mut f, 1).unwrap();
+    for line in logs
+        .iter()
+        .filter(|l| l.contains("DApmD") && l.contains("consumed"))
+    {
+        println!("CU forfeit with a funded receipt swept: {line}");
+    }
+    let used: u64 = logs
+        .iter()
+        .filter(|l| l.contains("DApmD") && l.contains("consumed"))
+        .filter_map(|l| l.split("consumed ").nth(1)?.split(' ').next()?.parse().ok())
+        .next_back()
+        .unwrap();
+    assert!(used < 100_000, "{used}");
+}
+
+/// A token account at the canonical receipt address that is not a USDC account of the Custody is refused, whichever way
+/// it is wrong, and nothing changes.
+#[test]
+fn a_receipt_account_of_the_wrong_mint_or_the_wrong_authority_is_refused() {
+    for (what, mint, owner) in [
+        ("wrong mint", Pubkey::new_unique(), None),
+        ("wrong authority", pk(USDC_MINT), Some(Pubkey::new_unique())),
+    ] {
+        let mut f = fx();
+        open_at(&mut f, 0);
+        let token = custody_token_address(&f.s.card);
+        let owner = owner.unwrap_or_else(|| custody_address(&f.s.card));
+        set_token_account(&mut f.s.w.h.svm, &token, &mint, &owner, 7);
+        let before = snapshot(&f);
+        let error = forfeit(&mut f, 1).expect_err(what);
+        assert!(error.contains("WrongCustodyToken"), "{what}: {error}");
+        assert_eq!(snapshot(&f), before, "{what}");
+    }
+}
+
+/// The Card cannot be moved after the receipt was swept in the same instruction: everything rolls back, the funded
+/// receipt account included.
+#[test]
+fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
+    let mut f = fx();
+    open_at(&mut f, 0);
+    let token = receipt(&mut f, 7);
+    let freeze_at = 179 + 1;
+    f.s.w.h.patch(&f.s.card, |d| d[freeze_at] = 1);
+    let (account_before, claim) = (f.s.w.h.svm.get_account(&token), claim_balance(&f.s));
+    let before = snapshot(&f);
+    forfeit(&mut f, 1).expect_err("frozen Card");
+    assert_eq!(f.s.w.h.svm.get_account(&token), account_before);
+    assert_eq!(
+        claim_balance(&f.s),
+        claim,
+        "nothing reached the Claim account"
+    );
+    assert_eq!(snapshot(&f), before);
+    assert_eq!(loan(&f.s.w, &f.s.card).unwrap().state, LoanState::Drawn);
+}

@@ -14,8 +14,10 @@ fn the_treasury_is_set_once_with_the_admins_and_the_treasurys_signatures() {
     assert_eq!(config(&w).treasury, Pubkey::default(), "unset at first");
     let treasury = Keypair::new();
     let ix = set_treasury_ix(&w.admin.pubkey(), &treasury.pubkey());
-    w.h.send(&w.admin, &[&treasury], &[ix]).unwrap();
+    let logs = w.h.send_logs(&w.admin, &[&treasury], &[ix]).unwrap();
     assert_eq!(config(&w).treasury, treasury.pubkey());
+    let e = event_data(&logs, "TreasurySet").expect("a TreasurySet event");
+    assert_eq!(&e[..32], treasury.pubkey().as_ref());
 
     let other = Keypair::new();
     let before = config_bytes(&w);
@@ -151,7 +153,10 @@ fn repaying_moves_real_usdc_into_the_pool_lowers_the_forfeited_total_and_leaves_
         config(&s.w).funded,
     );
     let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 40 * USDC);
-    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    let logs = s.w.h.send_logs(&s.w.admin, &[], &[ix]).unwrap();
+    let e = event_data(&logs, "ForfeitedRepaid").expect("a ForfeitedRepaid event");
+    assert_eq!(u64::from_le_bytes(e[..8].try_into().unwrap()), 40 * USDC);
+    assert_eq!(u64::from_le_bytes(e[8..16].try_into().unwrap()), 60 * USDC);
     assert_eq!(s.w.h.token_balance(&pool_token()), pool + 40 * USDC);
     assert_eq!(
         s.w.h.token_balance(&s.w.admin_token),
@@ -341,4 +346,85 @@ fn the_new_instructions_stay_within_a_modest_compute_budget() {
     let logs = w.h.send_logs(&w.admin, &[], &[ix]).unwrap();
     println!("CU repay_forfeited: {}", consumed(&logs));
     assert!(consumed(&logs) < 40_000);
+}
+
+/// The acceptance criterion as written: five forfeited Loans of the largest size (200 USDC) fill the cap of 1,000 USDC,
+/// no new Draw fits, and one repayment of 200 admits exactly one more Draw. No total is written by hand.
+#[test]
+fn five_real_forfeitures_of_the_largest_loan_fill_the_cap_and_one_repayment_admits_one_more_draw() {
+    let mut s = setup();
+    s.w.h.set_token_amount(&s.w.admin_token, 2_000 * USDC);
+    let admin = s.w.admin.pubkey();
+    let ix = fund_pool_ix(&admin, &s.w.admin_token, 1_500 * USDC);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    let player = s.player.pubkey();
+    let first_card = s.card;
+    let mut cards = vec![];
+    for n in 0..6u64 {
+        let card = if n == 0 {
+            first_card
+        } else {
+            let card = Pubkey::new_unique();
+            s.w.h.copy_card_to(&pk(CARD), card, &player);
+            let ix = deposit_card_ix(&player, &card, &s.collection);
+            s.w.h.send(&s.player, &[], &[ix]).unwrap();
+            card
+        };
+        cards.push(card);
+    }
+    let draw_largest = |s: &mut Setup, card: Pubkey, quote_id: u64| -> Result<(), String> {
+        s.card = card;
+        s.custody = custody_address(&card);
+        let now =
+            s.w.h
+                .svm
+                .get_sysvar::<solana_sdk::clock::Clock>()
+                .unix_timestamp;
+        let mut a = Attempt::valid(s).priced(300 * USDC);
+        a.principal = 200 * USDC;
+        a.window_end = now + 72 * 3_600;
+        a.quote.expires_at = now + 600;
+        a.signed.quote.expires_at = now + 600;
+        a.quote.quote_id = quote_id;
+        a.signed.quote.quote_id = quote_id;
+        run(s, &a)
+    };
+    for (n, card) in cards.iter().take(5).enumerate() {
+        draw_largest(&mut s, *card, 10 + n as u64).unwrap_or_else(|e| panic!("Loan {n}: {e}"));
+    }
+    assert_eq!(config(&s.w).outstanding_principal, 1_000 * USDC);
+
+    let l = loan(&s.w, &cards[0]).unwrap();
+    s.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let treasury = s.w.treasury.pubkey();
+    for (n, card) in cards.iter().take(5).enumerate() {
+        let ix = forfeit_ix(
+            &caller.pubkey(),
+            &player,
+            card,
+            &s.collection,
+            &treasury,
+            n as u64 + 1,
+        );
+        s.w.h
+            .send(&caller, &[], &[ix])
+            .unwrap_or_else(|e| panic!("forfeit {n}: {e}"));
+    }
+    let c = config(&s.w);
+    assert_eq!(
+        (c.outstanding_principal, c.forfeited_unpaid),
+        (0, 1_000 * USDC)
+    );
+
+    let error =
+        draw_largest(&mut s, cards[5], 30).expect_err("the cap is full of forfeited principal");
+    assert!(error.contains("AboveTotalCap"), "{error}");
+    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 200 * USDC);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    draw_largest(&mut s, cards[5], 31).expect("one repayment admits one more Draw");
+    assert_eq!(config(&s.w).forfeited_unpaid, 800 * USDC);
+    assert_eq!(config(&s.w).outstanding_principal, 200 * USDC);
 }
