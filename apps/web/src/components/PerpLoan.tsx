@@ -121,6 +121,7 @@ export function PerpLoan(p: Props) {
                 mark={p.price ?? trade.entryPrice ?? 0n}
                 liquidation={mark.liquidationPrice}
                 state={pnl.state}
+                side={trade.side}
               />
             </>
           ) : (
