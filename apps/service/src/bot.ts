@@ -163,7 +163,7 @@ export class SettleBot {
     const fields = { loan: entry.address, card: entry.loan.card, loanNumber: entry.loanNumber };
     let exit: Awaited<ReturnType<BotChain["exitOf"]>> = null;
     try {
-      exit = await this.deps.chain.exitOf(entry.address);
+      exit = await this.deps.chain.exitOf(entry.address, entry.loanNumber);
     } catch (error) {
       this.deps.logger.warn("exit-lookup-failed", { ...fields, error: describe(error) });
     }

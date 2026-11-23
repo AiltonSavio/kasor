@@ -62,6 +62,7 @@ class Harness {
   /** How the Loan ended, as the chain's history would show it; set by a test that ends the Loan. */
   exit: LoanExit | null = null;
   exitFails = false;
+  exitAsked: bigint[] = [];
   balance = 1_000_000_000n;
   loanAddr!: Address;
   player!: Address;
@@ -95,7 +96,8 @@ class Harness {
           .filter(([, l]) => l.state === LoanState.Drawn)
           .map(([address, loan]) => ({ address, loan }));
       },
-      exitOf: async () => {
+      exitOf: async (_loan, loanNumber) => {
+        this.exitAsked.push(loanNumber);
         if (this.exitFails) throw new Error("history unavailable");
         return this.exit;
       },
@@ -706,6 +708,15 @@ describe("a Loan sold in a Default Sale", () => {
     h.at(120);
     await h.bot.tick();
     expect(h.events("loan-default-sold")).toHaveLength(1);
+  });
+
+  it("asks for the exit of the Loan number it tracked", async () => {
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
+    await h.bot.tick();
+    h.loans.clear();
+    h.at(602);
+    await h.bot.tick();
+    expect(h.exitAsked).toEqual([2n]);
   });
 
   it("names the other ways a Loan can end, and falls back when the history cannot be read", async () => {

@@ -8,6 +8,7 @@ import {
   getDefaultSoldEventDecoder,
   getLoanDecoder,
   getLoanSize,
+  getReclaimedEventDecoder,
   getSettledEventDecoder,
   LOAN_DISCRIMINATOR,
   type Loan,
@@ -70,8 +71,8 @@ export type LoanExit =
 export interface BotChain extends Chain {
   listDrawnLoans(): Promise<{ address: Address; loan: Loan }[]>;
   getBalance(address: Address): Promise<bigint>;
-  /** How the Loan at `loan` ended, or null when the history shows no exit event. May throw when it cannot be read. */
-  exitOf(loan: Address): Promise<LoanExit | null>;
+  /** How Loan number `loanNumber` at `loan` ended, or null when the history shows no exit event. May throw when it cannot be read. */
+  exitOf(loan: Address, loanNumber: bigint): Promise<LoanExit | null>;
   send(input: { feePayer: TransactionSigner; instructions: Instruction[] }): Promise<SendResult>;
 }
 
@@ -102,28 +103,51 @@ export async function loadLookupTable(rpcUrl: string, table: Address): Promise<R
   return { [table]: [...account.data.addresses] };
 }
 
-/** The exit event (`DefaultSold`, `Settled` or `Reclaimed`) in a transaction's logs, if it has one. */
-export function exitFromLogs(signature: string, logs: readonly string[]): LoanExit | null {
+/**
+ * The exit event of Loan number `loanNumber` in one transaction's logs, if it has one. A Loan address is reused when the
+ * same Card is deposited again, so an event for another number is not this Loan's exit.
+ */
+export function exitFromLogs(
+  signature: string,
+  logs: readonly string[],
+  loanNumber: bigint,
+): LoanExit | null {
   for (const line of logs) {
     if (!line.startsWith("Program data: ")) continue;
     const bytes = new Uint8Array(getBase64Encoder().encode(line.slice("Program data: ".length)));
     const is = (discriminator: Uint8Array) => discriminator.every((b, i) => bytes[i] === b);
     if (is(DEFAULT_SOLD_EVENT_DISCRIMINATOR as Uint8Array)) {
       const event = getDefaultSoldEventDecoder().decode(bytes);
-      return {
-        kind: "default-sold",
-        signature,
-        buyer: event.buyer,
-        price: event.price,
-        toPool: event.toPool,
-        toPlayer: event.toPlayer,
-      };
-    }
-    if (is(SETTLED_EVENT_DISCRIMINATOR as Uint8Array)) {
+      if (event.loanNumber === loanNumber) {
+        return {
+          kind: "default-sold",
+          signature,
+          buyer: event.buyer,
+          price: event.price,
+          toPool: event.toPool,
+          toPlayer: event.toPlayer,
+        };
+      }
+    } else if (is(SETTLED_EVENT_DISCRIMINATOR as Uint8Array)) {
       const event = getSettledEventDecoder().decode(bytes);
-      return { kind: "settled", signature, caller: event.caller, price: event.price };
+      if (event.loanNumber === loanNumber)
+        return { kind: "settled", signature, caller: event.caller, price: event.price };
+    } else if (is(RECLAIMED_EVENT_DISCRIMINATOR as Uint8Array)) {
+      const event = getReclaimedEventDecoder().decode(bytes);
+      if (event.loanNumber === loanNumber) return { kind: "reclaimed", signature };
     }
-    if (is(RECLAIMED_EVENT_DISCRIMINATOR as Uint8Array)) return { kind: "reclaimed", signature };
+  }
+  return null;
+}
+
+/** The exit of Loan number `loanNumber` in a history of transactions, newest first. */
+export function exitFromHistory(
+  loanNumber: bigint,
+  history: readonly { signature: string; logs: readonly string[] }[],
+): LoanExit | null {
+  for (const { signature, logs } of history) {
+    const exit = exitFromLogs(signature, logs, loanNumber);
+    if (exit) return exit;
   }
   return null;
 }
@@ -191,7 +215,7 @@ export function createChain(options: {
       }));
     },
 
-    async exitOf(loan) {
+    async exitOf(loan, loanNumber) {
       const signatures = await rpc
         .getSignaturesForAddress(loan, { limit: 10, commitment: "confirmed" })
         .send();
@@ -204,7 +228,7 @@ export function createChain(options: {
             commitment: "confirmed",
           })
           .send();
-        const exit = exitFromLogs(entry.signature, tx?.meta?.logMessages ?? []);
+        const exit = exitFromLogs(entry.signature, tx?.meta?.logMessages ?? [], loanNumber);
         if (exit) return exit;
       }
       return null;

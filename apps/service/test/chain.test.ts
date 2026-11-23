@@ -1,14 +1,14 @@
 import {
   getDefaultSoldEventEncoder,
   getLoanEncoder,
+  getReclaimedEventEncoder,
   getSettledEventEncoder,
   LOAN_DISCRIMINATOR,
   LoanState,
-  RECLAIMED_EVENT_DISCRIMINATOR,
 } from "@card-margin/sdk";
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { exitFromLogs, LOAN_STATE_OFFSET, programErrorName } from "../src/chain";
+import { exitFromHistory, exitFromLogs, LOAN_STATE_OFFSET, programErrorName } from "../src/chain";
 import { loanFor } from "./support";
 
 describe("finding open Loans", () => {
@@ -71,7 +71,7 @@ describe("reading how a Loan ended from a transaction's logs", () => {
       toPlayer: 19_800_000n,
       priorBalance: 0n,
     });
-    expect(exitFromLogs("SIG", ["Program log: x", line(event)])).toEqual({
+    expect(exitFromLogs("SIG", ["Program log: x", line(event)], 5n)).toEqual({
       kind: "default-sold",
       signature: "SIG",
       buyer: who,
@@ -93,15 +93,74 @@ describe("reading how a Loan ended from a transaction's logs", () => {
       priorBalance: 0n,
       toClaim: true,
     });
-    expect(exitFromLogs("S", [line(settled)])).toMatchObject({
+    expect(exitFromLogs("S", [line(settled)], 5n)).toMatchObject({
       kind: "settled",
       caller: who,
       price: 31_450_000n,
     });
-    expect(exitFromLogs("R", [line(Uint8Array.from(RECLAIMED_EVENT_DISCRIMINATOR))])).toEqual({
+    const reclaimed = getReclaimedEventEncoder().encode({ loanNumber: 5n, card: who, player: who, paid: 1n });
+    expect(exitFromLogs("R", [line(reclaimed)], 5n)).toEqual({ kind: "reclaimed", signature: "R" });
+    expect(exitFromLogs("N", ["Program log: nothing", "Program data: AAAA"], 5n)).toBeNull();
+  });
+});
+
+describe("only the exit of this Loan number counts", () => {
+  const who = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+  const line = (bytes: ArrayLike<number>) => `Program data: ${Buffer.from(bytes).toString("base64")}`;
+  const settledOf = (loanNumber: bigint, price: bigint) =>
+    line(
+      getSettledEventEncoder().encode({
+        loanNumber,
+        card: who,
+        player: who,
+        caller: who,
+        price,
+        toPool: 1n,
+        toPlayer: 1n,
+        priorBalance: 0n,
+        toClaim: true,
+      }),
+    );
+  const soldOf = (loanNumber: bigint) =>
+    line(
+      getDefaultSoldEventEncoder().encode({
+        loanNumber,
+        card: who,
+        player: who,
+        buyer: who,
+        price: 9n,
+        toPool: 1n,
+        toPlayer: 8n,
+        priorBalance: 0n,
+      }),
+    );
+  const reclaimedOf = (loanNumber: bigint) =>
+    line(getReclaimedEventEncoder().encode({ loanNumber, card: who, player: who, paid: 0n }));
+
+  it("ignores an earlier Loan's exit on the same address", () => {
+    const history = [{ signature: "older", logs: [settledOf(4n, 30n)] }];
+    expect(exitFromHistory(5n, history)).toBeNull();
+    expect(exitFromHistory(4n, history)).toMatchObject({ kind: "settled", signature: "older", price: 30n });
+  });
+
+  it("takes the matching one when the history holds both, newest first", () => {
+    const history = [
+      { signature: "newer", logs: [soldOf(5n)] },
+      { signature: "older", logs: [settledOf(4n, 30n)] },
+    ];
+    expect(exitFromHistory(5n, history)).toMatchObject({ kind: "default-sold", signature: "newer" });
+    expect(exitFromHistory(4n, history)).toMatchObject({ kind: "settled", signature: "older" });
+  });
+
+  it("checks the number for a Reclaim and for a Default Sale too, and skips a wrong one in the same logs", () => {
+    expect(exitFromHistory(5n, [{ signature: "r", logs: [reclaimedOf(4n)] }])).toBeNull();
+    expect(exitFromHistory(5n, [{ signature: "r", logs: [reclaimedOf(5n)] }])).toEqual({
       kind: "reclaimed",
-      signature: "R",
+      signature: "r",
     });
-    expect(exitFromLogs("N", ["Program log: nothing", "Program data: AAAA"])).toBeNull();
+    expect(exitFromHistory(5n, [{ signature: "s", logs: [soldOf(4n)] }])).toBeNull();
+    expect(exitFromHistory(5n, [{ signature: "m", logs: [settledOf(4n, 1n), soldOf(5n)] }])).toMatchObject({
+      kind: "default-sold",
+    });
   });
 });
