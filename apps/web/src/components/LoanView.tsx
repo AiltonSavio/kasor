@@ -3,17 +3,16 @@
 import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { formatDeadline } from "@/lib/borrow";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
-import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { exitMessage, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
-import { formatCountdown, reclaimOutcome, settleOutcome } from "@/lib/live";
+import { reclaimOutcome, settleOutcome } from "@/lib/live";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
-import { formatSigned, formatUsdc } from "@/lib/money";
+import { formatUsdc } from "@/lib/money";
+import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import {
   closeTrade,
   fetchSolPrice,
@@ -27,6 +26,7 @@ import {
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
+import { PerpLoan } from "./PerpLoan";
 import { Stage } from "./Stage";
 import { useWallet } from "./WalletContext";
 
@@ -79,6 +79,7 @@ export function LoanView({ card }: { card: string }) {
   const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | undefined>();
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<Result>();
+  const [candles, setCandles] = useState<Candle[]>([]);
   const [exit, setExit] = useState<LoanExit>();
   const [exitRead, setExitRead] = useState(false);
 
@@ -95,6 +96,24 @@ export function LoanView({ card }: { card: string }) {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);
     return () => clearInterval(id);
   }, [load]);
+
+  // SOL's price since the position's entry, from Coinbase's candles; read again each minute while the trade is open.
+  const filledAt = trade?.filledAt;
+  const tradeOpen = trade !== undefined && trade.status !== "closed" && isFilled(trade);
+  useEffect(() => {
+    if (!tradeOpen || filledAt === undefined) return;
+    let cancelled = false;
+    const read = async () => {
+      const read = await fetchCandles(Math.floor(filledAt / 1000), Math.floor(Date.now() / 1000));
+      if (!cancelled) setCandles(read);
+    };
+    void read();
+    const id = setInterval(read, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [tradeOpen, filledAt]);
 
   // The Loan is gone: how it ended is in the chain's own event, not in what this browser remembers.
   useEffect(() => {
@@ -345,75 +364,30 @@ export function LoanView({ card }: { card: string }) {
     );
   }
 
-  const left = loan.deadline - now;
-  const owed = loan.principal + loan.fee;
+  const points =
+    trade && isFilled(trade) && trade.filledAt !== undefined
+      ? chartPoints(
+          candles,
+          { time: Math.floor(trade.filledAt / 1000), price: trade.entryPrice },
+          { time: Math.floor(Date.now() / 1000), price: price ?? trade.entryPrice },
+        )
+      : [];
   return (
-    <main className="screen live">
-      <div className="below center live-head">
-        <h1 className="title">
-          {trade ? `SOL ${trade.side === "long" ? "Long" : "Short"} ${trade.leverage}x` : "Loan open"}
-        </h1>
-        {mark ? (
-          <p className="pnl">{formatSigned(mark.pnl)}</p>
-        ) : (
-          <p className="subtitle">Waiting for the order to fill</p>
-        )}
-      </div>
-      {art(<Badge label="Buyback Price" amount={formatUsdc(loan.floor)} />)}
-      <div className="below center numbers">
-        {mark ? (
-          <>
-            <p>Position value {formatUsdc(mark.value)}</p>
-            <p>Liquidation {formatUsdc(mark.liquidationPrice)}</p>
-          </>
-        ) : null}
-        <p>
-          <span className="chip amber" title="Time to the Deadline">
-            {formatCountdown(left)}
-          </span>
-        </p>
-        <p className="muted">
-          Owed {formatUsdc(owed)} · Deadline {formatDeadline(loan.deadline)}
-        </p>
-        {NETWORK === "devnet" && loan.deadline - loan.drawnAt <= 1800n ? (
-          <p className="muted">
-            The sandbox uses a short 15-minute Deadline so you can watch the automatic sale. On mainnet the
-            Deadline is hours before the buyback window ends.
-          </p>
-        ) : null}
-        {left <= 0n ? (
-          <p className="muted">
-            The Deadline passed. Anyone can sell this Card now; your share would wait here to collect.
-          </p>
-        ) : null}
-        {trade ? <TradeSteps trade={trade} /> : null}
-      </div>
-      <div className="actions">
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {!isPlayer ? (
-          <p className="muted center">Connect the wallet that borrowed to reclaim or give up this Card.</p>
-        ) : null}
-        <button
-          type="button"
-          className="btn primary"
-          disabled={!isPlayer || busy !== undefined}
-          onClick={reclaim}
-        >
-          {busy === "reclaim" ? "Reclaiming" : "Reclaim"}
-        </button>
-        <button
-          type="button"
-          className="btn secondary"
-          disabled={!isPlayer || busy !== undefined}
-          onClick={giveUp}
-        >
-          {busy === "settle" ? "Selling" : "Give up the Card"}
-        </button>
-      </div>
-    </main>
+    <PerpLoan
+      name={info.name}
+      imageUrl={info.imageUrl}
+      loan={loan}
+      trade={trade}
+      mark={mark}
+      price={price}
+      now={now}
+      points={points}
+      isPlayer={isPlayer}
+      busy={busy}
+      error={error}
+      steps={trade ? <TradeSteps trade={trade} /> : undefined}
+      onReclaim={reclaim}
+      onGiveUp={giveUp}
+    />
   );
 }

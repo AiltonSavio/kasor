@@ -29,7 +29,7 @@ export function chooseGranularity(spanSeconds: number): number {
 /** SOL/USD closes from `fromSeconds` to now, from Coinbase's public candles (CORS open). Empty when it cannot be read. */
 export async function fetchCandles(fromSeconds: number, toSeconds: number): Promise<Candle[]> {
   const granularity = chooseGranularity(Math.max(toSeconds - fromSeconds, 60));
-  const iso = (s: number) => new Date(s * 1000).toISOString();
+  const iso = (s: number) => new Date(s * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
   try {
     const res = await fetch(
       `https://api.exchange.coinbase.com/products/SOL-USD/candles?granularity=${granularity}&start=${iso(fromSeconds)}&end=${iso(toSeconds)}`,
@@ -49,4 +49,19 @@ export function pnlSeries(trade: FilledTrade, candles: Candle[]): PnlPoint[] {
     price: c.close,
     pnl: (direction * size * (c.close - trade.entryPrice)) / trade.entryPrice,
   }));
+}
+
+/**
+ * The chart's points: the entry itself, every candle close after it, and the live mark now. Two points at least, so a
+ * position opened a moment ago still draws; candles from before the entry are left out.
+ */
+export function chartPoints(
+  candles: Candle[],
+  entry: { time: number; price: bigint },
+  mark: { time: number; price: bigint },
+): { time: number; price: bigint }[] {
+  const between = candles
+    .filter((c) => c.time > entry.time && c.time < mark.time)
+    .map((c) => ({ time: c.time, price: c.close }));
+  return [entry, ...between, mark];
 }

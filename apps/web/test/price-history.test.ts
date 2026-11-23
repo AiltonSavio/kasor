@@ -54,3 +54,24 @@ describe("the position's profit and loss since entry", () => {
     expect(pnlSeries(short, [{ time: 1, close: 68_600_000n }])[0]?.pnl).toBe(8_400_000n);
   });
 });
+
+describe("the chart's points", () => {
+  it("starts at the entry, keeps closes between entry and now, and ends at the mark", async () => {
+    const { chartPoints } = await import("../src/lib/priceHistory");
+    const points = chartPoints(
+      [
+        { time: 90, close: 1n },
+        { time: 130, close: 71_000_000n },
+        { time: 190, close: 72_000_000n },
+        { time: 300, close: 9n },
+      ],
+      { time: 100, price: 70_000_000n },
+      { time: 250, price: 72_500_000n },
+    );
+    expect(points.map((p) => p.time)).toEqual([100, 130, 190, 250]);
+  });
+  it("still draws a position opened a moment ago", async () => {
+    const { chartPoints } = await import("../src/lib/priceHistory");
+    expect(chartPoints([], { time: 100, price: 70n }, { time: 130, price: 71n })).toHaveLength(2);
+  });
+});

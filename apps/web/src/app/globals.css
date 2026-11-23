@@ -9,6 +9,9 @@
   --grid: #4a4a4a;
   --line: #6a6a6a;
   --error: #ffb4a3;
+  /* One green and one red, for position state only: profit and loss, never decoration. */
+  --profit: #3ddc84;
+  --loss: #ff5d5d;
   --font: var(--font-sans), system-ui, sans-serif;
   --radius-pill: 999px;
   --radius-tile: 16px;
@@ -1825,7 +1828,7 @@ body:has(.rip-bar) {
 }
 
 .card-data {
-  max-width: var(--page);
+  max-width: 480px;
   margin: 0 auto;
   padding: 0 var(--gutter) 40px;
 }
@@ -1982,4 +1985,286 @@ body:has(.rip-bar) {
   grid-column: 1 / -1;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* ---- the Card screens (round 9, variant a) ---- */
+.glow-slab .slab {
+  transition: filter 240ms var(--ease-out);
+}
+
+.glow-slab.glow-profit .slab {
+  filter: drop-shadow(0 0 10px rgb(61 220 132 / 0.75)) drop-shadow(0 0 34px rgb(61 220 132 / 0.45));
+}
+
+.glow-slab.glow-loss .slab {
+  filter: drop-shadow(0 0 10px rgb(255 93 93 / 0.75)) drop-shadow(0 0 34px rgb(255 93 93 / 0.45));
+}
+
+.card-page {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 0 150px;
+}
+
+.card-page-slab {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding-top: 4px;
+}
+
+.card-page-slab .glow-slab {
+  width: min(62%, 260px);
+}
+
+.card-page-slab .back-arrow {
+  position: absolute;
+  top: 0;
+  left: -10px;
+}
+
+.card-page-body {
+  display: grid;
+  gap: 14px;
+  padding-top: 22px;
+}
+
+.card-title {
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.fact-block {
+  display: grid;
+  gap: 10px;
+}
+
+.owed-line {
+  margin: 0;
+  font-size: 18px;
+}
+
+.owed-line strong {
+  font-weight: 800;
+}
+
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: #4a4a4a;
+  overflow: hidden;
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--amber);
+}
+
+.line-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  font-size: 18px;
+}
+
+.ruled {
+  border-top: 1px solid var(--line);
+}
+
+.line-label {
+  font-weight: 500;
+}
+
+.line-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+}
+
+.position-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  font-size: 20px;
+}
+
+.coin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.dir-long {
+  color: var(--ink);
+}
+
+.dir-short {
+  color: var(--ink);
+}
+
+.pnl-big {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--line);
+  font-size: 20px;
+}
+
+.pnl-amount {
+  font-weight: 800;
+  font-size: 40px;
+  letter-spacing: -0.02em;
+}
+
+.pnl-profit .pnl-amount {
+  color: var(--profit);
+}
+
+.pnl-loss .pnl-amount {
+  color: var(--loss);
+}
+
+.chart {
+  margin: 4px 0 0;
+  display: grid;
+  gap: 10px;
+}
+
+.chart-svg {
+  width: 100%;
+  height: 128px;
+  display: block;
+  overflow: visible;
+}
+
+.chart-line {
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke: var(--muted);
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-line.chart-profit {
+  stroke: var(--profit);
+}
+
+.chart-line.chart-loss {
+  stroke: var(--loss);
+}
+
+.chart-entry,
+.chart-liq {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-entry {
+  stroke: var(--ink);
+  opacity: 0.7;
+}
+
+.chart-liq {
+  stroke: var(--loss);
+}
+
+.chart-dot {
+  fill: var(--muted);
+}
+
+.chart-dot.chart-profit {
+  fill: var(--profit);
+}
+
+.chart-dot.chart-loss {
+  fill: var(--loss);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 14px;
+}
+
+.chart-legend .liq-label {
+  color: var(--loss);
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  margin-right: 4px;
+  vertical-align: middle;
+  border-top: 2px dashed var(--ink);
+}
+
+.swatch-liq {
+  border-top-color: var(--loss);
+}
+
+.swatch-dot {
+  height: 10px;
+  width: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.swatch-dot.swatch-profit {
+  background: var(--profit);
+}
+
+.swatch-dot.swatch-loss {
+  background: var(--loss);
+}
+
+.chart-empty {
+  margin: 0;
+}
+
+.deadline-note {
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.action-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(100%, 480px);
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+  padding: 12px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+  background: var(--ground);
+  border-top: 1px solid var(--line);
+  z-index: 5;
+}
+
+.action-bar .link-btn {
+  justify-self: center;
+}
+
+body:has(.action-bar) {
+  padding-bottom: 0;
 }
