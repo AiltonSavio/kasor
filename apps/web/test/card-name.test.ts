@@ -21,3 +21,15 @@ describe("the Card's name", () => {
     expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", "")).toBe("2024 #CPABM BRADEN MONTGOMERY PS");
   });
 });
+
+describe("the title's size steps down for long names", () => {
+  it("is large for a short name, medium for a long one and small for a very long one", async () => {
+    const { titleSize } = await import("../src/lib/cardName");
+    expect(titleSize("Jung Hoo Lee")).toBe("large");
+    expect(titleSize("2023 #243 Pachirisu PSA 10 Japan")).toBe("large");
+    expect(titleSize("2025 #193 Kyle Schwarber/Marcell Ozuna PSA 9")).toBe("medium");
+    expect(
+      titleSize("2025 #193 Kyle Schwarber/Marcell Ozuna/Shohei Ohtani PSA 9 Topps Heritage Chrome Strokes"),
+    ).toBe("small");
+  });
+});

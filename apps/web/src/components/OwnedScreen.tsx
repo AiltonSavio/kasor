@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { windowLeft } from "@/lib/cardData";
-import { displayName } from "@/lib/cardName";
+import { displayName, titleSize } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
@@ -87,7 +87,9 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
 
         <div className="card-page-body">
           <div>
-            <h1 className="card-title">{name}</h1>
+            <h1 className={`card-title title-${titleSize(name)}`} title={name}>
+              {name}
+            </h1>
             {set ? (
               <p className="muted card-set">
                 {set}

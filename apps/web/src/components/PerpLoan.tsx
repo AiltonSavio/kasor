@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatDeadline } from "@/lib/borrow";
+import { titleSize } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
 import type { OpenLoan } from "@/lib/loans";
@@ -58,7 +59,9 @@ export function PerpLoan(p: Props) {
         </div>
 
         <div className="card-page-body">
-          <h1 className="card-title">{name}</h1>
+          <h1 className={`card-title title-${titleSize(name)}`} title={name}>
+            {name}
+          </h1>
 
           {trade ? (
             <div className="position-line ruled">

@@ -39,7 +39,9 @@ function Frame({
       <Link className="yours-row" href={cardPath(row.card)}>
         <GlowSlab url={row.imageUrl} name={row.name} state={glow} className="yours-thumb" />
         <span className="yours-text">
-          <span className="yours-name">{row.name}</span>
+          <span className="yours-name" title={row.name}>
+            {row.name}
+          </span>
           {children}
         </span>
         <span className="yours-side">
