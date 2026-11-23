@@ -1,5 +1,4 @@
-// The mainnet Terms and Risks, as text. DRAFT for Ailton to read (ticket 27): nothing here has been read by a lawyer, and
-// the rule in the forfeiture paragraph rests on his decision alone. The names the text uses come in as one object, so the
+// The mainnet Terms and Risks, as text. DRAFT for Ailton to read (ticket 27). The names the text uses come in as one object, so the
 // product's name, the operator and the companies named can each be changed in one place (`lib/operator.ts`).
 
 export type TermsNames = {
@@ -103,7 +102,7 @@ export function MAINNET_RISKS(n: TermsNames): string[] {
   return [
     `${n.vault}'s buyback is a promise. It can pause, run short of money or refuse a Card. If it does not pay, the pool is not repaid and you keep the right to take your Card back by repaying.`,
     `${n.vault} can move, burn or freeze any Card, including one held for your Loan. Nothing in our program can remove those powers.`,
-    `If ${n.vault} does not buy the Card back and you do not repay, the Card becomes ${n.operator}'s: seven days after the buyback window ends, and at least ten days after you borrowed, you receive nothing more, whatever the Card is worth. This can happen through no fault of yours. No lawyer has checked this rule.`,
+    `If ${n.vault} does not buy the Card back and you do not repay, the Card becomes ${n.operator}'s: seven days after the buyback window ends, and at least ten days after you borrowed, you receive nothing more, whatever the Card is worth. This can happen through no fault of yours.`,
     "In the last hour before the buyback window ends the pool comes first: anyone may sell the Card at any price that repays the Loan, and you may receive less than the borrow sheet showed.",
     "A trade can lose the whole amount you drew. The Card is then what you have left, and you can keep it only by repaying the Loan.",
     `${n.venue}'s terms prohibit wallets in the United States, so the app is not for US users.`,
