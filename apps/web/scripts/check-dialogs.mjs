@@ -42,9 +42,9 @@ async function connect() {
         ws.addEventListener("message", (ev) => {
           const m = JSON.parse(ev.data);
           // console errors, uncaught exceptions and failed requests logged by the browser, for the clean-load checks
-          if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
+          if (m.method === "Runtime.consoleAPICalled" && (m.params.type === "error" || m.params.type === "warning")) consoleErrors.push(`${m.params.type}: ${m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300)}`);
           else if (m.method === "Runtime.exceptionThrown") consoleErrors.push(`exception: ${(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300)}`);
-          else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(`${m.params.entry.text.slice(0, 160)} ${m.params.entry.url ?? ""}`);
+          else if (m.method === "Log.entryAdded" && (m.params.entry.level === "error" || m.params.entry.level === "warning")) consoleErrors.push(`${m.params.entry.text.slice(0, 160)} ${m.params.entry.url ?? ""}`);
           if (m.id && pending.has(m.id)) {
             const { resolve, reject } = pending.get(m.id);
             pending.delete(m.id);
@@ -205,8 +205,15 @@ for (const [name, path] of cleanScreens) {
   await send("Page.navigate", { url: `${BASE}${path}` });
   await waitFor(`document.body.innerText.length > 60`, 45000);
   await sleep(6000);
+  // The pack screen's card grid loads a page at a time as it is scrolled: scroll it through three more pages.
+  if (name === "pack screen") {
+    for (let i = 0; i < 3; i++) {
+      await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+      await sleep(2500);
+    }
+  }
   const issues = await js(`(() => { const t = document.querySelector("nextjs-portal")?.shadowRoot?.textContent ?? ""; const m = t.match(/(\\d+)\\s+Issues?\\b/); return m ? Number(m[1]) : 0; })()`);
-  check(`${name}: loads with no console error`, consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
+  check(`${name}: loads with no console warning or error`, consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
   check(`${name}: shows no dev overlay issue`, issues === 0, `${issues} issue(s)`);
 }
 
@@ -243,6 +250,17 @@ if (packs.packs?.[0]) {
     check(`${label} pack grid: ${wantColumns} or more columns`, g.columns >= wantColumns, `${g.columns} columns, tiles ${g.width}px wide`);
   }
 }
+
+// Moving between screens inside the app (client-side navigation) logs nothing either: header link, footer link, back.
+consoleErrors.length = 0;
+await send("Page.navigate", { url: BASE });
+await waitFor(`!!document.querySelector(".pack-title")`, 45000);
+await sleep(1500);
+for (const href of ["/cards", "/terms", "/"]) {
+  await js(`document.querySelector('a[href="${href}"]')?.click()`);
+  await sleep(2500);
+}
+check("client navigation between screens: no console warning or error", consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
 
 // Screens with a bar fixed to the bottom (Rip, Reclaim, Borrow and trade): scrolled to the end, the last element of the
 // page must sit above the bar, at both sizes. The pack screen needs no wallet. A Card on loan opens without one too (its
