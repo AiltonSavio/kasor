@@ -79,6 +79,16 @@ export function parseMachines(body: unknown): Pack[] {
   });
 }
 
+/**
+ * Which category is offered first when several can be ripped at one price: Pokémon, then One Piece, then the rest by
+ * name. A stated preference, so the row is not decided by the alphabet.
+ */
+const CATEGORY_PREFERENCE = ["Pokémon Pack", "One Piece Pack"];
+export const categoryRank = (name: string): number => {
+  const i = CATEGORY_PREFERENCE.indexOf(name);
+  return i === -1 ? CATEGORY_PREFERENCE.length : i;
+};
+
 /** Test machines and machines Collector Crypt marks off are never offered. */
 const looksLikeTest = (code: string, apiName: string | undefined) =>
   /^(test|static)/i.test(code) || /test/i.test(apiName ?? "");
@@ -130,6 +140,7 @@ export function candidateGroups(
         (a, b) =>
           Number(b.isPublic) - Number(a.isPublic) ||
           b.buybackPct - a.buybackPct ||
+          categoryRank(a.name) - categoryRank(b.name) ||
           a.name.localeCompare(b.name) ||
           a.code.localeCompare(b.code),
       ),
