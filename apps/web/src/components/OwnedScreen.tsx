@@ -14,6 +14,7 @@ import { CARDS } from "@/lib/routes";
 import type { CardDetails } from "@/server/cardData";
 import { GlowSlab } from "./GlowSlab";
 import { Meter } from "./Meter";
+import { PinnedBar } from "./PinnedBar";
 
 const TIER_NAMES: Record<string, string> = {
   common: "Common",
@@ -216,7 +217,7 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
         </div>
       </div>
 
-      <div className="action-bar">
+      <PinnedBar className="action-bar">
         {error ? (
           <p className="error" role="alert">
             {error}
@@ -238,7 +239,7 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
         <button type="button" className="link-btn" disabled={selling || !canAct} onClick={onSell}>
           {selling ? "Selling" : `Sell for ${price}`}
         </button>
-      </div>
+      </PinnedBar>
     </div>
   );
 }
