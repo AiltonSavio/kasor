@@ -12,6 +12,11 @@
   /* One green and one red, for position state only: profit and loss, never decoration. */
   --profit: #3ddc84;
   --loss: #ff5d5d;
+  /* the two actions of a trade, and the rounded tiles of direction C */
+  --long: #3fae5a;
+  --short: #e5545e;
+  --tile: #2a2b2e;
+  --tile-line: #3c3d42;
   --font: var(--font-sans), system-ui, sans-serif;
   --radius-pill: 999px;
   --radius-tile: 16px;
@@ -2771,4 +2776,194 @@ body:has(.pinned-bar) {
   font-weight: 700;
   font-size: 18px;
   text-decoration: none;
+}
+
+/* ---- direction C: tiles, pills, the big number, the segmented control, Long and Short ---- */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stat-tile {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+  min-width: 0;
+}
+
+.stat-tile.wide {
+  grid-column: 1 / -1;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.stat-value {
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.stat-tile.tone-profit .stat-value {
+  color: var(--profit);
+}
+
+.stat-tile.tone-loss .stat-value {
+  color: var(--loss);
+}
+
+.stat-chip {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: rgb(253 181 42 / 0.2);
+  color: var(--amber);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.pill-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 14px;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.pill-tag.tone-neutral {
+  background: #3a3b3f;
+  color: var(--ink);
+}
+
+.pill-tag.tone-profit {
+  background: rgb(61 220 132 / 0.2);
+  color: var(--profit);
+}
+
+.pill-tag.tone-loss {
+  background: rgb(255 93 93 / 0.2);
+  color: var(--loss);
+}
+
+.pill-tag.tone-amber {
+  background: rgb(253 181 42 / 0.2);
+  color: var(--amber);
+}
+
+.big-number {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  text-align: center;
+}
+
+.big-label {
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.big-value {
+  font-weight: 800;
+  font-size: 48px;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.big-number.tone-profit .big-value {
+  color: var(--profit);
+}
+
+.big-number.tone-loss .big-value {
+  color: var(--loss);
+}
+
+.segmented-c {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--tile);
+  border: 1px solid var(--tile-line);
+}
+
+.seg-c {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.seg-c.on {
+  background: #f3ede3;
+  color: var(--on-accent);
+}
+
+.seg-c:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.seg-c:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.seg-note {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.btn-long,
+.btn-short {
+  min-height: 56px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: #fff;
+  font-family: var(--font);
+  font-weight: 800;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.btn-long {
+  background: var(--long);
+}
+
+.btn-short {
+  background: var(--short);
+}
+
+.btn-long:disabled,
+.btn-short:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-long:focus-visible,
+.btn-short:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
 }
