@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import Link from "next/link";
+import { AccountDialog } from "@/components/AccountDialog";
 import { ConnectDialog } from "@/components/ConnectDialog";
 import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
@@ -15,7 +16,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable}`}>
+    <html lang="en" className={`${sans.variable}`} data-scroll-behavior="smooth">
       <body>
         <WalletProvider>
           <GuideProvider>
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/terms">Terms</Link>
             </footer>
             <ConnectDialog />
+            <AccountDialog />
           </GuideProvider>
         </WalletProvider>
       </body>

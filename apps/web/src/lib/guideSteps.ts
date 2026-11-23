@@ -24,7 +24,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     heading: "If you borrow",
-    line: "Ana draws $30 of the $51, the most being 75%. The fee is 1%, $0.30, so she owes $30.30 by the Deadline.",
+    line: "Ana borrows $30 of the $51, the most being 75%. The fee is 1%, $0.30, so she owes $30.30 by the Deadline.",
     figure: { kind: "owed", owed: "$30.30", of: "$51", fraction: 30.3 / 51, chip: "Deadline" },
   },
   {

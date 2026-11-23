@@ -75,7 +75,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={tall ? "dialog tall" : "dialog"}
+      className={["dialog", tall && "tall", pinned && "wide"].filter(Boolean).join(" ")}
       aria-label={title}
       onCancel={onCancel}
       onClick={onBackdrop}

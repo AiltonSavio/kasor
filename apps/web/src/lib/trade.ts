@@ -91,6 +91,27 @@ export function openSimulatedTrade(input: {
   return fillTrade(requestSimulatedTrade(input), input.entryPrice, input.now);
 }
 
+/** The position is liquidated when the loss reaches the collateral: a move of 1/leverage against the entry. */
+export function liquidationPriceOf(side: Side, leverage: number, entry: bigint): bigint {
+  const move = entry / BigInt(leverage);
+  return side === "long" ? entry - move : entry + move;
+}
+
+/** What a trade will look like if it fills at `price` now: entry, size and liquidation, from the same rule the live Card uses. */
+export function tradeQuote(input: {
+  side: Side;
+  leverage: number;
+  principal: bigint;
+  price: bigint | undefined;
+}): { entry: bigint; size: bigint; liquidation: bigint } | undefined {
+  if (input.price === undefined) return undefined;
+  return {
+    entry: input.price,
+    size: input.principal * BigInt(input.leverage),
+    liquidation: liquidationPriceOf(input.side, input.leverage, input.price),
+  };
+}
+
 export type Mark = { pnl: bigint; value: bigint; liquidationPrice: bigint };
 
 /** Profit or loss, position value and liquidation price of a trade at `price`, in USDC base units / USD micro-units. */
@@ -98,11 +119,11 @@ export function markTrade(trade: FilledTrade, price: bigint): Mark {
   const size = trade.collateral * BigInt(trade.leverage);
   const direction = trade.side === "long" ? 1n : -1n;
   const pnl = (direction * size * (price - trade.entryPrice)) / trade.entryPrice;
-  const leverage = BigInt(trade.leverage);
-  // The position is liquidated when the loss reaches the collateral: a move of 1/leverage against the entry.
-  const move = (trade.entryPrice * 1n) / leverage;
-  const liquidationPrice = trade.side === "long" ? trade.entryPrice - move : trade.entryPrice + move;
-  return { pnl, value: size + pnl, liquidationPrice };
+  return {
+    pnl,
+    value: size + pnl,
+    liquidationPrice: liquidationPriceOf(trade.side, trade.leverage, trade.entryPrice),
+  };
 }
 
 const KEY = (card: string) => `card-margin:simulated-trade:${card}`;

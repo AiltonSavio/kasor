@@ -96,7 +96,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
       ok: false,
       kind: "unavailable",
       reason: "attestor-not-configured",
-      message: "ATTESTOR_KEY_FILE is not set on this server, so no Draw can be started.",
+      message: "ATTESTOR_KEY_FILE is not set on this server, so no loan can be started.",
     };
   }
   let resolved: Deps;
@@ -107,7 +107,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
       ok: false,
       kind: "unavailable",
       reason: "attestor-not-configured",
-      message: "The Attestor's key file could not be read, so no Draw can be started.",
+      message: "The Attestor's key file could not be read, so no loan can be started.",
     };
   }
   const outcome = await serviceAttestDraw(input, resolved);

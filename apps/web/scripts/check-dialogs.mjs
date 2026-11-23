@@ -42,9 +42,9 @@ async function connect() {
         ws.addEventListener("message", (ev) => {
           const m = JSON.parse(ev.data);
           // console errors, uncaught exceptions and failed requests logged by the browser, for the clean-load checks
-          if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") consoleErrors.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
+          if (m.method === "Runtime.consoleAPICalled" && (m.params.type === "error" || m.params.type === "warning")) consoleErrors.push(`${m.params.type}: ${m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300)}`);
           else if (m.method === "Runtime.exceptionThrown") consoleErrors.push(`exception: ${(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300)}`);
-          else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") consoleErrors.push(`${m.params.entry.text.slice(0, 160)} ${m.params.entry.url ?? ""}`);
+          else if (m.method === "Log.entryAdded" && (m.params.entry.level === "error" || m.params.entry.level === "warning")) consoleErrors.push(`${m.params.entry.text.slice(0, 160)} ${m.params.entry.url ?? ""}`);
           if (m.id && pending.has(m.id)) {
             const { resolve, reject } = pending.get(m.id);
             pending.delete(m.id);
@@ -129,6 +129,11 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     check(`${tag}: is modal and labelled`, st.modal && Boolean(st.label), st.label);
     check(`${tag}: focus starts inside`, st.inside);
     check(`${tag}: fits the window`, st.top >= 0 && st.bottom <= st.vh + 0.5 && st.left >= 0 && st.right <= st.vw + 0.5, `top ${Math.round(st.top)} bottom ${Math.round(st.bottom)} of ${st.vh}${st.bodyScrolls ? ", body scrolls inside" : ""}`);
+    if (!mobile) {
+      const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
+      const centred = Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0;
+      check(`${tag}: on a desktop it is a centred modal, not a side panel`, centred, `${Math.round(m.width)}px wide, ${Math.round(m.left)}px from the left, ${Math.round(m.vw - m.right)}px from the right`);
+    }
     check(`${tag}: page behind does not scroll`, st.htmlOverflow === "hidden", `overflow ${st.htmlOverflow}`);
     await shot(`dialog-${name.toLowerCase().replace(/[^a-z]+/g, "-")}-${label}.png`);
     // focus stays inside through a full Tab cycle and a Shift+Tab
@@ -169,6 +174,10 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   check(`${label} guide: "How it works" in the footer opens it`, opened);
   if (!opened) continue;
   await sleep(500);
+  if (!mobile) {
+    const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
+    check(`${label} guide: a centred modal on a desktop`, Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0, `${Math.round(m.width)}px wide`);
+  }
   let allSteps = true;
   let skipEverywhere = true;
   for (let i = 1; i <= 6; i++) {
@@ -196,19 +205,73 @@ for (const [name, path] of cleanScreens) {
   await send("Page.navigate", { url: `${BASE}${path}` });
   await waitFor(`document.body.innerText.length > 60`, 45000);
   await sleep(6000);
+  // The pack screen's card grid loads a page at a time as it is scrolled: scroll it through three more pages.
+  if (name === "pack screen") {
+    for (let i = 0; i < 3; i++) {
+      await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+      await sleep(2500);
+    }
+  }
   const issues = await js(`(() => { const t = document.querySelector("nextjs-portal")?.shadowRoot?.textContent ?? ""; const m = t.match(/(\\d+)\\s+Issues?\\b/); return m ? Number(m[1]) : 0; })()`);
-  check(`${name}: loads with no console error`, consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
+  check(`${name}: loads with no console warning or error`, consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
   check(`${name}: shows no dev overlay issue`, issues === 0, `${issues} issue(s)`);
 }
+
+// The pack screen's card grid at desktop and phone sizes: columns use the width, no tile overlaps another, no caption or
+// price runs outside its own tile, and no card address appears twice in the cards view.
+const gridSizes = [[1280, 720, false], [1536, 864, false], [1920, 1080, false], [390, 844, true]];
+if (packs.packs?.[0]) {
+  for (const [w, h, mobile] of gridSizes) {
+    const label = `${w}x${h}`;
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+    await send("Page.navigate", { url: `${BASE}/packs/${packs.packs[0].code}` });
+    const loaded = await waitFor(`document.querySelectorAll(".grid-card").length >= 8`, 45000);
+    check(`${label} pack grid: loads its cards`, loaded);
+    if (!loaded) continue;
+    await sleep(1500);
+    const g = JSON.parse(await js(`JSON.stringify((() => {
+      const tiles = [...document.querySelectorAll(".card-grid .grid-card")];
+      const rects = tiles.map((t) => t.getBoundingClientRect());
+      let overlaps = 0;
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i], b = rects[j];
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlaps++;
+      }
+      let spill = 0;
+      tiles.forEach((t) => { const r = t.getBoundingClientRect(); t.querySelectorAll(".grid-name, .grid-value, .grid-slab").forEach((c) => { const q = c.getBoundingClientRect(); if (q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1) spill++; }); });
+      const columns = new Set(rects.map((r) => Math.round(r.left))).size;
+      const addresses = tiles.map((t) => t.dataset.address).filter(Boolean);
+      return { count: tiles.length, overlaps, spill, columns, duplicates: addresses.length - new Set(addresses).size, width: Math.round(rects[0]?.width ?? 0), taken: addresses.length };
+    })())`));
+    check(`${label} pack grid: no tile overlaps another`, g.overlaps === 0, `${g.overlaps} overlaps in ${g.count} tiles`);
+    check(`${label} pack grid: no caption or price runs outside its tile`, g.spill === 0, `${g.spill} spills`);
+    check(`${label} pack grid: no card appears twice`, g.duplicates === 0 && g.taken > 0, `${g.duplicates} duplicates of ${g.taken}`);
+    const wantColumns = w >= 1280 ? 4 : 2;
+    check(`${label} pack grid: ${wantColumns} or more columns`, g.columns >= wantColumns, `${g.columns} columns, tiles ${g.width}px wide`);
+  }
+}
+
+// Moving between screens inside the app (client-side navigation) logs nothing either: header link, footer link, back.
+consoleErrors.length = 0;
+await send("Page.navigate", { url: BASE });
+await waitFor(`!!document.querySelector(".pack-title")`, 45000);
+await sleep(1500);
+for (const href of ["/cards", "/terms", "/"]) {
+  await js(`document.querySelector('a[href="${href}"]')?.click()`);
+  await sleep(2500);
+}
+check("client navigation between screens: no console warning or error", consoleErrors.length === 0, consoleErrors.slice(0, 2).join(" | "));
 
 // Screens with a bar fixed to the bottom (Rip, Reclaim, Borrow and trade): scrolled to the end, the last element of the
 // page must sit above the bar, at both sizes. The pack screen needs no wallet. A Card on loan opens without one too (its
 // buttons are disabled): pass its address as LOAN_CARD. The owned Card screen and the borrow dialog need a wallet that
 // holds a Card, so they are checked by hand.
+// The sizes a screen with a pinned bar is checked at: the end of the page must clear the bar at each.
+const BAR_SIZES = [[390, 844, true, "390x844"], [1280, 720, false, "1280x720"], [1440, 900, false, "1440x900"], [1500, 940, false, "1500x940"], [1536, 864, false, "1536x864"], [1920, 1080, false, "1920x1080"]];
 const screens = [];
 if (packs.packs?.[0]) screens.push(["pack screen", `/packs/${packs.packs[0].code}`]);
 if (process.env.LOAN_CARD) screens.push(["Card on loan", `/cards/${process.env.LOAN_CARD}`]);
-for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
+for (const [w, h, mobile, label] of BAR_SIZES) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   for (const [name, path] of screens) {
     await send("Page.navigate", { url: `${BASE}${path}` });
@@ -239,6 +302,16 @@ if (process.env.WITH_WALLET) {
   await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   ok("wallet: the demo wallet gets starter funds", await waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90000));
+  // the connected wallet's button opens the account menu, not the Connect list
+  await js(`document.querySelector(".site-header .pill").click()`);
+  const menuOpen = await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
+  ok("wallet: its button opens the account menu", menuOpen);
+  if (menuOpen) {
+    const m = JSON.parse(await js(`JSON.stringify({ title: document.querySelector("dialog[open] .dialog-title")?.textContent, connectList: !!document.querySelector("dialog[open] .wallet-rows"), address: document.querySelector("dialog[open] .account-address")?.textContent.length > 30, copy: !![...document.querySelectorAll("dialog[open] button")].find((b) => /Copy address/.test(b.textContent)), balance: /USDC balance/.test(document.querySelector("dialog[open]").innerText), cards: !!document.querySelector('dialog[open] a[href="/cards"]'), disconnect: !![...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Disconnect") })`));
+    ok("wallet: the account menu shows the address, copy, balance, Your Cards and Disconnect, not the Connect list", m.title === "Account" && !m.connectList && m.address && m.copy && m.balance && m.cards && m.disconnect, JSON.stringify(m));
+    await key("Escape", 27);
+    ok("wallet: Escape closes the account menu", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 5000));
+  }
   await js(`localStorage.removeItem("card-margin:guide-seen")`);
   await js(`document.querySelector(".carousel-viewport").focus()`);
   await js(`document.querySelector(".btn.rip").click()`);
@@ -250,7 +323,7 @@ if (process.env.WITH_WALLET) {
   const landed = await waitFor(`location.pathname.startsWith("/cards/") && !!document.querySelector(".pinned-bar")`, 120000);
   ok("wallet: a rip lands on the owned Card screen", landed);
   if (landed) {
-    for (const [w, h, mobile, label] of [[390, 844, true, "390x844"], [1440, 900, false, "1440x900"]]) {
+    for (const [w, h, mobile, label] of BAR_SIZES) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
       await sleep(1500);
       const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height })`));
@@ -267,7 +340,15 @@ if (process.env.WITH_WALLET) {
       if (open) {
         await sleep(600);
         const st = JSON.parse(await js(`JSON.stringify({ modal: document.querySelector("dialog[open]").matches(":modal"), leverage: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Leverage"] .b-pill.on')].map((b) => b.textContent).join(), market: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill.on')].map((b) => b.textContent).join(), markets: document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill').length, button: Math.round([...document.querySelectorAll("dialog[open] .btn.primary")].find((b) => /^Borrow /.test(b.textContent)).getBoundingClientRect().bottom), vh: innerHeight, overflow: getComputedStyle(document.documentElement).overflow })`));
+        if (!mobile) {
+          const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
+          ok(`${label} borrow dialog: a centred modal on a desktop, 560 px at most`, Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0, `${Math.round(m.width)}px wide`);
+        }
         ok(`${label} borrow dialog: is modal and the page behind does not scroll`, st.modal && st.overflow === "hidden");
+        const live = await waitFor(`[...document.querySelectorAll("dialog[open] .b-row")].every((r) => !/Reading/.test(r.innerText))`, 20000);
+        const rows = JSON.parse(await js(`JSON.stringify({ labels: [...document.querySelectorAll("dialog[open] .b-row .b-label")].map((l) => l.textContent), liq: [...document.querySelectorAll("dialog[open] .b-row")].find((r) => /Liquidation/.test(r.innerText))?.innerText ?? "", lines: document.querySelectorAll("dialog[open] .b-print p").length })`));
+        ok(`${label} borrow dialog: shows the market price, entry, size, liquidation, fee and Deadline, live`, live && ["Entry price", "Size", "Liquidation price", "Fee", "Deadline"].every((l) => rows.labels.includes(l)) && rows.labels.some((l) => /price$/.test(l)) && /\$/.test(rows.liq), `${rows.labels.join(", ")} | ${rows.liq.replace(/\s+/g, " ")}`);
+        ok(`${label} borrow dialog: at most two short lines and a Terms link`, rows.lines <= 3, `${rows.lines} paragraphs`);
         ok(`${label} borrow dialog: opens on 3x and offers three markets`, st.leverage === "3x" && st.markets === 3, `leverage ${st.leverage}, ${st.markets} markets, ${st.market} chosen`);
         ok(`${label} borrow dialog: the Borrow button is inside the window`, st.button <= st.vh, `bottom ${st.button} of ${st.vh}`);
         await key("Escape", 27);

@@ -17,6 +17,7 @@ import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
+import { fetchMarketPrice, tradeQuote } from "@/lib/trade";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 
@@ -60,6 +61,25 @@ export function Sheet({
     return () => clearInterval(id);
   }, []);
 
+  // The chosen market's live price, read again every ten seconds while the sheet is open.
+  const [marketPrice, setMarketPrice] = useState<bigint>();
+  useEffect(() => {
+    setMarketPrice(undefined);
+    let cancelled = false;
+    const read = () =>
+      fetchMarketPrice(market).then(
+        (p) => !cancelled && setMarketPrice(p),
+        () => undefined,
+      );
+    void read();
+    const id = setInterval(read, 10_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [market]);
+  const quote = tradeQuote({ side, leverage, principal, price: marketPrice });
+
   const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
   const summary = useMemo(
     () => summarise({ principal, buyback: reveal.buyback, leverage, now, windowEnd, limits }),
@@ -79,15 +99,15 @@ export function Sheet({
         </div>
 
         {range ? (
-          <section className="b-section" aria-label="Draw">
+          <section className="b-section" aria-label="Borrow">
             <div className="b-row bare">
-              <span className="b-label">Draw</span>
+              <span className="b-label">Borrow</span>
               <span className="b-value big">{formatUsdc(principal)}</span>
             </div>
             <input
               className="b-range"
               type="range"
-              aria-label="Amount to draw"
+              aria-label="Amount to borrow"
               min={Number(range.min / CENT)}
               max={Number(range.max / CENT)}
               step={1}
@@ -102,7 +122,8 @@ export function Sheet({
           </section>
         ) : (
           <p className="error">
-            This Card is too small to borrow against: the smallest Draw is {formatUsdc(limits.minDraw)}.
+            This Card is too small to borrow against: the smallest amount to borrow is{" "}
+            {formatUsdc(limits.minDraw)}.
           </p>
         )}
 
@@ -159,8 +180,20 @@ export function Sheet({
 
         <div className="b-rows">
           <div className="b-row">
-            <span className="b-label">Position</span>
-            <span className="b-value">{formatUsdc(summary.position)}</span>
+            <span className="b-label">{market} price</span>
+            <span className="b-value">{marketPrice !== undefined ? formatUsdc(marketPrice) : "Reading"}</span>
+          </div>
+          <div className="b-row">
+            <span className="b-label">Entry price</span>
+            <span className="b-value">{quote ? `${formatUsdc(quote.entry)} (market)` : "Reading"}</span>
+          </div>
+          <div className="b-row">
+            <span className="b-label">Size</span>
+            <span className="b-value">{formatUsdc(quote?.size ?? summary.position)}</span>
+          </div>
+          <div className="b-row">
+            <span className="b-label">Liquidation price</span>
+            <span className="b-value">{quote ? formatUsdc(quote.liquidation) : "Reading"}</span>
           </div>
           <div className="b-row">
             <span className="b-label">Fee</span>
@@ -181,29 +214,15 @@ export function Sheet({
 
         <div className="b-print">
           <p>
-            If the trade loses, you can pay {owed} to keep the Card, or let it go and receive{" "}
-            {formatUsdc(summary.receiveIfLetGo)}, which you collect here after the sale.
+            You owe {owed} by{" "}
+            {summary.deadline.ok ? formatDeadline(summary.deadline.deadline) : "the Deadline"}.
           </p>
-          <p>Or sell now for {price} and trade with part of it.</p>
-          <p>
-            The {price} buyback is Collector Crypt's promise. If it is not paid, you repay {owed} to get the
-            Card back.
-          </p>
-          <p>
-            In the last hour before the buyback window ends, anyone can sell the Card at any price that repays
-            the loan, so you may then receive less than {formatUsdc(summary.receiveIfLetGo)}.
-          </p>
-          <p>
-            {NETWORK === "devnet"
-              ? "Two approvals: the Deposit, then the Draw. The trade is simulated on devnet; no order is placed."
-              : "Three approvals: the Deposit, the Draw, then the trade on Jupiter."}
-          </p>
-          {NETWORK === "mainnet" && termsAvailable(TERMS_AVAILABLE_NOW) ? (
+          <p>If you have not repaid by then, the Card is sold and you receive what is left after the debt.</p>
+          {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
             <p>
               <a href="/terms" target="_blank" rel="noreferrer">
-                Read the Terms and the Risks
-              </a>{" "}
-              before you approve.
+                Terms and risks
+              </a>
             </p>
           ) : null}
         </div>

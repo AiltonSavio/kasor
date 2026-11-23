@@ -37,7 +37,7 @@ export function RevealScreen({
   }, []);
   const price = formatUsdc(reveal.buyback);
   const left = windowLeft(reveal.buybackEndsAt, new Date());
-  const draw = limits
+  const borrowUpTo = limits
     ? formatUsdc(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan))
     : undefined;
 
@@ -78,7 +78,7 @@ export function RevealScreen({
           onClick={onBorrow}
         >
           Borrow and trade
-          <span className="sub">{draw ? `Draw up to ${draw}` : "\u00a0"}</span>
+          <span className="sub">{borrowUpTo ? `Borrow up to ${borrowUpTo}` : "\u00a0"}</span>
         </button>
       </div>
     </main>

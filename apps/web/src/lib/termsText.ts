@@ -54,15 +54,15 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
     {
       heading: "What a Loan is",
       paragraphs: [
-        `When you borrow, you draw USDC from a pool against your Card. The lender is ${n.operator}, not ${n.vault} and not ${n.venue}.`,
+        `When you borrow, you borrow USDC from a pool against your Card. The lender is ${n.operator}, not ${n.vault} and not ${n.venue}.`,
         "Your Card moves into a custody account that only the program can move. While you owe nothing you can take it back at any time.",
-        "You draw at most 75% of the buyback price shown to you, and the Loan is capped.",
+        "You can borrow at most 75% of the buyback price shown to you, and the Loan is capped.",
       ],
     },
     {
       heading: "What it costs",
       paragraphs: [
-        "A fee of 1% of the amount you draw, charged when you draw.",
+        "A fee of 1% of the amount you borrow, charged when you borrow.",
         `On packs from machines the operator has adopted from ${n.vault}, there is a Pack Fee of 2% of the pack's price in total: half is taken when the pack is bought, and the other half only if its Card is sold back to ${n.vault}. On a $50 pack that is $0.50 when you buy it, and another $0.50 if the Card is sold back.`,
         `${n.venue} charges its own trading fees on your trade. The amounts on the borrow sheet when you approve are the ones that apply; if they are not what you expect, do not approve.`,
       ],

@@ -21,7 +21,7 @@ import { useWallet } from "./WalletContext";
 
 const STAGES: Record<RipStage, string> = {
   paying: "Waiting for your approval, then paying",
-  opening: "Collector Crypt is drawing your Card",
+  opening: "Collector Crypt is picking your Card",
   pricing: "Reading the Buyback Price",
 };
 
