@@ -43,15 +43,23 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(all).toMatch(/operated independently/i);
     expect(all).toMatch(/not endorsed/i);
   });
-  it("says the lender is the operator and what the fees are", () => {
+  it("defines the operator once, by full name, and calls them the operator afterwards", () => {
+    expect(all).toContain('run by Ana Example Silva, an individual ("the operator")');
     expect(all).toMatch(/lender is Ana Example Silva/);
+    expect(all.split("Ana Example Silva").length - 1).toBeLessThanOrEqual(3);
+  });
+  it("says the 1% Draw fee and the 2% Pack Fee in total, half at purchase and half if the Card is sold back", () => {
     expect(all).toContain("1%");
-    expect(all).toContain("2%");
+    expect(all).toMatch(/Pack Fee of 2% of the pack's price in total/);
+    expect(all).toMatch(/half is taken when the pack is bought/);
+    expect(all).toMatch(/only if its Card is sold back/);
+    expect(all).toContain("$0.50 when you buy it, and another $0.50 if the Card is sold back");
+    expect(all).not.toMatch(/paid again/);
   });
   it("states forfeiture: seven days after the window ends, ten days after the Draw, nothing more", () => {
     expect(all).toMatch(/seven days/i);
     expect(all).toMatch(/ten days/i);
-    expect(all).toMatch(/becomes Ana Example Silva's/);
+    expect(all).toMatch(/becomes the operator's/);
     expect(all).toMatch(/nothing more/i);
   });
   it("states the last-hour rule", () => {
@@ -92,7 +100,7 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
     ["buyback is a promise", "Collector Crypt's buyback is a promise"],
     ["move, burn or freeze", "move, burn or freeze any Card"],
     ["United States", "Jupiter's terms prohibit wallets in the United States"],
-    ["becomes Ana Example Silva's", "forfeiture: the Card becomes the operator's"],
+    ["becomes the operator's", "forfeiture: the Card becomes the operator's"],
     ["last hour", "the last hour: the Pool comes first"],
     ["custody account", "USDC sent to a Custody's receipt account is not a repayment"],
     ["freeze an account", "the USDC issuer can freeze an account"],

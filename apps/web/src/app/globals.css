@@ -2699,3 +2699,12 @@ body:has(.pinned-bar) {
   font-size: 14px;
   line-height: 1.4;
 }
+
+.terms section p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+
+.terms section .terms-sub {
+  margin-bottom: 8px;
+}
