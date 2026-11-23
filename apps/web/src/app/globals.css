@@ -933,10 +933,6 @@ a.btn {
   outline-offset: 2px;
 }
 
-.connect-panel {
-  margin: 8px 0 4px;
-}
-
 .packs-main {
   flex: 1;
   display: flex;
@@ -1198,68 +1194,132 @@ a.btn {
   transition: opacity 180ms var(--ease-out);
 }
 
-/* the sheets: What's inside, Your Cards, Risks */
-.drawer {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
+/* the dialog: What's inside, Your Cards, Risks, Connect a wallet */
+html {
+  scrollbar-gutter: stable;
 }
 
-.drawer.open {
-  pointer-events: auto;
+html.dialog-open {
+  overflow: hidden;
 }
 
-.drawer-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 0.6);
-  opacity: 0;
-  transition: opacity 240ms var(--ease-out);
-}
-
-.drawer.open .drawer-backdrop {
-  opacity: 1;
-}
-
-.drawer-panel {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: min(100%, 560px);
-  max-height: 88dvh;
-  overflow-y: auto;
-  background: var(--ground);
+.dialog {
+  padding: 0;
   border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: 22px 22px 0 0;
-  padding: 18px var(--gutter) 28px;
-  transform: translate(-50%, 100%);
-  transition: transform 320ms var(--ease-drawer);
-  outline: none;
+  background: var(--ground);
+  color: var(--ink);
+  border-radius: 22px;
+  width: min(560px, calc(100% - 32px));
+  max-height: min(86dvh, 760px);
+  margin: auto;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 280ms var(--ease-drawer),
+    overlay 280ms allow-discrete,
+    display 280ms allow-discrete;
 }
 
-.drawer.open .drawer-panel {
-  transform: translate(-50%, 0);
+.dialog[open] {
+  opacity: 1;
+  transform: none;
+  display: flex;
 }
 
-.drawer-head {
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0);
+  transition:
+    background-color 240ms var(--ease-out),
+    overlay 240ms allow-discrete,
+    display 240ms allow-discrete;
+}
+
+.dialog[open]::backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+
+@starting-style {
+  .dialog[open]::backdrop {
+    background: rgb(0 0 0 / 0);
+  }
+}
+
+.dialog-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  max-height: inherit;
+}
+
+.dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  padding: 18px var(--gutter) 12px;
+  flex-shrink: 0;
 }
 
-.drawer-title {
+.dialog-title {
   font-weight: 800;
   font-size: 22px;
   letter-spacing: -0.02em;
 }
 
-.drawer-body {
+.dialog-body {
   display: grid;
   gap: 12px;
+  padding: 4px var(--gutter) 24px;
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* on a phone the dialog is a bottom sheet that fits the window */
+@media (max-width: 600px) {
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    max-height: 88dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    transform: translateY(100%);
+  }
+
+  @starting-style {
+    .dialog[open] {
+      opacity: 1;
+      transform: translateY(100%);
+    }
+  }
+}
+
+.wallet-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.wallet-row {
+  justify-content: flex-start;
+  gap: 12px;
+  text-align: left;
+}
+
+.wallet-row img {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
 }
 
 .tiers,
@@ -1334,14 +1394,9 @@ a.btn {
     animation: none;
   }
 
-  .drawer-panel {
-    transition: opacity 160ms linear;
-    opacity: 0;
-    transform: translate(-50%, 0);
-  }
-
-  .drawer.open .drawer-panel {
-    opacity: 1;
+  .dialog {
+    transform: none;
+    transition: opacity 120ms linear;
   }
 
   .carousel.leaving .pack-lift.selected {
