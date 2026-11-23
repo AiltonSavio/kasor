@@ -1834,6 +1834,7 @@ body:has(.pinned-bar) {
 }
 
 .card-page-body .card-data {
+  width: 100%;
   padding: 0;
 }
 
