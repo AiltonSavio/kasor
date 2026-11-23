@@ -20,7 +20,9 @@ describe("profit, loss or flat", () => {
   it("writes the sign and the word, so it reads without colour", () => {
     expect(pnlText(8_400_000n)).toEqual({ word: "Profit", amount: "+$8.40", state: "profit" });
     expect(pnlText(-3_100_000n)).toEqual({ word: "Loss", amount: "−$3.10", state: "loss" });
-    expect(pnlText(0n)).toEqual({ word: "Profit", amount: "$0.00", state: "flat" });
+    expect(pnlText(0n)).toEqual({ word: "Profit or loss", amount: "$0.00", state: "flat" });
+    expect(pnlText(9_000n)).toEqual({ word: "Profit or loss", amount: "$0.00", state: "flat" });
+    expect(pnlText(-9_000n)).toEqual({ word: "Profit or loss", amount: "$0.00", state: "flat" });
   });
   it("names a position by direction and leverage", () => {
     expect(positionWord("long", 5)).toBe("Long 5x");

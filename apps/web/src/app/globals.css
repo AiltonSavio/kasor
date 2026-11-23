@@ -218,6 +218,10 @@ a:focus-visible {
   filter: brightness(0.6) drop-shadow(0 14px 22px rgb(0 0 0 / 0.5));
 }
 
+.slab-wrap {
+  position: relative;
+}
+
 .slab-empty {
   width: 100%;
   aspect-ratio: 0.6;
@@ -2039,6 +2043,19 @@ body:has(.pinned-bar) {
   font-size: 26px;
   letter-spacing: -0.02em;
   line-height: 1.15;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.card-title.title-medium {
+  font-size: 22px;
+}
+
+.card-title.title-small {
+  font-size: 19px;
 }
 
 .fact-block {
@@ -2364,6 +2381,11 @@ body:has(.pinned-bar) {
   font-weight: 800;
   font-size: 18px;
   line-height: 1.2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .yours-line {

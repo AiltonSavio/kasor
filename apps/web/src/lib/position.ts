@@ -26,11 +26,16 @@ export function glowClass(state: PositionState | undefined): string {
 }
 
 /** The word and the signed amount, so profit and loss read without colour: "Profit +$8.40", "Loss −$3.10". */
-export function pnlText(pnl: bigint): { word: "Profit" | "Loss"; amount: string; state: PositionState } {
+export function pnlText(pnl: bigint): {
+  word: "Profit" | "Loss" | "Profit or loss";
+  amount: string;
+  state: PositionState;
+} {
   const state = positionState(pnl);
   const negative = pnl < 0n;
   const amount = cents(negative ? -pnl : pnl);
-  if (state === "flat") return { word: "Profit", amount: cents(0n), state };
+  // Within a cent of flat it is neither: no sign, no colour, and no claim of a gain.
+  if (state === "flat") return { word: "Profit or loss", amount: cents(0n), state };
   return { word: negative ? "Loss" : "Profit", amount: `${negative ? "−" : "+"}${amount}`, state };
 }
 
