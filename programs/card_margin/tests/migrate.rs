@@ -238,3 +238,34 @@ fn a_deposited_loans_reclaim_works_on_an_unmigrated_config() {
     s.w.h.send(&player, &[], &[ix]).unwrap();
     assert_eq!(s.w.h.card_owner(), player.pubkey());
 }
+
+/// A version 1 Config whose `longest_loan_secs` went from `Some` to `None` before the migration: the account's fields now
+/// end eight bytes before its allocation's end and those eight bytes still hold stale data from the `Some`. Decoding and
+/// rewriting drops them; reading the old bytes in place would take them for the Treasury. (The real devnet Config has
+/// `Some`, so its dump does not exercise this case.)
+#[test]
+fn stale_bytes_after_a_longest_loan_that_went_from_some_to_none_are_not_read_as_the_treasury() {
+    let mut w = initialized();
+    let some = downgrade_to_version_1(&mut w, Some(7_200));
+    let mut account = w.h.svm.get_account(&config_address()).unwrap();
+    let stale = account.data.clone();
+    let none = ConfigV1 {
+        limits: Limits {
+            longest_loan_secs: None,
+            ..some.limits
+        },
+        ..some
+    };
+    let mut bytes = Config::DISCRIMINATOR.to_vec();
+    anchor_lang::AnchorSerialize::serialize(&none, &mut bytes).unwrap();
+    account.data = stale;
+    account.data[..bytes.len()].copy_from_slice(&bytes);
+    assert!(
+        account.data[bytes.len()..].iter().any(|b| *b != 0),
+        "the tail really holds stale bytes"
+    );
+    w.h.svm.set_account(config_address(), account).unwrap();
+    let ix = migrate_config_ix(&w.admin.pubkey());
+    w.h.send(&w.admin, &[], &[ix]).unwrap();
+    assert_preserved(&w, &none);
+}

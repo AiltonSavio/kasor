@@ -30,6 +30,8 @@ run_mutant() {
   fi
   for f in "${files[@]}"; do mv "$f.orig" "$f"; touch "$f"; done
 }
+# Not here, on purpose: removing the explicit `amount <= forfeited_unpaid` check in repay_forfeited is an equivalent mutant.
+# The later `checked_sub` fails with the same error and the whole transaction, transfer included, rolls back.
 VERSIONS="[VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant list-loses-1 $S/state.rs "$VERSIONS" "[VERSION_WITH_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant list-loses-2 $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_FORFEIT, VERSION_WITHOUT_FORFEIT];"
@@ -60,6 +62,8 @@ run_mutant migrate-any-signer $S/instructions/migrate_config.rs "    require_key
         ctx.accounts.admin.key(),
         CardMarginError::NotAdmin
     );" ""
+run_mutant migrate-in-place-version-bump $S/instructions/migrate_config.rs "data[8..].fill(0);" "" \
+  $S/instructions/migrate_config.rs "migrated.serialize(&mut &mut data[8..])?;" "data[8] = CONFIG_VERSION;"
 run_mutant migrate-tail-not-zeroed $S/instructions/migrate_config.rs "data[8..].fill(0);" "data[8..].fill(1);"
 run_mutant fee-check-removed $S/instructions/draw.rs "require!(fee <= max_fee, CardMarginError::FeeAboveMax);" ""
 run_mutant min-deadline-removed $S/instructions/draw.rs \
