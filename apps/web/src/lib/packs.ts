@@ -16,6 +16,8 @@ export type Pack = {
   /** Collector Crypt's own public machine, as opposed to a partner machine. */
   isPublic: boolean;
   tiers: Tier[];
+  /** The share of this machine's pulls that are Core (0 to 1), when it is known: below 1, some pulls can be sold back but not borrowed against. */
+  coreShare?: number;
 };
 
 /** The dearest pack offered: above it the largest single Loan makes "borrow up to 75%" untrue. */

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { CoreNote } from "./CoreNote";
 import { PackCarousel } from "./PackCarousel";
 import { PackTabs } from "./PackTabs";
 import { SiteHeader } from "./SiteHeader";
@@ -62,6 +63,7 @@ export function PackScreen(p: PackScreenProps) {
                 <span aria-hidden="true"> · </span>
                 <span className="nowrap">Epic {formatOdds(epicOdds(pack))}</span>
               </p>
+              <CoreNote share={pack.coreShare} />
               {p.error ? (
                 <p className="error" role="alert">
                   {p.error}

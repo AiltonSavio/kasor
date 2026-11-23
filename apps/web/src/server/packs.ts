@@ -4,6 +4,7 @@
 // requests and decides by stock; see `packPolicy`). Success is remembered for five minutes, a refusal for
 // one, so a machine that fills or empties shows up soon and Collector Crypt's 50-requests-per-ten-minutes limit holds.
 import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
+import type { CoreVerdict } from "../lib/coreShare";
 import {
   candidateGroups,
   choosePacks,
@@ -13,7 +14,7 @@ import {
   packPolicy,
   parseMachines,
 } from "../lib/packs";
-import { machineIsCore } from "./packCards";
+import { machineVerdict } from "./packCards";
 
 type Probe = { rippable: boolean; at: number };
 const cache = new Map<string, Probe>();
@@ -60,7 +61,9 @@ export async function evaluatePacks(
     fetchFn?: typeof fetch;
     ceiling?: number;
     network?: Network;
-    /** Whether every card on the machine is a Metaplex Core asset; a machine that fails it is not offered. */
+    /** The machine's Core verdict (share of its pulls that are Core, and whether it is shown). Undefined is unknown. */
+    coreVerdict?: (pack: Pack) => Promise<CoreVerdict | undefined>;
+    /** Shorthand for tests: every card Core or not. */
     isCoreMachine?: (code: string) => Promise<boolean | undefined>;
   } = {},
 ): Promise<Evaluation> {
@@ -81,19 +84,31 @@ export async function evaluatePacks(
     names,
     policy.partnerMachines,
   );
-  const isCore =
-    options.isCoreMachine ?? ((code: string) => machineIsCore(code, { now: () => now, fetchFn }));
+  const verdictOf =
+    options.coreVerdict ??
+    (options.isCoreMachine
+      ? async (pack: Pack): Promise<CoreVerdict | undefined> => {
+          const core = await options.isCoreMachine?.(pack.code);
+          return core === undefined ? undefined : { shown: core, share: core ? 1 : 0, method: "pulls" };
+        }
+      : (pack: Pack) =>
+          machineVerdict(
+            { code: pack.code, odds: Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds])) },
+            { now: () => now, fetchFn },
+          ));
+  const shares = new Map<string, number>();
   let complete = true;
   const rippable = new Set<string>();
   for (const group of groups) {
     for (const pack of group) {
       // A pull we cannot hold is a pack where Borrow and trade never appears: such a machine is skipped before it is probed.
-      const core = await isCore(pack.code);
-      if (core === undefined) {
+      const verdict = await verdictOf(pack);
+      if (verdict === undefined || verdict.shown === undefined) {
         complete = false;
         continue;
       }
-      if (!core) continue;
+      if (!verdict.shown) continue;
+      if (verdict.share !== undefined) shares.set(pack.code, verdict.share);
       if (!policy.probe) {
         // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
         const reported = cache.get(pack.code);
@@ -115,7 +130,11 @@ export async function evaluatePacks(
       }
     }
   }
-  return { packs: choosePacks(groups, rippable), complete };
+  const chosen = choosePacks(groups, rippable).map((p) => {
+    const coreShare = shares.get(p.code);
+    return coreShare === undefined ? p : { ...p, coreShare };
+  });
+  return { packs: chosen, complete };
 }
 
 export async function listPacks(options: Parameters<typeof evaluatePacks>[0] = {}): Promise<Pack[]> {

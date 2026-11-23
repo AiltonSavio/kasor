@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CORE_PROGRAM } from "../src/lib/config";
 import {
+  batchesOf,
   forgetPackPages,
-  machineIsCore,
+  machineVerdict,
   type OwnersOf,
   packPage,
   parsePackCards,
+  parsePullCounts,
   parsePulls,
   pullsPage,
 } from "../src/server/packCards";
@@ -99,66 +101,192 @@ describe("paging and the cache", () => {
   });
 });
 
-describe("a machine is offered only when its cards are Core", () => {
-  const ok = (async () => new Response(nfts, { status: 200 })) as unknown as typeof fetch;
-  const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+describe("a machine's verdict: the share of its pulls that are Core", () => {
+  const odds = { common: 0.8, uncommon: 0.15, rare: 0.04, epic: 0.01 };
+  const pack = { code: "m", odds };
   const token = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-  const owners =
-    (programFor: (address: string, index: number) => string | undefined): OwnersOf =>
-    async (addresses) =>
-      new Map(addresses.map((a, i) => [a, programFor(a, i)]));
-  const failing: OwnersOf = async () => {
-    throw new Error("rpc down");
+  const winnersWith = (core: number, other: number, unstated = 0) =>
+    JSON.stringify({
+      data: [
+        ...Array.from({ length: core }, (_, i) => ({
+          nft: { id: `c${i}`, nft_standard: "core", content: { metadata: { name: "x" } } },
+        })),
+        ...Array.from({ length: other }, (_, i) => ({
+          nft: { id: `p${i}`, nft_standard: "pnft", content: { metadata: { name: "x" } } },
+        })),
+        ...Array.from({ length: unstated }, (_, i) => ({
+          nft: { id: `u${i}`, content: { metadata: { name: "x" } } },
+        })),
+      ],
+    });
+  const tierBody = (n: number) =>
+    JSON.stringify({
+      nfts: Array.from({ length: n }, (_, i) => ({ nft_address: `a${i}`, name: "x", rarity: "common" })),
+      hasMore: false,
+    });
+  /** A fake service: winners and tier samples by URL, counting every request. */
+  const service = (opts: { winners?: string; tier?: string; fail?: boolean }) => {
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(String(url));
+      if (opts.fail) return new Response("", { status: 503 });
+      if (String(url).includes("getAllWinners")) return new Response(opts.winners ?? "{}", { status: 200 });
+      return new Response(opts.tier ?? tierBody(0), { status: 200 });
+    }) as unknown as typeof fetch;
+    return { fetchFn, urls };
   };
+  const allCore: OwnersOf = async (addresses) => new Map(addresses.map((a) => [a, CORE_PROGRAM]));
+  const noLimit = { acquire: async () => undefined };
 
-  it("accepts a page where every card account is owned by the Core program", async () => {
-    expect(await machineIsCore("m1", { fetchFn: ok, owners: owners(() => CORE_PROGRAM) })).toBe(true);
-  });
-  it("rejects a machine with one token or programmable NFT on its page, as read from the chain", async () => {
-    expect(
-      await machineIsCore("m2", { fetchFn: ok, owners: owners((_, i) => (i === 1 ? token : CORE_PROGRAM)) }),
-    ).toBe(false);
-  });
-  it("rejects a card whose account the chain says does not exist", async () => {
-    expect(
-      await machineIsCore("m3", {
-        fetchFn: ok,
-        owners: owners((_, i) => (i === 0 ? undefined : CORE_PROGRAM)),
-      }),
-    ).toBe(false);
+  it("is decided by the last 50 pulls when at least 20 state their standard: one request", async () => {
+    const svc = service({ winners: winnersWith(48, 2) });
+    const v = await machineVerdict(pack, {
+      fetchFn: svc.fetchFn,
+      owners: allCore,
+      limiter: noLimit,
+      now: () => 1,
+    });
+    expect(v).toEqual({ shown: true, share: 0.96, method: "pulls" });
+    expect(svc.urls).toHaveLength(1);
+    expect(svc.urls[0]).toContain("/api/getAllWinners?packType=m&count=50");
   });
 
-  it("says unknown, not 'not Core', when the page or the chain cannot be read and nothing was known before", async () => {
-    expect(await machineIsCore("m4", { fetchFn: down, owners: owners(() => CORE_PROGRAM) })).toBeUndefined();
-    expect(await machineIsCore("m5", { fetchFn: ok, owners: failing })).toBeUndefined();
+  it("hides a machine under 90%", async () => {
+    const svc = service({ winners: winnersWith(43, 7) });
+    expect(
+      await machineVerdict(
+        { ...pack, code: "m2" },
+        { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => 1 },
+      ),
+    ).toMatchObject({ shown: false, share: 0.86 });
   });
-  it("keeps the last verdict read from the chain when a later read fails", async () => {
-    const t = 1_000_000;
-    expect(await machineIsCore("m6", { fetchFn: ok, owners: owners(() => CORE_PROGRAM), now: () => t })).toBe(
-      true,
+
+  it("falls back to the tier samples when too few pulls state their standard: winners plus four tiers, read on chain", async () => {
+    const svc = service({ winners: winnersWith(2, 0, 30), tier: tierBody(100) });
+    const owners: OwnersOf = async (addresses) => new Map(addresses.map((a) => [a, CORE_PROGRAM]));
+    const v = await machineVerdict(
+      { ...pack, code: "m3" },
+      { fetchFn: svc.fetchFn, owners, limiter: noLimit, now: () => 1 },
     );
-    expect(await machineIsCore("m6", { fetchFn: ok, owners: failing, now: () => t + 10 * 60_000 })).toBe(
-      true,
-    );
-    expect(await machineIsCore("m6", { fetchFn: down, owners: failing, now: () => t + 20 * 60_000 })).toBe(
-      true,
-    );
-    expect(await machineIsCore("m7", { fetchFn: ok, owners: owners(() => token), now: () => t })).toBe(false);
-    expect(await machineIsCore("m7", { fetchFn: ok, owners: failing, now: () => t + 10 * 60_000 })).toBe(
-      false,
-    );
+    expect(v).toEqual({ shown: true, share: 1, method: "odds" });
+    expect(svc.urls).toHaveLength(5);
+    expect(
+      svc.urls
+        .filter((u) => u.includes("rarity="))
+        .map((u) => u.match(/rarity=(\w+)/)?.[1])
+        .sort(),
+    ).toEqual(["common", "epic", "rare", "uncommon"]);
   });
-  it("reads the chain once per five minutes per machine", async () => {
-    let reads = 0;
-    const counting: OwnersOf = async (addresses) => {
-      reads++;
-      return new Map(addresses.map((a) => [a, CORE_PROGRAM]));
+
+  it("weights the tier samples by the published odds", async () => {
+    const svc = service({ winners: winnersWith(0, 0, 40), tier: tierBody(100) });
+    const owners: OwnersOf = async (addresses) =>
+      new Map(addresses.map((a) => [a, a === "a0" ? token : CORE_PROGRAM]));
+    const v = await machineVerdict(
+      { ...pack, code: "m4" },
+      { fetchFn: svc.fetchFn, owners, limiter: noLimit, now: () => 1 },
+    );
+    expect(v?.method).toBe("odds");
+    expect(v?.share).toBeCloseTo(0.99, 6);
+  });
+
+  it("says unknown, not hidden, when the service cannot be read, and remembers nothing", async () => {
+    const svc = service({ fail: true });
+    expect(
+      await machineVerdict(
+        { ...pack, code: "m5" },
+        { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => 1 },
+      ),
+    ).toBeUndefined();
+    const ok = service({ winners: winnersWith(50, 0) });
+    expect(
+      await machineVerdict(
+        { ...pack, code: "m5" },
+        { fetchFn: ok.fetchFn, owners: allCore, limiter: noLimit, now: () => 2 },
+      ),
+    ).toMatchObject({ shown: true });
+  });
+
+  it("says unknown when the chain cannot be read for a machine that needs the tier samples", async () => {
+    const svc = service({ winners: winnersWith(0, 0, 30), tier: tierBody(100) });
+    const failing: OwnersOf = async () => {
+      throw new Error("rpc down");
     };
+    expect(
+      await machineVerdict(
+        { ...pack, code: "m6" },
+        { fetchFn: svc.fetchFn, owners: failing, limiter: noLimit, now: () => 1 },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("keeps a verdict for a day without asking again", async () => {
+    const svc = service({ winners: winnersWith(50, 0) });
+    const t = 1_000_000;
+    await machineVerdict(
+      { ...pack, code: "m7" },
+      { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => t },
+    );
+    await machineVerdict(
+      { ...pack, code: "m7" },
+      { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => t + 23 * 3_600_000 },
+    );
+    expect(svc.urls).toHaveLength(1);
+  });
+
+  it("after a day serves the old verdict at once and refreshes in the background; a failed refresh keeps it", async () => {
     const t = 5_000_000;
-    await machineIsCore("m8", { fetchFn: ok, owners: counting, now: () => t });
-    await machineIsCore("m8", { fetchFn: ok, owners: counting, now: () => t + 60_000 });
-    expect(reads).toBe(1);
-    await machineIsCore("m8", { fetchFn: ok, owners: counting, now: () => t + 6 * 60_000 });
-    expect(reads).toBe(2);
+    const first = service({ winners: winnersWith(50, 0) });
+    await machineVerdict(
+      { ...pack, code: "m8" },
+      { fetchFn: first.fetchFn, owners: allCore, limiter: noLimit, now: () => t },
+    );
+    const down = service({ fail: true });
+    const refreshes: Promise<unknown>[] = [];
+    const stale = await machineVerdict(
+      { ...pack, code: "m8" },
+      {
+        fetchFn: down.fetchFn,
+        owners: allCore,
+        limiter: noLimit,
+        now: () => t + 25 * 3_600_000,
+        background: (p) => void refreshes.push(p),
+      },
+    );
+    expect(stale).toMatchObject({ shown: true, share: 1 });
+    await Promise.all(refreshes);
+    expect(down.urls.length).toBeGreaterThan(0);
+    const again = await machineVerdict(
+      { ...pack, code: "m8" },
+      {
+        fetchFn: down.fetchFn,
+        owners: allCore,
+        limiter: noLimit,
+        now: () => t + 25 * 3_600_000 + 1,
+        background: (p) => void refreshes.push(p),
+      },
+    );
+    expect(again).toMatchObject({ shown: true });
+  });
+
+  it("counts the standards of the winners feed, ignoring unstated pulls", () => {
+    expect(parsePullCounts(winnersWith(3, 2, 4))).toEqual({ core: 3, notCore: 2, unknown: 4 });
+    expect(parsePullCounts("not json")).toBeUndefined();
+  });
+
+  it("reads the real devnet winners response: 20 stated Core, 4 unstated", () => {
+    expect(parsePullCounts(winners)).toEqual({ core: 20, notCore: 0, unknown: 4 });
+  });
+});
+
+describe("reading accounts in batches", () => {
+  it("splits 400 addresses into four calls of 100, leaving duplicates out", () => {
+    const list = Array.from({ length: 400 }, (_, i) => `a${i}`);
+    const batches = batchesOf([...list, "a0", "a1"]);
+    expect(batches.map((b) => b.length)).toEqual([100, 100, 100, 100]);
+  });
+  it("gives one short batch for a short list and none for an empty one", () => {
+    expect(batchesOf(["x", "y"])).toEqual([["x", "y"]]);
+    expect(batchesOf([])).toEqual([]);
   });
 });
