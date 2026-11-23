@@ -243,7 +243,7 @@ if (process.env.WITH_WALLET) {
   await js(`document.querySelector(".carousel-viewport").focus()`);
   await js(`document.querySelector(".btn.rip").click()`);
   // the first purchase on this device shows the guide before any approval: step through to the end and carry on
-  ok("wallet: the first purchase shows the guide", await waitFor(`!!document.querySelector(".guide-counter")`));
+  ok("wallet: the first purchase shows the guide", await waitFor(`!!document.querySelector("dialog[open] .guide-counter")`));
   for (let i = 0; i < 5; i++) await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent === "Next").click()`);
   ok("wallet: the last step offers to continue to the pack", await waitFor(`[...document.querySelectorAll(".guide-actions .btn")].some((b) => b.textContent.includes("Continue to my pack"))`));
   await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent.includes("Continue to my pack")).click()`);
