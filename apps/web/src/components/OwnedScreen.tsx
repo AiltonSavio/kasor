@@ -11,8 +11,10 @@ import { formatUsdc, maxDraw } from "@/lib/money";
 import { valueBar, windowFraction } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
+import { takeRise } from "@/lib/ripMotion";
 import { CARDS } from "@/lib/routes";
 import type { CardDetails } from "@/server/cardData";
+import { FoilBurst } from "./FoilBurst";
 import { GlowSlab } from "./GlowSlab";
 import { Meter } from "./Meter";
 import { Pill } from "./Pill";
@@ -65,6 +67,13 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
   const borrowUpTo = limits
     ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
     : undefined;
+  const [rise, setRise] = useState(false);
+  const [burst, setBurst] = useState(false);
+  useEffect(() => {
+    if (!takeRise(sessionStorage, reveal.card.address)) return;
+    setRise(true);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setBurst(true);
+  }, [reveal.card.address]);
   const standing = pack && insured !== undefined ? pullStanding(pack, insured) : undefined;
   const _bar =
     insured !== undefined && borrowUpTo !== undefined
@@ -78,7 +87,8 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
   return (
     <div className="card-page">
       <div className="card-page-grid">
-        <div className="card-page-slab">
+        <div className={rise ? "card-page-slab rise" : "card-page-slab"}>
+          {burst ? <FoilBurst onDone={() => setBurst(false)} /> : null}
           <Link href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
