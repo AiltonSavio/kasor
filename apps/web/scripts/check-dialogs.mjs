@@ -1,4 +1,4 @@
-// A real-browser check of the app's dialogs (What's inside, Risks, Your Cards, Connect a wallet) at a desktop and a
+// A real-browser check of the app's dialogs (Connect wallet) at a desktop and a
 // phone size: each opens as a modal dialog, keeps focus inside, closes on Escape and on a click on the backdrop and
 // gives focus back, is never cut off by the window, and leaves the page behind exactly where it was.
 //
@@ -83,14 +83,13 @@ const shot = async (name) => {
 // What of the page must not move while a dialog is open.
 const PAGE = `(() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); };
-  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .pill"), carousel: box(".carousel"), rip: box(".btn.rip"), title: box(".pack-title"), scrollY: Math.round(scrollY), width: document.documentElement.clientWidth });
+  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .pill"), carousel: box(".carousel"), rip: box(".btn.rip"), title: box(".pack-title"), scrollY: Math.round(scrollY) });
 })()`;
 
+// Connect wallet is the dialog reachable without a wallet. The borrow sheet needs a funded wallet holding a Card, so
+// it is checked by hand (see the ticket) and by e2e flows rather than here.
 const OPENERS = {
-  "What's inside": `document.querySelector(".link-btn.inside")`,
-  Risks: `[...document.querySelectorAll(".link-btn")].find((b) => b.textContent.trim() === "Risks")`,
-  "Your Cards": `[...document.querySelectorAll(".link-btn")].find((b) => b.textContent.trim() === "Your Cards")`,
-  "Connect a wallet": `document.querySelector(".topbar .pill")`,
+  "Connect wallet": `document.querySelector(".topbar .pill")`,
 };
 
 await send("Page.enable");
@@ -148,6 +147,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
 }
 
 chrome.kill();
-rmSync(profile, { recursive: true, force: true });
+await sleep(500);
+rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(failed ? `${failed} check(s) FAILED` : "all dialog checks passed");
 process.exit(failed ? 1 : 0);

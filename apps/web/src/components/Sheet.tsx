@@ -16,7 +16,6 @@ import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
-import { Stage } from "./Stage";
 
 export type SheetChoice = { principal: bigint; side: Side; leverage: Leverage };
 
@@ -62,95 +61,104 @@ export function Sheet({
   const price = formatUsdc(reveal.buyback);
   const owed = formatUsdc(summary.owed);
   const canBorrow = range !== undefined && summary.deadline.ok;
-  const nextLeverage = LEVERAGES[(LEVERAGES.indexOf(leverage) + 1) % LEVERAGES.length] ?? 5;
-
   return (
-    <main className="screen">
-      <Stage compact badge={<Badge label="Buyback Price" amount={price} />}>
-        <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
-      </Stage>
-      <h1 className="title sheet-title">Borrow and trade</h1>
+    <div className="b-sheet">
+      <div className="b-card">
+        <div className="b-slab">
+          <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+        </div>
+        <Badge className="b-badge" label="Buyback Price" amount={price} />
+      </div>
 
       {range ? (
-        <>
-          <div className="row-tile">
-            <span className="label">Draw</span>
-            <span className="value">{formatUsdc(principal)}</span>
+        <section className="b-section" aria-label="Draw">
+          <div className="b-row bare">
+            <span className="b-label">Draw</span>
+            <span className="b-value big">{formatUsdc(principal)}</span>
           </div>
-          <div className="tile slider-tile">
-            <input
-              type="range"
-              aria-label="Amount to draw"
-              min={Number(range.min / CENT)}
-              max={Number(range.max / CENT)}
-              step={1}
-              value={Number(principal / CENT)}
-              disabled={busy}
-              onChange={(e) => setPrincipal(BigInt(e.target.value) * CENT)}
-              style={{
-                ["--fill" as string]: `${(Number(principal - range.min) / Math.max(Number(range.max - range.min), 1)) * 100}%`,
-              }}
-            />
-            <p className="max">max {formatUsdc(range.max)}</p>
-          </div>
-        </>
+          <input
+            className="b-range"
+            type="range"
+            aria-label="Amount to draw"
+            min={Number(range.min / CENT)}
+            max={Number(range.max / CENT)}
+            step={1}
+            value={Number(principal / CENT)}
+            disabled={busy}
+            onChange={(e) => setPrincipal(BigInt(e.target.value) * CENT)}
+            style={{
+              ["--fill" as string]: `${(Number(principal - range.min) / Math.max(Number(range.max - range.min), 1)) * 100}%`,
+            }}
+          />
+          <p className="b-max">max {formatUsdc(range.max)}</p>
+        </section>
       ) : (
         <p className="error">
           This Card is too small to borrow against: the smallest Draw is {formatUsdc(limits.minDraw)}.
         </p>
       )}
 
-      <div className="row-tile trade">
-        <span className="label">Trade</span>
-        <span className="sol">SOL</span>
-        <fieldset className="segmented" aria-label="Direction">
-          {(["long", "short"] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={side === s}
-              className={side === s ? "seg on" : "seg"}
-              disabled={busy}
-              onClick={() => setSide(s)}
-            >
-              {s === "long" ? "Long" : "Short"}
-            </button>
-          ))}
-        </fieldset>
-        <button
-          type="button"
-          className="lev"
-          disabled={busy}
-          aria-label={`Leverage ${leverage}x, change to ${nextLeverage}x`}
-          onClick={() => setLeverage(nextLeverage)}
-        >
-          {leverage}x
-        </button>
-      </div>
-      {NETWORK === "devnet" ? (
-        <p className="muted simulated">Simulated on devnet: no order is placed.</p>
-      ) : null}
-      <div className="row-tile">
-        <span className="label">Position</span>
-        <span className="value">{formatUsdc(summary.position)}</span>
-      </div>
-      <div className="row-tile">
-        <span className="label">Fee</span>
-        <span className="value">{formatUsdc(summary.fee)}</span>
-      </div>
-      <div className="row-tile">
-        <span className="label">Deadline</span>
-        {summary.deadline.ok ? (
-          <>
-            <span className="when">{formatDeadline(summary.deadline.deadline)}</span>
-            <span className="chip">{formatTimeLeft(summary.deadline.deadline - now)}</span>
-          </>
-        ) : (
-          <span className="when">Too little time left on this buyback</span>
-        )}
+      <section className="b-section" aria-label="Trade">
+        <div className="b-row bare">
+          <span className="b-label">Trade</span>
+          <span className="b-value">SOL</span>
+        </div>
+        <div className="b-pills">
+          <fieldset className="b-pillset" aria-label="Direction">
+            {(["long", "short"] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={side === s}
+                className={side === s ? "b-pill on" : "b-pill"}
+                disabled={busy}
+                onClick={() => setSide(s)}
+              >
+                {s === "long" ? "Long" : "Short"}
+              </button>
+            ))}
+          </fieldset>
+          <fieldset className="b-pillset" aria-label="Leverage">
+            {LEVERAGES.map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={leverage === l}
+                className={leverage === l ? "b-pill on" : "b-pill"}
+                disabled={busy}
+                onClick={() => setLeverage(l)}
+              >
+                {l}x
+              </button>
+            ))}
+          </fieldset>
+        </div>
+        {NETWORK === "devnet" ? <p className="b-note">Simulated on devnet: no order is placed.</p> : null}
+      </section>
+
+      <div className="b-rows">
+        <div className="b-row">
+          <span className="b-label">Position</span>
+          <span className="b-value">{formatUsdc(summary.position)}</span>
+        </div>
+        <div className="b-row">
+          <span className="b-label">Fee</span>
+          <span className="b-value">{formatUsdc(summary.fee)}</span>
+        </div>
+        <div className="b-row">
+          <span className="b-label">Deadline</span>
+          {summary.deadline.ok ? (
+            <span className="b-value">
+              {formatDeadline(summary.deadline.deadline)}
+              <span className="b-chip">{formatTimeLeft(summary.deadline.deadline - now)}</span>
+            </span>
+          ) : (
+            <span className="b-value">Too little time left on this buyback</span>
+          )}
+        </div>
       </div>
 
-      <div className="print">
+      <div className="b-print">
         <p>
           If the trade loses, you can pay {owed} to keep the Card, or let it go and receive{" "}
           {formatUsdc(summary.receiveIfLetGo)}, which you collect here after the sale.
@@ -164,14 +172,14 @@ export function Sheet({
           In the last hour before the buyback window ends, anyone can sell the Card at any price that repays
           the loan, so you may then receive less than {formatUsdc(summary.receiveIfLetGo)}.
         </p>
-        <p className="approvals">
+        <p>
           {NETWORK === "devnet"
             ? "Two approvals: the Deposit, then the Draw. The trade is simulated on devnet; no order is placed."
             : "Three approvals: the Deposit, the Draw, then the trade on Jupiter."}
         </p>
       </div>
 
-      <div className="actions">
+      <div className="b-actions">
         {progress ? (
           <p className="progress" aria-live="polite">
             {progress}
@@ -190,10 +198,10 @@ export function Sheet({
         >
           Borrow {formatUsdc(principal)} and trade
         </button>
-        <button type="button" className="btn secondary" disabled={busy} onClick={onBack}>
+        <button type="button" className="link-btn" disabled={busy} onClick={onBack}>
           Back
         </button>
       </div>
-    </main>
+    </div>
   );
 }
