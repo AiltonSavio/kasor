@@ -2,7 +2,11 @@
 // phone size: each opens as a modal dialog, keeps focus inside, closes on Escape and on a click on the backdrop and
 // gives focus back, is never cut off by the window, and leaves the page behind exactly where it was.
 //
-//   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder for screenshots>] node scripts/check-dialogs.mjs
+//   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder for screenshots>] [WITH_WALLET=1] node scripts/check-dialogs.mjs
+//
+// WITH_WALLET=1 also creates a throwaway devnet demo wallet in the script's own browser profile, takes the starter
+// funds, rips one pack, and then checks the owned Card screen and the borrow dialog (needs a funded dev server: the
+// drip funder key and a pack that can be ripped). It spends a few dollars of devnet USDC.
 //
 // Starts its own headless Chromium; the dev server must already be running. Exits 1 if any check fails.
 import { spawn } from "node:child_process";
@@ -172,6 +176,48 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     const m = JSON.parse(await js(`JSON.stringify({ scrolled: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight, bar: document.querySelector(".pinned-bar").getBoundingClientRect().top, foot: document.querySelector(".site-foot")?.getBoundingClientRect().bottom ?? null })`));
     const gap = Math.round(m.bar - m.foot);
     check(`${label} ${name}: the end of the page clears the bar`, gap >= 0, `${gap}px between the footer and the bar (scrolled ${m.scrolled} of ${m.height - m.view})`);
+  }
+}
+
+if (process.env.WITH_WALLET) {
+  const ok = (name, cond, detail) => check(name, Boolean(cond), detail);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send("Page.navigate", { url: BASE });
+  ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
+  // a throwaway demo wallet, created in this profile's storage by the app itself, with its starter funds
+  await js(`document.querySelector(".site-header .pill").click()`);
+  await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
+  await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
+  ok("wallet: the demo wallet gets starter funds", await waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90000));
+  await js(`document.querySelector(".carousel-viewport").focus()`);
+  await js(`document.querySelector(".btn.rip").click()`);
+  const landed = await waitFor(`location.pathname.startsWith("/cards/") && !!document.querySelector(".pinned-bar")`, 120000);
+  ok("wallet: a rip lands on the owned Card screen", landed);
+  if (landed) {
+    for (const [w, h, mobile, label] of [[390, 844, true, "390x844"], [1440, 900, false, "1440x900"]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      await sleep(1500);
+      const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height })`));
+      ok(`${label} owned Card: the page's bottom padding is at least the bar's height`, pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
+      await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+      await sleep(600);
+      const gap = await js(`Math.round(document.querySelector(".pinned-bar").getBoundingClientRect().top - document.querySelector(".site-foot").getBoundingClientRect().bottom)`);
+      ok(`${label} owned Card: the end of the page clears the bar`, gap >= 0, `${gap}px`);
+      await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
+      // the borrow dialog: modal, fits, 3x preselected, the Borrow button inside the window, Escape closes it
+      await js(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Borrow and trade")).click()`);
+      const open = await waitFor(`document.querySelectorAll("dialog[open] .b-sheet").length === 1`);
+      ok(`${label} borrow dialog: opens as one modal dialog`, open);
+      if (open) {
+        await sleep(600);
+        const st = JSON.parse(await js(`JSON.stringify({ modal: document.querySelector("dialog[open]").matches(":modal"), leverage: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Leverage"] .b-pill.on')].map((b) => b.textContent).join(), market: [...document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill.on')].map((b) => b.textContent).join(), markets: document.querySelectorAll('dialog[open] .b-pillset[aria-label="Market"] .b-pill').length, button: Math.round([...document.querySelectorAll("dialog[open] .btn.primary")].find((b) => /^Borrow /.test(b.textContent)).getBoundingClientRect().bottom), vh: innerHeight, overflow: getComputedStyle(document.documentElement).overflow })`));
+        ok(`${label} borrow dialog: is modal and the page behind does not scroll`, st.modal && st.overflow === "hidden");
+        ok(`${label} borrow dialog: opens on 3x and offers three markets`, st.leverage === "3x" && st.markets === 3, `leverage ${st.leverage}, ${st.markets} markets, ${st.market} chosen`);
+        ok(`${label} borrow dialog: the Borrow button is inside the window`, st.button <= st.vh, `bottom ${st.button} of ${st.vh}`);
+        await key("Escape", 27);
+        ok(`${label} borrow dialog: Escape closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`));
+      }
+    }
   }
 }
 
