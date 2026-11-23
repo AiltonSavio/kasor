@@ -101,7 +101,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Page.navigate", { url: BASE });
-  if (!(await waitFor(`!!document.querySelector(".pack-title") && [...document.images].every((i) => i.complete)`))) {
+  if (!(await waitFor(`!!document.querySelector(".pack-title") && [...document.querySelectorAll(".pack-img")].every((i) => i.complete)`))) {
     check(`${label}: the first screen loads`, false);
     continue;
   }
