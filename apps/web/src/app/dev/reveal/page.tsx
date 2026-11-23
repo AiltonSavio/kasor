@@ -2,7 +2,7 @@
 "use client";
 
 import { notFound } from "next/navigation";
-import { RevealScreen } from "@/components/App";
+import { RevealScreen } from "@/components/RevealScreen";
 import type { Reveal } from "@/lib/flow";
 
 const reveal: Reveal = {

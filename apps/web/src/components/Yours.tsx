@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
+import { cardPath } from "@/lib/routes";
 import type { LoanItem } from "@/lib/useYours";
 
 /** The Player's Cards that need a decision, found on chain so a reload never loses one. */
@@ -27,7 +28,7 @@ export function Yours({
           <li key={item.loan.address} className="tile your">
             <span className="your-name">{item.card.name}</span>
             {item.loan.state === "drawn" ? (
-              <Link className="btn secondary small" href={`/loan/${item.card.address}`}>
+              <Link className="btn secondary small" href={cardPath(item.card.address)}>
                 Loan open
               </Link>
             ) : (
