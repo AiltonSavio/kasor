@@ -5,17 +5,21 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, stashedReveal } from "@/lib/cardData";
 import type { Reveal } from "@/lib/flow";
+import { browserStore, soldRecord } from "@/lib/history";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { CARDS } from "@/lib/routes";
 import { fetchCardInfo } from "@/lib/useYours";
+import { CardData } from "./CardData";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
+import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
 
 type Loaded =
   | { kind: "loan"; loan: OpenLoan }
   | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
+  | { kind: "sold"; name: string; imageUrl?: string; refund: bigint }
   | { kind: "other" };
 
 /**
@@ -48,7 +52,15 @@ export function CardScreen({ card }: { card: string }) {
           ? info.owner === viewer
           : stashed !== undefined && viewer !== undefined;
       if (!mine || !buyback?.available) {
-        // not the viewer's Card, or no buyback left: the loan view says what it can
+        // Sold from this browser: the record says what was received. Otherwise the loan view says what it can.
+        const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
+        if (sale)
+          return setLoaded({
+            kind: "sold",
+            name: sale.name,
+            imageUrl: sale.imageUrl,
+            refund: BigInt(sale.refund),
+          });
         return setLoaded({ kind: "other" });
       }
       setLoaded({
@@ -105,9 +117,12 @@ export function CardScreen({ card }: { card: string }) {
           borrowable={loaded.borrowable}
           onChanged={() => void load()}
         />
+      ) : loaded.kind === "sold" ? (
+        <SoldView name={loaded.name} imageUrl={loaded.imageUrl} refund={loaded.refund} />
       ) : (
         <LoanView card={card} />
       )}
+      <CardData card={card} />
     </div>
   );
 }

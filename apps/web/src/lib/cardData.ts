@@ -1,4 +1,5 @@
 import { address } from "@solana/kit";
+import { formatTimeLeft } from "./borrow";
 import { type BulkBuyback, parseBulkAvailable } from "./cards";
 import type { Reveal } from "./flow";
 import { type CardInfo, fetchCardInfo } from "./useYours";
@@ -65,4 +66,10 @@ export async function fetchBuyback(card: string): Promise<BulkBuyback | undefine
 
 export async function loadCardInfo(card: string): Promise<CardInfo> {
   return fetchCardInfo(address(card));
+}
+
+/** "29d 23h left" for the end of a Buyback Window, "Passed" after it, nothing when the end is not known. */
+export function windowLeft(endsAt: Date | undefined, now: Date): string | undefined {
+  if (!endsAt) return undefined;
+  return formatTimeLeft(BigInt(Math.floor((endsAt.getTime() - now.getTime()) / 1000)));
 }

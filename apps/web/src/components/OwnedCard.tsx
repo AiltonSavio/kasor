@@ -1,20 +1,21 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { runBorrow } from "@/lib/borrowRun";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { describeError, type Reveal, sellCard } from "@/lib/flow";
+import { browserStore, recordSold } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
-import { CARDS, cardPath } from "@/lib/routes";
+import { cardPath } from "@/lib/routes";
 import { reclaimUndrawn } from "@/lib/txs";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 import { Dialog } from "./Dialog";
 import { RevealScreen } from "./RevealScreen";
 import { Sheet } from "./Sheet";
+import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { useWallet } from "./WalletContext";
 
@@ -54,6 +55,13 @@ export function OwnedCard({
     setError(undefined);
     try {
       const { refund } = await sellCard(wallet, card);
+      recordSold(browserStore(), wallet.address, {
+        card,
+        name: reveal.card.name,
+        imageUrl: reveal.card.imageUrl,
+        refund: refund.toString(),
+        at: Date.now(),
+      });
       setSold(refund);
     } catch (e) {
       setError(describeError(e));
@@ -96,23 +104,7 @@ export function OwnedCard({
   };
 
   if (sold !== undefined) {
-    const received = formatUsdc(sold);
-    return (
-      <main className="screen">
-        <Stage badge={<Badge label="Sold for" amount={received} />}>
-          <CardImage url={reveal.card.imageUrl} name={reveal.card.name} dim />
-        </Stage>
-        <div className="below center">
-          <h1 className="title">Card sold</h1>
-          <p className="subtitle">You receive {received}</p>
-        </div>
-        <div className="actions">
-          <Link className="btn primary" href={CARDS}>
-            Done
-          </Link>
-        </div>
-      </main>
-    );
+    return <SoldView name={reveal.card.name} imageUrl={reveal.card.imageUrl} refund={sold} />;
   }
 
   const closeSheet = () => {
