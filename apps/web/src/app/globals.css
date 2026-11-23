@@ -2380,22 +2380,22 @@ body:has(.pinned-bar) {
 
 .yours-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  gap: 16px;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 8px 16px;
   align-items: start;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
   color: var(--ink);
   text-decoration: none;
+}
+
+.yours-row .yours-thumb {
+  grid-row: 1 / span 2;
+  width: 80px;
 }
 
 .yours-row:focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
-}
-
-.yours-thumb {
-  width: 76px;
 }
 
 .yours-text {
@@ -3416,4 +3416,56 @@ body:has(.pinned-bar) {
 
 .window-tile .meter {
   grid-column: 1 / -1;
+}
+
+/* ---- Your Cards (direction C): totals tiles, then each section one rounded container ---- */
+.totals3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.totals3 .stat-tile {
+  padding: 10px 12px 12px;
+}
+
+.stat-row.totals3 .stat-tile .stat-value {
+  font-size: clamp(16px, 4.8vw, 22px);
+  white-space: nowrap;
+}
+
+.yours-card {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 18px;
+  background: var(--tile);
+}
+
+.yours-card > li + li {
+  border-top: 1px solid var(--tile-line);
+}
+
+.yours-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-content: center;
+  gap: 8px;
+  grid-column: 2;
+}
+
+@media (min-width: 700px) {
+  .yours-row {
+    grid-template-columns: 80px minmax(0, 1fr) auto;
+  }
+
+  .yours-pills {
+    grid-column: auto;
+    justify-content: flex-end;
+    max-width: 260px;
+  }
+}
+
+.yours-sub {
+  font-size: 14px;
 }

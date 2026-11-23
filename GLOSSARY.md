@@ -17,7 +17,7 @@ One term per thing.
 | Loan | The record for one deposited Card: who owns it, what was drawn, and the exit terms. |
 | Deposit | Move a Card into Custody. Nothing is owed yet. |
 | Draw | Borrow USDC from the Pool against a deposited Card. Once per Loan. On screen, and in everything a Player reads, it is called Borrow; the program, the SDK and the code keep `draw` as the instruction's name. |
-| Reclaim | Pay back what is owed, if anything, and get the Card back. |
+| Reclaim | Pay back what is owed, if anything, and get the Card back. On screen, and in everything a Player reads, it is called Repay; the program, the SDK and the code keep `reclaim` as the instruction's name. |
 | Settle | Sell the Card to Collector Crypt, repay the Pool and pay the Player the rest: to the Player's wallet when the Player settles, to the Player's Claim account when anyone else does. |
 | Claim account | A USDC account the program holds for one Player, at one fixed address. A Settle by someone else pays the Player's share into it. |
 | Collect | The Player moves the balance of their Claim account to their wallet. |
