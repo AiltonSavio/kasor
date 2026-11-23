@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { windowLeft } from "@/lib/cardData";
+import { displayName } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
@@ -51,6 +52,7 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
       .catch(() => undefined);
   }, [reveal.card.address]);
 
+  const name = displayName(reveal.card.name, details?.fullName);
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
   const set = fact("Set")?.value;
   const year = fact("Year")?.value;
@@ -80,12 +82,12 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
               <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
             </svg>
           </Link>
-          <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+          <GlowSlab url={reveal.card.imageUrl} name={name} />
         </div>
 
         <div className="card-page-body">
           <div>
-            <h1 className="card-title">{reveal.card.name}</h1>
+            <h1 className="card-title">{name}</h1>
             {set ? (
               <p className="muted card-set">
                 {set}

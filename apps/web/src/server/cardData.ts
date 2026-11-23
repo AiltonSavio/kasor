@@ -73,6 +73,8 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
 
 export type CardDetails = {
   facts: CardFact[];
+  /** Collector Crypt's full item name; the on-chain name is cut at 32 characters. */
+  fullName?: string;
   /** Collector Crypt's insured value in dollars. */
   insuredValue?: number;
   /** What a seller asks on Collector Crypt's marketplace, in dollars, when the Card is listed. */
@@ -95,6 +97,7 @@ export function detailsFromRecords(record: unknown, market: unknown, network: Ne
   const updated = text(pop.lastUpdated);
   return {
     facts: factsFromRecords(record, market, network),
+    fullName: text(r.itemName) || undefined,
     insuredValue: positive(r.insuredValue),
     askPrice: positive(rec(rec(market).listing).price),
     population:

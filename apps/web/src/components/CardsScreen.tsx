@@ -10,6 +10,7 @@ import { cents, positionState } from "@/lib/position";
 import { chartPoints, fetchCandles, pnlSeries } from "@/lib/priceHistory";
 import { cardPath, HOME } from "@/lib/routes";
 import { fetchSolPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
+import { useCardNames } from "@/lib/useCardNames";
 import { useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { Collect } from "./Collect";
@@ -157,6 +158,8 @@ export function CardsScreen() {
     };
   }, [yours, positionKey]);
 
+  const nameOf = useCardNames(rows);
+  const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
   const { totals } = buildSections(rows);
   const sold = wallet
     ? readSold(browserStore(), wallet.address).filter((r) => !rows.some((row) => row.card === r.card))
@@ -213,7 +216,7 @@ export function CardsScreen() {
                 </dd>
               </div>
             </dl>
-            <YoursList rows={rows} now={nowSeconds} nowDate={now} />
+            <YoursList rows={named} now={nowSeconds} nowDate={now} />
             {sold.length > 0 ? (
               <section className="yours-section" aria-labelledby="sec-sold">
                 <h2 id="sec-sold" className="yours-heading">
