@@ -328,26 +328,19 @@ maybe("the service against the real program in LiteSVM", () => {
     const {
       svm,
       quoteKeys,
-      admin,
-      attestor,
-      player,
       bot,
       chain,
       custody,
       card,
-      collection,
       lane,
       loanAddress,
       drawn,
       drawTime,
-      windowEnd,
       drawQuote,
       playerToken,
       poolToken,
       claimToken,
       tokenBalance,
-      send,
-      lookupTables,
     } = await drawnLoan();
     // 2. the Bot, a long time after the Draw's Quote expired
     let nowSecs = Number(drawTime);
