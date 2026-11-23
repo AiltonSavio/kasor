@@ -24,6 +24,9 @@ One term per thing.
 | Deadline | The moment after which anyone may Settle a Loan. It is the end of the Buyback Window minus a buffer, or the Longest Loan after the Draw, whichever comes first. |
 | Floor | The lowest sale price at which a stranger may Settle before the Recovery Time. It is the Buyback Price in the Quote used for the Draw. |
 | Recovery Time | One hour before the end of the Buyback Window. From then anyone may Settle at any price that repays the Loan, even below the Floor. |
+| Grace Period | The seven days after a Loan's Buyback Window ends, and never fewer than ten days from the Draw, in which the Player can still Reclaim an unsold Card. |
+| Forfeit | After the Grace Period, move an unpaid, unsold Card to the Treasury and clear the debt. The Player receives nothing above the debt. |
+| Treasury | The wallet of ours that receives forfeited Cards. |
 | Venue | Where the Player's Position lives: a perps exchange or a prediction market. |
 | Position | The Player's open trade or bet at a Venue, in the Player's own wallet. The program never holds or reads it. |
 | Attestor | Our service key that co-signs a Draw to state when the Card's Buyback Window ends. |
