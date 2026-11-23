@@ -1747,7 +1747,7 @@ html.dialog-open {
 .inside {
   width: 100%;
   max-width: 420px;
-  margin-top: 18px;
+  margin: 18px auto 0;
   text-align: left;
 }
 
@@ -1850,7 +1850,7 @@ body:has(.pinned-bar) {
 /* tabs and the grid of cards under a pack */
 .pack-tabs {
   width: 100%;
-  max-width: 420px;
+  max-width: 1100px;
   margin-top: 18px;
   text-align: left;
 }
@@ -1889,13 +1889,21 @@ body:has(.pinned-bar) {
   margin: 14px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 14px;
+  /* as many columns as fit: two on a phone, five in a wide column on a desktop */
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 22px 16px;
+}
+
+@media (min-width: 900px) {
+  .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
 }
 
 .grid-card {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
   min-width: 0;
   align-content: start;
 }
@@ -1934,22 +1942,23 @@ body:has(.pinned-bar) {
 }
 
 .grid-name {
-  display: block;
-  min-height: 1.4em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-height: 2.8em;
   line-height: 1.4;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-weight: 600;
   font-size: 14px;
 }
 
 .grid-value {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  gap: 2px;
   font-weight: 800;
-  font-size: 16px;
+  font-size: 17px;
 }
 
 .grid-time {

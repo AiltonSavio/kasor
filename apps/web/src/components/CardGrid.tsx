@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { mergeByKey } from "@/lib/mergePages";
 import { timeAgo } from "@/lib/timeAgo";
 
 type Item = {
@@ -13,6 +14,7 @@ type Item = {
 };
 type PageBody = { items: Item[]; nextCursor?: string };
 
+const pullKey = (i: Item) => `${i.address}|${i.at ?? ""}`;
 const money = (v: number | undefined) =>
   v === undefined ? "" : `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const tierName = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -26,10 +28,16 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
   const [cursor, setCursor] = useState<string>();
   const [state, setState] = useState<"loading" | "idle" | "done" | "failed">("loading");
   const asked = useRef<string | undefined>("start");
+  const inflight = useRef<string | undefined>(undefined);
+  const generation = useRef(0);
 
   const load = useCallback(
     async (after: string | undefined) => {
-      asked.current = after ?? "start";
+      const wanted = after ?? "start";
+      const mine = generation.current;
+      if (inflight.current === wanted) return; // the same page is already on its way
+      inflight.current = wanted;
+      asked.current = wanted;
       setState("loading");
       try {
         const qs = new URLSearchParams({ view });
@@ -37,17 +45,25 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
         const res = await fetch(`/api/packs/${encodeURIComponent(code)}?${qs}`);
         if (!res.ok) throw new Error("bad answer");
         const body = (await res.json()) as PageBody;
-        setItems((current) => (after ? [...current, ...body.items] : body.items));
+        if (mine !== generation.current) return; // another pack or list has taken over
+        // A page that overlaps the one before, or a card the service lists twice, must not show a card twice.
+        setItems((current) =>
+          mergeByKey(after ? current : [], body.items, view === "pulls" ? pullKey : (i) => i.address),
+        );
         setCursor(body.nextCursor);
         setState(body.nextCursor ? "idle" : "done");
       } catch {
         setState("failed");
+      } finally {
+        if (inflight.current === wanted) inflight.current = undefined;
       }
     },
     [code, view],
   );
 
   useEffect(() => {
+    generation.current++;
+    inflight.current = undefined;
     setItems([]);
     setCursor(undefined);
     void load(undefined);
@@ -84,7 +100,11 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
     <>
       <ul className="card-grid">
         {items.map((item) => (
-          <li key={item.address} className="grid-card">
+          <li
+            key={view === "pulls" ? pullKey(item) : item.address}
+            className="grid-card"
+            data-address={item.address}
+          >
             <div className="grid-slab">
               {item.image ? (
                 // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image

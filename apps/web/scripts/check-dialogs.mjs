@@ -201,6 +201,40 @@ for (const [name, path] of cleanScreens) {
   check(`${name}: shows no dev overlay issue`, issues === 0, `${issues} issue(s)`);
 }
 
+// The pack screen's card grid at desktop and phone sizes: columns use the width, no tile overlaps another, no caption or
+// price runs outside its own tile, and no card address appears twice in the cards view.
+const gridSizes = [[1280, 720, false], [1536, 864, false], [1920, 1080, false], [390, 844, true]];
+if (packs.packs?.[0]) {
+  for (const [w, h, mobile] of gridSizes) {
+    const label = `${w}x${h}`;
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+    await send("Page.navigate", { url: `${BASE}/packs/${packs.packs[0].code}` });
+    const loaded = await waitFor(`document.querySelectorAll(".grid-card").length >= 8`, 45000);
+    check(`${label} pack grid: loads its cards`, loaded);
+    if (!loaded) continue;
+    await sleep(1500);
+    const g = JSON.parse(await js(`JSON.stringify((() => {
+      const tiles = [...document.querySelectorAll(".card-grid .grid-card")];
+      const rects = tiles.map((t) => t.getBoundingClientRect());
+      let overlaps = 0;
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i], b = rects[j];
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlaps++;
+      }
+      let spill = 0;
+      tiles.forEach((t) => { const r = t.getBoundingClientRect(); t.querySelectorAll(".grid-name, .grid-value, .grid-slab").forEach((c) => { const q = c.getBoundingClientRect(); if (q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1) spill++; }); });
+      const columns = new Set(rects.map((r) => Math.round(r.left))).size;
+      const addresses = tiles.map((t) => t.dataset.address).filter(Boolean);
+      return { count: tiles.length, overlaps, spill, columns, duplicates: addresses.length - new Set(addresses).size, width: Math.round(rects[0]?.width ?? 0), taken: addresses.length };
+    })())`));
+    check(`${label} pack grid: no tile overlaps another`, g.overlaps === 0, `${g.overlaps} overlaps in ${g.count} tiles`);
+    check(`${label} pack grid: no caption or price runs outside its tile`, g.spill === 0, `${g.spill} spills`);
+    check(`${label} pack grid: no card appears twice`, g.duplicates === 0 && g.taken > 0, `${g.duplicates} duplicates of ${g.taken}`);
+    const wantColumns = w >= 1280 ? 4 : 2;
+    check(`${label} pack grid: ${wantColumns} or more columns`, g.columns >= wantColumns, `${g.columns} columns, tiles ${g.width}px wide`);
+  }
+}
+
 // Screens with a bar fixed to the bottom (Rip, Reclaim, Borrow and trade): scrolled to the end, the last element of the
 // page must sit above the bar, at both sizes. The pack screen needs no wallet. A Card on loan opens without one too (its
 // buttons are disabled): pass its address as LOAN_CARD. The owned Card screen and the borrow dialog need a wallet that
