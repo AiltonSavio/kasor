@@ -34,7 +34,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     heading: "If you lose or walk away",
-    line: 'Before the Deadline the Card is sold to Collector Crypt for $51 and Ana receives what is left after the debt: $20.70. She can do this herself at any time with "Give up the Card".',
+    line: 'At the Deadline the Card is sold to Collector Crypt for $51 and Ana receives what is left after the debt: $20.70. She can do this herself at any time with "Give up the Card".',
     figure: { kind: "number", big: "$20.70", caption: "what is left after $30.30" },
   },
   {
