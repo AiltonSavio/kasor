@@ -4,10 +4,10 @@ import { notFound } from "next/navigation";
 import { GuideLink } from "@/components/GuideLink";
 import { SiteHeader } from "@/components/SiteHeader";
 import { NETWORK } from "@/lib/config";
-import { TERMS_AVAILABLE_NOW, TERMS_NAMES } from "@/lib/operator";
+import { TERMS_APPROVED, TERMS_AVAILABLE_NOW, TERMS_NAMES } from "@/lib/operator";
 import { RISKS } from "@/lib/risks";
 import { HOME } from "@/lib/routes";
-import { MAINNET_RISKS, mainnetTerms, termsAvailable } from "@/lib/termsText";
+import { MAINNET_RISKS, mainnetTerms, termsAvailable, termsIntro } from "@/lib/termsText";
 
 export const metadata: Metadata = { title: `Terms · ${TERMS_NAMES.product}` };
 
@@ -49,7 +49,11 @@ function MainnetPage() {
       <SiteHeader />
       <main className="terms">
         <h1 className="terms-title">Terms</h1>
-        <p className="muted">Draft: not yet read by the operator.</p>
+        {termsIntro(TERMS_APPROVED).map((line) => (
+          <p key={line} className="muted">
+            {line}
+          </p>
+        ))}
         {sections.map((section) => (
           <section key={section.heading}>
             <h2 className="terms-sub">{section.heading}</h2>

@@ -18,8 +18,19 @@ export const TERMS_NAMES: TermsNames = {
   venue: "Jupiter",
 };
 
+/**
+ * Whether the operator has approved the Terms and Risks text. False until he has: a mainnet build then has no Terms page
+ * (a 404) and no link to it. Set it to true in the same commit that records his approval.
+ */
+export const TERMS_APPROVED = false;
+
+/** A build made on purpose to preview the draft on mainnet: `NEXT_PUBLIC_NETWORK=mainnet NEXT_PUBLIC_TERMS_PREVIEW=1`. */
+const TERMS_PREVIEW = process.env.NEXT_PUBLIC_TERMS_PREVIEW === "1";
+
 export const TERMS_AVAILABLE_NOW = {
   network: NETWORK,
   operatorName: OPERATOR_NAME,
   operatorEmail: OPERATOR_EMAIL,
+  approved: TERMS_APPROVED,
+  preview: TERMS_PREVIEW,
 } as const;

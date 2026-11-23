@@ -20,15 +20,25 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Whether the Terms page may be shown. A mainnet build shows it only when the operator's name and a contact email are
- * both set, because the page names the person who lends the money; devnet keeps its sandbox page whatever is set.
+ * set AND the text has been approved (`TERMS_APPROVED`): the page names the person who lends the money, and it must not
+ * go live as a draft. A build made on purpose to preview the draft (`preview`) may show it unapproved. Devnet keeps its
+ * sandbox page whatever is set.
  */
 export function termsAvailable(input: {
   network: "devnet" | "mainnet";
   operatorName: string;
   operatorEmail: string;
+  approved: boolean;
+  preview: boolean;
 }): boolean {
   if (input.network !== "mainnet") return true;
-  return input.operatorName.trim().length > 0 && EMAIL_SHAPE.test(input.operatorEmail.trim());
+  const named = input.operatorName.trim().length > 0 && EMAIL_SHAPE.test(input.operatorEmail.trim());
+  return named && (input.approved || input.preview);
+}
+
+/** The lines above the Terms: a note that it is a draft, only while the text is not approved. */
+export function termsIntro(approved: boolean): string[] {
+  return approved ? [] : ["Draft: not yet read by the operator."];
 }
 
 /** The Terms for a Player on mainnet, in plain words. */
