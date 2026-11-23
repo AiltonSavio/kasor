@@ -31,7 +31,7 @@ export function forfeitStart(windowEnd: bigint, drawnAt: bigint): bigint {
  * `forfeit`: anyone may call it once `forfeitStart` has passed. The Card goes to `treasury`, which must be the Treasury
  * named in the Config, never to the caller; no USDC moves from the caller.
  */
-export async function getForfeitInstruction(input: {
+export async function getForfeitLoanInstruction(input: {
   caller: TransactionSigner;
   player: Address;
   card: Address;
