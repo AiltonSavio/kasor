@@ -27,11 +27,13 @@ import { fetchSolPrice, fillTrade, requestSimulatedTrade, saveTrade } from "@/li
 import { deposit, reclaimUndrawn } from "@/lib/txs";
 import { type LoanItem, useYours } from "@/lib/useYours";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
+import { walletRows } from "@/lib/wallet/rows";
 import { connectStandardWallet, listStandardWallets, onWalletsChange } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 import { Collect } from "./Collect";
+import { Dialog } from "./Dialog";
 import { PackArt } from "./PackArt";
 import { PackScreen } from "./PackScreen";
 import { Sheet, type SheetChoice } from "./Sheet";
@@ -593,56 +595,59 @@ function Start({
       {short}
     </button>
   ) : (
-    <button
-      type="button"
-      className="pill"
-      onClick={() => setConnectOpen((open) => !open)}
-      aria-expanded={connectOpen}
-    >
+    <button type="button" className="pill" onClick={() => setConnectOpen(true)} aria-haspopup="dialog">
       Connect wallet
     </button>
   );
 
-  const connectPanel =
-    !wallet && connectOpen ? (
-      <div className="connect connect-panel">
-        {wallets.map((w) => (
-          <button
-            key={w.name}
-            type="button"
-            className="btn secondary"
-            disabled={busy}
-            onClick={() => connect(() => connectStandardWallet(w))}
-          >
-            Connect {w.name}
-          </button>
-        ))}
-        {DEV_WALLET_ENABLED && devAvailable ? (
-          <button
-            type="button"
-            className="btn secondary"
-            disabled={busy}
-            onClick={() => connect(connectDevWallet)}
-          >
-            Use dev wallet (devnet only)
-          </button>
-        ) : null}
-        {process.env.NEXT_PUBLIC_NETWORK !== "mainnet" ? (
-          <>
-            <button type="button" className="btn secondary" disabled={busy} onClick={tryDemo}>
-              Try with a demo wallet
+  const rows = walletRows({
+    detected: wallets.map((w) => ({ name: w.name, icon: w.icon })),
+    devAvailable: DEV_WALLET_ENABLED && devAvailable,
+    demo: process.env.NEXT_PUBLIC_NETWORK !== "mainnet",
+  });
+  const connectDialog = (
+    <Dialog open={connectOpen && !wallet} title="Connect a wallet" onClose={() => setConnectOpen(false)}>
+      {rows.length === 0 ? <p className="error">No Solana wallet found in this browser.</p> : null}
+      <div className="wallet-rows">
+        {rows.map((row) => {
+          const action =
+            row.kind === "demo"
+              ? tryDemo
+              : row.kind === "dev"
+                ? () => connect(connectDevWallet)
+                : () => {
+                    const w = wallets.find((x) => x.name === row.name);
+                    if (w) void connect(() => connectStandardWallet(w));
+                  };
+          return (
+            <button
+              key={`${row.kind}:${row.name}`}
+              type="button"
+              className="btn secondary wallet-row"
+              disabled={busy}
+              onClick={action}
+            >
+              {row.kind === "wallet" && row.icon ? (
+                // biome-ignore lint/performance/noImgElement: the wallet's own icon, a data URI it supplies
+                <img src={row.icon} alt="" />
+              ) : null}
+              {row.name}
             </button>
-            <p className="muted">
-              A demo wallet is a throwaway devnet wallet kept in this browser. It has no real value, and the
-              sandbox gives it starter funds.
-            </p>
-          </>
-        ) : null}
-        {wallets.length === 0 && !devAvailable && process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? (
-          <p className="error">No Solana wallet found</p>
-        ) : null}
+          );
+        })}
       </div>
-    ) : null;
+      {rows.some((r) => r.kind === "demo") ? (
+        <p className="muted">
+          A throwaway devnet wallet kept in this browser. No real value; the sandbox gives it starter funds.
+        </p>
+      ) : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Dialog>
+  );
 
   const needMore =
     price !== undefined && balance !== undefined && balance < price ? price - balance : undefined;
@@ -709,7 +714,7 @@ function Start({
       index={index}
       onIndex={setIndex}
       walletButton={walletButton}
-      connectPanel={connectPanel}
+      connectDialog={connectDialog}
       collect={collect}
       yours={yours}
       rip={rip}

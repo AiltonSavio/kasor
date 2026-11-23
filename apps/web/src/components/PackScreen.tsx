@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { RISKS } from "@/lib/risks";
-import { Drawer } from "./Drawer";
+import { Dialog } from "./Dialog";
 import { PackCarousel } from "./PackCarousel";
 import { PackDetails } from "./PackDetails";
 
@@ -15,8 +15,8 @@ export type PackScreenProps = {
   onIndex: (next: number) => void;
   /** The wallet button in the header. */
   walletButton: ReactNode;
-  /** The connect choices, shown under the header while open. */
-  connectPanel: ReactNode;
+  /** The connect dialog (closed unless opened from the header or the Rip button). */
+  connectDialog: ReactNode;
   /** "Your share is ready", above the carousel. */
   collect: ReactNode;
   /** The contents of the Your Cards sheet. */
@@ -49,7 +49,6 @@ export function PackScreen(p: PackScreenProps) {
         </nav>
         {p.walletButton}
       </header>
-      {p.connectPanel}
       {p.collect}
 
       <main className="packs-main">
@@ -100,17 +99,18 @@ export function PackScreen(p: PackScreenProps) {
         ) : null}
       </main>
 
-      <Drawer
+      {p.connectDialog}
+      <Dialog
         open={sheet === "details"}
         title={pack ? `${pack.name}: what's inside` : "What's inside"}
         onClose={close}
       >
         {pack ? <PackDetails pack={pack} /> : null}
-      </Drawer>
-      <Drawer open={sheet === "cards"} title="Your Cards" onClose={close}>
+      </Dialog>
+      <Dialog open={sheet === "cards"} title="Your Cards" onClose={close}>
         {p.yours ?? <p className="muted">Connect a wallet to see your Cards.</p>}
-      </Drawer>
-      <Drawer open={sheet === "risks"} title="Risks" onClose={close}>
+      </Dialog>
+      <Dialog open={sheet === "risks"} title="Risks" onClose={close}>
         <ul className="risks-list">
           {RISKS.map((risk) => (
             <li key={risk} className="tile">
@@ -118,7 +118,7 @@ export function PackScreen(p: PackScreenProps) {
             </li>
           ))}
         </ul>
-      </Drawer>
+      </Dialog>
     </div>
   );
 }

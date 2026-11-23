@@ -67,7 +67,7 @@ describe("which packs are offered", () => {
   });
   it("offers one pack per price, the first the probe confirmed, and skips a price where none is rippable", () => {
     const at250 = groups.find((g) => g[0]?.price === 250) ?? [];
-    expect(at250[0]?.code).toBe("onepiece_250");
+    expect(at250[0]?.code).toBe("pokemon_250");
     const rippable = new Set(["onepiece_50", at250[1]?.code ?? "", "eibaseball_25"]);
     const chosen = choosePacks(groups, rippable);
     expect(chosen.map((p) => p.price)).toEqual([25, 50, 250]);
@@ -106,5 +106,61 @@ describe("the rule for each network lives in one place", () => {
     expect(groups.flat().every((p) => p.isPublic)).toBe(true);
     expect(groups.flat().map((p) => p.code)).toContain("onepiece_50");
     expect(groups.flat().map((p) => p.code)).not.toContain("eibaseball_25");
+  });
+});
+
+describe("which category wins a price", () => {
+  const tier = (key: "common" | "uncommon" | "rare" | "epic", odds: number) => ({
+    key,
+    odds,
+    from: 1,
+    to: 2,
+    stock: 5,
+  });
+  const tiers = [tier("common", 0.75), tier("uncommon", 0.2), tier("rare", 0.04), tier("epic", 0.01)];
+  const machine = (code: string, name: string, isPublic: boolean, buybackPct = 100) => ({
+    code,
+    name,
+    price: 250,
+    buybackPct,
+    isPublic,
+    tiers,
+  });
+  const baseball = machine("eibaseball_250", "Baseball Pack", false);
+  const onePiece = machine("eionepiece_250", "One Piece Pack", false);
+  const pokemon = machine("eipokemon_250", "Pokémon Pack", false);
+  const publicPokemon = machine("pokemon_250", "Pokémon Pack", true, 90);
+
+  it("prefers Pokémon, then One Piece, then the rest by name, when public machines are not rippable", () => {
+    const [group] = candidateGroups([baseball, onePiece, pokemon, publicPokemon], 250, {});
+    expect((group ?? []).map((p) => p.code)).toEqual([
+      "pokemon_250",
+      "eipokemon_250",
+      "eionepiece_250",
+      "eibaseball_250",
+    ]);
+    const chosen = choosePacks([group ?? []], new Set(["eibaseball_250", "eionepiece_250", "eipokemon_250"]));
+    expect(chosen.map((p) => p.code)).toEqual(["eipokemon_250"]);
+  });
+
+  it("then One Piece when Pokémon cannot be ripped", () => {
+    const [group] = candidateGroups([baseball, onePiece, pokemon], 250, {});
+    expect(
+      choosePacks([group ?? []], new Set(["eibaseball_250", "eionepiece_250"])).map((p) => p.code),
+    ).toEqual(["eionepiece_250"]);
+  });
+
+  it("still offers Baseball when it is the only one that can be ripped", () => {
+    const [group] = candidateGroups([baseball, onePiece, pokemon], 250, {});
+    expect(choosePacks([group ?? []], new Set(["eibaseball_250"])).map((p) => p.code)).toEqual([
+      "eibaseball_250",
+    ]);
+  });
+
+  it("keeps public before partner, and a better buyback before the category", () => {
+    const betterBaseball = machine("eibaseball2_250", "Baseball Pack", false, 100);
+    const lowerPokemon = machine("eipokemon_250", "Pokémon Pack", false, 90);
+    const [group] = candidateGroups([lowerPokemon, betterBaseball], 250, {});
+    expect((group ?? [])[0]?.code).toBe("eibaseball2_250");
   });
 });
