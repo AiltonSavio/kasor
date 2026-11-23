@@ -167,7 +167,7 @@ fn a_loan_never_drawn_a_version_1_loan_and_an_unknown_version_cannot_be_forfeite
     refused(&mut f, 1, "LoanNotDrawn");
 
     for (version, reason) in [
-        (1u8, "ForfeitNeedsVersion2"),
+        (1u8, "ForfeitNeedsVersion3"),
         (0, "UnknownLoanVersion"),
         (2, "UnknownLoanVersion"),
         (4, "UnknownLoanVersion"),
@@ -190,6 +190,29 @@ fn a_wrong_loan_number_is_refused() {
 
 // ---------------------------------------------------------------- what it does
 
+/// A Drawn version 3 Loan next to a Config with no Treasury (written straight into the account, since `draw` would
+/// refuse): `forfeit` must not send the Card to the all-zero address.
+#[test]
+fn a_forfeiture_is_refused_while_the_treasury_is_unset() {
+    let mut f = fx();
+    set_config(&mut f.s.w, |c| c.treasury = Pubkey::default());
+    open_at(&mut f, 0);
+    let ix = forfeit_ix(
+        &f.caller.pubkey(),
+        &f.s.player.pubkey(),
+        &f.s.card,
+        &f.s.collection,
+        &Pubkey::default(),
+        1,
+    );
+    let caller = Keypair::from_bytes(&f.caller.to_bytes()).unwrap();
+    let before = snapshot(&f);
+    let error = f.s.w.h.send(&caller, &[], &[ix]).expect_err("no Treasury");
+    assert!(error.contains("TreasuryNotSet"), "{error}");
+    assert_eq!(snapshot(&f), before);
+    assert_eq!(f.s.w.h.card_owner_of(&f.s.card), f.s.custody);
+}
+
 #[test]
 fn a_forfeiture_gives_the_card_to_the_treasury_moves_the_totals_and_closes_the_loan() {
     let mut f = fx();
@@ -202,6 +225,12 @@ fn a_forfeiture_gives_the_card_to_the_treasury_moves_the_totals_and_closes_the_l
     let player_lamports = lamports(&f.s, &f.s.player.pubkey());
     let rent = lamports(&f.s, &loan_address(&f.s.card));
     let logs = forfeit(&mut f, 1).unwrap();
+    for line in logs
+        .iter()
+        .filter(|l| l.contains("DApmD") && l.contains("consumed"))
+    {
+        println!("CU forfeit: {line}");
+    }
 
     assert_eq!(
         f.s.w.h.card_owner(),

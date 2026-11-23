@@ -309,3 +309,36 @@ fn a_real_forfeiture_uses_up_the_cap_until_the_admin_repays_it() {
     s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
     run(&mut s, &a).expect("after the repayment the Draw fits");
 }
+
+// ---------------------------------------------------------------- compute units
+
+fn consumed(logs: &[String]) -> u64 {
+    logs.iter()
+        .filter(|l| {
+            l.starts_with(&format!("Program {}", card_margin::ID)) && l.contains("consumed")
+        })
+        .filter_map(|l| l.split("consumed ").nth(1)?.split(' ').next()?.parse().ok())
+        .next_back()
+        .expect("a compute unit line")
+}
+
+/// Prints the compute units of the new instructions (run with `--nocapture`) and keeps them under a loose bound.
+#[test]
+fn the_new_instructions_stay_within_a_modest_compute_budget() {
+    let mut w = initialized();
+    let admin = w.admin.pubkey();
+    let treasury = Keypair::from_bytes(&w.treasury.to_bytes()).unwrap();
+    let ix = set_treasury_ix(&admin, &treasury.pubkey());
+    let logs = w.h.send_logs(&w.admin, &[&treasury], &[ix]).unwrap();
+    println!("CU set_treasury: {}", consumed(&logs));
+    assert!(consumed(&logs) < 20_000);
+    let ix = migrate_config_ix(&admin);
+    let logs = w.h.send_logs(&w.admin, &[], &[ix]).unwrap();
+    println!("CU migrate_config (version 2, no-op): {}", consumed(&logs));
+
+    set_config(&mut w, |c| c.forfeited_unpaid = 100 * USDC);
+    let ix = repay_forfeited_ix(&admin, &w.admin_token, 40 * USDC);
+    let logs = w.h.send_logs(&w.admin, &[], &[ix]).unwrap();
+    println!("CU repay_forfeited: {}", consumed(&logs));
+    assert!(consumed(&logs) < 40_000);
+}

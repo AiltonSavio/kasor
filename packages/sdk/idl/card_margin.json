@@ -1708,7 +1708,7 @@
     },
     {
       "code": 6057,
-      "name": "ForfeitNeedsVersion2",
+      "name": "ForfeitNeedsVersion3",
       "msg": "A version 1 Loan cannot be forfeited"
     },
     {

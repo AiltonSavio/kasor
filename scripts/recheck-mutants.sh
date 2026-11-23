@@ -38,9 +38,10 @@ run_mutant list-loses-2 $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_FORFEIT, VERSI
 run_mutant loan-version-3 $S/state.rs "pub const LOAN_VERSION: u8 = 3;" "pub const LOAN_VERSION: u8 = 4;"
 run_mutant receipt-fix-reverted $S/instructions/forfeit.rs \
   "if view.frozen || (view.amount > 0 && !claim_can_receive) {" "if view.frozen || !claim_can_receive {"
-run_mutant version-check-removed $S/instructions/forfeit.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion2)," "VERSION_WITHOUT_FORFEIT => {}"
+run_mutant version-check-removed $S/instructions/forfeit.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion3)," "VERSION_WITHOUT_FORFEIT => {}"
 run_mutant opening-time-removed $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" ""
 run_mutant opening-time-off-by-one $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" "require!(now > start, CardMarginError::ForfeitNotOpen);"
+run_mutant forfeit-without-treasury-check $S/instructions/forfeit.rs "a.config.treasury != Pubkey::default()," "true,"
 run_mutant card-to-caller $S/instructions/forfeit.rs "new_owner: &a.treasury," "new_owner: &a.caller,"
 run_mutant treasury-unchecked $S/instructions/forfeit.rs "#[account(address = config.treasury @ CardMarginError::WrongTreasury)]" ""
 run_mutant forfeited-total-not-moved $S/instructions/forfeit.rs ".checked_add(principal)" ".checked_add(0)"

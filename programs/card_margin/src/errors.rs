@@ -117,7 +117,7 @@ pub enum CardMarginError {
     #[msg("The Loan's version is not one this program knows")]
     UnknownLoanVersion,
     #[msg("A version 1 Loan cannot be forfeited")]
-    ForfeitNeedsVersion2,
+    ForfeitNeedsVersion3,
     #[msg("The Loan cannot be forfeited yet")]
     ForfeitNotOpen,
     #[msg("The account is not the Treasury named in the Config")]

@@ -204,7 +204,10 @@ fn the_real_devnet_config_migrates_with_every_field_kept() {
         anchor_lang::AnchorDeserialize::deserialize(&mut &account.data[8..]).unwrap();
     w.h.svm.set_account(config_address(), account).unwrap();
     let ix = migrate_config_ix(&w.admin.pubkey());
-    w.h.send(&w.admin, &[], &[ix]).unwrap();
+    let logs = w.h.send_logs(&w.admin, &[], &[ix]).unwrap();
+    for line in logs.iter().filter(|l| l.contains("consumed")) {
+        println!("CU migrate_config (version 1 to 2): {line}");
+    }
     assert_preserved_except_paused(&w, &old);
 }
 

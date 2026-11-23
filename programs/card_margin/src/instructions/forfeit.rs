@@ -81,9 +81,15 @@ pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Resu
     );
     match loan.version {
         VERSION_WITH_FORFEIT => {}
-        VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion2),
+        VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion3),
         _ => return err!(CardMarginError::UnknownLoanVersion),
     }
+    // `draw` refuses while the Treasury is unset, so a Drawn version 3 Loan implies one; checked here too, because the
+    // `address` constraint on the treasury account would otherwise accept the all-zero address as the recipient.
+    require!(
+        a.config.treasury != Pubkey::default(),
+        CardMarginError::TreasuryNotSet
+    );
     let start = forfeit_start(loan.window_end, loan.drawn_at)?;
     let now = Clock::get()?.unix_timestamp;
     require!(now >= start, CardMarginError::ForfeitNotOpen);
