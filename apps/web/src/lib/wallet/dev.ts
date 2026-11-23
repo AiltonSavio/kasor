@@ -12,7 +12,8 @@ export async function connectDevWallet(): Promise<AppWallet | undefined> {
   if (!DEV_WALLET_ENABLED) return undefined;
   const res = await fetch(ENDPOINT);
   if (!res.ok) return undefined;
-  const { address: addr } = (await res.json()) as { address: string };
+  const { address: addr } = (await res.json()) as { address: string | null };
+  if (!addr) return undefined;
   return {
     name: "Dev wallet",
     address: address(addr),

@@ -7,12 +7,13 @@
 //
 //   OUT=<markdown file> CACHE=<json file> pnpm exec tsx scripts/pack-core-report.ts
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { coreVerdict } from "../src/lib/coreShare";
 import { candidateGroups, PACK_PRICE_CEILING, packPolicy, parseMachines } from "../src/lib/packs";
 
 const CORE = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TIERS = ["common", "uncommon", "rare", "epic"] as const;
-const SAMPLE = 100;
+const SAMPLE = Number(process.env.SAMPLE ?? 100);
 const SPACING_MS = 13_000;
 
 const NETWORKS = {
@@ -46,6 +47,7 @@ async function owners(net: Net, addresses: string[]): Promise<Map<string, string
     const batch = addresses.slice(i, i + 100);
     const key = `${net}|rpc|${batch.join(",")}`;
     let value = cache[key] as (string | null)[] | undefined;
+    const fromCache = value !== undefined;
     for (let attempt = 0; !value && attempt < 5; attempt++) {
       const res = await fetch(NETWORKS[net].rpc, {
         method: "POST",
@@ -65,7 +67,7 @@ async function owners(net: Net, addresses: string[]): Promise<Map<string, string
     cache[key] = value;
     save();
     batch.forEach((a, j) => out.set(a, value?.[j] ?? "missing"));
-    await sleep(1000);
+    if (!fromCache) await sleep(1000);
   }
   return out;
 }
@@ -75,7 +77,7 @@ type Row = {
   price: number;
   odds: Record<string, number>;
   tiers: Record<string, { core: number; n: number }>;
-  pulls: { core: number; n: number; other: Record<string, number> };
+  pulls: { core: number; n: number; other: Record<string, number>; unknown: number };
 };
 
 const rows: Record<Net, Row[]> = { devnet: [], mainnet: [] };
@@ -89,7 +91,7 @@ for (const net of Object.keys(NETWORKS) as Net[]) {
   const groups = candidateGroups(list, PACK_PRICE_CEILING, names, packPolicy(net).partnerMachines);
   for (const pack of groups.flat()) {
     const oddsOf = Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds]));
-    const row: Row = { code: pack.code, price: pack.price, odds: oddsOf, tiers: {}, pulls: { core: 0, n: 0, other: {} } };
+    const row: Row = { code: pack.code, price: pack.price, odds: oddsOf, tiers: {}, pulls: { core: 0, n: 0, other: {}, unknown: 0 } };
     for (const tier of TIERS) {
       const page = await cc(net, `/api/getNfts?code=${pack.code}&rarity=${tier}&limit=${SAMPLE}`);
       const addrs: string[] = (page.nfts ?? []).map((n: { nft_address?: string; id?: string }) => n.nft_address ?? n.id);
@@ -102,9 +104,10 @@ for (const net of Object.keys(NETWORKS) as Net[]) {
     }
     const winners = await cc(net, `/api/getAllWinners?packType=${pack.code}&count=50`);
     for (const w of winners.data ?? []) {
-      const standard = w?.nft?.nft_standard ?? "unknown";
+      const standard = w?.nft?.nft_standard;
       row.pulls.n++;
-      if (standard === "core") row.pulls.core++;
+      if (typeof standard !== "string" || standard.length === 0) row.pulls.unknown++;
+      else if (standard === "core") row.pulls.core++;
       else row.pulls.other[standard] = (row.pulls.other[standard] ?? 0) + 1;
     }
     rows[net].push(row);
@@ -122,7 +125,7 @@ const lines: string[] = [
   "",
 ];
 for (const net of Object.keys(NETWORKS) as Net[]) {
-  lines.push(`## ${net}`, "", "| Machine | Price | Common | Uncommon | Rare | Epic | Expected Core | Last 50 pulls Core | Pulls not Core |", "|---|---|---|---|---|---|---|---|---|");
+  lines.push(`## ${net}`, "", "| Machine | Price | Common | Uncommon | Rare | Epic | Expected Core | Last 50 pulls Core | Pulls not Core | The rule (shown at 90%) |", "|---|---|---|---|---|---|---|---|---|---|");
   for (const r of rows[net]) {
     let expected = 0;
     let weight = 0;
@@ -135,8 +138,15 @@ for (const net of Object.keys(NETWORKS) as Net[]) {
     }
     const cell = (t: string) => (r.tiers[t]?.n ? `${r.tiers[t].core}/${r.tiers[t].n}` : "none");
     const other = Object.entries(r.pulls.other).map(([k, v]) => `${k} ${v}`).join(", ") || "-";
+    const notCore = Object.values(r.pulls.other).reduce((a, b) => a + b, 0);
+    const v = coreVerdict({
+      pulls: { core: r.pulls.core, notCore, unknown: r.pulls.unknown },
+      tiers: (Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[]).map((tier) => ({ tier, core: r.tiers[tier]?.core ?? 0, n: r.tiers[tier]?.n ?? 0 })),
+      odds: r.odds,
+    });
+    const rule = v.shown === undefined ? "unknown" : `${v.shown ? "SHOWN" : "hidden"} ${Math.round((v.share ?? 0) * 100)}% by ${v.method}`;
     lines.push(
-      `| ${r.code} | $${r.price} | ${cell("common")} | ${cell("uncommon")} | ${cell("rare")} | ${cell("epic")} | ${weight ? pct(expected, weight) : "-"} | ${r.pulls.core}/${r.pulls.n} (${pct(r.pulls.core, r.pulls.n)}) | ${other} |`,
+      `| ${r.code} | $${r.price} | ${cell("common")} | ${cell("uncommon")} | ${cell("rare")} | ${cell("epic")} | ${weight ? pct(expected, weight) : "-"} | ${r.pulls.core}/${r.pulls.n} (${pct(r.pulls.core, r.pulls.n)}) | ${other} | ${rule} |`,
     );
   }
   lines.push("");

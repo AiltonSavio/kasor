@@ -5,6 +5,9 @@
 import { address } from "@solana/kit";
 import { rpc } from "../lib/chain";
 import { CC_API, CORE_PROGRAM } from "../lib/config";
+import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
+import { TIER_KEYS, type TierKey } from "../lib/packs";
+import { WindowLimiter } from "./rateLimit";
 
 export type PackCard = {
   address: string;
@@ -76,7 +79,11 @@ export function parsePulls(text: string): Page<Pull> {
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
 }
 
-type Deps = { now?: () => number; fetchFn?: typeof fetch };
+type Limiter = { acquire: () => Promise<void> };
+type Deps = { now?: () => number; fetchFn?: typeof fetch; limiter?: Limiter };
+
+/** Collector Crypt allows about 50 requests in ten minutes: stay under it, with room for the pack list and the probes. */
+const ccLimiter = new WindowLimiter(40, 600_000);
 const TTL_MS = 5 * 60_000;
 const pages = new Map<string, { at: number; page: Page<PackCard | Pull> }>();
 
@@ -90,6 +97,7 @@ async function cached<T extends PackCard>(
   const hit = pages.get(key);
   if (hit && now - hit.at < TTL_MS) return hit.page as Page<T>;
   try {
+    await (deps.limiter ?? ccLimiter).acquire();
     const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, { cache: "no-store" });
     if (!res.ok) return undefined;
     const page = parse(await res.text());
@@ -131,45 +139,131 @@ export function pullsPage(code: string, cursor: string | undefined, deps: Deps =
 /** The program that owns each account, by address; undefined for an account that does not exist. */
 export type OwnersOf = (addresses: string[]) => Promise<Map<string, string | undefined>>;
 
+/** `getMultipleAccounts` takes at most 100 addresses a call: the list in batches, duplicates left out. */
+export function batchesOf(addresses: string[], size = 100): string[][] {
+  const unique = [...new Set(addresses)];
+  const out: string[][] = [];
+  for (let i = 0; i < unique.length; i += size) out.push(unique.slice(i, i + size));
+  return out;
+}
+
 export const ownersOnChain: OwnersOf = async (addresses) => {
-  const { value } = await rpc
-    .getMultipleAccounts(
-      addresses.map((a) => address(a)),
-      { encoding: "base64", dataSlice: { offset: 0, length: 0 } },
-    )
-    .send();
-  return new Map(addresses.map((a, i) => [a, value[i]?.owner]));
+  const out = new Map<string, string | undefined>();
+  for (const batch of batchesOf(addresses)) {
+    const { value } = await rpc
+      .getMultipleAccounts(
+        batch.map((a) => address(a)),
+        { encoding: "base64", dataSlice: { offset: 0, length: 0 } },
+      )
+      .send();
+    batch.forEach((a, j) => out.set(a, value[j]?.owner));
+  }
+  return out;
 };
 
-const verdicts = new Map<string, { at: number; core: boolean }>();
+/** The standard of each pull in the winners feed: Core, anything else, or not stated. Undefined when the body is no feed. */
+export function parsePullCounts(text: string): PullCounts | undefined {
+  const body = parseJson(text);
+  if (!Array.isArray(body.data)) return undefined;
+  const counts: PullCounts = { core: 0, notCore: 0, unknown: 0 };
+  for (const row of body.data) {
+    const standard = obj(obj(row).nft).nft_standard;
+    if (typeof standard !== "string" || standard.length === 0) counts.unknown++;
+    else if (standard === "core") counts.core++;
+    else counts.notCore++;
+  }
+  return counts;
+}
+
+type Verdicts = { at: number; verdict: CoreVerdict };
+const verdicts = new Map<string, Verdicts>();
+const refreshing = new Set<string>();
+const DAY_MS = 24 * 3_600_000;
+const TIER_SAMPLE = 100;
+
+type CorePack = { code: string; odds: Partial<Record<TierKey, number>> };
+type VerdictDeps = Deps & { owners?: OwnersOf; background?: (work: Promise<unknown>) => void };
+
+async function fetchText(path: string, deps: Deps): Promise<string | undefined> {
+  try {
+    await (deps.limiter ?? ccLimiter).acquire();
+    const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, { cache: "no-store" });
+    return res.ok ? await res.text() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
- * Whether every card on the machine's first page is a Metaplex Core asset, the only kind our program can hold.
- * `getNfts` does not say which standard a card is, so the owner of each card's account decides. Only a verdict read
- * from the chain is a verdict: it is kept for five minutes and, when a later read fails, it stands as the last known
- * one. When nothing was ever read (the page or the chain could not be asked) the answer is undefined: unknown, which
- * is not the same as "not Core".
+ * Reads the evidence and decides: the last 50 pulls first (one request); when fewer than 20 state their standard, a
+ * sample of each tier is read and each card's account checked on chain (four requests and the RPC). Undefined when
+ * something needed could not be read: a failed read is unknown, never a decision.
  */
-export async function machineIsCore(
-  code: string,
-  deps: Deps & { owners?: OwnersOf } = {},
-): Promise<boolean | undefined> {
-  const now = (deps.now ?? Date.now)();
-  const known = verdicts.get(code);
-  if (known && now - known.at < TTL_MS) return known.core;
-  const page = await packPage(code, undefined, deps);
-  if (!page) return known?.core;
+async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict | undefined> {
+  const code = encodeURIComponent(pack.code);
+  const winnersText = await fetchText(`/api/getAllWinners?packType=${code}&count=50`, deps);
+  if (winnersText === undefined) return undefined;
+  const pulls = parsePullCounts(winnersText);
+  const first = coreVerdict({ pulls, odds: pack.odds });
+  if (first.method === "pulls") return first;
+
+  const samples = await Promise.all(
+    TIER_KEYS.map(async (tier) => {
+      const text = await fetchText(`/api/getNfts?code=${code}&rarity=${tier}&limit=${TIER_SAMPLE}`, deps);
+      return text === undefined
+        ? undefined
+        : { tier, addresses: parsePackCards(text).items.map((c) => c.address) };
+    }),
+  );
+  if (samples.some((s) => s === undefined)) return undefined;
+  const found = samples.flatMap((s) => (s ? [s] : []));
+  let owners: Map<string, string | undefined>;
   try {
-    const owners = await (deps.owners ?? ownersOnChain)(page.items.map((c) => c.address));
-    const core = page.items.every((c) => owners.get(c.address) === CORE_PROGRAM);
-    verdicts.set(code, { at: now, core });
-    return core;
+    owners = await (deps.owners ?? ownersOnChain)(found.flatMap((s) => s.addresses));
   } catch {
-    return known?.core;
+    return undefined;
   }
+  const tiers: TierShare[] = found.map((s) => ({
+    tier: s.tier,
+    core: s.addresses.filter((a) => owners.get(a) === CORE_PROGRAM).length,
+    n: s.addresses.length,
+  }));
+  const verdict = coreVerdict({ pulls, tiers, odds: pack.odds });
+  return verdict.method === "unknown" ? undefined : verdict;
+}
+
+/**
+ * Whether a machine's pulls are mostly Cards we can hold, and the Core share, kept for a day. A verdict older than a
+ * day is still served at once while a refresh runs in the background; a refresh that fails changes nothing. Only a
+ * verdict read from the service and the chain is stored, so unknown is returned as undefined and never stored.
+ */
+export async function machineVerdict(
+  pack: CorePack,
+  deps: VerdictDeps = {},
+): Promise<CoreVerdict | undefined> {
+  const now = (deps.now ?? Date.now)();
+  const known = verdicts.get(pack.code);
+  if (known && now - known.at < DAY_MS) return known.verdict;
+  if (known) {
+    if (!refreshing.has(pack.code)) {
+      refreshing.add(pack.code);
+      const work = evaluate(pack, deps)
+        .then((v) => {
+          if (v) verdicts.set(pack.code, { at: now, verdict: v });
+        })
+        .catch(() => undefined)
+        .finally(() => refreshing.delete(pack.code));
+      (deps.background ?? ((w) => void w))(work);
+    }
+    return known.verdict;
+  }
+  const verdict = await evaluate(pack, deps);
+  if (verdict) verdicts.set(pack.code, { at: now, verdict });
+  return verdict;
 }
 
 export function forgetPackPages(): void {
   pages.clear();
   verdicts.clear();
+  refreshing.clear();
 }

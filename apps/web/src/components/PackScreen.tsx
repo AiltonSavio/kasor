@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { CoreNote } from "./CoreNote";
 import { PackCarousel } from "./PackCarousel";
 import { PackTabs } from "./PackTabs";
 import { SiteHeader } from "./SiteHeader";
@@ -55,13 +56,14 @@ export function PackScreen(p: PackScreenProps) {
               onOpen={(i) => p.packs?.[i] && p.onOpen(p.packs[i])}
               leaving={p.leaving}
             />
-            <div className="pack-info" key={pack.code}>
+            <div className="pack-info" key={`info-${pack.code}`}>
               <h1 className="pack-title">{pack.name}</h1>
               <p className="pack-facts">
                 A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
                 <span aria-hidden="true"> · </span>
                 <span className="nowrap">Epic {formatOdds(epicOdds(pack))}</span>
               </p>
+              <CoreNote share={pack.coreShare} />
               {p.error ? (
                 <p className="error" role="alert">
                   {p.error}
@@ -77,7 +79,7 @@ export function PackScreen(p: PackScreenProps) {
               </button>
               {p.rip.hint}
             </div>
-            <PackTabs pack={pack} key={pack.code} />
+            <PackTabs pack={pack} key={`tabs-${pack.code}`} />
           </>
         ) : null}
       </main>

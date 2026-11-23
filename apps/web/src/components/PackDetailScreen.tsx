@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { accentFor, commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
+import { CoreNote } from "./CoreNote";
 import { PackArt } from "./PackArt";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
@@ -36,6 +37,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
             <span aria-hidden="true"> · </span>
             <span className="nowrap">Epic {formatOdds(epicOdds(pack))}</span>
           </p>
+          <CoreNote share={pack.coreShare} />
           <div className="pack-page-art">
             <PackArt pack={pack} accent={accentFor(pack.price)} />
           </div>
