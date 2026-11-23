@@ -37,7 +37,7 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
     {
       heading: "Who runs this",
       paragraphs: [
-        `${n.product} is run by ${n.operator}, an individual. There is no company behind it. You can write to ${n.email}.`,
+        `${n.product} is run by ${n.operator}, an individual ("the operator"). There is no company behind it. You can write to ${n.email}.`,
         `${n.product} is operated independently. It is not endorsed, audited or guaranteed by ${n.vault} or ${n.venue}.`,
       ],
     },
@@ -53,7 +53,7 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       heading: "What it costs",
       paragraphs: [
         "A fee of 1% of the amount you draw, charged when you draw.",
-        `On packs from machines ${n.operator} has adopted from ${n.vault}, a Pack Fee of 2% of the pack's price comes out of the value of the pack, and is paid again when its Card is bought back.`,
+        `On packs from machines the operator has adopted from ${n.vault}, there is a Pack Fee of 2% of the pack's price in total: half is taken when the pack is bought, and the other half only if its Card is sold back to ${n.vault}. On a $50 pack that is $0.50 when you buy it, and another $0.50 if the Card is sold back.`,
         `${n.venue} charges its own trading fees on your trade. The amounts on the borrow sheet when you approve are the ones that apply; if they are not what you expect, do not approve.`,
       ],
     },
@@ -63,7 +63,7 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
         "Every Loan has a Deadline, shown before you borrow. Before it you can repay and take the Card back, or give up the Card yourself.",
         `At the Deadline anyone may sell the Card to ${n.vault} at its buyback price. The pool keeps what you owe and the rest is yours: it goes to your wallet, or waits in your Claim account until you collect it.`,
         `In the last hour before the buyback window ends, anyone may sell the Card at any ${n.vault} price that repays the Loan. You may then receive less than the borrow sheet showed.`,
-        `If ${n.vault} does not buy the Card back and you do not repay, then seven days after the buyback window ends (and at least ten days after you borrowed, whichever is later) the Card becomes ${n.operator}'s and you receive nothing more, whatever the Card is worth. This can happen through no fault of yours, for example if ${n.vault} cannot pay or our automatic sale is down.`,
+        `If ${n.vault} does not buy the Card back and you do not repay, then seven days after the buyback window ends (and at least ten days after you borrowed, whichever is later) the Card becomes the operator's and you receive nothing more, whatever the Card is worth. This can happen through no fault of yours, for example if ${n.vault} cannot pay or our automatic sale is down.`,
       ],
     },
     {
@@ -90,7 +90,7 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       heading: "Privacy",
       paragraphs: [
         `${n.product} asks for no name and no account. It reads your wallet address, which is public on the chain.`,
-        `When you borrow you may leave an email address. It is optional. We keep it for that Loan only, and use it for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes ${n.operator}'s, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
+        `When you borrow you may leave an email address. It is optional. We keep it for that Loan only, and use it for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
         `Questions about your data: ${n.email}.`,
       ],
     },
@@ -102,7 +102,7 @@ export function MAINNET_RISKS(n: TermsNames): string[] {
   return [
     `${n.vault}'s buyback is a promise. It can pause, run short of money or refuse a Card. If it does not pay, the pool is not repaid and you keep the right to take your Card back by repaying.`,
     `${n.vault} can move, burn or freeze any Card, including one held for your Loan. Nothing in our program can remove those powers.`,
-    `If ${n.vault} does not buy the Card back and you do not repay, the Card becomes ${n.operator}'s: seven days after the buyback window ends, and at least ten days after you borrowed, you receive nothing more, whatever the Card is worth. This can happen through no fault of yours.`,
+    `If ${n.vault} does not buy the Card back and you do not repay, the Card becomes the operator's: seven days after the buyback window ends, and at least ten days after you borrowed, you receive nothing more, whatever the Card is worth. This can happen through no fault of yours.`,
     "In the last hour before the buyback window ends the pool comes first: anyone may sell the Card at any price that repays the Loan, and you may receive less than the borrow sheet showed.",
     "A trade can lose the whole amount you drew. The Card is then what you have left, and you can keep it only by repaying the Loan.",
     `${n.venue}'s terms prohibit wallets in the United States, so the app is not for US users.`,
