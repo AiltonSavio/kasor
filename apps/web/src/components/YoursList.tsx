@@ -1,38 +1,23 @@
 import Link from "next/link";
 import { windowLeft } from "@/lib/cardData";
 import { formatCountdown } from "@/lib/live";
-import { MARKETS } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionState, positionWord } from "@/lib/position";
 import { cardPath } from "@/lib/routes";
 import { type BetRow, buildSections, type OwnedRow, type PerpRow, type YoursRow } from "@/lib/yoursSections";
 import { GlowSlab } from "./GlowSlab";
-import { Sparkline } from "./Sparkline";
-
-function Direction({ side }: { side: "long" | "short" }) {
-  return (
-    <svg className="dir" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d={side === "long" ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M6 13l6 6 6-6"}
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+import { Pill } from "./Pill";
 
 function Frame({
   row,
   glow,
-  children,
-  aside,
+  sub,
+  pills,
 }: {
   row: YoursRow;
   glow?: "profit" | "loss" | "flat";
-  children: React.ReactNode;
-  aside?: React.ReactNode;
+  sub?: React.ReactNode;
+  pills: React.ReactNode;
 }) {
   return (
     <li>
@@ -42,75 +27,79 @@ function Frame({
           <span className="yours-name" title={row.name}>
             {row.name}
           </span>
-          {children}
+          {sub ? <span className="muted yours-sub">{sub}</span> : null}
         </span>
-        <span className="yours-side">
-          <span className="yours-value">{formatUsdc(row.value)}</span>
-          {aside}
-        </span>
+        <span className="yours-pills">{pills}</span>
       </Link>
     </li>
   );
 }
 
-function PositionAside({ row }: { row: PerpRow | BetRow }) {
-  const pnl = pnlText(row.pnl);
+function PnlPill({ pnl }: { pnl: bigint }) {
+  const t = pnlText(pnl);
   return (
-    <>
-      <span className={`yours-pnl pnl-${pnl.state}`}>
-        <span className="pnl-word">{pnl.word}</span> {pnl.amount}
-      </span>
-      <Sparkline values={row.spark ?? []} state={pnl.state} />
-    </>
+    <Pill tone={t.state === "flat" ? "neutral" : t.state}>
+      <span className="visually-hidden">{t.word} </span>
+      {t.amount}
+    </Pill>
   );
-}
-
-function DeadlineChip({ row, now }: { row: PerpRow | BetRow; now: bigint }) {
-  if (row.deadline === undefined) return null;
-  return <span className="b-chip">{formatCountdown(row.deadline - now)}</span>;
 }
 
 function Perp({ row, now }: { row: PerpRow; now: bigint }) {
   return (
-    <Frame row={row} glow={positionState(row.pnl)} aside={<PositionAside row={row} />}>
-      <span className="yours-line">
-        <span className="coin small" aria-hidden="true">
-          {MARKETS[row.market].glyph}
-        </span>
-        <Direction side={row.side} />
-        <strong>{positionWord(row.side, row.leverage)}</strong>
-        <span className="muted">{row.market}</span>
-      </span>
-      <span className="muted">Owed {formatUsdc(row.owed)}</span>
-      <DeadlineChip row={row} now={now} />
-    </Frame>
+    <Frame
+      row={row}
+      glow={positionState(row.pnl)}
+      sub={
+        <>
+          {row.market} · Owed {formatUsdc(row.owed)}
+          {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
+        </>
+      }
+      pills={
+        <>
+          <Pill tone={row.side === "long" ? "profit" : "loss"}>{positionWord(row.side, row.leverage)}</Pill>
+          <PnlPill pnl={row.pnl} />
+        </>
+      }
+    />
   );
 }
 
 function Bet({ row, now }: { row: BetRow; now: bigint }) {
   return (
-    <Frame row={row} glow={positionState(row.pnl)} aside={<PositionAside row={row} />}>
-      <span className="yours-line">
-        <span className="coin small" aria-hidden="true">
-          &#10003;
-        </span>
-        <strong>{row.outcome === "yes" ? "Yes" : "No"}</strong>
-      </span>
-      <span className="yours-question">{row.question}</span>
-      <span className="muted">Owed {formatUsdc(row.owed)}</span>
-      <DeadlineChip row={row} now={now} />
-    </Frame>
+    <Frame
+      row={row}
+      glow={positionState(row.pnl)}
+      sub={
+        <>
+          {row.question} · Owed {formatUsdc(row.owed)}
+          {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
+        </>
+      }
+      pills={
+        <>
+          <Pill tone={row.outcome === "yes" ? "profit" : "loss"}>{row.outcome === "yes" ? "Yes" : "No"}</Pill>
+          <PnlPill pnl={row.pnl} />
+        </>
+      }
+    />
   );
 }
 
 function Owned({ row, nowDate }: { row: OwnedRow; nowDate: Date }) {
   const left = windowLeft(row.windowEndsAt, nowDate);
   return (
-    <Frame row={row}>
-      {row.grade ? <span className="muted">{row.grade}</span> : null}
-      <span className="kept-chip">{row.status ?? "Kept"}</span>
-      {left ? <span className="muted">Buyback Window {left}</span> : null}
-    </Frame>
+    <Frame
+      row={row}
+      sub={[row.grade, left ? `Buyback Window ${left}` : undefined].filter(Boolean).join(" · ") || undefined}
+      pills={
+        <>
+          {row.status ? <Pill>{row.status}</Pill> : <Pill>Kept</Pill>}
+          <Pill>{formatUsdc(row.value)}</Pill>
+        </>
+      }
+    />
   );
 }
 
@@ -125,7 +114,7 @@ export function YoursList({ rows, now, nowDate }: { rows: YoursRow[]; now: bigin
             {section.title}
             <span className="yours-count">{section.rows.length}</span>
           </h2>
-          <ul className="yours-rows">
+          <ul className="yours-card">
             {section.rows.map((row) =>
               row.kind === "perp" ? (
                 <Perp key={row.card} row={row} now={now} />

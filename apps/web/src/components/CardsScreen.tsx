@@ -8,14 +8,16 @@ import { browserStore, readSold } from "@/lib/history";
 import type { MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
-import { chartPoints, fetchCandles, pnlSeries } from "@/lib/priceHistory";
 import { cardPath, HOME } from "@/lib/routes";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { Collect } from "./Collect";
+import { GlowSlab } from "./GlowSlab";
+import { Pill } from "./Pill";
 import { SiteHeader } from "./SiteHeader";
+import { Tile } from "./Tile";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
 
@@ -29,7 +31,6 @@ export function CardsScreen() {
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
-  const [sparks, setSparks] = useState<Record<string, number[]>>({});
   const [now, setNow] = useState(() => new Date());
 
   const refreshClaim = useCallback(async () => {
@@ -113,7 +114,6 @@ export function CardsScreen() {
           side: trade.side,
           leverage: trade.leverage,
           deadline: item.loan.deadline,
-          spark: sparks[item.card.address],
         });
       } else {
         out.push({
@@ -136,42 +136,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices, sparks]);
-
-  // A sparkline per position: its profit and loss at each close since entry, from Coinbase's candles.
-  const positionKey = yours?.loans
-    .map((l) => (l.loan.state === "drawn" ? l.card.address : ""))
-    .filter(Boolean)
-    .join(",");
-  useEffect(() => {
-    if (!yours || !positionKey) return;
-    let cancelled = false;
-    (async () => {
-      for (const item of yours.loans) {
-        const trade = item.loan.state === "drawn" ? loadTrade(item.card.address) : undefined;
-        if (!trade || !isFilled(trade) || trade.filledAt === undefined) continue;
-        const entryTime = Math.floor(trade.filledAt / 1000);
-        const candles = await fetchCandles(trade.market, entryTime, Math.floor(Date.now() / 1000));
-        if (cancelled) return;
-        const points = chartPoints(
-          candles,
-          { time: entryTime, price: trade.entryPrice },
-          {
-            time: Math.floor(Date.now() / 1000),
-            price: candles[candles.length - 1]?.close ?? trade.entryPrice,
-          },
-        );
-        const series = pnlSeries(
-          trade,
-          points.map((p) => ({ time: p.time, close: p.price })),
-        ).map((p) => Number(p.pnl));
-        setSparks((current) => ({ ...current, [item.card.address]: series }));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [yours, positionKey]);
+  }, [yours, prices]);
 
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
@@ -214,45 +179,33 @@ export function CardsScreen() {
           </div>
         ) : (
           <>
-            <dl className="yours-totals">
-              <div>
-                <dt>Cards</dt>
-                <dd>{formatUsdc(totals.cards)}</dd>
-              </div>
-              <div>
-                <dt>Owed</dt>
-                <dd>{formatUsdc(totals.owed)}</dd>
-              </div>
-              <div>
-                <dt>Positions</dt>
-                <dd className={`pnl-${positionsState}`}>
-                  {positionsState === "profit" ? "+" : positionsState === "loss" ? "−" : ""}
-                  {cents(positions < 0n ? -positions : positions)}
-                </dd>
-              </div>
-            </dl>
+            <div className="stat-row totals3">
+              <Tile label="Cards" value={formatUsdc(totals.cards)} />
+              <Tile label="Owed" value={formatUsdc(totals.owed)} />
+              <Tile
+                label="Positions"
+                tone={positionsState === "flat" ? undefined : positionsState}
+                value={`${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`}
+              />
+            </div>
             <YoursList rows={named} now={nowSeconds} nowDate={now} />
             {sold.length > 0 ? (
               <section className="yours-section" aria-labelledby="sec-sold">
                 <h2 id="sec-sold" className="yours-heading">
                   Sold<span className="yours-count">{sold.length}</span>
                 </h2>
-                <ul className="yours-rows">
+                <ul className="yours-card">
                   {sold.map((r) => (
                     <li key={r.card}>
                       <Link className="yours-row" href={cardPath(r.card)}>
-                        {r.imageUrl ? (
-                          // biome-ignore lint/performance/noImgElement: the Player's own Card from Collector Crypt
-                          <img className="card-thumb dim" src={r.imageUrl} alt="" />
-                        ) : (
-                          <span className="card-thumb" />
-                        )}
+                        <GlowSlab url={r.imageUrl} name={r.name} className="yours-thumb" />
                         <span className="yours-text">
-                          <span className="yours-name">{r.name}</span>
-                          <span className="muted">Sold</span>
+                          <span className="yours-name" title={r.name}>
+                            {r.name}
+                          </span>
                         </span>
-                        <span className="yours-side">
-                          <span className="yours-value">{formatUsdc(BigInt(r.refund))}</span>
+                        <span className="yours-pills">
+                          <Pill>Sold {formatUsdc(BigInt(r.refund))}</Pill>
                         </span>
                       </Link>
                     </li>

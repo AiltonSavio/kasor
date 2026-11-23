@@ -10,12 +10,14 @@ import type { Reveal } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
 import { valueBar, windowFraction } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
-import type { Pack } from "@/lib/packs";
+import { formatRange, type Pack } from "@/lib/packs";
 import { CARDS } from "@/lib/routes";
 import type { CardDetails } from "@/server/cardData";
 import { GlowSlab } from "./GlowSlab";
 import { Meter } from "./Meter";
+import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
+import { Tile } from "./Tile";
 
 const TIER_NAMES: Record<string, string> = {
   common: "Common",
@@ -64,7 +66,7 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
     ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
     : undefined;
   const standing = pack && insured !== undefined ? pullStanding(pack, insured) : undefined;
-  const bar =
+  const _bar =
     insured !== undefined && borrowUpTo !== undefined
       ? valueBar({ insured, buyback, borrowUpTo })
       : undefined;
@@ -85,8 +87,8 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
           <GlowSlab url={reveal.card.imageUrl} name={name} />
         </div>
 
-        <div className="card-page-body">
-          <div>
+        <div className="card-page-body owned-body">
+          <div className="owned-head">
             <h1 className={`card-title title-${titleSize(name)}`} title={name}>
               {name}
             </h1>
@@ -96,49 +98,57 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
                 {year ? `, ${year}` : ""}
               </p>
             ) : null}
+            {grade ? <p className="owned-grade">{grade.value}</p> : null}
+            {cert ? (
+              <p className="owned-cert">
+                {cert.href ? (
+                  <a href={cert.href} target="_blank" rel="noreferrer">
+                    Cert {cert.value}
+                  </a>
+                ) : (
+                  `Cert ${cert.value}`
+                )}
+              </p>
+            ) : null}
           </div>
 
-          {grade || cert ? (
-            <div className="line-row ruled">
-              <span className="line-label">{grade?.value ?? "Grade"}</span>
-              {cert ? (
-                <span className="line-value">
-                  {cert.href ? (
-                    <a href={cert.href} target="_blank" rel="noreferrer">
-                      Cert {cert.value}
-                    </a>
-                  ) : (
-                    `Cert ${cert.value}`
-                  )}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          {insured !== undefined ? (
-            <div className="line-row ruled">
-              <span className="line-label">Insured value</span>
-              <span className="line-value">
-                {dollars(insured)} <span className="muted source">Collector Crypt</span>
-              </span>
-            </div>
-          ) : null}
+          <div className="stat-row">
+            {insured !== undefined ? <Tile label="Insured value" value={dollars(insured)} /> : null}
+            <Tile
+              label="Buyback Price"
+              value={
+                <>
+                  {price}
+                  {pack ? <span className="stat-sub"> · {pack.buybackPct}%</span> : null}
+                </>
+              }
+            />
+            {borrowUpTo !== undefined ? (
+              <Tile label="Borrow up to" value={formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} wide />
+            ) : null}
+          </div>
 
           {standing && pack ? (
-            <section className="fact-block ruled pad">
-              <h2 className="block-title">Where this pull sits in the pack</h2>
-              <ul className="tier-bars">
+            <section className="owned-section">
+              <h2 className="block-title">Where this pull sits in its pack</h2>
+              <div className="tier-tiles">
                 {[...pack.tiers]
                   .sort((a, b) => a.from - b.from)
                   .map((t) => (
-                    <li key={t.key} className={t.key === standing.tier ? "tier-bar here" : "tier-bar"}>
-                      <span className="tier-bar-name">{TIER_NAMES[t.key] ?? t.key}</span>
-                      <span className="tier-bar-track" aria-hidden="true">
-                        <span style={{ width: `${Math.max(t.odds * 100, 2)}%` }} />
+                    <div key={t.key} className={t.key === standing.tier ? "tier-tile here" : "tier-tile"}>
+                      <span className="tier-tile-top">
+                        <span className="tier-tile-name">{TIER_NAMES[t.key] ?? t.key}</span>
+                        <Pill>{Math.round(t.odds * 100)}%</Pill>
+                        {t.key === standing.tier ? (
+                          <span className="tier-check" role="img" aria-label="This Card">
+                            {"\u2713"}
+                          </span>
+                        ) : null}
                       </span>
-                      <span className="tier-bar-pct">{Math.round(t.odds * 100)}%</span>
-                    </li>
+                      <span className="muted">{formatRange(t.from, t.to)}</span>
+                    </div>
                   ))}
-              </ul>
+              </div>
               <p className="standing">
                 {standing.betterThanPct > 0
                   ? `A better pull than ${standing.betterThanPct}% of this pack's pulls`
@@ -146,75 +156,28 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
                 {" · "}
                 {standing.timesPackPrice.toFixed(1)}x the pack price
               </p>
-              <p className="muted source">
-                From the pack's published odds and tier value ranges. {TIER_NAMES[standing.tier]} pulls come
-                up {standing.tierPct}% of the time.
-              </p>
-            </section>
-          ) : null}
-
-          {bar && insured !== undefined && borrowUpTo !== undefined ? (
-            <section className="fact-block ruled pad">
-              <div className="value-bar" aria-hidden="true">
-                <span className="vb-insured" style={{ width: "100%" }} />
-                <span className="vb-buyback" style={{ width: `${bar.buyback * 100}%` }} />
-                <span className="vb-borrow" style={{ width: `${bar.borrow * 100}%` }} />
-              </div>
-              <dl className="value-labels">
-                <div>
-                  <dt>Borrow up to</dt>
-                  <dd>{formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}</dd>
-                </div>
-                <div>
-                  <dt>Buyback Price</dt>
-                  <dd>{price}</dd>
-                </div>
-                <div>
-                  <dt>Insured value</dt>
-                  <dd>{dollars(insured)}</dd>
-                </div>
-              </dl>
+              <p className="muted source">From the pack's published odds and tier value ranges.</p>
             </section>
           ) : null}
 
           {pop ? (
-            <section className="fact-block ruled pad">
-              <p className="owed-line">
-                <strong>{pop.atGrade.toLocaleString("en-US")}</strong> of {pop.total.toLocaleString("en-US")}{" "}
-                graded at this grade
-                {pop.updated ? (
-                  <span className="muted source">
-                    {" "}
-                    · Gemrate, as of{" "}
-                    {new Date(pop.updated).toLocaleDateString("en-GB", {
-                      day: "numeric",
-                      month: "short",
-                      timeZone: "UTC",
-                    })}
-                  </span>
-                ) : null}
-              </p>
-              <Meter fraction={pop.atGrade / pop.total} />
-            </section>
+            <Tile
+              wide
+              label="PSA population"
+              value={`${pop.atGrade.toLocaleString("en-US")} of ${pop.total.toLocaleString("en-US")}`}
+            />
           ) : null}
 
           {left ? (
-            <section className="fact-block ruled pad">
-              <div className="line-row bare">
-                <span className="line-label">Buyback Window</span>
-                <span className="b-chip">{left}</span>
-              </div>
+            <div className="stat-tile wide window-tile">
+              <span className="stat-label">Buyback Window</span>
+              <span className="stat-chip">{left}</span>
               <Meter fraction={used ?? 0} />
-            </section>
+            </div>
           ) : null}
 
           {details?.askPrice !== undefined ? (
-            <section className="fact-block ruled pad">
-              <p className="owed-line">
-                Listed at <strong>{dollars(details.askPrice)}</strong>{" "}
-                <span className="muted source">asking price, Collector Crypt marketplace</span>
-              </p>
-            </section>
+            <Tile wide label="Listed on Collector Crypt's marketplace" value={dollars(details.askPrice)} />
           ) : null}
 
           {note ? <p className="muted">{note}</p> : null}

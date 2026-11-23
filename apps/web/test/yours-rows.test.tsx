@@ -26,7 +26,7 @@ describe("Your Cards, drawn", () => {
     expect(out).not.toContain("On a perp");
     expect(out).not.toContain("On a prediction market");
   });
-  it("shows a long with its arrow, word, signed Profit, Owed and Deadline, and a green sparkline", () => {
+  it("shows a long with its pill, signed Profit, Owed and Deadline", () => {
     const out = html([longRow]);
     expect(out).toContain("Long 5x");
     expect(out).toContain("BTC");
@@ -34,17 +34,17 @@ describe("Your Cards, drawn", () => {
     expect(out).toContain("+$8.40");
     expect(out).toContain("Owed $84.84");
     expect(out).toContain("glow-profit");
-    expect(out).toContain("spark-profit");
+    expect(out).toContain("pill-tag tone-profit");
     expect(out).toContain("16m 40s");
   });
-  it("shows a short with its word, Loss and minus sign, and a red glow and sparkline", () => {
+  it("shows a short with its pill, Loss and the minus sign, and a red glow", () => {
     const out = html([shortRow]);
     expect(out).toContain("Short 5x");
     expect(out).toContain("ETH");
     expect(out).toContain("Loss");
     expect(out).toContain("−$3.10");
     expect(out).toContain("glow-loss");
-    expect(out).toContain("spark-loss");
+    expect(out).toContain("pill-tag tone-loss");
   });
   it("shows an owned Card with its grade, Kept and the Buyback Window left, and no glow", () => {
     const out = html([owned]);
