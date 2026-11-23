@@ -2445,3 +2445,161 @@ body:has(.action-bar) {
 .yours-row .glow-slab.glow-loss .slab {
   filter: drop-shadow(0 0 6px rgb(255 93 93 / 0.8)) drop-shadow(0 0 18px rgb(255 93 93 / 0.45));
 }
+
+/* ---- a Card she owns ---- */
+.card-set {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+
+.block-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.pad {
+  padding-top: 16px;
+}
+
+.source {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.standing {
+  margin: 0;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.line-row.bare {
+  min-height: 0;
+}
+
+.tier-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.tier-bar {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.tier-bar.here {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.tier-bar-track {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: #3a3a3a;
+  overflow: hidden;
+}
+
+.tier-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: #8a8a8a;
+}
+
+.tier-bar.here .tier-bar-track span {
+  background: var(--amber);
+}
+
+.tier-bar-pct {
+  text-align: right;
+}
+
+.value-bar {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: #3a3a3a;
+  overflow: hidden;
+}
+
+.value-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+
+.vb-insured {
+  background: #3a3a3a;
+}
+
+.vb-buyback {
+  background: #a9791c;
+}
+
+.vb-borrow {
+  background: var(--amber);
+}
+
+.value-labels {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+
+.value-labels dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.value-labels dd {
+  margin: 2px 0 0;
+  font-weight: 800;
+  font-size: 18px;
+}
+
+/* desktop: the same content in a centred column with the slab beside it */
+@media (min-width: 900px) {
+  .card-page {
+    max-width: 920px;
+    padding-bottom: 150px;
+  }
+
+  .card-page-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 340px) minmax(0, 480px);
+    justify-content: center;
+    gap: 64px;
+    align-items: start;
+  }
+
+  .card-page-slab {
+    position: sticky;
+    top: 24px;
+    padding-top: 28px;
+  }
+
+  .card-page-slab .glow-slab {
+    width: 100%;
+  }
+
+  .card-page-body {
+    padding-top: 28px;
+  }
+
+  .action-bar {
+    width: 480px;
+    left: calc(50% + 202px);
+    transform: none;
+    border-left: 0;
+    border-right: 0;
+  }
+}

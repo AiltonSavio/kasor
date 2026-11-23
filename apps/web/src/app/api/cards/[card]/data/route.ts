@@ -1,4 +1,4 @@
-import { cardFacts } from "@/server/cardData";
+import { cardDetails } from "@/server/cardData";
 
 export const dynamic = "force-dynamic";
 
@@ -6,5 +6,5 @@ export async function GET(_request: Request, { params }: { params: Promise<{ car
   const { card } = await params;
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(card))
     return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json({ facts: await cardFacts(card) });
+  return Response.json(await cardDetails(card));
 }

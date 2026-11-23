@@ -3,7 +3,7 @@
 import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchBuyback, stashedReveal } from "@/lib/cardData";
+import { fetchBuyback, packOf, stashedReveal } from "@/lib/cardData";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
@@ -80,7 +80,7 @@ export function CardScreen({ card }: { card: string }) {
         resume: loan?.state === "deposited",
         borrowable: info.core,
         reveal: {
-          packType: "",
+          packType: packOf(card) ?? "",
           buyback: buyback.price,
           buybackEndsAt: buyback.expiresAt,
           card: {
@@ -132,7 +132,7 @@ export function CardScreen({ card }: { card: string }) {
       ) : (
         <LoanView card={card} />
       )}
-      <CardData card={card} />
+      {loaded?.kind === "owned" ? null : <CardData card={card} />}
     </div>
   );
 }

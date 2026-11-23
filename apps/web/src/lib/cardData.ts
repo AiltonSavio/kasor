@@ -15,6 +15,17 @@ type Stored = {
   rarity?: string;
 };
 
+const PACK_OF = (card: string) => `card-margin:pack-of:${card}`;
+
+/** The pack a Card was ripped from, kept in this browser so its screen can say where the pull sits in that pack. */
+export function packOf(card: string): string | undefined {
+  try {
+    return localStorage.getItem(PACK_OF(card)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** After a rip the Reveal's data is kept for the Card's own screen, so it opens at once with its image and price. */
 export function stashReveal(reveal: Reveal): void {
   try {
@@ -27,6 +38,7 @@ export function stashReveal(reveal: Reveal): void {
       rarity: reveal.card.rarity,
     };
     sessionStorage.setItem(KEY(reveal.card.address), JSON.stringify(s));
+    if (reveal.packType) localStorage.setItem(PACK_OF(reveal.card.address), reveal.packType);
   } catch {
     // storage can be blocked
   }
