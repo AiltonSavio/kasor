@@ -13,6 +13,7 @@ import {
   packPolicy,
   parseMachines,
 } from "../lib/packs";
+import { machineIsCore } from "./packCards";
 
 type Probe = { rippable: boolean; at: number };
 const cache = new Map<string, Probe>();
@@ -48,7 +49,14 @@ export async function probeMachine(
 }
 
 export async function listPacks(
-  options: { now?: () => number; fetchFn?: typeof fetch; ceiling?: number; network?: Network } = {},
+  options: {
+    now?: () => number;
+    fetchFn?: typeof fetch;
+    ceiling?: number;
+    network?: Network;
+    /** Whether every card on the machine is a Metaplex Core asset; a machine that fails it is not offered. */
+    isCoreMachine?: (code: string) => Promise<boolean>;
+  } = {},
 ): Promise<Pack[]> {
   const policy = packPolicy(options.network ?? NETWORK);
   const now = (options.now ?? Date.now)();
@@ -67,9 +75,13 @@ export async function listPacks(
     names,
     policy.partnerMachines,
   );
+  const isCore =
+    options.isCoreMachine ?? ((code: string) => machineIsCore(code, { now: () => now, fetchFn }));
   const rippable = new Set<string>();
   for (const group of groups) {
     for (const pack of group) {
+      // A pull we cannot hold is a pack where Borrow and trade never appears: such a machine is skipped before it is probed.
+      if (!(await isCore(pack.code))) continue;
       if (!policy.probe) {
         // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
         const reported = cache.get(pack.code);

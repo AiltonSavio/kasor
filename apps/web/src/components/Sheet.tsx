@@ -63,122 +63,123 @@ export function Sheet({
   const canBorrow = range !== undefined && summary.deadline.ok;
   return (
     <div className="b-sheet">
-      <div className="b-card">
-        <div className="b-slab">
-          <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
-        </div>
-        <Badge className="b-badge" label="Buyback Price" amount={price} />
-      </div>
-
-      {range ? (
-        <section className="b-section" aria-label="Draw">
-          <div className="b-row bare">
-            <span className="b-label">Draw</span>
-            <span className="b-value big">{formatUsdc(principal)}</span>
+      <div className="b-scroll">
+        <div className="b-card">
+          <div className="b-slab">
+            <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
           </div>
-          <input
-            className="b-range"
-            type="range"
-            aria-label="Amount to draw"
-            min={Number(range.min / CENT)}
-            max={Number(range.max / CENT)}
-            step={1}
-            value={Number(principal / CENT)}
-            disabled={busy}
-            onChange={(e) => setPrincipal(BigInt(e.target.value) * CENT)}
-            style={{
-              ["--fill" as string]: `${(Number(principal - range.min) / Math.max(Number(range.max - range.min), 1)) * 100}%`,
-            }}
-          />
-          <p className="b-max">max {formatUsdc(range.max)}</p>
+          <Badge className="b-badge" label="Buyback Price" amount={price} />
+        </div>
+
+        {range ? (
+          <section className="b-section" aria-label="Draw">
+            <div className="b-row bare">
+              <span className="b-label">Draw</span>
+              <span className="b-value big">{formatUsdc(principal)}</span>
+            </div>
+            <input
+              className="b-range"
+              type="range"
+              aria-label="Amount to draw"
+              min={Number(range.min / CENT)}
+              max={Number(range.max / CENT)}
+              step={1}
+              value={Number(principal / CENT)}
+              disabled={busy}
+              onChange={(e) => setPrincipal(BigInt(e.target.value) * CENT)}
+              style={{
+                ["--fill" as string]: `${(Number(principal - range.min) / Math.max(Number(range.max - range.min), 1)) * 100}%`,
+              }}
+            />
+            <p className="b-max">max {formatUsdc(range.max)}</p>
+          </section>
+        ) : (
+          <p className="error">
+            This Card is too small to borrow against: the smallest Draw is {formatUsdc(limits.minDraw)}.
+          </p>
+        )}
+
+        <section className="b-section" aria-label="Trade">
+          <div className="b-row bare">
+            <span className="b-label">Trade</span>
+            <span className="b-value">SOL</span>
+          </div>
+          <div className="b-pills">
+            <fieldset className="b-pillset" aria-label="Direction">
+              {(["long", "short"] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={side === s}
+                  className={side === s ? "b-pill on" : "b-pill"}
+                  disabled={busy}
+                  onClick={() => setSide(s)}
+                >
+                  {s === "long" ? "Long" : "Short"}
+                </button>
+              ))}
+            </fieldset>
+            <fieldset className="b-pillset" aria-label="Leverage">
+              {LEVERAGES.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={leverage === l}
+                  className={leverage === l ? "b-pill on" : "b-pill"}
+                  disabled={busy}
+                  onClick={() => setLeverage(l)}
+                >
+                  {l}x
+                </button>
+              ))}
+            </fieldset>
+          </div>
+          {NETWORK === "devnet" ? <p className="b-note">Simulated on devnet: no order is placed.</p> : null}
         </section>
-      ) : (
-        <p className="error">
-          This Card is too small to borrow against: the smallest Draw is {formatUsdc(limits.minDraw)}.
-        </p>
-      )}
 
-      <section className="b-section" aria-label="Trade">
-        <div className="b-row bare">
-          <span className="b-label">Trade</span>
-          <span className="b-value">SOL</span>
+        <div className="b-rows">
+          <div className="b-row">
+            <span className="b-label">Position</span>
+            <span className="b-value">{formatUsdc(summary.position)}</span>
+          </div>
+          <div className="b-row">
+            <span className="b-label">Fee</span>
+            <span className="b-value">{formatUsdc(summary.fee)}</span>
+          </div>
+          <div className="b-row">
+            <span className="b-label">Deadline</span>
+            {summary.deadline.ok ? (
+              <span className="b-value">
+                {formatDeadline(summary.deadline.deadline)}
+                <span className="b-chip">{formatTimeLeft(summary.deadline.deadline - now)}</span>
+              </span>
+            ) : (
+              <span className="b-value">Too little time left on this buyback</span>
+            )}
+          </div>
         </div>
-        <div className="b-pills">
-          <fieldset className="b-pillset" aria-label="Direction">
-            {(["long", "short"] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={side === s}
-                className={side === s ? "b-pill on" : "b-pill"}
-                disabled={busy}
-                onClick={() => setSide(s)}
-              >
-                {s === "long" ? "Long" : "Short"}
-              </button>
-            ))}
-          </fieldset>
-          <fieldset className="b-pillset" aria-label="Leverage">
-            {LEVERAGES.map((l) => (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={leverage === l}
-                className={leverage === l ? "b-pill on" : "b-pill"}
-                disabled={busy}
-                onClick={() => setLeverage(l)}
-              >
-                {l}x
-              </button>
-            ))}
-          </fieldset>
-        </div>
-        {NETWORK === "devnet" ? <p className="b-note">Simulated on devnet: no order is placed.</p> : null}
-      </section>
 
-      <div className="b-rows">
-        <div className="b-row">
-          <span className="b-label">Position</span>
-          <span className="b-value">{formatUsdc(summary.position)}</span>
-        </div>
-        <div className="b-row">
-          <span className="b-label">Fee</span>
-          <span className="b-value">{formatUsdc(summary.fee)}</span>
-        </div>
-        <div className="b-row">
-          <span className="b-label">Deadline</span>
-          {summary.deadline.ok ? (
-            <span className="b-value">
-              {formatDeadline(summary.deadline.deadline)}
-              <span className="b-chip">{formatTimeLeft(summary.deadline.deadline - now)}</span>
-            </span>
-          ) : (
-            <span className="b-value">Too little time left on this buyback</span>
-          )}
+        <div className="b-print">
+          <p>
+            If the trade loses, you can pay {owed} to keep the Card, or let it go and receive{" "}
+            {formatUsdc(summary.receiveIfLetGo)}, which you collect here after the sale.
+          </p>
+          <p>Or sell now for {price} and trade with part of it.</p>
+          <p>
+            The {price} buyback is Collector Crypt's promise. If it is not paid, you repay {owed} to get the
+            Card back.
+          </p>
+          <p>
+            In the last hour before the buyback window ends, anyone can sell the Card at any price that repays
+            the loan, so you may then receive less than {formatUsdc(summary.receiveIfLetGo)}.
+          </p>
+          <p>
+            {NETWORK === "devnet"
+              ? "Two approvals: the Deposit, then the Draw. The trade is simulated on devnet; no order is placed."
+              : "Three approvals: the Deposit, the Draw, then the trade on Jupiter."}
+          </p>
         </div>
       </div>
-
-      <div className="b-print">
-        <p>
-          If the trade loses, you can pay {owed} to keep the Card, or let it go and receive{" "}
-          {formatUsdc(summary.receiveIfLetGo)}, which you collect here after the sale.
-        </p>
-        <p>Or sell now for {price} and trade with part of it.</p>
-        <p>
-          The {price} buyback is Collector Crypt's promise. If it is not paid, you repay {owed} to get the
-          Card back.
-        </p>
-        <p>
-          In the last hour before the buyback window ends, anyone can sell the Card at any price that repays
-          the loan, so you may then receive less than {formatUsdc(summary.receiveIfLetGo)}.
-        </p>
-        <p>
-          {NETWORK === "devnet"
-            ? "Two approvals: the Deposit, then the Draw. The trade is simulated on devnet; no order is placed."
-            : "Three approvals: the Deposit, the Draw, then the trade on Jupiter."}
-        </p>
-      </div>
-
       <div className="b-actions">
         {progress ? (
           <p className="progress" aria-live="polite">
