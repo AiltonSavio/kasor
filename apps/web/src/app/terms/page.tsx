@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { GuideLink } from "@/components/GuideLink";
 import { SiteHeader } from "@/components/SiteHeader";
 import { RISKS } from "@/lib/risks";
 import { HOME } from "@/lib/routes";
@@ -19,6 +20,9 @@ export default function Page() {
             <li key={risk}>{risk}</li>
           ))}
         </ol>
+        <p>
+          <GuideLink className="link-btn" />
+        </p>
         <p>
           <Link href={HOME} className="link-btn">
             Back to the packs

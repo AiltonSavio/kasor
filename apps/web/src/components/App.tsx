@@ -12,6 +12,7 @@ import { formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, packPath } from "@/lib/routes";
 import { Collect } from "./Collect";
+import { useGuide } from "./GuideProvider";
 import { PackArt } from "./PackArt";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
@@ -36,6 +37,7 @@ export function App({
 } = {}) {
   const { wallet, openConnect, fundedTick } = useWallet();
   const router = useRouter();
+  const guide = useGuide();
   const [screen, setScreen] = useState<Screen>({ name: "start" });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -122,6 +124,8 @@ export function App({
   const ripPackNow = async (chosen: Pack) => {
     if (!wallet) return openConnect();
     setError(undefined);
+    // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
+    await guide.beforePurchase(async () => undefined);
     // The chosen pack lifts and the others fade (a moment), then the rip screen takes over with the same pack.
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
