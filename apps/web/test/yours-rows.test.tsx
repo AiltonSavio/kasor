@@ -29,6 +29,7 @@ describe("Your Cards, drawn", () => {
   it("shows a long with its arrow, word, signed Profit, Owed and Deadline, and a green sparkline", () => {
     const out = html([longRow]);
     expect(out).toContain("Long 5x");
+    expect(out).toContain("BTC");
     expect(out).toContain("Profit");
     expect(out).toContain("+$8.40");
     expect(out).toContain("Owed $84.84");
@@ -39,6 +40,7 @@ describe("Your Cards, drawn", () => {
   it("shows a short with its word, Loss and minus sign, and a red glow and sparkline", () => {
     const out = html([shortRow]);
     expect(out).toContain("Short 5x");
+    expect(out).toContain("ETH");
     expect(out).toContain("Loss");
     expect(out).toContain("−$3.10");
     expect(out).toContain("glow-loss");

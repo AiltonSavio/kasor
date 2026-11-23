@@ -4,6 +4,7 @@ import { buildSections, type YoursRow } from "../src/lib/yoursSections";
 const owned = (card: string, value: bigint): YoursRow => ({ kind: "owned", card, name: card, value });
 const perp = (card: string, value: bigint, pnl: bigint, owed: bigint): YoursRow => ({
   kind: "perp",
+  market: "SOL",
   card,
   name: card,
   value,

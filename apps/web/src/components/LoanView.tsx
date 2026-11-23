@@ -11,11 +11,12 @@ import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { reclaimOutcome, settleOutcome } from "@/lib/live";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
+import { DEFAULT_MARKET } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import {
   closeTrade,
-  fetchSolPrice,
+  fetchMarketPrice,
   fillTrade,
   isFilled,
   loadTrade,
@@ -98,14 +99,15 @@ export function LoanView({ card }: { card: string }) {
     return () => clearInterval(id);
   }, [load]);
 
-  // SOL's price since the position's entry, from Coinbase's candles; read again each minute while the trade is open.
+  // The market's price since the position's entry, from Coinbase's candles; read again each minute while the trade is open.
   const filledAt = trade?.filledAt;
+  const market = trade?.market ?? DEFAULT_MARKET;
   const tradeOpen = trade !== undefined && trade.status !== "closed" && isFilled(trade);
   useEffect(() => {
     if (!tradeOpen || filledAt === undefined) return;
     let cancelled = false;
     const read = async () => {
-      const read = await fetchCandles(Math.floor(filledAt / 1000), Math.floor(Date.now() / 1000));
+      const read = await fetchCandles(market, Math.floor(filledAt / 1000), Math.floor(Date.now() / 1000));
       if (!cancelled) setCandles(read);
     };
     void read();
@@ -114,7 +116,7 @@ export function LoanView({ card }: { card: string }) {
       cancelled = true;
       clearInterval(id);
     };
-  }, [tradeOpen, filledAt]);
+  }, [tradeOpen, filledAt, market]);
 
   // The Loan is gone: how it ended is in the chain's own event, not in what this browser remembers.
   useEffect(() => {
@@ -136,7 +138,7 @@ export function LoanView({ card }: { card: string }) {
     let cancelled = false;
     const tick = async () => {
       try {
-        const p = await fetchSolPrice();
+        const p = await fetchMarketPrice(trade.market);
         if (cancelled) return;
         setPrice(p);
         if (trade.status === "requested") {
@@ -160,7 +162,7 @@ export function LoanView({ card }: { card: string }) {
   useEffect(() => {
     if (loan !== null || !trade || trade.status === "closed" || !isFilled(trade)) return;
     let cancelled = false;
-    fetchSolPrice().then(
+    fetchMarketPrice(trade.market).then(
       (p) => {
         if (cancelled) return;
         const closed = closeTrade(trade, p, Date.now());

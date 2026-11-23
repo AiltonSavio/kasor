@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { windowLeft } from "@/lib/cardData";
 import { formatCountdown } from "@/lib/live";
+import { MARKETS } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionState, positionWord } from "@/lib/position";
 import { cardPath } from "@/lib/routes";
@@ -72,10 +73,11 @@ function Perp({ row, now }: { row: PerpRow; now: bigint }) {
     <Frame row={row} glow={positionState(row.pnl)} aside={<PositionAside row={row} />}>
       <span className="yours-line">
         <span className="coin small" aria-hidden="true">
-          S
+          {MARKETS[row.market].glyph}
         </span>
         <Direction side={row.side} />
         <strong>{positionWord(row.side, row.leverage)}</strong>
+        <span className="muted">{row.market}</span>
       </span>
       <span className="muted">Owed {formatUsdc(row.owed)}</span>
       <DeadlineChip row={row} now={now} />

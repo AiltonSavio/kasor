@@ -5,11 +5,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
 import { browserStore, readSold } from "@/lib/history";
+import type { MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
 import { chartPoints, fetchCandles, pnlSeries } from "@/lib/priceHistory";
 import { cardPath, HOME } from "@/lib/routes";
-import { fetchSolPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
+import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
@@ -27,7 +28,7 @@ export function CardsScreen() {
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
-  const [price, setPrice] = useState<bigint>();
+  const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [sparks, setSparks] = useState<Record<string, number[]>>({});
   const [now, setNow] = useState(() => new Date());
 
@@ -62,24 +63,37 @@ export function CardsScreen() {
     }
   };
 
-  // SOL's live price for the open positions, read again every 30 seconds.
-  const hasPositions =
-    yours?.loans.some((l) => l.loan.state === "drawn" && loadTrade(l.card.address)) ?? false;
+  // The live price of each market with an open position, read again every 30 seconds.
+  const marketsInUse = [
+    ...new Set(
+      (yours?.loans ?? [])
+        .filter((l) => l.loan.state === "drawn")
+        .flatMap((l) => {
+          const trade = loadTrade(l.card.address);
+          return trade ? [trade.market] : [];
+        }),
+    ),
+  ]
+    .sort()
+    .join(",");
   useEffect(() => {
-    if (!hasPositions) return;
+    if (!marketsInUse) return;
     let cancelled = false;
-    const read = () =>
-      fetchSolPrice().then(
-        (p) => !cancelled && setPrice(p),
-        () => undefined,
-      );
-    void read();
+    const read = () => {
+      for (const market of marketsInUse.split(",") as MarketKey[]) {
+        fetchMarketPrice(market).then(
+          (p) => !cancelled && setPrices((current) => ({ ...current, [market]: p })),
+          () => undefined,
+        );
+      }
+    };
+    read();
     const id = setInterval(read, 30_000);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [hasPositions]);
+  }, [marketsInUse]);
 
   const rows: YoursRow[] = useMemo(() => {
     if (!yours) return [];
@@ -89,10 +103,11 @@ export function CardsScreen() {
       const base = { card: item.card.address, name: item.card.name, imageUrl: item.card.imageUrl, value };
       const trade = item.loan.state === "drawn" ? loadTrade(item.card.address) : undefined;
       if (trade && isFilled(trade)) {
-        const mark = markTrade(trade, price ?? trade.entryPrice);
+        const mark = markTrade(trade, prices[trade.market] ?? trade.entryPrice);
         out.push({
           ...base,
           kind: "perp",
+          market: trade.market,
           pnl: mark.pnl,
           owed: item.loan.principal + item.loan.fee,
           side: trade.side,
@@ -121,7 +136,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, price, sparks]);
+  }, [yours, prices, sparks]);
 
   // A sparkline per position: its profit and loss at each close since entry, from Coinbase's candles.
   const positionKey = yours?.loans
@@ -136,7 +151,7 @@ export function CardsScreen() {
         const trade = item.loan.state === "drawn" ? loadTrade(item.card.address) : undefined;
         if (!trade || !isFilled(trade) || trade.filledAt === undefined) continue;
         const entryTime = Math.floor(trade.filledAt / 1000);
-        const candles = await fetchCandles(entryTime, Math.floor(Date.now() / 1000));
+        const candles = await fetchCandles(trade.market, entryTime, Math.floor(Date.now() / 1000));
         if (cancelled) return;
         const points = chartPoints(
           candles,

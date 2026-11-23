@@ -1,9 +1,11 @@
 import type { Side } from "./borrow";
+import type { MarketKey } from "./markets";
 
 type Base = { card: string; name: string; imageUrl?: string; value: bigint };
 export type PerpRow = Base &
   Spark & {
     kind: "perp";
+    market: MarketKey;
     pnl: bigint;
     owed: bigint;
     side: Side;
