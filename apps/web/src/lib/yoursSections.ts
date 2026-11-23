@@ -1,23 +1,28 @@
 import type { Side } from "./borrow";
 
 type Base = { card: string; name: string; imageUrl?: string; value: bigint };
-export type PerpRow = Base & {
-  kind: "perp";
-  pnl: bigint;
-  owed: bigint;
-  side: Side;
-  leverage: number;
-  deadline?: bigint;
-};
-export type BetRow = Base & {
-  kind: "bet";
-  pnl: bigint;
-  owed: bigint;
-  question: string;
-  outcome: "yes" | "no";
-  deadline?: bigint;
-};
-export type OwnedRow = Base & { kind: "owned"; grade?: string; windowEndsAt?: Date };
+export type PerpRow = Base &
+  Spark & {
+    kind: "perp";
+    pnl: bigint;
+    owed: bigint;
+    side: Side;
+    leverage: number;
+    deadline?: bigint;
+  };
+export type BetRow = Base &
+  Spark & {
+    kind: "bet";
+    pnl: bigint;
+    owed: bigint;
+    question: string;
+    outcome: "yes" | "no";
+    deadline?: bigint;
+  };
+/** `status` is "Kept" unless the Card is somewhere else the Player started: on a Loan this browser has no trade for, or deposited. */
+export type OwnedRow = Base & { kind: "owned"; grade?: string; windowEndsAt?: Date; status?: string };
+/** A position's profit and loss at each moment since entry, oldest first, for its sparkline. */
+type Spark = { spark?: number[] };
 export type YoursRow = PerpRow | BetRow | OwnedRow;
 
 export type Section = { key: "perp" | "bet" | "owned"; title: string; rows: YoursRow[] };

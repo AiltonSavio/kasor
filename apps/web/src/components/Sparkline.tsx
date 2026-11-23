@@ -30,7 +30,14 @@ export function Sparkline({
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
     >
-      <polyline points={points} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline
+        points={points}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

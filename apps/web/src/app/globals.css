@@ -2268,3 +2268,180 @@ body:has(.rip-bar) {
 body:has(.action-bar) {
   padding-bottom: 0;
 }
+
+/* ---- Your Cards: totals, sections and rows (round 9, variant a) ---- */
+.yours-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  margin: 0;
+  padding: 6px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.yours-totals div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.yours-totals dt {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.yours-totals dd {
+  margin: 0;
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.yours-totals .pnl-profit {
+  color: var(--profit);
+}
+
+.yours-totals .pnl-loss {
+  color: var(--loss);
+}
+
+.yours-section {
+  margin-top: 14px;
+}
+
+.yours-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 4px;
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.yours-count {
+  padding: 1px 10px;
+  border-radius: var(--radius-pill);
+  background: #3a3a3a;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.yours-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.yours-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.yours-row:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.yours-thumb {
+  width: 76px;
+}
+
+.yours-text {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.yours-name {
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.yours-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.yours-question {
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.coin.small {
+  width: 24px;
+  height: 24px;
+  border-width: 1.5px;
+  font-size: 12px;
+}
+
+.kept-chip {
+  padding: 2px 12px;
+  border-radius: var(--radius-pill);
+  background: #3a3a3a;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.yours-side {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  text-align: right;
+}
+
+.yours-value {
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.yours-pnl {
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.yours-pnl.pnl-profit {
+  color: var(--profit);
+}
+
+.yours-pnl.pnl-loss {
+  color: var(--loss);
+}
+
+.spark {
+  display: block;
+  color: var(--muted);
+}
+
+.spark-profit {
+  color: var(--profit);
+}
+
+.spark-loss {
+  color: var(--loss);
+}
+
+.spark-empty {
+  display: block;
+}
+
+.yours-row .glow-slab .slab {
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.45));
+}
+
+.yours-row .glow-slab.glow-profit .slab {
+  filter: drop-shadow(0 0 6px rgb(61 220 132 / 0.8)) drop-shadow(0 0 18px rgb(61 220 132 / 0.45));
+}
+
+.yours-row .glow-slab.glow-loss .slab {
+  filter: drop-shadow(0 0 6px rgb(255 93 93 / 0.8)) drop-shadow(0 0 18px rgb(255 93 93 / 0.45));
+}
