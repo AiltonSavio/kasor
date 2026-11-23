@@ -3,7 +3,7 @@ import type { PositionState } from "@/lib/position";
 
 type Point = { time: number; price: bigint };
 
-const W = 360;
+const W = 440;
 const H = 128;
 const PAD = 8;
 
@@ -38,7 +38,13 @@ export function PriceChart({
   return (
     <figure className="chart">
       {points.length >= 2 ? (
-        <svg viewBox={`0 0 ${W} ${H}`} className="chart-svg" role="img" aria-label="SOL price since entry">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          className="chart-svg"
+          role="img"
+          aria-label="SOL price since entry"
+        >
           <line x1={PAD} x2={W - PAD} y1={y(entry)} y2={y(entry)} className="chart-entry" />
           <line x1={PAD} x2={W - PAD} y1={y(liquidation)} y2={y(liquidation)} className="chart-liq" />
           <polyline points={line} fill="none" className={`chart-line chart-${state}`} />

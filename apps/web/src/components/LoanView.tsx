@@ -25,6 +25,7 @@ import {
 } from "@/lib/trade";
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
+import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { PerpLoan } from "./PerpLoan";
 import { Stage } from "./Stage";
@@ -386,6 +387,7 @@ export function LoanView({ card }: { card: string }) {
       busy={busy}
       error={error}
       steps={trade ? <TradeSteps trade={trade} /> : undefined}
+      facts={<CardData card={card} />}
       onReclaim={reclaim}
       onGiveUp={giveUp}
     />

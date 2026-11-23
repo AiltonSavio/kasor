@@ -1833,6 +1833,10 @@ body:has(.rip-bar) {
   padding: 0 var(--gutter) 40px;
 }
 
+.card-page-body .card-data {
+  padding: 0;
+}
+
 .card-data dl,
 .card-data dd {
   margin: 0;
@@ -2530,7 +2534,9 @@ body:has(.action-bar) {
   overflow: hidden;
 }
 
-.value-bar span {
+.vb-insured,
+.vb-buyback,
+.vb-borrow {
   position: absolute;
   inset: 0 auto 0 0;
 }
@@ -2597,7 +2603,7 @@ body:has(.action-bar) {
 
   .action-bar {
     width: 480px;
-    left: calc(50% + 202px);
+    left: calc(50% - 38px);
     transform: none;
     border-left: 0;
     border-right: 0;

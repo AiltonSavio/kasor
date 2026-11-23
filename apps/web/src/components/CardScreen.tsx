@@ -132,7 +132,7 @@ export function CardScreen({ card }: { card: string }) {
       ) : (
         <LoanView card={card} />
       )}
-      {loaded?.kind === "owned" ? null : <CardData card={card} />}
+      {loaded?.kind === "sold" || loaded?.kind === "other" ? <CardData card={card} /> : null}
     </div>
   );
 }

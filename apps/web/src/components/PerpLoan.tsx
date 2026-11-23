@@ -25,6 +25,8 @@ type Props = {
   busy?: string;
   error?: string;
   steps?: React.ReactNode;
+  /** The facts about the Card (set, grade, cert, insured value), under the position. */
+  facts?: React.ReactNode;
   onReclaim: () => void;
   onGiveUp: () => void;
 };
@@ -141,6 +143,7 @@ export function PerpLoan(p: Props) {
             </p>
           ) : null}
           {p.steps}
+          {p.facts}
           {!p.isPlayer ? (
             <p className="muted">Connect the wallet that borrowed to reclaim or give up this Card.</p>
           ) : null}
