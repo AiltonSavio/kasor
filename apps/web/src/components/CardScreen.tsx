@@ -38,7 +38,19 @@ export function CardScreen({ card }: { card: string }) {
     const setLoaded = (next: Loaded) => {
       if (ticket === latest.current) setLoadedNow(next);
     };
-    try {
+    // Right after a rip the devnet RPC can lag behind the transaction: ask a few times before giving up.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (ticket !== latest.current) return;
+      try {
+        return await read();
+      } catch {
+        // asked again below
+      }
+    }
+    if (ticket === latest.current) setFailed(true);
+
+    async function read() {
       const cardAddress = address(card);
       const loan = await fetchLoanForCard(cardAddress);
       if (loan?.state === "drawn") return setLoaded({ kind: "loan", loan });
@@ -80,8 +92,6 @@ export function CardScreen({ card }: { card: string }) {
           },
         },
       });
-    } catch {
-      if (ticket === latest.current) setFailed(true);
     }
   }, [card, viewer]);
 
