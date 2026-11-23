@@ -10,7 +10,8 @@
     "lint": "biome check . && tsc --noEmit",
     "test": "vitest run",
     "e2e": "tsx scripts/e2e-devnet.ts",
-    "check:dialogs": "node scripts/check-dialogs.mjs"
+    "check:dialogs": "node scripts/check-dialogs.mjs",
+    "verify": "biome check . && tsc --noEmit && vitest run"
   },
   "dependencies": {
     "@card-margin/sdk": "workspace:*",
