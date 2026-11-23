@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { listPacks, markEmpty, probeMachine } from "../src/server/packs";
+import { listPacks as listPacksFor, markEmpty, probeMachine } from "../src/server/packs";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
+
+type Options = Parameters<typeof listPacksFor>[0];
+/** Every machine counts as Core unless a test says otherwise. */
+const listPacks = (options: Options = {}) => listPacksFor({ isCoreMachine: async () => true, ...options });
 
 /** A fake Collector Crypt: the machine list, and generatePack answering by code. */
 function fakeCc(emptyCodes: Set<string>) {
@@ -94,5 +98,41 @@ describe("listPacks on mainnet", () => {
     const cc = fakeCc(new Set());
     await listPacks({ fetchFn: cc.fetchFn, now: () => 7_000_000_000, network: "devnet" });
     expect(cc.probed.length).toBeGreaterThan(0);
+  });
+});
+
+describe("listPacks offers only machines whose cards are Core", () => {
+  it("drops a machine with a non-Core card and chooses the next candidate at that price", async () => {
+    const cc = fakeCc(new Set());
+    const before = await listPacks({ fetchFn: cc.fetchFn, now: () => 11_000_000_000 });
+    const dropped = before.find((p) => p.price === 100)?.code;
+    expect(dropped).toBeTruthy();
+    const after = await listPacks({
+      fetchFn: cc.fetchFn,
+      now: () => 11_000_000_000 + 10 * 60_000,
+      isCoreMachine: async (code) => code !== dropped,
+    });
+    expect(after.map((p) => p.code)).not.toContain(dropped);
+    expect(after.find((p) => p.price === 100)?.code).not.toBe(dropped);
+  });
+
+  it("offers no pack at a price when no candidate there is Core, or can be read", async () => {
+    const cc = fakeCc(new Set());
+    const packs = await listPacks({
+      fetchFn: cc.fetchFn,
+      now: () => 12_000_000_000,
+      isCoreMachine: async () => false,
+    });
+    expect(packs).toEqual([]);
+  });
+
+  it("does not probe a machine it already dropped for its cards", async () => {
+    const cc = fakeCc(new Set());
+    await listPacks({
+      fetchFn: cc.fetchFn,
+      now: () => 13_000_000_000,
+      isCoreMachine: async (code) => code !== "onepiece_50",
+    });
+    expect(cc.probed).not.toContain("onepiece_50");
   });
 });
