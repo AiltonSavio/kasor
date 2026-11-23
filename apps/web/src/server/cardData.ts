@@ -1,11 +1,104 @@
-export type CardFact = { label: string; value: string };
+// What we can show about a Card beyond its slab and Buyback Price, from Collector Crypt's own keyless catalogue:
+// `GET /cards/publicNft/<mint>` (the record) and `.../market` (the listing), see research/card-data-sources.md
+// section 5. A field is shown only when its source returned it, with that source named. There is no market value,
+// no price history and no chart, because nothing we can read has sales: the insured value is Collector Crypt's own
+// figure, and the asking price is what a seller asks on its marketplace.
+import { NETWORK } from "../lib/config";
+import type { Network } from "../lib/packs";
 
-/**
- * The seam for what we can show about a Card beyond its slab and Buyback Price: grade, cert, population, a market
- * ask. `research/card-data-sources.md` lists what Collector Crypt serves keylessly; none of it is wired yet, and no
- * number is invented in its place. When a source is chosen it is read here, and the card screen shows the facts
- * through `CardData` with no other change.
- */
-export async function cardFacts(_card: string): Promise<CardFact[]> {
-  return [];
+export type CardFact = { label: string; value: string; source: string; href?: string };
+
+const MARKET_API = {
+  mainnet: "https://api.collectorcrypt.com",
+  devnet: "https://dev-api.collectorcrypt.com",
+} as const;
+const CC = "Collector Crypt";
+
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
+const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
+const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+const askPrice = (n: number) =>
+  `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+/** The facts a record and its market state hold, in reading order; every one named with its source. */
+export function factsFromRecords(record: unknown, market: unknown, network: Network): CardFact[] {
+  const r = rec(record);
+  const facts: CardFact[] = [];
+  const add = (label: string, value: string, source: string, href?: string) => {
+    if (value) facts.push(href ? { label, value, source, href } : { label, value, source });
+  };
+
+  add("Set", text(r.set), CC);
+  add("Year", text(r.year), CC);
+  const parallel = text(r.parallel);
+  add("Parallel", parallel === "Base" ? "" : parallel, CC);
+  const grader = text(r.gradingCompany);
+  const grade = text(r.grade);
+  add("Grade", grade ? [grader, grade].filter(Boolean).join(" ") : "", CC);
+  const cert = text(r.gradingID);
+  // A PSA cert page exists only for a real card: a devnet card's cert number is a test value.
+  const psaPage =
+    grader === "PSA" && network === "mainnet" && cert ? `https://www.psacard.com/cert/${cert}` : undefined;
+  add("Cert number", cert, CC, psaPage);
+  const insured = Number(text(r.insuredValue));
+  add("Insured value", insured > 0 ? dollars(insured) : "", CC);
+
+  const pop = rec(r.population);
+  const gradePop = Number(pop.gradePopulation);
+  const totalPop = Number(pop.totalPopulation);
+  if (Number.isFinite(gradePop) && Number.isFinite(totalPop) && totalPop > 0 && gradePop >= 0) {
+    const gradeName = text(pop.grade).replace(/^g/i, "");
+    const updated = text(pop.lastUpdated);
+    const when = updated && !Number.isNaN(Date.parse(updated)) ? `, updated ${day(updated)}` : "";
+    add(
+      `${text(pop.gradingCompany) || grader || "Grader"} population`,
+      `${gradePop} of ${totalPop} graded${grader ? ` ${grader}` : ""}${gradeName ? ` ${gradeName}` : ""}`,
+      `Gemrate through ${CC}${when}`,
+    );
+  }
+
+  const listing = rec(rec(market).listing);
+  const price = Number(listing.price);
+  if (Number.isFinite(price) && price > 0) add("Asking price", askPrice(price), `${CC} marketplace`);
+  return facts;
+}
+
+type Deps = { now?: () => number; fetchFn?: typeof fetch; network?: Network };
+const cache = new Map<string, { at: number; facts: CardFact[] }>();
+const TTL_MS = 5 * 60_000;
+
+export function forgetCardFacts(): void {
+  cache.clear();
+}
+
+async function getJson(url: string, fetchFn: typeof fetch): Promise<unknown> {
+  try {
+    const res = await fetchFn(url, { cache: "no-store" });
+    return res.ok ? await res.json() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The facts for one Card, cached five minutes per Card; none when its record cannot be read. */
+export async function cardFacts(card: string, deps: Deps = {}): Promise<CardFact[]> {
+  const network = deps.network ?? NETWORK;
+  const now = (deps.now ?? Date.now)();
+  const hit = cache.get(`${network}|${card}`);
+  if (hit && now - hit.at < TTL_MS) return hit.facts;
+  const fetchFn = deps.fetchFn ?? fetch;
+  const base = `${MARKET_API[network]}/cards/publicNft/${encodeURIComponent(card)}`;
+  const [record, market] = await Promise.all([getJson(base, fetchFn), getJson(`${base}/market`, fetchFn)]);
+  if (!record) return [];
+  const facts = factsFromRecords(record, market, network);
+  cache.set(`${network}|${card}`, { at: now, facts });
+  return facts;
 }

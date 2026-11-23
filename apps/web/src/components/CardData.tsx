@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type Fact = { label: string; value: string };
+type Fact = { label: string; value: string; source: string; href?: string };
 
 /** What is known about the Card beyond its slab and price; nothing is drawn until the server has facts for it. */
 export function CardData({ card }: { card: string }) {
@@ -22,9 +22,18 @@ export function CardData({ card }: { card: string }) {
     <section className="card-data" aria-label="About this Card">
       <dl>
         {facts.map((f) => (
-          <div key={f.label} className="b-row">
-            <dt className="b-label">{f.label}</dt>
-            <dd className="b-value">{f.value}</dd>
+          <div key={f.label} className="fact">
+            <dt className="fact-label">{f.label}</dt>
+            <dd className="fact-value">
+              {f.href ? (
+                <a href={f.href} target="_blank" rel="noreferrer">
+                  {f.value}
+                </a>
+              ) : (
+                f.value
+              )}
+            </dd>
+            <dd className="fact-source">{f.source}</dd>
           </div>
         ))}
       </dl>
