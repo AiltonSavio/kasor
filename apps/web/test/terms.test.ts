@@ -112,3 +112,12 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet/i);
   });
 });
+
+describe("the operator in the config file", () => {
+  it("is Ailton, with the accents, and his contact email, and the mainnet page may render", async () => {
+    const { OPERATOR_EMAIL, OPERATOR_NAME, TERMS_AVAILABLE_NOW } = await import("../src/lib/operator");
+    expect(OPERATOR_NAME).toBe("Ailton Sávio Sacramento Júnior");
+    expect(OPERATOR_EMAIL).toBe("ailtossjr@gmail.com");
+    expect(termsAvailable({ ...TERMS_AVAILABLE_NOW, network: "mainnet" })).toBe(true);
+  });
+});
