@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { GuideLink } from "@/components/GuideLink";
 import { SiteHeader } from "@/components/SiteHeader";
+import { NETWORK } from "@/lib/config";
+import { TERMS_AVAILABLE_NOW, TERMS_NAMES } from "@/lib/operator";
 import { RISKS } from "@/lib/risks";
 import { HOME } from "@/lib/routes";
+import { MAINNET_RISKS, mainnetTerms, termsAvailable } from "@/lib/termsText";
 
-export const metadata: Metadata = { title: "Terms · Card Margin" };
+export const metadata: Metadata = { title: `Terms · ${TERMS_NAMES.product}` };
 
-/** The Terms page: for now the five risk statements, unchanged (ticket 27 writes the real Terms here). */
+/**
+ * The Terms page. Devnet keeps the five risk statements of the sandbox. A mainnet build shows the Terms, the Risks and
+ * the privacy section, and shows nothing (a 404) while the operator's name or contact email is not set.
+ */
 export default function Page() {
+  if (!termsAvailable(TERMS_AVAILABLE_NOW)) notFound();
+  if (NETWORK === "mainnet") return <MainnetPage />;
   return (
     <div className="page">
       <SiteHeader />
@@ -20,6 +29,43 @@ export default function Page() {
             <li key={risk}>{risk}</li>
           ))}
         </ol>
+        <p>
+          <GuideLink className="link-btn" />
+        </p>
+        <p>
+          <Link href={HOME} className="link-btn">
+            Back to the packs
+          </Link>
+        </p>
+      </main>
+    </div>
+  );
+}
+
+function MainnetPage() {
+  const sections = mainnetTerms(TERMS_NAMES);
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="terms">
+        <h1 className="terms-title">Terms</h1>
+        <p className="muted">Draft: not yet read by the operator.</p>
+        {sections.map((section) => (
+          <section key={section.heading}>
+            <h2 className="terms-sub">{section.heading}</h2>
+            {section.paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </section>
+        ))}
+        <section>
+          <h2 className="terms-sub">Risks</h2>
+          <ol className="terms-list">
+            {MAINNET_RISKS(TERMS_NAMES).map((risk) => (
+              <li key={risk}>{risk}</li>
+            ))}
+          </ol>
+        </section>
         <p>
           <GuideLink className="link-btn" />
         </p>
