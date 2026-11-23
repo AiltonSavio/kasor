@@ -1765,7 +1765,7 @@ html.dialog-open {
 /* What's inside, and the pack's own screen */
 .inside {
   width: 100%;
-  max-width: 420px;
+  max-width: none;
   margin: 18px auto 0;
   text-align: left;
 }
@@ -2675,7 +2675,7 @@ body:has(.pinned-bar) {
 .guide-heading {
   margin: 0;
   font-weight: 800;
-  font-size: 24px;
+  font-size: 30px;
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
@@ -2690,9 +2690,10 @@ body:has(.pinned-bar) {
   display: grid;
   gap: 10px;
   justify-items: start;
-  padding: 18px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  padding: 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: 18px;
+  background: var(--tile);
 }
 
 .guide-figure .meter {
@@ -2707,7 +2708,7 @@ body:has(.pinned-bar) {
 
 .guide-big {
   font-weight: 800;
-  font-size: 44px;
+  font-size: 48px;
   letter-spacing: -0.02em;
   line-height: 1;
 }
@@ -2741,19 +2742,6 @@ body:has(.pinned-bar) {
 .account {
   display: grid;
   gap: 14px;
-}
-
-.account-row {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.account-label {
-  font-weight: 800;
-  font-size: 18px;
 }
 
 .account-address {
@@ -3468,4 +3456,247 @@ body:has(.pinned-bar) {
 
 .yours-sub {
   font-size: 14px;
+}
+
+/* ---- What's inside (direction C): odds as tiles ---- */
+.odds-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.odds-tile {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 14px 10px;
+  border: 1px solid var(--tile-line);
+  border-radius: 18px;
+  background: var(--tile);
+  text-align: center;
+}
+
+.odds-name {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.odds-pct {
+  font-weight: 800;
+  font-size: 40px;
+  line-height: 1.1;
+}
+
+.odds-range {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+@media (min-width: 900px) {
+  .odds-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .odds-pct {
+    font-size: 56px;
+  }
+}
+
+.account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-short {
+  font-weight: 800;
+  font-size: 24px;
+}
+
+.account-copy {
+  margin-left: auto;
+}
+
+.stat-tile.wide.account-balance .stat-value {
+  font-size: 40px;
+}
+
+.account-out {
+  justify-self: center;
+}
+
+/* ---- the rip (direction C): the pack tears, light, the slab rises, foil falls ---- */
+.tear {
+  position: relative;
+  width: clamp(170px, 50vw, 240px);
+  aspect-ratio: 3 / 5;
+  margin: 36px auto 22px;
+}
+
+.tear-half {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
+}
+
+.tear-left {
+  clip-path: polygon(0 0, 52% 0, 47% 14%, 55% 27%, 46% 41%, 54% 55%, 45% 69%, 53% 83%, 48% 100%, 0 100%);
+  transform-origin: 0 100%;
+  animation: tear-left 1200ms var(--ease-out) both;
+}
+
+.tear-right {
+  clip-path: polygon(
+    52% 0,
+    100% 0,
+    100% 100%,
+    48% 100%,
+    53% 83%,
+    45% 69%,
+    54% 55%,
+    46% 41%,
+    55% 27%,
+    47% 14%
+  );
+  transform-origin: 100% 100%;
+  animation: tear-right 1200ms var(--ease-out) both;
+}
+
+.tear-light {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 70%;
+  aspect-ratio: 1;
+  margin: -35% 0 0 -35%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff7d6 0%, #ffc233 35%, rgb(255 140 0 / 0) 70%);
+  animation: tear-light 1200ms var(--ease-out) both;
+}
+
+.tear-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 260%;
+  aspect-ratio: 1;
+  margin: -130% 0 0 -130%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgb(255 190 60 / 0.55) 0 4deg,
+    rgb(255 190 60 / 0) 4deg 16deg
+  );
+  mask-image: radial-gradient(circle, #000 0%, rgb(0 0 0 / 0) 55%);
+  animation: tear-rays 1200ms var(--ease-out) both;
+}
+
+@keyframes tear-left {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  20% {
+    transform: translateX(-4%) rotate(-2deg);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-70%, 10%) rotate(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tear-right {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  20% {
+    transform: translateX(4%) rotate(2deg);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(70%, 14%) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tear-light {
+  0% {
+    transform: scale(0.1);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(4.5);
+    opacity: 0;
+  }
+}
+
+@keyframes tear-rays {
+  0% {
+    transform: scale(0.2) rotate(0deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(25deg);
+    opacity: 0;
+  }
+}
+
+.card-page-slab.rise .glow-slab {
+  animation: slab-rise 1100ms var(--ease-out) both;
+}
+
+@keyframes slab-rise {
+  0% {
+    transform: translateY(48px) scale(0.9);
+    opacity: 0;
+    filter: drop-shadow(0 0 0 rgb(255 170 30 / 0));
+  }
+  45% {
+    opacity: 1;
+    filter: drop-shadow(0 0 60px rgb(255 170 30 / 0.95));
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+    filter: drop-shadow(0 0 24px rgb(255 170 30 / 0.35));
+  }
+}
+
+.foil-burst {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+  z-index: 60;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tear-half,
+  .tear-light,
+  .tear-rays,
+  .card-page-slab.rise .glow-slab {
+    animation: none;
+  }
+
+  .tear-half,
+  .tear-rays {
+    display: none;
+  }
 }

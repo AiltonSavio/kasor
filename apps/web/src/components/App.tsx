@@ -10,6 +10,7 @@ import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/f
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
+import { markRisen, tearDuration } from "@/lib/ripMotion";
 import { cardPath, packPath } from "@/lib/routes";
 import { Collect } from "./Collect";
 import { useGuide } from "./GuideProvider";
@@ -17,6 +18,7 @@ import { PackArt } from "./PackArt";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
 import { SiteHeader } from "./SiteHeader";
+import { Tear } from "./Tear";
 import { useWallet } from "./WalletContext";
 
 const STAGES: Record<RipStage, string> = {
@@ -25,7 +27,7 @@ const STAGES: Record<RipStage, string> = {
   pricing: "Reading the Buyback Price",
 };
 
-type Screen = { name: "start" } | { name: "ripping"; stage: RipStage; pack: Pack };
+type Screen = { name: "start" } | { name: "ripping"; stage: RipStage; pack: Pack; tearing?: boolean };
 
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
 export function App({
@@ -136,6 +138,12 @@ export function App({
         setScreen({ name: "ripping", stage, pack: chosen }),
       );
       stashReveal(reveal);
+      markRisen(sessionStorage, reveal.card.address);
+      // The pack tears and the light comes up, then the Card's own screen takes over with the slab rising.
+      setScreen({ name: "ripping", stage: "pricing", pack: chosen, tearing: true });
+      await new Promise((resolve) =>
+        setTimeout(resolve, tearDuration(window.matchMedia("(prefers-reduced-motion: reduce)").matches)),
+      );
       router.push(cardPath(reveal.card.address));
     } catch (e) {
       if (e instanceof CcError && e.machineEmpty) {
@@ -158,13 +166,17 @@ export function App({
       <div className="page">
         <SiteHeader />
         <main className="screen">
-          <div className="ripping-pack">
-            <PackArt pack={screen.pack} accent={accentFor(screen.pack.price)} />
-          </div>
+          {screen.tearing ? (
+            <Tear pack={screen.pack} accent={accentFor(screen.pack.price)} />
+          ) : (
+            <div className="ripping-pack">
+              <PackArt pack={screen.pack} accent={accentFor(screen.pack.price)} />
+            </div>
+          )}
           <div className="below center">
-            <h1 className="title">Opening your pack</h1>
+            <h1 className="title">{screen.tearing ? "Here it comes" : "Opening your pack"}</h1>
             <p className="subtitle" aria-live="polite">
-              {STAGES[screen.stage]}
+              {screen.tearing ? "\u00a0" : STAGES[screen.stage]}
             </p>
           </div>
         </main>

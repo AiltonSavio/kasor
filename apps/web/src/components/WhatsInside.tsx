@@ -7,12 +7,12 @@ export function WhatsInside({ pack }: { pack: Pack }) {
   return (
     <div className="inside">
       <p className="muted inside-line">One card per pack, worth its insured value at Collector Crypt.</p>
-      <ul className="tiers">
+      <ul className="odds-tiles">
         {pack.tiers.map((tier) => (
-          <li key={tier.key} className="tier">
-            <span className="tier-name">{TIER_NAMES[tier.key]}</span>
-            <span className="tier-odds">{formatOdds(tier.odds)}</span>
-            <span className="tier-range">{formatRange(tier.from, tier.to)}</span>
+          <li key={tier.key} className="odds-tile">
+            <span className="odds-name">{TIER_NAMES[tier.key]}</span>
+            <span className="odds-pct">{formatOdds(tier.odds)}</span>
+            <span className="odds-range">{formatRange(tier.from, tier.to)}</span>
           </li>
         ))}
       </ul>
