@@ -156,7 +156,7 @@ export const ownersOnChain: OwnersOf = async (addresses) => {
         { encoding: "base64", dataSlice: { offset: 0, length: 0 } },
       )
       .send();
-    batch.forEach((a, j) => out.set(a, value[j]?.owner));
+    for (const [j, a] of batch.entries()) out.set(a, value[j]?.owner);
   }
   return out;
 };
