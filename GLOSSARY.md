@@ -16,10 +16,13 @@ One term per thing.
 | Deposit | Move a Card into Custody. Nothing is owed yet. |
 | Draw | Borrow USDC from the Pool against a deposited Card. Once per Loan. |
 | Reclaim | Pay back what is owed, if anything, and get the Card back. |
-| Settle | Sell the Card to Collector Crypt, repay the Pool and pay the Player the rest. |
+| Settle | Sell the Card to Collector Crypt, repay the Pool and pay the Player the rest: to the Player's wallet when the Player settles, to the Player's Claim account when anyone else does. |
+| Claim account | A USDC account the program holds for one Player, at one fixed address. A Settle by someone else pays the Player's share into it. |
+| Collect | The Player moves the balance of their Claim account to their wallet. |
 | Deadline | The moment after which anyone may Settle a Loan. It is the end of the Buyback Window minus a buffer, or the Longest Loan after the Draw, whichever comes first. |
-| Floor | The lowest sale price at which a stranger may Settle. It is the Buyback Price in the Quote used for the Draw. |
-| Venue | The perps exchange where the Player's Position lives. Jupiter Perps on mainnet. |
-| Position | The Player's perp position at the Venue, in the Player's own wallet. |
+| Floor | The lowest sale price at which a stranger may Settle before the Recovery Time. It is the Buyback Price in the Quote used for the Draw. |
+| Recovery Time | One hour before the end of the Buyback Window. From then anyone may Settle at any price that repays the Loan, even below the Floor. |
+| Venue | Where the Player's Position lives: a perps exchange or a prediction market. |
+| Position | The Player's open trade or bet at a Venue, in the Player's own wallet. The program never holds or reads it. |
 | Attestor | Our service key that co-signs a Draw to state when the Card's Buyback Window ends. |
 | Settle Bot | Our service that calls Settle at each Deadline. |
