@@ -239,10 +239,12 @@ if (packs.packs?.[0]) {
 // page must sit above the bar, at both sizes. The pack screen needs no wallet. A Card on loan opens without one too (its
 // buttons are disabled): pass its address as LOAN_CARD. The owned Card screen and the borrow dialog need a wallet that
 // holds a Card, so they are checked by hand.
+// The sizes a screen with a pinned bar is checked at: the end of the page must clear the bar at each.
+const BAR_SIZES = [[390, 844, true, "390x844"], [1280, 720, false, "1280x720"], [1440, 900, false, "1440x900"], [1500, 940, false, "1500x940"], [1536, 864, false, "1536x864"], [1920, 1080, false, "1920x1080"]];
 const screens = [];
 if (packs.packs?.[0]) screens.push(["pack screen", `/packs/${packs.packs[0].code}`]);
 if (process.env.LOAN_CARD) screens.push(["Card on loan", `/cards/${process.env.LOAN_CARD}`]);
-for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
+for (const [w, h, mobile, label] of BAR_SIZES) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   for (const [name, path] of screens) {
     await send("Page.navigate", { url: `${BASE}${path}` });
@@ -284,7 +286,7 @@ if (process.env.WITH_WALLET) {
   const landed = await waitFor(`location.pathname.startsWith("/cards/") && !!document.querySelector(".pinned-bar")`, 120000);
   ok("wallet: a rip lands on the owned Card screen", landed);
   if (landed) {
-    for (const [w, h, mobile, label] of [[390, 844, true, "390x844"], [1440, 900, false, "1440x900"]]) {
+    for (const [w, h, mobile, label] of BAR_SIZES) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
       await sleep(1500);
       const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height })`));
