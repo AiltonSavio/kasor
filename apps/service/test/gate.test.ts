@@ -1,34 +1,34 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { address } from "@solana/kit";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ConfigError } from "../src/env";
 import { attestorGateFromEnv, describeGate } from "../src/gate";
 
 const TREASURY = "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq";
-const dirs: string[] = [];
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 describe("the gates from the environment, for every server that signs Draws", () => {
-  it("reads the three gates the way the HTTP wrapper does", () => {
-    const dir = mkdtempSync(join(tmpdir(), "cm-gate-"));
-    dirs.push(dir);
+  it("reads the gates the way the HTTP wrapper does, with the email off", () => {
     const gate = attestorGateFromEnv({
       ALLOWED_PLAYERS: "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
       CC_TREASURY_ACCOUNT: TREASURY,
-      EMAIL_STORE_DIR: dir,
     });
     expect(gate.allowedPlayers).toEqual([address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w")]);
     expect(gate.allowance).toEqual({ treasury: TREASURY });
-    expect(gate.emails).not.toBe("off");
+    expect(gate.emails).toBe("off");
     expect(describeGate(gate)).toEqual({
       allowedPlayers: "list of 1",
       allowanceCheck: TREASURY,
-      email: "kept",
+      email: "off",
     });
+  });
+
+  it("refuses to start with an email store configured, until the email is switched on", () => {
+    expect(() =>
+      attestorGateFromEnv({
+        ALLOWED_PLAYERS: "*",
+        CC_ALLOWANCE_CHECK: "off",
+        EMAIL_STORE_DIR: "/var/lib/emails",
+      }),
+    ).toThrow(/EMAIL_STORE_DIR is set, but the email is not switched on/);
   });
 
   it("says off for the allowance and the email only when they are off, and everyone only for a star", () => {

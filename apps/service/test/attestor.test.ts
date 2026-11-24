@@ -1,9 +1,11 @@
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
+  type ExpectedDraw,
   findClaimTokenAddress,
   findPoolTokenAddress,
   getDrawInstructionDataDecoder,
   getDrawInstructions,
+  verifyDrawTransaction,
 } from "@card-margin/sdk";
 import {
   AccountRole,
@@ -28,11 +30,10 @@ import {
   type AttestDeps,
   type AttestOutcome,
   type AttestRequest,
-  assertDrawTransaction,
   attestDraw,
   createAttestor,
 } from "../src/attestor";
-import { parseQuote, quoteDigest } from "../src/quote";
+import { expectedQuote, parseQuote, quoteDigest } from "../src/quote";
 import { decodeV0Message, resolveAccounts } from "../src/transaction";
 import {
   ata,
@@ -404,7 +405,7 @@ describe("what the Attestor will sign", () => {
   });
 });
 
-describe("the check that runs before anything is signed", () => {
+describe("the check that runs before anything is signed (the one the browser runs too)", () => {
   async function drawParts() {
     const t = await setup();
     const parsed = parseQuote(REAL_QUOTE);
@@ -440,35 +441,42 @@ describe("the check that runs before anything is signed", () => {
           (m) => appendTransactionMessageInstructions(instructions, m),
         ),
       );
-    const expected = {
+    const expected: ExpectedDraw = {
       player: t.player.address,
       attestor: t.attestor.address,
       card: CARD,
+      collection: COLLECTION,
+      ccPolicy: POLICY,
+      usdcMint: USDC_MINT,
       principal: 20n * USDC,
       expectedLoanNumber: 2n,
       termsVersion: 3,
       maxFee: 200_000n,
       minDeadline: NOW + 900n,
       windowEnd: REAL_WINDOW_END,
-      quote: parsed.quote,
+      quote: expectedQuote(parsed.quote),
     };
     return { t, draw, compile, expected };
   }
 
   it("refuses to sign a Draw whose three values are not the ones asked for", async () => {
     const { draw, compile, expected } = await drawParts();
-    expect(() => assertDrawTransaction(compile(draw), { ...expected, termsVersion: 2 })).toThrow(/arguments/);
-    expect(() => assertDrawTransaction(compile(draw), { ...expected, maxFee: 199_999n })).toThrow(
-      /arguments/,
-    );
-    expect(() => assertDrawTransaction(compile(draw), { ...expected, minDeadline: NOW + 901n })).toThrow(
-      /arguments/,
-    );
+    expect(await verifyDrawTransaction(compile(draw), { ...expected, termsVersion: 2 })).toMatchObject({
+      ok: false,
+      field: "termsVersion",
+    });
+    expect(await verifyDrawTransaction(compile(draw), { ...expected, maxFee: 199_999n })).toMatchObject({
+      ok: false,
+      field: "maxFee",
+    });
+    expect(
+      await verifyDrawTransaction(compile(draw), { ...expected, minDeadline: NOW + 901n }),
+    ).toMatchObject({ ok: false, field: "minDeadline" });
   });
 
   it("accepts exactly the Draw it builds", async () => {
     const { draw, compile, expected } = await drawParts();
-    expect(() => assertDrawTransaction(compile(draw), expected)).not.toThrow();
+    expect(await verifyDrawTransaction(compile(draw), expected)).toEqual({ ok: true });
   });
 
   it("refuses a transaction in which the Attestor's key is listed on another instruction", async () => {
@@ -480,31 +488,58 @@ describe("the check that runs before anything is signed", () => {
       ],
       data: new Uint8Array([1]),
     };
-    expect(() => assertDrawTransaction(compile([...draw, extra]), expected)).toThrow(/refusing to sign/);
-    expect(() => assertDrawTransaction(compile([extra, ...draw]), expected)).toThrow(/refusing to sign/);
+    expect(await verifyDrawTransaction(compile([...draw, extra]), expected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+    });
+    expect(await verifyDrawTransaction(compile([extra, ...draw]), expected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+    });
     // the same three programs in the same order, but the compute budget instruction also names the Attestor
     const [budget, ...rest] = draw as [Instruction, ...Instruction[]];
     const sneaky = { ...budget, accounts: extra.accounts } as Instruction;
-    expect(() => assertDrawTransaction(compile([sneaky, ...rest]), expected)).toThrow(
-      /listed outside `draw`/,
-    );
+    expect(await verifyDrawTransaction(compile([sneaky, ...rest]), expected)).toMatchObject({
+      ok: false,
+      field: "computeBudget",
+    });
   });
 
-  it("refuses another fee payer, another principal or another window end", async () => {
+  it("refuses another fee payer, another principal, another window end and another Loan number", async () => {
     const { t, draw, compile, expected } = await drawParts();
-    expect(() => assertDrawTransaction(compile(draw, t.attestor.address), expected)).toThrow(/fee payer/);
-    expect(() => assertDrawTransaction(compile(draw), { ...expected, principal: 21n * USDC })).toThrow(
-      /arguments/,
+    expect(await verifyDrawTransaction(compile(draw, t.attestor.address), expected)).toMatchObject({
+      ok: false,
+      field: "signers",
+    });
+    expect(await verifyDrawTransaction(compile(draw), { ...expected, principal: 21n * USDC })).toMatchObject({
+      ok: false,
+      field: "principal",
+    });
+    expect(
+      await verifyDrawTransaction(compile(draw), { ...expected, windowEnd: REAL_WINDOW_END + 1n }),
+    ).toMatchObject({ ok: false, field: "windowEnd" });
+    expect(await verifyDrawTransaction(compile(draw), { ...expected, expectedLoanNumber: 3n })).toMatchObject(
+      { ok: false, field: "loanNumber" },
     );
-    expect(() =>
-      assertDrawTransaction(compile(draw), { ...expected, windowEnd: REAL_WINDOW_END + 1n }),
-    ).toThrow(/arguments/);
   });
 
   it("refuses an Ed25519 instruction that is not the Quote's own", async () => {
     const { draw, compile, expected } = await drawParts();
     const swapped = [draw[0], { ...draw[1], data: new Uint8Array(144) }, draw[2]] as Instruction[];
-    expect(() => assertDrawTransaction(compile(swapped), expected)).toThrow(/Ed25519/);
+    expect(await verifyDrawTransaction(compile(swapped), expected)).toMatchObject({
+      ok: false,
+      field: "verification",
+    });
+  });
+
+  it("refuses a Quote in `draw` that is not the one the Attestor fetched", async () => {
+    const { draw, compile, expected } = await drawParts();
+    expect(
+      await verifyDrawTransaction(compile(draw), {
+        ...expected,
+        quote: { ...(expected.quote as NonNullable<ExpectedDraw["quote"]>), price: 1n },
+      }),
+    ).toMatchObject({ ok: false, field: "quote" });
   });
 });
 
@@ -602,17 +637,20 @@ describe("the lookup table", () => {
         quote: parsed.quote,
         windowEnd: REAL_WINDOW_END,
       });
-      const expected = {
+      const expected: ExpectedDraw = {
         player: t.player.address,
         attestor: t.attestor.address,
         card: CARD,
+        collection: COLLECTION,
+        ccPolicy: POLICY,
+        usdcMint: USDC_MINT,
         principal: 20n * USDC,
         expectedLoanNumber: 2n,
         termsVersion: 3,
         maxFee: 200_000n,
         minDeadline: NOW + 900n,
         windowEnd: REAL_WINDOW_END,
-        quote: parsed.quote,
+        quote: expectedQuote(parsed.quote),
       };
       return { t, draw, expected };
     })();
@@ -634,11 +672,14 @@ describe("the lookup table", () => {
           (m) => compressTransactionMessageUsingAddressLookupTables(m, given),
         ),
       );
-    expect(() => assertDrawTransaction(compile(tables), { ...expected, lookupTables: tables })).not.toThrow();
+    expect(await verifyDrawTransaction(compile(tables), { ...expected, lookupTables: tables })).toEqual({
+      ok: true,
+    });
     // built on a table the check was not told about
-    expect(() => assertDrawTransaction(compile(tables), { ...expected, lookupTables: {} })).toThrow(
-      /lookup table/,
-    );
+    expect(await verifyDrawTransaction(compile(tables), { ...expected, lookupTables: {} })).toMatchObject({
+      ok: false,
+      field: "lookupTable",
+    });
   });
 });
 

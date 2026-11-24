@@ -160,6 +160,36 @@ describe("what the log shows of the cap check", () => {
   });
 });
 
+describe("POST /preflight", () => {
+  it("answers 200 for a Player who would not be refused, signing and keeping nothing", async () => {
+    const t = await start();
+    const response = await post(t.base, { player: t.body.player, principal: t.body.principal }, "/preflight");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, totals: { maxOutstanding: "1000000000" } });
+    expect(t.w.state.blockhashCalls).toBe(0);
+  });
+
+  it("answers 422 with the same reason the real path gives, and 503 when it could not check", async () => {
+    const t = await start({ config: { paused: true } });
+    const pre = await post(t.base, { player: t.body.player, principal: t.body.principal }, "/preflight");
+    expect(pre.status).toBe(422);
+    const real = await post(t.base, t.body);
+    expect((await pre.json()).reason).toBe((await real.json()).reason);
+    t.w.state.failWith = new Error("rpc down");
+    expect(
+      (await post(t.base, { player: t.body.player, principal: t.body.principal }, "/preflight")).status,
+    ).toBe(503);
+  });
+
+  it("is limited per address like the attest route", async () => {
+    const t = await start({}, { rateLimitPerMinute: 2, now: () => 1 });
+    const body = { player: t.body.player, principal: t.body.principal };
+    const statuses = [] as number[];
+    for (let i = 0; i < 4; i++) statuses.push((await post(t.base, body, "/preflight")).status);
+    expect(statuses).toEqual([200, 200, 429, 429]);
+  });
+});
+
 describe("a request shaped like the old browser's", () => {
   it("reaches the Attestor and is refused with the reason `invalid-request`, signing nothing", async () => {
     const t = await start();

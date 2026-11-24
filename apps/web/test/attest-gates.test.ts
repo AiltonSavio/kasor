@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { address } from "@solana/kit";
+import { address, generateKeyPairSigner } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -40,6 +40,7 @@ vi.mock("@card-margin/service", async (importOriginal) => {
 
 const { POST } = await import("../src/app/api/attest/route");
 const { GET } = await import("../src/app/api/attest/capabilities/route");
+const { POST: PREFLIGHT } = await import("../src/app/api/attest/preflight/route");
 const { resetAttestorDepsForTests } = await import("../src/server/attestor");
 
 const envKeys = [
@@ -167,19 +168,88 @@ describe("the route applies the buyback allowance check", () => {
 });
 
 describe("GET /api/attest/capabilities", () => {
-  it("says email is possible only when a store is configured and the gates are valid", async () => {
+  it("says no email: the email is switched off, and a configured store refuses the gates instead of being used", async () => {
     process.env.ALLOWED_PLAYERS = "*";
     process.env.CC_ALLOWANCE_CHECK = "off";
     expect(await (await GET()).json()).toEqual({ email: false });
     const dir = mkdtempSync(join(tmpdir(), "cm-web-email-"));
     dirs.push(dir);
     process.env.EMAIL_STORE_DIR = dir;
-    expect(await (await GET()).json()).toEqual({ email: true });
-    // a bad gate configuration means no Draw is signed at all, so no email field either
+    // the gates do not parse with a store set, so no Draw is signed and no email field is offered
+    expect(await (await GET()).json()).toEqual({ email: false });
+    delete process.env.EMAIL_STORE_DIR;
     delete process.env.ALLOWED_PLAYERS;
     expect(await (await GET()).json()).toEqual({ email: false });
   });
 });
 
-void fakeCc;
-void fakeChain;
+describe("POST /api/attest/preflight, the dry run before the Deposit", () => {
+  const ask = async (body: unknown, ip = `10.1.0.${Math.floor(Math.random() * 250)}`) => {
+    const response = await PREFLIGHT(
+      new Request("http://localhost/api/attest/preflight", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip },
+        body: JSON.stringify(body),
+      }),
+    );
+    return {
+      status: response.status,
+      json: (await response.json()) as { ok: boolean; reason?: string; kind?: string },
+    };
+  };
+
+  it("refuses a wallet off the list with the reason the real path gives", async () => {
+    const t = await setup();
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    process.env.ALLOWED_PLAYERS = "11111111111111111111111111111112";
+    const real = await t.post();
+    const pre = await ask({ player: t.w.player.address, principal: (20n * USDC).toString() });
+    expect(pre.status).toBe(422);
+    expect(pre.json.reason).toBe("player-not-allowed");
+    expect(pre.json.reason).toBe(real.reason);
+  });
+
+  it("applies the allowance check against the price the page gives, and not without it", async () => {
+    const t = await setup(REAL_PRICE - 1n);
+    process.env.ALLOWED_PLAYERS = "*";
+    process.env.CC_TREASURY_ACCOUNT = TREASURY;
+    const withPrice = await ask({
+      player: t.w.player.address,
+      principal: (20n * USDC).toString(),
+      price: REAL_PRICE.toString(),
+    });
+    expect(withPrice.json).toMatchObject({ ok: false, reason: "buyback-allowance-too-low" });
+    expect(withPrice.json.reason).toBe((await t.post()).reason);
+    expect((await ask({ player: t.w.player.address, principal: (20n * USDC).toString() })).json.ok).toBe(
+      true,
+    );
+  });
+
+  it("fails closed with attestor-not-configured when the gates do not parse, and signs and keeps nothing", async () => {
+    const t = await setup();
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    const pre = await ask({ player: t.w.player.address, principal: (20n * USDC).toString() });
+    expect(pre.json).toMatchObject({ ok: false, reason: "attestor-not-configured" });
+  });
+
+  it("answers 400 to a request without a player or a principal", async () => {
+    await setup();
+    process.env.ALLOWED_PLAYERS = "*";
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    expect((await ask({ principal: "20000000" })).status).toBe(400);
+    expect((await ask({ player: "x" })).status).toBe(400);
+  });
+
+  it("is rate limited like the attest route: 20 a minute per address", async () => {
+    await setup();
+    process.env.ALLOWED_PLAYERS = "*";
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    const statuses: number[] = [];
+    for (let i = 0; i < 22; i++) {
+      const stranger = (await generateKeyPairSigner()).address;
+      statuses.push((await ask({ player: stranger, principal: (20n * USDC).toString() }, "10.9.9.9")).status);
+    }
+    expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
+    expect(statuses[21]).toBe(429);
+  });
+});

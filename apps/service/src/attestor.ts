@@ -1,12 +1,12 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptQuote,
+  type Config,
   findCardMarginPda,
   findPoolTokenAddress,
-  getDrawInstructionDataDecoder,
   getDrawInstructions,
   LoanState,
   TERMS_VERSION,
+  verifyDrawTransaction,
 } from "@card-margin/sdk";
 import {
   type Address,
@@ -25,7 +25,6 @@ import {
   pipe,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
-  type Transaction,
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { readTokenAllowance } from "./allowance";
@@ -33,11 +32,10 @@ import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { type EmailStore, isEmail } from "./email";
-import { ED25519_PROGRAM, ed25519Message, parseQuote, quoteDigest } from "./quote";
-import { decodeV0Message, resolveAccounts } from "./transaction";
+import { ed25519Message, expectedQuote, parseQuote, quoteDigest } from "./quote";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
-const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+const _COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const BPS = 10_000n;
 
 /** What a Player's client sends. The end of the Buyback Window is not in it: the Attestor reads that itself. */
@@ -170,13 +168,13 @@ export type AttestOutcome = (
   totals?: AttestTotals;
 };
 
-const refuse = (reason: RefusalReason, message: string): AttestOutcome => ({
+const refuse = (reason: RefusalReason, message: string): Extract<AttestOutcome, { ok: false }> => ({
   ok: false,
   kind: "refused",
   reason,
   message,
 });
-const unavailable = (reason: UnavailableReason, detail: string): AttestOutcome => ({
+const unavailable = (reason: UnavailableReason, detail: string): Extract<AttestOutcome, { ok: false }> => ({
   ok: false,
   kind: "unavailable",
   reason,
@@ -265,9 +263,9 @@ const ALLOWANCE_WORDS =
  * treasury is missing, is not a token account, has another delegate, is not the one the Quote names, or cannot be read.
  */
 async function checkAllowance(
-  deps: AttestDeps,
-  input: { policy: Address; quote: CollectorCryptQuote & { treasury?: string } },
-): Promise<AttestOutcome | null> {
+  deps: Pick<AttestDeps, "chain" | "allowance">,
+  input: { policy: Address; quote: { price: string; treasury?: string } },
+): Promise<Extract<AttestOutcome, { ok: false }> | null> {
   if (deps.allowance === "off") return null;
   const { treasury } = deps.allowance;
   const unavailableRefusal = (why: string) =>
@@ -328,6 +326,125 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
   return seen.totals ? { ...outcome, totals: seen.totals } : outcome;
 }
 
+type Refusal = { reason: RefusalReason; message: string };
+
+/** The release gate: a wallet off the list is refused. The real path and the preflight both call this. */
+function playerRefusal(allowed: AttestDeps["allowedPlayers"], player: Address): Refusal | null {
+  if (allowed !== "everyone" && !allowed.includes(player)) {
+    return {
+      reason: "player-not-allowed",
+      message: "This wallet is not on the list of wallets allowed to borrow yet.",
+    };
+  }
+  return null;
+}
+
+/** New Draws paused, or no Treasury to forfeit to. */
+function configRefusal(config: Config): Refusal | null {
+  if (config.paused) return { reason: "paused", message: "New Draws are paused." };
+  if (config.treasury === UNSET_TREASURY) {
+    return {
+      reason: "treasury-not-set",
+      message: "The Config names no Treasury yet, so no Draw can be forfeited to one.",
+    };
+  }
+  return null;
+}
+
+/**
+ * The limits on the size of a Draw, in the order the program checks them: the smallest Draw, the share of the Buyback
+ * Price (only when a price is known), the largest single Loan, and the cap on open principal with, and then counting,
+ * forfeited principal not yet paid back.
+ */
+function sizeRefusal(config: Config, principal: bigint, price: bigint | undefined): Refusal | null {
+  const limits = config.limits;
+  if (principal < limits.minDraw)
+    return { reason: "below-smallest-draw", message: "The principal is below the smallest Draw." };
+  if (price !== undefined && principal > (price * BigInt(limits.maxDrawBps)) / BPS) {
+    return {
+      reason: "above-share-limit",
+      message: "The principal is above the share of the Buyback Price a Draw may take.",
+    };
+  }
+  if (principal > limits.maxLoan)
+    return { reason: "above-loan-cap", message: "The principal is above the largest single Loan." };
+  if (config.outstandingPrincipal + principal > limits.maxOutstanding) {
+    return { reason: "above-total-cap", message: "The Pool's total outstanding would pass its cap." };
+  }
+  if (config.outstandingPrincipal + config.forfeitedUnpaid + principal > limits.maxOutstanding) {
+    return {
+      reason: "above-total-cap-forfeited-principal",
+      message:
+        "Principal of forfeited Loans not yet paid back, with the open Loans, would pass the Pool's cap.",
+    };
+  }
+  return null;
+}
+
+const totalsOf = (config: Config): AttestTotals => ({
+  outstandingPrincipal: config.outstandingPrincipal,
+  forfeitedUnpaid: config.forfeitedUnpaid,
+  maxOutstanding: config.limits.maxOutstanding,
+});
+
+/** What the browser asks before the Deposit: a Player, a principal and, when the page knows it, the Card's Buyback Price. */
+export interface PreflightRequest {
+  player: string;
+  principal: string | bigint;
+  /** The Card's Buyback Price, USDC base units. Without it the share limit and the allowance are not checked. */
+  price?: string | bigint;
+}
+
+export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<AttestOutcome, { ok: false }>;
+
+/**
+ * A dry run of every check that needs no Loan and no Quote, in the order of the real path and through the same code, so a
+ * Player who would be refused learns it before the Deposit. It signs nothing, stores nothing and fetches no blockhash.
+ * It is a courtesy, never a gate: `attestDraw` keeps all its own checks.
+ */
+export async function preflightDraw(
+  request: PreflightRequest,
+  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance">,
+): Promise<PreflightOutcome> {
+  let player: Address;
+  try {
+    player = address(String(request?.player));
+  } catch {
+    return refuse("invalid-request", "player is not an address");
+  }
+  const principal = wholeNumber(request.principal);
+  if (principal === null || principal <= 0n)
+    return refuse("invalid-request", "principal must be a whole number above zero");
+  const price = request.price === undefined ? undefined : wholeNumber(request.price);
+  if (price === null) return refuse("invalid-request", "price is not a whole number");
+
+  let config: Config;
+  try {
+    config = await deps.chain.getConfig();
+  } catch (error) {
+    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+  }
+  const totals = totalsOf(config);
+  const result = (outcome: Extract<AttestOutcome, { ok: false }>): PreflightOutcome => ({
+    ...outcome,
+    totals,
+  });
+  const offList = playerRefusal(deps.allowedPlayers, player);
+  if (offList) return result(refuse(offList.reason, offList.message));
+  const closed = configRefusal(config);
+  if (closed) return result(refuse(closed.reason, closed.message));
+  if (price !== undefined) {
+    const refusal = await checkAllowance(deps, {
+      policy: config.ccPolicy,
+      quote: { price: price.toString() },
+    });
+    if (refusal) return result(refusal);
+  }
+  const tooBig = sizeRefusal(config, principal, price);
+  if (tooBig) return result(refuse(tooBig.reason, tooBig.message));
+  return { ok: true, totals };
+}
+
 async function attest(
   rawRequest: AttestRequest,
   deps: AttestDeps,
@@ -359,29 +476,19 @@ async function attest(
     return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
   }
   const { config, loan, cardAccount, token } = read;
-  seen.totals = {
-    outstandingPrincipal: config.outstandingPrincipal,
-    forfeitedUnpaid: config.forfeitedUnpaid,
-    maxOutstanding: config.limits.maxOutstanding,
-  };
+  seen.totals = totalsOf(config);
   // The list is the release gate: a wallet off it is refused here, after the Config was read and before anything about
   // the Loan, the Card or Collector Crypt is looked at, and the refusal still shows the totals.
-  if (deps.allowedPlayers !== "everyone" && !deps.allowedPlayers.includes(player)) {
-    return refuse("player-not-allowed", "This wallet is not on the list of wallets allowed to borrow yet.");
-  }
+  const offList = playerRefusal(deps.allowedPlayers, player);
+  if (offList) return refuse(offList.reason, offList.message);
 
   if (!loan) return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
   if (loan.state !== LoanState.Deposited)
     return refuse("loan-already-drawn", "This Loan has already been drawn.");
   if (loan.player !== player)
     return refuse("not-the-loans-player", "The Card was deposited by another Player.");
-  if (config.paused) return refuse("paused", "New Draws are paused.");
-  if (config.treasury === UNSET_TREASURY) {
-    return refuse(
-      "treasury-not-set",
-      "The Config names no Treasury yet, so no Draw can be forfeited to one.",
-    );
-  }
+  const closed = configRefusal(config);
+  if (closed) return refuse(closed.reason, closed.message);
   if (config.attestor !== deps.attestor.address) {
     return refuse(
       "not-the-configured-attestor",
@@ -449,25 +556,8 @@ async function attest(
   }
 
   const price = BigInt(quote.price);
-  if (principal < limits.minDraw)
-    return refuse("below-smallest-draw", "The principal is below the smallest Draw.");
-  if (principal > (price * BigInt(limits.maxDrawBps)) / BPS) {
-    return refuse(
-      "above-share-limit",
-      "The principal is above the share of the Buyback Price a Draw may take.",
-    );
-  }
-  if (principal > limits.maxLoan)
-    return refuse("above-loan-cap", "The principal is above the largest single Loan.");
-  if (config.outstandingPrincipal + principal > limits.maxOutstanding) {
-    return refuse("above-total-cap", "The Pool's total outstanding would pass its cap.");
-  }
-  if (config.outstandingPrincipal + config.forfeitedUnpaid + principal > limits.maxOutstanding) {
-    return refuse(
-      "above-total-cap-forfeited-principal",
-      "Principal of forfeited Loans not yet paid back, with the open Loans, would pass the Pool's cap.",
-    );
-  }
+  const tooBig = sizeRefusal(config, principal, price);
+  if (tooBig) return refuse(tooBig.reason, tooBig.message);
   const fee = (principal * BigInt(limits.feeBps) + BPS - 1n) / BPS;
   if (fee > maxFee) return refuse("fee-above-max", "The fee is higher than the most the Player accepted.");
 
@@ -510,19 +600,24 @@ async function attest(
       "The Draw does not fit in one transaction; a Quote with a shorter memo is needed.",
     );
   }
-  assertDrawTransaction(unsigned, {
+  // The bytes about to be signed are checked by the one function the browser runs on the same transaction.
+  const verdict = await verifyDrawTransaction(unsigned, {
     player,
     attestor: deps.attestor.address,
     card,
+    collection: held.collection,
+    ccPolicy: config.ccPolicy,
+    usdcMint: config.usdcMint,
     principal,
     expectedLoanNumber: loan.loanNumber,
     termsVersion,
     maxFee,
     minDeadline,
     windowEnd,
-    quote,
+    quote: expectedQuote(quote),
     lookupTables: deps.lookupTables ?? {},
   });
+  if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
 
   const [signatures] = await deps.attestor.signTransactions([unsigned]);
   const signature = signatures?.[deps.attestor.address];
@@ -567,80 +662,4 @@ async function attest(
       deadline,
     },
   };
-}
-
-/**
- * Throws unless `transaction` is exactly a Draw as built here: the Player pays the fee, three instructions
- * (compute budget, Collector Crypt's Ed25519 verification, `draw`), only `draw` lists the Attestor, the two signers are
- * the Player and the Attestor, and `draw`'s arguments are the ones the Attestor computed. It runs before anything is signed.
- */
-export function assertDrawTransaction(
-  transaction: Transaction,
-  expected: {
-    player: Address;
-    attestor: Address;
-    card: Address;
-    principal: bigint;
-    expectedLoanNumber: bigint;
-    termsVersion: number;
-    maxFee: bigint;
-    minDeadline: bigint;
-    windowEnd: bigint;
-    quote: CollectorCryptQuote;
-    /** The only lookup tables the transaction may use, with what each holds. */
-    lookupTables?: Record<Address, Address[]>;
-  },
-): void {
-  const fail = (what: string): never => {
-    throw new Error(`refusing to sign: ${what}`);
-  };
-  const message = decodeV0Message(transaction.messageBytes);
-  const tables = expected.lookupTables ?? {};
-  let accounts: Address[];
-  try {
-    accounts = resolveAccounts(message, tables);
-  } catch (error) {
-    fail(`${error instanceof Error ? error.message : "a lookup table was not the given one"} (lookup table)`);
-    return;
-  }
-  if (accounts[0] !== expected.player) fail("the fee payer is not the Player");
-  const signers = accounts.slice(0, message.header.numSignerAccounts);
-  if (signers.length !== 2 || !signers.includes(expected.player) || !signers.includes(expected.attestor)) {
-    fail("the signers are not exactly the Player and the Attestor");
-  }
-  const programs = message.instructions.map((ix) => accounts[ix.programAddressIndex]);
-  if (programs.join() !== [COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, CARD_MARGIN_PROGRAM_ADDRESS].join()) {
-    fail(`the instructions are not compute budget, Ed25519 and draw (found ${programs.join(", ")})`);
-  }
-  const attestorIndex = accounts.indexOf(expected.attestor);
-  const using = message.instructions.flatMap((ix, i) =>
-    ix.accountIndices?.includes(attestorIndex) ? [i] : [],
-  );
-  if (using.join() !== "2") fail("the Attestor is listed outside `draw`");
-  const [, verification, draw] = message.instructions;
-  const verificationData = Buffer.from(verification?.data ?? []).toString("base64");
-  if (
-    verificationData !== expected.quote.ed25519Instruction.data ||
-    (verification?.accountIndices?.length ?? 0) !== 0
-  ) {
-    fail("the Ed25519 instruction is not the Quote's own");
-  }
-  const drawAccounts = (draw?.accountIndices ?? []).map((i) => accounts[i]);
-  if (!drawAccounts.includes(expected.card)) fail("`draw` does not name the Card");
-  const data = getDrawInstructionDataDecoder().decode(draw?.data ?? new Uint8Array());
-  const quote = data.quote;
-  const matches =
-    data.principal === expected.principal &&
-    data.expectedLoanNumber === expected.expectedLoanNumber &&
-    data.termsVersion === expected.termsVersion &&
-    data.maxFee === expected.maxFee &&
-    data.minDeadline === expected.minDeadline &&
-    data.windowEnd === expected.windowEnd &&
-    data.ed25519IxIndex === 1 &&
-    quote.price === BigInt(expected.quote.price) &&
-    quote.expiresAt === BigInt(expected.quote.expiresAt) &&
-    quote.quoteId === BigInt(expected.quote.quoteId) &&
-    quote.destinationOwner === expected.quote.destinationOwner &&
-    quote.memo === expected.quote.memo;
-  if (!matches) fail("`draw`'s arguments are not the ones computed");
 }

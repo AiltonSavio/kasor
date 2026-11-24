@@ -5,6 +5,9 @@ export {
   attestDraw,
   createAttestor,
   type DrawSummary,
+  type PreflightOutcome,
+  type PreflightRequest,
+  preflightDraw,
   type RefusalReason,
 } from "./attestor";
 export { SettleBot } from "./bot";

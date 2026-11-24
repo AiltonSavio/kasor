@@ -7,10 +7,12 @@ import {
   describeGate,
   jsonLogger,
   loadSigner,
+  type PreflightOutcome,
+  preflightDraw,
   attestDraw as serviceAttestDraw,
 } from "@card-margin/service";
 import type { CustodyQuote } from "@/lib/cc";
-import { createAttestorDeps } from "./attestor-deps";
+import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 
 export type AttestInput = {
   /** The Card's address; the Attestor reads its `buybackExpiresAt` itself. */
@@ -180,6 +182,50 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
       floor: d.floor.toString(),
       windowEnd: d.windowEnd.toString(),
       deadline: d.deadline.toString(),
+    },
+  };
+}
+
+/** What the browser asks before the Deposit. `price` is the Card's Buyback Price in USDC base units, when the page knows it. */
+export type PreflightInput = { player: string; principal: string; price?: string };
+
+export type PreflightResult =
+  | { ok: true; totals: { outstandingPrincipal: string; forfeitedUnpaid: string; maxOutstanding: string } }
+  | { ok: false; kind: "refused" | "unavailable"; reason: AttestReason; message: string };
+
+/**
+ * A dry run of the Attestor's checks that need no Loan and no Quote, through the service's own code, so the answer is the
+ * one the real path gives. It signs and keeps nothing; the real path keeps every check.
+ */
+export async function preflight(input: PreflightInput): Promise<PreflightResult> {
+  let gate: ReturnType<typeof attestorGateFromEnv>;
+  try {
+    gate = attestorGateFromEnv(process.env);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    console.error(
+      JSON.stringify({ level: "error", event: "attestor-not-configured", problem: error.message }),
+    );
+    return {
+      ok: false,
+      kind: "unavailable",
+      reason: "attestor-not-configured",
+      message: "The Attestor is not configured on this server, so no loan can be started.",
+    };
+  }
+  const deps = createPreflightDeps({
+    rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+    gate,
+  });
+  const outcome: PreflightOutcome = await preflightDraw(input, deps);
+  if (!outcome.ok) return { ok: false, kind: outcome.kind, reason: outcome.reason, message: outcome.message };
+  const t = outcome.totals;
+  return {
+    ok: true,
+    totals: {
+      outstandingPrincipal: t.outstandingPrincipal.toString(),
+      forfeitedUnpaid: t.forfeitedUnpaid.toString(),
+      maxOutstanding: t.maxOutstanding.toString(),
     },
   };
 }

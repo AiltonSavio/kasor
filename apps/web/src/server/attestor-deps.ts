@@ -27,3 +27,14 @@ export async function createAttestorDeps(input: {
     ...input.gate,
   };
 }
+
+/**
+ * What the preflight needs: the chain and the same gates, and no signer, so a dry run never reads the Attestor's key.
+ */
+export function createPreflightDeps(input: { rpcUrl: string; gate: GateDeps }) {
+  return {
+    chain: createChain({ rpcUrl: input.rpcUrl }),
+    allowedPlayers: input.gate.allowedPlayers,
+    allowance: input.gate.allowance,
+  };
+}

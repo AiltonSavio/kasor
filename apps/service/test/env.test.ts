@@ -104,10 +104,8 @@ describe("the list of allowed wallets and the email directory", () => {
       ...attestorEnv,
       ALLOWED_PLAYERS:
         "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w, 2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
-      EMAIL_STORE_DIR: "/var/lib/card-margin/emails",
     });
     expect(listed.allowedPlayers).toHaveLength(2);
-    expect(listed.emailStoreDir).toBe("/var/lib/card-margin/emails");
   });
 
   it("is required: absent, empty or misspelled stops the start, naming the variable", () => {
@@ -130,6 +128,22 @@ describe("the list of allowed wallets and the email directory", () => {
   it("refuses a list that holds something that is not an address, naming the variable", () => {
     const found = problems(() => loadAttestorConfig({ ...attestorEnv, ALLOWED_PLAYERS: "4f1Ze79z,xyz" }));
     expect(found.join()).toContain("ALLOWED_PLAYERS");
+  });
+});
+
+describe("the email is switched off", () => {
+  it("refuses to start when EMAIL_STORE_DIR is set, for the Attestor and for the Bot, with a clear message", () => {
+    const attestor = problems(() =>
+      loadAttestorConfig({ ...attestorEnv, EMAIL_STORE_DIR: "/var/lib/emails" }),
+    );
+    expect(attestor.join()).toMatch(/EMAIL_STORE_DIR is set, but the email is not switched on: unset it/);
+    const bot = problems(() => loadBotConfig({ ...botEnv, EMAIL_STORE_DIR: "/var/lib/emails" }));
+    expect(bot.join()).toMatch(/EMAIL_STORE_DIR is set, but the email is not switched on: unset it/);
+  });
+
+  it("starts with no store, and says so in the config", () => {
+    expect(loadAttestorConfig(attestorEnv).emailStoreDir).toBeUndefined();
+    expect(loadBotConfig(botEnv).emailStoreDir).toBeUndefined();
   });
 });
 
