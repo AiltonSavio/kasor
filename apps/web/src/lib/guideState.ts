@@ -38,27 +38,35 @@ export function browserStorage(): Store | undefined {
   }
 }
 
+/** What came of a purchase that went through the guide: it went ahead with this result, or the Player cancelled it. */
+export type Guided<T> = { proceeded: false } | { proceeded: true; value: T };
+
 /**
- * Shows the guide when it has not been seen (and counts it as seen however it ended: finished, skipped or failed), then
- * always carries on with the purchase and returns its result. The guide can never stop a purchase.
+ * Shows the guide when it has not been seen, then carries on with the purchase only if the Player took a step that says so:
+ * the last step's button ("finished") or "Skip and continue" ("skipped"). Closing it with the X, Escape, a tap beside it or
+ * the browser's Back ("cancelled") stops the purchase and spends nothing, and does not count as seen, so the guide is
+ * offered again. A guide that cannot be shown at all (an exception) does not block the purchase: the Player did press Rip.
  */
 export async function runWithGuide<T>(
   guide: ReturnType<typeof createGuide>,
   show: () => Promise<unknown>,
   purchase: () => Promise<T>,
-): Promise<T> {
+): Promise<Guided<T>> {
   if (guide.shouldShow()) {
+    let how: unknown;
     try {
-      await show();
+      how = await show();
     } catch {
-      // the guide could not be shown: the purchase still goes ahead
+      how = "skipped";
     }
+    if (how !== "finished" && how !== "skipped") return { proceeded: false };
     guide.markSeen();
   }
-  return purchase();
+  return { proceeded: true, value: await purchase() };
 }
 
-export type GuideEnd = "finished" | "skipped";
+/** How the guide ended: the last step, "Skip and continue", or closed without choosing (X, Escape, a tap beside it, Back). */
+export type GuideEnd = "finished" | "skipped" | "cancelled";
 
 /** The guide's position: Back and Next move one step, Skip ends it, and Next on the last step finishes it. */
 export function guideStepper(total: number) {

@@ -126,7 +126,8 @@ export function App({
     if (!wallet) return openConnect();
     setError(undefined);
     // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
-    await guide.beforePurchase(async () => undefined);
+    // Closing the guide without a step that says so (the X, Escape, a tap beside it, Back) cancels the purchase: nothing is spent.
+    if ((await guide.beforePurchase()) === "cancel") return;
     // The chosen pack lifts and the others fade (a moment), then the rip screen takes over with the same pack.
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
