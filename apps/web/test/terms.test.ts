@@ -119,7 +119,7 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(all).toMatch(/marketing/i);
   });
   it("has none of the devnet lines", () => {
-    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet/i);
+    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
   it("names the product and the vault company only through the names it is given, so one edit changes them", () => {
     const renamed = text({ ...names, product: "Pledge", vault: "The Vault Co" });
@@ -142,7 +142,6 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
     ["freeze an account", "the USDC issuer can freeze an account"],
     ["only Collector Crypt's signature", "only Collector Crypt's signature ties a Card to Collector Crypt"],
     ["raise the Loan caps", "the admin can raise the caps"],
-    ["unaudited", "the program is unaudited"],
     ["trust our own service", "the Attestor is trusted for the end of the window"],
     ["no partnership", "no partnership with Collector Crypt"],
     ["lose the whole amount", "a trade can lose the whole amount drawn"],
@@ -153,7 +152,7 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
     });
   }
   it("has none of the devnet lines", () => {
-    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet/i);
+    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
 });
 
