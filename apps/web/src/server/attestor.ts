@@ -17,6 +17,14 @@ export type AttestInput = {
   principal: string;
   /** The `quote` Collector Crypt signed for the Card's Custody. */
   quote: CustodyQuote;
+  /** The terms version, the largest fee and the earliest Deadline the Player was shown and accepted: all required. */
+  termsVersion: number;
+  /** USDC base units, a decimal string. */
+  maxFee: string;
+  /** Unix seconds, a decimal string. */
+  minDeadline: string;
+  /** Optional: kept for this Loan only, for the one message if the automatic sale has not confirmed. */
+  email?: string;
 };
 
 /** Lower-case kebab reasons the service returns, plus the one this module adds when it is not configured. */

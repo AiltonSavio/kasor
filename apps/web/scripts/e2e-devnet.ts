@@ -74,7 +74,16 @@ check("Loan is Deposited", loanAfterDeposit?.state === "deposited", `loan number
 
 const principal = reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n < 10_000_000n ? 10_000_000n : reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n;
 const quote = await requestCustodyQuote(card);
-const attested = await attestDraw({ card, player: wallet.address, principal: principal.toString(), quote });
+const attested = await attestDraw({
+  card,
+  player: wallet.address,
+  principal: principal.toString(),
+  quote,
+  // what a borrow sheet shows: version 3, the fee at 1% rounded up, a Deadline no earlier than ten minutes from now
+  termsVersion: 3,
+  maxFee: ((principal * 100n + 9_999n) / 10_000n).toString(),
+  minDeadline: (BigInt(Math.floor(Date.now() / 1_000)) + 600n).toString(),
+});
 if (!attested.ok) {
   console.error("Attestor refused:", attested.reason, attested.message);
   process.exit(1);
