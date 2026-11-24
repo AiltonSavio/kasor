@@ -3978,3 +3978,158 @@ body:has(.pinned-bar) {
   width: 28px;
   height: 28px;
 }
+
+/* ---- the 3D rip (a full-window overlay over the Reveal) ---- */
+.rip3d {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  overflow: hidden;
+}
+
+.rip3d-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--ground);
+  transition: opacity 240ms var(--ease-out);
+}
+
+.rip3d-glow {
+  position: absolute;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+
+.rip3d canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.rip3d-flat {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
+}
+
+.rip3d-flat.out {
+  animation: rip3d-flat-out 220ms var(--ease-out) both;
+}
+
+@keyframes rip3d-flat-out {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.rip3d.closing .rip3d-backdrop,
+.rip3d.closing .rip3d-glow,
+.rip3d.closing .rip3d-flat {
+  opacity: 0;
+}
+
+.rip3d.closing canvas {
+  opacity: 0;
+  transition: opacity 140ms linear 240ms;
+}
+
+.rip3d-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(36px, calc(env(safe-area-inset-bottom) + 20px));
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 15px;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.rip3d-skip {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: rgb(13 13 15 / 0.6);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rip3d-skip:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.rip3d-dev-bar {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100vw - 100px);
+  font-size: 12px;
+}
+
+.rip3d-dev-bar button,
+.rip3d-dev-bar select {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgb(13 13 15 / 0.8);
+  color: var(--ink);
+  font: inherit;
+}
+
+.rip3d-dev-bar button[aria-pressed="true"] {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.rip3d-dev-rest {
+  position: fixed;
+  inset: 0;
+}
+
+.rip3d-dev-rest .btn {
+  position: absolute;
+  left: 50%;
+  bottom: 36px;
+  transform: translateX(-50%);
+  width: min(320px, calc(100vw - 40px));
+}
+
+.rip3d-dev-stats {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: 70;
+  margin: 0;
+  font: 12px / 1.4 monospace;
+  color: var(--muted);
+  white-space: pre;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rip3d-backdrop,
+  .rip3d-glow {
+    transition-duration: 1ms;
+  }
+}
