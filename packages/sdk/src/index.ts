@@ -1,5 +1,6 @@
 export * from "./claim";
 export * from "./draw";
+export * from "./drawCheck";
 export * from "./forfeit";
 export * from "./generated";
 export * from "./lookupTable";
