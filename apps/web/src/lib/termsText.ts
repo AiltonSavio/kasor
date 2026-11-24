@@ -16,6 +16,8 @@ export type TermsNames = {
 
 export type TermsSection = { heading: string; paragraphs: string[] };
 
+import { EMAIL_ON } from "./emailOn";
+
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -35,7 +37,7 @@ export function termsAvailable(input: {
 }
 
 /** The Terms for a Player on mainnet, in plain words. */
-export function mainnetTerms(n: TermsNames): TermsSection[] {
+export function mainnetTerms(n: TermsNames, emailOn: boolean = EMAIL_ON): TermsSection[] {
   return [
     {
       heading: "Who runs this",
@@ -92,7 +94,11 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       heading: "Privacy",
       paragraphs: [
         `${n.product} asks for no name and no account. It reads your wallet address, which is public on the chain.`,
-        `When you borrow you may leave an email address. It is optional. It is sent to our server with your borrow request and kept there for that Loan only; your browser does not store it. We use it once: for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
+        ...(emailOn
+          ? [
+              `When you borrow you may leave an email address. It is optional. It is sent to our server with your borrow request and kept there for that Loan only; your browser does not store it. We use it once: for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
+            ]
+          : []),
         `Questions about your data: ${n.email}.`,
       ],
     },
