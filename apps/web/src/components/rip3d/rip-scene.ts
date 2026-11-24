@@ -190,6 +190,7 @@ export class RipScene {
   private readonly backdropMesh: THREE.Mesh;
   private readonly environment: THREE.Texture;
   private readonly glass: THREE.MeshStandardMaterial;
+  private foilMaps: THREE.Texture[] = [];
   private cardBuilt = false;
   private cardAspect = 0.6875;
   private holding = false;
@@ -289,9 +290,30 @@ export class RipScene {
       this.strip.add(new THREE.Mesh(geometry, stripMaterial));
     }
     this.pack.add(this.strip);
+    // Depth without touching the art: the studio reflected (and turning), a faint embossed lattice, the band metallic,
+    // and the foil darkening toward its edges where it curves away.
+    const surface = foilSurfaceMap(
+      textures.packFront.image as CanvasImageSource & { width: number; height: number },
+    );
+    const emboss = embossTexture();
+    this.foilMaps = [surface, emboss];
     for (const m of [...this.packMaterials, ...this.stripMaterials]) {
       m.envMap = this.environment;
-      m.envMapIntensity = 0.12;
+      m.envMapIntensity = 0.3;
+      m.metalness = 1;
+      m.roughness = 1;
+      m.metalnessMap = surface;
+      m.roughnessMap = surface;
+      m.bumpMap = emboss;
+      m.bumpScale = 0.3;
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <opaque_fragment>",
+          `float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2);
+          outgoingLight *= 1.0 - 0.65 * rim;
+          #include <opaque_fragment>`,
+        );
+      };
     }
 
     const lineZ = packDepth(0.5, TEAR_V) + 0.012;
@@ -701,6 +723,10 @@ export class RipScene {
       2.6,
     );
 
+    // The studio turns slowly and leans with the finger, so highlights travel over the foil.
+    for (const m of [...this.packMaterials, ...this.stripMaterials]) {
+      m.envMapRotation.y = this.seconds * 0.45 + this.tilt.x * 1.2;
+    }
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
     if ((this.flash.uniforms.opacity!.value as number) > 0.001)
@@ -932,6 +958,7 @@ export class RipScene {
     }
     (this.backdrop.uniforms.map!.value as THREE.Texture).dispose();
     this.environment.dispose();
+    for (const t of this.foilMaps) t.dispose();
     this.glass.dispose();
   }
 }
@@ -995,5 +1022,65 @@ function plainBackTexture(aspect: number, accent: string): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  return t;
+}
+
+/**
+ * A map for the pack's metalness (blue) and roughness (green) made from its own art: the coloured band is a polished
+ * metal, the black foil a satin one.
+ */
+function foilSurfaceMap(image: CanvasImageSource & { width: number; height: number }): THREE.CanvasTexture {
+  const w = 300;
+  const h = Math.round((w * image.height) / image.width);
+  const source = document.createElement("canvas");
+  source.width = w;
+  source.height = h;
+  const sg = source.getContext("2d", { willReadFrequently: true });
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const og = out.getContext("2d");
+  if (sg && og) {
+    sg.drawImage(image, 0, 0, w, h);
+    const px = sg.getImageData(0, 0, w, h);
+    const d = px.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const hi = Math.max(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0);
+      const lo = Math.min(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0);
+      const band = hi > 110 && (hi - lo) / hi > 0.5;
+      d[i] = 0;
+      d[i + 1] = band ? 55 : 140; // roughness 0.22 on the band, 0.5 elsewhere
+      d[i + 2] = band ? 230 : 28; // metalness 0.9 on the band, 0.16 elsewhere
+      d[i + 3] = 255;
+    }
+    og.putImageData(px, 0, 0);
+  }
+  return new THREE.CanvasTexture(out);
+}
+
+/** A faint diamond lattice, as a bump map, repeated over the foil. */
+function embossTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext("2d");
+  if (g) {
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, size, size);
+    g.strokeStyle = "#c8c8c8";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(0, size / 2);
+    g.lineTo(size / 2, 0);
+    g.lineTo(size, size / 2);
+    g.lineTo(size / 2, size);
+    g.closePath();
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(9, 15);
   return t;
 }
