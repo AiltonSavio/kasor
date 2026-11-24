@@ -773,3 +773,123 @@ fn compute_units_of_a_draw() {
     let logs = s.w.h.send_logs(&player, &[&attestor], &ixs).unwrap();
     println!("CU draw: {}", program_cu(&logs));
 }
+
+/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
+/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
+fn only_the_first_error(error: &str, first: &str, second: &str) {
+    assert!(error.contains(first), "expected {first}, got\n{error}");
+    assert!(
+        !error.contains(second),
+        "{second} must come after {first}, got\n{error}"
+    );
+}
+
+fn pause(s: &mut Setup) {
+    let ix = set_paused_ix(&s.w.admin.pubkey(), true);
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+}
+
+#[test]
+fn order_draw_checks_the_loan_number_before_paused() {
+    let mut s = setup();
+    pause(&mut s);
+    let mut a = Attempt::valid(&s);
+    a.loan_number = Some(2);
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "LoanNumberMismatch", "Paused");
+}
+
+#[test]
+fn order_draw_checks_the_terms_version_before_the_loans_version() {
+    let mut s = setup();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 9);
+    let mut a = Attempt::valid(&s);
+    a.terms_version = Some(2);
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "WrongTermsVersion", "UnknownLoanVersion");
+}
+
+#[test]
+fn order_draw_checks_the_loans_version_before_paused() {
+    let mut s = setup();
+    pause(&mut s);
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 9);
+    let a = Attempt::valid(&s);
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "UnknownLoanVersion", "Paused");
+}
+
+#[test]
+fn order_draw_checks_paused_before_the_treasury() {
+    let mut s = setup();
+    pause(&mut s);
+    set_config(&mut s.w, |c| c.treasury = Pubkey::default());
+    let a = Attempt::valid(&s);
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "Paused", "TreasuryNotSet");
+}
+
+#[test]
+fn order_draw_checks_the_treasury_before_the_loans_state() {
+    let mut s = setup();
+    run_valid(&mut s).unwrap();
+    set_config(&mut s.w, |c| c.treasury = Pubkey::default());
+    let mut a = Attempt::valid(&s);
+    a.quote.quote_id = 8;
+    a.signed.quote.quote_id = 8;
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "TreasuryNotSet", "LoanAlreadyDrawn");
+}
+
+#[test]
+fn order_draw_checks_an_expired_quote_before_the_window_and_the_fee() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.quote.expires_at = NOW - 1;
+    a.signed.quote.expires_at = NOW - 1;
+    a.window_end = NOW + 100 * HOUR;
+    a.max_fee = Some(0);
+    let error = run(&mut s, &a).expect_err("three faults");
+    only_the_first_error(&error, "QuoteExpired", "WindowEndOutOfBounds");
+    assert!(!error.contains("FeeAboveMax"), "{error}");
+}
+
+#[test]
+fn order_draw_checks_the_window_before_the_share_limit() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.window_end = NOW + 100 * HOUR;
+    a.principal = 250 * USDC;
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "WindowEndOutOfBounds", "AboveShareLimit");
+}
+
+#[test]
+fn order_draw_checks_the_deadline_floor_before_the_smallest_draw() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.min_deadline = Some(NOW + 70 * HOUR);
+    a.principal = 5 * USDC;
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "DeadlineBelowMin", "BelowSmallestDraw");
+}
+
+#[test]
+fn order_draw_checks_the_share_limit_before_the_loan_cap() {
+    let mut s = setup();
+    let a = Attempt::valid(&s).priced(50 * USDC);
+    let mut a = a;
+    a.principal = 250 * USDC;
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "AboveShareLimit", "AboveLoanCap");
+}
+
+#[test]
+fn order_draw_checks_the_total_cap_before_the_fee_ceiling() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 1_000 * USDC);
+    let mut a = Attempt::valid(&s);
+    a.max_fee = Some(0);
+    let error = run(&mut s, &a).expect_err("two faults");
+    only_the_first_error(&error, "AboveTotalCap", "FeeAboveMax");
+}

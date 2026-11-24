@@ -1187,3 +1187,51 @@ fn compute_units_of_a_settle() {
     let logs = settle(&mut s, &sale).unwrap();
     println!("CU settle by a stranger: {}", program_cu(&logs));
 }
+
+/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
+/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
+fn only_the_first_error(error: &str, first: &str, second: &str) {
+    assert!(error.contains(first), "expected {first}, got\n{error}");
+    assert!(
+        !error.contains(second),
+        "{second} must come after {first}, got\n{error}"
+    );
+}
+
+#[test]
+fn order_settle_checks_the_loan_number_before_the_loans_version() {
+    let mut s = drawn();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 9);
+    let mut sale = Sale::by_player(&s, FLOOR);
+    sale.loan_number = Some(2);
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "LoanNumberMismatch", "UnknownLoanVersion");
+}
+
+#[test]
+fn order_settle_checks_the_loans_version_before_its_state() {
+    let mut s = setup();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 9);
+    let sale = Sale::by_player(&s, FLOOR);
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "UnknownLoanVersion", "LoanNotDrawn");
+}
+
+#[test]
+fn order_settle_checks_the_deadline_before_the_floor() {
+    let mut s = drawn();
+    let sale = Sale::by_stranger(&mut s, FLOOR - 1);
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "OnlyPlayerBeforeDeadline", "PriceBelowFloor");
+}
+
+#[test]
+fn order_settle_checks_the_price_before_the_destination() {
+    let mut s = drawn();
+    let mut sale = Sale::by_player(&s, DEBT - 1);
+    sale.tweak = Some(Box::new(|ix| {
+        ix.accounts[account_index("destination_owner")].pubkey = Pubkey::new_unique();
+    }));
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "PriceBelowDebt", "WrongDestination");
+}

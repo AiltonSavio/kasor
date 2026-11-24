@@ -256,3 +256,22 @@ fn compute_units_of_a_deposit() {
     let logs = w.h.send_logs(&player, &[], &[ix]).unwrap();
     println!("CU deposit_card: {}", program_cu(&logs));
 }
+
+/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
+/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
+fn only_the_first_error(error: &str, first: &str, second: &str) {
+    assert!(error.contains(first), "expected {first}, got\n{error}");
+    assert!(
+        !error.contains(second),
+        "{second} must come after {first}, got\n{error}"
+    );
+}
+
+#[test]
+fn order_deposit_checks_the_holder_before_the_collection() {
+    let mut d = setup();
+    d.w.h.place_card(&Pubkey::new_unique());
+    d.collection = Pubkey::new_unique();
+    let error = d.deposit().expect_err("two faults");
+    only_the_first_error(&error, "CardNotHeldByPlayer", "CollectionMismatch");
+}
