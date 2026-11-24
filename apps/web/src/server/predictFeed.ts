@@ -42,8 +42,7 @@ function slim(raw: unknown): FeedEvent | undefined {
   const meta = obj(e?.metadata);
   const markets = (Array.isArray(e?.markets) ? e.markets : []).flatMap((m) => {
     const x = obj(m);
-    if (!x || x.status !== "open" || typeof x.marketId !== "string" || typeof x.closeTime !== "number")
-      return [];
+    if (x?.status !== "open" || typeof x.marketId !== "string" || typeof x.closeTime !== "number") return [];
     const type = typeof x.sportsMarketType === "string" ? x.sportsMarketType : null;
     if (category === "sports" ? type !== "moneyline" : type !== null) return [];
     const pricing = obj(x.pricing);
