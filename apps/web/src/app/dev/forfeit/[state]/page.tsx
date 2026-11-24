@@ -105,7 +105,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   const trade = openSimulatedTrade({
     card: CARD,
     market: "SOL",
-    side: "long",
+    side: state === "short" ? "short" : "long",
     leverage: 3,
     collateral: 30_000_000n,
     entryPrice: 72_000_000n,
@@ -115,7 +115,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     time: Math.floor(Date.now() / 1000) - (40 - i) * 90,
     price: 72_000_000n + BigInt(Math.round(Math.sin(i / 5) * 400_000 + i * 36_000)),
   }));
-  if (state === "live" || state === "overdue") {
+  if (state === "live" || state === "overdue" || state === "short") {
     return (
       <PerpLoan
         name={NAME}
