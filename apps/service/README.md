@@ -83,6 +83,10 @@ The transaction is the Player's to pay for (the Player is the fee payer) and hol
 
 `GET /health` answers `{ ok: true, attestor }` with the Attestor's public key. The server has no authentication and listens on localhost by default: put it behind the web app's server rather than on a public address.
 
+### The totals the cap check read
+
+Every outcome after the Config was read carries `totals`: `outstandingPrincipal`, `forfeitedUnpaid` and `maxOutstanding` (USDC base units, strings over HTTP). The HTTP wrapper logs them on `draw-attested` and `draw-refused`, so a refusal of a wallet off `ALLOWED_PLAYERS` shows both totals. A wallet off the list is refused after the Config is read and before anything about the Loan, the Card or Collector Crypt is looked at.
+
 ### The buyback allowance
 
 `cc_buyback` pays a Settle from Collector Crypt's USDC treasury account as a delegate with a spending allowance. Before co-signing, the Attestor reads that account (`CC_TREASURY_ACCOUNT`; `readTokenAllowance`) and refuses: `buyback-allowance-too-low` when the Quote's price is above the delegated amount (equal passes); `buyback-allowance-unavailable` when the account is missing or is not a token account, has no delegate or a delegate other than the Config's policy account, is not the account the Quote names, or cannot be read (it fails closed). The rule looks at one Draw at a time: it does not add up the Floors of Loans that are already open. `pnpm --filter @card-margin/service read-allowance` reads the account read-only and prints the slot.

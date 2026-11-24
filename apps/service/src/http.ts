@@ -96,11 +96,13 @@ export function createAttestorServer(deps: AttestDeps, logger: Logger, options: 
           principal: outcome.draw.principal,
           windowEnd: outcome.draw.windowEnd,
           deadline: outcome.draw.deadline,
+          totals: outcome.totals,
         });
       } else {
         logger.warn(outcome.kind === "refused" ? "draw-refused" : "draw-unavailable", {
           reason: outcome.reason,
           message: outcome.message,
+          totals: outcome.totals,
           ...(outcome.kind === "unavailable" ? { detail: outcome.detail } : {}),
         });
       }

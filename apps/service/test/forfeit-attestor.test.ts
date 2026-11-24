@@ -171,3 +171,38 @@ describe("the email left at the Draw", () => {
     );
   });
 });
+
+describe("the totals the cap check read", () => {
+  const totals = (outcome: AttestOutcome) => (outcome as { totals?: unknown }).totals;
+
+  it("come back with a signed Draw, a cap refusal and a refusal of a wallet off the list", async () => {
+    const config = { outstandingPrincipal: 20n * USDC, forfeitedUnpaid: 970n * USDC };
+    const expected = {
+      outstandingPrincipal: 20n * USDC,
+      forfeitedUnpaid: 970n * USDC,
+      maxOutstanding: 1_000n * USDC,
+    };
+
+    const capped = await setup({ config });
+    expect(totals(await attestDraw(capped.request, capped.deps))).toEqual(expected);
+
+    const fine = await setup({ config: { outstandingPrincipal: 0n, forfeitedUnpaid: 100n * USDC } });
+    expect(totals(await attestDraw(fine.request, fine.deps))).toEqual({
+      outstandingPrincipal: 0n,
+      forfeitedUnpaid: 100n * USDC,
+      maxOutstanding: 1_000n * USDC,
+    });
+
+    const listed = await setup({ config }, { allowedPlayers: [CARD as never] });
+    const refusedOutcome = await attestDraw(listed.request, listed.deps);
+    expect(refusedOutcome).toMatchObject({ ok: false, reason: "player-not-allowed" });
+    expect(totals(refusedOutcome)).toEqual(expected);
+    expect(listed.signs()).toBe(0);
+  });
+
+  it("are left out when the Config could not be read", async () => {
+    const t = await setup();
+    t.w.state.failWith = new Error("rpc down");
+    expect(totals(await attestDraw(t.request, t.deps))).toBeUndefined();
+  });
+});

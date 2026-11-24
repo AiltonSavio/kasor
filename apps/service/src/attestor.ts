@@ -145,7 +145,14 @@ export interface DrawSummary {
   deadline: bigint;
 }
 
-export type AttestOutcome =
+/** The two running totals and the cap the cap check read from the Config, in USDC base units. */
+export interface AttestTotals {
+  outstandingPrincipal: bigint;
+  forfeitedUnpaid: bigint;
+  maxOutstanding: bigint;
+}
+
+export type AttestOutcome = (
   | {
       ok: true;
       /** Base64 wire transaction, signed by the Attestor and waiting for the Player's signature. */
@@ -156,7 +163,11 @@ export type AttestOutcome =
     }
   | { ok: false; kind: "refused"; reason: RefusalReason; message: string }
   /** `detail` is for the service's own log: it can hold an RPC URL, so the HTTP wrapper does not send it. */
-  | { ok: false; kind: "unavailable"; reason: UnavailableReason; message: string; detail: string };
+  | { ok: false; kind: "unavailable"; reason: UnavailableReason; message: string; detail: string }
+) & {
+  /** What the cap check read, present whenever the Config could be read, so a refusal shows both totals. */
+  totals?: AttestTotals;
+};
 
 const refuse = (reason: RefusalReason, message: string): AttestOutcome => ({
   ok: false,
@@ -311,12 +322,19 @@ export function createAttestor(deps: AttestDeps): (input: AttestRequest) => Prom
  * refusal and is never signed. The Attestor signs only the transaction built here, and only `draw` lists its key.
  */
 export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): Promise<AttestOutcome> {
+  const seen: { totals?: AttestTotals } = {};
+  const outcome = await attest(rawRequest, deps, seen);
+  return seen.totals ? { ...outcome, totals: seen.totals } : outcome;
+}
+
+async function attest(
+  rawRequest: AttestRequest,
+  deps: AttestDeps,
+  seen: { totals?: AttestTotals },
+): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
   const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email } = parsed;
-  if (deps.allowedPlayers && deps.allowedPlayers.length > 0 && !deps.allowedPlayers.includes(player)) {
-    return refuse("player-not-allowed", "This wallet is not on the list of wallets allowed to borrow yet.");
-  }
   if (email !== undefined && !deps.emails) {
     return refuse("email-unavailable", "This service keeps no email addresses; leave the address out.");
   }
@@ -340,6 +358,16 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
   }
   const { config, loan, cardAccount, token } = read;
+  seen.totals = {
+    outstandingPrincipal: config.outstandingPrincipal,
+    forfeitedUnpaid: config.forfeitedUnpaid,
+    maxOutstanding: config.limits.maxOutstanding,
+  };
+  // The list is the release gate: a wallet off it is refused here, after the Config was read and before anything about
+  // the Loan, the Card or Collector Crypt is looked at, and the refusal still shows the totals.
+  if (deps.allowedPlayers && deps.allowedPlayers.length > 0 && !deps.allowedPlayers.includes(player)) {
+    return refuse("player-not-allowed", "This wallet is not on the list of wallets allowed to borrow yet.");
+  }
 
   if (!loan) return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
   if (loan.state !== LoanState.Deposited)

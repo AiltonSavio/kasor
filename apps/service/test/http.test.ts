@@ -134,6 +134,23 @@ describe("POST /attest", () => {
   });
 });
 
+describe("what the log shows of the cap check", () => {
+  it("names both totals it read when it attests and when it refuses", async () => {
+    const t = await start({ config: { outstandingPrincipal: 5n * USDC, forfeitedUnpaid: 7n * USDC } });
+    await post(t.base, t.body);
+    await post(t.base, { ...t.body, principal: "1" });
+    const lines = t.logger.records.filter((r) => r.event === "draw-attested" || r.event === "draw-refused");
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line.fields.totals).toEqual({
+        outstandingPrincipal: 5n * USDC,
+        forfeitedUnpaid: 7n * USDC,
+        maxOutstanding: 1_000n * USDC,
+      });
+    }
+  });
+});
+
 describe("a request shaped like the old browser's", () => {
   it("reaches the Attestor and is refused with the reason `invalid-request`, signing nothing", async () => {
     const t = await start();
