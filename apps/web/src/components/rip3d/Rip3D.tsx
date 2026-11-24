@@ -15,7 +15,18 @@ export const preloadRip3D = (): Promise<Entry> => import("./entry");
 
 type Detail = { label: "Year" | "Condition" | "Rarity"; value: string };
 export type RipCard = { imageUrl?: string; name: string; details: readonly Detail[] };
-export type FrameStats = { frameMs: number[]; sceneMs: number[] };
+export type FrameSample = {
+  at: number;
+  frameMs: number;
+  updateMs: number;
+  renderMs: number;
+  phase: string;
+  played: number;
+  newPrograms: number;
+  newTextures: number;
+  newGeometries: number;
+};
+export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: FrameSample[] };
 
 export type Rip3DProps = {
   price: number;
@@ -227,6 +238,8 @@ export function Rip3D(p: Rip3DProps) {
         window.removeEventListener("keydown", onKey);
       };
 
+      let fadeStarted = false;
+      let whiteOn = true;
       let cardLoading: string | undefined;
       let cardFailed = false;
       let last = performance.now();
@@ -266,11 +279,16 @@ export function Rip3D(p: Rip3DProps) {
         if (white.current) {
           // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
           const x = sc.exposure;
-          white.current.style.opacity = String(x.white);
-          white.current.style.background =
-            x.white > 0
+          // Only when it is on screen: a full-window blended layer costs a phone's compositor every frame it exists.
+          const on = x.white > 0;
+          if (on || whiteOn) {
+            white.current.style.opacity = String(x.white);
+            white.current.style.background = on
               ? `radial-gradient(circle at ${x.x.toFixed(1)}px ${x.y.toFixed(1)}px, rgb(${x.tint}) ${x.inner.toFixed(1)}px, rgba(${x.tint},0) ${Math.max(x.outer, x.inner + 1).toFixed(1)}px)`
               : "";
+            if (on !== whiteOn) white.current.style.display = on ? "block" : "none";
+            whiteOn = on;
+          }
         }
         const nodes = details.current?.children;
         if (nodes?.length) {
@@ -291,6 +309,12 @@ export function Rip3D(p: Rip3DProps) {
         if (cur.stats) {
           cur.stats.frameMs.push(frameMs);
           cur.stats.sceneMs.push(performance.now() - t0);
+          cur.stats.samples?.push({
+            at: now,
+            frameMs,
+            updateMs: performance.now() - t0 - sc.profile.renderMs,
+            ...sc.profile,
+          });
         }
         // The hand-over: the Reveal shows, the backdrop melts away, then the canvas goes; the slab never moves.
         if (handPending && handedAt === undefined) handedAt = now;
@@ -298,8 +322,15 @@ export function Rip3D(p: Rip3DProps) {
           handOver();
           const k = Math.min(1, (now - handedAt) / BACKDROP_FADE_MS);
           sc.setBackdropFade(1 - k);
-          if (ground.current) ground.current.style.opacity = String(1 - k);
-          if (floor.current) floor.current.style.opacity = String(1 - k);
+          // One CSS transition each, started once: no style writes on the page for the rest of the fade.
+          if (!fadeStarted) {
+            fadeStarted = true;
+            for (const el of [ground.current, floor.current]) {
+              if (!el) continue;
+              el.style.transition = `opacity ${BACKDROP_FADE_MS}ms linear`;
+              el.style.opacity = "0";
+            }
+          }
           if (k >= 1 && !closed) {
             closed = true;
             done();

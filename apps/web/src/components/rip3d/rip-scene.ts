@@ -178,6 +178,35 @@ export class RipScene {
   private viewWidth = 1;
   private viewHeight = 1;
   private lastMs: number | null = null;
+  /**
+   * Makes the first real frame of every part of the sequence as cheap as any other: compiles every program, uploads every
+   * texture and buffer, by drawing everything once into a one-pixel corner. Called before the tear, and again when the Card's
+   * slab has been built (never inside the sequence). Nothing is created in the frame loop after this.
+   */
+  private warm(): void {
+    const parts: THREE.Object3D[] = [
+      this.fragments.group,
+      this.card,
+      this.ribbon.group,
+      this.cardGlow,
+      this.pack,
+    ];
+    const was = parts.map((o) => o.visible);
+    const glassWas = this.glass.visible;
+    for (const o of parts) o.visible = true;
+    this.glass.visible = true;
+    const r = this.renderer;
+    const scissor = r.getScissorTest();
+    r.setScissorTest(true);
+    r.setScissor(0, 0, 1, 1);
+    r.render(this.scene, this.camera);
+    r.setScissorTest(scissor);
+    parts.forEach((o, i) => {
+      o.visible = was[i] ?? false;
+    });
+    this.glass.visible = glassWas;
+  }
+
   /** The scene's own clock: it advances a little at a time while rendering. */
   private timeMs = 0;
   private seconds = 0;
@@ -309,7 +338,10 @@ export class RipScene {
     this.spill.position.set(0, TEAR_Y + 0.03, 0.12);
     this.spillLight = new THREE.PointLight(accent.clone().lerp(new THREE.Color(0xffffff), 0.15), 0, 4, 1.4);
     this.spillLight.position.set(0, TEAR_Y + 0.1, 0.5);
-    this.pack.add(this.hintDot, this.seam, this.spill, this.spillLight);
+    this.pack.add(this.hintDot, this.seam, this.spill);
+    // The light is in the scene, not in the pack: when the pack goes, the number of lights must not change, or every lit
+    // material is compiled again in the middle of the sequence.
+    this.scene.add(this.spillLight);
     this.pack.position.set(0, PACK_Y, 0);
     this.pack.scale.setScalar(PACK_SCALE);
     this.scene.add(this.pack);
@@ -380,6 +412,7 @@ export class RipScene {
 
     this.resize(options.width, options.height);
     this.writePouch(restState(0));
+    this.warm();
   }
 
   /** The scene fills the view; the backdrop's glow is sized to it. */
@@ -418,7 +451,9 @@ export class RipScene {
   setCard(texture: THREE.Texture, width: number, height: number, detailCount: number): void {
     if (this.cardBuilt) return;
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    // No mipmaps: the slab is shown at about its own size, and generating them stalls a phone's GPU for a frame.
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
     this.cardAspect = width / height;
     const ch = 1 / this.cardAspect;
     const rounded = (inset: number) => {
@@ -506,6 +541,7 @@ export class RipScene {
     frontSheet.renderOrder = 4;
     this.card.add(front, back, body, this.backSheet, frontSheet);
     this.cardBuilt = true;
+    this.warm();
   }
 
   get elapsedAfterTear(): number {
@@ -636,9 +672,35 @@ export class RipScene {
     for (const m of [...this.packMaterials, this.stripMaterial]) {
       m.envMapRotation.y = this.seconds * 0.45 + this.tilt.x * 1.2;
     }
+    const beforeRender = performance.now();
+    const counts = this.renderer.info;
+    const programs = counts.programs?.length ?? 0;
+    const textures = counts.memory.textures;
+    const geometries = counts.memory.geometries;
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    const afterRender = performance.now();
+    this.profile = {
+      renderMs: afterRender - beforeRender,
+      phase: this.phase,
+      played: this.playedMs,
+      newPrograms: (counts.programs?.length ?? 0) - programs,
+      newTextures: counts.memory.textures - textures,
+      newGeometries: counts.memory.geometries - geometries,
+      drawCalls: counts.render.calls,
+    };
   }
+
+  /** What the last frame cost and what it created on the GPU: read by the frame-time checks. */
+  profile = {
+    renderMs: 0,
+    phase: "idle" as string,
+    played: 0,
+    newPrograms: 0,
+    newTextures: 0,
+    newGeometries: 0,
+    drawCalls: 0,
+  };
 
   /** The pouch's own state at `e` ms after the tear (0 before it). */
   private pouchState(e: number, torn: boolean): PouchState {
@@ -700,6 +762,7 @@ export class RipScene {
     this.spill.scale.set(1.1, 0.55, 1);
     this.spill.visible = open > 0.01;
     this.spillLight.intensity = 5 * open;
+    this.pack.localToWorld(this.spillLight.position.set(0, TEAR_Y + 0.1, 0.5));
 
     // A hint dot sweeps the seal while nothing has begun.
     const hinting = whole && this.tear.mode === "idle" && !this.finger;
