@@ -55,6 +55,8 @@ export type PouchState = {
   recoil: number;
   /** The ribbon's grip: the pack is drawn in and up as it tightens, 0 to 1. */
   squeeze: number;
+  /** The cut edge and bottom crimp pleat together at the printed band. */
+  fold: number;
 };
 
 export const restState = (t = 0): PouchState => ({
@@ -64,6 +66,7 @@ export const restState = (t = 0): PouchState => ({
   front: 0,
   recoil: 0,
   squeeze: 0,
+  fold: 0,
 });
 
 /** The mouth's damped spring after the seal lets go: `sinceMs` after the tear completes. */
@@ -114,6 +117,14 @@ export function pouchVertex(
   z *= 1 - 0.35 * s.squeeze;
 
   if (v >= POUCH.tearV - 1e-6) y += jag(u);
+  if (s.fold > 0) {
+    // Broad, slightly skewed pleats. One corner catches first; the printed pattern stays on the same vertices.
+    const f = s.fold + 0.55 * (u - 0.5) * s.fold * (1 - s.fold);
+    const ridge = (2 / Math.PI) * Math.asin(Math.sin(Math.PI * (v * 7 + u * 0.46)));
+    const buckle = Math.sin(Math.PI * f);
+    y = y * (1 - f) + 0.014 * ridge * f;
+    z = z * (1 - f) + ridge * 0.135 * buckle;
+  }
   out[at] = x;
   out[at + 1] = y;
   out[at + 2] = z;

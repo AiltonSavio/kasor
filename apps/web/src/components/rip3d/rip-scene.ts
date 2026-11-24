@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { COIL_TIMES, coilMotion, coilSpin, packLeft, packSpin, SLAB_STARTS_MS } from "@/lib/rip3d/coil";
+import { type CoilMotion, coilMotion, coilSpin, PACK_SCALE, SLAB_STARTS_MS } from "@/lib/rip3d/coil";
 import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
 import {
   buildGrid,
@@ -59,12 +59,9 @@ const FOV = CAMERA.fov;
 const SLAB_THICKNESS = 0.09;
 const SLAB_CORNER = 0.05;
 const ART_Z = 0.03;
-const PACK_SCALE = 1.21;
 const PACK_Y = -0.5;
 const MAX_FRAME_S = 0.25;
 const MOTES = 26;
-const SHARDS = 36;
-const PACK_HEIGHT_WORLD = POUCH.height * 1.21 * 0.95;
 const COLS = 28;
 const ROWS = 44;
 const STRIP_COLS = 56;
@@ -82,7 +79,6 @@ const smooth = (a: number, b: number, x: number) => {
   const k = clamp01((x - a) / (b - a));
   return k * k * (3 - 2 * k);
 };
-const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 const easeOutBack = (t: number) => {
   const k = clamp01(t) - 1;
   return 1 + 2.2 * k * k * k + 1.2 * k * k;
@@ -127,34 +123,18 @@ function sheetMesh(grid: Grid, material: THREE.Material): { mesh: THREE.Mesh; po
 }
 
 /**
- * The Rip: a soft foil pouch the Player unzips with a finger, the light building inside it, the slab pushing out through its
- * mouth as it stretches, goes slack and drops away, and the slab turning onto the Reveal's own. The host owns the canvas,
- * the clock and the gestures; this owns everything pulledUp in 3D.
+ * The Player unzips the pouch. The ticker winds onto the foil, gathers it into its last turn and crowns the arriving slab.
  */
 export class RipScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly overlay = new THREE.Scene();
-  private readonly overlayCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly flash: THREE.ShaderMaterial;
   private readonly onPhase: (phase: Phase) => void;
   private readonly getSlabRect: () => Rect | undefined;
   private readonly getRingTime: () => number;
   private readonly getRingText: () => string;
   private readonly coil: CoilMesh;
-  private readonly shards: THREE.InstancedMesh;
-  private readonly shardState: {
-    dir: THREE.Vector3;
-    axis: THREE.Vector3;
-    speed: number;
-    spin: number;
-    size: number;
-  }[] = [];
-  private shardsFrom: number | null = null;
-  private readonly shardOrigin = new THREE.Vector3();
   private coilSpinAngle = 0;
-  private packYaw = 0;
   private readonly accent: THREE.Color;
 
   private readonly backdrop: THREE.ShaderMaterial;
@@ -357,42 +337,6 @@ export class RipScene {
     this.coil = new CoilMesh(options.font ?? "system-ui, sans-serif");
     this.scene.add(this.coil.group);
 
-    // The pack breaks into foil and light at the bloom: a few fragments, dark foil and silver and the band's colour.
-    const shardGeometry = new THREE.BufferGeometry();
-    shardGeometry.setAttribute(
-      "position",
-      new THREE.BufferAttribute(new Float32Array([0, 0.09, 0, -0.05, -0.05, 0, 0.06, -0.03, 0]), 3),
-    );
-    this.shards = new THREE.InstancedMesh(
-      shardGeometry,
-      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }),
-      SHARDS,
-    );
-    const foilColours = [
-      new THREE.Color(0x1b1b1e),
-      new THREE.Color(0xc9ccd1),
-      accent.clone(),
-      accent.clone().lerp(new THREE.Color(0xffffff), 0.5),
-    ];
-    let seed = 7;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) % 4294967296;
-      return seed / 4294967296;
-    };
-    for (let i = 0; i < SHARDS; i++) {
-      this.shardState.push({
-        dir: new THREE.Vector3(rand() * 2 - 1, rand() * 2 - 0.6, rand() * 1.2 - 0.3).normalize(),
-        axis: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(),
-        speed: 0.6 + rand() ** 1.5 * 1.8,
-        spin: 3 + rand() * 9,
-        size: 0.6 + rand() * 1.1,
-      });
-      this.shards.setColorAt(i, foilColours[i % foilColours.length] as THREE.Color);
-    }
-    this.shards.frustumCulled = false;
-    this.shards.visible = false;
-    this.scene.add(this.shards);
-
     // The Card's slab is built when the real Card's image has arrived (setCard).
     this.glass = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0xdcecf0).lerp(accent, 0.12),
@@ -407,22 +351,6 @@ export class RipScene {
     this.card.visible = false;
     this.scene.add(this.card);
 
-    // The bloom: one restrained moment in the band's colour as the slab pushes out.
-    const bloomColour = accent.clone().lerp(new THREE.Color(0xffffff), 0.1);
-    this.flash = new THREE.ShaderMaterial({
-      uniforms: { opacity: { value: 0 }, colour: { value: bloomColour } },
-      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-      fragmentShader: `varying vec2 vUv; uniform float opacity; uniform vec3 colour;
-        void main() {
-          float d = length(vUv - 0.5) * 2.0;
-          float a = opacity * (1.0 - smoothstep(0.0, 1.1, d));
-          gl_FragColor = vec4(colour, a);
-          #include <colorspace_fragment>
-        }`,
-      transparent: true,
-      depthTest: false,
-    });
-    this.overlay.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.flash));
     this.resize(options.width, options.height);
     this.writePouch(restState(0));
   }
@@ -636,14 +564,11 @@ export class RipScene {
       this.onPhase(clock.phase);
     }
     const e = played ?? 0;
-    this.drawPouch(clock.phase, e, dt, since ?? 0);
-    this.drawStage(e, dt);
+    const motion = coilMotion(e);
+    this.drawPouch(clock.phase, e, dt, since ?? 0, motion);
+    this.drawStage(e);
     this.drawCard(clock.phase, clock.t, e);
-    this.drawRing(e, dt);
-
-    // One restrained bloom, as the slab pushes out.
-    this.flash.uniforms.opacity!.value =
-      clock.phase === "burst" ? 0.3 * Math.sin(Math.PI * clamp01(clock.t)) : 0;
+    this.drawRing(e, dt, motion);
 
     // The studio turns slowly and leans with the finger, so highlights travel over the foil.
     for (const m of [...this.packMaterials, this.stripMaterial]) {
@@ -651,12 +576,10 @@ export class RipScene {
     }
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if ((this.flash.uniforms.opacity!.value as number) > 0.001)
-      this.renderer.render(this.overlay, this.overlayCamera);
   }
 
   /** The pouch's own state at `e` ms after the tear (0 before it). */
-  private pouchState(e: number, torn: boolean): PouchState {
+  private pouchState(e: number, torn: boolean, motion: CoilMotion): PouchState {
     const s = restState(this.seconds);
     s.side = this.tear.side;
     s.front = torn ? 1 : this.tear.front;
@@ -665,23 +588,23 @@ export class RipScene {
       return s;
     }
     s.recoil = recoilAt(e);
-    s.squeeze = smooth(900, 2200, e);
+    s.squeeze = motion.grip;
+    s.fold = motion.fold;
     s.breathe = 1 - smooth(800, 1500, e);
     return s;
   }
 
-  private drawPouch(phase: Phase, e: number, dt: number, sinceMs: number): void {
+  private drawPouch(phase: Phase, e: number, dt: number, sinceMs: number, motion: CoilMotion): void {
     const { pack } = this;
     const torn = this.rippedAtMs !== null;
     const whole = phase === "idle";
     this.fingerPress = lerp(this.fingerPress, this.finger ? 1 : 0, 1 - Math.exp(-dt * 14));
     this.tilt.x = lerp(this.tilt.x, this.tilt.targetX, 1 - Math.exp(-dt * 7));
     this.tilt.y = lerp(this.tilt.y, this.tilt.targetY, 1 - Math.exp(-dt * 7));
-    const left = torn ? packLeft(e) : 1;
-    pack.visible = left > 0.002;
+    pack.visible = motion.fold < 1;
     if (!pack.visible) return;
 
-    const state = this.pouchState(e, torn);
+    const state = this.pouchState(e, torn, motion);
     this.writePouch(state);
 
     // The seal: the strip is free behind the finger, hinged at it, and falls once the tear is across.
@@ -708,7 +631,7 @@ export class RipScene {
     (this.seam.material as THREE.SpriteMaterial).opacity = torn
       ? 0
       : 0.7 * smooth(0.02, 0.15, this.tear.front);
-    const open = torn ? smooth(0, 500, e) * left : 0;
+    const open = torn ? smooth(0, 500, e) * (1 - smooth(1400, 1950, e)) : 0;
     (this.spill.material as THREE.SpriteMaterial).opacity = 0.5 * open;
     this.spill.scale.set(1.1, 0.55, 1);
     this.spill.visible = open > 0.01;
@@ -724,31 +647,30 @@ export class RipScene {
         smooth(0, 0.1, sweep) * (1 - smooth(0.7, 0.85, sweep)) * 0.8;
     }
 
-    // Alive through motion, not swelling: it floats, shivers in anticipation when touched, leans to the finger, kicks as the
-    // strip comes off, then is pulledUp up into the ribbon, spinning faster, and is gone at the bloom.
+    // The coil takes up the tension. Keep the price facing the Player as the foil folds.
     const s = this.seconds;
     const dragging = this.tear.mode === "drag" || (!torn && this.tear.front > 0);
     const side = this.tear.side === "left" ? -1 : 1;
     const leanX = this.finger ? this.tilt.x : 0;
     const shiver = this.fingerPress * 0.006 * Math.sin(s * 47);
     const pulledUp = torn ? smooth(900, 2300, e) : 0;
-    this.packYaw += torn ? packSpin(e) * dt : 0;
     pack.position.set(
-      0.03 * leanX + shiver + (torn ? 0.01 * Math.sin(s * 61) * smooth(900, 2200, e) : 0),
+      0.03 * leanX + shiver,
       PACK_Y + Math.sin(s * 0.8) * 0.02 + (torn ? 0.05 * state.recoil : 0) + 0.55 * pulledUp,
       0.12 * this.fingerPress + 0.25 * smooth(0, 700, e),
     );
     pack.rotation.set(
       Math.sin(s * 0.5 + 1) * 0.03 + this.tilt.y * 0.14 - 0.1 * this.fingerPress,
-      Math.sin(s * 0.62) * 0.07 * (1 - pulledUp) + this.tilt.x * 0.3 + this.packYaw,
-      (dragging ? side * 0.07 * this.tear.front : 0) + (torn ? 0.06 * state.recoil : 0),
+      Math.sin(s * 0.62) * 0.07 * (1 - pulledUp) + this.tilt.x * 0.3 + motion.yaw,
+      (dragging ? side * 0.07 * this.tear.front : 0) +
+        (torn ? 0.06 * state.recoil : 0) +
+        RING.tiltZ * motion.fold,
     );
-    pack.scale.setScalar(PACK_SCALE * (1 - 0.25 * state.squeeze) * left ** 0.7);
-    for (const m of this.packMaterials) m.emissiveIntensity = 0.3 + 0.35 * state.squeeze * left;
+    for (const m of this.packMaterials) m.emissiveIntensity = 0.3 + 0.18 * state.squeeze * (1 - motion.fold);
   }
 
-  /** The stage: the glow swells a little with the light, a few motes drift, the fragments fly at the bloom. */
-  private drawStage(e: number, dt: number): void {
+  /** The stage: the glow swells a little with the light, a few motes drift, the foil catches the light as it folds. */
+  private drawStage(e: number): void {
     const building = this.rippedAtMs === null ? 0 : smooth(800, 2200, e);
     const pulse = this.holding ? 0.5 + 0.5 * Math.sin(this.seconds * 4) : 0;
     setUniform(this.backdrop, "swell", 1 + 0.25 * building + 0.12 * pulse);
@@ -768,33 +690,6 @@ export class RipScene {
     }
     pos.needsUpdate = true;
     setUniform(this.moteMaterial, "uAlpha", 0.22 + 0.2 * building);
-
-    // The fragments: thrown out from where the pack was, turning, gone in under a second.
-    if (this.rippedAtMs !== null && e >= 2300 && this.shardsFrom === null) {
-      this.shardsFrom = e;
-      this.shardOrigin.copy(this.pack.position);
-    }
-    const out = this.shardsFrom === null ? 0 : clamp01((e - this.shardsFrom) / 900);
-    this.shards.visible = this.shardsFrom !== null && out < 1;
-    if (this.shards.visible) {
-      const reach = easeOut(out);
-      const m = new THREE.Matrix4();
-      const q = new THREE.Quaternion();
-      const p = new THREE.Vector3();
-      const sc = new THREE.Vector3();
-      for (let i = 0; i < SHARDS; i++) {
-        const st = this.shardState[i]!;
-        p.copy(st.dir)
-          .multiplyScalar(st.speed * reach)
-          .add(this.shardOrigin);
-        q.setFromAxisAngle(st.axis, st.spin * out);
-        sc.setScalar(st.size * (1 - out * out) * 0.8);
-        this.shards.setMatrixAt(i, m.compose(p, q, sc));
-      }
-      this.shards.instanceMatrix.needsUpdate = true;
-      (this.shards.material as THREE.MeshBasicMaterial).opacity = 1 - smooth(0.4, 1, out);
-    }
-    void dt;
   }
 
   private drawCard(phase: Phase, t: number, e: number): void {
@@ -854,30 +749,28 @@ export class RipScene {
   }
 
   /** The ribbon coils round the pack, tightens as it is pulledUp up, opens out, and ends as a crown round the slab's top. */
-  private drawRing(e: number, dt: number): void {
+  private drawRing(e: number, dt: number, m: CoilMotion): void {
     this.coil.setText(this.getRingText());
     if (this.rippedAtMs === null) {
       this.coil.update(this.pack.position, 1, 1, 0, 0, 0);
       return;
     }
-    const m = coilMotion(e);
-    const left = packLeft(e);
     // Spin: its own acceleration while coiled, then eased onto the shared clock the Reveal's ring turns on.
-    this.coilSpinAngle += coilSpin(this.holding ? Math.min(e, COIL_TIMES.tightenTo) : e) * dt;
+    this.coilSpinAngle += coilSpin(e) * dt;
     const target = ringAngle(this.getRingTime());
     const wrap =
       ((((target - this.coilSpinAngle + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
     const spin = this.coilSpinAngle + wrap * m.crown;
-    const centre = new THREE.Vector3(this.pack.position.x, PACK_Y + 0.55 * smooth(900, 2300, e), 0);
+    const centre = this.pack.position.clone();
     let radius = m.radius;
-    let span = PACK_HEIGHT_WORLD * (0.55 + 0.45 * left);
+    let span = m.span;
     let turns = m.turns;
     if (this.cardBuilt && this.card.visible && m.crown > 0) {
       const slabWidth = this.card.scale.x;
       const slabHeight = this.card.scale.y / this.cardAspect;
       const crown = new THREE.Vector3(
         this.card.position.x,
-        this.card.position.y + (0.5 - RING.centreY) * slabHeight,
+        (this.phase === "rise" ? -0.3 : this.card.position.y) + (0.5 - RING.centreY) * slabHeight,
         this.card.position.z + ART_Z * slabWidth,
       );
       centre.lerp(crown, m.crown);
@@ -885,24 +778,26 @@ export class RipScene {
       span = lerp(span, 0, m.crown);
       turns = lerp(turns, 1, m.crown);
     }
+    // A close wrap follows the shallow pouch. Relax to the crown's circular orbit after the foil is tucked.
+    const wrapDepth = smooth(250, 1050, e) * (1 - smooth(2720, 3300, e));
+    this.coil.group.scale.z = 1 - 0.4 * wrapDepth;
+    this.coil.group.rotation.x = RING.tiltX * (1 - 0.8 * m.fold * wrapDepth);
     this.coil.update(centre, radius, turns, span, spin, m.alpha);
   }
 
   /** Frees everything the scene made or was given. The host frees the renderer. */
   dispose(): void {
-    for (const root of [this.scene, this.overlay]) {
-      root.traverse((object) => {
-        const mesh = object as THREE.Mesh;
-        mesh.geometry?.dispose();
-        for (const material of [mesh.material].flat()) {
-          if (!material) continue;
-          const maps = material as { map?: THREE.Texture | null; emissiveMap?: THREE.Texture | null };
-          maps.map?.dispose();
-          maps.emissiveMap?.dispose();
-          material.dispose();
-        }
-      });
-    }
+    this.scene.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      mesh.geometry?.dispose();
+      for (const material of [mesh.material].flat()) {
+        if (!material) continue;
+        const maps = material as { map?: THREE.Texture | null; emissiveMap?: THREE.Texture | null };
+        maps.map?.dispose();
+        maps.emissiveMap?.dispose();
+        material.dispose();
+      }
+    });
     this.environment.dispose();
     for (const t of this.foilMaps) t.dispose();
     this.glass.dispose();

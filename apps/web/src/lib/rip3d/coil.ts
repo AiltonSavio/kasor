@@ -1,3 +1,4 @@
+import { POUCH } from "./pouch";
 import { RING } from "./ring";
 
 /**
@@ -10,7 +11,8 @@ export const COIL_TIMES = {
   appearTo: 1050,
   tightenFrom: 800,
   tightenTo: 2200,
-  openTo: 2900,
+  foldTo: 2720,
+  openTo: 3300,
   crownFrom: 2800,
   crownTo: 3900,
 } as const;
@@ -23,7 +25,13 @@ const smooth = (a: number, b: number, x: number) => {
 const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+export const PACK_SCALE = 1.21;
+
 export type CoilMotion = {
+  grip: number;
+  fold: number;
+  yaw: number;
+  span: number;
   /** 0 not there, 1 fully there. */
   alpha: number;
   /** The coil's radius round the pack, in scene units, while it is round the pack. */
@@ -38,16 +46,19 @@ export function coilMotion(elapsedMs: number): CoilMotion {
   const t = COIL_TIMES;
   const coming = easeOut(smooth(t.appearFrom, t.appearTo, elapsedMs));
   const tightening = smooth(t.tightenFrom, t.tightenTo, elapsedMs);
-  const opening = easeOut(smooth(t.tightenTo, t.openTo, elapsedMs));
-  const radius =
-    elapsedMs < t.tightenFrom
-      ? lerp(2.1, 1.15, coming)
-      : elapsedMs < t.tightenTo
-        ? lerp(1.15, 0.62, tightening)
-        : lerp(0.62, 0.95, opening);
-  const turns = lerp(1.4, 3.4, tightening) - 1.2 * opening;
+  const fold = 0.32 * smooth(1500, t.tightenTo, elapsedMs) + 0.68 * smooth(t.tightenTo, t.foldTo, elapsedMs);
+  const release = smooth(t.foldTo, t.openTo, elapsedMs);
+  // The printed foil occupies 470 of the pack texture's 600 pixels, with transparent gutters on both sides.
+  const halfPrint = PACK_SCALE * POUCH.width * (470 / 600) * 0.5;
+  const wrappedRadius = halfPrint * (1.14 - 0.11 * tightening);
+  const radius = lerp(lerp(1.35, wrappedRadius, coming), 0.59, release);
+  const turns = lerp(lerp(1.05, 2.3, tightening), 1, smooth(t.tightenTo, t.foldTo, elapsedMs));
   return {
     alpha: smooth(t.appearFrom, t.appearTo, elapsedMs),
+    grip: tightening,
+    fold,
+    yaw: 0.32 * Math.sin(Math.PI * tightening) - 0.14 * tightening * (1 - fold),
+    span: PACK_SCALE * POUCH.height * 0.84 * (1 - fold),
     radius,
     turns,
     crown: smooth(t.crownFrom, t.crownTo, elapsedMs),
@@ -56,18 +67,10 @@ export function coilMotion(elapsedMs: number): CoilMotion {
 
 /** How fast the coil turns, radians a second: slow as it comes in, faster as it tightens and the pack is drawn up. */
 export const coilSpin = (elapsedMs: number): number =>
-  1.4 +
-  9 * smooth(COIL_TIMES.tightenFrom, COIL_TIMES.tightenTo, elapsedMs) ** 2 +
-  2 * smooth(COIL_TIMES.tightenTo, COIL_TIMES.openTo, elapsedMs);
+  1.4 + 2.5 * smooth(800, 2200, elapsedMs) - 2.9 * smooth(2350, 3050, elapsedMs);
 
 /** The ring's centre, as a fraction of the slab's height down from its top (negative: above it), and its radius in slab widths. */
 export const crown = () => ({ centreY: RING.centreY, radius: RING.radius });
-
-/** The pack is drawn up into the ribbon, spinning, and gone at the bloom: how much of it is left, 1 to 0. */
-export const packLeft = (elapsedMs: number): number => 1 - smooth(1700, 2450, elapsedMs);
-
-/** The pack's spin rate, radians a second: it speeds up as the ribbon tightens. */
-export const packSpin = (elapsedMs: number): number => 0.5 + 12 * smooth(800, 2200, elapsedMs) ** 2;
 
 /** The slab sets off from below once the held beat is over. */
 export const SLAB_STARTS_MS = 3300;

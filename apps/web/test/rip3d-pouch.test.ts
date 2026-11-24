@@ -73,6 +73,26 @@ describe("the ribbon's grip", () => {
   });
 });
 
+describe("the foil creases into the band", () => {
+  const foil = { ...restState(), front: 1, breathe: 0, squeeze: 1 };
+  it("brings the cut and crimped edges together and keeps the foil broad across the band", () => {
+    const folded = { ...foil, fold: 1 };
+    for (const u of [0.12, 0.5, 0.88]) {
+      for (const v of [0.02, 0.3, 0.6, POUCH.tearV]) {
+        expect(Math.abs(at(u, v, folded).y)).toBeLessThan(0.025);
+      }
+    }
+    expect(at(0.88, 0.5, folded).x - at(0.12, 0.5, folded).x).toBeGreaterThan(0.6);
+  });
+
+  it("buckles the printed surface in depth between the creases", () => {
+    const samples = [0.2, 0.27, 0.34, 0.41, 0.48].map(
+      (v) => at(0.5, v, { ...foil, fold: 0.6 }).z - at(0.5, v, foil).z,
+    );
+    expect(Math.max(...samples) - Math.min(...samples)).toBeGreaterThan(0.1);
+  });
+});
+
 describe("the strip", () => {
   const cols = 56;
   const rows = 4;

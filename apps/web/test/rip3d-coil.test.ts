@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { COIL_TIMES, coilMotion, coilSpin, packLeft, packSpin, SLAB_STARTS_MS } from "@/lib/rip3d/coil";
+import { COIL_TIMES, coilMotion, coilSpin, PACK_SCALE, SLAB_STARTS_MS } from "@/lib/rip3d/coil";
+import { POUCH } from "@/lib/rip3d/pouch";
 
 describe("the ribbon coils round the pack and ends as a crown", () => {
   it("is not there at the tear and fully there once it has swept in", () => {
@@ -24,15 +25,25 @@ describe("the ribbon coils round the pack and ends as a crown", () => {
   });
 });
 
-describe("the pack is consumed", () => {
-  it("is whole until the ribbon grips, spins faster as it tightens, and is gone by the bloom", () => {
-    expect(packLeft(800)).toBe(1);
-    expect(packLeft(1700)).toBe(1);
-    expect(packLeft(2450)).toBe(0);
-    expect(packSpin(2200)).toBeGreaterThan(packSpin(800) * 5);
+describe("the foil folds inside the last turn", () => {
+  it("keeps the fully wound tape just outside the printed foil and the pack facing the player", () => {
+    for (let ms = COIL_TIMES.appearTo; ms <= COIL_TIMES.foldTo; ms += 10) {
+      const m = coilMotion(ms);
+      // The opaque art covers 470 of the 600 horizontal texels.
+      const halfPrint = (470 / 600) * POUCH.width * PACK_SCALE * 0.5 * (1 - 0.088 * m.grip);
+      expect(m.radius / halfPrint).toBeGreaterThan(1);
+      expect(m.radius / halfPrint).toBeLessThan(1.25);
+      expect(Math.abs(m.yaw)).toBeLessThan(0.5);
+      expect(m.span).toBeCloseTo(POUCH.height * PACK_SCALE * 0.84 * (1 - m.fold), 5);
+    }
   });
 
-  it("leaves a held beat with only the ribbon and the glow before the slab rises", () => {
-    expect(SLAB_STARTS_MS).toBeGreaterThan(2450 + 300);
+  it("closes on one continuous turn before the band releases and the slab rises", () => {
+    expect(coilMotion(1200).fold).toBe(0);
+    expect(coilMotion(2200).fold).toBeGreaterThan(0.15);
+    expect(coilMotion(2200).fold).toBeLessThan(0.7);
+    expect(coilMotion(COIL_TIMES.foldTo)).toMatchObject({ fold: 1, turns: 1, span: 0 });
+    expect(coilMotion(COIL_TIMES.openTo).radius).toBeGreaterThan(coilMotion(COIL_TIMES.foldTo).radius);
+    expect(SLAB_STARTS_MS - COIL_TIMES.foldTo).toBeGreaterThan(300);
   });
 });
