@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { SettleBot } from "./bot";
 import { createCollectorCrypt } from "./cc";
 import { createChain, loadLookupTable } from "./chain";
+import { fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
@@ -28,11 +29,16 @@ try {
       discoveryIntervalSecs: config.discoveryIntervalSecs,
       retryBaseSecs: config.retryBaseSecs,
       retryMaxSecs: config.retryMaxSecs,
+      graceRetrySecs: config.graceRetrySecs,
+      forfeitApiGraceSecs: config.forfeitApiGraceSecs,
       minBotLamports: config.minBotLamports,
       deadlineSlackSecs: 2,
     },
     now: () => Date.now() / 1_000,
     random: Math.random,
+    ...(config.emailStoreDir
+      ? { emails: fileEmailStore(config.emailStoreDir), mailer: loggingMailer(logger) }
+      : {}),
     postAlert: async (alert) => {
       if (config.alertWebhookUrl) await postAlert(config.alertWebhookUrl, alert);
       else logger.warn("alert-not-sent", { reason: "ALERT_WEBHOOK_URL is not set", loan: alert.loan });

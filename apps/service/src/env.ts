@@ -58,6 +58,20 @@ class Reader {
     return number;
   }
 
+  /** Addresses separated by commas; empty or absent gives an empty list. */
+  addressList(name: string): Address[] {
+    const raw = this.raw(name);
+    if (!raw) return [];
+    return raw.split(",").flatMap((part) => {
+      try {
+        return [address(part.trim())];
+      } catch {
+        this.problems.push(`${name} holds something that is not a Solana address`);
+        return [];
+      }
+    });
+  }
+
   string(name: string, fallback: string): string {
     return this.raw(name) ?? fallback;
   }
@@ -101,10 +115,19 @@ export interface AttestorConfig extends CommonConfig {
   lookupTable: Address;
   rateLimitPerMinute: number;
   ccMaxQueue: number;
+  /** Collector Crypt's USDC treasury account to read the buyback allowance from; undefined when the check is off. */
+  allowanceTreasury: Address | undefined;
+  /** Players the Attestor signs for; empty means everyone (`ALLOWED_PLAYERS`, comma separated). The release gate. */
+  allowedPlayers: Address[];
+  /** Directory that keeps the optional email of a Draw (`EMAIL_STORE_DIR`); undefined means no email is accepted. */
+  emailStoreDir: string | undefined;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
   const r = new Reader(env);
+  const check = r.string("CC_ALLOWANCE_CHECK", "on");
+  if (check !== "on" && check !== "off") r.problems.push("CC_ALLOWANCE_CHECK must be on or off");
+  const treasuryText = check === "off" ? undefined : r.address("CC_TREASURY_ACCOUNT");
   const config = {
     ...common(r),
     attestorKeyFile: r.required("ATTESTOR_KEY_FILE"),
@@ -114,6 +137,9 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     lookupTable: r.address("LOOKUP_TABLE"),
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
+    allowanceTreasury: treasuryText || undefined,
+    allowedPlayers: r.addressList("ALLOWED_PLAYERS"),
+    emailStoreDir: r.string("EMAIL_STORE_DIR", "") || undefined,
   };
   r.finish();
   return config;
@@ -125,6 +151,10 @@ export interface BotConfig extends CommonConfig {
   discoveryIntervalSecs: number;
   retryBaseSecs: number;
   retryMaxSecs: number;
+  graceRetrySecs: number;
+  forfeitApiGraceSecs: number;
+  /** Directory of the optional emails kept at the Draw, shared with the Attestor; undefined means none are sent. */
+  emailStoreDir: string | undefined;
   confirmTimeoutSecs: number;
   alertWebhookUrl: string | undefined;
   /** Below this balance the Bot logs a warning at start and after each failed send. */
@@ -149,6 +179,9 @@ export function loadBotConfig(env: Env): BotConfig {
     discoveryIntervalSecs,
     retryBaseSecs,
     retryMaxSecs,
+    graceRetrySecs: r.int("GRACE_RETRY_SECS", 21_600, 600, 604_800),
+    forfeitApiGraceSecs: r.int("FORFEIT_API_GRACE_SECS", 86_400, 600, 604_800),
+    emailStoreDir: r.string("EMAIL_STORE_DIR", "") || undefined,
     confirmTimeoutSecs: r.int("CONFIRM_TIMEOUT_SECS", 60, 10, 600),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
     dryRun: r.string("DRY_RUN", "") === "1",

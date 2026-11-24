@@ -73,6 +73,9 @@ async function setup(options: Parameters<typeof world>[0] = {}, window = REAL_WI
     card: CARD,
     player: w.player.address,
     principal: (20n * USDC).toString(),
+    termsVersion: 3,
+    maxFee: "200000",
+    minDeadline: (NOW + 900n).toString(),
     quote: REAL_QUOTE,
   };
   return { ...w, deps, cc, request, signs: () => signs, realAttestor: w.attestor };
@@ -332,7 +335,8 @@ describe("refusals, so the Player is told before signing", () => {
 
   it("refuses a principal below the smallest Draw, above the share of the Price, above the Loan cap or the total cap", async () => {
     const t = await setup();
-    const ask = (principal: bigint) => attestDraw({ ...t.request, principal: principal.toString() }, t.deps);
+    const ask = (principal: bigint) =>
+      attestDraw({ ...t.request, principal: principal.toString(), maxFee: "100000000" }, t.deps);
     refused(await ask(10n * USDC - 1n), "below-smallest-draw");
     expect((await ask(10n * USDC)).ok).toBe(true);
     // 75% of 29.75 USDC is 22.3125 USDC
@@ -420,6 +424,9 @@ describe("the check that runs before anything is signed", () => {
       playerToken: await ata(t.player.address),
       principal: 20n * USDC,
       expectedLoanNumber: 2n,
+      termsVersion: 3,
+      maxFee: 200_000n,
+      minDeadline: NOW + 900n,
       quote: parsed.quote,
       windowEnd: REAL_WINDOW_END,
     });
@@ -438,11 +445,25 @@ describe("the check that runs before anything is signed", () => {
       card: CARD,
       principal: 20n * USDC,
       expectedLoanNumber: 2n,
+      termsVersion: 3,
+      maxFee: 200_000n,
+      minDeadline: NOW + 900n,
       windowEnd: REAL_WINDOW_END,
       quote: parsed.quote,
     };
     return { t, draw, compile, expected };
   }
+
+  it("refuses to sign a Draw whose three values are not the ones asked for", async () => {
+    const { draw, compile, expected } = await drawParts();
+    expect(() => assertDrawTransaction(compile(draw), { ...expected, termsVersion: 2 })).toThrow(/arguments/);
+    expect(() => assertDrawTransaction(compile(draw), { ...expected, maxFee: 199_999n })).toThrow(
+      /arguments/,
+    );
+    expect(() => assertDrawTransaction(compile(draw), { ...expected, minDeadline: NOW + 901n })).toThrow(
+      /arguments/,
+    );
+  });
 
   it("accepts exactly the Draw it builds", async () => {
     const { draw, compile, expected } = await drawParts();
@@ -573,6 +594,9 @@ describe("the lookup table", () => {
         poolToken: await findPoolTokenAddress(USDC_MINT),
         playerToken: await ata(t.player.address),
         expectedLoanNumber: 2n,
+        termsVersion: 3,
+        maxFee: 200_000n,
+        minDeadline: NOW + 900n,
         principal: 20n * USDC,
         quote: parsed.quote,
         windowEnd: REAL_WINDOW_END,
@@ -583,6 +607,9 @@ describe("the lookup table", () => {
         card: CARD,
         principal: 20n * USDC,
         expectedLoanNumber: 2n,
+        termsVersion: 3,
+        maxFee: 200_000n,
+        minDeadline: NOW + 900n,
         windowEnd: REAL_WINDOW_END,
         quote: parsed.quote,
       };
@@ -611,5 +638,91 @@ describe("the lookup table", () => {
     expect(() => assertDrawTransaction(compile(tables), { ...expected, lookupTables: {} })).toThrow(
       /lookup table/,
     );
+  });
+});
+
+describe("the terms the Player accepted", () => {
+  it("refuses a request that lacks any of the three, as an old browser's request does", async () => {
+    const t = await setup();
+    for (const field of ["termsVersion", "maxFee", "minDeadline"] as const) {
+      const request = { ...t.request } as Record<string, unknown>;
+      delete request[field];
+      refused(await attestDraw(request as unknown as AttestRequest, t.deps), "invalid-request");
+    }
+    const old = {
+      card: t.request.card,
+      player: t.request.player,
+      principal: t.request.principal,
+      quote: t.request.quote,
+    };
+    refused(await attestDraw(old as AttestRequest, t.deps), "invalid-request");
+    expect(t.signs()).toBe(0);
+  });
+
+  it("reads each of them strictly", async () => {
+    const t = await setup();
+    for (const bad of [
+      { termsVersion: "3" },
+      { termsVersion: 2.5 },
+      { termsVersion: -1 },
+      { maxFee: "-1" },
+      { maxFee: "0x10" },
+      { maxFee: 200_000 },
+      { minDeadline: "tomorrow" },
+      { minDeadline: -5 },
+    ]) {
+      refused(
+        await attestDraw({ ...t.request, ...bad } as unknown as AttestRequest, t.deps),
+        "invalid-request",
+      );
+    }
+  });
+
+  it("refuses a terms version other than the one this service builds", async () => {
+    const t = await setup();
+    // 1 predates forfeiture, 2 was the Default Sale's terms and is retired, 4 does not exist yet
+    for (const version of [0, 1, 2, 4]) {
+      refused(await attestDraw({ ...t.request, termsVersion: version }, t.deps), "terms-version-unsupported");
+    }
+    expect((await attestDraw({ ...t.request, termsVersion: 3 }, t.deps)).ok).toBe(true);
+    expect(t.signs()).toBe(1);
+  });
+
+  it("refuses a fee above the most the Player accepted, and not at it", async () => {
+    const t = await setup();
+    refused(await attestDraw({ ...t.request, maxFee: "199999" }, t.deps), "fee-above-max");
+    expect((await attestDraw({ ...t.request, maxFee: "200000" }, t.deps)).ok).toBe(true);
+    expect((await attestDraw({ ...t.request, maxFee: 300_000n }, t.deps)).ok).toBe(true);
+    // a Config whose fee was raised after the Player saw the sheet
+    const raised = await setup({
+      config: { limits: { ...(await world()).state.config.limits, feeBps: 150 } },
+    });
+    refused(await attestDraw(raised.request, raised.deps), "fee-above-max");
+  });
+
+  it("refuses a Deadline earlier than the earliest the Player accepted, and not at it", async () => {
+    const t = await setup();
+    refused(
+      await attestDraw({ ...t.request, minDeadline: (NOW + 901n).toString() }, t.deps),
+      "deadline-below-min",
+    );
+    expect((await attestDraw({ ...t.request, minDeadline: (NOW + 900n).toString() }, t.deps)).ok).toBe(true);
+    expect((await attestDraw({ ...t.request, minDeadline: "0" }, t.deps)).ok).toBe(true);
+    expect(t.signs()).toBe(2);
+  });
+
+  it("signs a Draw that carries exactly the three values asked for, and reports them", async () => {
+    const t = await setup();
+    const outcome = await attestDraw(
+      { ...t.request, maxFee: "250000", minDeadline: (NOW + 123n).toString() },
+      t.deps,
+    );
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const { message } = decode(outcome.transaction);
+    const data = getDrawInstructionDataDecoder().decode(message.instructions[2]?.data ?? new Uint8Array());
+    expect(data.termsVersion).toBe(3);
+    expect(data.maxFee).toBe(250_000n);
+    expect(data.minDeadline).toBe(NOW + 123n);
+    expect(outcome.draw).toMatchObject({ termsVersion: 3, maxFee: 250_000n, minDeadline: NOW + 123n });
   });
 });

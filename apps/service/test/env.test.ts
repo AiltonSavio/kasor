@@ -9,6 +9,7 @@ const common = {
 };
 const attestorEnv = {
   ...common,
+  CC_TREASURY_ACCOUNT: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
   ATTESTOR_KEY_FILE: "/keys/attestor.json",
   LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
 };
@@ -40,6 +41,7 @@ describe("Attestor configuration", () => {
       lookupTable: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
       rateLimitPerMinute: 30,
       ccMaxQueue: 20,
+      allowanceTreasury: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
       ccMinGapMs: 1_000,
     });
   });
@@ -69,6 +71,50 @@ describe("Attestor configuration", () => {
   });
 });
 
+describe("the buyback allowance check", () => {
+  const { CC_TREASURY_ACCOUNT: _treasury, ...withoutTreasury } = attestorEnv;
+
+  it("needs the treasury account unless it is switched off", () => {
+    expect(problems(() => loadAttestorConfig(withoutTreasury)).join()).toContain("CC_TREASURY_ACCOUNT");
+    const off = loadAttestorConfig({ ...withoutTreasury, CC_ALLOWANCE_CHECK: "off" });
+    expect(off.allowanceTreasury).toBeUndefined();
+  });
+
+  it("switched off ignores the treasury, and anything but on or off is refused", () => {
+    expect(
+      loadAttestorConfig({ ...attestorEnv, CC_ALLOWANCE_CHECK: "off" }).allowanceTreasury,
+    ).toBeUndefined();
+    expect(loadAttestorConfig({ ...attestorEnv, CC_ALLOWANCE_CHECK: "on" }).allowanceTreasury).toBeTruthy();
+    expect(problems(() => loadAttestorConfig({ ...attestorEnv, CC_ALLOWANCE_CHECK: "no" })).join()).toContain(
+      "CC_ALLOWANCE_CHECK",
+    );
+    expect(
+      problems(() => loadAttestorConfig({ ...attestorEnv, CC_TREASURY_ACCOUNT: "xyz" })).join(),
+    ).toContain("CC_TREASURY_ACCOUNT");
+  });
+});
+
+describe("the list of allowed wallets and the email directory", () => {
+  it("is empty by default, and reads a comma separated list of addresses", () => {
+    const config = loadAttestorConfig(attestorEnv);
+    expect(config.allowedPlayers).toEqual([]);
+    expect(config.emailStoreDir).toBeUndefined();
+    const listed = loadAttestorConfig({
+      ...attestorEnv,
+      ALLOWED_PLAYERS:
+        "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w, 2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      EMAIL_STORE_DIR: "/var/lib/card-margin/emails",
+    });
+    expect(listed.allowedPlayers).toHaveLength(2);
+    expect(listed.emailStoreDir).toBe("/var/lib/card-margin/emails");
+  });
+
+  it("refuses a list that holds something that is not an address, naming the variable", () => {
+    const found = problems(() => loadAttestorConfig({ ...attestorEnv, ALLOWED_PLAYERS: "4f1Ze79z,xyz" }));
+    expect(found.join()).toContain("ALLOWED_PLAYERS");
+  });
+});
+
 describe("Settle Bot configuration", () => {
   it("reads a valid environment and fills the defaults", () => {
     expect(loadBotConfig(botEnv)).toMatchObject({
@@ -77,6 +123,9 @@ describe("Settle Bot configuration", () => {
       discoveryIntervalSecs: 120,
       retryBaseSecs: 15,
       retryMaxSecs: 300,
+      graceRetrySecs: 21_600,
+      forfeitApiGraceSecs: 86_400,
+      emailStoreDir: undefined,
       alertWebhookUrl: undefined,
     });
   });
