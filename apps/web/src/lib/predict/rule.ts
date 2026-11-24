@@ -14,8 +14,10 @@ export function shownForLoan(input: {
   closeTime: bigint;
   now: bigint;
   deadline: bigint;
+  /** The gap before the Deadline; the sandbox, whose Loans last minutes, passes a short one. */
+  gap?: bigint;
 }): boolean {
   if (input.closeTime <= input.now) return false;
   if (input.kind === "round") return true;
-  return input.closeTime <= input.deadline - MIN_GAP_SECONDS;
+  return input.closeTime <= input.deadline - (input.gap ?? MIN_GAP_SECONDS);
 }

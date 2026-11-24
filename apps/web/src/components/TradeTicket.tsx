@@ -37,6 +37,7 @@ import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { placeSimulatedBet } from "@/lib/predict/sim";
+import { SANDBOX_GAP_SECONDS } from "@/lib/predict/switches";
 import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
@@ -263,7 +264,11 @@ export function TradeTicket({
     () =>
       preview
         ? preview.choices
-        : selectChoices(feed.events, { now, deadline: loanDeadline.ok ? loanDeadline.deadline : 0n }),
+        : selectChoices(feed.events, {
+            now,
+            deadline: loanDeadline.ok ? loanDeadline.deadline : 0n,
+            ...(NETWORK === "mainnet" ? {} : { gap: SANDBOX_GAP_SECONDS }),
+          }),
     [preview, feed.events, now, loanDeadline],
   );
   const selected = choices.find((c) => c.eventId === eventId);

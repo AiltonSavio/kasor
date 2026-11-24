@@ -165,15 +165,34 @@ export type ConfirmDeps = {
  * once the chain has passed `lastValidBlockHeight` without the transaction landing.
  */
 async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefined): Promise<void> {
+  // A read the network refuses (the public RPC rate-limits) says nothing about the transaction, which may already have landed:
+  // wait and ask again, and give up only when the reads keep failing.
+  let failedReads = 0;
+  const read = async <T>(fn: () => Promise<T>, resets = false): Promise<{ value: T } | undefined> => {
+    try {
+      const value = await fn();
+      if (resets) failedReads = 0;
+      return { value };
+    } catch {
+      if (++failedReads >= 12) {
+        throw new Error(
+          "Could not read the result from the network. The transaction may have gone through: check before trying again.",
+        );
+      }
+      await deps.sleep(2000);
+      return undefined;
+    }
+  };
   for (let i = 0; i < 90; i++) {
-    const status = await deps.status();
+    const status = (await read(deps.status, true))?.value;
     if (status?.err) {
       throw new Error(
         `The transaction failed on chain: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
       );
     }
     if (status?.confirmed) return;
-    if (lastValidBlockHeight !== undefined && (await deps.blockHeight()) > lastValidBlockHeight) {
+    const height = lastValidBlockHeight === undefined ? undefined : (await read(deps.blockHeight))?.value;
+    if (lastValidBlockHeight !== undefined && height !== undefined && height > lastValidBlockHeight) {
       // One last look: it may have landed between the two calls.
       const final = await deps.status();
       if (final?.confirmed) return;

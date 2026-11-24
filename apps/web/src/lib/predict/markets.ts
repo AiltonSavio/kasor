@@ -89,7 +89,7 @@ function kindOf(event: Raw, market: Raw, now: bigint, rounds: boolean): PredictK
  */
 export function selectChoices(
   events: unknown[],
-  input: { now: bigint; deadline: bigint; rounds?: boolean },
+  input: { now: bigint; deadline: bigint; rounds?: boolean; gap?: bigint },
 ): PredictChoice[] {
   const choices: PredictChoice[] = [];
   for (const raw of events) {
@@ -106,7 +106,15 @@ export function selectChoices(
       if (!kind) continue;
       const option = optionOf(market, kind);
       if (!option) continue;
-      if (!shownForLoan({ kind, closeTime: option.closeTime, now: input.now, deadline: input.deadline }))
+      if (
+        !shownForLoan({
+          kind,
+          closeTime: option.closeTime,
+          now: input.now,
+          deadline: input.deadline,
+          gap: input.gap,
+        })
+      )
         continue;
       byKind.set(kind, [...(byKind.get(kind) ?? []), option]);
     }

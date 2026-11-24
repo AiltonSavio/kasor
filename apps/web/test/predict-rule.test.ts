@@ -76,4 +76,15 @@ describe("the time rule: a market closes at least 24 hours before the Loan's Dea
     expect(shownForLoan({ kind: "sports", closeTime: closesAtHour45, ...early })).toBe(false);
     expect(shownForLoan({ kind: "sports", closeTime: closesAtHour45, ...late })).toBe(false);
   });
+
+  it("takes a shorter gap when given one, as the sandbox does for its 15-minute Loans", () => {
+    const deadline = NOW + 15n * 60n;
+    const gap = 120n;
+    expect(shownForLoan({ kind: "crypto", closeTime: deadline - gap, now: NOW, deadline, gap })).toBe(true);
+    expect(shownForLoan({ kind: "crypto", closeTime: deadline - gap + 1n, now: NOW, deadline, gap })).toBe(
+      false,
+    );
+    // without it the real gap applies and nothing fits a 15-minute Loan
+    expect(shownForLoan({ kind: "crypto", closeTime: NOW + 600n, now: NOW, deadline })).toBe(false);
+  });
 });

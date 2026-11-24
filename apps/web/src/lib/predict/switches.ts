@@ -6,3 +6,10 @@
  * tests for rounds stay in place behind this switch.
  */
 export const ROUNDS_ENABLED = false;
+
+/**
+ * The gap before the Deadline that a market must close within, in the sandbox. A Loan on devnet lasts 15 minutes so that the automatic
+ * sale can be watched, and the real gap (24 hours) would leave nothing to choose; the sandbox uses two minutes, which suits the short
+ * crypto windows that resolve within minutes. Mainnet always uses the real gap.
+ */
+export const SANDBOX_GAP_SECONDS = 120n;
