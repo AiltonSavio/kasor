@@ -6,6 +6,7 @@
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
+import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
 import {
   address,
   createKeyPairFromPrivateKeyBytes,
@@ -82,11 +83,36 @@ check("Loan is Deposited", loanAfterDeposit?.state === "deposited", `loan number
 
 const principal = reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n < 10_000_000n ? 10_000_000n : reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n;
 const quote = await requestCustodyQuote(card);
-const attested = await attestDraw({ card, player: wallet.address, principal: principal.toString(), quote });
+const shownFee = principal / 100n + (principal % 100n === 0n ? 0n : 1n);
+const shownDeadline = BigInt(Math.floor(Date.now() / 1000) + 60);
+const attested = await attestDraw({
+  card,
+  player: wallet.address,
+  principal: principal.toString(),
+  quote,
+  termsVersion: DRAW_TERMS_VERSION,
+  maxFee: shownFee.toString(),
+  minDeadline: shownDeadline.toString(),
+});
 if (!attested.ok) {
   console.error("Attestor refused:", attested.reason, attested.message);
   process.exit(1);
 }
+check(
+  "the Draw says what was shown",
+  (await checkDrawTransaction(attested.transaction, {
+    player: wallet.address,
+    card,
+    termsVersion: DRAW_TERMS_VERSION,
+    maxFee: shownFee,
+    minDeadline: shownDeadline,
+    principal,
+    loanNumber: loanAfterDeposit?.loanNumber ?? 0n,
+    quote,
+    windowEnd: BigInt(Math.floor((reveal.buybackEndsAt ?? new Date(0)).getTime() / 1000)),
+  }, await loadDrawCheckDeps(card))).ok,
+  "terms version, fee ceiling, earliest Deadline, principal and Loan number",
+);
 log("draw size", `${Buffer.from(attested.transaction, "base64").length} bytes on the wire (limit 1232), built on the lookup table`);
 const drawSignature = await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
 log("draw", drawSignature);

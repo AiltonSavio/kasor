@@ -1,6 +1,27 @@
 import type { AttestResult } from "@/server/attestor";
 
-const PLAIN: Record<string, string> = {
+const POOL_FULL = "The pool is close to its limit right now. Try a smaller amount, or come back later.";
+const ALLOWANCE =
+  "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work, and you can take the Card back.";
+const TEST_LIST =
+  "Borrowing is open to a small test group right now and this wallet is not in it yet. Keep and Sell still work, and you can take the Card back.";
+
+/** Refusals that say this Card or wallet cannot borrow at all: the ticket offers no amount for them. */
+const CANNOT_BORROW = new Set([
+  "buyback-allowance-too-low",
+  "buyback-allowance-unavailable",
+  "player-not-allowed",
+  "treasury-not-set",
+  "no-buyback",
+  "window-ended",
+  "window-too-far",
+  "too-little-time-left",
+]);
+
+/** True when a smaller amount cannot help: the Card or the wallet is not borrowable right now. */
+export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
+
+export const PLAIN: Record<string, string> = {
   "attestor-not-configured":
     "Borrowing is not switched on on this server. Your Card is safe in its Custody; you can take it back.",
   "invalid-request": "Something in the request was not right. Go back and try again.",
@@ -9,7 +30,26 @@ const PLAIN: Record<string, string> = {
   "below-smallest-draw": "That amount is below the smallest amount you can borrow. Choose a larger amount.",
   "above-share-limit": "That amount is more than the Card allows. Go back and choose a smaller amount.",
   "above-loan-cap": "That amount is above the largest single loan. Go back and choose a smaller amount.",
-  "above-total-cap": "The pool is close to its limit right now. Try a smaller amount, or come back later.",
+  "above-total-cap": POOL_FULL,
+  "above-total-cap-forfeited-principal": POOL_FULL,
+  "buyback-allowance-too-low": ALLOWANCE,
+  "buyback-allowance-unavailable": ALLOWANCE,
+  "player-not-allowed": TEST_LIST,
+  "treasury-not-set":
+    "Borrowing is not open yet. Your Card is safe; you can take it back, and Keep and Sell still work.",
+  "collector-crypt-busy": "Collector Crypt is busy right now. Try again in a minute.",
+  "deadline-below-min":
+    "The Deadline would be earlier than the one you were shown, so nothing was borrowed. Press Borrow again to see the new one.",
+  "fee-above-max":
+    "The fee would be higher than the one you were shown, so nothing was borrowed. Press Borrow again to see the new one.",
+  "terms-version-unsupported": "The terms changed while you were here. Reload the page and try again.",
+  "draw-too-large":
+    "This Card's offer is too long to send in one step, so it cannot be borrowed against right now. You can take it back.",
+  "email-unavailable": "Emails are not switched on right now. Leave the email out and borrow again.",
+  "email-store-unavailable":
+    "We could not keep your email just now. Leave it out and borrow again, or try in a minute.",
+  "bad-request": "Something in the request was not right. Go back and try again.",
+  "rate-limited": "Too many tries in a short time. Wait a minute and try again.",
   "collector-crypt-unreachable": "We could not reach Collector Crypt. Try again in a moment.",
   "chain-unreachable": "We could not reach the Solana network. Try again in a moment.",
   "loan-not-found": "We could not find the deposit for this Card. Reload the page and try again.",

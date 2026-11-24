@@ -1,4 +1,5 @@
 import type { CollectorCryptSettleQuote } from "@card-margin/sdk";
+import { address } from "@solana/kit";
 
 /** Why Collector Crypt gave no Quote, by what the Settle Bot should do about it. */
 export type QuoteFailure =
@@ -52,22 +53,33 @@ export function classifyQuoteFailure(status: number, body: string): QuoteFailure
   return "rejected";
 }
 
-const QUOTE_FIELDS = [
-  "price",
-  "quoteId",
-  "destinationOwner",
-  "memo",
-  "treasury",
-  "quoteMarker",
-  "rentVault",
-] as const;
+const DIGITS = /^\d{1,20}$/;
+const U64_MAX = 2n ** 64n - 1n;
+const ADDRESS_FIELDS = ["destinationOwner", "treasury", "quoteMarker", "rentVault"] as const;
 
-/** The `quote` object of a response, if it carries everything `settle` passes on. */
+const isAddress = (value: unknown): boolean => {
+  try {
+    address(value as string);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The `quote` object of a response, if every field `settle` passes on is valid: whole numbers inside u64, real addresses,
+ * a unix time. Anything else is not a Quote, so a malformed answer can never reach a transaction builder and throw there.
+ */
 export function readQuote(body: unknown): CollectorCryptSettleQuote | null {
   const quote = (body as { quote?: Record<string, unknown> } | null)?.quote;
   if (!quote || typeof quote !== "object") return null;
-  for (const field of QUOTE_FIELDS) if (typeof quote[field] !== "string") return null;
-  if (!Number.isInteger(quote.expiresAt)) return null;
+  for (const field of ["price", "quoteId"] as const) {
+    const value = quote[field];
+    if (typeof value !== "string" || !DIGITS.test(value) || BigInt(value) > U64_MAX) return null;
+  }
+  if (typeof quote.memo !== "string") return null;
+  for (const field of ADDRESS_FIELDS) if (!isAddress(quote[field])) return null;
+  if (!Number.isSafeInteger(quote.expiresAt)) return null;
   const instruction = quote.ed25519Instruction as { programId?: unknown; data?: unknown } | undefined;
   if (typeof instruction?.programId !== "string" || typeof instruction.data !== "string") return null;
   return quote as unknown as CollectorCryptSettleQuote;

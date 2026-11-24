@@ -78,6 +78,8 @@ pub struct Quote {
 pub struct Harness {
     pub svm: LiteSVM,
     pub quote_signer: Keypair,
+    /// While a transaction is signed for later, sends keep the blockhash it was signed with, so it can still land.
+    held_blockhash: bool,
 }
 
 impl Harness {
@@ -103,7 +105,11 @@ impl Harness {
         ] {
             svm.set_account(pk(address), read_account(file)).unwrap();
         }
-        Self { svm, quote_signer }
+        Self {
+            svm,
+            quote_signer,
+            held_blockhash: false,
+        }
     }
 
     pub fn with_card_margin(upgrade_authority: &Pubkey) -> Self {
@@ -275,6 +281,45 @@ impl Harness {
         self.send_logs(payer, extra, ixs).map(|_| ())
     }
 
+    /// Signs a transaction now and keeps its blockhash valid until `send_signed`: every send in between lands under the
+    /// same blockhash, so the signed bytes can still be sent after other transactions changed the chain.
+    pub fn sign_for_later(
+        &mut self,
+        payer: &Keypair,
+        extra: &[&Keypair],
+        ixs: &[Instruction],
+    ) -> Transaction {
+        self.held_blockhash = true;
+        self.sign(payer, extra, ixs)
+    }
+
+    fn sign(&self, payer: &Keypair, extra: &[&Keypair], ixs: &[Instruction]) -> Transaction {
+        let mut signers: Vec<&Keypair> = vec![payer];
+        signers.extend_from_slice(extra);
+        Transaction::new_signed_with_payer(
+            ixs,
+            Some(&payer.pubkey()),
+            &signers,
+            self.svm.latest_blockhash(),
+        )
+    }
+
+    /// Sends a transaction signed earlier by `sign_for_later`, byte for byte; releases its blockhash afterwards.
+    pub fn send_signed(&mut self, tx: Transaction) -> Result<Vec<String>, String> {
+        self.held_blockhash = false;
+        self.land(tx)
+    }
+
+    fn land(&mut self, tx: Transaction) -> Result<Vec<String>, String> {
+        let result = self.svm.send_transaction(tx);
+        if !self.held_blockhash {
+            self.svm.expire_blockhash();
+        }
+        result
+            .map(|meta| meta.logs)
+            .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
+    }
+
     /// Sends a transaction and returns its logs; `Err` carries the error and the logs.
     pub fn send_logs(
         &mut self,
@@ -282,19 +327,8 @@ impl Harness {
         extra: &[&Keypair],
         ixs: &[Instruction],
     ) -> Result<Vec<String>, String> {
-        let mut signers: Vec<&Keypair> = vec![payer];
-        signers.extend_from_slice(extra);
-        let tx = Transaction::new_signed_with_payer(
-            ixs,
-            Some(&payer.pubkey()),
-            &signers,
-            self.svm.latest_blockhash(),
-        );
-        let result = self.svm.send_transaction(tx);
-        self.svm.expire_blockhash();
-        result
-            .map(|meta| meta.logs)
-            .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
+        let tx = self.sign(payer, extra, ixs);
+        self.land(tx)
     }
 }
 

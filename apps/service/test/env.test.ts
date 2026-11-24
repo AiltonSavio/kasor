@@ -9,12 +9,15 @@ const common = {
 };
 const attestorEnv = {
   ...common,
+  CC_TREASURY_ACCOUNT: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
+  ALLOWED_PLAYERS: "*",
   ATTESTOR_KEY_FILE: "/keys/attestor.json",
   LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
 };
 const botEnv = {
   ...common,
   BOT_KEY_FILE: "/keys/bot.json",
+  BOT_STATE_DIR: "/var/lib/card-margin/bot-state",
   LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
 };
 
@@ -40,6 +43,7 @@ describe("Attestor configuration", () => {
       lookupTable: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
       rateLimitPerMinute: 30,
       ccMaxQueue: 20,
+      allowanceTreasury: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
       ccMinGapMs: 1_000,
     });
   });
@@ -69,6 +73,111 @@ describe("Attestor configuration", () => {
   });
 });
 
+describe("the buyback allowance check", () => {
+  const { CC_TREASURY_ACCOUNT: _treasury, ...withoutTreasury } = attestorEnv;
+
+  it("needs the treasury account unless it is switched off", () => {
+    expect(problems(() => loadAttestorConfig(withoutTreasury)).join()).toContain("CC_TREASURY_ACCOUNT");
+    const off = loadAttestorConfig({ ...withoutTreasury, CC_ALLOWANCE_CHECK: "off" });
+    expect(off.allowanceTreasury).toBeUndefined();
+  });
+
+  it("switched off ignores the treasury, and anything but on or off is refused", () => {
+    expect(
+      loadAttestorConfig({ ...attestorEnv, CC_ALLOWANCE_CHECK: "off" }).allowanceTreasury,
+    ).toBeUndefined();
+    expect(loadAttestorConfig({ ...attestorEnv, CC_ALLOWANCE_CHECK: "on" }).allowanceTreasury).toBeTruthy();
+    expect(problems(() => loadAttestorConfig({ ...attestorEnv, CC_ALLOWANCE_CHECK: "no" })).join()).toContain(
+      "CC_ALLOWANCE_CHECK",
+    );
+    expect(
+      problems(() => loadAttestorConfig({ ...attestorEnv, CC_TREASURY_ACCOUNT: "xyz" })).join(),
+    ).toContain("CC_TREASURY_ACCOUNT");
+  });
+});
+
+describe("the list of allowed wallets and the email directory", () => {
+  it("everyone only on a star, otherwise a comma separated list of addresses", () => {
+    expect(loadAttestorConfig(attestorEnv).allowedPlayers).toBe("everyone");
+    expect(loadAttestorConfig(attestorEnv).emailStoreDir).toBeUndefined();
+    const listed = loadAttestorConfig({
+      ...attestorEnv,
+      ALLOWED_PLAYERS:
+        "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w, 2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+    });
+    expect(listed.allowedPlayers).toHaveLength(2);
+  });
+
+  it("is required: absent, empty or misspelled stops the start, naming the variable", () => {
+    const { ALLOWED_PLAYERS: _gone, ...without } = attestorEnv;
+    expect(problems(() => loadAttestorConfig(without)).join()).toContain("ALLOWED_PLAYERS is required");
+    expect(problems(() => loadAttestorConfig({ ...without, ALLOWED_PLAYERS: "" })).join()).toContain(
+      "ALLOWED_PLAYERS",
+    );
+    // the wrong spelling of the name is the same as absent
+    expect(problems(() => loadAttestorConfig({ ...without, ALLOWED_PLAYER: "*" })).join()).toContain(
+      "ALLOWED_PLAYERS",
+    );
+    for (const wrong of ["everyone", "all", "**", "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w,*"]) {
+      expect(problems(() => loadAttestorConfig({ ...attestorEnv, ALLOWED_PLAYERS: wrong })).join()).toContain(
+        "ALLOWED_PLAYERS",
+      );
+    }
+  });
+
+  it("refuses a list that holds something that is not an address, naming the variable", () => {
+    const found = problems(() => loadAttestorConfig({ ...attestorEnv, ALLOWED_PLAYERS: "4f1Ze79z,xyz" }));
+    expect(found.join()).toContain("ALLOWED_PLAYERS");
+  });
+});
+
+describe("the email is switched off", () => {
+  it("refuses to start when EMAIL_STORE_DIR is set, for the Attestor and for the Bot, with a clear message", () => {
+    const attestor = problems(() =>
+      loadAttestorConfig({ ...attestorEnv, EMAIL_STORE_DIR: "/var/lib/emails" }),
+    );
+    expect(attestor.join()).toMatch(/EMAIL_STORE_DIR is set, but the email is not switched on: unset it/);
+    const bot = problems(() => loadBotConfig({ ...botEnv, EMAIL_STORE_DIR: "/var/lib/emails" }));
+    expect(bot.join()).toMatch(/EMAIL_STORE_DIR is set, but the email is not switched on: unset it/);
+  });
+
+  it("starts with no store, and says so in the config", () => {
+    expect(loadAttestorConfig(attestorEnv).emailStoreDir).toBeUndefined();
+    expect(loadBotConfig(botEnv).emailStoreDir).toBeUndefined();
+  });
+});
+
+describe("the operator's switch to forfeit on unknown answers", () => {
+  it("is off unless the variable is set, and reads it as a whole number of seconds", () => {
+    expect(loadBotConfig(botEnv).forfeitWhenUnknownAfterSecs).toBeUndefined();
+    expect(
+      loadBotConfig({ ...botEnv, FORFEIT_WHEN_UNKNOWN_AFTER_SECS: "172800" }).forfeitWhenUnknownAfterSecs,
+    ).toBe(172_800);
+  });
+
+  it("refuses a value that is not a number or is shorter than an hour", () => {
+    for (const bad of ["soon", "10", "-5", "1.5"]) {
+      expect(
+        problems(() => loadBotConfig({ ...botEnv, FORFEIT_WHEN_UNKNOWN_AFTER_SECS: bad })).join(),
+      ).toContain("FORFEIT_WHEN_UNKNOWN_AFTER_SECS");
+    }
+  });
+});
+
+describe("the Bot's state directory and sender", () => {
+  it("requires BOT_STATE_DIR, so a Settle's signature is always written somewhere", () => {
+    const { BOT_STATE_DIR: _gone, ...without } = botEnv;
+    expect(problems(() => loadBotConfig(without)).join()).toContain("BOT_STATE_DIR");
+  });
+
+  it("knows one sender, the logging one, and refuses a name that is not implemented", () => {
+    expect(loadBotConfig({ ...botEnv, EMAIL_SENDER: "logging" }).emailSender).toBe("logging");
+    expect(problems(() => loadBotConfig({ ...botEnv, EMAIL_SENDER: "sendgrid" })).join()).toContain(
+      "EMAIL_SENDER",
+    );
+  });
+});
+
 describe("Settle Bot configuration", () => {
   it("reads a valid environment and fills the defaults", () => {
     expect(loadBotConfig(botEnv)).toMatchObject({
@@ -77,6 +186,11 @@ describe("Settle Bot configuration", () => {
       discoveryIntervalSecs: 120,
       retryBaseSecs: 15,
       retryMaxSecs: 300,
+      graceRetrySecs: 21_600,
+      forfeitWhenUnknownAfterSecs: undefined,
+      stateDir: "/var/lib/card-margin/bot-state",
+      emailSender: "logging",
+      emailStoreDir: undefined,
       alertWebhookUrl: undefined,
     });
   });

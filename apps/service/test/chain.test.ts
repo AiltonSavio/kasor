@@ -1,7 +1,14 @@
-import { getLoanEncoder, LOAN_DISCRIMINATOR, LoanState } from "@card-margin/sdk";
+import {
+  getForfeitedEventEncoder,
+  getLoanEncoder,
+  getReclaimedEventEncoder,
+  getSettledEventEncoder,
+  LOAN_DISCRIMINATOR,
+  LoanState,
+} from "@card-margin/sdk";
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { LOAN_STATE_OFFSET, programErrorName } from "../src/chain";
+import { exitFromHistory, exitFromLogs, LOAN_STATE_OFFSET, programErrorName } from "../src/chain";
 import { loanFor } from "./support";
 
 describe("finding open Loans", () => {
@@ -46,5 +53,116 @@ describe("naming a failed transaction's program error", () => {
 
   it("names nothing for an error that is not the program's", () => {
     expect(programErrorName(new Error("blockhash not found"))).toBeUndefined();
+  });
+});
+
+describe("reading how a Loan ended from a transaction's logs", () => {
+  const who = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+  const line = (bytes: ArrayLike<number>) => `Program data: ${Buffer.from(bytes).toString("base64")}`;
+
+  it("finds a forfeiture with its principal and the receipt amounts", () => {
+    const event = getForfeitedEventEncoder().encode({
+      loanNumber: 5n,
+      card: who,
+      player: who,
+      caller: who,
+      treasury: who,
+      principal: 20_000_000n,
+      fee: 200_000n,
+      receiptBalance: 3_000n,
+      receiptSwept: 2_000n,
+    });
+    expect(exitFromLogs("SIG", ["Program log: x", line(event)], 5n)).toEqual({
+      kind: "forfeited",
+      signature: "SIG",
+      caller: who,
+      principal: 20_000_000n,
+      receiptBalance: 3_000n,
+      receiptSwept: 2_000n,
+    });
+  });
+
+  it("finds a Settle and a Reclaim, and nothing in logs without an exit event", () => {
+    const settled = getSettledEventEncoder().encode({
+      loanNumber: 5n,
+      card: who,
+      player: who,
+      caller: who,
+      price: 31_450_000n,
+      toPool: 20_200_000n,
+      toPlayer: 11_250_000n,
+      priorBalance: 0n,
+      toClaim: true,
+    });
+    expect(exitFromLogs("S", [line(settled)], 5n)).toMatchObject({
+      kind: "settled",
+      caller: who,
+      price: 31_450_000n,
+    });
+    const reclaimed = getReclaimedEventEncoder().encode({ loanNumber: 5n, card: who, player: who, paid: 1n });
+    expect(exitFromLogs("R", [line(reclaimed)], 5n)).toEqual({ kind: "reclaimed", signature: "R" });
+    expect(exitFromLogs("N", ["Program log: nothing", "Program data: AAAA"], 5n)).toBeNull();
+  });
+});
+
+describe("only the exit of this Loan number counts", () => {
+  const who = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+  const line = (bytes: ArrayLike<number>) => `Program data: ${Buffer.from(bytes).toString("base64")}`;
+  const settledOf = (loanNumber: bigint, price: bigint) =>
+    line(
+      getSettledEventEncoder().encode({
+        loanNumber,
+        card: who,
+        player: who,
+        caller: who,
+        price,
+        toPool: 1n,
+        toPlayer: 1n,
+        priorBalance: 0n,
+        toClaim: true,
+      }),
+    );
+  const soldOf = (loanNumber: bigint) =>
+    line(
+      getForfeitedEventEncoder().encode({
+        loanNumber,
+        card: who,
+        player: who,
+        caller: who,
+        treasury: who,
+        principal: 20n,
+        fee: 1n,
+        receiptBalance: 0n,
+        receiptSwept: 0n,
+      }),
+    );
+  const reclaimedOf = (loanNumber: bigint) =>
+    line(getReclaimedEventEncoder().encode({ loanNumber, card: who, player: who, paid: 0n }));
+
+  it("ignores an earlier Loan's exit on the same address", () => {
+    const history = [{ signature: "older", logs: [settledOf(4n, 30n)] }];
+    expect(exitFromHistory(5n, history)).toBeNull();
+    expect(exitFromHistory(4n, history)).toMatchObject({ kind: "settled", signature: "older", price: 30n });
+  });
+
+  it("takes the matching one when the history holds both, newest first", () => {
+    const history = [
+      { signature: "newer", logs: [soldOf(5n)] },
+      { signature: "older", logs: [settledOf(4n, 30n)] },
+    ];
+    expect(exitFromHistory(5n, history)).toMatchObject({ kind: "forfeited", signature: "newer" });
+    expect(exitFromHistory(4n, history)).toMatchObject({ kind: "settled", signature: "older" });
+  });
+
+  it("checks the number for a Reclaim and for a forfeiture too, and skips a wrong one in the same logs", () => {
+    expect(exitFromHistory(5n, [{ signature: "r", logs: [reclaimedOf(4n)] }])).toBeNull();
+    expect(exitFromHistory(5n, [{ signature: "r", logs: [reclaimedOf(5n)] }])).toEqual({
+      kind: "reclaimed",
+      signature: "r",
+    });
+    expect(exitFromHistory(5n, [{ signature: "s", logs: [soldOf(4n)] }])).toBeNull();
+    expect(exitFromHistory(5n, [{ signature: "m", logs: [settledOf(4n, 1n), soldOf(5n)] }])).toMatchObject({
+      kind: "forfeited",
+    });
   });
 });

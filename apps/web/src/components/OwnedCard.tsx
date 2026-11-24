@@ -41,6 +41,7 @@ export function OwnedCard({
   const [limits, setLimits] = useState<LimitsRead>();
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [cannotBorrow, setCannotBorrow] = useState<string>();
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
@@ -93,6 +94,7 @@ export function OwnedCard({
       router.replace(cardPath(card));
     } else {
       setError(outcome.message);
+      if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
       if (outcome.deposited && !resume) {
         setSheet(false);
         onChanged(); // the Card is in its Custody now: the screen shows it as deposited
@@ -131,6 +133,7 @@ export function OwnedCard({
         busy={busy}
         progress={progress}
         error={error}
+        cannotBorrow={cannotBorrow}
         onBorrow={borrow}
         onBack={closeSheet}
       />
@@ -159,7 +162,7 @@ export function OwnedCard({
             Continue
           </button>
           <button type="button" className="btn secondary" disabled={busy} onClick={giveBack}>
-            {busy ? "Returning the Card" : "Return the Card"}
+            {busy ? "Returning your Card" : "Return the Card"}
           </button>
         </div>
       </main>

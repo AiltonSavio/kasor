@@ -5,10 +5,16 @@ export {
   attestDraw,
   createAttestor,
   type DrawSummary,
+  type PreflightOutcome,
+  type PreflightRequest,
+  preflightDraw,
   type RefusalReason,
 } from "./attestor";
 export { SettleBot } from "./bot";
 export { type CollectorCrypt, createCollectorCrypt } from "./cc";
 export { type Chain, createChain, loadLookupTable } from "./chain";
+export { ConfigError } from "./env";
+export { attestorGateFromEnv, describeGate, type GateDeps } from "./gate";
 export { createAttestorServer } from "./http";
 export { loadSigner } from "./keys";
+export { jsonLogger } from "./log";

@@ -1,12 +1,12 @@
-import type { Address, TransactionSigner } from "@solana/kit";
+import { AccountRole, type Address, type TransactionSigner } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { findConfigPda, getReclaimInstructionAsync } from "./generated";
+import { CARD_MARGIN_PROGRAM_ADDRESS, findConfigPda, getReclaimInstructionAsync } from "./generated";
 import { findPoolTokenAddress } from "./pool";
 
 /**
  * `reclaim` for a drawn Loan: the Player's USDC account pays principal plus fee into the Pool and the Card comes
  * back. The Player must hold the debt in that account. For a Loan that was never drawn, call
- * `getReclaimInstructionAsync` without the USDC accounts instead.
+ * `getReclaimUndrawnInstruction` instead: it needs no USDC accounts and no Config.
  */
 export async function getReclaimWithDebtInstruction(input: {
   player: TransactionSigner;
@@ -35,12 +35,22 @@ export async function getReclaimWithDebtInstruction(input: {
   });
 }
 
-/** `reclaim` for a Loan that was never drawn: no USDC accounts are needed. */
-export function getReclaimUndrawnInstruction(input: {
+/**
+ * `reclaim` for a Loan that was never drawn: no USDC accounts and no Config. The program's own address in the Config's
+ * slot means "not passed", so the Reclaim works even on a Config that has not been migrated yet.
+ */
+export async function getReclaimUndrawnInstruction(input: {
   player: TransactionSigner;
   card: Address;
   collection: Address;
   expectedLoanNumber: bigint;
 }) {
-  return getReclaimInstructionAsync(input);
+  const instruction = await getReclaimInstructionAsync({ ...input, config: CARD_MARGIN_PROGRAM_ADDRESS });
+  // The slot holds the program's own address, which a transaction cannot carry as a writable account.
+  return {
+    ...instruction,
+    accounts: instruction.accounts.map((meta) =>
+      meta.address === CARD_MARGIN_PROGRAM_ADDRESS ? { ...meta, role: AccountRole.READONLY } : meta,
+    ),
+  } as typeof instruction;
 }

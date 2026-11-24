@@ -15,20 +15,26 @@ import { describe, expect, it } from "vitest";
 import {
   buildSignedTransaction,
   type CollectorCryptSettleQuote,
+  decodeConfig,
   decodeLoan,
   findCardMarginPda,
   findClaimTokenAddress,
+  findConfigPda,
   findPoolTokenAddress,
   findProgramDataAddress,
+  forfeitStart,
   getClaimToWalletInstruction,
   getCreateLookupTableInstructions,
   getDepositCardInstructionAsync,
   getDrawInstructions,
+  getForfeitLoanInstruction,
   getFundPoolInstructionAsync,
   getInitializeInstructionAsync,
   getLookupTableAddresses,
+  getSetTreasuryInstructionAsync,
   getSettleInstructions,
   LoanState,
+  TERMS_VERSION,
   transactionSize,
 } from "../src";
 import {
@@ -105,7 +111,7 @@ async function testQuote(
 }
 
 describe("Draw, Settle and Claim transactions", () => {
-  it.each(["the Player", "a stranger"] as const)(
+  it.each(["the Player", "a stranger", "a stranger who forfeits after the grace period"] as const)(
     "draws, then %s settles, on a lookup table",
     async (settler) => {
       const quoteKeys = await generateKeyPair();
@@ -141,7 +147,10 @@ describe("Draw, Settle and Claim transactions", () => {
           longestLoanSecs: null,
         },
       });
-      await send(svm, admin, [initialize]);
+      const treasury = await generateKeyPairSigner();
+      svm.airdrop(treasury.address, lamports(1_000_000_000n));
+      const setTreasury = await getSetTreasuryInstructionAsync({ admin, treasury });
+      await send(svm, admin, [initialize, setTreasury]);
       const fund = await getFundPoolInstructionAsync({
         admin,
         adminToken,
@@ -165,6 +174,9 @@ describe("Draw, Settle and Claim transactions", () => {
         poolToken,
         playerToken,
         expectedLoanNumber: 1n,
+        termsVersion: TERMS_VERSION,
+        maxFee: 300_000n,
+        minDeadline: now + 68n * 3_600n,
         principal: 30n * USDC,
         quote,
         windowEnd: now + 72n * 3_600n,
@@ -215,6 +227,33 @@ describe("Draw, Settle and Claim transactions", () => {
       expect(decoded.floor).toBe(50n * USDC);
       expect(decoded.fee).toBe(300_000n);
 
+      if (settler === "a stranger who forfeits after the grace period") {
+        const caller = await generateKeyPairSigner();
+        svm.airdrop(caller.address, lamports(1_000_000_000n));
+        const clock = svm.getClock();
+        clock.unixTimestamp = forfeitStart(decoded.windowEnd, decoded.drawnAt);
+        svm.setClock(clock);
+        const forfeit = [
+          await getForfeitLoanInstruction({
+            caller,
+            player: player.address,
+            card,
+            collection,
+            treasury: treasury.address,
+            usdcMint: USDC_MINT,
+            expectedLoanNumber: 1n,
+          }),
+        ];
+        const forfeited = await send(svm, caller, forfeit, lookupTables);
+        console.log(`Forfeit: ${forfeited.result.computeUnitsConsumed()} compute units`);
+        expect(svm.getAccount(loanAddress).exists).toBe(false);
+        expect(tokenBalance(svm, poolToken)).toBe(300n * USDC - 30n * USDC + 0n);
+        const [config] = await findConfigPda();
+        const decodedConfig = decodeConfig(svm.getAccount(config) as never).data;
+        expect(decodedConfig.outstandingPrincipal).toBe(0n);
+        expect(decodedConfig.forfeitedUnpaid).toBe(30n * USDC);
+        return;
+      }
       const byPlayer = settler === "the Player";
       const caller = byPlayer ? player : await generateKeyPairSigner();
       let settleTime = now;
@@ -277,4 +316,63 @@ describe("Draw, Settle and Claim transactions", () => {
       expect(tokenBalance(svm, claimToken)).toBe(0n);
     },
   );
+});
+
+describe("the forfeiture opening time in the SDK", () => {
+  it("matches the program's start rule", () => {
+    expect(forfeitStart(1_000n + 6n * 3_600n, 1_000n)).toBe(1_000n + 259_200n + 604_800n);
+    expect(forfeitStart(1_000n + 100n * 3_600n, 1_000n)).toBe(1_000n + 100n * 3_600n + 604_800n);
+  });
+
+  it("refuses a forfeiture opening time that does not fit a signed 64-bit integer, as the program does", () => {
+    const max = 2n ** 63n - 1n;
+    expect(forfeitStart(max - 604_800n, 0n)).toBe(max);
+    expect(() => forfeitStart(max - 604_799n, 0n)).toThrow(/does not fit/);
+    expect(forfeitStart(0n, max - 259_200n - 604_800n)).toBe(max);
+    expect(() => forfeitStart(0n, max - 259_200n - 604_799n)).toThrow(/does not fit/);
+    expect(() => forfeitStart(0n, max - 259_199n)).toThrow(/does not fit/);
+  });
+});
+
+describe("the Draw builder and the Player's consent", () => {
+  it("refuses a missing termsVersion or maxFee before it produces any instruction", async () => {
+    const player = await generateKeyPairSigner();
+    const attestor = await generateKeyPairSigner();
+    const quote = await testQuote(
+      await generateKeyPair(),
+      player.address,
+      player.address,
+      50n * USDC,
+      1_000n,
+    );
+    const base = {
+      player,
+      attestor,
+      card: player.address,
+      collection: player.address,
+      ccPolicy: POLICY,
+      usdcMint: USDC_MINT,
+      poolToken: player.address,
+      playerToken: player.address,
+      expectedLoanNumber: 1n,
+      principal: 30n * USDC,
+      quote,
+      windowEnd: 10_000n,
+    };
+    const complete = { ...base, termsVersion: 3, maxFee: 300_000n, minDeadline: 5_000n };
+    await expect(getDrawInstructions(complete)).resolves.toHaveLength(3);
+    // JavaScript callers do not get TypeScript's check, so each omission is tried at runtime.
+    const withoutVersion = { ...base, maxFee: 300_000n, minDeadline: 5_000n } as unknown as typeof complete;
+    const withoutFee = { ...base, termsVersion: 3, minDeadline: 5_000n } as unknown as typeof complete;
+    const withoutDeadline = { ...base, termsVersion: 3, maxFee: 300_000n } as unknown as typeof complete;
+    await expect(getDrawInstructions(withoutVersion)).rejects.toThrow(
+      /termsVersion, maxFee and minDeadline are required/,
+    );
+    await expect(getDrawInstructions(withoutFee)).rejects.toThrow(
+      /termsVersion, maxFee and minDeadline are required/,
+    );
+    await expect(getDrawInstructions(withoutDeadline)).rejects.toThrow(
+      /termsVersion, maxFee and minDeadline are required/,
+    );
+  });
 });

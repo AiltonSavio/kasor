@@ -117,7 +117,7 @@ export function CardScreen({ card }: { card: string }) {
         <main className="screen">
           <h1 className="title">Card</h1>
           <p className="subtitle" aria-live="polite">
-            Reading the Card from the chain
+            Opening your Card
           </p>
         </main>
       ) : loaded.kind === "owned" ? (

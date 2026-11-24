@@ -54,6 +54,18 @@ export async function usdcBalance(owner: Address): Promise<bigint> {
   return value ? tokenAccountAmount(fromBase64(value.data[0])) : 0n;
 }
 
+/** The Config's accounts a Draw is checked against: who the Attestor is, Collector Crypt's policy and the USDC mint. */
+export type DrawConfig = { attestor: Address; ccPolicy: Address; usdcMint: Address };
+
+/** Read from the chain, never from the server: the browser checks the Draw against what the Config itself says. */
+export async function readDrawConfig(): Promise<DrawConfig> {
+  const [pda] = await findConfigPda();
+  const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
+  if (!account.exists) throw new Error("The Config could not be read");
+  const { attestor, ccPolicy, usdcMint } = account.data;
+  return { attestor, ccPolicy, usdcMint };
+}
+
 export type LimitsRead = { limits: Limits; source: "chain" | "spec" };
 
 /** The Config's limits from the chain; the spec's table when the Config cannot be read. */

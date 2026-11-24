@@ -22,9 +22,9 @@ import { Tear } from "./Tear";
 import { useWallet } from "./WalletContext";
 
 const STAGES: Record<RipStage, string> = {
-  paying: "Waiting for your approval, then paying",
-  opening: "Collector Crypt is picking your Card",
-  pricing: "Reading the Buyback Price",
+  paying: "Approve in your wallet",
+  opening: "Opening your pack",
+  pricing: "Opening your pack",
 };
 
 type Screen = { name: "start" } | { name: "ripping"; stage: RipStage; pack: Pack; tearing?: boolean };

@@ -211,7 +211,7 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
               </span>
             </button>
             <button type="button" className="btn-quiet" disabled={selling || !canAct} onClick={onSell}>
-              {selling ? "Selling" : `Sell for ${price}`}
+              {selling ? "Selling your Card" : `Sell for ${price}`}
             </button>
           </PinnedBar>
         </div>

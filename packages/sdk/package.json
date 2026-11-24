@@ -11,7 +11,8 @@
     "devnet-draw": "tsx scripts/devnet-draw.ts",
     "devnet-reclaim": "tsx scripts/devnet-reclaim.ts",
     "devnet-settle": "tsx scripts/devnet-settle.ts",
-    "devnet-claim": "tsx scripts/devnet-claim.ts"
+    "devnet-claim": "tsx scripts/devnet-claim.ts",
+    "devnet-repay-forfeited": "tsx scripts/devnet-repay-forfeited.ts"
   },
   "dependencies": {
     "@solana-program/address-lookup-table": "^0.16.0",

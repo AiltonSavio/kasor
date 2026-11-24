@@ -1,6 +1,9 @@
 mod common;
 
-use card_margin::{instruction::Draw, state::LoanState};
+use card_margin::{
+    instruction::Draw,
+    state::{Limits, LoanState},
+};
 use common::*;
 use solana_sdk::{
     pubkey::Pubkey,
@@ -340,6 +343,9 @@ fn a_policy_account_at_another_address_is_refused() {
         &s.player_token,
         Draw {
             expected_loan_number: 1,
+            terms_version: card_margin::state::LOAN_VERSION,
+            max_fee: u64::MAX,
+            min_deadline: i64::MIN,
             principal: a.principal,
             quote: a.quote.clone(),
             window_end: a.window_end,
@@ -553,4 +559,205 @@ fn a_draw_records_the_recovery_interval_one_hour_before_the_window_ends() {
     assert_eq!(l.window_end, NOW + 72 * HOUR);
     assert_eq!(l.recovery_at, l.window_end - 3_600);
     assert!(l.deadline < l.recovery_at);
+}
+
+fn loan_version(s: &Setup) -> u8 {
+    loan(&s.w, &s.card).unwrap().version
+}
+
+#[test]
+fn a_draw_with_another_terms_version_is_refused() {
+    for version in [0u8, 1, 2, 4, 255] {
+        let mut s = setup();
+        let mut a = Attempt::valid(&s);
+        a.terms_version = Some(version);
+        refused(&mut s, &a, "WrongTermsVersion", "terms version");
+    }
+}
+
+#[test]
+fn a_draw_with_a_fee_above_max_fee_is_refused_and_one_at_the_fee_is_not() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.max_fee = Some(299_999);
+    refused(&mut s, &a, "FeeAboveMax", "fee one above the limit");
+    let mut a = Attempt::valid(&s);
+    a.max_fee = Some(300_000);
+    run(&mut s, &a).unwrap();
+}
+
+/// A Draw encoded as an older client wrote it is refused and changes nothing. Arguments are Borsh-positional, so each
+/// historical encoding is the current one with the later arguments removed: bytes 8..16 are `expected_loan_number`,
+/// 16 is `terms_version`, 17..25 `max_fee`, 25..33 `min_deadline`.
+///
+/// The refusal is an abort, not a named error: the shorter data shifts every later field, Borsh reads the quote memo's
+/// length from the wrong bytes and fails to allocate it, so the program panics before Anchor reports a deserialization
+/// error. The transaction fails whole; the sender loses only the fee. The test pins exactly that, so a Draw that is
+/// accepted, or that moves anything, fails it.
+fn an_older_draw_is_refused(removed: std::ops::Range<usize>, what: &str) {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.data_tweak = Some(Box::new(move |data| {
+        data.drain(removed.clone());
+    }));
+    let before = config_bytes(&s.w);
+    let pool_before = s.w.h.token_balance_or_zero(&pool_token());
+    let error = run(&mut s, &a).expect_err(what);
+    assert!(
+        error.contains("ProgramFailedToComplete") && error.contains("memory allocation failed"),
+        "{what}: expected the allocation abort, got: {error}"
+    );
+    assert_eq!(config_bytes(&s.w), before, "{what}");
+    assert_eq!(
+        loan(&s.w, &s.card).unwrap().state,
+        LoanState::Deposited,
+        "{what}"
+    );
+    assert_eq!(s.w.h.token_balance(&s.player_token), 0, "{what}");
+    assert_eq!(
+        s.w.h.token_balance_or_zero(&pool_token()),
+        pool_before,
+        "{what}: the Pool's balance"
+    );
+    assert_eq!(
+        s.w.h.card_owner(),
+        s.custody,
+        "{what}: the Card stays in Custody"
+    );
+}
+
+/// The Draw of `main` (no consent arguments): an old draw encoding is never accepted and changes nothing. It aborts rather
+/// than returning a named error because the shifted bytes give the quote memo a huge length; do not loosen the assertion.
+#[test]
+fn an_old_draw_encoding_of_main_is_never_accepted_and_changes_nothing() {
+    an_older_draw_is_refused(16..33, "the Draw of main");
+}
+
+/// The Draw of `55626db` (terms version and fee, no Deadline): never accepted, changes nothing. It aborts rather than
+/// returning a named error because the shifted bytes give the quote memo a huge length; do not loosen the assertion.
+#[test]
+fn an_old_draw_encoding_of_55626db_is_never_accepted_and_changes_nothing() {
+    an_older_draw_is_refused(25..33, "the Draw of 55626db");
+}
+
+#[test]
+fn a_draw_writes_version_3_and_a_loan_deposited_under_version_1_becomes_version_3_here() {
+    let mut s = setup();
+    assert_eq!(
+        loan_version(&s),
+        3,
+        "a Deposit now writes the current version"
+    );
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
+    assert_eq!(loan_version(&s), 1);
+    run_valid(&mut s).unwrap();
+    assert_eq!(loan_version(&s), card_margin::state::LOAN_VERSION);
+}
+
+#[test]
+fn a_draw_on_a_loan_with_an_unknown_version_is_refused() {
+    for version in [0u8, 2, 4, 255] {
+        let mut s = setup();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        let a = Attempt::valid(&s);
+        refused(&mut s, &a, "UnknownLoanVersion", "unknown version");
+    }
+}
+
+/// The Player signs a Draw with `max_fee` at the fee they were shown; the admin raises the fee before it lands.
+#[test]
+fn a_draw_signed_for_one_fee_is_refused_after_the_configs_fee_is_raised() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.max_fee = Some(300_000);
+    let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    let ixs = build(&s, &a);
+    let signed = s.w.h.sign_for_later(&player, &[&attestor], &ixs);
+
+    let ix = update_config_ix(
+        &s.w.admin.pubkey(),
+        s.w.attestor,
+        card_margin::state::Limits {
+            fee_bps: 200,
+            ..default_limits()
+        },
+    );
+    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+    let before = config_bytes(&s.w);
+    let error = s.w.h.send_signed(signed).expect_err("the fee is now 2%");
+    assert!(error.contains("FeeAboveMax"), "{error}");
+    assert_eq!(config_bytes(&s.w), before);
+    assert_eq!(loan(&s.w, &s.card).unwrap().state, LoanState::Deposited);
+    assert_eq!(s.w.h.token_balance(&s.player_token), 0);
+}
+
+/// The Deadline a plain Draw gets in these tests: 72 hours of window less the 4 hour buffer.
+const DEADLINE: i64 = NOW + 68 * HOUR;
+
+#[test]
+fn a_draw_accepts_a_deadline_equal_to_min_deadline_and_refuses_one_second_above() {
+    let mut s = setup();
+    let mut a = Attempt::valid(&s);
+    a.min_deadline = Some(DEADLINE + 1);
+    refused(
+        &mut s,
+        &a,
+        "DeadlineBelowMin",
+        "one second above the Deadline",
+    );
+    let mut a = Attempt::valid(&s);
+    a.min_deadline = Some(DEADLINE);
+    run(&mut s, &a).unwrap();
+    assert_eq!(loan(&s.w, &s.card).unwrap().deadline, DEADLINE);
+}
+
+/// The Player signs a Draw for the Deadline they were shown; the admin then changes a setting that would move it earlier.
+#[test]
+fn a_draw_signed_for_one_deadline_is_refused_after_the_config_moves_it_earlier() {
+    let changes: Vec<(&str, Limits)> = vec![
+        (
+            "a larger window buffer",
+            Limits {
+                window_buffer_secs: 5 * 3_600,
+                ..default_limits()
+            },
+        ),
+        (
+            "a shorter Longest Loan",
+            Limits {
+                longest_loan_secs: Some(3_600),
+                ..default_limits()
+            },
+        ),
+    ];
+    for (what, limits) in changes {
+        let mut s = setup();
+        let mut a = Attempt::valid(&s);
+        a.min_deadline = Some(DEADLINE);
+        let attestor = Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+        let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+        let ixs = build(&s, &a);
+        let signed = s.w.h.sign_for_later(&player, &[&attestor], &ixs);
+
+        let ix = update_config_ix(&s.w.admin.pubkey(), s.w.attestor, limits);
+        s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+        let before = config_bytes(&s.w);
+        let error = s.w.h.send_signed(signed).expect_err(what);
+        assert!(error.contains("DeadlineBelowMin"), "{what}: {error}");
+        assert_eq!(config_bytes(&s.w), before, "{what}");
+        assert_eq!(
+            loan(&s.w, &s.card).unwrap().state,
+            LoanState::Deposited,
+            "{what}"
+        );
+        assert_eq!(s.w.h.token_balance(&s.player_token), 0, "{what}");
+        assert!(
+            s.w.h
+                .svm
+                .get_account(&claim_token_address(&s.player.pubkey()))
+                .is_none_or(|a| a.data.is_empty()),
+            "{what}: no account was created"
+        );
+    }
 }

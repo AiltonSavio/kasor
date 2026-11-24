@@ -8,6 +8,7 @@ use solana_sdk::{
 
 pub const HOUR: i64 = 3_600;
 
+pub type DataTweak = Box<dyn Fn(&mut Vec<u8>)>;
 pub type EdBuilder = Box<dyn Fn(&Ed25519Spec) -> Vec<Instruction>>;
 pub type QuoteChange = Box<dyn Fn(&mut QuoteArgs)>;
 
@@ -21,11 +22,15 @@ pub struct Setup {
 }
 
 pub fn setup() -> Setup {
-    let mut w = initialized();
+    setup_with_player(Keypair::new())
+}
+
+/// `setup` with a chosen Player key, for tests whose figures depend on it (address searches cost by their bump).
+pub fn setup_with_player(player: Keypair) -> Setup {
+    let mut w = initialized_with_treasury();
     let admin = w.admin.pubkey();
     let ix = fund_pool_ix(&admin, &w.admin_token, 300 * USDC);
     w.h.send(&w.admin, &[], &[ix]).unwrap();
-    let player = Keypair::new();
     w.h.fund(&player.pubkey(), 1_000_000_000);
     w.h.place_card(&player.pubkey());
     let (card, collection) = (pk(CARD), pk(COLLECTION));
@@ -69,6 +74,10 @@ pub struct Attempt {
     pub before: Vec<Instruction>,
     pub ed_index: Option<u16>,
     pub loan_number: Option<u64>,
+    pub terms_version: Option<u8>,
+    pub max_fee: Option<u64>,
+    pub min_deadline: Option<i64>,
+    pub data_tweak: Option<DataTweak>,
     pub ed_instruction: Option<EdBuilder>,
 }
 
@@ -103,6 +112,10 @@ impl Attempt {
             before: vec![],
             ed_index: None,
             loan_number: None,
+            terms_version: None,
+            max_fee: None,
+            min_deadline: None,
+            data_tweak: None,
             ed_instruction: None,
         }
     }
@@ -114,7 +127,8 @@ impl Attempt {
     }
 }
 
-pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
+/// The instructions of a Draw exactly as the Player would sign them now.
+pub fn build(s: &Setup, a: &Attempt) -> Vec<Instruction> {
     let sq = &a.signed.quote;
     let digest = quote_digest_for(
         &a.signed.cc_program,
@@ -145,12 +159,18 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
             expected_loan_number: a
                 .loan_number
                 .unwrap_or_else(|| loan(&s.w, &s.card).unwrap().loan_number),
+            terms_version: a.terms_version.unwrap_or(card_margin::state::LOAN_VERSION),
+            max_fee: a.max_fee.unwrap_or(u64::MAX),
+            min_deadline: a.min_deadline.unwrap_or(i64::MIN),
             principal: a.principal,
             quote: a.quote.clone(),
             window_end: a.window_end,
             ed25519_ix_index: a.ed_index.unwrap_or(ed_at),
         },
     );
+    if let Some(tweak) = &a.data_tweak {
+        tweak(&mut draw.data);
+    }
     if !a.attestor_signs {
         draw.accounts[1].is_signer = false;
     }
@@ -163,6 +183,11 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
         fake.pubkey = Pubkey::new_unique();
     }
     ixs.push(draw);
+    ixs
+}
+
+pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
+    let ixs = build(s, a);
     let attestor = [&a.attestor];
     let extra: &[&Keypair] = if a.attestor_signs { &attestor } else { &[] };
     s.w.h.send(&s.player, extra, &ixs)
@@ -170,7 +195,11 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
 
 /// A Loan that has been drawn: 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
 pub fn drawn() -> Setup {
-    let mut s = setup();
+    drawn_with_player(Keypair::new())
+}
+
+pub fn drawn_with_player(player: Keypair) -> Setup {
+    let mut s = setup_with_player(player);
     let attempt = Attempt::valid(&s);
     run(&mut s, &attempt).unwrap();
     s

@@ -67,7 +67,7 @@ export function RevealScreen({
             </button>
           ) : null}
           <button type="button" className="btn secondary" onClick={onSell} disabled={selling || !wallet}>
-            {selling ? "Selling" : `Sell for ${price}`}
+            {selling ? "Selling your Card" : `Sell for ${price}`}
           </button>
         </div>
         {note ? <p className="muted">{note}</p> : null}
