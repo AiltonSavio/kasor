@@ -1,0 +1,626 @@
+//! Programmable NFTs (Token Metadata `ProgrammableNonFungible`): bounded decoding of the accounts a pNFT's checks read,
+//! the checks themselves, and the `TransferV1` and `CloseAccount` calls the instructions make.
+//!
+//! Nothing here trusts a fixed offset: Metadata has variable-length strings and creators and optional fields, and a
+//! TokenRecord exists in an 80-byte and a 47-byte form whose optional revision comes before its optional delegate. Both
+//! decoders read field by field with every length and tag bounded, and return `None` for anything Metaplex's own decoder
+//! would not accept (the tests compare them with it).
+use crate::errors::CardMarginError;
+use anchor_lang::prelude::*;
+use anchor_lang::solana_program::instruction::Instruction;
+use anchor_lang::solana_program::program::invoke_signed;
+use anchor_spl::associated_token::get_associated_token_address;
+use anchor_spl::token::{self, CloseAccount};
+
+pub const TOKEN_METADATA: Pubkey = pubkey!("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
+pub const AUTH_RULES: Pubkey = pubkey!("auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg");
+/// The Metaplex Foundation Rule Set, the same address on both clusters.
+pub const FOUNDATION_RULE_SET: Pubkey = pubkey!("eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9");
+/// Collector Crypt's pNFT collection, the same address on both clusters.
+pub const COLLECTOR_CRYPT_PNFT_COLLECTION: Pubkey =
+    pubkey!("CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf");
+
+const KEY_METADATA_V1: u8 = 4;
+const KEY_MASTER_EDITION_V2: u8 = 6;
+const KEY_TOKEN_RECORD: u8 = 11;
+const TOKEN_STANDARD_PROGRAMMABLE_NFT: u8 = 4;
+const TOKEN_STATE_UNLOCKED: u8 = 0;
+const MAX_NAME_LEN: usize = 32;
+const MAX_SYMBOL_LEN: usize = 10;
+const MAX_URI_LEN: usize = 200;
+const MAX_CREATORS: usize = 5;
+const CREATOR_LEN: usize = 34;
+const MINT_LEN: usize = 82;
+const TOKEN_ACCOUNT_LEN: usize = 165;
+const TOKEN_RECORD_LEN: usize = 80;
+const TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER: usize = 47;
+
+/// A reader that never panics and never reads past the end.
+struct Reader<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Reader { data, at: 0 }
+    }
+
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let end = self.at.checked_add(n)?;
+        let slice = self.data.get(self.at..end)?;
+        self.at = end;
+        Some(slice)
+    }
+
+    fn u8(&mut self) -> Option<u8> {
+        Some(self.take(1)?[0])
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
+    }
+
+    fn pubkey(&mut self) -> Option<Pubkey> {
+        Some(Pubkey::new_from_array(self.take(32)?.try_into().ok()?))
+    }
+
+    /// Borsh's `bool`: only 0 and 1.
+    fn flag(&mut self) -> Option<bool> {
+        match self.u8()? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Borsh's `Option` tag: only 0 and 1.
+    fn some(&mut self) -> Option<bool> {
+        self.flag()
+    }
+
+    /// A length-prefixed string of at most `max` bytes, skipped.
+    fn skip_string(&mut self, max: usize) -> Option<()> {
+        let len = self.u32()? as usize;
+        if len > max {
+            return None;
+        }
+        self.take(len).map(|_| ())
+    }
+}
+
+/// What the program reads out of a Token Metadata `Metadata` account.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct MetadataFacts {
+    pub mint: Pubkey,
+    pub token_standard: Option<u8>,
+    /// The verified flag and the key of the collection.
+    pub collection: Option<(bool, Pubkey)>,
+    /// Whether a programmable configuration is present, and the rule set it names.
+    pub has_programmable_config: bool,
+    pub rule_set: Option<Pubkey>,
+}
+
+/// Decodes a `Metadata` account up to and including its programmable configuration. `None` for any account Metaplex's
+/// decoder would not accept, or whose strings and creator list exceed Token Metadata's own limits.
+pub fn decode_metadata(data: &[u8]) -> Option<MetadataFacts> {
+    let mut r = Reader::new(data);
+    if r.u8()? != KEY_METADATA_V1 {
+        return None;
+    }
+    r.take(32)?; // update authority
+    let mint = r.pubkey()?;
+    r.skip_string(MAX_NAME_LEN)?;
+    r.skip_string(MAX_SYMBOL_LEN)?;
+    r.skip_string(MAX_URI_LEN)?;
+    r.take(2)?; // seller fee basis points
+    if r.some()? {
+        let count = r.u32()? as usize;
+        if count > MAX_CREATORS {
+            return None;
+        }
+        r.take(count * CREATOR_LEN)?;
+    }
+    r.flag()?; // primary sale happened
+    r.flag()?; // is mutable
+    if r.some()? {
+        r.u8()?; // edition nonce
+    }
+    let token_standard = if r.some()? {
+        let value = r.u8()?;
+        if value > 5 {
+            return None;
+        }
+        Some(value)
+    } else {
+        None
+    };
+    let collection = if r.some()? {
+        let verified = r.flag()?;
+        Some((verified, r.pubkey()?))
+    } else {
+        None
+    };
+    if r.some()? {
+        let use_method = r.u8()?;
+        if use_method > 2 {
+            return None;
+        }
+        r.take(16)?; // remaining and total
+    }
+    if r.some()? {
+        let variant = r.u8()?;
+        if variant > 1 {
+            return None;
+        }
+        r.take(8)?; // the size, or the padding of the second variant
+    }
+    let (has_programmable_config, rule_set) = if r.some()? {
+        if r.u8()? != 0 {
+            return None; // a configuration this program does not know
+        }
+        (true, if r.some()? { Some(r.pubkey()?) } else { None })
+    } else {
+        (false, None)
+    };
+    Some(MetadataFacts {
+        mint,
+        token_standard,
+        collection,
+        has_programmable_config,
+        rule_set,
+    })
+}
+
+/// What the program reads out of a Token Metadata `TokenRecord`.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct RecordFacts {
+    /// 0 unlocked, 1 locked, 2 listed.
+    pub state: u8,
+    pub rule_set_revision: Option<u64>,
+    pub delegate: Option<Pubkey>,
+    pub delegate_role: Option<u8>,
+    pub locked_transfer: Option<Pubkey>,
+}
+
+/// Decodes a `TokenRecord`: 80 bytes, or 47 bytes in the older form without the locked-transfer field. The optional
+/// revision comes before the optional delegate in both. `None` for any other length or an invalid tag.
+pub fn decode_token_record(data: &[u8]) -> Option<RecordFacts> {
+    if data.len() != TOKEN_RECORD_LEN && data.len() != TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER {
+        return None;
+    }
+    let mut r = Reader::new(data);
+    if r.u8()? != KEY_TOKEN_RECORD {
+        return None;
+    }
+    r.u8()?; // bump
+    let state = r.u8()?;
+    if state > 2 {
+        return None;
+    }
+    let rule_set_revision = if r.some()? { Some(r.u64()?) } else { None };
+    let delegate = if r.some()? { Some(r.pubkey()?) } else { None };
+    let delegate_role = if r.some()? {
+        let role = r.u8()?;
+        if role > 6 {
+            return None;
+        }
+        Some(role)
+    } else {
+        None
+    };
+    let locked_transfer = if data.len() == TOKEN_RECORD_LEN && r.some()? {
+        Some(r.pubkey()?)
+    } else {
+        None
+    };
+    Some(RecordFacts {
+        state,
+        rule_set_revision,
+        delegate,
+        delegate_role,
+        locked_transfer,
+    })
+}
+
+pub fn metadata_address(mint: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(
+        &[b"metadata", TOKEN_METADATA.as_ref(), mint.as_ref()],
+        &TOKEN_METADATA,
+    )
+    .0
+}
+
+pub fn edition_address(mint: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(
+        &[
+            b"metadata",
+            TOKEN_METADATA.as_ref(),
+            mint.as_ref(),
+            b"edition",
+        ],
+        &TOKEN_METADATA,
+    )
+    .0
+}
+
+pub fn token_record_address(mint: &Pubkey, token: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(
+        &[
+            b"metadata",
+            TOKEN_METADATA.as_ref(),
+            mint.as_ref(),
+            b"token_record",
+            token.as_ref(),
+        ],
+        &TOKEN_METADATA,
+    )
+    .0
+}
+
+/// Reads a classic SPL `COption<Pubkey>` at `at`: a `u32` tag of 0 or 1, then the key.
+fn coption(data: &[u8], at: usize) -> Option<Option<Pubkey>> {
+    let tag = u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?);
+    let key = Pubkey::new_from_array(data.get(at + 4..at + 36)?.try_into().ok()?);
+    match tag {
+        0 => Some(None),
+        1 => Some(Some(key)),
+        _ => None,
+    }
+}
+
+/// Checks the mint, the MasterEdition and the Metadata of a pNFT and returns what the Metadata says. The mint is a
+/// classic SPL mint of supply one and no decimals whose freeze authority is the canonical MasterEdition; the Metadata is
+/// the canonical one of this mint, names this mint, and has the programmable token standard.
+pub fn verify_pnft(
+    mint: &AccountInfo,
+    metadata: &AccountInfo,
+    edition: &AccountInfo,
+) -> Result<MetadataFacts> {
+    let wrong = || error!(CardMarginError::WrongPnftAccount);
+    require_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongPnftAccount);
+    {
+        let data = mint.try_borrow_data()?;
+        if data.len() != MINT_LEN || data[45] != 1 {
+            return Err(wrong());
+        }
+        let supply = u64::from_le_bytes(data[36..44].try_into().unwrap());
+        if supply != 1 || data[44] != 0 {
+            return Err(wrong());
+        }
+        if coption(&data, 46).flatten() != Some(edition.key()) {
+            return Err(wrong());
+        }
+    }
+    require_keys_eq!(
+        edition.key(),
+        edition_address(&mint.key()),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *edition.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    if edition.try_borrow_data()?.first() != Some(&KEY_MASTER_EDITION_V2) {
+        return Err(wrong());
+    }
+    verify_pnft_metadata(mint, metadata)
+}
+
+/// The Metadata of a pNFT: the canonical one of this mint, owned by Token Metadata, naming this mint, with the
+/// programmable token standard. Returns what it says.
+pub fn verify_pnft_metadata(mint: &AccountInfo, metadata: &AccountInfo) -> Result<MetadataFacts> {
+    require_keys_eq!(
+        metadata.key(),
+        metadata_address(&mint.key()),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *metadata.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    let facts = decode_metadata(&metadata.try_borrow_data()?)
+        .ok_or_else(|| error!(CardMarginError::WrongPnftAccount))?;
+    require_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongPnftAccount);
+    require!(
+        facts.token_standard == Some(TOKEN_STANDARD_PROGRAMMABLE_NFT),
+        CardMarginError::NotAProgrammableNft
+    );
+    Ok(facts)
+}
+
+/// A Deposit takes only Collector Crypt's pNFTs: the Metadata's collection must be theirs and verified.
+pub fn require_collector_crypt_collection(facts: &MetadataFacts) -> Result<()> {
+    require!(
+        facts.collection == Some((true, COLLECTOR_CRYPT_PNFT_COLLECTION)),
+        CardMarginError::PnftCollectionMismatch
+    );
+    Ok(())
+}
+
+/// The rule set the Metadata names right now must be the Foundation rule set or none. Read from the Metadata at every
+/// step; nothing is remembered in the Loan.
+pub fn require_allowed_rule_set(facts: &MetadataFacts) -> Result<()> {
+    require!(
+        facts.rule_set.is_none() || facts.rule_set == Some(FOUNDATION_RULE_SET),
+        CardMarginError::RuleSetNotAllowed
+    );
+    Ok(())
+}
+
+/// A transfer passes exactly the rule set the Metadata names (or none, when it names none).
+pub fn require_rule_set_passed(facts: &MetadataFacts, passed: Option<&AccountInfo>) -> Result<()> {
+    require!(
+        passed.map(|account| account.key()) == facts.rule_set,
+        CardMarginError::RuleSetMismatch
+    );
+    Ok(())
+}
+
+fn ensure(condition: bool, error: CardMarginError) -> Result<()> {
+    if condition {
+        Ok(())
+    } else {
+        Err(error.into())
+    }
+}
+
+/// An SPL token account's fields the pNFT checks read.
+struct TokenFacts {
+    mint: Pubkey,
+    owner: Pubkey,
+    amount: u64,
+    has_delegate: bool,
+    has_close_authority: bool,
+}
+
+fn read_token(account: &AccountInfo) -> Option<TokenFacts> {
+    if *account.owner != token::ID {
+        return None;
+    }
+    let data = account.try_borrow_data().ok()?;
+    if data.len() != TOKEN_ACCOUNT_LEN || data[108] == 0 {
+        return None;
+    }
+    Some(TokenFacts {
+        mint: Pubkey::new_from_array(data[0..32].try_into().ok()?),
+        owner: Pubkey::new_from_array(data[32..64].try_into().ok()?),
+        amount: u64::from_le_bytes(data[64..72].try_into().ok()?),
+        has_delegate: coption(&data, 72)?.is_some(),
+        has_close_authority: coption(&data, 129)?.is_some(),
+    })
+}
+
+/// The token account that must hold the pNFT: the owner's associated account, of this mint, holding exactly one, with no
+/// SPL delegate and no close authority. `not_held` names the refusal when the owner does not hold it.
+pub fn require_held_by(
+    token: &AccountInfo,
+    mint: &Pubkey,
+    owner: &Pubkey,
+    not_held: CardMarginError,
+) -> Result<()> {
+    require_keys_eq!(
+        token.key(),
+        get_associated_token_address(owner, mint),
+        CardMarginError::WrongPnftAccount
+    );
+    let facts = read_token(token).ok_or_else(|| error!(not_held))?;
+    ensure(
+        facts.mint == *mint && facts.owner == *owner && facts.amount == 1,
+        not_held,
+    )?;
+    require!(
+        !facts.has_delegate && !facts.has_close_authority,
+        CardMarginError::PnftEncumbered
+    );
+    Ok(())
+}
+
+/// The Player's TokenRecord before a Deposit: the canonical one, unlocked, with no delegate and no locked transfer.
+pub fn require_clean_record(record: &AccountInfo, mint: &Pubkey, token: &Pubkey) -> Result<()> {
+    require_keys_eq!(
+        record.key(),
+        token_record_address(mint, token),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *record.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    let facts = decode_token_record(&record.try_borrow_data()?)
+        .ok_or_else(|| error!(CardMarginError::WrongPnftAccount))?;
+    require!(
+        facts.state == TOKEN_STATE_UNLOCKED
+            && facts.delegate.is_none()
+            && facts.locked_transfer.is_none(),
+        CardMarginError::PnftEncumbered
+    );
+    Ok(())
+}
+
+/// The account a pNFT is about to be sent to: its owner's associated token account of this mint. It may be absent (the
+/// transfer's payer then creates it); if it exists it must be an SPL token account of this mint and owner with no
+/// delegate and no close authority, and its TokenRecord, if there is one, must be clean. `wrong` names the refusal.
+pub fn require_usable_destination(
+    token: &AccountInfo,
+    record: &AccountInfo,
+    mint: &Pubkey,
+    owner: &Pubkey,
+    wrong: CardMarginError,
+) -> Result<()> {
+    require_keys_eq!(
+        token.key(),
+        get_associated_token_address(owner, mint),
+        wrong
+    );
+    require_keys_eq!(
+        record.key(),
+        token_record_address(mint, &token.key()),
+        wrong
+    );
+    if token.data_is_empty() && *token.owner == anchor_lang::system_program::ID {
+        ensure(
+            record.data_is_empty() && *record.owner == anchor_lang::system_program::ID,
+            wrong,
+        )?;
+        return Ok(());
+    }
+    let facts = read_token(token).ok_or_else(|| error!(wrong))?;
+    ensure(
+        facts.mint == *mint
+            && facts.owner == *owner
+            && !facts.has_delegate
+            && !facts.has_close_authority,
+        wrong,
+    )?;
+    if !record.data_is_empty() {
+        require_keys_eq!(*record.owner, TOKEN_METADATA, wrong);
+        let record_facts =
+            decode_token_record(&record.try_borrow_data()?).ok_or_else(|| error!(wrong))?;
+        ensure(
+            record_facts.state == TOKEN_STATE_UNLOCKED
+                && record_facts.delegate.is_none()
+                && record_facts.locked_transfer.is_none(),
+            wrong,
+        )?;
+    }
+    Ok(())
+}
+
+/// The accounts of one Token Metadata `TransferV1` and who signs for it.
+pub struct TransferV1<'a, 'info> {
+    pub token: &'a AccountInfo<'info>,
+    pub token_owner: &'a AccountInfo<'info>,
+    pub destination_token: &'a AccountInfo<'info>,
+    pub destination_owner: &'a AccountInfo<'info>,
+    pub mint: &'a AccountInfo<'info>,
+    pub metadata: &'a AccountInfo<'info>,
+    pub edition: &'a AccountInfo<'info>,
+    pub owner_record: &'a AccountInfo<'info>,
+    pub destination_record: &'a AccountInfo<'info>,
+    /// Signs the transfer: the Player at a Deposit, the Custody (by its seeds) at every exit.
+    pub authority: &'a AccountInfo<'info>,
+    /// A plain wallet that signs: it pays for what the transfer creates and receives what it closes.
+    pub payer: &'a AccountInfo<'info>,
+    pub system_program: &'a AccountInfo<'info>,
+    pub sysvar_instructions: &'a AccountInfo<'info>,
+    pub token_program: &'a AccountInfo<'info>,
+    pub associated_token_program: &'a AccountInfo<'info>,
+    pub auth_rules_program: &'a AccountInfo<'info>,
+    pub token_metadata_program: &'a AccountInfo<'info>,
+    pub rule_set: Option<&'a AccountInfo<'info>>,
+}
+
+impl<'a, 'info> TransferV1<'a, 'info> {
+    /// `TransferV1` of one token: the data is `49, 0`, the amount as a little-endian `u64`, then `0` for no authorization
+    /// data. An absent rule set is passed as Token Metadata's own address, in both the rule set and Auth Rules slots.
+    pub fn invoke(&self, signer_seeds: &[&[&[u8]]]) -> Result<()> {
+        let absent = self.token_metadata_program;
+        let (rules_program, rules) = match self.rule_set {
+            Some(rule_set) => (self.auth_rules_program, rule_set),
+            None => (absent, absent),
+        };
+        let signs = |info: &AccountInfo| info.key == self.authority.key;
+        let accounts = [
+            (self.token, true, false),
+            (self.token_owner, false, signs(self.token_owner)),
+            (self.destination_token, true, false),
+            (self.destination_owner, false, false),
+            (self.mint, false, false),
+            (self.metadata, true, false),
+            (self.edition, false, false),
+            (self.owner_record, true, false),
+            (self.destination_record, true, false),
+            (self.authority, false, true),
+            (self.payer, true, true),
+            (self.system_program, false, false),
+            (self.sysvar_instructions, false, false),
+            (self.token_program, false, false),
+            (self.associated_token_program, false, false),
+            (rules_program, false, false),
+            (rules, false, false),
+        ];
+        let metas = accounts
+            .iter()
+            .map(|(info, writable, signer)| AccountMeta {
+                pubkey: info.key(),
+                is_signer: *signer,
+                is_writable: *writable,
+            })
+            .collect();
+        let mut data = vec![49u8, 0];
+        data.extend_from_slice(&1u64.to_le_bytes());
+        data.push(0);
+        let mut infos: Vec<AccountInfo<'info>> = accounts
+            .iter()
+            .map(|(info, _, _)| (*info).clone())
+            .collect();
+        infos.push(self.token_metadata_program.clone());
+        invoke_signed(
+            &Instruction {
+                program_id: TOKEN_METADATA,
+                accounts: metas,
+                data,
+            },
+            &infos,
+            signer_seeds,
+        )?;
+        Ok(())
+    }
+}
+
+/// Closes the Custody's emptied pNFT token account to `destination`, the Custody signing by its seeds.
+pub fn close_custody_token<'info>(
+    token_program: &AccountInfo<'info>,
+    custody_token: &AccountInfo<'info>,
+    destination: &AccountInfo<'info>,
+    custody: &AccountInfo<'info>,
+    seeds: &[&[u8]],
+) -> Result<()> {
+    token::close_account(CpiContext::new_with_signer(
+        token_program.clone(),
+        CloseAccount {
+            account: custody_token.clone(),
+            destination: destination.clone(),
+            authority: custody.clone(),
+        },
+        &[seeds],
+    ))
+}
+
+/// The number of the latest revision in a rule set account's data, or why the data is not a rule set this reader knows.
+pub fn latest_rule_set_revision(data: &[u8]) -> std::result::Result<u64, &'static str> {
+    if data.len() < 9 || data[0] != 1 {
+        return Err("not a rule set account: wrong key or too short");
+    }
+    let map = u64::from_le_bytes(data[1..9].try_into().unwrap()) as usize;
+    let map_data = data
+        .get(map..)
+        .ok_or("the revision map is past the end of the account")?;
+    if map_data.len() < 5 || map_data[0] != 1 {
+        return Err("the revision map has the wrong key or is cut short");
+    }
+    let count = u32::from_le_bytes(map_data[1..5].try_into().unwrap()) as usize;
+    if count == 0 || map_data.len() != 5 + 8 * count {
+        return Err("the revision map's length does not match its count");
+    }
+    let mut last = None;
+    for i in 0..count {
+        let at = u64::from_le_bytes(map_data[5 + 8 * i..13 + 8 * i].try_into().unwrap()) as usize;
+        if at < 9 || at >= map || last.is_some_and(|l| at <= l) {
+            return Err("the revision offsets are not ascending inside the account");
+        }
+        if i == 0 && at != 9 {
+            return Err("the first revision does not start at byte 9");
+        }
+        last = Some(at);
+    }
+    Ok(count as u64 - 1)
+}

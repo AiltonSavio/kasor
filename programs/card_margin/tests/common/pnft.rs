@@ -26,7 +26,7 @@ pub const POLICY_RENT_DESTINATION_AT: usize = 1676;
 pub const POLICY_OTHER_KEY_AT: usize = 104;
 /// What the real Token Metadata charges for each account it creates, in lamports.
 pub const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
-pub const NEW_RECORD_RENT: u64 = 1_056_640;
+pub const NEW_RECORD_RENT: u64 = 1_447_680;
 pub const SOURCE_RECORD_RENT: u64 = 1_447_680;
 /// One signature, as the harness charges it.
 pub const SIGNATURE_FEE: u64 = 5_000;
@@ -249,6 +249,7 @@ pub fn deposit_pnft_ix(k: &Keys) -> Instruction {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw_pnft_ix(
     k: &Keys,
     attestor: &Pubkey,
@@ -810,4 +811,41 @@ pub fn watched(s: &PnftSetup) -> Vec<(&'static str, Pubkey)> {
         ("receipt (custody USDC)", custody_token_address(&s.k.mint)),
         ("rent destination", s.rent_destination),
     ]
+}
+
+/// Pins a TokenRecord to rule set revision `revision` (PATCHED: the record is rewritten). The 80-byte record is `key, bump,
+/// state`, then the optional revision, delegate, delegate role and locked transfer; with no delegate anywhere, each
+/// optional after the revision is one `0` byte.
+pub fn pin_revision(h: &mut Harness, record: &Pubkey, revision: u64) {
+    h.patch(record, |d| {
+        assert_eq!(d[3], 0, "the record carries no revision to begin with");
+        assert_eq!(d.len(), 80, "the 80-byte form");
+        let mut pinned = d[..3].to_vec();
+        pinned.push(1);
+        pinned.extend_from_slice(&revision.to_le_bytes());
+        pinned.extend_from_slice(&d[4..]);
+        pinned.truncate(80);
+        *d = pinned;
+    });
+}
+
+/// What the real Auth Rules binary does with an owner transfer out of a program-derived owner under each published
+/// revision of the Foundation rule set, found by running it (the spike): `None` passes, `Some(code)` fails with that
+/// Auth Rules error.
+pub fn old_revision_outcome(revision: u64) -> Option<&'static str> {
+    match (cluster().as_str(), revision) {
+        ("mainnet", 0 | 1) => Some("0x12"),
+        ("mainnet", 2..=6) => Some("0xb"),
+        ("mainnet", _) => None,
+        (_, 0 | 1) => Some("0xb"),
+        _ => None,
+    }
+}
+
+pub fn revisions_published() -> u64 {
+    if cluster() == "mainnet" {
+        9
+    } else {
+        3
+    }
 }

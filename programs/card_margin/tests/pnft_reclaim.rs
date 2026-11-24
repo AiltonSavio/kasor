@@ -243,3 +243,36 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_refused(result, "WrongCardStandard", "reclaim_pnft of a Core Loan");
     assert_eq!(loan(&c.w, &c.card).unwrap().state, LoanState::Deposited);
 }
+
+/// The accepted risk, run for real: Metaplex's Foundation rule set carried a program allow-list in its older revisions
+/// (mainnet 0 to 6, devnet 0 and 1). A pNFT whose TokenRecord pins such a revision cannot leave a Custody that is a
+/// data-less program-derived address: the exit fails inside Auth Rules and changes nothing. Under the latest revision it
+/// passes. The Deposit passes under every revision, so the guard lives in the Attestor and the preflight (tickets 35, 36).
+#[test]
+fn an_exit_under_an_old_allow_list_revision_fails_and_changes_nothing() {
+    for revision in 0..revisions_published() {
+        let mut s = pnft_deposited();
+        let record = s.k.custody_record;
+        pin_revision(&mut s.w.h, &record, revision);
+        let payer = s.funded(1_000_000_000);
+        match old_revision_outcome(revision) {
+            None => {
+                s.reclaim(&payer, 1)
+                    .unwrap_or_else(|e| panic!("revision {revision} passes: {e}"));
+            }
+            Some(code) => {
+                let config_before = config_bytes(&s.w);
+                let error = s
+                    .reclaim(&payer, 1)
+                    .expect_err(&format!("revision {revision} fails"));
+                assert!(
+                    error.contains(&format!("custom program error: {code}")),
+                    "revision {revision}: expected Auth Rules error {code}, got\n{error}"
+                );
+                assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
+                assert!(pnft_is_with(&s, &s.k.custody_token.clone()));
+                assert_eq!(config_bytes(&s.w), config_before);
+            }
+        }
+    }
+}

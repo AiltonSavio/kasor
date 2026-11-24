@@ -8,37 +8,8 @@
 //! number is N - 1 (revisions are numbered from 0).
 mod common;
 
+use card_margin::pnft_asset::latest_rule_set_revision;
 use common::*;
-
-/// The number of the latest revision in a rule set account's data, or why the data is not a rule set this reader knows.
-pub fn latest_rule_set_revision(data: &[u8]) -> Result<u64, &'static str> {
-    if data.len() < 9 || data[0] != 1 {
-        return Err("not a rule set account: wrong key or too short");
-    }
-    let map = u64::from_le_bytes(data[1..9].try_into().unwrap()) as usize;
-    let map_data = data
-        .get(map..)
-        .ok_or("the revision map is past the end of the account")?;
-    if map_data.len() < 5 || map_data[0] != 1 {
-        return Err("the revision map has the wrong key or is cut short");
-    }
-    let count = u32::from_le_bytes(map_data[1..5].try_into().unwrap()) as usize;
-    if count == 0 || map_data.len() != 5 + 8 * count {
-        return Err("the revision map's length does not match its count");
-    }
-    let mut last = None;
-    for i in 0..count {
-        let at = u64::from_le_bytes(map_data[5 + 8 * i..13 + 8 * i].try_into().unwrap()) as usize;
-        if at < 9 || at >= map || last.is_some_and(|l| at <= l) {
-            return Err("the revision offsets are not ascending inside the account");
-        }
-        if i == 0 && at != 9 {
-            return Err("the first revision does not start at byte 9");
-        }
-        last = Some(at);
-    }
-    Ok(count as u64 - 1)
-}
 
 fn account_data(file: &str) -> Vec<u8> {
     use base64::{engine::general_purpose::STANDARD, Engine};

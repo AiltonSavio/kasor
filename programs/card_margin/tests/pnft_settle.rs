@@ -116,11 +116,14 @@ fn the_player_settles_and_every_lamport_is_accounted_for() {
         rent_before + TOKEN_ACCOUNT_RENT,
         "the emptied token account's rent went to the key at bytes 1676..1708 of the policy"
     );
-    // The Player is caller and payer: one signature; the Loan's rent in; the Custody's record refunded; the destination's
+    // The Player is caller and payer: one transaction signature and the Ed25519 verification, which is charged like a
+    // signature; the Loan's rent in; the Custody's record refunded; the destination's
     // token account and TokenRecord paid for. The receipt account was created and closed by the caller: nothing.
     assert_eq!(
         s.lamports(&player),
-        before - SIGNATURE_FEE + loan_rent + NEW_RECORD_RENT - TOKEN_ACCOUNT_RENT - NEW_RECORD_RENT,
+        before - 2 * SIGNATURE_FEE + loan_rent + NEW_RECORD_RENT
+            - TOKEN_ACCOUNT_RENT
+            - NEW_RECORD_RENT,
         "the Player's lamports, exactly"
     );
     assert_eq!(
@@ -140,11 +143,11 @@ fn another_wallet_may_pay_for_the_players_own_settle() {
     sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
     s.settle(&sale)
         .expect("the Player's Settle with another payer");
-    // The caller (the Player) is the fee payer with two signatures; the other wallet receives the Custody's record and
+    // The caller (the Player) is the fee payer with two signatures and the Ed25519 verification; the other wallet receives the Custody's record and
     // pays for the destination's token account and record.
     assert_eq!(
         s.lamports(&player),
-        player_before - 2 * SIGNATURE_FEE + loan_rent
+        player_before - 3 * SIGNATURE_FEE + loan_rent
     );
     assert_eq!(
         s.lamports(&payer.pubkey()),
@@ -176,7 +179,7 @@ fn a_stranger_settles_after_the_deadline_and_the_players_share_goes_to_the_claim
     );
     assert_eq!(
         s.lamports(&stranger),
-        stranger_before - SIGNATURE_FEE - TOKEN_ACCOUNT_RENT,
+        stranger_before - 2 * SIGNATURE_FEE - TOKEN_ACCOUNT_RENT,
         "the stranger pays the fee and the destination's token account; the record refund and the new record cancel"
     );
 }

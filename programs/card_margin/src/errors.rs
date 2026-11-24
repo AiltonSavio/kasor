@@ -140,4 +140,32 @@ pub enum CardMarginError {
     ForfeitedTotalChanged,
     #[msg("The Loan is for another standard of Card than this instruction handles")]
     WrongCardStandard,
+    #[msg(
+        "An account of the pNFT is not the canonical one or is not shaped as a pNFT's account is"
+    )]
+    WrongPnftAccount,
+    #[msg("The token is not a programmable NFT")]
+    NotAProgrammableNft,
+    #[msg("The pNFT is not in Collector Crypt's verified collection")]
+    PnftCollectionMismatch,
+    #[msg("The pNFT's rule set is not the Foundation rule set")]
+    RuleSetNotAllowed,
+    #[msg("The rule set account is not the one the pNFT's Metadata names")]
+    RuleSetMismatch,
+    #[msg("The pNFT's token account or TokenRecord has a delegate, a close authority or a lock")]
+    PnftEncumbered,
+    #[msg("The Player does not hold the pNFT in the token account passed")]
+    PnftNotHeldByPlayer,
+    #[msg("The Custody does not hold the pNFT")]
+    PnftNotInCustody,
+    #[msg("The account is not the rent destination in the Collector Crypt policy")]
+    WrongRentDestination,
+    #[msg("The Treasury's token account cannot receive the pNFT")]
+    WrongTreasuryToken,
+    #[msg("The destination token account cannot receive the pNFT")]
+    WrongDestinationToken,
+    #[msg("The account is not the Token Metadata program")]
+    WrongTokenMetadataProgram,
+    #[msg("The account is not the Auth Rules program")]
+    WrongAuthRulesProgram,
 }

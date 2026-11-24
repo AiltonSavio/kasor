@@ -185,7 +185,8 @@ fn a_token_that_is_not_a_programmable_nft_is_refused() {
 
 #[test]
 fn the_players_token_account_must_hold_the_pnft_free_of_delegates_and_authorities() {
-    let cases: Vec<(&str, Box<dyn Fn(&mut Vec<u8>)>, &str)> = vec![
+    type Change = Box<dyn Fn(&mut Vec<u8>)>;
+    let cases: Vec<(&str, Change, &str)> = vec![
         (
             "another owner",
             Box::new(|d| d[32..64].copy_from_slice(Pubkey::new_unique().as_ref())),
@@ -232,6 +233,7 @@ fn the_players_token_record_must_be_unlocked_with_no_delegate() {
     });
     refused(&mut s, "PnftEncumbered", "a delegate on the TokenRecord");
     let mut s = pnft_setup();
+    let record = s.k.player_record;
     s.w.h.patch(&record, |d| d[2] = 1);
     refused(&mut s, "PnftEncumbered", "a locked TokenRecord");
 }
@@ -334,4 +336,32 @@ fn the_core_deposit_refuses_a_pnft() {
         1,
         "the pNFT stays with the Player"
     );
+}
+
+/// The same old allow-list revisions block the Deposit too (a record pinned to one of them): Auth Rules refuses the transfer
+/// into a data-less program-derived owner, and nothing changes. Under the latest revision it passes.
+#[test]
+fn a_deposit_under_an_old_allow_list_revision_fails_like_the_exit_does() {
+    for revision in 0..revisions_published() {
+        let mut s = pnft_setup();
+        let record = s.k.player_record;
+        pin_revision(&mut s.w.h, &record, revision);
+        match old_revision_outcome(revision) {
+            None => {
+                s.deposit()
+                    .unwrap_or_else(|e| panic!("a Deposit under revision {revision}: {e}"));
+            }
+            Some(code) => {
+                let error = s
+                    .deposit()
+                    .expect_err(&format!("a Deposit under revision {revision}"));
+                assert!(
+                    error.contains(&format!("custom program error: {code}")),
+                    "revision {revision}: expected Auth Rules error {code}, got\n{error}"
+                );
+                assert!(s.loan().is_none());
+                assert_eq!(s.w.h.token_balance(&s.k.player_token), 1);
+            }
+        }
+    }
 }

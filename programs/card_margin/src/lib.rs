@@ -5,6 +5,7 @@ pub mod engine;
 pub mod errors;
 pub mod events;
 pub mod instructions;
+pub mod pnft_asset;
 pub mod quote;
 pub mod rules;
 pub mod state;
@@ -103,5 +104,50 @@ pub mod card_margin {
 
     pub fn withdraw_pool(ctx: Context<WithdrawPool>, amount: u64) -> Result<()> {
         instructions::withdraw_pool::withdraw_pool_handler(ctx, amount)
+    }
+
+    pub fn deposit_pnft(ctx: Context<DepositPnft>) -> Result<()> {
+        instructions::deposit_pnft::deposit_pnft_handler(ctx)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_pnft(
+        ctx: Context<DrawPnft>,
+        expected_loan_number: u64,
+        terms_version: u8,
+        max_fee: u64,
+        min_deadline: i64,
+        principal: u64,
+        quote: QuoteArgs,
+        window_end: i64,
+        ed25519_ix_index: u16,
+    ) -> Result<()> {
+        instructions::draw_pnft::draw_pnft_handler(
+            ctx,
+            expected_loan_number,
+            terms_version,
+            max_fee,
+            min_deadline,
+            principal,
+            quote,
+            window_end,
+            ed25519_ix_index,
+        )
+    }
+
+    pub fn reclaim_pnft(ctx: Context<ReclaimPnft>, expected_loan_number: u64) -> Result<()> {
+        instructions::reclaim_pnft::reclaim_pnft_handler(ctx, expected_loan_number)
+    }
+
+    pub fn settle_pnft(
+        ctx: Context<SettlePnft>,
+        expected_loan_number: u64,
+        quote: QuoteArgs,
+    ) -> Result<()> {
+        instructions::settle_pnft::settle_pnft_handler(ctx, expected_loan_number, quote)
+    }
+
+    pub fn forfeit_pnft(ctx: Context<ForfeitPnft>, expected_loan_number: u64) -> Result<()> {
+        instructions::forfeit_pnft::forfeit_pnft_handler(ctx, expected_loan_number)
     }
 }
