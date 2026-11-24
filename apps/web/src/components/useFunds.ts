@@ -23,10 +23,15 @@ export function useFunds() {
     setSol(lamports);
   }, [wallet]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
+  // A different wallet starts from nothing; a confirmed transaction (`fundedTick`) reads again and keeps the old figure meanwhile.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the wallet is the only thing that clears the figures
   useEffect(() => {
     setBalance(undefined);
     setSol(undefined);
+  }, [wallet]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
+  useEffect(() => {
     read().catch(() => setError("Could not read your balance. Try again in a moment."));
   }, [read, fundedTick]);
 

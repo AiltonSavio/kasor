@@ -1,3 +1,4 @@
+import type { Signature } from "@solana/kit";
 import {
   type BuybackAvailability,
   type Card,
@@ -10,7 +11,7 @@ import {
   parseOpenPack,
   parseSubmit,
 } from "./cc";
-import { fromBase64, toBase64 } from "./chain";
+import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, PACK_TYPES } from "./config";
 import type { AppWallet } from "./wallet/types";
 
@@ -43,7 +44,10 @@ export async function loadMachines(): Promise<Machine[]> {
 async function signAndSubmit(wallet: AppWallet, transactionBase64: string): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
   const { status, body } = await ccPost("submitTransaction", { signedTransaction: toBase64(signed) });
-  return parseSubmit(status, body).signature;
+  const { signature } = parseSubmit(status, body);
+  // Collector Crypt's server sent it: wait for it to confirm, which also refreshes the balance on screen.
+  await confirmSignature(signature as Signature);
+  return signature;
 }
 
 export type RipStage = "paying" | "opening" | "pricing";
