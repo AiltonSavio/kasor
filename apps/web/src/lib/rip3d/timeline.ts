@@ -4,11 +4,13 @@ type Mark = { phase: Exclude<Phase, "idle">; startMs: number };
 /** The pack bursts here; the slab leaves it at the same moment, back first, and comes toward the viewer. */
 export const BURST_MS = 2200;
 /** The slab is nearest the viewer and the glow fills the frame; from here it settles into its hover. */
-export const NEAREST_MS = 2860;
+export const NEAREST_MS = 2900;
 export const SETTLE_MS = 3000;
 const hoverStarts = 3900;
-const firstDetail = 3900;
-const detailDuration = 1200;
+export const FIRST_DETAIL_MS = 3900;
+export const DETAIL_MS = 1200;
+const firstDetail = FIRST_DETAIL_MS;
+const detailDuration = DETAIL_MS;
 
 export function scheduleFor(detailCount: number): Mark[] {
   const flip = Math.max(hoverStarts, firstDetail + detailDuration * detailCount);
@@ -36,10 +38,10 @@ function ramp(start: number, end: number, ms: number) {
  * how solid it is.
  */
 export function exposureAt(ms: number) {
-  return {
-    glow: ramp(2260, 2800, ms) * (1 - ramp(2960, 3500, ms)),
-    white: ramp(2420, 2760, ms) * (1 - ramp(2980, 3420, ms)),
-  };
+  // A peak, not a plateau: the glow spreads while the foil is still in view, is solid white for an instant, and recedes.
+  const tent = (a: number, peak: number, b: number) =>
+    ms <= peak ? ramp(a, peak, ms) : 1 - ramp(peak, b, ms);
+  return { glow: tent(2450, 2900, 3450), white: tent(2560, 2900, 3330) ** 1.6 };
 }
 
 export function detailAt(ms: number, count: number) {

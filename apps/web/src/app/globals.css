@@ -4029,16 +4029,16 @@ body:has(.pinned-bar) {
   text-transform: uppercase;
   font-weight: 600;
   font-size: clamp(12px, 1.6vh, 15px);
-  letter-spacing: 0.14em;
+  letter-spacing: calc(0.16em + var(--track, 0em));
   color: #c8c7c3;
 }
 
 .rip3d-detail-value {
   display: block;
   margin-top: 6px;
-  font-size: clamp(36px, 5.7vh, 60px);
+  font-size: clamp(40px, 6.2vh, 64px);
   font-weight: 700;
-  letter-spacing: -0.045em;
+  letter-spacing: calc(-0.045em + var(--track, 0em));
   line-height: 1.1;
 }
 

@@ -28,6 +28,7 @@ import {
 import {
   advanceAfterTear,
   BURST_MS,
+  detailAt,
   exposureAt,
   HOLD_AT_MS,
   NEAREST_MS,
@@ -163,9 +164,14 @@ export class RipScene {
   private foilMaps: THREE.Texture[] = [];
 
   private readonly cardGlow: THREE.Sprite;
+  private detailCount = 0;
+  private sheen?: THREE.ShaderMaterial;
+  private emblem?: THREE.Mesh;
+  private backSheet?: THREE.Mesh;
   private readonly edgeLight: THREE.PointLight;
   private impact: { position: THREE.Vector3; scale: number } | undefined;
-  private exposureView = { white: 0, x: 0, y: 0, inner: 0, outer: 0 };
+  private exposureView = { white: 0, x: 0, y: 0, inner: 0, outer: 0, tint: "255,250,240" };
+  private glowTint = "255,250,240";
   private phases = scheduleFor(0);
   private cardBuilt = false;
   private cardAspect = 0.6875;
@@ -191,6 +197,8 @@ export class RipScene {
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
+    const warm = accent.clone().lerp(new THREE.Color(0xffffff), 0.78);
+    this.glowTint = `${Math.round(warm.r * 255)},${Math.round(warm.g * 255)},${Math.round(warm.b * 255)}`;
     const { textures } = options;
     for (const texture of Object.values(textures)) texture.colorSpace = THREE.SRGBColorSpace;
 
@@ -364,7 +372,7 @@ export class RipScene {
     this.card.visible = false;
     this.scene.add(this.card);
     // The card's own light: a soft glow behind it, and a point of light that travels round its edge as it comes out.
-    this.cardGlow = sprite(0, 1, 0xfff1d0);
+    this.cardGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xffffff), 0.7).getHex());
     this.cardGlow.renderOrder = 1;
     this.cardGlow.visible = false;
     this.scene.add(this.cardGlow);
@@ -431,6 +439,7 @@ export class RipScene {
       return sh;
     };
     this.phases = scheduleFor(detailCount);
+    this.detailCount = detailCount;
     const face = (flip: boolean) => {
       const g = new THREE.ShapeGeometry(rounded(0), 10);
       const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -475,7 +484,40 @@ export class RipScene {
     );
     body.geometry.translate(0, 0, -(SLAB_THICKNESS - 2 * bevel) / 2);
     body.renderOrder = 3;
-    this.card.add(front, back, body);
+    // A light sweep across the glass, and the emblem ring that pulses: both only while the slab hovers back-first.
+    this.sheen = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: { sweep: { value: -1 }, strength: { value: 0 } },
+      vertexShader:
+        "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `varying vec2 vUv; uniform float sweep; uniform float strength;
+        void main(){
+          float d = vUv.x * 0.7 + vUv.y * 0.5;
+          float band = exp(-pow((d - sweep) / 0.07, 2.0)) + 0.35 * exp(-pow((d - sweep + 0.16) / 0.02, 2.0));
+          gl_FragColor = vec4(1.0, 0.97, 0.9, band * strength);
+        }`,
+    });
+    this.backSheet = new THREE.Mesh(face(true), this.sheen);
+    this.backSheet.position.z = -ART_Z - 0.004;
+    this.backSheet.renderOrder = 4;
+    const ringRadius = 82 / 384;
+    this.emblem = new THREE.Mesh(
+      new THREE.RingGeometry(ringRadius - 0.012, ringRadius + 0.012, 64),
+      new THREE.MeshBasicMaterial({
+        color: this.accent.clone().lerp(new THREE.Color(0xffffff), 0.35),
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.emblem.position.set(0, (0.5 - 0.53) * ch, -ART_Z - 0.006);
+    this.emblem.renderOrder = 5;
+    this.card.add(front, back, body, this.backSheet, this.emblem);
     this.cardBuilt = true;
   }
 
@@ -760,9 +802,10 @@ export class RipScene {
     const targetZ = -ART_Z * target.width;
     const targetScaleY = target.height / ch;
     let glass = 1;
+    let detailBeat = 0;
     // The slab is the thing that came out of the pack: it leaves the burst back first, turning as it comes toward the viewer,
     // is nearest as the glow fills the frame, and settles into its hover while the glow falls back onto it.
-    const nearest = new THREE.Vector3(0, -0.25, 1.3);
+    const nearest = new THREE.Vector3(0, -0.2, 0.5);
     const start = this.impact ?? { position: this.pack.position.clone(), scale: this.pack.scale.x };
     let edge = 0;
     if (phase === "burst") {
@@ -775,20 +818,33 @@ export class RipScene {
         Math.PI - 1.15 * (1 - out) ** 1.5,
         0.9 * (1 - out) ** 1.2,
       );
-      const w = lerp(0.78 * start.scale, 1.08, out);
+      const w = lerp(0.78 * start.scale, 0.88, out);
       card.scale.set(w, w, w);
       edge = 1;
     } else if (phase === "rise") {
       const k = easeInOut(t);
       card.position.lerpVectors(nearest, restPos, k);
       card.rotation.set(0.05 * Math.sin(t * 7) * (1 - k), Math.PI + 0.12 * Math.sin(t * 6) * (1 - k), 0);
-      const w = lerp(1.08, restScale, k);
+      const w = lerp(0.88, restScale, k);
       card.scale.set(w, w, w);
       edge = 1 - k;
     } else if (phase === "details") {
-      card.position.set(restPos.x, restPos.y + Math.sin(s * 0.9) * 0.012, restPos.z);
-      card.rotation.set(Math.sin(s * 0.6) * 0.02, Math.PI + Math.sin(s * 0.8) * 0.07, 0);
-      card.scale.set(restScale, restScale, restScale);
+      // Alive: a slow float, a few degrees of sway, and a small push as each detail lands that settles back.
+      const cue = detailAt(e, this.detailCount);
+      const beat = cue && cue.local < 560 ? Math.sin((Math.PI * cue.local) / 560) ** 2 : 0;
+      card.position.set(
+        restPos.x + Math.sin(s * 0.5) * 0.02,
+        restPos.y + Math.sin(s * 0.9) * 0.03,
+        restPos.z + 0.1 * beat,
+      );
+      card.rotation.set(
+        Math.sin(s * 0.6) * 0.045 - 0.04 * beat,
+        Math.PI + Math.sin(s * 0.8) * 0.13 + 0.05 * beat * (cue && cue.index % 2 ? -1 : 1),
+        Math.sin(s * 0.7) * 0.025,
+      );
+      const w = restScale * (1 + 0.03 * beat);
+      card.scale.set(w, w, w);
+      detailBeat = beat;
     } else if (phase === "flip") {
       const turn = easeInOut(t);
       card.position.set(
@@ -814,6 +870,16 @@ export class RipScene {
     this.glass.envMapIntensity = (2.4 + 2.4 * edge) * glass;
     this.glass.visible = glass > 0.001;
 
+    // The sheen sweeps the glass while it hovers; the emblem ring breathes and flares on each beat.
+    const hovering = phase === "details" || phase === "rise";
+    if (this.sheen) {
+      this.sheen.uniforms.sweep!.value = ((s * 0.32) % 2.4) - 0.5;
+      this.sheen.uniforms.strength!.value = hovering ? 0.55 : 0;
+    }
+    if (this.emblem) {
+      const mat = this.emblem.material as THREE.MeshBasicMaterial;
+      mat.opacity = hovering ? 0.22 + 0.2 * (0.5 + 0.5 * Math.sin(s * 3.1)) + 0.5 * detailBeat : 0;
+    }
     // Its own light: the glow behind it grows to fill the frame and falls back, and a point of light runs round its edge.
     const exposure = exposureAt(e);
     const slabWidth = card.scale.x;
@@ -833,6 +899,7 @@ export class RipScene {
     const diagonal = Math.hypot(this.viewWidth, this.viewHeight);
     this.exposureView = {
       white: exposure.white,
+      tint: this.glowTint,
       x: ((screen.x + 1) / 2) * this.viewWidth,
       y: ((1 - screen.y) / 2) * this.viewHeight,
       inner: lerp(0, diagonal * 1.1, exposure.glow ** 1.4),
@@ -846,7 +913,7 @@ export class RipScene {
   }
 
   private drawRibbon(phase: Phase, t: number) {
-    const orbit = slabOrbit(phase, t);
+    const orbit = slabOrbit(phase, t, this.playedMs, this.detailCount);
     const ribbon = this.ribbon;
     ribbon.group.visible = this.card.visible && orbit.sweep > 0;
     if (!ribbon.group.visible) return;

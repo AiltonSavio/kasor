@@ -45,9 +45,15 @@ describe("phaseAt", () => {
 
   it("grows the slab's own glow until it fills the frame, then lets it fall back onto the card", () => {
     expect(exposureAt(2199)).toEqual({ glow: 0, white: 0 });
-    expect(exposureAt(2500).glow).toBeGreaterThan(0.2);
+    expect(exposureAt(2600).glow).toBeGreaterThan(0.2);
     expect(exposureAt(2900)).toEqual({ glow: expect.any(Number), white: 1 });
     expect(exposureAt(2900).glow).toBeGreaterThan(0.9);
+    // Fully white for an instant at most: either side of the peak the slab is readable through the glow again.
+    expect(exposureAt(2700).white).toBeLessThan(0.7);
+    expect(exposureAt(3100).white).toBeLessThan(0.7);
+    let solid = 0;
+    for (let ms = 2200; ms < 3600; ms += 10) if (exposureAt(ms).white > 0.99) solid++;
+    expect(solid).toBeLessThanOrEqual(3);
     expect(exposureAt(3600)).toEqual({ glow: 0, white: 0 });
     // The glow only ever spreads and then recedes: no frame where it jumps.
     let last = 0;

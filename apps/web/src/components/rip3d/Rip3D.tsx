@@ -267,7 +267,7 @@ export function Rip3D(p: Rip3DProps) {
           white.current.style.opacity = String(x.white);
           white.current.style.background =
             x.white > 0
-              ? `radial-gradient(circle at ${x.x.toFixed(1)}px ${x.y.toFixed(1)}px, #fffaf0 ${x.inner.toFixed(1)}px, rgba(255,250,240,0) ${Math.max(x.outer, x.inner + 1).toFixed(1)}px)`
+              ? `radial-gradient(circle at ${x.x.toFixed(1)}px ${x.y.toFixed(1)}px, rgb(${x.tint}) ${x.inner.toFixed(1)}px, rgba(${x.tint},0) ${Math.max(x.outer, x.inner + 1).toFixed(1)}px)`
               : "";
         }
         const nodes = details.current?.children;
@@ -277,7 +277,13 @@ export function Rip3D(p: Rip3DProps) {
             const node = nodes[i] as HTMLElement;
             const active = cue?.index === i;
             node.hidden = !active;
-            if (active) node.style.opacity = String(cue.opacity);
+            if (active) {
+              // The words arrive rising out of a blur with their tracking settling, and leave upward.
+              node.style.opacity = String(cue.opacity);
+              node.style.transform = `translateY(${((1 - cue.enter) * 22 - cue.exit * 16).toFixed(1)}px) scale(${(0.96 + 0.04 * cue.enter).toFixed(3)})`;
+              node.style.filter = `blur(${((1 - cue.enter) * 8 + cue.exit * 5).toFixed(1)}px)`;
+              node.style.setProperty("--track", `${((1 - cue.enter) * 0.06).toFixed(3)}em`);
+            }
           }
         }
         if (cur.stats) {
