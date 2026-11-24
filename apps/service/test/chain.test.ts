@@ -1,5 +1,5 @@
 import {
-  getDefaultSoldEventEncoder,
+  getForfeitedEventEncoder,
   getLoanEncoder,
   getReclaimedEventEncoder,
   getSettledEventEncoder,
@@ -60,24 +60,25 @@ describe("reading how a Loan ended from a transaction's logs", () => {
   const who = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
   const line = (bytes: ArrayLike<number>) => `Program data: ${Buffer.from(bytes).toString("base64")}`;
 
-  it("finds a Default Sale with its buyer and amounts", () => {
-    const event = getDefaultSoldEventEncoder().encode({
+  it("finds a forfeiture with its principal and the receipt amounts", () => {
+    const event = getForfeitedEventEncoder().encode({
       loanNumber: 5n,
       card: who,
       player: who,
-      buyer: who,
-      price: 40_000_000n,
-      toPool: 20_200_000n,
-      toPlayer: 19_800_000n,
-      priorBalance: 0n,
+      caller: who,
+      treasury: who,
+      principal: 20_000_000n,
+      fee: 200_000n,
+      receiptBalance: 3_000n,
+      receiptSwept: 2_000n,
     });
     expect(exitFromLogs("SIG", ["Program log: x", line(event)], 5n)).toEqual({
-      kind: "default-sold",
+      kind: "forfeited",
       signature: "SIG",
-      buyer: who,
-      price: 40_000_000n,
-      toPool: 20_200_000n,
-      toPlayer: 19_800_000n,
+      caller: who,
+      principal: 20_000_000n,
+      receiptBalance: 3_000n,
+      receiptSwept: 2_000n,
     });
   });
 
@@ -123,15 +124,16 @@ describe("only the exit of this Loan number counts", () => {
     );
   const soldOf = (loanNumber: bigint) =>
     line(
-      getDefaultSoldEventEncoder().encode({
+      getForfeitedEventEncoder().encode({
         loanNumber,
         card: who,
         player: who,
-        buyer: who,
-        price: 9n,
-        toPool: 1n,
-        toPlayer: 8n,
-        priorBalance: 0n,
+        caller: who,
+        treasury: who,
+        principal: 20n,
+        fee: 1n,
+        receiptBalance: 0n,
+        receiptSwept: 0n,
       }),
     );
   const reclaimedOf = (loanNumber: bigint) =>
@@ -148,11 +150,11 @@ describe("only the exit of this Loan number counts", () => {
       { signature: "newer", logs: [soldOf(5n)] },
       { signature: "older", logs: [settledOf(4n, 30n)] },
     ];
-    expect(exitFromHistory(5n, history)).toMatchObject({ kind: "default-sold", signature: "newer" });
+    expect(exitFromHistory(5n, history)).toMatchObject({ kind: "forfeited", signature: "newer" });
     expect(exitFromHistory(4n, history)).toMatchObject({ kind: "settled", signature: "older" });
   });
 
-  it("checks the number for a Reclaim and for a Default Sale too, and skips a wrong one in the same logs", () => {
+  it("checks the number for a Reclaim and for a forfeiture too, and skips a wrong one in the same logs", () => {
     expect(exitFromHistory(5n, [{ signature: "r", logs: [reclaimedOf(4n)] }])).toBeNull();
     expect(exitFromHistory(5n, [{ signature: "r", logs: [reclaimedOf(5n)] }])).toEqual({
       kind: "reclaimed",
@@ -160,7 +162,7 @@ describe("only the exit of this Loan number counts", () => {
     });
     expect(exitFromHistory(5n, [{ signature: "s", logs: [soldOf(4n)] }])).toBeNull();
     expect(exitFromHistory(5n, [{ signature: "m", logs: [settledOf(4n, 1n), soldOf(5n)] }])).toMatchObject({
-      kind: "default-sold",
+      kind: "forfeited",
     });
   });
 });

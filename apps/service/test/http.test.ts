@@ -37,7 +37,7 @@ async function start(configure: Parameters<typeof world>[0] = {}, options: Serve
     card: CARD,
     player: w.player.address,
     principal: (20n * USDC).toString(),
-    termsVersion: 2,
+    termsVersion: 3,
     maxFee: "200000",
     minDeadline: (NOW + 900n).toString(),
     quote: REAL_QUOTE,

@@ -2,6 +2,7 @@
 
 import { createCollectorCrypt } from "./cc";
 import { createChain, loadLookupTable } from "./chain";
+import { fileEmailStore } from "./email";
 import { ConfigError, loadAttestorConfig } from "./env";
 import { createAttestorServer } from "./http";
 import { KeyFileError, loadSigner } from "./keys";
@@ -18,6 +19,8 @@ try {
     {
       attestor: signer,
       lookupTables,
+      allowedPlayers: config.allowedPlayers,
+      ...(config.emailStoreDir ? { emails: fileEmailStore(config.emailStoreDir) } : {}),
       ...(config.allowanceTreasury ? { allowance: { treasury: config.allowanceTreasury } } : {}),
       chain: createChain({ rpcUrl: config.rpcUrl }),
       cc: createCollectorCrypt({

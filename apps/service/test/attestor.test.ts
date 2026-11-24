@@ -73,7 +73,7 @@ async function setup(options: Parameters<typeof world>[0] = {}, window = REAL_WI
     card: CARD,
     player: w.player.address,
     principal: (20n * USDC).toString(),
-    termsVersion: 2,
+    termsVersion: 3,
     maxFee: "200000",
     minDeadline: (NOW + 900n).toString(),
     quote: REAL_QUOTE,
@@ -424,7 +424,7 @@ describe("the check that runs before anything is signed", () => {
       playerToken: await ata(t.player.address),
       principal: 20n * USDC,
       expectedLoanNumber: 2n,
-      termsVersion: 2,
+      termsVersion: 3,
       maxFee: 200_000n,
       minDeadline: NOW + 900n,
       quote: parsed.quote,
@@ -445,7 +445,7 @@ describe("the check that runs before anything is signed", () => {
       card: CARD,
       principal: 20n * USDC,
       expectedLoanNumber: 2n,
-      termsVersion: 2,
+      termsVersion: 3,
       maxFee: 200_000n,
       minDeadline: NOW + 900n,
       windowEnd: REAL_WINDOW_END,
@@ -456,7 +456,7 @@ describe("the check that runs before anything is signed", () => {
 
   it("refuses to sign a Draw whose three values are not the ones asked for", async () => {
     const { draw, compile, expected } = await drawParts();
-    expect(() => assertDrawTransaction(compile(draw), { ...expected, termsVersion: 3 })).toThrow(/arguments/);
+    expect(() => assertDrawTransaction(compile(draw), { ...expected, termsVersion: 2 })).toThrow(/arguments/);
     expect(() => assertDrawTransaction(compile(draw), { ...expected, maxFee: 199_999n })).toThrow(
       /arguments/,
     );
@@ -594,7 +594,7 @@ describe("the lookup table", () => {
         poolToken: await findPoolTokenAddress(USDC_MINT),
         playerToken: await ata(t.player.address),
         expectedLoanNumber: 2n,
-        termsVersion: 2,
+        termsVersion: 3,
         maxFee: 200_000n,
         minDeadline: NOW + 900n,
         principal: 20n * USDC,
@@ -607,7 +607,7 @@ describe("the lookup table", () => {
         card: CARD,
         principal: 20n * USDC,
         expectedLoanNumber: 2n,
-        termsVersion: 2,
+        termsVersion: 3,
         maxFee: 200_000n,
         minDeadline: NOW + 900n,
         windowEnd: REAL_WINDOW_END,
@@ -662,7 +662,7 @@ describe("the terms the Player accepted", () => {
   it("reads each of them strictly", async () => {
     const t = await setup();
     for (const bad of [
-      { termsVersion: "2" },
+      { termsVersion: "3" },
       { termsVersion: 2.5 },
       { termsVersion: -1 },
       { maxFee: "-1" },
@@ -680,10 +680,11 @@ describe("the terms the Player accepted", () => {
 
   it("refuses a terms version other than the one this service builds", async () => {
     const t = await setup();
-    refused(await attestDraw({ ...t.request, termsVersion: 1 }, t.deps), "terms-version-unsupported");
-    refused(await attestDraw({ ...t.request, termsVersion: 3 }, t.deps), "terms-version-unsupported");
-    refused(await attestDraw({ ...t.request, termsVersion: 0 }, t.deps), "terms-version-unsupported");
-    expect((await attestDraw({ ...t.request, termsVersion: 2 }, t.deps)).ok).toBe(true);
+    // 1 predates forfeiture, 2 was the Default Sale's terms and is retired, 4 does not exist yet
+    for (const version of [0, 1, 2, 4]) {
+      refused(await attestDraw({ ...t.request, termsVersion: version }, t.deps), "terms-version-unsupported");
+    }
+    expect((await attestDraw({ ...t.request, termsVersion: 3 }, t.deps)).ok).toBe(true);
     expect(t.signs()).toBe(1);
   });
 
@@ -719,9 +720,9 @@ describe("the terms the Player accepted", () => {
     if (!outcome.ok) throw new Error(outcome.reason);
     const { message } = decode(outcome.transaction);
     const data = getDrawInstructionDataDecoder().decode(message.instructions[2]?.data ?? new Uint8Array());
-    expect(data.termsVersion).toBe(2);
+    expect(data.termsVersion).toBe(3);
     expect(data.maxFee).toBe(250_000n);
     expect(data.minDeadline).toBe(NOW + 123n);
-    expect(outcome.draw).toMatchObject({ termsVersion: 2, maxFee: 250_000n, minDeadline: NOW + 123n });
+    expect(outcome.draw).toMatchObject({ termsVersion: 3, maxFee: 250_000n, minDeadline: NOW + 123n });
   });
 });

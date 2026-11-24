@@ -2,10 +2,10 @@ import {
   buildSignedTransaction,
   CARD_MARGIN_PROGRAM_ADDRESS,
   type Config,
-  DEFAULT_SOLD_EVENT_DISCRIMINATOR,
   decodeConfig,
+  FORFEITED_EVENT_DISCRIMINATOR,
   findConfigPda,
-  getDefaultSoldEventDecoder,
+  getForfeitedEventDecoder,
   getLoanDecoder,
   getLoanSize,
   getReclaimedEventDecoder,
@@ -24,8 +24,11 @@ import {
   getBase58Decoder,
   getBase64EncodedWireTransaction,
   getBase64Encoder,
+  getSignatureFromTransaction,
   type Instruction,
+  isSolanaError,
   type Signature,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   type TransactionSigner,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
@@ -51,18 +54,28 @@ export interface Chain {
 
 export type SendResult =
   | { ok: true; signature: string }
+  /**
+   * The transaction was sent but its outcome is not known: `signature` and the last block height its blockhash is valid
+   * for let the caller find out later with `signatureStatus`.
+   */
+  | {
+      ok: false;
+      error: string;
+      programError?: string;
+      uncertain: { signature: string; lastValidBlockHeight: bigint };
+    }
   /** `programError` is the name of our program's error when the transaction failed in it. */
-  | { ok: false; error: string; programError?: string };
+  | { ok: false; error: string; programError?: string; uncertain?: undefined };
 
 /** How a Loan that is gone ended, from the exit event in its last transaction. */
 export type LoanExit =
   | {
-      kind: "default-sold";
+      kind: "forfeited";
       signature: string;
-      buyer: Address;
-      price: bigint;
-      toPool: bigint;
-      toPlayer: bigint;
+      caller: Address;
+      principal: bigint;
+      receiptBalance: bigint;
+      receiptSwept: bigint;
     }
   | { kind: "settled"; signature: string; caller: Address; price: bigint }
   | { kind: "reclaimed"; signature: string };
@@ -71,6 +84,14 @@ export type LoanExit =
 export interface BotChain extends Chain {
   listDrawnLoans(): Promise<{ address: Address; loan: Loan }[]>;
   getBalance(address: Address): Promise<bigint>;
+  /**
+   * What became of a transaction that was sent: `confirmed`, `failed` (it failed on chain, or its blockhash expired without
+   * it ever landing, so it never will), or `unknown` (not seen yet and its blockhash is still valid).
+   */
+  signatureStatus(
+    signature: string,
+    lastValidBlockHeight: bigint,
+  ): Promise<"confirmed" | "failed" | "unknown">;
   /** How Loan number `loanNumber` at `loan` ended, or null when the history shows no exit event. May throw when it cannot be read. */
   exitOf(loan: Address, loanNumber: bigint): Promise<LoanExit | null>;
   send(input: { feePayer: TransactionSigner; instructions: Instruction[] }): Promise<SendResult>;
@@ -116,16 +137,16 @@ export function exitFromLogs(
     if (!line.startsWith("Program data: ")) continue;
     const bytes = new Uint8Array(getBase64Encoder().encode(line.slice("Program data: ".length)));
     const is = (discriminator: Uint8Array) => discriminator.every((b, i) => bytes[i] === b);
-    if (is(DEFAULT_SOLD_EVENT_DISCRIMINATOR as Uint8Array)) {
-      const event = getDefaultSoldEventDecoder().decode(bytes);
+    if (is(FORFEITED_EVENT_DISCRIMINATOR as Uint8Array)) {
+      const event = getForfeitedEventDecoder().decode(bytes);
       if (event.loanNumber === loanNumber) {
         return {
-          kind: "default-sold",
+          kind: "forfeited",
           signature,
-          buyer: event.buyer,
-          price: event.price,
-          toPool: event.toPool,
-          toPlayer: event.toPlayer,
+          caller: event.caller,
+          principal: event.principal,
+          receiptBalance: event.receiptBalance,
+          receiptSwept: event.receiptSwept,
         };
       }
     } else if (is(SETTLED_EVENT_DISCRIMINATOR as Uint8Array)) {
@@ -238,9 +259,21 @@ export function createChain(options: {
       return (await rpc.getBalance(address, { commitment: "confirmed" }).send()).value;
     },
 
+    async signatureStatus(signature, lastValidBlockHeight) {
+      const [status] = (
+        await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send()
+      ).value;
+      if (status?.err) return "failed";
+      if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
+        return "confirmed";
+      const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
+      return height > lastValidBlockHeight ? "failed" : "unknown";
+    },
+
     async send({ feePayer, instructions }) {
       let signature: Signature;
       let lastValidBlockHeight: bigint;
+      let wire: ReturnType<typeof getBase64EncodedWireTransaction>;
       try {
         const lifetime = await this.getLatestBlockhash();
         lastValidBlockHeight = lifetime.lastValidBlockHeight;
@@ -250,8 +283,9 @@ export function createChain(options: {
           blockhash: lifetime,
           lookupTables: options.lookupTables,
         });
+        signature = getSignatureFromTransaction(signed);
+        wire = getBase64EncodedWireTransaction(signed);
         if (options.dryRun) {
-          const wire = getBase64EncodedWireTransaction(signed);
           const { value } = await rpc
             .simulateTransaction(wire, { encoding: "base64", commitment: "confirmed", sigVerify: false })
             .send();
@@ -262,18 +296,28 @@ export function createChain(options: {
             programError: programErrorName({ logs }),
           };
         }
-        signature = await rpc
-          .sendTransaction(getBase64EncodedWireTransaction(signed), {
-            encoding: "base64",
-            preflightCommitment: "confirmed",
-          })
-          .send();
       } catch (error) {
         return {
           ok: false,
           error: error instanceof Error ? error.message : String(error),
           programError: programErrorName(error),
         };
+      }
+      try {
+        await rpc.sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" }).send();
+      } catch (error) {
+        // A refusal at the preflight simulation means the transaction never entered the cluster. Any other failure (the
+        // connection dropped, a timeout) leaves it unknown whether the cluster received it.
+        const definitive = isSolanaError(
+          error,
+          SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+        );
+        const failure = {
+          ok: false as const,
+          error: error instanceof Error ? error.message : String(error),
+          programError: programErrorName(error),
+        };
+        return definitive ? failure : { ...failure, uncertain: { signature, lastValidBlockHeight } };
       }
       const deadline = Date.now() + confirmTimeoutMs;
       while (Date.now() < deadline) {
@@ -291,10 +335,15 @@ export function createChain(options: {
         if ((await rpc.getBlockHeight({ commitment: "confirmed" }).send()) > lastValidBlockHeight) break;
         await new Promise((resolve) => setTimeout(resolve, 1_000));
       }
-      return {
-        ok: false,
-        error: `${signature} was not confirmed before its blockhash expired or ${confirmTimeoutMs} ms passed`,
-      };
+      // Its blockhash may have expired a moment ago: look once more before calling the outcome unknown.
+      const final = await this.signatureStatus(signature, lastValidBlockHeight).catch(
+        () => "unknown" as const,
+      );
+      if (final === "confirmed") return { ok: true, signature };
+      const error = `${signature} was not confirmed within ${confirmTimeoutMs} ms`;
+      if (final === "failed")
+        return { ok: false, error: `${error}; it did not land before its blockhash expired` };
+      return { ok: false, error, uncertain: { signature, lastValidBlockHeight } };
     },
   };
 }

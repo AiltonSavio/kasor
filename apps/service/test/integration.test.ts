@@ -9,18 +9,18 @@ import {
   type CollectorCryptSettleQuote,
   decodeConfig,
   decodeLoan,
-  defaultSaleStart,
   findCardMarginPda,
   findClaimTokenAddress,
   findConfigPda,
   findPoolTokenAddress,
   findProgramDataAddress,
+  forfeitStart,
   getCreateLookupTableInstructions,
-  getDefaultSaleBuyInstruction,
   getDepositCardInstructionAsync,
   getFundPoolInstructionAsync,
   getInitializeInstructionAsync,
   getLookupTableAddresses,
+  getSetTreasuryInstructionAsync,
   LoanState,
 } from "@card-margin/sdk";
 import {
@@ -28,6 +28,7 @@ import {
   address,
   generateKeyPair,
   generateKeyPairSigner,
+  getAddressDecoder,
   getAddressEncoder,
   getAddressFromPublicKey,
   getBase64Decoder,
@@ -155,6 +156,9 @@ function svmBotChain(
     async exitOf() {
       return null;
     },
+    async signatureStatus() {
+      return "unknown";
+    },
     async getBalance(a) {
       return svm.getBalance(a) ?? 0n;
     },
@@ -194,6 +198,8 @@ async function drawnLoan() {
     rentVault: fixtureAccount("rent_vault").address,
   };
 
+  const treasury = await generateKeyPairSigner();
+  svm.airdrop(treasury.address, lamports(1_000_000_000n));
   await send(svm, admin, [
     await getInitializeInstructionAsync({
       admin,
@@ -215,6 +221,7 @@ async function drawnLoan() {
         longestLoanSecs: 900n,
       },
     }),
+    await getSetTreasuryInstructionAsync({ admin, treasury }),
   ]);
   await send(svm, admin, [
     await getFundPoolInstructionAsync({
@@ -259,7 +266,7 @@ async function drawnLoan() {
       card,
       player: player.address,
       principal: (30n * USDC).toString(),
-      termsVersion: 2,
+      termsVersion: 3,
       maxFee: "300000",
       minDeadline: (drawTime + 900n).toString(),
       quote: drawQuote,
@@ -302,6 +309,7 @@ async function drawnLoan() {
     quoteKeys,
     admin,
     attestor,
+    treasury,
     player,
     bot,
     chain,
@@ -320,6 +328,7 @@ async function drawnLoan() {
     tokenBalance,
     send,
     lookupTables,
+    fixtureAccount,
   };
 }
 
@@ -373,11 +382,12 @@ maybe("the service against the real program in LiteSVM", () => {
       bot,
       logger,
       settings: {
-        discoveryIntervalSecs: 120,
+        discoveryIntervalSecs: 100_000_000,
         retryBaseSecs: 15,
         retryMaxSecs: 300,
         minBotLamports: 1n,
         graceRetrySecs: 21_600,
+        forfeitApiGraceSecs: 86_400,
         deadlineSlackSecs: 2,
       },
       now: () => nowSecs,
@@ -447,12 +457,13 @@ maybe("the service against the real program in LiteSVM", () => {
       bot,
       logger,
       settings: {
-        discoveryIntervalSecs: 120,
+        discoveryIntervalSecs: 100_000_000,
         retryBaseSecs: 15,
         retryMaxSecs: 300,
         minBotLamports: 1n,
         deadlineSlackSecs: 2,
         graceRetrySecs: 21_600,
+        forfeitApiGraceSecs: 86_400,
       },
       now: () => Number(svm.getClock().unixTimestamp),
       random: () => 0.5,
@@ -488,39 +499,71 @@ maybe("the service against the real program in LiteSVM", () => {
     expect(tokenBalance(svm, claimToken)).toBe(50n * USDC - 30_300_000n);
   });
 
-  it("treats a Loan sold in a Default Sale before it could settle as finished: no Quote, no transaction, no alert", async () => {
+  const holderOf = (svm: LiteSVM, card: Address) => {
+    const account = svm.getAccount(card);
+    if (!account.exists) throw new Error("no Card");
+    return getAddressDecoder().decode(account.data, 1);
+  };
+
+  it("forfeits an unpaid Loan through the real program at its time and not a second before, and the Card goes to the Treasury", async () => {
     const ctx = await drawnLoan();
-    const { svm, loanAddress, drawn, card, collection, player } = ctx;
-    const { setTokenAccount, usdcAccountOf, send } = await import(sdkTest("litesvm.ts"));
+    const { svm, loanAddress, drawn, card, treasury, player } = ctx;
     const t = await botFor(ctx, () => false);
     await t.settleBot.tick();
-    const buyer = await generateKeyPairSigner();
-    svm.airdrop(buyer.address, lamports(10_000_000_000n));
-    const buyerToken = await usdcAccountOf(buyer.address);
-    setTokenAccount(svm, buyerToken, buyer.address, 1_000n * USDC);
-    const opens = defaultSaleStart(drawn.windowEnd, drawn.drawnAt);
-    t.setClock(opens + 4n * 86_400n);
-    const buy = await getDefaultSaleBuyInstruction({
-      buyer,
-      player: player.address,
-      card,
-      collection,
-      usdcMint: USDC_MINT,
-      buyerToken,
-      expectedLoanNumber: drawn.loanNumber,
-      maxPrice: 1_000n * USDC,
-    });
-    await send(svm, buyer, [buy]);
-    expect(svm.getAccount(loanAddress).exists).toBe(false);
-    const quotesBefore = t.quotes();
-    t.setClock(opens + 4n * 86_400n + 60n);
+    const start = forfeitStart(drawn.windowEnd, drawn.drawnAt);
+    t.setClock(start - 1n);
     await t.settleBot.tick();
-    // the Loan is gone: the job is finished and nothing further is asked or sent
-    expect(t.quotes()).toBe(quotesBefore);
-    expect(t.logger.records.map((r) => r.event)).toContain("loan-closed-by-other");
-    expect(t.logger.records.filter((r) => r.level === "error")).toHaveLength(0);
-    expect(
-      t.alerts.filter((a) => (a as { event: string }).event === "unsettled-at-window-end").length,
-    ).toBeLessThanOrEqual(1);
+    expect(svm.getAccount(loanAddress).exists).toBe(true);
+    expect(t.logger.records.filter((r) => r.event === "loan-forfeit-sent")).toHaveLength(0);
+    t.setClock(start);
+    await t.settleBot.tick();
+    expect(t.logger.records.filter((r) => r.event === "loan-forfeit-sent")).toHaveLength(1);
+    expect(svm.getAccount(loanAddress).exists).toBe(false);
+    expect(holderOf(svm, card)).toBe(treasury.address);
+    const [configAddress] = await findConfigPda();
+    const config = svm.getAccount(configAddress);
+    if (!config.exists) throw new Error("no Config");
+    const decoded = decodeConfig(config).data;
+    expect(decoded.forfeitedUnpaid).toBe(30n * USDC);
+    expect(decoded.outstandingPrincipal).toBe(0n);
+    expect(t.alerts.map((a) => (a as { event: string }).event)).toContain("forfeit-sent");
+    void player;
+  });
+
+  it("settles instead of forfeiting when a Quote covers the debt at the forfeiture time", async () => {
+    const ctx = await drawnLoan();
+    const { svm, loanAddress, drawn, treasury, card, claimToken, tokenBalance } = ctx;
+    let available = false;
+    const t = await botFor(ctx, () => available);
+    await t.settleBot.tick();
+    const start = forfeitStart(drawn.windowEnd, drawn.drawnAt);
+    t.setClock(start - 1n);
+    await t.settleBot.tick();
+    available = true;
+    t.setClock(start);
+    await t.settleBot.tick();
+    expect(t.logger.records.filter((r) => r.event === "loan-settled")).toHaveLength(1);
+    expect(t.logger.records.filter((r) => r.event === "loan-forfeit-sent")).toHaveLength(0);
+    expect(svm.getAccount(loanAddress).exists).toBe(false);
+    expect(holderOf(svm, card)).not.toBe(treasury.address);
+    expect(tokenBalance(svm, claimToken)).toBe(50n * USDC - 30_300_000n);
+  });
+
+  it("leaves everything as it was when the Card is frozen, alerts once, and does not loop", async () => {
+    const ctx = await drawnLoan();
+    const { svm, loanAddress, drawn, card, custody, fixtureAccount } = ctx;
+    const frozen = new Uint8Array(fixtureAccount("card_listed").data);
+    frozen.set(getAddressEncoder().encode(custody), 1);
+    svm.setAccount({ ...fixtureAccount("card_listed"), address: card, data: frozen });
+    const t = await botFor(ctx, () => false);
+    await t.settleBot.tick();
+    const start = forfeitStart(drawn.windowEnd, drawn.drawnAt);
+    t.setClock(start);
+    const wake = await t.settleBot.tick();
+    expect(svm.getAccount(loanAddress).exists).toBe(true);
+    expect(holderOf(svm, card)).toBe(custody);
+    expect(t.logger.records.filter((r) => r.event === "forfeit-failed")).toHaveLength(1);
+    expect(t.alerts.filter((a) => (a as { event: string }).event === "forfeit-failed")).toHaveLength(1);
+    expect(wake - Number(start)).toBeGreaterThanOrEqual(3_600);
   });
 });

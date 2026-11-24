@@ -31,9 +31,11 @@ import { readTokenAllowance } from "./allowance";
 import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
+import { type EmailStore, isEmail } from "./email";
 import { ED25519_PROGRAM, ed25519Message, parseQuote, quoteDigest } from "./quote";
 import { decodeV0Message, resolveAccounts } from "./transaction";
 
+const UNSET_TREASURY = "11111111111111111111111111111111";
 const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const BPS = 10_000n;
 
@@ -55,6 +57,11 @@ export interface AttestRequest {
   minDeadline: string | bigint;
   /** The `quote` object of Collector Crypt's response for the Card's Custody, or the whole response. */
   quote: unknown;
+  /**
+   * Optional. An address the Player leaves for this Loan alone: one message if the automatic sale has not confirmed by the
+   * Deadline. It is kept only until the Loan closes. Refused as `email-unavailable` where no store is configured.
+   */
+  email?: string;
 }
 
 export interface AttestDeps {
@@ -74,6 +81,10 @@ export interface AttestDeps {
    * out to switch the check off.
    */
   allowance?: { treasury: Address };
+  /** When set and not empty, the Attestor signs only for these Players (the release gate); empty or absent means everyone. */
+  allowedPlayers?: readonly Address[];
+  /** Where the optional email of a Draw is kept. Without it a request that carries an address is refused. */
+  emails?: EmailStore;
   /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
   quoteMinLifetimeSecs?: bigint;
 }
@@ -98,6 +109,10 @@ export type RefusalReason =
   | "above-share-limit"
   | "above-loan-cap"
   | "above-total-cap"
+  | "treasury-not-set"
+  | "above-total-cap-forfeited-principal"
+  | "player-not-allowed"
+  | "email-unavailable"
   | "buyback-allowance-too-low"
   | "buyback-allowance-unavailable"
   | "terms-version-unsupported"
@@ -106,7 +121,11 @@ export type RefusalReason =
   | "draw-too-large";
 
 /** The Attestor could not check, which is not a refusal: try again. */
-export type UnavailableReason = "collector-crypt-unreachable" | "collector-crypt-busy" | "chain-unreachable";
+export type UnavailableReason =
+  | "collector-crypt-unreachable"
+  | "collector-crypt-busy"
+  | "chain-unreachable"
+  | "email-store-unavailable";
 
 export interface DrawSummary {
   card: Address;
@@ -152,9 +171,11 @@ const unavailable = (reason: UnavailableReason, detail: string): AttestOutcome =
   message:
     reason === "chain-unreachable"
       ? "The Attestor could not read the chain; try again."
-      : reason === "collector-crypt-busy"
-        ? "The Attestor has too many requests waiting on Collector Crypt; try again shortly."
-        : "The Attestor could not reach Collector Crypt; try again.",
+      : reason === "email-store-unavailable"
+        ? "The Attestor could not keep the address left for this Loan; try again."
+        : reason === "collector-crypt-busy"
+          ? "The Attestor has too many requests waiting on Collector Crypt; try again shortly."
+          : "The Attestor could not reach Collector Crypt; try again.",
   detail,
 });
 
@@ -166,6 +187,7 @@ type ParsedRequest = {
   maxFee: bigint;
   minDeadline: bigint;
   quote: CollectorCryptQuote & { treasury?: string };
+  email?: string;
 };
 
 /** A whole number sent as a string of digits or a bigint; never a JavaScript number, which loses precision. */
@@ -207,9 +229,19 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   const minDeadline = wholeNumber(request.minDeadline);
   if (minDeadline === null)
     return { error: "minDeadline is required: the earliest Deadline the Player accepted, in unix seconds" };
+  if (request.email !== undefined && !isEmail(request.email)) return { error: "email is not an address" };
   const parsed = parseQuote(request.quote);
   if ("error" in parsed) return { error: parsed.error };
-  return { card, player, principal, termsVersion, maxFee, minDeadline, quote: parsed.quote };
+  return {
+    card,
+    player,
+    principal,
+    termsVersion,
+    maxFee,
+    minDeadline,
+    quote: parsed.quote,
+    ...(request.email !== undefined ? { email: request.email } : {}),
+  };
 }
 
 const ALLOWANCE_WORDS =
@@ -281,7 +313,13 @@ export function createAttestor(deps: AttestDeps): (input: AttestRequest) => Prom
 export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
-  const { card, player, principal, termsVersion, maxFee, minDeadline, quote } = parsed;
+  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email } = parsed;
+  if (deps.allowedPlayers && deps.allowedPlayers.length > 0 && !deps.allowedPlayers.includes(player)) {
+    return refuse("player-not-allowed", "This wallet is not on the list of wallets allowed to borrow yet.");
+  }
+  if (email !== undefined && !deps.emails) {
+    return refuse("email-unavailable", "This service keeps no email addresses; leave the address out.");
+  }
   if (termsVersion !== TERMS_VERSION) {
     return refuse(
       "terms-version-unsupported",
@@ -309,6 +347,12 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
   if (loan.player !== player)
     return refuse("not-the-loans-player", "The Card was deposited by another Player.");
   if (config.paused) return refuse("paused", "New Draws are paused.");
+  if (config.treasury === UNSET_TREASURY) {
+    return refuse(
+      "treasury-not-set",
+      "The Config names no Treasury yet, so no Draw can be forfeited to one.",
+    );
+  }
   if (config.attestor !== deps.attestor.address) {
     return refuse(
       "not-the-configured-attestor",
@@ -389,6 +433,12 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
   if (config.outstandingPrincipal + principal > limits.maxOutstanding) {
     return refuse("above-total-cap", "The Pool's total outstanding would pass its cap.");
   }
+  if (config.outstandingPrincipal + config.forfeitedUnpaid + principal > limits.maxOutstanding) {
+    return refuse(
+      "above-total-cap-forfeited-principal",
+      "Principal of forfeited Loans not yet paid back, with the open Loans, would pass the Pool's cap.",
+    );
+  }
   const fee = (principal * BigInt(limits.feeBps) + BPS - 1n) / BPS;
   if (fee > maxFee) return refuse("fee-above-max", "The fee is higher than the most the Player accepted.");
 
@@ -445,6 +495,13 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     lookupTables: deps.lookupTables ?? {},
   });
 
+  if (email !== undefined && deps.emails) {
+    try {
+      await deps.emails.put({ email, player, card, loanNumber: loan.loanNumber });
+    } catch {
+      return unavailable("email-store-unavailable", "the email store could not be written");
+    }
+  }
   const [signatures] = await deps.attestor.signTransactions([unsigned]);
   const signature = signatures?.[deps.attestor.address];
   if (!signature) throw new Error("the Attestor's signer returned no signature");

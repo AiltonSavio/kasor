@@ -40,7 +40,10 @@ Both read their configuration from environment variables, check it at start and 
 | `RETRY_BASE_SECS` | Bot | Wait after a first failed attempt; it doubles with each failure. Default 15. |
 | `RETRY_MAX_SECS` | Bot | Longest wait between attempts. Default 300. |
 | `CONFIRM_TIMEOUT_SECS` | Bot | How long to wait for a Settle to confirm. Default 60. |
-| `GRACE_RETRY_SECS` | Bot | After a Loan's Buyback Window has ended, a Settle can still land until a buyer's Default Sale does, so the Bot keeps asking at this interval (a few times a day). Default 21600, least 600. |
+| `FORFEIT_API_GRACE_SECS` | Bot | When Collector Crypt cannot be asked (API down, rate limited) at a Loan's forfeiture time, the Bot waits this long before forfeiting anyway: "no covering Quote" is only known when it answered. Default 86400. |
+| `EMAIL_STORE_DIR` | both | Directory that keeps the optional email left at a Draw, one private file per Loan, shared by the Attestor (writes) and the Bot (reads, marks, deletes). Unset: an address in a request is refused (`email-unavailable`) and nothing is sent. |
+| `ALLOWED_PLAYERS` | Attestor | Comma separated wallet addresses; when set, the Attestor signs only for these Players and refuses others with `player-not-allowed` (the release gate). Empty or unset means everyone. |
+| `GRACE_RETRY_SECS` | Bot | After a Loan's Buyback Window has ended, a Settle can still land until a `forfeit` does, so the Bot keeps asking at this interval (a few times a day). Default 21600, least 600. |
 | `ALERT_WEBHOOK_URL` | Bot | If set, one POST (JSON, with a `text` field) for each Loan not settled before its Buyback Window ends. The alert is always logged at error level. |
 | `DRY_RUN` | Bot | `1` simulates each Settle instead of sending it and logs the result as a `settle-failed` with a dry-run message. Default off. |
 | `BOT_MIN_LAMPORTS` | Bot | The Bot warns when its balance is below this. Default 50,000,000. |
@@ -55,14 +58,14 @@ Package `@card-margin/service` (`apps/service/package.json`), entry `src/index.t
 import { attestDraw } from "@card-margin/service";
 
 const outcome = await attestDraw(
-  { card, player, principal: "20000000", termsVersion: 2, maxFee: "200000", minDeadline: "1795358941", quote }, // quote: the `quote` of Collector Crypt's response for the Card's Custody
+  { card, player, principal: "20000000", termsVersion: 3, maxFee: "200000", minDeadline: "1795358941", quote }, // quote: the `quote` of Collector Crypt's response for the Card's Custody
   { attestor, chain, cc },                         // attestor: KeyPairSigner; chain: createChain(...); cc: createCollectorCrypt(...)
 );
 if (outcome.ok) outcome.transaction; // base64 wire transaction: the Player signs it and sends it
 else outcome.reason;                 // why it was refused, or `collector-crypt-unreachable` / `collector-crypt-busy` / `chain-unreachable`
 ```
 
-The request carries what the Player was shown and accepted, all three required and none defaulted: `termsVersion` (a number, this build serves `TERMS_VERSION` only), `maxFee` (USDC base units, a digit string or bigint) and `minDeadline` (unix seconds). A request without them, such as an old browser tab sends, is refused as `invalid-request`. The three are written into `draw` as asked, and the pre-signing check refuses a transaction whose values differ. The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`, `draw-too-large`, `terms-version-unsupported`, `fee-above-max` (the fee the Config implies is above `maxFee`), `deadline-below-min` (the Deadline it implies is earlier than `minDeadline`), `buyback-allowance-too-low` and `buyback-allowance-unavailable` (see below; the web app shows one sentence for both: Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it). The Attestor does not judge the Quote's signature; the program does on chain.
+The request carries what the Player was shown and accepted, all three required and none defaulted: `termsVersion` (a number, this build serves `TERMS_VERSION` only), `maxFee` (USDC base units, a digit string or bigint) and `minDeadline` (unix seconds). A request without them, such as an old browser tab sends, is refused as `invalid-request`. The three are written into `draw` as asked, and the pre-signing check refuses a transaction whose values differ. The request carries no window end. The Attestor reads `buybackExpiresAt` from Collector Crypt itself and states that as the Loan's `window_end`. It refuses, before anything is signed, what the program would refuse, with these reasons: `invalid-request`, `loan-not-found`, `loan-already-drawn`, `not-the-loans-player`, `paused`, `not-the-configured-attestor`, `card-not-in-custody`, `player-usdc-account-missing`, `treasury-not-set` (the Config's Treasury is unset), `above-total-cap-forfeited-principal` (open principal plus forfeited principal not yet paid back would pass the cap), `player-not-allowed`, `email-unavailable`, `no-buyback`, `quote-expired`, `quote-does-not-match` (the Quote is not Collector Crypt's offer for this Card's Custody), `window-ended`, `window-too-far`, `too-little-time-left`, `below-smallest-draw`, `above-share-limit`, `above-loan-cap`, `above-total-cap`, `draw-too-large`, `terms-version-unsupported`, `fee-above-max` (the fee the Config implies is above `maxFee`), `deadline-below-min` (the Deadline it implies is earlier than `minDeadline`), `buyback-allowance-too-low` and `buyback-allowance-unavailable` (see below; the web app shows one sentence for both: Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it). The Attestor does not judge the Quote's signature; the program does on chain.
 
 The transaction is the Player's to pay for (the Player is the fee payer) and holds exactly three instructions, with the Loan's current number as `expected_loan_number` and the Player's Claim account (created by `draw`, rent paid by the Player the first time): compute budget, Collector Crypt's own Ed25519 verification, and `draw`. Before signing, the Attestor decodes what it built and refuses unless only `draw` lists its key and `draw` carries the Card, principal and window end it computed. The result also reports the fee, the Floor, the window end and the Deadline the Config implies.
 
@@ -96,7 +99,12 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `price-below-debt` | From `recovery_at` the Floor no longer applies, but the price does not cover principal plus fee. Not sent; retried. |
 | `loan-number-changed` | The Card now has a different Loan number than the one discovered (a new Deposit); the job is dropped and the new Loan is found at the next discovery. |
 | `settle-failed` | The transaction failed, with the program's error name when there is one. Retried. |
-| `loan-default-sold` | A buyer's Default Sale closed the Loan (from its `DefaultSold` event). The job is finished, not an error; no more Quotes. |
+| `loan-forfeited` | Someone's `forfeit` closed the Loan (from its `Forfeited` event: principal, receipt balance and what was swept). The job is finished, not an error. |
+| `loan-forfeit-sent` | The Bot's own `forfeit` confirmed; one alert `forfeit-sent`. |
+| `forfeit-failed` | A `forfeit` failed (a frozen Card leaves everything unchanged): error level, one alert, tried again at the earliest an hour later, never in a loop. |
+| `forfeit-waiting` | The forfeiture time has come but Collector Crypt could not be asked; waits `FORFEIT_API_GRACE_SECS`. |
+| `settle-not-confirmed` | A Settle was sent and its outcome is unknown: one alert; nothing else (no new Settle, no forfeit) is sent for the Loan until its signature's status is known. |
+| `email-sent`, `email-failed` | The one message to the address left at the Draw (never logged); a failed send is tried again at the next failed attempt. |
 | `loan-settled-by-other`, `loan-reclaimed` | Someone else's Settle, or the Player's Reclaim, closed the Loan first. Dropped. |
 | `loan-closed-by-other` | The Loan is gone and the history shows no exit event (or could not be read). Dropped. |
 | `loan-settled` | Settled, with the signature. |
@@ -104,6 +112,14 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `bot-balance-low`, `discovery-failed`, `card-unreadable`, `alert-delivery-failed` | Operational warnings. |
 
 A retry waits `RETRY_BASE_SECS`, then twice as long each time up to `RETRY_MAX_SECS` (with 20% jitter), and never past the window's end. Requests to Collector Crypt go one at a time with at least `CC_MIN_REQUEST_GAP_MS` between them, and each attempt asks for a fresh Quote because a Quote lives only 600 seconds. At the end of the Buyback Window the Bot raises the alert once and then goes on asking every `GRACE_RETRY_SECS` through the Grace Period, because a Settle still works until a Default Sale lands.
+
+### Forfeiture
+
+A Loan drawn under terms version 3 that nothing has settled becomes forfeitable at `max(window_end, drawn_at + 72 hours) + 7 days` (`forfeitStart`, the program's arithmetic, tested at the second). The Card then goes to the Treasury named in the Config; the Bot never receives it, and it forfeits **every** eligible Loan, not a chosen few. The order is fixed: the Bot keeps asking Collector Crypt for a Quote after the window's end and **Settles whenever a Quote covers the debt**; only with no covering Quote (Collector Crypt answered and refused, or its price is under principal plus fee) does it send `forfeit`, with the Loan number it tracked. If a covering Quote's Settle fails, it does not forfeit: it alerts (`settle-failed`) and keeps trying, because a person should look. A Settle whose outcome is unknown blocks the forfeit until its signature's status is known (`failed` includes a blockhash that expired without landing). A Loan of version 1 is never forfeited.
+
+### Email
+
+A Player may leave an address at the Draw (`email` in the request). It is kept in `EMAIL_STORE_DIR` for that Loan only and deleted when the Loan closes, however it closes; the Bot also removes the record of any Loan that is gone at each discovery. When a Settle that was due has not confirmed after the Deadline, the Bot sends exactly one message (what is owed, the date the Card becomes ours, the two things the Player can do), and none when no address was left. Sending goes behind the `Mailer` interface; `loggingMailer` only logs that a message would go out, never the address. A real sender needs a vendor account, a verified sending domain with SPF and DKIM, an API key delivered as a secret, and a decision about where the Attestor and the Bot share `EMAIL_STORE_DIR` when they run on different machines.
 
 Anyone may Settle after the Deadline, so a second Bot, or a person, can run beside this one: the first Settle wins and the other sees `loan-closed-by-other`.
 

@@ -94,6 +94,27 @@ describe("the buyback allowance check", () => {
   });
 });
 
+describe("the list of allowed wallets and the email directory", () => {
+  it("is empty by default, and reads a comma separated list of addresses", () => {
+    const config = loadAttestorConfig(attestorEnv);
+    expect(config.allowedPlayers).toEqual([]);
+    expect(config.emailStoreDir).toBeUndefined();
+    const listed = loadAttestorConfig({
+      ...attestorEnv,
+      ALLOWED_PLAYERS:
+        "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w, 2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      EMAIL_STORE_DIR: "/var/lib/card-margin/emails",
+    });
+    expect(listed.allowedPlayers).toHaveLength(2);
+    expect(listed.emailStoreDir).toBe("/var/lib/card-margin/emails");
+  });
+
+  it("refuses a list that holds something that is not an address, naming the variable", () => {
+    const found = problems(() => loadAttestorConfig({ ...attestorEnv, ALLOWED_PLAYERS: "4f1Ze79z,xyz" }));
+    expect(found.join()).toContain("ALLOWED_PLAYERS");
+  });
+});
+
 describe("Settle Bot configuration", () => {
   it("reads a valid environment and fills the defaults", () => {
     expect(loadBotConfig(botEnv)).toMatchObject({
@@ -103,6 +124,8 @@ describe("Settle Bot configuration", () => {
       retryBaseSecs: 15,
       retryMaxSecs: 300,
       graceRetrySecs: 21_600,
+      forfeitApiGraceSecs: 86_400,
+      emailStoreDir: undefined,
       alertWebhookUrl: undefined,
     });
   });

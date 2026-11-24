@@ -62,7 +62,7 @@ async function setup(
     card: CARD,
     player: w.player.address,
     principal: (20n * USDC).toString(),
-    termsVersion: 2,
+    termsVersion: 3,
     maxFee: "200000",
     minDeadline: (NOW + 900n).toString(),
     quote: REAL_QUOTE,
