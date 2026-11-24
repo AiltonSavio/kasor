@@ -1082,3 +1082,18 @@ fn order_forfeit_checks_the_treasury_before_the_time() {
     let error = f.s.w.h.send(&caller, &[], &[ix]).expect_err("two faults");
     only_the_first_error(&error, "TreasuryNotSet", "ForfeitNotOpen");
 }
+
+/// Core forfeiture refuses a Loan of another standard even past its opening time; the Card stays in the Custody.
+#[test]
+fn a_loan_of_another_standard_is_not_forfeited_by_the_core_instruction() {
+    for standard in [1u8, 2, 255] {
+        let mut f = fx();
+        open_at(&mut f, 0);
+        f.s.w
+            .h
+            .patch(&loan_address(&f.s.card), |d| d[12] = standard);
+        refused(&mut f, 1, "WrongCardStandard");
+        f.s.w.h.patch(&loan_address(&f.s.card), |d| d[12] = 0);
+        forfeit(&mut f, 1).expect("a Core Loan is forfeited");
+    }
+}

@@ -4,6 +4,7 @@ use crate::errors::CardMarginError;
 use crate::events::Reclaimed;
 use crate::state::{
     require_known_version, Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED,
+    STANDARD_CORE,
 };
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
@@ -46,6 +47,7 @@ pub struct Reclaim<'info> {
 }
 
 pub fn reclaim_handler(ctx: Context<Reclaim>, expected_loan_number: u64) -> Result<()> {
+    engine::require_standard(&ctx.accounts.loan, STANDARD_CORE)?;
     require_known_version(ctx.accounts.loan.version)?;
     require!(
         ctx.accounts.loan.loan_number == expected_loan_number,

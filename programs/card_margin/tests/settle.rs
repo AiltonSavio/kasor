@@ -1235,3 +1235,31 @@ fn order_settle_checks_the_price_before_the_destination() {
     let error = settle(&mut s, &sale).expect_err("two faults");
     only_the_first_error(&error, "PriceBelowDebt", "WrongDestination");
 }
+
+/// Core Settle, by the Player and by a stranger, refuses a Loan of another standard; the Card stays in the Custody and
+/// the Loan stays Drawn. The same Loan settles once its standard is Core again.
+#[test]
+fn a_loan_of_another_standard_is_not_settled_by_the_core_instruction() {
+    for standard in [1u8, 2, 255] {
+        for by_player in [true, false] {
+            let mut s = drawn();
+            let at = deadline(&s);
+            s.w.h.set_time(at);
+            s.w.h.patch(&loan_address(&s.card), |d| d[12] = standard);
+            let sale = if by_player {
+                Sale::by_player(&s, FLOOR)
+            } else {
+                Sale::by_stranger(&mut s, FLOOR)
+            };
+            let error = settle(&mut s, &sale).expect_err("another standard");
+            assert!(error.contains("WrongCardStandard"), "{error}");
+            assert_eq!(s.w.h.card_owner(), s.custody);
+            assert_eq!(
+                loan(&s.w, &s.card).unwrap().state,
+                card_margin::state::LoanState::Drawn
+            );
+            s.w.h.patch(&loan_address(&s.card), |d| d[12] = 0);
+            settle(&mut s, &sale).expect("a Core Loan settles");
+        }
+    }
+}

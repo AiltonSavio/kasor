@@ -893,3 +893,16 @@ fn order_draw_checks_the_total_cap_before_the_fee_ceiling() {
     let error = run(&mut s, &a).expect_err("two faults");
     only_the_first_error(&error, "AboveTotalCap", "FeeAboveMax");
 }
+
+/// A Loan whose standard is not Core (a pNFT, or one this program does not know) is not Drawn by the Core instruction;
+/// the Loan and the Config stay as they were, and the same Loan Draws once its standard is Core again.
+#[test]
+fn a_loan_of_another_standard_is_not_drawn_by_the_core_instruction() {
+    for standard in [1u8, 2, 255] {
+        let mut s = setup();
+        s.w.h.patch(&loan_address(&s.card), |d| d[12] = standard);
+        refused_valid(&mut s, "WrongCardStandard", "a Loan of another standard");
+        s.w.h.patch(&loan_address(&s.card), |d| d[12] = 0);
+        run_valid(&mut s).expect("a Core Loan Draws");
+    }
+}

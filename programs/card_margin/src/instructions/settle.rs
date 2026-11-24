@@ -2,7 +2,7 @@ use crate::core_asset::{Transfer, CORE_PROGRAM};
 use crate::engine::{self, SettleParts};
 use crate::errors::CardMarginError;
 use crate::quote::QuoteArgs;
-use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED};
+use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_CORE};
 use crate::tokens::{claim_authority, pool_authority};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
@@ -100,6 +100,7 @@ pub fn settle_handler(
     quote: QuoteArgs,
 ) -> Result<()> {
     let a = &ctx.accounts;
+    engine::require_standard(&a.loan, STANDARD_CORE)?;
     let check = engine::check_settle(
         &a.loan,
         expected_loan_number,

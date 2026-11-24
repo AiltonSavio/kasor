@@ -242,3 +242,18 @@ fn order_reclaim_checks_the_loan_number_before_the_repayment_accounts() {
     let error = s.w.h.send(&player, &[], &[ix]).expect_err("two faults");
     only_the_first_error(&error, "LoanNumberMismatch", "RepaymentAccountsMissing");
 }
+
+/// Core Reclaim refuses a Loan of another standard, drawn here, and leaves the Card, the Loan and the totals alone.
+#[test]
+fn a_loan_of_another_standard_is_not_reclaimed_by_the_core_instruction() {
+    for standard in [1u8, 2, 255] {
+        let mut s = drawn();
+        s.w.h.set_token_amount(&s.player_token, DEBT);
+        s.w.h.patch(&loan_address(&s.card), |d| d[12] = standard);
+        let result = reclaim(&mut s);
+        expect_refused(&mut s, result, "WrongCardStandard");
+        assert_eq!(s.w.h.token_balance(&s.player_token), DEBT);
+        s.w.h.patch(&loan_address(&s.card), |d| d[12] = 0);
+        reclaim(&mut s).expect("a Core Loan is reclaimed");
+    }
+}

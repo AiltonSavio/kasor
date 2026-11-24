@@ -138,4 +138,6 @@ pub enum CardMarginError {
     AboveForfeitedUnpaid,
     #[msg("The forfeited total is not the one the admin expected")]
     ForfeitedTotalChanged,
+    #[msg("The Loan is for another standard of Card than this instruction handles")]
+    WrongCardStandard,
 }

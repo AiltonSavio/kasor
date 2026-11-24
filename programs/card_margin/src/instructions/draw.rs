@@ -2,7 +2,9 @@ use crate::core_asset::read_card;
 use crate::engine::{self, DrawRequest, LendParts};
 use crate::errors::CardMarginError;
 use crate::quote::QuoteArgs;
-use crate::state::{Config, Loan, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED};
+use crate::state::{
+    Config, Loan, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED, STANDARD_CORE,
+};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
 use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken};
@@ -78,6 +80,7 @@ pub fn draw_handler(
 ) -> Result<()> {
     let a = &ctx.accounts;
     let config = &a.config;
+    engine::require_standard(&a.loan, STANDARD_CORE)?;
     let request = DrawRequest {
         expected_loan_number,
         terms_version,

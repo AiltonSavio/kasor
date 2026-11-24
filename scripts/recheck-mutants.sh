@@ -197,6 +197,10 @@ run_mutant repaid-event-removed test $S/instructions/repay_forfeited.rs "emit!(F
         remaining: config.forfeited_unpaid,
     });" ""
 run_mutant repay-expected-total-ignored test $S/instructions/repay_forfeited.rs "ctx.accounts.config.forfeited_unpaid == expected_unpaid," "true,"
+run_mutant draw-standard-check-removed test $S/instructions/draw.rs "engine::require_standard(&a.loan, STANDARD_CORE)?;" ""
+run_mutant reclaim-standard-check-removed test $S/instructions/reclaim.rs "engine::require_standard(&ctx.accounts.loan, STANDARD_CORE)?;" ""
+run_mutant settle-standard-check-removed test $S/instructions/settle.rs "engine::require_standard(&a.loan, STANDARD_CORE)?;" ""
+run_mutant forfeit-standard-check-removed test $S/instructions/forfeit.rs "engine::require_standard(&a.loan, STANDARD_CORE)?;" ""
 
 if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"

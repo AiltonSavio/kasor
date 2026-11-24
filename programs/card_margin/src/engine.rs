@@ -63,6 +63,15 @@ pub fn open_loan(
     Ok(())
 }
 
+/// Each entry point serves one standard of Card; a Loan of any other standard, known or not, is refused first.
+pub fn require_standard(loan: &Loan, standard: u8) -> Result<()> {
+    require!(
+        loan.standard == standard,
+        CardMarginError::WrongCardStandard
+    );
+    Ok(())
+}
+
 // ------------------------------------------------------------------------------------------------ Draw
 
 /// What the Player signed and the Attestor co-signed, as the Draw instruction received it.

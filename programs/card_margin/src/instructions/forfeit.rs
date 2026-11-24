@@ -1,7 +1,7 @@
 use crate::core_asset::{Transfer, CORE_PROGRAM};
 use crate::engine::{self, SweepParts};
 use crate::errors::CardMarginError;
-use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED};
+use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_CORE};
 use crate::tokens::claim_authority;
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
@@ -68,6 +68,7 @@ pub struct Forfeit<'info> {
 /// from the caller. If the Card cannot be transferred the whole transaction fails.
 pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Result<()> {
     let a = &ctx.accounts;
+    engine::require_standard(&a.loan, STANDARD_CORE)?;
     engine::check_forfeit(&a.config, &a.loan, expected_loan_number)?;
 
     let card = a.card.key();
