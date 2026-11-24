@@ -438,7 +438,6 @@ describe("the web server's own log of what it signed and refused", () => {
       maxFee: "200000",
       minDeadline: (NOW + 900n).toString(),
       quote: REAL_QUOTE,
-      email: "ana@example.com",
     };
     const lines = await captured(async () => {
       expect((await attest(body)).status).toBe(422);
@@ -465,6 +464,7 @@ describe("the web server's own log of what it signed and refused", () => {
       maxFee: "200000",
       minDeadline: (NOW + 900n).toString(),
       quote: REAL_QUOTE,
+      email: "ana@example.com",
     };
     const lines = await captured(async () => {
       await attest(body);
