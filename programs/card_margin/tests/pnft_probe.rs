@@ -2,10 +2,9 @@
 //! program-derived address and moves out of it. The program under test is the THROWAWAY `programs/pnft_probe`; the tests
 //! and their helpers are what stays.
 //!
-//! Fixtures (read-only dumps, see `tests/fixtures/pnft/NOTES.md` for cluster, slot and sha256 of each):
-//! `programs/token_metadata.so`, `programs/auth_rules.so`, and `accounts/pnft_{mint,metadata,edition,token,record}.json`
-//! (a clean devnet pNFT held by an ordinary wallet; the test replaces the token account's owner by its own wallet, which
-//! is the only patched state of the starting position) and `accounts/pnft_rule_set.json`.
+//! Fixtures: `tests/fixtures/pnft/` (see its NOTES.md and MANIFEST.json for cluster, slot and sha256 of each): both
+//! Metaplex binaries and the rule set for devnet and mainnet, and one clean devnet pNFT held by an ordinary wallet (the
+//! test replaces the token account's owner by its own wallet, which is the only patched state of the starting position).
 //!
 //! Run with `cargo build-sbf` of `programs/pnft_probe` first (`target/deploy/pnft_probe.so`).
 mod common;
@@ -60,10 +59,38 @@ fn token_record(mint: &Pubkey, token: &Pubkey) -> Pubkey {
     .0
 }
 
+/// `devnet` by default, `mainnet` with `PNFT_CLUSTER=mainnet`: which Metaplex binaries and rule set the test runs against.
+fn cluster() -> String {
+    std::env::var("PNFT_CLUSTER").unwrap_or_else(|_| "devnet".to_string())
+}
+
 fn so(name: &str) -> Vec<u8> {
-    std::fs::read(fixtures_dir().join("programs").join(format!("{name}.so"))).unwrap_or_else(|_| {
-        panic!("fixture programs/{name}.so is missing: see fixtures/pnft/NOTES.md")
+    let path = fixtures_dir()
+        .join("pnft")
+        .join(format!("{name}.{}.so", cluster()));
+    std::fs::read(&path).unwrap_or_else(|_| {
+        panic!(
+            "fixture {} is missing: see fixtures/pnft/NOTES.md",
+            path.display()
+        )
     })
+}
+
+/// One of the flat JSON account files in `fixtures/pnft/`: `pubkey`, `owner`, `lamports`, base64 `data`.
+fn pnft_account(file: &str) -> (Pubkey, Account) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let path = fixtures_dir().join("pnft").join(format!("{file}.json"));
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    (
+        pk(json["pubkey"].as_str().unwrap()),
+        Account {
+            lamports: json["lamports"].as_u64().unwrap(),
+            data: STANDARD.decode(json["data"].as_str().unwrap()).unwrap(),
+            owner: pk(json["owner"].as_str().unwrap()),
+            executable: false,
+            rent_epoch: 0,
+        },
+    )
 }
 
 fn probe_so() -> Vec<u8> {
@@ -74,21 +101,22 @@ fn probe_so() -> Vec<u8> {
 /// A harness with the real Token Metadata and Auth Rules, the probe, a clean pNFT held by `holder`, and the rule set.
 fn world(holder: &Keypair) -> (Harness, Pnft) {
     let mut h = Harness::new();
-    h.svm.add_program(pk(TOKEN_METADATA), &so("token_metadata"));
-    h.svm.add_program(pk(AUTH_RULES), &so("auth_rules"));
+    h.svm
+        .add_program(pk(TOKEN_METADATA), &so("mpl_token_metadata"));
+    h.svm
+        .add_program(pk(AUTH_RULES), &so("mpl_token_auth_rules"));
     h.svm.add_program(probe(), &probe_so());
-    let mint = read_account("pnft_mint");
-    let metadata = read_account("pnft_metadata");
-    let edition = read_account("pnft_edition");
-    let mut token = read_account("pnft_token");
-    let record = read_account("pnft_record");
-    let rule_set = read_account("pnft_rule_set");
-    let mint_key = pk(&fixture_key("pnft_mint"));
+    let (mint_key, mint) = pnft_account("pnft_mint.devnet");
+    let (metadata_key, metadata) = pnft_account("pnft_metadata.devnet");
+    let (edition_key, edition) = pnft_account("pnft_master_edition.devnet");
+    let (_, mut token) = pnft_account("pnft_token_account.devnet");
+    let (_, record) = pnft_account("pnft_token_record.devnet");
+    let (rule_set_key, rule_set) = pnft_account(&format!("rule_set.{}", cluster()));
     let pnft = Pnft {
         mint: mint_key,
-        metadata: pk(&fixture_key("pnft_metadata")),
-        edition: pk(&fixture_key("pnft_edition")),
-        rule_set: pk(&fixture_key("pnft_rule_set")),
+        metadata: metadata_key,
+        edition: edition_key,
+        rule_set: rule_set_key,
     };
     // The only patched state of the starting position: the token account's owner is the test's own wallet.
     token.data[32..64].copy_from_slice(holder.pubkey().as_ref());
@@ -106,12 +134,6 @@ fn world(holder: &Keypair) -> (Harness, Pnft) {
         h.svm.set_account(key, account).unwrap();
     }
     (h, pnft)
-}
-
-fn fixture_key(name: &str) -> String {
-    let path = fixtures_dir().join("accounts").join(format!("{name}.json"));
-    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    json["pubkey"].as_str().unwrap().to_string()
 }
 
 /// The 17 accounts of Token Metadata's `TransferV1`, in its order.
