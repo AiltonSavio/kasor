@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { niceName } from "@/lib/cardName";
+import { exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
+import { formatUsdc } from "@/lib/money";
+import { CardImage } from "./CardImage";
+import { Stage } from "./Stage";
+
+/**
+ * A Card with no open Loan: how its last Loan ended, from the chain's own event (a sale after the Deadline or the Player's
+ * give-up, a repayment, or the Card becoming ours), with Collect when a share is waiting.
+ */
+export function ClosedLoan(p: {
+  name: string;
+  imageUrl?: string;
+  /** The viewer's wallet holds the Card. */
+  mine: boolean;
+  /** This browser remembers an order for the Card, which means a Loan existed here. */
+  hadTrade: boolean;
+  exit: LoanExit | undefined;
+  exitRead: boolean;
+  steps?: React.ReactNode;
+  error?: string;
+  claimable: bigint;
+  busy: boolean;
+  onCollect: () => void;
+}) {
+  const becameOurs = p.exit?.kind === "forfeited";
+  const sold = !p.mine && !becameOurs && (p.hadTrade || p.exit?.kind === "settled");
+  return (
+    <main className="screen">
+      <Stage badge={null}>
+        <CardImage url={p.imageUrl} name={p.name} dim={sold || becameOurs} />
+      </Stage>
+      <div className="below center">
+        <h1 className="title">
+          {becameOurs ? exitTitle(p.exit) : p.mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}
+        </h1>
+        <p className="subtitle">
+          {becameOurs
+            ? p.exitRead && exitMessage(p.exit)
+            : p.mine
+              ? p.exitRead && p.exit?.kind === "reclaimed"
+                ? exitMessage(p.exit)
+                : `You have ${niceName(p.name)} back.`
+              : sold
+                ? p.exitRead
+                  ? exitMessage(p.exit)
+                  : "Reading how this Loan ended."
+                : "This Card has no Loan: it was returned or sold."}
+        </p>
+        {p.steps}
+        {p.error ? (
+          <p className="error" role="alert">
+            {p.error}
+          </p>
+        ) : null}
+      </div>
+      <div className="actions">
+        {p.claimable > 0n ? (
+          <button type="button" className="btn primary" disabled={p.busy} onClick={p.onCollect}>
+            Collect {formatUsdc(p.claimable)}
+          </button>
+        ) : null}
+        <Link className={p.claimable > 0n ? "btn secondary" : "btn primary"} href="/">
+          Done
+        </Link>
+      </div>
+    </main>
+  );
+}

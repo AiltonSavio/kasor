@@ -4035,3 +4035,10 @@ body:has(.pinned-bar) {
   margin: 0;
   font-size: 13px;
 }
+
+.stat-tile:not(.wide) .stat-chip {
+  position: static;
+  transform: none;
+  justify-self: start;
+  margin-top: 4px;
+}
