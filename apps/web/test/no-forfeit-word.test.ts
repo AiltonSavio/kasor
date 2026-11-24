@@ -8,6 +8,10 @@ const WORD = /\bforfeit(ed|ing|s|ure)?\b/i;
 /** Pieces of a line never shown to a Player, removed before the line is checked. Each says why. */
 const NOT_SHOWN: NotShown[] = [
   { remove: /"forfeited"/g, why: "the event kind read from the chain, compared with, never shown" },
+  {
+    remove: /"above-forfeited-unpaid"/g,
+    why: "a reason code of the Attestor, mapped to a sentence, never shown",
+  },
 ];
 
 describe("a Player never reads the word Forfeit", () => {

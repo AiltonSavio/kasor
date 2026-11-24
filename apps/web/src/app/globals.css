@@ -4000,3 +4000,38 @@ body:has(.pinned-bar) {
   font-size: 16px;
   line-height: 1.45;
 }
+
+.email-field {
+  display: grid;
+  gap: 4px;
+}
+
+.email-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.email-input {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 14px;
+  background: var(--tile);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+}
+
+.email-input:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.email-input[aria-invalid="true"] {
+  border-color: var(--loss);
+}
+
+.email-note {
+  margin: 0;
+  font-size: 13px;
+}

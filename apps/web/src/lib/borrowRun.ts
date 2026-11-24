@@ -1,7 +1,7 @@
 import { address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { approvalLine } from "./approval";
-import { plainAttestMessage } from "./attestMessages";
+import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
 import { drawRange, feeFor } from "./borrow";
 import type { LimitsRead } from "./chain";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
@@ -15,7 +15,7 @@ import type { AppWallet } from "./wallet/types";
 export type BorrowOutcome =
   | { ok: true }
   /** `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. */
-  | { ok: false; deposited: boolean; message: string };
+  | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean };
 
 /**
  * The Deposit, the Quote that names the Custody, the Attestor's signature, the Draw and the simulated trade, stopping
@@ -64,7 +64,14 @@ export async function runBorrow(input: {
       shown,
       email: choice.email,
     });
-    if (!attested.ok) throw new Error(plainAttestMessage(attested));
+    if (!attested.ok) {
+      return {
+        ok: false,
+        deposited,
+        message: plainAttestMessage(attested),
+        cannotBorrow: cannotBorrowReason(attested.reason),
+      };
+    }
     // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
     const verdict = checkDrawTransaction(attested.transaction, {
       player: address(wallet.address),
