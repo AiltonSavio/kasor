@@ -1,0 +1,326 @@
+// A real-browser layout check at phone sizes. Every screen is loaded at 360x640, 393x852, 412x915 and 430x932, at the
+// default text size and with the root font size at 120%, and fails when:
+//   - the page scrolls sideways;
+//   - an element's box extends past the tile (bordered or filled box) it sits in, or text spills out of its own box;
+//   - two text boxes overlap;
+//   - something sits under the pinned bar at the end of the page;
+//   - a pack's box changes when only the viewport's height changes (the address bar hiding on a phone).
+//
+//   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] node scripts/check-layout.mjs
+//
+// Starts its own headless Chromium; the dev server must already be running. The screens that need a Card or a Loan are the
+// dev pages (/dev/screens/*, /dev/forfeit/*, /dev/reveal) with fixed data; Your Cards empty, the dialogs and the guide use a
+// throwaway demo wallet created in the script's own profile. Exits 1 if any check fails.
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3112";
+const SHOTS = process.env.SHOT_DIR;
+const PORT = 9445;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+const profile = mkdtempSync(join(tmpdir(), "layout-"));
+const chrome = spawn("chromium", ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
+const cleanup = () => {
+  chrome.kill();
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+};
+process.on("exit", cleanup);
+
+async function connect() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const targets = await (await fetch(`http://localhost:${PORT}/json`)).json();
+      const page = targets.find((t) => t.type === "page" && !t.url.startsWith("chrome"));
+      if (page) {
+        const ws = new WebSocket(page.webSocketDebuggerUrl);
+        await new Promise((r) => ws.addEventListener("open", r));
+        let id = 0;
+        const pending = new Map();
+        ws.addEventListener("message", (ev) => {
+          const m = JSON.parse(ev.data);
+          if (m.id && pending.has(m.id)) {
+            const { resolve, reject } = pending.get(m.id);
+            pending.delete(m.id);
+            m.error ? reject(new Error(JSON.stringify(m.error))) : resolve(m.result);
+          }
+        });
+        return (method, params = {}) => new Promise((resolve, reject) => { const i = ++id; pending.set(i, { resolve, reject }); ws.send(JSON.stringify({ id: i, method, params })); });
+      }
+    } catch {}
+    await sleep(250);
+  }
+  throw new Error("could not reach Chromium");
+}
+const send = await connect();
+const js = async (expression) => {
+  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+};
+const waitFor = async (expression, timeout = 20000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    if (await js(expression).catch(() => false)) return true;
+    await sleep(150);
+  }
+  return false;
+};
+const shot = async (name) => {
+  if (!SHOTS) return;
+  const r = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(join(SHOTS, name), Buffer.from(r.data, "base64"));
+};
+
+/** Runs in the page: every layout problem it can see, as short strings. */
+const ANALYSE = `(() => {
+  const issues = [];
+  const doc = document.documentElement;
+  const vw = doc.clientWidth;
+  const label = (el) => {
+    const t = (el.innerText || el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 28);
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "";
+    return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (t ? ' "' + t + '"' : "");
+  };
+  if (doc.scrollWidth > vw + 1) issues.push("page scrolls sideways (" + doc.scrollWidth + " > " + vw + ")");
+
+  // With a dialog open, only the dialog is on top: the page behind it is not looked at.
+  const dialog = document.querySelector("dialog[open]");
+  const root = dialog ?? document.body;
+  const shown = (el) => {
+    const s = getComputedStyle(el);
+    if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && !el.closest('[aria-hidden="true"], .visually-hidden, dialog:not([open])');
+  };
+  const isTile = (el) => {
+    const s = getComputedStyle(el);
+    const border = ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(s["border" + side + "Width"]) > 0 && s["border" + side + "Style"] !== "none");
+    const bg = s.backgroundColor;
+    const filled = bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent";
+    return (border || filled) && el !== document.body && el !== doc;
+  };
+  const scroller = (el) => /(auto|scroll)/.test(getComputedStyle(el).overflowX + getComputedStyle(el).overflowY);
+
+  // 1. a child's box past the tile it sits in; text spilling out of its own tile
+  for (const el of root.querySelectorAll("*")) {
+    if (!shown(el)) continue;
+    const s = getComputedStyle(el);
+    if (s.position === "fixed" || el.closest("dialog:not([open])")) continue;
+    const parent = el.parentElement;
+    if (parent && parent !== document.body && isTile(parent) && !scroller(parent) && !el.closest("[data-layout-ok]")) {
+      const pr = parent.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const t = 1.5;
+      const ps = getComputedStyle(parent);
+      const inner = {
+        left: pr.left + (parseFloat(ps.borderLeftWidth) || 0) - t,
+        right: pr.right - (parseFloat(ps.borderRightWidth) || 0) + t,
+        top: pr.top - t,
+        bottom: pr.bottom + t,
+      };
+      if (r.left < inner.left || r.right > inner.right || r.top < inner.top || r.bottom > inner.bottom) {
+        issues.push("past its tile: " + label(el) + " in " + label(parent));
+      }
+    }
+    if (isTile(el) && !scroller(el) && !/ellipsis/.test(s.textOverflow) && !(s.webkitLineClamp && s.webkitLineClamp !== "none")) {
+      if (s.overflowX === "visible" && el.scrollWidth > el.clientWidth + 1) issues.push("text spills out of: " + label(el));
+    }
+  }
+
+  // 2. two text boxes that overlap (a fixed bar over scrolled content is not an overlap)
+  const texts = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.nodeValue.trim()) continue;
+    const el = n.parentElement;
+    if (!el || ["SCRIPT", "STYLE", "NOSCRIPT"].includes(el.tagName) || !shown(el)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    const fixed = !!el.closest(".pinned-bar") || getComputedStyle(el).position === "fixed";
+    for (const r0 of range.getClientRects()) {
+      // Text clipped away by an ancestor (a line clamp, an ellipsis) is not on screen: only the visible part counts.
+      let r = { left: r0.left, right: r0.right, top: r0.top, bottom: r0.bottom, width: r0.width, height: r0.height };
+      for (let a = el; a && a !== document.body && r.width > 0 && r.height > 0; a = a.parentElement) {
+        const as = getComputedStyle(a);
+        if (as.overflowX === "visible" && as.overflowY === "visible") continue;
+        const ar = a.getBoundingClientRect();
+        const left = Math.max(r.left, ar.left), right = Math.min(r.right, ar.right), top = Math.max(r.top, ar.top), bottom = Math.min(r.bottom, ar.bottom);
+        r = { left, right, top, bottom, width: right - left, height: bottom - top };
+      }
+      // A text rectangle is the font's whole content area, taller than the glyphs: the overlap that matters is the glyphs'.
+      const trim = r.height * 0.18;
+      if (r.width > 1 && r.height > 1) texts.push({ n, el, fixed, left: r.left, right: r.right, top: r.top + trim, bottom: r.bottom - trim });
+    }
+  }
+  const seen = new Set();
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i];
+      const b = texts[j];
+      if (a.n === b.n || a.fixed !== b.fixed) continue;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 2 && h > 3) {
+        const key = label(a.el) + " | " + label(b.el);
+        if (!seen.has(key)) { seen.add(key); issues.push("text overlaps text: " + key); }
+      }
+    }
+  }
+  return JSON.stringify(issues);
+})()`;
+
+/** At the end of the page, nothing may sit under the pinned bar. */
+const UNDER_BAR = `(() => {
+  window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  const bar = [...document.querySelectorAll(".pinned-bar")].find((b) => getComputedStyle(b).position === "fixed" && b.getBoundingClientRect().height > 0);
+  if (!bar) return JSON.stringify([]);
+  const b = bar.getBoundingClientRect();
+  const out = [];
+  for (const el of document.body.querySelectorAll("a, button, p, h1, h2, h3, span, li, label, input")) {
+    if (bar.contains(el) || el.closest("dialog") || !el.getClientRects().length) continue;
+    const s = getComputedStyle(el);
+    if (s.position === "fixed" || s.display === "none" || s.visibility === "hidden" || !(el.innerText || "").trim() && el.tagName !== "INPUT") continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.bottom > b.top + 1 && r.top < b.bottom && r.top < b.top + 1) {
+      out.push("under the pinned bar at the end: " + (el.innerText || el.tagName).trim().replace(/\\s+/g, " ").slice(0, 30));
+    }
+  }
+  return JSON.stringify([...new Set(out)]);
+})()`;
+
+/** The system's enlarged text, as Android applies it: every element's font size, whatever unit it was set in, times 1.2. */
+const SCALE_TEXT = `(() => {
+  const all = [document.documentElement, ...document.body.querySelectorAll("*")];
+  const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+  all.forEach((el, i) => el.style.setProperty("font-size", sizes[i] * 1.2 + "px", "important"));
+})()`;
+
+const packs = await (await fetch(`${BASE}/api/packs`)).json();
+const firstPack = (packs.packs ?? packs)[0]?.code;
+
+// ONLY="owned,home" limits the screens; INJECT_CSS adds a stylesheet after load (to show the check catches a regression).
+const ONLY = process.env.ONLY?.split(",");
+const INJECT_CSS = process.env.INJECT_CSS;
+const SCREENS_ALL = [
+  ["home", "/"],
+  ["pack page", `/packs/${firstPack}`],
+  ["rip", "/dev/rip"],
+  ["owned Card", "/dev/screens/owned"],
+  ["trade ticket", "/dev/screens/ticket"],
+  ["live Card, long", "/dev/forfeit/live"],
+  ["live Card, short", "/dev/forfeit/short"],
+  ["live Card, overdue", "/dev/forfeit/overdue"],
+  ["closed: sold", "/dev/forfeit/sold"],
+  ["closed: repaid", "/dev/forfeit/repaid"],
+  ["closed: ours", "/dev/forfeit/ours"],
+  ["Your Cards", "/dev/screens/yours"],
+  ["Terms", "/terms"],
+  ["Reveal", "/dev/reveal"],
+];
+const SCREENS = ONLY ? SCREENS_ALL.filter(([n]) => ONLY.some((o) => n.includes(o))) : SCREENS_ALL;
+const SIZES = [[360, 640], [393, 852], [412, 915], [430, 932]];
+const MODES = [["default text", "100%"], ["root font 120%", "120%"], ["text 120%", "text"]];
+// The pack's box must not change when only the height changes by this much (the address bar hiding).
+const PACK_BOXES = [
+  ["home carousel pack", "/", ".carousel img.pack-img, .carousel-viewport img"],
+  ["pack page hero", `/packs/${firstPack}`, ".pack-page-art img, .pack-page-art .pack"],
+];
+
+let failed = 0;
+const report = (ok, name, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+  if (!ok) failed++;
+};
+async function open(path, w, h, scale) {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+  await send("Page.navigate", { url: BASE + path });
+  await sleep(300);
+  await waitFor(`document.readyState === "complete" && document.body.innerText.length > 20`);
+  if (scale === "text") await js(SCALE_TEXT);
+  else await js(`document.documentElement.style.fontSize = ${JSON.stringify(scale)}`);
+  if (INJECT_CSS) await js(`(() => { const s = document.createElement("style"); s.textContent = ${JSON.stringify(INJECT_CSS)}; document.head.append(s); })()`);
+  await sleep(1800);
+}
+
+for (const [mode, scale] of MODES) {
+  for (const [w, h] of SIZES) {
+    for (const [name, path] of SCREENS) {
+      await open(path, w, h, scale);
+      const issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
+      report(issues.length === 0, `${w}x${h}, ${mode}: ${name}`, issues.slice(0, 4).join("; "));
+      if (issues.length && SHOTS) await shot(`layout-${name.replace(/[^a-z]+/gi, "-")}-${w}x${h}-${scale}.png`);
+    }
+  }
+}
+
+if (ONLY) {
+  console.log(failed === 0 ? "all layout checks passed" : `${failed} layout check(s) FAILED`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+// The dialogs and the empty Your Cards need a wallet: a throwaway demo wallet in this profile.
+for (const [w, h] of SIZES) {
+  for (const [mode, scale] of MODES) {
+    await open("/", w, h, scale);
+    // Connect wallet
+    await js(`document.querySelector(".site-header .pill").click()`);
+    await waitFor(`!!document.querySelector("dialog[open]")`);
+    await sleep(500);
+    let issues = JSON.parse(await js(ANALYSE));
+    report(issues.length === 0, `${w}x${h}, ${mode}: Connect wallet dialog`, issues.slice(0, 4).join("; "));
+    const created = await js(`(() => { const b = [...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet")); if (b) b.click(); return !!b; })()`);
+    if (created) await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`, 60000);
+    await sleep(1500);
+    await open("/cards", w, h, scale);
+    await waitFor(`!!document.querySelector(".cards-empty, .yours-row")`, 30000);
+    issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
+    report(issues.length === 0, `${w}x${h}, ${mode}: Your Cards, empty`, issues.slice(0, 4).join("; "));
+    if (scale === "100%") {
+      const boxes = [];
+      for (const height of [h, h - 65, h - 115]) {
+        await open("/cards", w, height, "100%");
+        await waitFor(`!!document.querySelector(".empty-pack-50")`, 20000);
+        boxes.push(await js(`(() => { const r = document.querySelector(".empty-pack-50").getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
+      }
+      report(new Set(boxes).size === 1, `${w}: empty Your Cards fan keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
+      await open("/cards", w, h, scale);
+    }
+    // account menu
+    await js(`document.querySelector(".site-header .pill").click()`);
+    await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
+    await sleep(700);
+    issues = JSON.parse(await js(ANALYSE));
+    report(issues.length === 0, `${w}x${h}, ${mode}: account menu`, issues.slice(0, 4).join("; "));
+    // the guide
+    await open("/", w, h, scale);
+    await js(`[...document.querySelectorAll("button, a")].find((x) => /How it works/.test(x.textContent))?.click()`);
+    if (await waitFor(`!!document.querySelector("dialog[open] .guide")`, 8000)) {
+      for (let step = 1; step <= 6; step++) {
+        await sleep(400);
+        issues = JSON.parse(await js(ANALYSE));
+        report(issues.length === 0, `${w}x${h}, ${mode}: guide step ${step}`, issues.slice(0, 4).join("; "));
+        await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => /Next|Done|Continue/.test(b.textContent))?.click()`);
+      }
+    } else report(false, `${w}x${h}, ${mode}: guide opens`);
+  }
+}
+
+// A pack's box does not change when only the viewport's height changes.
+for (const [w, h] of SIZES) {
+  for (const [name, path, selector] of PACK_BOXES) {
+    const boxes = [];
+    for (const height of [h, h - 65, h - 115]) {
+      await open(path, w, height, "100%");
+      await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`);
+      boxes.push(await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
+    }
+    report(new Set(boxes).size === 1, `${w}: ${name} keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
+  }
+}
+
+console.log(failed === 0 ? "all layout checks passed" : `${failed} layout check(s) FAILED`);
+process.exit(failed === 0 ? 0 : 1);

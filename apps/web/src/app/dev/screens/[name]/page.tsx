@@ -1,0 +1,89 @@
+// DEV ONLY: the owned Card, the trade ticket and Your Cards with fixed data and no wallet, for the layout check
+// (scripts/check-layout.mjs) and design checks.
+"use client";
+
+import { notFound } from "next/navigation";
+import { use, useEffect, useState } from "react";
+import { OwnedScreen } from "@/components/OwnedScreen";
+import { SiteHeader } from "@/components/SiteHeader";
+import { Tile } from "@/components/Tile";
+import { TradeTicket } from "@/components/TradeTicket";
+import { YoursList } from "@/components/YoursList";
+import { SPEC_LIMITS } from "@/lib/borrow";
+import type { Reveal } from "@/lib/flow";
+import { formatUsdc } from "@/lib/money";
+import type { Pack } from "@/lib/packs";
+import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
+
+const reveal: Reveal = {
+  packType: "onepiece_50",
+  buyback: 51_000_000n,
+  buybackEndsAt: new Date(Date.now() + 3 * 86_400_000),
+  card: {
+    address: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V",
+    name: "2023 #080 Slowbro PSA 10 Japanese Sv2a-Pokemon Card 151",
+    imageUrl: "/slab-glimmer-otter.webp",
+    insuredValue: 60,
+    rarity: "Common",
+  },
+};
+
+const pack: Pack = {
+  code: "onepiece_50",
+  name: "One Piece Pack",
+  price: 50,
+  buybackPct: 85,
+  isPublic: true,
+  tiers: [
+    { key: "common", odds: 0.8, from: 30, to: 60 },
+    { key: "uncommon", odds: 0.15, from: 60, to: 110 },
+    { key: "rare", odds: 0.04, from: 110, to: 250 },
+    { key: "epic", odds: 0.01, from: 250, to: 5001 },
+  ],
+} as Pack;
+
+export default function Page({ params }: { params: Promise<{ name: string }> }) {
+  const { name } = use(params);
+  if (process.env.NODE_ENV === "production") notFound();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
+  if (name === "owned") {
+    return <OwnedScreen reveal={reveal} pack={pack} canAct onSell={() => {}} onBorrow={() => {}} />;
+  }
+  if (name === "ticket") {
+    return (
+      <TradeTicket
+        reveal={reveal}
+        limits={SPEC_LIMITS}
+        busy={false}
+        progress={undefined}
+        error={undefined}
+        onBorrow={() => {}}
+        onBack={() => {}}
+      />
+    );
+  }
+  if (name === "yours") {
+    const now = new Date();
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <h1 className="terms-title">Your Cards</h1>
+          <div className="stat-row totals3">
+            <Tile label="Cards" value={formatUsdc(1_243_350_000n)} />
+            <Tile label="Owed" value={formatUsdc(145_840_000n)} />
+            <Tile label="Positions" tone="profit" value="+$1.20" />
+          </div>
+          <YoursList
+            rows={[longRow, shortRow, betRow, owned]}
+            now={BigInt(Math.floor(now.getTime() / 1000))}
+            nowDate={now}
+          />
+        </main>
+      </div>
+    );
+  }
+  notFound();
+}

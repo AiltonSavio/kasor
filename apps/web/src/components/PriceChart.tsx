@@ -83,7 +83,7 @@ export function PriceChart({
           {labels.map((l) => (
             <span
               key={l.key}
-              className={`chart-label chart-label-${l.key}`}
+              className={`chart-label chart-label-${l.key}${l.top / H < 0.16 ? " chart-label-below" : ""}`}
               style={{ top: `${(l.top / H) * 100}%` }}
             >
               {l.name} {formatUsdc(l.value)}
