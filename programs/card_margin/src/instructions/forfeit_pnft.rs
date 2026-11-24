@@ -23,7 +23,7 @@ pub struct ForfeitPnft<'info> {
     #[account(
         mut,
         close = player,
-        seeds = [LOAN_SEED, mint.key().as_ref()],
+        seeds = [LOAN_SEED, card.key().as_ref()],
         bump = loan.bump,
         has_one = player,
     )]
@@ -32,10 +32,10 @@ pub struct ForfeitPnft<'info> {
     #[account(mut)]
     pub player: UncheckedAccount<'info>,
     /// CHECK: holds no data; the pNFT's holder and the owner of the receipt account.
-    #[account(seeds = [CUSTODY_SEED, mint.key().as_ref()], bump = loan.custody_bump)]
+    #[account(seeds = [CUSTODY_SEED, card.key().as_ref()], bump = loan.custody_bump)]
     pub custody: UncheckedAccount<'info>,
-    /// CHECK: the pNFT's mint, the Loan's card.
-    pub mint: UncheckedAccount<'info>,
+    /// CHECK: the pNFT's mint: the Loan's card.
+    pub card: UncheckedAccount<'info>,
     /// CHECK: the mint's Metadata, checked by the handler.
     #[account(mut)]
     pub metadata: UncheckedAccount<'info>,
@@ -95,8 +95,8 @@ pub fn forfeit_pnft_handler(ctx: Context<ForfeitPnft>, expected_loan_number: u64
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
     engine::check_forfeit(&a.config, &a.loan, expected_loan_number)?;
 
-    let mint = a.mint.key();
-    let facts = verify_pnft_metadata(&a.mint, &a.metadata)?;
+    let mint = a.card.key();
+    let facts = verify_pnft_metadata(&a.card, &a.metadata)?;
     let rule_set = a.rule_set.as_ref().map(|r| r.to_account_info());
     require_allowed_rule_set(&facts)?;
     require_rule_set_passed(&facts, rule_set.as_ref())?;
@@ -134,7 +134,7 @@ pub fn forfeit_pnft_handler(ctx: Context<ForfeitPnft>, expected_loan_number: u64
         token_owner: &a.custody,
         destination_token: &a.treasury_token,
         destination_owner: &a.treasury,
-        mint: &a.mint,
+        mint: &a.card,
         metadata: &a.metadata,
         edition: &a.edition,
         owner_record: &a.custody_record,

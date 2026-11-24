@@ -28,7 +28,7 @@ pub struct SettlePnft<'info> {
     #[account(
         mut,
         close = player,
-        seeds = [LOAN_SEED, mint.key().as_ref()],
+        seeds = [LOAN_SEED, card.key().as_ref()],
         bump = loan.bump,
         has_one = player,
     )]
@@ -37,10 +37,10 @@ pub struct SettlePnft<'info> {
     #[account(mut)]
     pub player: UncheckedAccount<'info>,
     /// CHECK: holds no data; the pNFT's holder, the seller of the Quote and the owner of `receipt`.
-    #[account(seeds = [CUSTODY_SEED, mint.key().as_ref()], bump = loan.custody_bump)]
+    #[account(seeds = [CUSTODY_SEED, card.key().as_ref()], bump = loan.custody_bump)]
     pub custody: UncheckedAccount<'info>,
     /// CHECK: the pNFT's mint, the Quote's asset.
-    pub mint: UncheckedAccount<'info>,
+    pub card: UncheckedAccount<'info>,
     /// CHECK: the mint's Metadata, checked by the handler.
     #[account(mut)]
     pub metadata: UncheckedAccount<'info>,
@@ -137,8 +137,8 @@ pub fn settle_pnft_handler(
         &a.destination_owner.key(),
         &quote,
     )?;
-    let mint = a.mint.key();
-    let facts = verify_pnft_metadata(&a.mint, &a.metadata)?;
+    let mint = a.card.key();
+    let facts = verify_pnft_metadata(&a.card, &a.metadata)?;
     let rule_set = a.rule_set.as_ref().map(|r| r.to_account_info());
     require_allowed_rule_set(&facts)?;
     require_rule_set_passed(&facts, rule_set.as_ref())?;
@@ -186,7 +186,7 @@ pub fn settle_pnft_handler(
         token_program: a.token_program.to_account_info(),
         associated_token_program: a.associated_token_program.to_account_info(),
         system_program: a.system_program.to_account_info(),
-        card: a.mint.to_account_info(),
+        card: a.card.to_account_info(),
     };
     let before = engine::prepare_receipt(&parts)?;
 
@@ -196,7 +196,7 @@ pub fn settle_pnft_handler(
         token_owner: &a.custody,
         destination_token: &a.destination_token,
         destination_owner: &a.destination_owner,
-        mint: &a.mint,
+        mint: &a.card,
         metadata: &a.metadata,
         edition: &a.edition,
         owner_record: &a.custody_record,

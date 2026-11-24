@@ -256,7 +256,7 @@ run_mutant pnft-settle-standard-check-removed test $S/instructions/settle_pnft.r
 run_mutant pnft-forfeit-standard-check-removed test $S/instructions/forfeit_pnft.rs "engine::require_standard(&a.loan, STANDARD_PNFT)?;" ""
 run_mutant pnft-draw-custody-hold-unchecked test $S/instructions/draw_pnft.rs "    require_held_by(
         &a.custody_token,
-        &a.mint.key(),
+        &a.card.key(),
         &a.custody.key(),
         CardMarginError::PnftNotInCustody,
     )?;" ""
@@ -277,7 +277,7 @@ run_mutant pnft-deposit-post-check-removed test $S/instructions/deposit_pnft.rs 
 run_mutant pnft-reclaim-destination-unchecked test $S/instructions/reclaim_pnft.rs "        require_usable_destination(
             &a.player_token,
             &a.player_record,
-            &a.mint.key(),
+            &a.card.key(),
             &a.player.key(),
             CardMarginError::WrongDestinationToken,
         )?;" ""

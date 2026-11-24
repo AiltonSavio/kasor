@@ -26,20 +26,20 @@ pub struct ReclaimPnft<'info> {
     #[account(
         mut,
         close = player,
-        seeds = [LOAN_SEED, mint.key().as_ref()],
+        seeds = [LOAN_SEED, card.key().as_ref()],
         bump = loan.bump,
         constraint = loan.player == player.key() @ CardMarginError::NotLoanPlayer,
     )]
     pub loan: Box<Account<'info, Loan>>,
-    /// CHECK: the pNFT's mint, the Loan's card.
-    pub mint: UncheckedAccount<'info>,
+    /// CHECK: the pNFT's mint: the Loan's card.
+    pub card: UncheckedAccount<'info>,
     /// CHECK: the mint's Metadata, checked by the handler.
     #[account(mut)]
     pub metadata: UncheckedAccount<'info>,
     /// CHECK: the mint's MasterEdition; Token Metadata checks it.
     pub edition: UncheckedAccount<'info>,
     /// CHECK: holds no data; signs the pNFT's return.
-    #[account(seeds = [CUSTODY_SEED, mint.key().as_ref()], bump = loan.custody_bump)]
+    #[account(seeds = [CUSTODY_SEED, card.key().as_ref()], bump = loan.custody_bump)]
     pub custody: UncheckedAccount<'info>,
     /// CHECK: the Custody's token account of the mint, checked by the handler.
     #[account(mut)]
@@ -86,20 +86,20 @@ pub fn reclaim_pnft_handler(ctx: Context<ReclaimPnft>, expected_loan_number: u64
     );
     {
         let a = &ctx.accounts;
-        let facts = verify_pnft_metadata(&a.mint, &a.metadata)?;
+        let facts = verify_pnft_metadata(&a.card, &a.metadata)?;
         let rule_set = a.rule_set.as_ref().map(|r| r.to_account_info());
         require_allowed_rule_set(&facts)?;
         require_rule_set_passed(&facts, rule_set.as_ref())?;
         require_held_by(
             &a.custody_token,
-            &a.mint.key(),
+            &a.card.key(),
             &a.custody.key(),
             CardMarginError::PnftNotInCustody,
         )?;
         require_usable_destination(
             &a.player_token,
             &a.player_record,
-            &a.mint.key(),
+            &a.card.key(),
             &a.player.key(),
             CardMarginError::WrongDestinationToken,
         )?;
@@ -111,14 +111,14 @@ pub fn reclaim_pnft_handler(ctx: Context<ReclaimPnft>, expected_loan_number: u64
 
     let a = &ctx.accounts;
     let rule_set = a.rule_set.as_ref().map(|r| r.to_account_info());
-    let mint = a.mint.key();
+    let mint = a.card.key();
     let seeds: &[&[u8]] = &[CUSTODY_SEED, mint.as_ref(), &[a.loan.custody_bump]];
     TransferV1 {
         token: &a.custody_token,
         token_owner: &a.custody,
         destination_token: &a.player_token,
         destination_owner: &a.player,
-        mint: &a.mint,
+        mint: &a.card,
         metadata: &a.metadata,
         edition: &a.edition,
         owner_record: &a.custody_record,

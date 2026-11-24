@@ -17,10 +17,10 @@ pub struct DepositPnft<'info> {
     pub player: Signer<'info>,
     #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
-    #[account(init, payer = player, space = 8 + Loan::INIT_SPACE, seeds = [LOAN_SEED, mint.key().as_ref()], bump)]
+    #[account(init, payer = player, space = 8 + Loan::INIT_SPACE, seeds = [LOAN_SEED, card.key().as_ref()], bump)]
     pub loan: Box<Account<'info, Loan>>,
     /// CHECK: the pNFT's mint, checked by `verify_pnft`.
-    pub mint: UncheckedAccount<'info>,
+    pub card: UncheckedAccount<'info>,
     /// CHECK: the mint's Metadata, checked by `verify_pnft`.
     #[account(mut)]
     pub metadata: UncheckedAccount<'info>,
@@ -33,7 +33,7 @@ pub struct DepositPnft<'info> {
     #[account(mut)]
     pub player_record: UncheckedAccount<'info>,
     /// CHECK: holds no data; the pNFT's holder from now on.
-    #[account(seeds = [CUSTODY_SEED, mint.key().as_ref()], bump)]
+    #[account(seeds = [CUSTODY_SEED, card.key().as_ref()], bump)]
     pub custody: UncheckedAccount<'info>,
     /// CHECK: the Custody's token account of the mint; Token Metadata creates it.
     #[account(mut)]
@@ -59,8 +59,8 @@ pub struct DepositPnft<'info> {
 
 pub fn deposit_pnft_handler(ctx: Context<DepositPnft>) -> Result<()> {
     let a = &ctx.accounts;
-    let mint = a.mint.key();
-    let facts = verify_pnft(&a.mint, &a.metadata, &a.edition)?;
+    let mint = a.card.key();
+    let facts = verify_pnft(&a.card, &a.metadata, &a.edition)?;
     require_collector_crypt_collection(&facts)?;
     let rule_set = a.rule_set.as_ref().map(|r| r.to_account_info());
     require_allowed_rule_set(&facts)?;
@@ -79,7 +79,7 @@ pub fn deposit_pnft_handler(ctx: Context<DepositPnft>) -> Result<()> {
         token_owner: &player,
         destination_token: &a.custody_token,
         destination_owner: &custody,
-        mint: &a.mint,
+        mint: &a.card,
         metadata: &a.metadata,
         edition: &a.edition,
         owner_record: &a.player_record,

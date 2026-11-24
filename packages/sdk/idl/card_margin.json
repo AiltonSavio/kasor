@@ -182,6 +182,147 @@
       "args": []
     },
     {
+      "name": "deposit_pnft",
+      "discriminator": [
+        96,
+        11,
+        191,
+        110,
+        224,
+        2,
+        86,
+        14
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "docs": [
+            "Holds the pNFT, signs the transfer, pays for what it creates and for the Loan."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "edition"
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "player_record",
+          "writable": true
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "custody_record",
+          "writable": true
+        },
+        {
+          "name": "rule_set",
+          "optional": true
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "auth_rules_program",
+          "address": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "sysvar_instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "draw",
       "discriminator": [
         61,
@@ -294,6 +435,211 @@
         },
         {
           "name": "collection"
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "claim_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "terms_version",
+          "type": "u8"
+        },
+        {
+          "name": "max_fee",
+          "type": "u64"
+        },
+        {
+          "name": "min_deadline",
+          "type": "i64"
+        },
+        {
+          "name": "principal",
+          "type": "u64"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "defined": {
+              "name": "QuoteArgs"
+            }
+          }
+        },
+        {
+          "name": "window_end",
+          "type": "i64"
+        },
+        {
+          "name": "ed25519_ix_index",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "draw_pnft",
+      "discriminator": [
+        238,
+        238,
+        35,
+        62,
+        19,
+        156,
+        166,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "attestor",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata"
+        },
+        {
+          "name": "custody_token"
         },
         {
           "name": "cc_policy"
@@ -515,6 +861,175 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "forfeit_pnft",
+      "discriminator": [
+        13,
+        57,
+        103,
+        33,
+        122,
+        90,
+        8,
+        26
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone, the Treasury and the Player included. Pays no USDC; signs and pays for the transfer (the Treasury's token",
+            "account and TokenRecord when they are new) and receives the Custody's TokenRecord, the emptied pNFT token account's",
+            "rent and the receipt account's rent when that account is closed here. Cannot choose the recipient."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "edition"
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "custody_record",
+          "writable": true
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "treasury_token",
+          "writable": true
+        },
+        {
+          "name": "treasury_record",
+          "writable": true
+        },
+        {
+          "name": "rule_set",
+          "optional": true
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "auth_rules_program",
+          "address": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "sysvar_instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
         }
       ],
       "args": [
@@ -863,6 +1378,179 @@
       ]
     },
     {
+      "name": "reclaim_pnft",
+      "discriminator": [
+        101,
+        122,
+        14,
+        209,
+        52,
+        7,
+        34,
+        133
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "docs": [
+            "Signs, repays and receives the pNFT and the Loan's rent."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "A plain wallet that signs the transfer, pays for what it creates and receives what it closes: the Custody's",
+            "TokenRecord and the emptied token account's rent. The Player or anyone they bring."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "edition"
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "custody_record",
+          "writable": true
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "player_record",
+          "writable": true
+        },
+        {
+          "name": "rule_set",
+          "optional": true
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "auth_rules_program",
+          "address": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "sysvar_instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "config",
+          "docs": [
+            "The accounts below are only needed to repay a drawn Loan; a Loan that was never drawn takes the pNFT back without them."
+          ],
+          "writable": true,
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "player_usdc",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "usdc_mint",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "repay_forfeited",
       "discriminator": [
         75,
@@ -1193,6 +1881,229 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "defined": {
+              "name": "QuoteArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "settle_pnft",
+      "discriminator": [
+        115,
+        18,
+        240,
+        224,
+        145,
+        23,
+        63,
+        129
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "The Player, or anyone after the Deadline; creates the receipt account and receives its rent when it closes."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "A plain wallet that signs the transfer, pays for what it creates (the destination's token account and TokenRecord)",
+            "and receives the Custody's TokenRecord refund. The caller may be the payer."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "edition"
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "custody_record",
+          "writable": true
+        },
+        {
+          "name": "destination_owner"
+        },
+        {
+          "name": "destination_token",
+          "writable": true
+        },
+        {
+          "name": "destination_record",
+          "writable": true
+        },
+        {
+          "name": "rule_set",
+          "optional": true
+        },
+        {
+          "name": "rent_destination",
+          "writable": true
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "player_destination",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "treasury_token",
+          "writable": true
+        },
+        {
+          "name": "quote_marker",
+          "writable": true
+        },
+        {
+          "name": "rent_vault",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "memo_program",
+          "address": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+        },
+        {
+          "name": "cc_program"
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "auth_rules_program",
+          "address": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "sysvar_instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
         }
       ],
       "args": [
@@ -1792,6 +2703,76 @@
       "code": 6067,
       "name": "ForfeitedTotalChanged",
       "msg": "The forfeited total is not the one the admin expected"
+    },
+    {
+      "code": 6068,
+      "name": "WrongCardStandard",
+      "msg": "The Loan is for another standard of Card than this instruction handles"
+    },
+    {
+      "code": 6069,
+      "name": "WrongPnftAccount",
+      "msg": "An account of the pNFT is not the canonical one or is not shaped as a pNFT's account is"
+    },
+    {
+      "code": 6070,
+      "name": "NotAProgrammableNft",
+      "msg": "The token is not a programmable NFT"
+    },
+    {
+      "code": 6071,
+      "name": "PnftCollectionMismatch",
+      "msg": "The pNFT is not in Collector Crypt's verified collection"
+    },
+    {
+      "code": 6072,
+      "name": "RuleSetNotAllowed",
+      "msg": "The pNFT's rule set is not the Foundation rule set"
+    },
+    {
+      "code": 6073,
+      "name": "RuleSetMismatch",
+      "msg": "The rule set account is not the one the pNFT's Metadata names"
+    },
+    {
+      "code": 6074,
+      "name": "PnftEncumbered",
+      "msg": "The pNFT's token account or TokenRecord has a delegate, a close authority or a lock"
+    },
+    {
+      "code": 6075,
+      "name": "PnftNotHeldByPlayer",
+      "msg": "The Player does not hold the pNFT in the token account passed"
+    },
+    {
+      "code": 6076,
+      "name": "PnftNotInCustody",
+      "msg": "The Custody does not hold the pNFT"
+    },
+    {
+      "code": 6077,
+      "name": "WrongRentDestination",
+      "msg": "The account is not the rent destination in the Collector Crypt policy"
+    },
+    {
+      "code": 6078,
+      "name": "WrongTreasuryToken",
+      "msg": "The Treasury's token account cannot receive the pNFT"
+    },
+    {
+      "code": 6079,
+      "name": "WrongDestinationToken",
+      "msg": "The destination token account cannot receive the pNFT"
+    },
+    {
+      "code": 6080,
+      "name": "WrongTokenMetadataProgram",
+      "msg": "The account is not the Token Metadata program"
+    },
+    {
+      "code": 6081,
+      "name": "WrongAuthRulesProgram",
+      "msg": "The account is not the Auth Rules program"
     }
   ],
   "types": [

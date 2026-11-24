@@ -29,16 +29,16 @@ pub struct DrawPnft<'info> {
     pub pool_token: Box<Account<'info, TokenAccount>>,
     #[account(
         mut,
-        seeds = [LOAN_SEED, mint.key().as_ref()],
+        seeds = [LOAN_SEED, card.key().as_ref()],
         bump = loan.bump,
         constraint = loan.player == player.key() @ CardMarginError::NotLoanPlayer,
     )]
     pub loan: Box<Account<'info, Loan>>,
     /// CHECK: holds no data; the pNFT's holder and the seller named in the Quote.
-    #[account(seeds = [CUSTODY_SEED, mint.key().as_ref()], bump = loan.custody_bump)]
+    #[account(seeds = [CUSTODY_SEED, card.key().as_ref()], bump = loan.custody_bump)]
     pub custody: UncheckedAccount<'info>,
     /// CHECK: the pNFT's mint, the Quote's asset; its Metadata is read below.
-    pub mint: UncheckedAccount<'info>,
+    pub card: UncheckedAccount<'info>,
     /// CHECK: the mint's Metadata, read and checked by the handler.
     pub metadata: UncheckedAccount<'info>,
     /// CHECK: the Custody's token account of the mint, checked by the handler.
@@ -92,11 +92,11 @@ pub fn draw_pnft_handler(
     };
     engine::precheck_draw(config, &a.loan, &request)?;
 
-    let facts = verify_pnft_metadata(&a.mint, &a.metadata)?;
+    let facts = verify_pnft_metadata(&a.card, &a.metadata)?;
     require_allowed_rule_set(&facts)?;
     require_held_by(
         &a.custody_token,
-        &a.mint.key(),
+        &a.card.key(),
         &a.custody.key(),
         CardMarginError::PnftNotInCustody,
     )?;
@@ -107,7 +107,7 @@ pub fn draw_pnft_handler(
         &a.instructions,
         ed25519_ix_index,
         &a.custody.key(),
-        &a.mint.key(),
+        &a.card.key(),
         &quote,
     )?;
     let plan = engine::plan_draw(config, &request, &quote)?;
