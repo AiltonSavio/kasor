@@ -12,6 +12,7 @@ mod common;
 use common::*;
 use solana_sdk::{
     account::Account,
+    compute_budget::ComputeBudgetInstruction,
     instruction::{AccountMeta, Instruction},
     pubkey::Pubkey,
     signature::{Keypair, Signer},
@@ -192,7 +193,7 @@ fn deposit(h: &mut Harness, pnft: &Pnft, holder: &Keypair) -> Result<Vec<String>
         accounts,
         data: transfer_data(1),
     };
-    h.send_logs(holder, &[], &[ix])
+    h.send_logs(holder, &[], &[budget(), ix])
 }
 
 /// The exit through the probe: the Custody PDA signs as owner and authority, `payer` pays and signs.
@@ -218,7 +219,48 @@ fn exit(
         accounts,
         data,
     };
-    h.send_logs(payer, &[], &[ix])
+    h.send_logs(payer, &[], &[budget(), ix])
+}
+
+/// A transaction limit high enough to measure what the real binaries use, instead of failing at the default 200,000.
+fn budget() -> Instruction {
+    ComputeBudgetInstruction::set_compute_unit_limit(1_400_000)
+}
+
+/// Makes `key` an executable account owned by the upgradeable loader, with a real program-data account behind it (LiteSVM
+/// loads an executable account's program, so the program-data must exist and hold a loadable ELF: the probe's).
+fn make_executable(h: &mut Harness, key: &Pubkey) {
+    let data_address = Pubkey::new_unique();
+    let elf = probe_so();
+    let mut programdata = vec![3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    programdata.resize(45, 0);
+    programdata.extend_from_slice(&elf);
+    h.svm
+        .set_account(
+            data_address,
+            Account {
+                lamports: 10_000_000_000,
+                data: programdata,
+                owner: solana_sdk::bpf_loader_upgradeable::id(),
+                executable: false,
+                rent_epoch: 0,
+            },
+        )
+        .unwrap();
+    let mut program = vec![2, 0, 0, 0];
+    program.extend_from_slice(data_address.as_ref());
+    h.svm
+        .set_account(
+            *key,
+            Account {
+                lamports: 1_000_000_000,
+                data: program,
+                owner: solana_sdk::bpf_loader_upgradeable::id(),
+                executable: true,
+                rent_epoch: 0,
+            },
+        )
+        .unwrap();
 }
 
 fn lamports(h: &Harness, key: &Pubkey) -> u64 {
@@ -393,6 +435,16 @@ fn proof_1_the_exit_under_every_published_revision_of_the_rule_set() {
                 h.fund(&payer.pubkey(), 1_000_000_000);
                 exit(&mut h, &pnft, &Keypair::new().pubkey(), &payer, None).map(|_| ())
             };
+            if let Err(e) = &outcome {
+                if revision == 0 {
+                    for line in e
+                        .lines()
+                        .filter(|l| l.starts_with("Program log:") || l.contains("failed"))
+                    {
+                        println!("    {stage} revision 0: {line}");
+                    }
+                }
+            }
             let first = outcome.as_ref().err().map(|e| {
                 e.lines()
                     .filter(|l| l.contains("failed") || l.contains("Error") || l.contains("error"))
@@ -449,7 +501,7 @@ fn proof_2_exact_lamports_of_the_exit() {
                 ),
                 data: transfer_data(1),
             };
-            h.send_logs(&destination, &[], &[back])
+            h.send_logs(&destination, &[], &[budget(), back])
                 .expect("the destination sends it back to the Custody");
         }
         let player = Keypair::new();
@@ -457,11 +509,7 @@ fn proof_2_exact_lamports_of_the_exit() {
         h.fund(&payer.pubkey(), 1_000_000_000);
         h.fund(&player.pubkey(), 1_000_000_000);
         if player_executable {
-            let mut a = h.svm.get_account(&player.pubkey()).unwrap();
-            a.executable = true;
-            a.owner = solana_sdk::bpf_loader_upgradeable::id();
-            a.data = [vec![2, 0, 0, 0], program_data_address().to_bytes().to_vec()].concat();
-            h.svm.set_account(player.pubkey(), a).unwrap();
+            make_executable(&mut h, &player.pubkey());
         }
         let loan = Pubkey::new_unique();
         h.svm
