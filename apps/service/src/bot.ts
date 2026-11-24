@@ -22,6 +22,13 @@ import type { SettleStateStore } from "./settle-state";
 const NOTICE_AFTER_DEADLINE_SECS = 900;
 /** A pending address whose Draw never landed is discarded after this long. */
 const EMAIL_PENDING_MAX_AGE_SECS = 1_800;
+/** The kinds of invalid Quote that point at how Collector Crypt signs, as opposed to one that is merely stale or empty. */
+const SIGNING_PROBLEMS = new Set([
+  "policy-unreadable",
+  "not-signed-by-the-policy-signer",
+  "signature-invalid",
+  "not-for-this-custody",
+]);
 /** What `forfeit` uses with room: the program measured 54,000 to 79,000. */
 const FORFEIT_COMPUTE_UNIT_LIMIT = 200_000;
 const UNSET_TREASURY = "11111111111111111111111111111111";
@@ -61,7 +68,8 @@ export type AlertEvent =
   | "forfeit-held-covering-quote"
   | "loan-job-failed"
   | "email-send-unresolved"
-  | "settle-state-unreadable";
+  | "settle-state-unreadable"
+  | "quote-invalid";
 
 /** Sent to the webhook, and logged, for a Loan that needs a person's eyes. */
 export interface Alert {
@@ -524,12 +532,24 @@ export class SettleBot {
       policyData,
       now,
     });
-    if (problem) {
-      logger.warn("quote-invalid", { ...fields, problem });
-      return { kind: "unknown-quote", reason: `quote-invalid:${problem}` };
-    }
     const price = BigInt(quote.price);
     const debt = loan.principal + loan.fee;
+    if (problem) {
+      logger.warn("quote-invalid", { ...fields, problem, price: quote.price });
+      // A Quote that names another signer, another Custody or an unreadable policy may mean Collector Crypt changed how it
+      // signs: a person is told at the first one, not at the forfeiture time.
+      if (SIGNING_PROBLEMS.has(problem)) {
+        entry.lastReason = `quote-invalid:${problem}`;
+        await this.raise(
+          entry,
+          "quote-invalid",
+          `Card Margin: a Quote for Loan ${entry.address} could not be validated (${problem}). If its price covers the debt the Bot still settles on it, because cc_buyback checks the Quote itself; a Quote below the debt is not treated as a refusal.`,
+        );
+      }
+      // Below the debt it says nothing about whether Collector Crypt will buy: unknown, never a forfeit. At or above the debt
+      // the Settle goes ahead as before, since `cc_buyback` verifies the Quote and the payout rule checks the USDC received.
+      if (price < debt) return { kind: "unknown-quote", reason: `quote-invalid:${problem}` };
+    }
     const recovering = now >= Number(loan.recoveryAt);
     if (price < loan.floor) {
       // From the recovery time anyone may settle at any price that covers the debt; before it only at the Floor or more.

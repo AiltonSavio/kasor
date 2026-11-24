@@ -601,12 +601,130 @@ describe("a Quote counts as under the debt only if it was good enough to settle 
     await noForfeit(h, "policy-unreadable");
   });
 
-  it("does not settle on such a Quote either", async () => {
-    const h = await discovered();
-    await quoteFor(h, { price: 50_000_000n, expiresAt: SEND + 600, key: await generateKeyPair() });
-    h.now = T0 + 602;
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(0);
+  describe("a Quote the Bot cannot validate is still settled on when its price covers the debt", () => {
+    // `cc_buyback` checks the Quote itself and the payout rule checks the real USDC increase, so settling is safe; refusing
+    // to would stop every Settle the day Collector Crypt changed the policy's layout or the message prefix.
+    const covering = 50_000_000n;
+    const variants: [string, (h: Harness) => Promise<void>][] = [
+      [
+        "signed by a key that is not the policy's",
+        async (h) => quoteFor(h, { price: covering, expiresAt: T0 + 5_000, key: await generateKeyPair() }),
+      ],
+      [
+        "for another Custody",
+        async (h) => quoteFor(h, { price: covering, expiresAt: T0 + 5_000, custody: CARD_C }),
+      ],
+      [
+        "for another Card",
+        async (h) => quoteFor(h, { price: covering, expiresAt: T0 + 5_000, card: CARD_B }),
+      ],
+      [
+        "with the policy account unreadable",
+        async (h) => {
+          await quoteFor(h, { price: covering, expiresAt: T0 + 5_000 });
+          h.policyMissing = true;
+        },
+      ],
+      [
+        "with junk Ed25519 data",
+        async (h) => {
+          h.rawQuotes = true;
+          h.quote = () => ({
+            kind: "quote",
+            quote: {
+              ...REAL_QUOTE,
+              price: String(covering),
+              expiresAt: T0 + 5_000,
+            } as unknown as CollectorCryptSettleQuote,
+          });
+        },
+      ],
+    ];
+
+    it.each(variants)("settles on a Quote %s", async (_name, arrange) => {
+      const h = await discovered();
+      await arrange(h);
+      h.now = T0 + 602;
+      await h.bot.tick();
+      expect(h.sent).toHaveLength(1);
+      expect(h.sent[0]?.instructions).toHaveLength(3);
+      expect(h.events("loan-settled")).toHaveLength(1);
+      expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    });
+
+    it("settles at exactly the debt, and forfeits only below it, when the Quote cannot be validated", async () => {
+      const at = await discovered();
+      await quoteFor(at, { price: 20_200_000n, expiresAt: T0 + 5_000, key: await generateKeyPair() });
+      // after the recovery time, when a price that covers the debt is enough
+      at.now = T0 + 3_100;
+      await at.bot.tick();
+      expect(at.sent).toHaveLength(1);
+      const under = await discovered();
+      await quoteFor(under, { price: 20_199_999n, expiresAt: T0 + 5_000, key: await generateKeyPair() });
+      under.now = SEND;
+      await under.bot.tick();
+      expect(under.sent).toHaveLength(0);
+    });
+  });
+
+  describe("the first Quote the Bot cannot validate raises an alert at once", () => {
+    const kinds: [string, (h: Harness) => Promise<void>, string][] = [
+      [
+        "a signer that is not the policy's",
+        async (h) => quoteFor(h, { price: 50_000_000n, expiresAt: T0 + 5_000, key: await generateKeyPair() }),
+        "not-signed-by-the-policy-signer",
+      ],
+      [
+        "another Custody",
+        async (h) => quoteFor(h, { price: 50_000_000n, expiresAt: T0 + 5_000, custody: CARD_C }),
+        "not-for-this-custody",
+      ],
+      [
+        "an unreadable policy",
+        async (h) => {
+          await quoteFor(h, { price: 50_000_000n, expiresAt: T0 + 5_000 });
+          h.policyMissing = true;
+        },
+        "policy-unreadable",
+      ],
+    ];
+
+    it.each(kinds)(
+      "for %s, at the first attempt, before the forfeiture time",
+      async (_name, arrange, why) => {
+        const h = await discovered();
+        await arrange(h);
+        h.now = T0 + 602;
+        await h.bot.tick();
+        const raised = h.alerts.filter((a) => a.event === "quote-invalid");
+        expect(raised).toHaveLength(1);
+        expect(raised[0]?.lastReason).toContain(why);
+        expect(h.alerts.filter((a) => a.event === "quote-invalid")).toHaveLength(1);
+      },
+    );
+
+    it("does not alert for a Quote that is only expired or priced at zero, which says nothing about the signer or the policy", async () => {
+      const zero = await discovered();
+      await quoteFor(zero, { price: 0n, expiresAt: T0 + 5_000 });
+      zero.now = T0 + 602;
+      await zero.bot.tick();
+      expect(zero.alerts.filter((a) => a.event === "quote-invalid")).toHaveLength(0);
+      const expired = await discovered();
+      await quoteFor(expired, { price: 50_000_000n, expiresAt: T0 + 100 });
+      expired.now = T0 + 602;
+      await expired.bot.tick();
+      expect(expired.alerts.filter((a) => a.event === "quote-invalid")).toHaveLength(0);
+    });
+
+    it("alerts once per Loan, not at every attempt", async () => {
+      const h = await discovered();
+      await quoteFor(h, { price: 20_199_999n, expiresAt: SEND + 900, key: await generateKeyPair() });
+      for (const at of [T0 + 602, SEND, SEND + 100_000]) {
+        h.now = at;
+        await h.bot.tick();
+      }
+      expect(h.alerts.filter((a) => a.event === "quote-invalid")).toHaveLength(1);
+    });
   });
 });
 

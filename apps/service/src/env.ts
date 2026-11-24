@@ -4,6 +4,7 @@ import { type Address, address } from "@solana/kit";
 export class ConfigError extends Error {
   constructor(readonly problems: string[]) {
     super(`invalid configuration:\n- ${problems.join("\n- ")}`);
+    this.name = "ConfigError";
   }
 }
 

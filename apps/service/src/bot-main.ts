@@ -67,6 +67,10 @@ try {
     rpcHost: new URL(config.rpcUrl).host,
     lookupTable: config.lookupTable,
     dryRun: config.dryRun,
+    stateDir: config.stateDir,
+    graceRetrySecs: config.graceRetrySecs,
+    forfeitWhenUnknownAfterSecs: config.forfeitWhenUnknownAfterSecs ?? "off",
+    email: "off",
     alerts: config.alertWebhookUrl ? "webhook" : "log only",
   });
   await bot.run(controller.signal, (seconds) =>

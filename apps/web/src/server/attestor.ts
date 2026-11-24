@@ -89,10 +89,40 @@ export type AttestResult =
 type Deps = Parameters<typeof serviceAttestDraw>[1];
 
 let deps: Promise<Deps> | undefined;
+let lastReportedProblem: string | undefined;
+
+/** A `ConfigError` even when the class was bundled twice and `instanceof` cannot tell. */
+const isConfigError = (error: unknown): error is ConfigError =>
+  error instanceof ConfigError || (error instanceof Error && error.name === "ConfigError");
+
+/**
+ * The gate settings did not parse: say why, once at error level (not once per request), and tell the caller plainly that
+ * this server is not configured. Never an exception from a route.
+ */
+function notConfigured(error: ConfigError): {
+  ok: false;
+  kind: "unavailable";
+  reason: "attestor-not-configured";
+  message: string;
+} {
+  if (lastReportedProblem !== error.message) {
+    lastReportedProblem = error.message;
+    console.error(
+      JSON.stringify({ level: "error", event: "attestor-not-configured", problem: error.message }),
+    );
+  }
+  return {
+    ok: false,
+    kind: "unavailable",
+    reason: "attestor-not-configured",
+    message: "The Attestor is not configured on this server, so no loan can be started.",
+  };
+}
 
 /** Forgets the dependencies built from the environment; only the tests need it. */
 export function resetAttestorDepsForTests() {
   deps = undefined;
+  lastReportedProblem = undefined;
 }
 
 /**
@@ -119,12 +149,19 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** What the sheet may offer: the email field only when a store is configured and the gates parse. */
-export function attestorCapabilities(): { email: boolean } {
+/** What the sheet may offer: the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
+export function attestorCapabilities(): { email: boolean; borrowing: boolean } {
   try {
-    return { email: attestorGateFromEnv(process.env).emails !== "off" };
-  } catch {
-    return { email: false };
+    const gate = attestorGateFromEnv(process.env);
+    return { email: gate.emails !== "off", borrowing: Boolean(process.env.ATTESTOR_KEY_FILE) };
+  } catch (error) {
+    // Absent or malformed settings: the sheet is told plainly that borrowing is not on, and the cause is logged once.
+    if (isConfigError(error)) notConfigured(error);
+    else
+      console.error(
+        JSON.stringify({ level: "error", event: "attestor-capabilities-failed", problem: String(error) }),
+      );
+    return { email: false, borrowing: false };
   }
 }
 
@@ -142,18 +179,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
   try {
     resolved = await getDeps(keyFile);
   } catch (error) {
-    if (error instanceof ConfigError) {
-      // The server's gates did not parse: nothing is signed, and the operator reads why in the server log.
-      console.error(
-        JSON.stringify({ level: "error", event: "attestor-not-configured", problem: error.message }),
-      );
-      return {
-        ok: false,
-        kind: "unavailable",
-        reason: "attestor-not-configured",
-        message: "The Attestor is not configured on this server, so no loan can be started.",
-      };
-    }
+    if (isConfigError(error)) return notConfigured(error);
     return {
       ok: false,
       kind: "unavailable",
@@ -202,16 +228,8 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
   try {
     gate = attestorGateFromEnv(process.env);
   } catch (error) {
-    if (!(error instanceof ConfigError)) throw error;
-    console.error(
-      JSON.stringify({ level: "error", event: "attestor-not-configured", problem: error.message }),
-    );
-    return {
-      ok: false,
-      kind: "unavailable",
-      reason: "attestor-not-configured",
-      message: "The Attestor is not configured on this server, so no loan can be started.",
-    };
+    if (!isConfigError(error)) throw error;
+    return notConfigured(error);
   }
   const deps = createPreflightDeps({
     rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
