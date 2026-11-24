@@ -22,10 +22,10 @@ describe("phaseAt", () => {
   });
 
   it("is half way through the tunnel at its midpoint", () => {
-    const tunnel = PHASES.find((p) => p.phase === "tunnel")!;
+    const tunnel = PHASES.find((p) => p.phase === "wind")!;
     const burst = PHASES.find((p) => p.phase === "burst")!;
     const mid = (tunnel.startMs + burst.startMs) / 2;
-    expect(phaseAt(mid)).toEqual({ phase: "tunnel", t: 0.5, elapsed: mid - tunnel.startMs });
+    expect(phaseAt(mid)).toEqual({ phase: "wind", t: 0.5, elapsed: mid - tunnel.startMs });
   });
 
   it("stays done after the end", () => {
@@ -34,11 +34,11 @@ describe("phaseAt", () => {
   });
 
   it("has no facts phases: the Card rises, settles and turns onto the Reveal", () => {
-    expect(PHASES.map((p) => p.phase)).toEqual(["torn", "tunnel", "burst", "rise", "settle", "flip", "done"]);
+    expect(PHASES.map((p) => p.phase)).toEqual(["torn", "wind", "burst", "rise", "settle", "flip", "done"]);
   });
 
   it("waits for the real Card at the end of the tunnel, before the burst", () => {
-    expect(phaseAt(heldElapsed(60_000, false)).phase).toBe("tunnel");
+    expect(phaseAt(heldElapsed(60_000, false)).phase).toBe("wind");
     expect(HOLD_AT_MS).toBeLessThan(PHASES.find((p) => p.phase === "burst")!.startMs);
     expect(phaseAt(heldElapsed(60_000, true)).phase).toBe("done");
   });

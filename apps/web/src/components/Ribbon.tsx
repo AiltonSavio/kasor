@@ -1,9 +1,10 @@
+import { RIBBON_PATH } from "@/lib/ribbonPath";
 import { tickerText } from "@/lib/ticker";
 
 /** One amber band that curls in behind the top of the slab and runs off the right edge, carrying the prices as text. */
 /** One ribbon per page, so a fixed id is safe and server and client markup always agree. */
 const ID = "ticker-path";
-const PATH = "M44 124C-6 104 8 44 124 30C236 17 340 26 470 54";
+const PATH = RIBBON_PATH;
 
 export function Ribbon({ className }: { className?: string }) {
   return (

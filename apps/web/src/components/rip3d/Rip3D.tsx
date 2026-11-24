@@ -5,6 +5,7 @@ import { packArtFor } from "@/lib/packArt";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
 import { finishesOnRelease, gestureOf } from "@/lib/rip3d/swipe";
+import { Floor } from "../Floor";
 
 type Entry = typeof import("./entry");
 
@@ -22,6 +23,10 @@ export type Rip3DProps = {
   card: RipCard | undefined;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
+  /** The Reveal's ribbon (its svg box) in pixels, read every frame: the ribbon lies down exactly there. */
+  getRibbonRect: () => Rect | undefined;
+  /** The Reveal's grid floor in pixels, read every frame: the stage shows the same floor from the start. */
+  getFloorRect: () => Rect | undefined;
   /** The slab is at rest on the Reveal's place: show the Reveal beneath now. */
   onHandOver: () => void;
   /** The overlay has faded: unmount it. */
@@ -47,6 +52,8 @@ const CANVAS_FADE_MS = 160;
 export function Rip3D(p: Rip3DProps) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const ground = useRef<HTMLDivElement>(null);
+  const floor = useRef<HTMLDivElement>(null);
   const latest = useRef(p);
   latest.current = p;
   const [mode, setMode] = useState<Mode>(p.reducedMotion || p.forceNoWebgl ? "fade" : "3d");
@@ -112,26 +119,25 @@ export function Rip3D(p: Rip3DProps) {
         mod = await preloadRip3D();
         if (cancelled) return;
         const url = (name: string) => `/${name}`;
-        const [pack, backdrop] = await Promise.all([
-          mod.loadTexture(art ?? url("packs/pack-50.webp")),
-          mod.loadTexture(url("rip-backdrop.jpg")),
-        ]);
+        const pack = await mod.loadTexture(art ?? url("packs/pack-50.webp"));
         if (cancelled) return;
         renderer = mod.createRenderer(el);
         const size = () => ({ width: window.innerWidth, height: window.innerHeight });
         scene = new mod.RipScene({
           renderer,
           ...size(),
-          textures: { packFront: pack.texture, packBack: pack.texture, backdrop: backdrop.texture },
+          textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
           getSlabRect: () => latest.current.getSlabRect(),
+          getRibbonRect: () => latest.current.getRibbonRect(),
           onPhase: (phase) => {
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;
             if (phase !== "idle") setHinting(false);
           },
         });
-      } catch {
+      } catch (error) {
+        console.error("rip3d: the scene could not start", error);
         return fallBack();
       }
       const sc = scene;
@@ -238,6 +244,15 @@ export function Rip3D(p: Rip3DProps) {
               fallBack();
             });
         }
+        const fr = cur.getFloorRect();
+        if (fr && floor.current) {
+          const st = floor.current.style;
+          st.left = `${fr.left}px`;
+          st.top = `${fr.top}px`;
+          st.width = `${fr.width}px`;
+          st.height = `${fr.height}px`;
+          st.display = "block";
+        }
         const t0 = performance.now();
         sc.update(now);
         if (cur.stats) {
@@ -250,6 +265,8 @@ export function Rip3D(p: Rip3DProps) {
           handOver();
           const k = Math.min(1, (now - handedAt) / BACKDROP_FADE_MS);
           sc.setBackdropFade(1 - k);
+          if (ground.current) ground.current.style.opacity = String(1 - k);
+          if (floor.current) floor.current.style.opacity = String(1 - k);
           if (k >= 1 && !closed) {
             closed = true;
             done();
@@ -296,7 +313,12 @@ export function Rip3D(p: Rip3DProps) {
       tabIndex={-1}
       data-mode={mode}
     >
-      {mode === "fade" ? <div className="rip3d-backdrop" /> : null}
+      <div ref={ground} className="rip3d-backdrop" />
+      {mode === "3d" ? (
+        <div ref={floor} className="rip3d-floor" style={{ display: "none" }}>
+          <Floor />
+        </div>
+      ) : null}
       {mode === "fade" && art ? (
         // biome-ignore lint/performance/noImgElement: static pack art
         <img

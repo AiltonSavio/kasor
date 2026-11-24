@@ -1,9 +1,9 @@
-export type Phase = "idle" | "torn" | "tunnel" | "burst" | "rise" | "settle" | "flip" | "done";
+export type Phase = "idle" | "torn" | "wind" | "burst" | "rise" | "settle" | "flip" | "done";
 
 /** When each phase of the Rip begins, in ms after the pack is torn. */
 export const PHASES: readonly { phase: Exclude<Phase, "idle">; startMs: number }[] = [
   { phase: "torn", startMs: 0 },
-  { phase: "tunnel", startMs: 950 },
+  { phase: "wind", startMs: 950 },
   { phase: "burst", startMs: 3050 },
   { phase: "rise", startMs: 3800 },
   { phase: "settle", startMs: 4800 },

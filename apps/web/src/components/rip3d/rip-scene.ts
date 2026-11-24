@@ -10,16 +10,16 @@ import {
   type Sheet,
   TEAR_V,
 } from "@/lib/rip3d/pack-shape";
+import { ribbonMotion, spinRate } from "@/lib/rip3d/ribbon";
 import { heldElapsed, type Phase, phaseAt, RIP_DURATION_MS } from "@/lib/rip3d/timeline";
 import { type Trace, traceEnd, traceMove, traceStart } from "@/lib/rip3d/trace";
 import { foilMaterial, sheetGeometry } from "./pack-mesh";
+import { RibbonMesh } from "./ribbon-mesh";
 
 export interface RipTextures {
   packFront: THREE.Texture;
   /** The pack has no back art of its own: pass the front again and it is darkened. */
   packBack: THREE.Texture;
-  /** The spotlight picture. Its grey is tinted with the pack's band colour. */
-  backdrop: THREE.Texture;
 }
 
 export interface RipSceneOptions {
@@ -31,6 +31,8 @@ export interface RipSceneOptions {
   accent: string;
   /** Where the Reveal draws its slab, in pixels; read every frame. The slab turns onto exactly that place. */
   getSlabRect?: () => Rect | undefined;
+  /** The Reveal's ribbon (its svg's box, in pixels); read every frame. The ribbon lies down exactly there. */
+  getRibbonRect?: () => Rect | undefined;
   onPhase?: (phase: Phase) => void;
 }
 
@@ -45,8 +47,13 @@ const PACK_Y = -0.5;
 const TEAR_Y = (TEAR_V - 0.5) * PACK_HEIGHT;
 const AUTO_TRACE_MS = 480;
 const MAX_FRAME_S = 0.25;
-const STREAKS = 260;
-const SHARDS = 420;
+const MOTES = 70;
+
+/** Sets one number uniform of a shader material. */
+const setUniform = (m: THREE.ShaderMaterial, name: string, value: number) => {
+  const u = m.uniforms[name];
+  if (u) u.value = value;
+};
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -64,18 +71,6 @@ const easeOutBack = (t: number) => {
   return 1 + 2.2 * k * k * k + 1.2 * k * k;
 };
 
-/** A repeatable stream of numbers in 0..1, so every Rip scatters its pieces the same way. */
-function scatter(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** A soft round glow, or a ring, as a texture built from numbers (no canvas, so it runs on a phone). */
 function glowTexture(ring: boolean): THREE.DataTexture {
   const size = 128;
@@ -90,27 +85,6 @@ function glowTexture(ring: boolean): THREE.DataTexture {
     }
   }
   const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-/** One streak of light: bright in the middle, fading at both ends and both edges. */
-function streakTexture(): THREE.DataTexture {
-  const w = 8;
-  const h = 64;
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const across = 1 - Math.abs((x + 0.5) / w - 0.5) * 2;
-      const along = Math.sin(((y + 0.5) / h) * Math.PI);
-      const i = (y * w + x) * 4;
-      data[i] = data[i + 1] = data[i + 2] = 255;
-      data[i + 3] = Math.round(across ** 1.5 * along ** 1.2 * 255);
-    }
-  }
-  const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
@@ -158,33 +132,13 @@ export class RipScene {
   private readonly spill: THREE.Sprite;
   private readonly spillLight: THREE.PointLight;
   private readonly sheenLight: THREE.PointLight;
-  private readonly streaks: THREE.InstancedMesh;
-  private readonly streakState: {
-    angle: number;
-    radius: number;
-    z: number;
-    length: number;
-    pace: number;
-  }[] = [];
-  private readonly tunnelGlow: THREE.Sprite;
-  private readonly shards: THREE.InstancedMesh;
-  private readonly shardState: {
-    direction: THREE.Vector3;
-    axis: THREE.Vector3;
-    speed: number;
-    spin: number;
-    size: number;
-  }[] = [];
-  private readonly ring: THREE.Sprite;
-  private readonly core: THREE.Sprite;
   private readonly card = new THREE.Group();
 
-  private readonly matrix = new THREE.Matrix4();
-  private readonly quaternion = new THREE.Quaternion();
-  private readonly position = new THREE.Vector3();
-  private readonly scaling = new THREE.Vector3();
-  private readonly zAxis = new THREE.Vector3(0, 0, 1);
-
+  private readonly ribbon = new RibbonMesh();
+  private readonly motes: THREE.Points;
+  private readonly moteMaterial: THREE.ShaderMaterial;
+  private ribbonSpin = 0;
+  private readonly getRibbonRect: () => Rect | undefined;
   private readonly getSlabRect: () => Rect | undefined;
   private readonly accent: THREE.Color;
   private readonly backdropMesh: THREE.Mesh;
@@ -213,6 +167,7 @@ export class RipScene {
     this.renderer = options.renderer;
     this.onPhase = options.onPhase ?? (() => {});
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
+    this.getRibbonRect = options.getRibbonRect ?? (() => undefined);
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
     const { textures } = options;
@@ -237,31 +192,23 @@ export class RipScene {
     this.sheenLight = new THREE.PointLight(0xffffff, 0.35, 6, 1.6);
     this.scene.add(this.sheenLight);
 
-    // Backdrop: the spotlight picture in grey, tinted with the pack's band colour, crossfaded away at the hand-over.
-    const peak = Math.max(accent.r, accent.g, accent.b, 0.001);
-    const hue = new THREE.Color(accent.r / peak, accent.g / peak, accent.b / peak);
-    hue.r **= 1.6;
-    hue.g **= 1.6;
-    hue.b **= 1.6;
+    // Backdrop: the dark ground and the pack's soft coloured glow behind it, the carousel's own gradient.
     this.backdrop = new THREE.ShaderMaterial({
       uniforms: {
-        map: { value: textures.backdrop },
-        tint: { value: 1 },
-        light: { value: 0.85 },
+        glow: { value: accent },
+        centre: { value: new THREE.Vector2(0.5, 0.5) },
+        radius: { value: 0.5 },
+        aspect: { value: 0.46 },
+        swell: { value: 1 },
         fade: { value: 1 },
-        hue: { value: hue },
-        cover: { value: new THREE.Vector4(0, 0, 1, 1) },
       },
       vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform sampler2D map; uniform float tint; uniform float light; uniform float fade; uniform vec3 hue; uniform vec4 cover; varying vec2 vUv;
+      fragmentShader: `uniform vec3 glow; uniform vec2 centre; uniform float radius; uniform float aspect; uniform float swell; uniform float fade; varying vec2 vUv;
         void main() {
-          vec3 c = texture2D(map, vUv * cover.zw + cover.xy).rgb;
-          float grey = dot(c, vec3(0.299, 0.587, 0.114));
-          // Saturated in the body of the cone, white-hot where the picture is brightest.
-          vec3 body = grey * mix(vec3(1.0), hue, tint) * 1.35;
-          float hot = smoothstep(0.5, 0.95, grey);
-          vec3 lit = mix(body, vec3(1.0), hot * 0.85 * light);
-          gl_FragColor = vec4(lit * light, fade);
+          vec2 p = (vUv - centre) * vec2(aspect, 1.0);
+          float d = length(p) / radius;
+          float a = d < 0.55 ? mix(0.5, 0.16, d / 0.55) : mix(0.16, 0.0, clamp((d - 0.55) / 0.45, 0.0, 1.0));
+          gl_FragColor = vec4(glow, min(1.0, a * swell) * fade);
           #include <colorspace_fragment>
         }`,
       depthWrite: false,
@@ -271,7 +218,6 @@ export class RipScene {
     this.backdropMesh.position.z = -8;
     this.backdropMesh.renderOrder = -10;
     this.scene.add(this.backdropMesh);
-    this.resize(options.width, options.height);
 
     // The pack: front and back sheets below the tear line, and the strip above it.
     for (const side of ["front", "back"] as const) {
@@ -363,106 +309,44 @@ export class RipScene {
     this.pack.scale.setScalar(PACK_SCALE);
     this.scene.add(this.pack);
 
-    // The tunnel: streaks of light rushing past the camera.
-    const random = scatter(20261115);
-    const streak = new THREE.PlaneGeometry(0.05, 1);
-    streak.rotateX(Math.PI / 2);
-    this.streaks = new THREE.InstancedMesh(
-      streak,
-      new THREE.MeshBasicMaterial({
-        map: streakTexture(),
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        opacity: 0,
-      }),
-      STREAKS,
-    );
-    const white = new THREE.Color(0xffffff);
-    for (let i = 0; i < STREAKS; i++) {
-      this.streakState.push({
-        angle: random() * Math.PI * 2,
-        radius: 1.05 + random() ** 1.6 * 3.4,
-        z: -56 + random() * 62,
-        length: 2.5 + random() * 6,
-        pace: 0.6 + random() * 0.8,
-      });
-      this.streaks.setColorAt(i, accent.clone().lerp(white, random() < 0.3 ? 0.9 : random() * 0.35));
+    // Floating motes in the band's colour: always a few drifting, many as the light builds.
+    const moteGeometry = new THREE.BufferGeometry();
+    const seeds = new Float32Array(MOTES * 4);
+    for (let i = 0; i < MOTES; i++) {
+      seeds[i * 4] = (i * 0.618034) % 1;
+      seeds[i * 4 + 1] = (i * 0.754877) % 1;
+      seeds[i * 4 + 2] = (i * 0.56984) % 1;
+      seeds[i * 4 + 3] = 0.025 + ((i * 0.324717) % 1) * 0.045;
     }
-    this.streaks.frustumCulled = false;
-    this.streaks.visible = false;
-    this.scene.add(this.streaks);
-    this.tunnelGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glow,
-        color: accent,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        opacity: 0,
-      }),
-    );
-    this.tunnelGlow.position.set(0, 0, -30);
-    this.tunnelGlow.scale.setScalar(34);
-    this.scene.add(this.tunnelGlow);
+    moteGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MOTES * 3), 3));
+    moteGeometry.setAttribute("seed", new THREE.BufferAttribute(seeds, 4));
+    this.moteMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uColor: { value: accent.clone().lerp(new THREE.Color(0xffffff), 0.35) },
+        uAlpha: { value: 0.4 },
+        uPx: { value: 1 },
+      },
+      vertexShader: `attribute vec4 seed; uniform float uPx; void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = seed.w * uPx / -mv.z;
+        }`,
+      fragmentShader: `uniform vec3 uColor; uniform float uAlpha; void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          gl_FragColor = vec4(uColor, pow(1.0 - clamp(d, 0.0, 1.0), 2.0) * uAlpha);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.motes = new THREE.Points(moteGeometry, this.moteMaterial);
+    this.motes.frustumCulled = false;
+    this.scene.add(this.motes);
 
-    // The burst: shards flying out of where the pack was, and a ring of light.
-    const shard = new THREE.BufferGeometry();
-    shard.setAttribute(
-      "position",
-      new THREE.BufferAttribute(new Float32Array([0, 0.09, 0, -0.05, -0.05, 0, 0.06, -0.03, 0]), 3),
-    );
-    this.shards = new THREE.InstancedMesh(
-      shard,
-      new THREE.MeshBasicMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-      }),
-      SHARDS,
-    );
-    for (let i = 0; i < SHARDS; i++) {
-      const direction = new THREE.Vector3(
-        random() * 2 - 1,
-        random() * 2 - 1,
-        random() * 1.4 - 0.5,
-      ).normalize();
-      this.shardState.push({
-        direction,
-        axis: new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize(),
-        speed: 0.8 + random() ** 1.7 * 3.4,
-        spin: 4 + random() * 14,
-        size: 0.25 + random() ** 2 * 1.5,
-      });
-      this.shards.setColorAt(i, accent.clone().lerp(white, 0.35 + random() * 0.65));
-    }
-    this.shards.frustumCulled = false;
-    this.shards.visible = false;
-    this.scene.add(this.shards);
-    this.ring = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTexture(true),
-        color: accent.clone().lerp(white, 0.5),
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        opacity: 0,
-      }),
-    );
-    this.scene.add(this.ring);
-    this.core = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glow,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        blending: THREE.AdditiveBlending,
-        opacity: 0,
-      }),
-    );
-    this.scene.add(this.core);
+    // The ticker ribbon: coiled round the pack, then laid down where the Reveal draws it.
+    this.ribbon.mesh.renderOrder = 1;
+    this.scene.add(this.ribbon.mesh);
 
     // The Card's slab is built when the real Card's image has arrived (setCard).
     this.glass = new THREE.MeshStandardMaterial({
@@ -494,6 +378,7 @@ export class RipScene {
       depthTest: false,
     });
     this.overlay.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.flash));
+    this.resize(options.width, options.height);
   }
 
   /** The scene fills the view. The backdrop picture covers it at its own proportions (2:3), cropped, never stretched. */
@@ -505,16 +390,13 @@ export class RipScene {
     const distance = CAMERA_Z + 8;
     const planeHeight = 2 * distance * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     this.backdropMesh.scale.set(planeHeight * (width / height), planeHeight, 1);
-    const view = width / height;
-    const picture = 2 / 3;
-    const cover = this.backdrop.uniforms.cover!.value as THREE.Vector4;
-    if (view >= picture) {
-      const visible = picture / view;
-      cover.set(0, 1 - visible, 1, visible);
-    } else {
-      const visible = view / picture;
-      cover.set((1 - visible) / 2, 0, visible, 1);
-    }
+    setUniform(this.backdrop, "aspect", width / height);
+    setUniform(this.backdrop, "radius", Math.min(0.6, Math.max(0.42, 0.9 * (width / height))));
+    setUniform(
+      this.moteMaterial,
+      "uPx",
+      (height * Math.min(this.renderer.getPixelRatio(), 2)) / (2 * Math.tan((FOV * Math.PI) / 360)),
+    );
   }
 
   /** 1 shows the backdrop, 0 lets the Reveal show through it. The slab stays where it is. */
@@ -696,20 +578,13 @@ export class RipScene {
       this.onPhase(clock.phase);
     }
     this.drawPack(clock.phase, clock.t, dt);
-    this.drawTunnel(clock.phase, clock.t, dt);
-    this.drawBurst(clock.phase, clock.t);
+    this.drawStage(clock.phase, played ?? 0, dt);
     this.drawCard(clock.phase, clock.t);
 
-    const grey = clock.phase === "tunnel" || clock.phase === "burst" ? 0 : 0.85;
-    this.backdrop.uniforms.light!.value = lerp(
-      this.backdrop.uniforms.light!.value,
-      grey,
-      1 - Math.exp(-dt * 9),
-    );
     this.flash.uniforms.opacity!.value =
       clock.phase === "torn"
         ? smooth(0.7, 1, clock.t)
-        : clock.phase === "tunnel"
+        : clock.phase === "wind"
           ? 1 - smooth(0, 0.2, clock.t)
           : clock.phase === "burst"
             ? smooth(0.6, 1, clock.t)
@@ -737,7 +612,7 @@ export class RipScene {
     const { pack, strip } = this;
     const whole = phase === "idle";
     const follow = 1 - Math.exp(-dt * 16);
-    pack.visible = whole || phase === "torn" || phase === "tunnel" || (phase === "burst" && t < 0.42);
+    pack.visible = whole || phase === "torn" || phase === "wind" || (phase === "burst" && t < 0.7);
     if (!pack.visible) return;
 
     // The tear line and the strip above it.
@@ -817,71 +692,63 @@ export class RipScene {
       pack.rotation.set(-0.2 * kick, pack.rotation.y * (1 - follow), Math.sin(s * 47) * shake * 1.6);
       pack.scale.setScalar(PACK_SCALE * (1 + 0.05 * kick + 0.04 * t));
       glowing = 0.3 + t * 0.6;
-    } else if (phase === "tunnel") {
-      const settle = 1 - t;
-      pack.position.set(Math.sin(s * 2.3) * 0.07, 0.04 + Math.cos(s * 1.9) * 0.06, lerp(-3.2, 0.9, t * t));
-      pack.rotation.set(
-        Math.sin(t * Math.PI * 3.2) * 0.7 * settle,
-        Math.PI * 4 * t ** 0.9,
-        Math.sin(t * Math.PI * 2.3 + 1) * 0.5 * settle,
-      );
-      pack.scale.setScalar(0.62);
-      glowing = this.holding ? 0.5 + 0.4 * (0.5 + 0.5 * Math.sin(s * 5)) : 0.35;
+    } else if (phase === "wind") {
+      // The pack holds its place, shaking harder as the light builds inside it; the ribbon coils tighter round it.
+      const shake = 0.006 + 0.03 * t * t;
+      pack.position.set(Math.sin(s * 41) * shake, PACK_Y + 0.03 + Math.cos(s * 37) * shake, 0.25);
+      pack.rotation.set(-0.05, pack.rotation.y + dt * (0.8 + 7 * t * t), Math.sin(s * 33) * shake);
+      pack.scale.setScalar(PACK_SCALE * (1.04 + 0.05 * t));
+      glowing = this.holding ? 0.5 + 0.4 * (0.5 + 0.5 * Math.sin(s * 5)) : 0.3 + 0.35 * t;
     } else {
-      const squeeze = Math.sin(clamp01(t / 0.42) * Math.PI);
-      pack.position.set(0, 0.04, 0.9);
-      pack.rotation.set(0, 0, Math.sin(s * 70) * 0.03);
-      pack.scale.set(0.62 * (1 + 0.3 * squeeze), 0.62 * (1 - 0.24 * squeeze), 0.62);
-      glowing = lerp(0.35, 4, smooth(0, 0.4, t));
+      // The burst: the pack swells, then gives itself up to the light and is gone.
+      const swell = smooth(0, 0.3, t);
+      pack.position.set(0, PACK_Y + 0.03, 0.25);
+      pack.rotation.y += dt * 8;
+      pack.scale.setScalar(PACK_SCALE * (1.09 + 0.18 * swell) * (1 - smooth(0.35, 0.7, t)));
+      glowing = lerp(0.65, 3.2, smooth(0, 0.45, t));
     }
     for (const material of this.packMaterials) material.emissiveIntensity = glowing;
   }
 
-  private drawTunnel(phase: Phase, t: number, dt: number): void {
-    const strength =
-      phase === "tunnel" ? smooth(0, 0.12, t) : phase === "burst" ? 1 - smooth(0.3, 0.8, t) : 0;
-    this.streaks.visible = strength > 0;
-    (this.streaks.material as THREE.MeshBasicMaterial).opacity = strength * 0.9;
-    (this.tunnelGlow.material as THREE.SpriteMaterial).opacity = strength * 0.55;
-    if (strength === 0) return;
-    const speed = phase === "tunnel" ? 16 + 34 * t : 50;
-    for (let i = 0; i < STREAKS; i++) {
-      const streak = this.streakState[i]!;
-      streak.z += speed * streak.pace * dt;
-      if (streak.z > CAMERA_Z + 4) streak.z -= 62;
-      const angle = streak.angle + this.seconds * 0.25;
-      this.position.set(Math.cos(angle) * streak.radius, Math.sin(angle) * streak.radius, streak.z);
-      this.quaternion.setFromAxisAngle(this.zAxis, angle - Math.PI / 2);
-      this.scaling.set(1, 1, streak.length * (1 + speed / 40));
-      this.streaks.setMatrixAt(i, this.matrix.compose(this.position, this.quaternion, this.scaling));
-    }
-    this.streaks.instanceMatrix.needsUpdate = true;
-  }
+  /** The stage: the glow swells with the light, the motes gather, the ribbon coils, tightens, opens and lies down. */
+  private drawStage(phase: Phase, playedMs: number, dt: number): void {
+    const pulse = this.holding ? 0.5 + 0.5 * Math.sin(this.seconds * 5) : 0;
+    const building = smooth(950, 3050, playedMs);
+    const lit = this.rippedAtMs === null ? 0 : smooth(0, 950, playedMs);
+    // The carousel's own glow behind the pack, swelling as the light builds, and brighter at the burst.
+    const swell = 1 + 0.35 * lit + 0.55 * building + 0.5 * pulse + (phase === "burst" ? 0.6 : 0);
+    setUniform(this.backdrop, "swell", swell);
+    const centre = new THREE.Vector3(0, PACK_Y, 0).project(this.camera);
+    (this.backdrop.uniforms.centre!.value as THREE.Vector2).set((centre.x + 1) / 2, (centre.y + 1) / 2);
 
-  private drawBurst(phase: Phase, t: number): void {
-    const out = phase === "burst" ? clamp01((t - 0.42) / 0.58) : 0;
-    this.shards.visible = out > 0;
-    this.ring.visible = out > 0;
-    const swell = phase === "burst" ? smooth(0.2, 0.5, t) * (1 - smooth(0.5, 1, t)) : 0;
-    this.core.visible = swell > 0;
-    this.core.position.set(0, 0.04, 1);
-    this.core.scale.setScalar(1 + swell * 4.5);
-    (this.core.material as THREE.SpriteMaterial).opacity = swell;
-    if (out === 0) return;
-    const reach = easeOut(out);
-    for (let i = 0; i < SHARDS; i++) {
-      const shard = this.shardState[i]!;
-      this.position.copy(shard.direction).multiplyScalar(shard.speed * reach);
-      this.position.y += 0.04;
-      this.position.z += 0.9;
-      this.quaternion.setFromAxisAngle(shard.axis, shard.spin * out);
-      this.scaling.setScalar(shard.size * (1 - out * out));
-      this.shards.setMatrixAt(i, this.matrix.compose(this.position, this.quaternion, this.scaling));
+    // Motes.
+    const pos = this.motes.geometry.attributes.position as THREE.BufferAttribute;
+    const seed = this.motes.geometry.attributes.seed as THREE.BufferAttribute;
+    const speed = 0.00018 * (1 + 2.2 * building);
+    for (let i = 0; i < MOTES; i++) {
+      const life = (this.timeMs * speed * (0.6 + seed.getY(i)) + seed.getX(i)) % 1;
+      pos.setXYZ(
+        i,
+        (seed.getZ(i) - 0.5) * 3.2 * (0.5 + 0.5 * life) + Math.sin(this.seconds * 0.7 + i) * 0.05,
+        -1.9 + life * 3.8,
+        (seed.getY(i) - 0.5) * 1.4,
+      );
     }
-    this.shards.instanceMatrix.needsUpdate = true;
-    this.ring.position.set(0, 0.04, 0.9);
-    this.ring.scale.setScalar(0.5 + reach * 3.6);
-    (this.ring.material as THREE.SpriteMaterial).opacity = 1 - out;
+    pos.needsUpdate = true;
+    setUniform(this.moteMaterial, "uAlpha", Math.min(1, 0.32 + 0.5 * lit + 0.5 * building));
+
+    // The ribbon.
+    const motion = ribbonMotion(playedMs);
+    if (this.rippedAtMs !== null)
+      this.ribbonSpin += spinRate(this.holding ? Math.min(playedMs, 3049) : playedMs) * dt;
+    this.ribbon.update({
+      motion: this.rippedAtMs === null ? { ...motion, alpha: 0 } : motion,
+      spin: this.ribbonSpin,
+      centre: this.pack.position.clone().setZ(0),
+      target: this.getRibbonRect(),
+      view: { width: this.viewWidth, height: this.viewHeight },
+      brightness: 1 + 0.35 * building * (1 - motion.flat) + 0.25 * pulse,
+    });
   }
 
   private drawCard(phase: Phase, t: number): void {
@@ -956,7 +823,6 @@ export class RipScene {
         }
       });
     }
-    (this.backdrop.uniforms.map!.value as THREE.Texture).dispose();
     this.environment.dispose();
     for (const t of this.foilMaps) t.dispose();
     this.glass.dispose();
