@@ -23,6 +23,10 @@ const NOT_SHOWN: NotShown[] = [
     remove: /\bdraw: \{|outcome\.draw\b|\bconst draw\b|\bdraw \?/g,
     why: "a property of the service's reply and a local name",
   },
+  {
+    remove: /"draw-(attested|refused|unavailable|preflight-refused)"/g,
+    why: "event names in the server's log, the same as the Attestor's own server writes; never sent to a browser",
+  },
   { remove: /\bsignAndSendDraw\b/g, why: "an identifier" },
   { remove: /\bLoanState\.Drawn\b/g, why: "the program's state name" },
 ];

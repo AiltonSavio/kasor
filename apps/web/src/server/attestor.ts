@@ -188,10 +188,24 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
     };
   }
   const outcome = await serviceAttestDraw(input, resolved);
+  const log = jsonLogger();
   if (!outcome.ok) {
+    // Reason and totals only: never the email, the Quote or the request. One line per call.
+    log[outcome.kind === "refused" ? "warn" : "error"](
+      outcome.kind === "refused" ? "draw-refused" : "draw-unavailable",
+      { reason: outcome.reason, message: outcome.message, totals: outcome.totals },
+    );
     return { ok: false, kind: outcome.kind, reason: outcome.reason, message: outcome.message };
   }
   const d = outcome.draw;
+  log.info("draw-attested", {
+    card: d.card,
+    player: d.player,
+    principal: d.principal,
+    windowEnd: d.windowEnd,
+    deadline: d.deadline,
+    totals: outcome.totals,
+  });
   return {
     ok: true,
     transaction: outcome.transaction,
@@ -236,7 +250,11 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
     gate,
   });
   const outcome: PreflightOutcome = await preflightDraw(input, deps);
-  if (!outcome.ok) return { ok: false, kind: outcome.kind, reason: outcome.reason, message: outcome.message };
+  if (!outcome.ok) {
+    // Below the attest route's level so a probing client cannot flood the log.
+    jsonLogger().info("draw-preflight-refused", { reason: outcome.reason, totals: outcome.totals });
+    return { ok: false, kind: outcome.kind, reason: outcome.reason, message: outcome.message };
+  }
   const t = outcome.totals;
   return {
     ok: true,
