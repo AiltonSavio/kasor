@@ -35,11 +35,14 @@ export interface BotSettings {
    * interval (a few times a day) instead of at the retry backoff.
    */
   graceRetrySecs: number;
+  /** Seconds after the forfeiture time before `forfeit` is sent, so the cluster's clock is surely past it. */
+  forfeitSlackSecs: number;
   /**
-   * When Collector Crypt cannot be asked (API down, rate limited) at the forfeiture time, the Bot waits this long before
-   * forfeiting anyway: "no covering Quote" is only known when it answered.
+   * The operator's one switch for every Loan at once, unset by default: when Collector Crypt gave no Quote and no clear
+   * answer (an outage, float, rate limit) this long after the forfeiture time, forfeit anyway. It never applies to the
+   * causes that need a person. Never per Loan, so nobody chooses which Cards to take.
    */
-  forfeitApiGraceSecs: number;
+  forfeitWhenUnknownAfterSecs?: number;
 }
 
 export type AlertEvent =
@@ -47,7 +50,9 @@ export type AlertEvent =
   | "settle-failed"
   | "settle-not-confirmed"
   | "forfeit-sent"
-  | "forfeit-failed";
+  | "forfeit-failed"
+  | "forfeit-held-unknown-quote"
+  | "forfeit-held-covering-quote";
 
 /** Sent to the webhook, and logged, for a Loan that needs a person's eyes. */
 export interface Alert {
@@ -90,11 +95,9 @@ interface Tracked {
   /** The window-end alert has been raised for this job. */
   alerted: boolean;
   /** The kinds of alert already raised for this job, so each is raised once. */
-  raised: Set<AlertEvent>;
+  raised: Map<AlertEvent, number>;
   /** A Settle that was sent and whose outcome is not known yet. Nothing else is sent for the Loan until it is resolved. */
   pendingSettle?: { signature: string; lastValidBlockHeight: bigint };
-  /** Since when Collector Crypt could not be asked, once the forfeiture time has passed. */
-  unknownSince?: number;
   /** When to look at this Loan next; `Infinity` once nothing more can be done for it. */
   nextAt: number;
   attempts: number;
@@ -135,6 +138,14 @@ export class SettleBot {
     try {
       if (!this.started) {
         this.started = true;
+        const after = this.deps.settings.forfeitWhenUnknownAfterSecs;
+        if (after !== undefined) {
+          logger.error("forfeit-when-unknown-enabled", {
+            afterSecs: after,
+            effect:
+              "every Loan with no clear answer from Collector Crypt is forfeited this long after its forfeiture time, except the causes that need a person",
+          });
+        }
         await this.checkBalance("start");
       }
       if (this.deps.now() >= this.nextDiscoveryAt) await this.discover();
@@ -182,7 +193,7 @@ export class SettleBot {
         loan,
         loanNumber: loan.loanNumber,
         alerted: false,
-        raised: new Set<AlertEvent>(),
+        raised: new Map<AlertEvent, number>(),
         nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
         attempts: 0,
         lastReason: "none",
@@ -270,6 +281,11 @@ export class SettleBot {
     return loan.version === 3 ? Number(forfeitStart(loan.windowEnd, loan.drawnAt)) : Number.POSITIVE_INFINITY;
   }
 
+  /** The second from which `forfeit` is sent: the forfeiture time plus the slack. */
+  private forfeitSendAt(loan: Loan): number {
+    return this.forfeitAt(loan) + this.deps.settings.forfeitSlackSecs;
+  }
+
   private retryLater(entry: Tracked, reason: string) {
     const { settings } = this.deps;
     entry.attempts += 1;
@@ -286,8 +302,10 @@ export class SettleBot {
       entry.nextAt = Math.min(now + wait * jitter, windowEnd);
     }
     // The second at which a forfeit becomes possible is never slept through.
-    const forfeitAt = this.forfeitAt(entry.loan);
-    if (now < forfeitAt) entry.nextAt = Math.min(entry.nextAt, forfeitAt);
+    const sendAt = this.forfeitSendAt(entry.loan);
+    if (now < sendAt) entry.nextAt = Math.min(entry.nextAt, sendAt);
+    const after = settings.forfeitWhenUnknownAfterSecs;
+    if (after !== undefined && now < sendAt + after) entry.nextAt = Math.min(entry.nextAt, sendAt + after);
   }
 
   /** Looks at a Settle that was sent and not seen to confirm. True when it is still unknown and the Loan must wait. */
@@ -350,24 +368,33 @@ export class SettleBot {
     // Not settled at or after the Deadline: the Player hears of it once, and a forfeit is considered.
     await this.notifyDue(entry);
     if (outcome.kind === "stopped") return;
-    if (now >= this.forfeitAt(loan) && asset) {
+    entry.lastReason = outcome.reason;
+    if (now >= this.forfeitSendAt(loan) && asset) {
       if (outcome.kind === "no-covering-quote") return this.forfeit(entry, config, asset.collection);
+      if (outcome.kind === "failed") {
+        await this.raise(
+          entry,
+          "forfeit-held-covering-quote",
+          `Card Margin: the forfeiture time of Loan ${entry.address} has passed, and a covering Quote exists whose Settle keeps failing (${outcome.reason}). It is not forfeited; a person should look.`,
+        );
+      }
       if (outcome.kind === "unknown-quote") {
-        entry.unknownSince ??= now;
-        if (now - entry.unknownSince >= this.deps.settings.forfeitApiGraceSecs) {
-          return this.forfeit(entry, config, asset.collection);
-        }
-        logger.warn("forfeit-waiting", {
-          ...fields,
-          reason: "Collector Crypt could not be asked",
-          since: entry.unknownSince,
-        });
-        this.retryLater(entry, outcome.reason);
-        entry.nextAt = Math.min(entry.nextAt, entry.unknownSince + this.deps.settings.forfeitApiGraceSecs);
-        return;
+        const { forfeitWhenUnknownAfterSecs: after } = this.deps.settings;
+        const forced =
+          after !== undefined &&
+          !NEEDS_A_PERSON.has(outcome.reason as QuoteFailure) &&
+          now >= this.forfeitSendAt(loan) + after;
+        if (forced) return this.forfeit(entry, config, asset.collection);
+        logger.warn("forfeit-held-unknown-quote", { ...fields, cause: outcome.reason });
+        await this.raise(
+          entry,
+          "forfeit-held-unknown-quote",
+          `Card Margin: the forfeiture time of Loan ${entry.address} has passed and Collector Crypt gave no clear answer about buying the Card back (${outcome.reason}). It is not forfeited: that needs a clear refusal, or the operator's switch.`,
+          undefined,
+          86_400,
+        );
       }
     }
-    if (outcome.kind !== "unknown-quote") entry.unknownSince = undefined;
     this.retryLater(entry, outcome.reason);
     if (outcome.kind === "waiting") entry.nextAt = Math.min(entry.nextAt, outcome.recoveryAt);
   }
@@ -392,10 +419,9 @@ export class SettleBot {
       const detail = { ...fields, cause: outcome.cause, status: outcome.status, detail: outcome.detail };
       if (NEEDS_A_PERSON.has(outcome.cause)) logger.error("quote-unavailable", detail);
       else logger.warn("quote-unavailable", detail);
-      // The API not answering says nothing about whether Collector Crypt would pay; every other cause is its answer.
-      const unknown =
-        outcome.cause === "api-down" || outcome.cause === "rate-limited" || outcome.cause === "busy";
-      return { kind: unknown ? "unknown-quote" : "no-covering-quote", reason: outcome.cause };
+      // No answer that is a Quote is not an answer that Collector Crypt will not buy: float, a refusal by its edge, a
+      // changed route, a signer rotation, an outage. Only a real Quote under the debt says that.
+      return { kind: "unknown-quote", reason: outcome.cause };
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
     const price = BigInt(quote.price);
@@ -476,6 +502,12 @@ export class SettleBot {
     const fields = { loan: entry.address, card: loan.card, loanNumber: entry.loanNumber };
     const retryAt = now + Math.min(settings.graceRetrySecs, 3_600);
     const fail = async (error: string, programError?: string) => {
+      if (programError === "ForfeitNotOpen") {
+        // The cluster's clock is not there yet: not a failure, one more try in a minute.
+        logger.info("forfeit-not-open-yet", fields);
+        entry.nextAt = now + 60;
+        return;
+      }
       logger.error("forfeit-failed", { ...fields, error, programError });
       await this.raise(
         entry,
@@ -578,9 +610,18 @@ export class SettleBot {
     }
   }
 
-  private async raise(entry: Tracked, event: AlertEvent, text: string, signature?: string): Promise<void> {
-    if (entry.raised.has(event)) return;
-    entry.raised.add(event);
+  /** Raises an alert once per job, or at most once every `every` seconds when that is given. */
+  private async raise(
+    entry: Tracked,
+    event: AlertEvent,
+    text: string,
+    signature?: string,
+    every?: number,
+  ): Promise<void> {
+    const now = this.deps.now();
+    const last = entry.raised.get(event);
+    if (last !== undefined && (every === undefined || now - last < every)) return;
+    entry.raised.set(event, now);
     const { loan } = entry;
     const alert: Alert = {
       event,

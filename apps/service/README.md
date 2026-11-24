@@ -40,7 +40,7 @@ Both read their configuration from environment variables, check it at start and 
 | `RETRY_BASE_SECS` | Bot | Wait after a first failed attempt; it doubles with each failure. Default 15. |
 | `RETRY_MAX_SECS` | Bot | Longest wait between attempts. Default 300. |
 | `CONFIRM_TIMEOUT_SECS` | Bot | How long to wait for a Settle to confirm. Default 60. |
-| `FORFEIT_API_GRACE_SECS` | Bot | When Collector Crypt cannot be asked (API down, rate limited) at a Loan's forfeiture time, the Bot waits this long before forfeiting anyway: "no covering Quote" is only known when it answered. Default 86400. |
+| `FORFEIT_WHEN_UNKNOWN_AFTER_SECS` | Bot | The operator's one switch for every Loan at once, **unset by default**: when Collector Crypt gave no clear answer (outage, float, rate limit) this long after a Loan's forfeiture time, forfeit anyway. Never for `card-invalid`, `not-owner`, `signer-mismatch` or `rejected`, which need a person, and never per Loan. The Bot logs `forfeit-when-unknown-enabled` at error level when it starts with it on. At least 3600. |
 | `EMAIL_STORE_DIR` | both | Directory that keeps the optional email left at a Draw, one private file per Loan, shared by the Attestor (writes) and the Bot (reads, marks, deletes). Unset: an address in a request is refused (`email-unavailable`) and nothing is sent. |
 | `ALLOWED_PLAYERS` | Attestor | Comma separated wallet addresses; when set, the Attestor signs only for these Players and refuses others with `player-not-allowed` (the release gate). Empty or unset means everyone. |
 | `GRACE_RETRY_SECS` | Bot | After a Loan's Buyback Window has ended, a Settle can still land until a `forfeit` does, so the Bot keeps asking at this interval (a few times a day). Default 21600, least 600. |
@@ -106,7 +106,8 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `loan-forfeited` | Someone's `forfeit` closed the Loan (from its `Forfeited` event: principal, receipt balance and what was swept). The job is finished, not an error. |
 | `loan-forfeit-sent` | The Bot's own `forfeit` confirmed; one alert `forfeit-sent`. |
 | `forfeit-failed` | A `forfeit` failed (a frozen Card leaves everything unchanged): error level, one alert, tried again at the earliest an hour later, never in a loop. |
-| `forfeit-waiting` | The forfeiture time has come but Collector Crypt could not be asked; waits `FORFEIT_API_GRACE_SECS`. |
+| `forfeit-held-unknown-quote` | The forfeiture time has come and Collector Crypt gave no Quote and no clear answer (anything except a real Quote under the debt): not forfeited, the alert repeats at most once a day, and the Bot keeps asking at `GRACE_RETRY_SECS`. |
+| `forfeit-held-covering-quote` | The forfeiture time has come and a covering Quote exists whose Settle keeps failing: not forfeited, one alert, a person looks. |
 | `settle-not-confirmed` | A Settle was sent and its outcome is unknown: one alert; nothing else (no new Settle, no forfeit) is sent for the Loan until its signature's status is known. |
 | `email-sent`, `email-failed` | The one message to the address left at the Draw (never logged); a failed send is tried again at the next failed attempt. |
 | `loan-settled-by-other`, `loan-reclaimed` | Someone else's Settle, or the Player's Reclaim, closed the Loan first. Dropped. |

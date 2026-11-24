@@ -80,11 +80,11 @@ export interface AttestDeps {
    * reads its delegate and delegated amount before co-signing and refuses a Draw the allowance could not pay. Leave it
    * out to switch the check off.
    */
-  allowance?: { treasury: Address };
-  /** When set and not empty, the Attestor signs only for these Players (the release gate); empty or absent means everyone. */
-  allowedPlayers?: readonly Address[];
-  /** Where the optional email of a Draw is kept. Without it a request that carries an address is refused. */
-  emails?: EmailStore;
+  allowance: { treasury: Address } | "off";
+  /** The release gate, required so it cannot be left out: the Players the Attestor signs for, or `everyone` on purpose. A list, even an empty one, is a list. */
+  allowedPlayers: readonly Address[] | "everyone";
+  /** Where the optional email of a Draw is kept; `off` refuses a request that carries an address. Required. */
+  emails: EmailStore | "off";
   /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
   quoteMinLifetimeSecs?: bigint;
 }
@@ -267,8 +267,8 @@ async function checkAllowance(
   deps: AttestDeps,
   input: { policy: Address; quote: CollectorCryptQuote & { treasury?: string } },
 ): Promise<AttestOutcome | null> {
-  const treasury = deps.allowance?.treasury;
-  if (!treasury) return null;
+  if (deps.allowance === "off") return null;
+  const { treasury } = deps.allowance;
   const unavailableRefusal = (why: string) =>
     refuse("buyback-allowance-unavailable", `${ALLOWANCE_WORDS} (${why})`);
   if (input.quote.treasury !== undefined && input.quote.treasury !== treasury) {
@@ -335,7 +335,7 @@ async function attest(
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
   const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email } = parsed;
-  if (email !== undefined && !deps.emails) {
+  if (email !== undefined && deps.emails === "off") {
     return refuse("email-unavailable", "This service keeps no email addresses; leave the address out.");
   }
   if (termsVersion !== TERMS_VERSION) {
@@ -365,7 +365,7 @@ async function attest(
   };
   // The list is the release gate: a wallet off it is refused here, after the Config was read and before anything about
   // the Loan, the Card or Collector Crypt is looked at, and the refusal still shows the totals.
-  if (deps.allowedPlayers && deps.allowedPlayers.length > 0 && !deps.allowedPlayers.includes(player)) {
+  if (deps.allowedPlayers !== "everyone" && !deps.allowedPlayers.includes(player)) {
     return refuse("player-not-allowed", "This wallet is not on the list of wallets allowed to borrow yet.");
   }
 
@@ -423,7 +423,7 @@ async function attest(
     );
   }
 
-  if (deps.allowance) {
+  if (deps.allowance !== "off") {
     const refusal = await checkAllowance(deps, { policy: config.ccPolicy, quote });
     if (refusal) return refusal;
   }
@@ -523,7 +523,7 @@ async function attest(
     lookupTables: deps.lookupTables ?? {},
   });
 
-  if (email !== undefined && deps.emails) {
+  if (email !== undefined && deps.emails !== "off") {
     try {
       await deps.emails.put({ email, player, card, loanNumber: loan.loanNumber });
     } catch {

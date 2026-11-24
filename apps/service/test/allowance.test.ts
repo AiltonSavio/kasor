@@ -56,7 +56,9 @@ async function setup(
     chain: fakeChain(w.state),
     cc: fakeCc({ kind: "window", windowEnd: REAL_WINDOW_END, price: REAL_PRICE }),
     now: () => NOW,
-    ...(options.check === false ? {} : { allowance: { treasury: TREASURY } }),
+    allowedPlayers: "everyone" as const,
+    emails: "off" as const,
+    allowance: options.check === false ? ("off" as const) : { treasury: TREASURY },
   };
   const request: AttestRequest = {
     card: CARD,

@@ -8,6 +8,7 @@ import {
   fakeCc,
   fakeChain,
   NOW,
+  OPEN_GATES,
   REAL_PRICE,
   REAL_QUOTE,
   REAL_WINDOW_END,
@@ -27,6 +28,7 @@ async function start(configure: Parameters<typeof world>[0] = {}, options: Serve
     chain: fakeChain(w.state),
     cc: fakeCc({ kind: "window", windowEnd: REAL_WINDOW_END, price: REAL_PRICE }),
     now: () => NOW,
+    ...OPEN_GATES,
   };
   const logger = recordingLogger();
   const server = createAttestorServer(deps, logger, options);
@@ -83,6 +85,7 @@ describe("POST /attest", () => {
       chain: fakeChain(t.w.state),
       cc: fakeCc({ kind: "unreachable", detail: "x" }),
       now: () => NOW,
+      ...OPEN_GATES,
     };
     const server = createAttestorServer(deps, recordingLogger());
     servers.push(server);
@@ -109,7 +112,13 @@ describe("POST /attest", () => {
         requestQuote: async () => Promise.reject(new Error("x")),
       },
     };
-    const deps = { attestor: t.w.attestor, chain: fakeChain(t.w.state), cc: broken.cc, now: () => NOW };
+    const deps = {
+      attestor: t.w.attestor,
+      chain: fakeChain(t.w.state),
+      cc: broken.cc,
+      now: () => NOW,
+      ...OPEN_GATES,
+    };
     const logger = recordingLogger();
     const server = createAttestorServer(deps, logger);
     servers.push(server);

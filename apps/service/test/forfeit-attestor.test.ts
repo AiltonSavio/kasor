@@ -6,6 +6,7 @@ import {
   fakeCc,
   fakeChain,
   NOW,
+  OPEN_GATES,
   REAL_PRICE,
   REAL_QUOTE,
   REAL_WINDOW_END,
@@ -29,6 +30,7 @@ async function setup(options: Parameters<typeof world>[0] = {}, extra: Partial<A
     chain: fakeChain(w.state),
     cc: fakeCc({ kind: "window", windowEnd: REAL_WINDOW_END, price: REAL_PRICE }),
     now: () => NOW,
+    ...OPEN_GATES,
     ...extra,
   };
   const request: AttestRequest = {
@@ -111,10 +113,18 @@ describe("the list of allowed wallets", () => {
     expect(other.w.state.blockhashCalls).toBe(0);
   });
 
-  it("is open to everyone when the list is empty or absent", async () => {
+  it("is open to everyone only when it says everyone, and an empty list lets nobody in", async () => {
     const t = await setup();
-    expect(reason(await attestDraw(t.request, { ...t.deps, allowedPlayers: [] }))).toBe("ok");
-    expect(reason(await attestDraw(t.request, t.deps))).toBe("ok");
+    expect(reason(await attestDraw(t.request, { ...t.deps, allowedPlayers: "everyone" }))).toBe("ok");
+    const none = await attestDraw(t.request, { ...t.deps, allowedPlayers: [] });
+    expect(none).toMatchObject({ ok: false, reason: "player-not-allowed" });
+  });
+
+  it("cannot be left out of the dependencies: the types refuse", async () => {
+    const t = await setup();
+    // @ts-expect-error the three gates are required, so silence cannot switch one off
+    const missing: AttestDeps = { attestor: t.deps.attestor, chain: t.deps.chain, cc: t.deps.cc };
+    expect(missing.attestor).toBe(t.deps.attestor);
   });
 });
 

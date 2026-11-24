@@ -9,7 +9,7 @@ import {
 } from "@card-margin/sdk";
 import { address, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import type { QuoteOutcome } from "../src/cc";
+import type { QuoteFailure, QuoteOutcome } from "../src/cc";
 import type { LoanExit } from "../src/chain";
 import { Harness, T0 } from "./bot-harness";
 import { CARD, CC_PROGRAM, POLICY, REAL_QUOTE, TREASURY_WALLET, USDC_MINT } from "./support";
@@ -17,16 +17,21 @@ import { CARD, CC_PROGRAM, POLICY, REAL_QUOTE, TREASURY_WALLET, USDC_MINT } from
 const BIG = { discoveryIntervalSecs: 100_000_000 };
 /** The Loan `Harness.create` makes was drawn at T0 - 900 and its window ends at T0 + 3600: ten days after the Draw wins. */
 const START = Number(forfeitStart(BigInt(T0 + 3_600), BigInt(T0 - 900)));
-const noQuote: QuoteOutcome = {
-  kind: "unavailable",
-  cause: "insufficient-float",
-  status: 503,
-  detail: "INSUFFICIENT_FLOAT",
-};
 const quoteAt = (price: string): QuoteOutcome => ({
   kind: "quote",
   quote: { ...REAL_QUOTE, price } as unknown as CollectorCryptSettleQuote,
 });
+/** The only "no covering Quote" there is: a real, valid Quote one base unit under principal plus fee (20.20 USDC). */
+const noQuote: QuoteOutcome = quoteAt("20199999");
+const unknown = (cause: QuoteFailure, status = 503): QuoteOutcome => ({
+  kind: "unavailable",
+  cause,
+  status,
+  detail: cause,
+});
+/** Seconds the Bot waits after the forfeiture time before it sends, so the cluster's clock is surely past it. */
+const SLACK = 45;
+const SEND = START + SLACK;
 
 const FORFEIT_DISCRIMINATOR = (instructions: readonly Instruction[]) => {
   const data = instructions.at(-1)?.data ?? new Uint8Array();
@@ -49,23 +54,46 @@ describe("the time of forfeiture", () => {
 });
 
 describe("forfeiting an unpaid Loan", () => {
-  it("does not send `forfeit` one second before the time, and sends it at the time", async () => {
+  it("does not send `forfeit` before the time plus the slack, and sends it at that second", async () => {
     const h = await discovered();
     h.now = T0 + 602;
     await h.bot.tick();
-    h.now = START - 1;
+    h.now = SEND - 1;
     const wake = await h.bot.tick();
     expect(h.sent).toHaveLength(0);
-    expect(wake).toBe(START);
-    h.now = START;
+    expect(wake).toBe(SEND);
+    h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
     expect(FORFEIT_DISCRIMINATOR(h.sent[0]?.instructions ?? []).expectedLoanNumber).toBe(2n);
   });
 
-  it("moves the Card to the Config's Treasury with the Bot as caller, paying nothing and naming no buyer", async () => {
+  it("does not send at the forfeiture time itself: the cluster's clock may still be behind", async () => {
     const h = await discovered();
     h.now = START;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("treats `ForfeitNotOpen` as not yet: no alert, one more try a minute later", async () => {
+    const h = await discovered();
+    h.sendResult = (n) =>
+      n === 1
+        ? { ok: false, error: "simulation failed", programError: "ForfeitNotOpen" }
+        : { ok: true, signature: "OK" };
+    h.now = SEND;
+    const wake = await h.bot.tick();
+    expect(wake).toBe(SEND + 60);
+    expect(h.alerts.filter((a) => a.event === "forfeit-failed")).toHaveLength(0);
+    expect(h.events("forfeit-failed")).toHaveLength(0);
+    h.now = wake;
+    await h.bot.tick();
+    expect(h.events("loan-forfeit-sent")).toHaveLength(1);
+  });
+
+  it("moves the Card to the Config's Treasury with the Bot as caller, paying nothing and naming no buyer", async () => {
+    const h = await discovered();
+    h.now = SEND;
     await h.bot.tick();
     const sent = h.sent[0];
     expect(sent?.feePayer.address).toBe(h.signer.address);
@@ -83,7 +111,7 @@ describe("forfeiting an unpaid Loan", () => {
 
   it("sends it once, tells the log and the webhook, and forgets the Loan", async () => {
     const h = await discovered();
-    h.now = START;
+    h.now = SEND;
     await h.bot.tick();
     expect(h.events("loan-forfeit-sent")).toHaveLength(1);
     expect(h.events("loan-forfeit-sent")[0]?.fields).toMatchObject({ signature: "SIG", loanNumber: 2n });
@@ -101,7 +129,7 @@ describe("forfeiting an unpaid Loan", () => {
     await h.addLoan(third, { loanNumber: 52n, drawnAt: BigInt(T0 - 900), windowEnd: BigInt(T0 + 3_600) });
     h.bot = h.build({ ...BIG });
     await h.bot.tick();
-    h.now = START;
+    h.now = SEND;
     await h.bot.tick();
     const numbers = h.sent.map((s) => FORFEIT_DISCRIMINATOR(s.instructions).expectedLoanNumber).sort();
     expect(numbers).toEqual([2n, 51n, 52n]);
@@ -122,7 +150,7 @@ describe("a Settle always comes first", () => {
   it("settles instead when a Quote covers the debt at the forfeiture time", async () => {
     const h = await discovered();
     h.quote = () => quoteAt("20200000");
-    h.now = START;
+    h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
     expect(
@@ -136,44 +164,150 @@ describe("a Settle always comes first", () => {
   it("forfeits when the Quote is one base unit under the debt, and settles at the debt", async () => {
     const under = await discovered();
     under.quote = () => quoteAt("20199999");
-    under.now = START;
+    under.now = SEND;
     await under.bot.tick();
     expect(FORFEIT_DISCRIMINATOR(under.sent[0]?.instructions ?? []).expectedLoanNumber).toBe(2n);
     expect(under.events("price-below-debt")).toHaveLength(1);
 
     const at = await discovered();
     at.quote = () => quoteAt("20200000");
-    at.now = START;
+    at.now = SEND;
     await at.bot.tick();
     expect(at.events("loan-settled")).toHaveLength(1);
   });
 
-  it("does not forfeit while Collector Crypt cannot be asked, and does a day after the time", async () => {
-    for (const cause of ["api-down", "rate-limited", "busy"] as const) {
+  const UNKNOWN_CAUSES: [QuoteFailure, number][] = [
+    ["insufficient-float", 503],
+    ["api-down", 502],
+    ["rate-limited", 429],
+    ["busy", 0],
+    ["rejected", 403],
+    ["not-owner", 403],
+    ["signer-mismatch", 503],
+    ["card-invalid", 409],
+  ];
+
+  it.each(UNKNOWN_CAUSES)(
+    "%s is not Collector Crypt refusing to buy: no forfeit, an alert, and it keeps asking",
+    async (cause, status) => {
       const h = await discovered();
-      h.quote = () => ({ kind: "unavailable", cause, status: 0, detail: "x" });
-      h.now = START;
-      await h.bot.tick();
-      h.now = START + 86_399;
+      h.quote = () => unknown(cause, status);
+      h.now = SEND;
       await h.bot.tick();
       expect(h.sent).toHaveLength(0);
-      expect(h.events("forfeit-waiting").length).toBeGreaterThan(0);
-      h.now = START + 86_400;
+      expect(h.alerts.filter((a) => a.event === "forfeit-held-unknown-quote")).toHaveLength(1);
+      expect(h.alerts.find((a) => a.event === "forfeit-held-unknown-quote")?.lastReason).toBe(cause);
+      const asked = h.quoteCalls;
+      // ten days on: still no forfeit, still asking, and one alert a day at most
+      for (let day = 1; day <= 10; day++) {
+        const at = SEND + day * 86_400;
+        while (h.now < at) {
+          const wake = await h.bot.tick();
+          h.now = Math.min(Math.max(wake, h.now + 1), at);
+        }
+        await h.bot.tick();
+      }
+      expect(h.sent).toHaveLength(0);
+      expect(h.quoteCalls).toBeGreaterThan(asked);
+      expect(h.quoteCalls - asked).toBeLessThanOrEqual(10 * 5);
+      const held = h.alerts.filter((a) => a.event === "forfeit-held-unknown-quote").length;
+      expect(held).toBeGreaterThanOrEqual(10);
+      expect(held).toBeLessThanOrEqual(12);
+    },
+  );
+
+  it("forfeits on a real Quote under the debt, and on nothing else", async () => {
+    const h = await discovered();
+    h.quote = () => quoteAt("20199999");
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.events("price-below-debt")).toHaveLength(1);
+  });
+
+  it("does not take the answer of a Quote that is not valid for a Quote at all", async () => {
+    for (const price of ["", "abc", "-5", "1.5", "0x10"]) {
+      const h = await discovered();
+      h.quote = () => ({
+        kind: "unavailable",
+        cause: "api-down",
+        status: 200,
+        detail: `unreadable Quote price ${price}`,
+      });
+      h.now = SEND;
       await h.bot.tick();
-      expect(h.sent).toHaveLength(1);
-      expect(FORFEIT_DISCRIMINATOR(h.sent[0]?.instructions ?? []).expectedLoanNumber).toBe(2n);
+      expect(h.sent).toHaveLength(0);
     }
+  });
+
+  describe("the one switch for all Loans at once", () => {
+    const WAIT = 86_400;
+
+    it("forfeits an unknown-answer Loan only once the switch's time has passed after the forfeiture time", async () => {
+      for (const cause of ["api-down", "rate-limited", "busy", "insufficient-float"] as const) {
+        const h = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
+        h.quote = () => unknown(cause);
+        h.now = SEND;
+        await h.bot.tick();
+        h.now = START + WAIT - 1;
+        await h.bot.tick();
+        expect(h.sent).toHaveLength(0);
+        h.now = START + WAIT + SLACK;
+        await h.bot.tick();
+        expect(h.sent).toHaveLength(1);
+        expect(FORFEIT_DISCRIMINATOR(h.sent[0]?.instructions ?? []).expectedLoanNumber).toBe(2n);
+      }
+    });
+
+    it("never forfeits for the causes that need a person, switch or no switch", async () => {
+      for (const cause of ["card-invalid", "not-owner", "signer-mismatch", "rejected"] as const) {
+        const h = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
+        h.quote = () => unknown(cause);
+        h.now = START + 30 * 86_400;
+        await h.bot.tick();
+        expect(h.sent).toHaveLength(0);
+      }
+    });
+
+    it("applies to every eligible Loan alike, not to a chosen few", async () => {
+      const h = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
+      await h.addLoan(POLICY, { loanNumber: 51n, drawnAt: BigInt(T0 - 900), windowEnd: BigInt(T0 + 3_600) });
+      h.bot = h.build({ ...BIG, forfeitWhenUnknownAfterSecs: WAIT });
+      await h.bot.tick();
+      h.quote = () => unknown("api-down");
+      h.now = START + WAIT + SLACK;
+      await h.bot.tick();
+      expect(h.sent).toHaveLength(2);
+    });
+
+    it("is off unless it is set", async () => {
+      const h = await discovered();
+      h.quote = () => unknown("api-down");
+      h.now = START + 365 * 86_400;
+      await h.bot.tick();
+      expect(h.sent).toHaveLength(0);
+    });
+
+    it("is announced loudly when the Bot starts with it on, and not when it is off", async () => {
+      const on = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
+      expect(on.events("forfeit-when-unknown-enabled")).toHaveLength(1);
+      expect(on.events("forfeit-when-unknown-enabled")[0]).toMatchObject({ level: "error" });
+      const off = await discovered();
+      expect(off.events("forfeit-when-unknown-enabled")).toHaveLength(0);
+    });
   });
 
   it("does not forfeit a Loan whose Settle fails with a covering Quote: it alerts and keeps trying", async () => {
     const h = await discovered();
     h.quote = () => quoteAt("28050000");
     h.sendResult = () => ({ ok: false, error: "simulation failed", programError: "AllowanceExhausted" });
-    h.now = START;
+    h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
     expect(h.events("loan-forfeit-sent")).toHaveLength(0);
     expect(h.alerts.filter((a) => a.event === "settle-failed")).toHaveLength(1);
+    // at the forfeiture time it says again that the Loan is held for a person
+    expect(h.alerts.filter((a) => a.event === "forfeit-held-covering-quote")).toHaveLength(1);
     h.now = START + 1_000_000;
     await h.bot.tick();
     expect(h.alerts.filter((a) => a.event === "settle-failed")).toHaveLength(1);
@@ -208,7 +342,7 @@ describe("a Settle whose outcome is uncertain", () => {
 
   it("blocks a forfeit while its status is unknown", async () => {
     const h = await withUncertainSettle();
-    h.now = START;
+    h.now = SEND;
     await h.bot.tick();
     h.now = START + 60;
     await h.bot.tick();
@@ -219,7 +353,7 @@ describe("a Settle whose outcome is uncertain", () => {
   it("forfeits once its blockhash expired without it landing", async () => {
     const h = await withUncertainSettle();
     h.statuses.set("UNC", "failed");
-    h.now = START;
+    h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(2);
     expect(FORFEIT_DISCRIMINATOR(h.sent[1]?.instructions ?? []).expectedLoanNumber).toBe(2n);
@@ -230,7 +364,7 @@ describe("a Settle whose outcome is uncertain", () => {
     h.statuses.set("UNC", "confirmed");
     h.loans.clear();
     h.exit = { kind: "settled", signature: "UNC", caller: h.signer.address, price: 28_050_000n };
-    h.now = START;
+    h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
     // our own Settle, seen late: logged as settled, not as someone else's
@@ -243,7 +377,7 @@ describe("a forfeit that fails", () => {
   it("alerts once, leaves the Loan alone and tries again no sooner than an hour later", async () => {
     const h = await discovered();
     h.sendResult = () => ({ ok: false, error: "simulation failed", programError: "CardFrozen" });
-    h.now = START;
+    h.now = SEND;
     const wake = await h.bot.tick();
     expect(h.sent).toHaveLength(1);
     expect(wake - START).toBeGreaterThanOrEqual(3_600);
@@ -262,7 +396,7 @@ describe("a forfeit that fails", () => {
   it("does not loop tightly over a day of failures", async () => {
     const h = await discovered();
     h.sendResult = () => ({ ok: false, error: "simulation failed", programError: "CardFrozen" });
-    h.now = START;
+    h.now = SEND;
     while (h.now < START + 86_400) {
       const wake = await h.bot.tick();
       h.now = Math.max(wake, h.now + 1);
@@ -277,7 +411,7 @@ describe("a forfeit that fails", () => {
       frozen
         ? { ok: false, error: "simulation failed", programError: "CardFrozen" }
         : { ok: true, signature: "OK" };
-    h.now = START;
+    h.now = SEND;
     const wake = await h.bot.tick();
     frozen = false;
     h.now = wake;
@@ -431,7 +565,7 @@ describe("the email", () => {
 
     const forfeitedByUs = await discovered();
     await record(forfeitedByUs);
-    forfeitedByUs.now = START;
+    forfeitedByUs.now = SEND;
     await forfeitedByUs.bot.tick();
     expect(forfeitedByUs.events("loan-forfeit-sent")).toHaveLength(1);
     expect(await forfeitedByUs.emails.get(CARD, 2n)).toBeNull();

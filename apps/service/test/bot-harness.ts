@@ -16,7 +16,7 @@ export const SETTINGS: BotSettings = {
   minBotLamports: 50_000_000n,
   graceRetrySecs: 21_600,
   deadlineSlackSecs: 2,
-  forfeitApiGraceSecs: 86_400,
+  forfeitSlackSecs: 45,
 };
 
 export class Harness {

@@ -202,3 +202,6 @@ export async function lookupTableFor(collection: Address = COLLECTION): Promise<
   });
   return { [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: addresses };
 }
+
+/** The gates left wide open on purpose, as a test that is not about them says so. */
+export const OPEN_GATES = { allowedPlayers: "everyone", allowance: "off", emails: "off" } as const;

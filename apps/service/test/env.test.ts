@@ -10,6 +10,7 @@ const common = {
 const attestorEnv = {
   ...common,
   CC_TREASURY_ACCOUNT: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
+  ALLOWED_PLAYERS: "*",
   ATTESTOR_KEY_FILE: "/keys/attestor.json",
   LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
 };
@@ -95,10 +96,9 @@ describe("the buyback allowance check", () => {
 });
 
 describe("the list of allowed wallets and the email directory", () => {
-  it("is empty by default, and reads a comma separated list of addresses", () => {
-    const config = loadAttestorConfig(attestorEnv);
-    expect(config.allowedPlayers).toEqual([]);
-    expect(config.emailStoreDir).toBeUndefined();
+  it("everyone only on a star, otherwise a comma separated list of addresses", () => {
+    expect(loadAttestorConfig(attestorEnv).allowedPlayers).toBe("everyone");
+    expect(loadAttestorConfig(attestorEnv).emailStoreDir).toBeUndefined();
     const listed = loadAttestorConfig({
       ...attestorEnv,
       ALLOWED_PLAYERS:
@@ -109,9 +109,43 @@ describe("the list of allowed wallets and the email directory", () => {
     expect(listed.emailStoreDir).toBe("/var/lib/card-margin/emails");
   });
 
+  it("is required: absent, empty or misspelled stops the start, naming the variable", () => {
+    const { ALLOWED_PLAYERS: _gone, ...without } = attestorEnv;
+    expect(problems(() => loadAttestorConfig(without)).join()).toContain("ALLOWED_PLAYERS is required");
+    expect(problems(() => loadAttestorConfig({ ...without, ALLOWED_PLAYERS: "" })).join()).toContain(
+      "ALLOWED_PLAYERS",
+    );
+    // the wrong spelling of the name is the same as absent
+    expect(problems(() => loadAttestorConfig({ ...without, ALLOWED_PLAYER: "*" })).join()).toContain(
+      "ALLOWED_PLAYERS",
+    );
+    for (const wrong of ["everyone", "all", "**", "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w,*"]) {
+      expect(problems(() => loadAttestorConfig({ ...attestorEnv, ALLOWED_PLAYERS: wrong })).join()).toContain(
+        "ALLOWED_PLAYERS",
+      );
+    }
+  });
+
   it("refuses a list that holds something that is not an address, naming the variable", () => {
     const found = problems(() => loadAttestorConfig({ ...attestorEnv, ALLOWED_PLAYERS: "4f1Ze79z,xyz" }));
     expect(found.join()).toContain("ALLOWED_PLAYERS");
+  });
+});
+
+describe("the operator's switch to forfeit on unknown answers", () => {
+  it("is off unless the variable is set, and reads it as a whole number of seconds", () => {
+    expect(loadBotConfig(botEnv).forfeitWhenUnknownAfterSecs).toBeUndefined();
+    expect(
+      loadBotConfig({ ...botEnv, FORFEIT_WHEN_UNKNOWN_AFTER_SECS: "172800" }).forfeitWhenUnknownAfterSecs,
+    ).toBe(172_800);
+  });
+
+  it("refuses a value that is not a number or is shorter than an hour", () => {
+    for (const bad of ["soon", "10", "-5", "1.5"]) {
+      expect(
+        problems(() => loadBotConfig({ ...botEnv, FORFEIT_WHEN_UNKNOWN_AFTER_SECS: bad })).join(),
+      ).toContain("FORFEIT_WHEN_UNKNOWN_AFTER_SECS");
+    }
   });
 });
 
@@ -124,7 +158,7 @@ describe("Settle Bot configuration", () => {
       retryBaseSecs: 15,
       retryMaxSecs: 300,
       graceRetrySecs: 21_600,
-      forfeitApiGraceSecs: 86_400,
+      forfeitWhenUnknownAfterSecs: undefined,
       emailStoreDir: undefined,
       alertWebhookUrl: undefined,
     });

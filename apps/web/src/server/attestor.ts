@@ -1,7 +1,14 @@
 // The one place the web app meets the Attestor: the service package's `attestDraw`, run in the route handler on the
 // server. The Attestor's key file is read here and nowhere else; it is never sent to the browser or logged. If its
 // path is not configured, no Draw is started and the answer says so plainly.
-import { loadSigner, attestDraw as serviceAttestDraw } from "@card-margin/service";
+import {
+  attestorGateFromEnv,
+  ConfigError,
+  describeGate,
+  jsonLogger,
+  loadSigner,
+  attestDraw as serviceAttestDraw,
+} from "@card-margin/service";
 import type { CustodyQuote } from "@/lib/cc";
 import { createAttestorDeps } from "./attestor-deps";
 
@@ -81,20 +88,42 @@ type Deps = Parameters<typeof serviceAttestDraw>[1];
 
 let deps: Promise<Deps> | undefined;
 
-/** Built once from this server's own environment; the key file is read here. */
+/** Forgets the dependencies built from the environment; only the tests need it. */
+export function resetAttestorDepsForTests() {
+  deps = undefined;
+}
+
+/**
+ * Built once from this server's own environment; the key file is read here. The gates (who may borrow, the buyback
+ * allowance check, the email store) come from the same parser the Attestor's own server uses, and a configuration that
+ * does not parse stops the build, so no Draw is signed.
+ */
 function getDeps(keyFile: string): Promise<Deps> {
   deps ??= (async () => {
+    const gate = attestorGateFromEnv(process.env);
     const { signer } = await loadSigner(keyFile);
-    return createAttestorDeps({
+    const built = await createAttestorDeps({
       signer,
       rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
       ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
+      gate,
     });
+    jsonLogger().info("attestor-gate", describeGate(gate));
+    return built;
   })();
   deps.catch(() => {
     deps = undefined;
   });
   return deps;
+}
+
+/** What the sheet may offer: the email field only when a store is configured and the gates parse. */
+export function attestorCapabilities(): { email: boolean } {
+  try {
+    return { email: attestorGateFromEnv(process.env).emails !== "off" };
+  } catch {
+    return { email: false };
+  }
 }
 
 export async function attestDraw(input: AttestInput): Promise<AttestResult> {
@@ -110,7 +139,19 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
   let resolved: Deps;
   try {
     resolved = await getDeps(keyFile);
-  } catch {
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      // The server's gates did not parse: nothing is signed, and the operator reads why in the server log.
+      console.error(
+        JSON.stringify({ level: "error", event: "attestor-not-configured", problem: error.message }),
+      );
+      return {
+        ok: false,
+        kind: "unavailable",
+        reason: "attestor-not-configured",
+        message: "The Attestor is not configured on this server, so no loan can be started.",
+      };
+    }
     return {
       ok: false,
       kind: "unavailable",

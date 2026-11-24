@@ -2,8 +2,8 @@
 
 import { createCollectorCrypt } from "./cc";
 import { createChain, loadLookupTable } from "./chain";
-import { fileEmailStore } from "./email";
 import { ConfigError, loadAttestorConfig } from "./env";
+import { describeGate, gateDepsFrom } from "./gate";
 import { createAttestorServer } from "./http";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
@@ -14,14 +14,13 @@ try {
   const config = loadAttestorConfig(process.env);
   const { signer, looseMode } = await loadSigner(config.attestorKeyFile);
   if (looseMode) logger.warn("key-file-readable-by-others", { path: config.attestorKeyFile });
+  const gate = gateDepsFrom(config);
   const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
   const server = createAttestorServer(
     {
       attestor: signer,
       lookupTables,
-      allowedPlayers: config.allowedPlayers,
-      ...(config.emailStoreDir ? { emails: fileEmailStore(config.emailStoreDir) } : {}),
-      ...(config.allowanceTreasury ? { allowance: { treasury: config.allowanceTreasury } } : {}),
+      ...gate,
       chain: createChain({ rpcUrl: config.rpcUrl }),
       cc: createCollectorCrypt({
         baseUrl: config.ccApiBase,
@@ -35,7 +34,7 @@ try {
   );
   server.listen(config.port, config.host, () => {
     logger.info("attestor-listening", {
-      allowanceCheck: config.allowanceTreasury ?? "off",
+      ...describeGate(gate),
       host: config.host,
       port: config.port,
       attestor: signer.address,

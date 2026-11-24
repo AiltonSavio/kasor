@@ -46,7 +46,7 @@ import { SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
 import type { BotChain, SendResult } from "../src/chain";
 import { recordingLogger } from "../src/log";
-import { CC_PROGRAM, POLICY, USDC, USDC_MINT } from "./support";
+import { CC_PROGRAM, OPEN_GATES, POLICY, USDC, USDC_MINT } from "./support";
 
 const sdkTest = (name: string) =>
   fileURLToPath(new URL(`../../../packages/sdk/test/${name}`, import.meta.url));
@@ -281,6 +281,7 @@ async function drawnLoan() {
         },
       },
       now: clockNow,
+      ...OPEN_GATES,
     },
   );
   if (!draw.ok) throw new Error(`the Attestor refused: ${draw.reason}: ${draw.message}`);
@@ -387,7 +388,7 @@ maybe("the service against the real program in LiteSVM", () => {
         retryMaxSecs: 300,
         minBotLamports: 1n,
         graceRetrySecs: 21_600,
-        forfeitApiGraceSecs: 86_400,
+        forfeitSlackSecs: 45,
         deadlineSlackSecs: 2,
       },
       now: () => nowSecs,
@@ -428,25 +429,12 @@ maybe("the service against the real program in LiteSVM", () => {
       buybackWindow: async () => ({ kind: "no-buyback" }),
       requestQuote: async (): Promise<QuoteOutcome> => {
         quotes++;
-        if (!quoteAvailable())
-          return {
-            kind: "unavailable",
-            cause: "insufficient-float",
-            status: 503,
-            detail: "INSUFFICIENT_FLOAT",
-          };
+        // not available means a real Quote one base unit under the debt (30.3 USDC): the only way to say no
+        const price = quoteAvailable() ? 50n * USDC : 30n * USDC + 299_999n;
         const expiresAt = svm.getClock().unixTimestamp + 600n;
         return {
           kind: "quote",
-          quote: await testQuote(
-            quoteKeys,
-            custody,
-            card,
-            50n * USDC,
-            expiresAt,
-            9000n + BigInt(quotes),
-            lane,
-          ),
+          quote: await testQuote(quoteKeys, custody, card, price, expiresAt, 9000n + BigInt(quotes), lane),
         };
       },
     };
@@ -463,7 +451,7 @@ maybe("the service against the real program in LiteSVM", () => {
         minBotLamports: 1n,
         deadlineSlackSecs: 2,
         graceRetrySecs: 21_600,
-        forfeitApiGraceSecs: 86_400,
+        forfeitSlackSecs: 45,
       },
       now: () => Number(svm.getClock().unixTimestamp),
       random: () => 0.5,
@@ -515,7 +503,7 @@ maybe("the service against the real program in LiteSVM", () => {
     await t.settleBot.tick();
     expect(svm.getAccount(loanAddress).exists).toBe(true);
     expect(t.logger.records.filter((r) => r.event === "loan-forfeit-sent")).toHaveLength(0);
-    t.setClock(start);
+    t.setClock(start + 45n);
     await t.settleBot.tick();
     expect(t.logger.records.filter((r) => r.event === "loan-forfeit-sent")).toHaveLength(1);
     expect(svm.getAccount(loanAddress).exists).toBe(false);
@@ -540,7 +528,7 @@ maybe("the service against the real program in LiteSVM", () => {
     t.setClock(start - 1n);
     await t.settleBot.tick();
     available = true;
-    t.setClock(start);
+    t.setClock(start + 45n);
     await t.settleBot.tick();
     expect(t.logger.records.filter((r) => r.event === "loan-settled")).toHaveLength(1);
     expect(t.logger.records.filter((r) => r.event === "loan-forfeit-sent")).toHaveLength(0);
@@ -558,7 +546,7 @@ maybe("the service against the real program in LiteSVM", () => {
     const t = await botFor(ctx, () => false);
     await t.settleBot.tick();
     const start = forfeitStart(drawn.windowEnd, drawn.drawnAt);
-    t.setClock(start);
+    t.setClock(start + 45n);
     const wake = await t.settleBot.tick();
     expect(svm.getAccount(loanAddress).exists).toBe(true);
     expect(holderOf(svm, card)).toBe(custody);

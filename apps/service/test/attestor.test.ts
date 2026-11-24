@@ -45,6 +45,7 @@ import {
   loanAddress,
   lookupTableFor,
   NOW,
+  OPEN_GATES,
   POLICY,
   REAL_PRICE,
   REAL_QUOTE,
@@ -68,7 +69,7 @@ async function setup(options: Parameters<typeof world>[0] = {}, window = REAL_WI
     },
   };
   const cc = fakeCc({ kind: "window", windowEnd: window, price: REAL_PRICE });
-  const deps: AttestDeps = { attestor, chain: fakeChain(w.state), cc, now: () => NOW };
+  const deps: AttestDeps = { attestor, chain: fakeChain(w.state), cc, now: () => NOW, ...OPEN_GATES };
   const request: AttestRequest = {
     card: CARD,
     player: w.player.address,
