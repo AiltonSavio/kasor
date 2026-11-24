@@ -3,6 +3,13 @@ import type { SimBet } from "./sim";
 /** A bet the Player placed, remembered in this browser per Card so a reload finds it again. */
 export type StoredBet =
   | {
+      /** The Loan paid out but the bet was not placed: the Card says so and offers the Loan's own exits. */
+      kind: "failed";
+      card: string;
+      owner: string;
+      message: string;
+    }
+  | {
       kind: "order";
       card: string;
       owner: string;
@@ -47,7 +54,10 @@ export function encodeBet(bet: StoredBet): string {
 
 export function decodeBet(text: string): StoredBet {
   const bet = JSON.parse(text, reviver) as StoredBet;
-  if ((bet.kind !== "order" && bet.kind !== "stand-in") || typeof bet.card !== "string")
+  if (
+    (bet.kind !== "order" && bet.kind !== "stand-in" && bet.kind !== "failed") ||
+    typeof bet.card !== "string"
+  )
     throw new Error("Not a saved bet");
   return bet;
 }
@@ -70,4 +80,23 @@ export function loadBet(
   } catch {
     return undefined;
   }
+}
+
+/** What every kind of bet shares for the screens: its question, its outcome, what was put in, when it closes, and whether it is a Yes. */
+export function betSummary(bet: Exclude<StoredBet, { kind: "failed" }>): {
+  title: string;
+  label: string;
+  isYes: boolean;
+  amount: bigint;
+  closeTime: bigint;
+} {
+  return bet.kind === "order"
+    ? { title: bet.title, label: bet.label, isYes: bet.isYes, amount: bet.amount, closeTime: bet.closeTime }
+    : {
+        title: bet.title,
+        label: bet.label,
+        isYes: bet.bet.isYes,
+        amount: bet.amount,
+        closeTime: bet.bet.closeTime,
+      };
 }

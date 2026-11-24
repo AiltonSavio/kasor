@@ -588,3 +588,86 @@ describe("claiming a win", () => {
     expect(saved[0].kind === "stand-in" && saved[0].bet.claimedAt).toBe(T0 + 5n);
   });
 });
+
+describe("the price moved between choosing and approving", () => {
+  const placedFigures = {
+    contractsMicro: BigInt(build.order.contractsMicro),
+    feeUsd: BigInt(build.order.estimatedTotalFeeUsd),
+  };
+  const run = async (
+    shown: { contractsMicro: bigint; feeUsd: bigint | null } | undefined,
+    confirm: ((f: unknown) => Promise<boolean>) | undefined,
+  ) => {
+    const w = wallet();
+    const send = vi.fn(async () => "S");
+    const out = await runBet({
+      wallet: w,
+      card: CARD,
+      pick: { ...pick, shown },
+      title: "t",
+      network: "mainnet",
+      onProgress: () => {},
+      confirm: confirm as never,
+      deps: { fetch: (async () => res(200, build)) as never, send, save: () => {}, now: () => T0 },
+    });
+    return { out, w, send };
+  };
+
+  it("does not ask again when the build matches what was shown", async () => {
+    const confirm = vi.fn(async () => true);
+    const { out } = await run({ ...placedFigures }, confirm);
+    expect(out.ok).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("asks with the build's own figures when they differ, and signs nothing if the Player says no", async () => {
+    const confirm = vi.fn(async () => false);
+    const { out, w, send } = await run({ contractsMicro: 6_000_000n, feeUsd: 100_000n }, confirm);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect((confirm.mock.calls[0] as unknown[])[0]).toMatchObject({
+      contractsMicro: placedFigures.contractsMicro,
+      feeUsd: placedFigures.feeUsd,
+      payoutUsd: BigInt(build.order.payoutUsd),
+      moved: true,
+    });
+    expect(out.ok).toBe(false);
+    expect(w.signed).toHaveLength(0);
+    expect(send).not.toHaveBeenCalled();
+    if (!out.ok) expect(out.message).toMatch(/not placed/i);
+  });
+
+  it("signs after the Player confirms the new figures", async () => {
+    const { out, w } = await run({ contractsMicro: 6_000_000n, feeUsd: 100_000n }, async () => true);
+    expect(out.ok).toBe(true);
+    expect(w.signed).toHaveLength(1);
+  });
+
+  it("asks when nothing was shown, as before any build the fee is not known", async () => {
+    const confirm = vi.fn(async () => true);
+    await run(undefined, confirm);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("a small difference in contracts is not a move; a fee more than a cent higher is", async () => {
+    const same = vi.fn(async () => true);
+    await run({ contractsMicro: placedFigures.contractsMicro + 50_000n, feeUsd: placedFigures.feeUsd }, same);
+    expect(same).not.toHaveBeenCalled();
+    const fee = vi.fn(async () => true);
+    await run({ contractsMicro: placedFigures.contractsMicro, feeUsd: placedFigures.feeUsd - 20_000n }, fee);
+    expect(fee).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a bet that was not placed after the Loan paid out", () => {
+  it("is remembered as not placed so the Card can say so", async () => {
+    const { decodeBet, encodeBet } = await import("../src/lib/predict/store");
+    const failed: StoredBet = {
+      kind: "failed",
+      card: CARD,
+      owner: OWNER,
+      message: "We could not place the bet.",
+    };
+    expect(decodeBet(encodeBet(failed))).toEqual(failed);
+    expect((await readBetState(failed)).state).toEqual({ kind: "failed" });
+  });
+});

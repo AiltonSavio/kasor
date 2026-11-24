@@ -20,6 +20,13 @@ export type Position = {
   /** The position account, when the API named it. */
   pubkey: string | null;
   marketId: string | null;
+  /** Average entry price, mark price, mark-to-market value and cost, in USD micro-units, as the API gives them. */
+  avgPriceUsd: bigint | null;
+  markPriceUsd: bigint | null;
+  valueUsd: bigint | null;
+  costUsd: bigint | null;
+  /** Profit or loss after fees, signed. */
+  pnlUsd: bigint | null;
   isYes: boolean;
   /** Micro-contracts: 1,000,000 is one contract, which pays $1 (1,000,000 micro-USD) if it wins. */
   contractsMicro: bigint;
@@ -42,7 +49,13 @@ export function parsePosition(body: unknown): Position {
   const market = obj(p.marketMetadata);
   const status = market?.status;
   const result = market?.result;
+  const usd = (v: unknown): bigint | null => (typeof v === "string" && /^-?\d+$/.test(v) ? BigInt(v) : null);
   return {
+    avgPriceUsd: usd(p.avgPriceUsd),
+    markPriceUsd: usd(p.markPriceUsd),
+    valueUsd: usd(p.valueUsd),
+    costUsd: usd(p.totalCostUsd),
+    pnlUsd: usd(p.pnlUsdAfterFees ?? p.pnlUsd),
     pubkey: typeof p.pubkey === "string" ? p.pubkey : null,
     marketId: typeof p.marketId === "string" ? p.marketId : null,
     isYes: p.isYes,

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   amountAtStep,
   chipActive,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/amount";
 import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
+  deadlineFor,
   drawRange,
   formatDeadline,
   formatTimeLeft,
@@ -32,25 +33,52 @@ import { changeText, fetchStats, type Stats, statsChange } from "@/lib/marketSta
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
+import { fetchPredictFeed } from "@/lib/predict/client";
+import type { PredictChoice } from "@/lib/predict/markets";
+import { selectChoices } from "@/lib/predict/markets";
+import { placeSimulatedBet } from "@/lib/predict/sim";
+import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
+import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { termsAvailable } from "@/lib/termsText";
 import { fetchMarketPrice, tradeQuote } from "@/lib/trade";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
 import { PinnedBar } from "./PinnedBar";
+import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
 import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
 
-export type TicketChoice = {
+type Tab = "perps" | "predictions";
+
+type ChoiceBase = {
   principal: bigint;
-  market: MarketKey;
-  side: Side;
-  leverage: Leverage;
   /** The earliest Deadline the ticket showed, in unix seconds: the Draw must not set an earlier one. */
   minDeadline: bigint;
   /** Optional; used once, for a message if the automatic sale fails. */
   email?: string;
+};
+
+/** A perp trade: the market, the side and the leverage. */
+export type PerpChoice = ChoiceBase & {
+  market: MarketKey;
+  side: Side;
+  leverage: Leverage;
+};
+
+/** A bet on a prediction market: the borrowed amount is the amount bet. */
+export type PredictionChoice = ChoiceBase & {
+  pick: BetPick;
+  /** The event's title, kept with the bet. */
+  title: string;
+};
+
+export type TicketChoice = PerpChoice | PredictionChoice;
+
+const contractsText = (micro: bigint) => {
+  const text = (Number(micro) / 1_000_000).toFixed(1).replace(/\.0$/, "");
+  return `${text} contracts`;
 };
 
 /** Leverage is preselected at 3x; 10x stays the top. */
@@ -75,6 +103,7 @@ export function TradeTicket({
   cannotBorrow: refused,
   onBorrow,
   onBack,
+  preview,
 }: {
   reveal: Reveal;
   limits: Limits;
@@ -85,32 +114,66 @@ export function TradeTicket({
   cannotBorrow?: string;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
+  /** Dev pages only: fixed data for the Predictions tab, so its states can be seen without the network. */
+  preview?: {
+    tab?: Tab;
+    feed: FeedState;
+    choices: PredictChoice[];
+    eventId?: string;
+    outcomeKey?: string;
+    now?: bigint;
+  };
 }) {
-  const range = drawRange(reveal.buyback, limits);
+  const loanRange = drawRange(reveal.buyback, limits);
+  const [tab, setTab] = useState<Tab>(preview?.tab ?? "perps");
+  // On the Predictions tab the amount borrowed is the amount bet, so its lowest is raised to the smallest order.
+  const range = tab === "predictions" && loanRange ? betRange(loanRange) : loanRange;
+  const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
+  const [strikeId, setStrikeId] = useState<string>();
+  const [outcomeKey, setOutcomeKey] = useState<string | undefined>(preview?.outcomeKey);
+  const [feed, setFeed] = useState<{ state: FeedState; events: unknown[] }>({
+    state: preview?.feed ?? "loading",
+    events: [],
+  });
   const [market, setMarket] = useState<MarketKey>(DEFAULT_MARKET);
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
   const [amountText, setAmountText] = useState(() =>
-    range ? dollars(quickAmount(range, 0.5)).replace(/\.00$/, "") : "",
+    loanRange ? dollars(quickAmount(loanRange, 0.5)).replace(/\.00$/, "") : "",
   );
   const [emailText, setEmailText] = useState("");
   const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
   useEffect(() => {
     let cancelled = false;
+    if (preview) return;
     fetchCapabilities().then((c) => !cancelled && setCapabilities(c));
     return () => {
       cancelled = true;
     };
-  }, []);
-  const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
+  }, [preview]);
+  const [now, setNow] = useState(() => preview?.now ?? BigInt(Math.floor(Date.now() / 1000)));
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [stats, setStats] = useState<Partial<Record<MarketKey, Stats>>>({});
   const [points, setPoints] = useState<{ time: number; price: bigint }[]>([]);
 
+  const previewNow = preview?.now;
   useEffect(() => {
+    if (previewNow !== undefined) return;
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
     return () => clearInterval(id);
+  }, [previewNow]);
+
+  // The Predictions tab's events, read from our own list the first time the tab opens and again on a retry.
+  const readFeed = useCallback(() => {
+    setFeed((f) => ({ ...f, state: "loading" }));
+    fetchPredictFeed().then(
+      (body) => setFeed({ state: "ready", events: body.events }),
+      () => setFeed({ state: "error", events: [] }),
+    );
   }, []);
+  useEffect(() => {
+    if (tab === "predictions" && !preview) readFeed();
+  }, [tab, preview, readFeed]);
 
   // Every market's live price and 24-hour change, for the three chips; read again every 15 seconds.
   useEffect(() => {
@@ -177,6 +240,70 @@ export function TradeTicket({
     price !== undefined;
   const borrowUpTo = range ? formatUsdc(range.max) : "nothing";
 
+  // The Predictions tab: the events that fit this Loan's Deadline, the chosen event and outcome, and what the amount buys.
+  const loanDeadline = deadlineFor(now, windowEnd, limits);
+  const choices = useMemo(
+    () =>
+      preview
+        ? preview.choices
+        : selectChoices(feed.events, { now, deadline: loanDeadline.ok ? loanDeadline.deadline : 0n }),
+    [preview, feed.events, now, loanDeadline],
+  );
+  const selected = choices.find((c) => c.eventId === eventId);
+  const chosen = selected
+    ? outcomesOf(selected, strikeId).find((o) => `${o.marketId}:${o.side}` === outcomeKey)
+    : undefined;
+  const chosenOption = selected?.options.find((o) => o.marketId === chosen?.marketId);
+  const figures = (() => {
+    if (!chosen || !chosenOption || principal === undefined) return undefined;
+    if (NETWORK !== "mainnet") {
+      try {
+        const bet = placeSimulatedBet({ market: chosenOption, side: chosen.side, amount: principal, now });
+        return {
+          contracts: bet.contractsMicro,
+          payout: bet.contractsMicro,
+          fee: bet.feeMicro as bigint | null,
+        };
+      } catch {
+        return undefined;
+      }
+    }
+    const c = contractsAtPrice(principal, chosen.price);
+    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null };
+  })();
+  const canBet =
+    !busy &&
+    cannotBorrow === undefined &&
+    emailEntry.kind !== "bad" &&
+    inRange &&
+    summary?.deadline.ok === true &&
+    selected !== undefined &&
+    chosen !== undefined &&
+    figures !== undefined;
+  const selectEvent = (id: string | undefined) => {
+    setEventId(id);
+    setStrikeId(undefined);
+    setOutcomeKey(undefined);
+  };
+  const placeBet = () => {
+    if (!canBet || principal === undefined || !selected || !chosen || !chosenOption || !summary?.deadline.ok)
+      return;
+    onBorrow({
+      principal,
+      minDeadline: summary.deadline.deadline,
+      title: selected.title,
+      pick: {
+        choice: selected,
+        option: chosenOption,
+        side: chosen.side,
+        amount: principal,
+        outcomeLabel:
+          eventMode(selected) === "strikes" ? `${chosen.label} ${chosenOption.label}` : chosen.label,
+      },
+      ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
+    });
+  };
+
   const start = (side: Side) => {
     if (principal !== undefined && canAct && summary?.deadline.ok) {
       onBorrow({
@@ -225,51 +352,60 @@ export function TradeTicket({
         <div className="ticket-controls">
           <Segmented
             label="Kind of market"
-            value="perps"
-            onChange={() => undefined}
+            value={tab}
+            onChange={(t) => {
+              setTab(t);
+              setEventId(undefined);
+              setOutcomeKey(undefined);
+            }}
+            disabled={busy}
             options={[
               { value: "perps", label: "Perps" },
-              { value: "predictions", label: "Predictions", disabled: true, note: "Soon" },
+              { value: "predictions", label: "Predictions" },
             ]}
           />
 
-          <fieldset className="market-chips" aria-label="Market">
-            {MARKET_KEYS.map((m) => {
-              const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={m === market}
-                  className={m === market ? "market-chip on" : "market-chip"}
-                  disabled={busy}
-                  onClick={() => setMarket(m)}
-                >
-                  <span className="market-name">
-                    <MarketLogo market={m} size={22} />
-                    {m}
-                  </span>
-                  <span className="market-price">
-                    {prices[m] !== undefined ? formatUsdc(prices[m] as bigint) : "…"}
-                  </span>
-                  {change !== undefined ? (
-                    <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>
-                      {changeText(change)}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </fieldset>
+          {tab === "perps" ? (
+            <>
+              <fieldset className="market-chips" aria-label="Market">
+                {MARKET_KEYS.map((m) => {
+                  const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={m === market}
+                      className={m === market ? "market-chip on" : "market-chip"}
+                      disabled={busy}
+                      onClick={() => setMarket(m)}
+                    >
+                      <span className="market-name">
+                        <MarketLogo market={m} size={22} />
+                        {m}
+                      </span>
+                      <span className="market-price">
+                        {prices[m] !== undefined ? formatUsdc(prices[m] as bigint) : "…"}
+                      </span>
+                      {change !== undefined ? (
+                        <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>
+                          {changeText(change)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </fieldset>
 
-          <Segmented
-            label="Chart range"
-            value={chartRange}
-            onChange={setChartRange}
-            className="range-seg"
-            options={RANGES.map((r) => ({ value: r, label: r }))}
-          />
-          <TicketChart points={points} label={`${market} price, ${chartRange}`} />
+              <Segmented
+                label="Chart range"
+                value={chartRange}
+                onChange={setChartRange}
+                className="range-seg"
+                options={RANGES.map((r) => ({ value: r, label: r }))}
+              />
+              <TicketChart points={points} label={`${market} price, ${chartRange}`} />
+            </>
+          ) : null}
 
           {cannotBorrow !== undefined ? (
             <p className="error" role="alert">
@@ -351,54 +487,134 @@ export function TradeTicket({
             </>
           )}
 
-          <Segmented
-            label="Leverage"
-            value={String(leverage)}
-            onChange={(v) => setLeverage(Number(v) as Leverage)}
-            disabled={busy}
-            options={LEVERAGES.map((l) => ({ value: String(l), label: `${l}x` }))}
-          />
-
-          <div className="stat-row">
-            <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
-            <Tile label="Entry price" value={price !== undefined ? formatUsdc(price) : "…"} />
-            <Tile
-              label="Liquidation price"
-              value={
-                quote && quoteShort ? (
-                  <span className="liq-pair">
-                    <span>Long {formatUsdc(quote.liquidation)}</span>
-                    <span>Short {formatUsdc(quoteShort.liquidation)}</span>
-                  </span>
+          {tab === "predictions" ? (
+            <div className={selected ? "predict-split has-event" : "predict-split"}>
+              <PredictionList
+                state={preview ? preview.feed : feed.state}
+                choices={choices}
+                now={now}
+                selectedId={eventId}
+                disabled={busy}
+                onSelect={selectEvent}
+                onRetry={readFeed}
+                onBackToPerps={() => setTab("perps")}
+              />
+              <div className="predict-detail">
+                {selected ? (
+                  <>
+                    <button
+                      type="button"
+                      className="predict-back"
+                      disabled={busy}
+                      onClick={() => selectEvent(undefined)}
+                    >
+                      ‹ All events
+                    </button>
+                    <PredictionOutcomes
+                      choice={selected}
+                      strikeId={strikeId}
+                      outcomeKey={outcomeKey}
+                      disabled={busy}
+                      onStrike={(id) => {
+                        setStrikeId(id);
+                        setOutcomeKey(undefined);
+                      }}
+                      onOutcome={setOutcomeKey}
+                    />
+                    {figures && chosen ? (
+                      <p className="predict-buys">
+                        {formatUsdc(principal ?? 0n)} buys about {contractsText(figures.contracts)}
+                        {figures.fee === null ? " before the fee" : ""}, pays {formatUsdc(figures.payout)} if{" "}
+                        {chosen.label === "Yes" || chosen.label === "No"
+                          ? chosen.label.toLowerCase()
+                          : "it wins"}
+                      </p>
+                    ) : (
+                      <p className="predict-note">Pick an outcome to see what the amount buys.</p>
+                    )}
+                    <div className="stat-row">
+                      <Tile
+                        label="Fee"
+                        wide
+                        value={figures?.fee != null ? formatUsdc(figures.fee) : "Shown before you approve"}
+                      />
+                      <Tile
+                        label="Market closes"
+                        value={formatDeadline(selected.closeTime)}
+                        chip={closesIn(selected.closeTime, now).replace("closes in ", "")}
+                      />
+                      <Tile
+                        label="Repay by"
+                        value={
+                          summary?.deadline.ok
+                            ? formatDeadline(summary.deadline.deadline)
+                            : "Too little time left"
+                        }
+                        chip={
+                          summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
+                        }
+                      />
+                    </div>
+                  </>
                 ) : (
-                  "—"
-                )
-              }
-            />
-            <Tile label="Fee" value={summary ? formatUsdc(summary.fee) : "—"} />
-            <Tile
-              label="Repay by"
-              wide
-              value={
-                summary?.deadline.ok ? formatDeadline(summary.deadline.deadline) : "Too little time left"
-              }
-              chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
-            />
-          </div>
-          <p className="ticket-line-text">
-            {windowEnd > 0n
-              ? ruleSentence({
-                  sellsFor: formatUsdc(reveal.buyback),
-                  receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
-                  becomesOurs: becomesOursAt(windowEnd, now),
-                })
-              : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
-            {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
-              <Link href="/terms" target="_blank">
-                Terms
-              </Link>
-            ) : null}
-          </p>
+                  <p className="predict-note predict-pick">Pick an event to bet on.</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+              <Segmented
+                label="Leverage"
+                value={String(leverage)}
+                onChange={(v) => setLeverage(Number(v) as Leverage)}
+                disabled={busy}
+                options={LEVERAGES.map((l) => ({ value: String(l), label: `${l}x` }))}
+              />
+
+              <div className="stat-row">
+                <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
+                <Tile label="Entry price" value={price !== undefined ? formatUsdc(price) : "…"} />
+                <Tile
+                  label="Liquidation price"
+                  value={
+                    quote && quoteShort ? (
+                      <span className="liq-pair">
+                        <span>Long {formatUsdc(quote.liquidation)}</span>
+                        <span>Short {formatUsdc(quoteShort.liquidation)}</span>
+                      </span>
+                    ) : (
+                      "—"
+                    )
+                  }
+                />
+                <Tile label="Fee" value={summary ? formatUsdc(summary.fee) : "—"} />
+                <Tile
+                  label="Repay by"
+                  wide
+                  value={
+                    summary?.deadline.ok ? formatDeadline(summary.deadline.deadline) : "Too little time left"
+                  }
+                  chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
+                />
+              </div>
+            </>
+          )}
+          {tab === "perps" || selected ? (
+            <p className="ticket-line-text">
+              {windowEnd > 0n
+                ? ruleSentence({
+                    sellsFor: formatUsdc(reveal.buyback),
+                    receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
+                    becomesOurs: becomesOursAt(windowEnd, now),
+                  })
+                : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
+              {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
+                <Link href="/terms" target="_blank">
+                  Terms
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
           {capabilities.email ? (
             <div className="email-field">
               <label className="email-label" htmlFor="ticket-email">
@@ -434,14 +650,22 @@ export function TradeTicket({
                 {error}
               </p>
             ) : null}
-            <div className="ticket-actions">
-              <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
-                Long
-              </button>
-              <button type="button" className="btn-short" disabled={!canAct} onClick={() => start("short")}>
-                Short
-              </button>
-            </div>
+            {tab === "perps" ? (
+              <div className="ticket-actions">
+                <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
+                  Long
+                </button>
+                <button type="button" className="btn-short" disabled={!canAct} onClick={() => start("short")}>
+                  Short
+                </button>
+              </div>
+            ) : (
+              <div className="ticket-actions single">
+                <button type="button" className="btn-place" disabled={!canBet} onClick={placeBet}>
+                  Place bet
+                </button>
+              </div>
+            )}
           </PinnedBar>
         </div>
       </div>

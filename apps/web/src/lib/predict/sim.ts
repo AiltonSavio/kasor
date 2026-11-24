@@ -92,6 +92,11 @@ export function simulatedState(
   const position: Position = {
     pubkey: null,
     marketId: bet.marketId,
+    avgPriceUsd: bet.priceUsd,
+    markPriceUsd: null,
+    valueUsd: null,
+    costUsd: bet.costMicro,
+    pnlUsd: null,
     isYes: bet.isYes,
     contractsMicro: filled ? bet.contractsMicro : 0n,
     openOrders: filled ? 0 : 1,

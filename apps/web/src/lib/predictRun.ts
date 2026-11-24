@@ -10,6 +10,7 @@ import {
   postExecute,
   postOrder,
 } from "./predict/api";
+import { type BetFiguresRead, computeFigures } from "./predict/figures";
 import type { PredictChoice, PredictOption } from "./predict/markets";
 import { buildOrderRequest, type OrderRefusal } from "./predict/order";
 import { checkClaimTransaction, checkOrderTransaction, checkRoundTransaction } from "./predict/orderCheck";
@@ -21,7 +22,38 @@ import type { AppWallet } from "./wallet/types";
 
 export { loadBet, saveBet };
 
-export type BetPick = { choice: PredictChoice; option: PredictOption; side: "yes" | "no"; amount: bigint };
+export type BetPick = {
+  choice: PredictChoice;
+  option: PredictOption;
+  side: "yes" | "no";
+  amount: bigint;
+  /** The outcome as the Player chose it (a team, "Yes 56,000"), kept with the bet; the market's own title when absent. */
+  outcomeLabel?: string;
+  /** What the screen showed before approval, when it showed contracts and a fee from the order itself. */
+  shown?: { contractsMicro: bigint; feeUsd: bigint | null };
+};
+
+/** The order's own figures, put to the Player again when they differ from what was shown. */
+export type BetFigures = {
+  contractsMicro: bigint | null;
+  payoutUsd: bigint | null;
+  feeUsd: bigint | null;
+  costUsd: bigint | null;
+  moved: boolean;
+};
+
+/** Whether the build's figures differ from the ones shown: contracts by more than 1%, a fee more than a cent higher, or nothing was shown. */
+export function figuresMoved(
+  shown: BetPick["shown"],
+  built: { contractsMicro: bigint | null; feeUsd: bigint | null },
+): boolean {
+  if (!shown || shown.feeUsd === null || built.contractsMicro === null || built.feeUsd === null) return true;
+  const diff =
+    built.contractsMicro > shown.contractsMicro
+      ? built.contractsMicro - shown.contractsMicro
+      : shown.contractsMicro - built.contractsMicro;
+  return diff * 100n > shown.contractsMicro || built.feeUsd > shown.feeUsd + 10_000n;
+}
 export type BetOutcome = { ok: true; bet: StoredBet } | { ok: false; message: string };
 
 /** The seams the run uses, replaced in tests. */
@@ -65,6 +97,8 @@ export async function runBet(input: {
   /** What the Loan paid out; a bet may not be larger. */
   available?: bigint;
   onProgress: (line: string) => void;
+  /** Asked with the order's own figures when they moved; false stops before anything is signed. */
+  confirm?: (figures: BetFigures) => Promise<boolean>;
   deps?: RunDeps;
 }): Promise<BetOutcome> {
   const { wallet, pick, onProgress } = input;
@@ -118,7 +152,7 @@ export async function runBet(input: {
         card: input.card,
         owner: wallet.address,
         title: input.title,
-        label: pick.option.label,
+        label: pick.outcomeLabel ?? pick.option.label,
         amount: pick.amount,
         bet,
         resolvedAt: null,
@@ -138,6 +172,22 @@ export async function runBet(input: {
         ? checkRoundTransaction(placed.transaction, shown)
         : await checkOrderTransaction(placed.transaction, shown, placed);
     if (!verdict.ok) return { ok: false, message: verdict.message };
+    const moved = figuresMoved(pick.shown, placed);
+    if (moved && input.confirm) {
+      const agreed = await input.confirm({
+        contractsMicro: placed.contractsMicro,
+        payoutUsd: placed.payoutUsd,
+        feeUsd: placed.feeUsd,
+        costUsd: placed.costUsd,
+        moved,
+      });
+      if (!agreed) {
+        return {
+          ok: false,
+          message: "The bet was not placed. The USDC you borrowed is in your wallet. Try again, or repay it.",
+        };
+      }
+    }
     onProgress(approvalLine(wallet.name, false));
     const signed = await wallet.signTransaction(
       Uint8Array.from(atob(placed.transaction), (c) => c.charCodeAt(0)),
@@ -160,7 +210,7 @@ export async function runBet(input: {
       owner: wallet.address,
       marketId: pick.option.marketId,
       title: input.title,
-      label: pick.option.label,
+      label: pick.outcomeLabel ?? pick.option.label,
       isYes: pick.side === "yes",
       amount: pick.amount,
       closeTime: pick.option.closeTime,
@@ -184,8 +234,18 @@ export type BetRead = {
   canClaim: boolean;
   /** What the build announced when the bet was placed; the position's own figure is in `state`. */
   announcedContractsMicro: bigint | null;
+  /** The numbers under the big figure. */
+  figures: BetFiguresRead;
   /** The read failed; `state` is the least that is known, not a guess at the truth. */
   failed?: boolean;
+};
+
+const NO_FIGURES: BetFiguresRead = {
+  entryPriceUsd: null,
+  markPriceUsd: null,
+  valueUsd: null,
+  pnlUsd: null,
+  paysIfRightUsd: null,
 };
 
 /** Where a bet stands now, from the real API (order status and position) or, in the sandbox, from the real market's price and result. */
@@ -193,14 +253,18 @@ export async function readBetState(
   stored: StoredBet,
   deps: RunDeps & { fetch?: typeof fetch } = {},
 ): Promise<BetRead> {
+  if (stored.kind === "failed")
+    return { state: { kind: "failed" }, canClaim: false, announcedContractsMicro: null, figures: NO_FIGURES };
   if (stored.kind === "stand-in") {
     const now = (deps.now ?? nowSeconds)();
     let { resolvedAt, result } = stored;
+    let price: { yes: bigint | null; no: bigint | null } | undefined;
     if (result === null) {
       try {
         const live = await (deps.getMarket ?? ((id: string) => getMarket(id, deps.fetch)))(
           stored.bet.marketId,
         );
+        price = { yes: live.yesPriceUsd, no: live.noPriceUsd };
         if (live.result !== null) {
           result = live.result;
           resolvedAt = now;
@@ -216,6 +280,7 @@ export async function readBetState(
       state,
       canClaim: state.kind === "won" && state.claim === "claim-needed",
       announcedContractsMicro: stored.bet.contractsMicro,
+      figures: computeFigures({ stored, state, live: price }),
     };
   }
   try {
@@ -231,12 +296,14 @@ export async function readBetState(
       state,
       canClaim: state.kind === "won" && state.claim === "claim-needed",
       announcedContractsMicro: stored.contractsMicro,
+      figures: computeFigures({ stored, state, position }),
     };
   } catch {
     return {
       state: { kind: "placing" },
       canClaim: false,
       announcedContractsMicro: stored.contractsMicro,
+      figures: NO_FIGURES,
       failed: true,
     };
   }
@@ -278,7 +345,7 @@ export async function runClaim(input: {
       (deps.save ?? saveBet)({ ...stored, bet: claimSimulated(stored.bet, (deps.now ?? nowSeconds)()) });
       return { ok: true };
     }
-    if (!stored.positionPubkey)
+    if (stored.kind === "failed" || !stored.positionPubkey)
       return { ok: false, message: "We could not find this bet's position. Try again in a moment." };
     onProgress("Getting your winnings ready");
     const built = await postClaim(stored.positionPubkey, wallet.address, deps.fetch);
