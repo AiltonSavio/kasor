@@ -1,11 +1,9 @@
-import { formatUsdc } from "@/lib/money";
-
 type Point = { time: number; price: bigint };
 
 const W = 440;
 const H = 120;
 
-/** A market's price over the chosen range as an area line, green when it ended higher than it began and red when lower, with its high and low in words. */
+/** A market's price over the chosen range as an area line, green when it ended higher than it began and red when lower. */
 export function TicketChart({ points, label }: { points: Point[]; label: string }) {
   if (points.length < 2)
     return <p className="muted ticket-chart-empty">The price history could not be read.</p>;
@@ -32,9 +30,6 @@ export function TicketChart({ points, label }: { points: Point[]; label: string 
         <polygon points={`0,${H} ${line} ${W},${H}`} fill={`url(#fill-${tone})`} />
         <polyline points={line} fill="none" className={`ticket-line tone-${tone}`} />
       </svg>
-      <figcaption className="muted ticket-chart-caption">
-        High {formatUsdc(BigInt(Math.round(hi)))} · Low {formatUsdc(BigInt(Math.round(lo)))}
-      </figcaption>
     </figure>
   );
 }

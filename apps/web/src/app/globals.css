@@ -3133,7 +3133,7 @@ body:has(.pinned-bar) {
 .ticket-chart svg {
   display: block;
   width: 100%;
-  height: 70px;
+  height: 52px;
   border-radius: 12px;
 }
 
@@ -3149,11 +3149,6 @@ body:has(.pinned-bar) {
 
 .ticket-line.tone-loss {
   stroke: var(--loss);
-}
-
-.ticket-chart-caption {
-  margin-top: 4px;
-  font-size: 13px;
 }
 
 .amount-row {
@@ -3309,10 +3304,6 @@ body:has(.pinned-bar) {
 
   .ticket-chart svg {
     height: 72px;
-  }
-
-  .ticket-chart-caption {
-    display: none;
   }
 
   .ticket-controls {
@@ -3873,4 +3864,67 @@ body:has(.pinned-bar) {
 .btn-quiet:focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 3px;
+}
+
+.quick-pick.on {
+  border-color: var(--ink);
+  background: #fbf3e6;
+  color: var(--on-accent);
+}
+
+.amount-slider {
+  --fill: 0%;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.amount-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--coral) var(--fill), var(--tile-line) var(--fill));
+}
+
+.amount-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--tile-line);
+}
+
+.amount-slider::-moz-range-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--coral);
+}
+
+.amount-slider::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  margin-top: -10px;
+  border: 3px solid var(--ground);
+  border-radius: 50%;
+  background: #fbf3e6;
+  appearance: none;
+}
+
+.amount-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--ground);
+  border-radius: 50%;
+  background: #fbf3e6;
+}
+
+.amount-slider:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+
+.amount-slider:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
