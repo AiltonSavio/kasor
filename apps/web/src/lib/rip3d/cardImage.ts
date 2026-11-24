@@ -17,7 +17,7 @@ export function isAllowedCardImage(url: string): boolean {
     return false;
   }
   if (u.protocol !== "https:" || u.username || u.password) return false;
-  return HOSTS.has(u.hostname) || u.hostname.endsWith(".arweave.net");
+  return HOSTS.has(u.hostname);
 }
 
 /** The address WebGL may load: the app's own files as they are, anything else through `/api/card-image`. */

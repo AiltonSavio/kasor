@@ -1,33 +1,28 @@
-import { isAllowedCardImage } from "@/lib/rip3d/cardImage";
+import { fetchCardImage } from "@/server/cardImage";
+import { createLimiter, limitMessage } from "@/server/limiter";
 
-// A Card's image on our own origin, so WebGL may use it as a texture (the image host sends no CORS headers). Only
-// https images from the hosts in `isAllowedCardImage`, every redirect checked again, no more than 4 MB.
-const MAX_BYTES = 4_000_000;
-const MAX_HOPS = 3;
+// A Card's image on our own origin, so WebGL may use it as a texture (the image host sends no CORS headers).
+export const dynamic = "force-dynamic";
 
-const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
+const perIp = createLimiter({ windowMs: 60_000, max: 60 });
 
 export async function GET(request: Request) {
-  let url = new URL(request.url).searchParams.get("url") ?? "";
-  for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    if (!isAllowedCardImage(url)) return notFound();
-    const upstream = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000) }).catch(
-      () => undefined,
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwarded || request.headers.get("x-real-ip") || "unknown";
+  const limit = perIp.hit(ip);
+  if (!limit.ok) {
+    return Response.json(
+      { error: limitMessage(limit.retryAfterSecs) },
+      { status: 429, headers: { "retry-after": String(limit.retryAfterSecs) } },
     );
-    if (!upstream) return Response.json({ error: "Image unavailable" }, { status: 502 });
-    if (upstream.status >= 300 && upstream.status < 400) {
-      const next = upstream.headers.get("location");
-      if (!next) return notFound();
-      url = new URL(next, url).href;
-      continue;
-    }
-    const type = upstream.headers.get("content-type") ?? "";
-    if (!upstream.ok || !type.startsWith("image/")) return notFound();
-    const bytes = await upstream.arrayBuffer();
-    if (bytes.byteLength > MAX_BYTES) return notFound();
-    return new Response(bytes, {
-      headers: { "content-type": type, "cache-control": "public, max-age=86400, immutable" },
-    });
   }
-  return notFound();
+  const result = await fetchCardImage(new URL(request.url).searchParams.get("url") ?? "");
+  if (!result.ok) return Response.json({ error: result.reason }, { status: result.status });
+  return new Response(result.bytes as BodyInit, {
+    headers: {
+      "content-type": result.type,
+      "cache-control": "public, max-age=86400, immutable",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }
