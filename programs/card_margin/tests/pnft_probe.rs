@@ -333,6 +333,85 @@ fn proof_1_the_exit_when_the_rule_set_changed_under_us() {
     }
 }
 
+/// Pins the TokenRecord of `token` to rule set revision `revision` (patched: the record is rewritten). The 80-byte record is
+/// `key 11, bump, state`, then the optional revision, delegate, delegate role and locked-transfer; with no delegate
+/// anywhere the optionals after the revision are one `0` byte each.
+fn pin_revision(h: &mut Harness, mint: &Pubkey, token: &Pubkey, revision: u64) {
+    let record = token_record(mint, token);
+    h.patch(&record, |d| {
+        assert_eq!(d[3], 0, "the record carries no revision to begin with");
+        assert_eq!(d.len(), 80, "the 80-byte form");
+        let mut pinned = d[..3].to_vec();
+        pinned.push(1);
+        pinned.extend_from_slice(&revision.to_le_bytes());
+        pinned.extend_from_slice(&d[4..]);
+        pinned.truncate(80);
+        *d = pinned;
+    });
+}
+
+/// How many revisions the rule set account holds, read from the fixture: Metaplex's published history. The account is a
+/// header followed by a revision map; instead of decoding it, the count is taken from the manifest of the spike
+/// (mainnet 9, devnet 3) unless `PNFT_REVISIONS` overrides it.
+fn revisions() -> u64 {
+    std::env::var("PNFT_REVISIONS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(if cluster() == "mainnet" { 9 } else { 3 })
+}
+
+/// Proof 1, the old rule: the exit from our Custody under each published revision of the Foundation rule set, by pinning
+/// the Custody's TokenRecord to it (PATCHED: the record's optional revision is rewritten after the real Deposit). Prints,
+/// for every revision, whether a data-less program-derived owner passes, and the Auth Rules error if it does not. The
+/// Deposit itself runs under the latest revision; the same loop with the holder's record pinned shows the Deposit side.
+#[test]
+fn proof_1_the_exit_under_every_published_revision_of_the_rule_set() {
+    for stage in ["exit", "deposit"] {
+        for revision in 0..revisions() {
+            let holder = Keypair::new();
+            let (mut h, pnft) = world(&holder);
+            if stage == "deposit" {
+                pin_revision(
+                    &mut h,
+                    &pnft.mint,
+                    &ata(&holder.pubkey(), &pnft.mint),
+                    revision,
+                );
+            }
+            let deposited = deposit(&mut h, &pnft, &holder);
+            let outcome = if stage == "deposit" {
+                deposited.map(|_| ()).map_err(|e| e)
+            } else {
+                deposited.expect("the Deposit under the latest revision");
+                pin_revision(
+                    &mut h,
+                    &pnft.mint,
+                    &ata(&custody(&pnft.mint), &pnft.mint),
+                    revision,
+                );
+                let payer = Keypair::new();
+                h.fund(&payer.pubkey(), 1_000_000_000);
+                exit(&mut h, &pnft, &Keypair::new().pubkey(), &payer, None).map(|_| ())
+            };
+            let first = outcome.as_ref().err().map(|e| {
+                e.lines()
+                    .filter(|l| l.contains("failed") || l.contains("Error") || l.contains("error"))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            });
+            println!(
+                "{} revision {revision} ({} binaries): {}",
+                stage,
+                cluster(),
+                match first {
+                    None => "passes".to_string(),
+                    Some(error) => format!("FAILS: {error}"),
+                }
+            );
+        }
+    }
+}
+
 // ---------------------------------------------------------------- proof 2
 
 /// Exact lamport flows of the exit: both TokenRecords, both token accounts, a stand-in Loan, the Player and the payer.
