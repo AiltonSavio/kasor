@@ -9,3 +9,8 @@ sha256; read it for provenance. Notes:
   held by `MidJLFXy…`; the tests replace the token account's owner by their own wallet, which is the only patched state
   of the starting position.
 - The files are the flat JSON shape (`pubkey`, `owner`, `lamports`, `data` in base64), not `solana account --output json`.
+- `cc_lookup_table.devnet.json`: a read-only dump of Collector Crypt's devnet lookup table `HKv5pvGE…` (12 entries, it has
+  a live authority, so it is a measurement only). The proof-3 size test resets its slots and compares it with a table of ours.
+- Reading a rule set's latest revision: the layout and a tested reader are in `../../pnft_rule_set.rs` (byte 0 key 1; bytes
+  1..9 the offset of the revision map; the map is key 1, a `u32` count N, N `u64` offsets; latest revision = N - 1; devnet 3
+  revisions so 2, mainnet 9 so 8).
