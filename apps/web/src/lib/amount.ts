@@ -17,6 +17,24 @@ export function clampAmount(amount: bigint, range: AmountRange): bigint {
   return amount < range.min ? range.min : amount > range.max ? range.max : amount;
 }
 
+/** A share of the most that can be borrowed, rounded down to the cent, with no floor: what the chip's own label says. */
+export function shareAmount(range: AmountRange, share: number): bigint {
+  const basis = 10_000;
+  const raw = (range.max * BigInt(Math.round(share * basis))) / BigInt(basis);
+  return (raw / CENT) * CENT;
+}
+
+/**
+ * Whether a quick-pick chip shows as active: the amount equals the chip's own share (Max is the most), and that share is a
+ * real amount to borrow. When a share falls below the smallest Loan, pressing the chip still snaps to the smallest Loan,
+ * but the chip is not active: the amount is not what its label says.
+ */
+export function chipActive(range: AmountRange, amount: bigint | undefined, share: number): boolean {
+  if (amount === undefined) return false;
+  const own = share >= 1 ? range.max : shareAmount(range, share);
+  return own >= range.min && own === amount;
+}
+
 /** A share of the most that can be borrowed, rounded down to the cent and never below the smallest Loan. */
 export function quickAmount(range: AmountRange, share: number): bigint {
   const basis = 10_000;
