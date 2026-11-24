@@ -120,10 +120,12 @@ export function pouchVertex(
   if (s.fold > 0) {
     // Broad, slightly skewed pleats. One corner catches first; the printed pattern stays on the same vertices.
     const f = s.fold + 0.55 * (u - 0.5) * s.fold * (1 - s.fold);
-    const ridge = (2 / Math.PI) * Math.asin(Math.sin(Math.PI * (v * 7 + u * 0.46)));
+    const crease = v * 6.4 + u * 0.54 + 0.12 * Math.sin(u * 7 + v * 3);
+    const ridge = (2 / Math.PI) * Math.asin(Math.sin(Math.PI * crease));
     const buckle = Math.sin(Math.PI * f);
-    y = y * (1 - f) + 0.014 * ridge * f;
-    z = z * (1 - f) + ridge * 0.135 * buckle;
+    x += 0.032 * ridge * buckle;
+    y = y * (1 - f) + ridge * (0.014 * f + 0.105 * buckle);
+    z = z * (1 - f) + ridge * 0.15 * buckle;
   }
   out[at] = x;
   out[at + 1] = y;

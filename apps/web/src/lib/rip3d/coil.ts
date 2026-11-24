@@ -31,6 +31,8 @@ export type CoilMotion = {
   grip: number;
   fold: number;
   yaw: number;
+  depthScale: number;
+  tiltX: number;
   span: number;
   /** 0 not there, 1 fully there. */
   alpha: number;
@@ -46,18 +48,21 @@ export function coilMotion(elapsedMs: number): CoilMotion {
   const t = COIL_TIMES;
   const coming = easeOut(smooth(t.appearFrom, t.appearTo, elapsedMs));
   const tightening = smooth(t.tightenFrom, t.tightenTo, elapsedMs);
-  const fold = 0.32 * smooth(1500, t.tightenTo, elapsedMs) + 0.68 * smooth(t.tightenTo, t.foldTo, elapsedMs);
+  const fold = smooth(1560, t.foldTo, elapsedMs) ** 1.65;
   const release = smooth(t.foldTo, t.openTo, elapsedMs);
   // The printed foil occupies 470 of the pack texture's 600 pixels, with transparent gutters on both sides.
   const halfPrint = PACK_SCALE * POUCH.width * (470 / 600) * 0.5;
   const wrappedRadius = halfPrint * (1.14 - 0.11 * tightening);
   const radius = lerp(lerp(1.35, wrappedRadius, coming), 0.59, release);
+  const contact = smooth(t.appearFrom, t.appearTo, elapsedMs) * (1 - release);
   const turns = lerp(lerp(1.05, 2.3, tightening), 1, smooth(t.tightenTo, t.foldTo, elapsedMs));
   return {
     alpha: smooth(t.appearFrom, t.appearTo, elapsedMs),
     grip: tightening,
     fold,
     yaw: 0.32 * Math.sin(Math.PI * tightening) - 0.14 * tightening * (1 - fold),
+    depthScale: 1 - 0.4 * contact,
+    tiltX: RING.tiltX * (1 - 0.8 * fold * contact) + 0.19 * Math.sin(Math.PI * release),
     span: PACK_SCALE * POUCH.height * 0.84 * (1 - fold),
     radius,
     turns,

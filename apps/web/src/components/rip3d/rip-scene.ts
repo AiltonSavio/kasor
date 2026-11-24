@@ -748,7 +748,7 @@ export class RipScene {
     void t;
   }
 
-  /** The ribbon coils round the pack, tightens as it is pulledUp up, opens out, and ends as a crown round the slab's top. */
+  /** The band wraps the pouch, releases, and settles onto the Reveal’s orbit above the slab. */
   private drawRing(e: number, dt: number, m: CoilMotion): void {
     this.coil.setText(this.getRingText());
     if (this.rippedAtMs === null) {
@@ -779,9 +779,8 @@ export class RipScene {
       turns = lerp(turns, 1, m.crown);
     }
     // A close wrap follows the shallow pouch. Relax to the crown's circular orbit after the foil is tucked.
-    const wrapDepth = smooth(250, 1050, e) * (1 - smooth(2720, 3300, e));
-    this.coil.group.scale.z = 1 - 0.4 * wrapDepth;
-    this.coil.group.rotation.x = RING.tiltX * (1 - 0.8 * m.fold * wrapDepth);
+    this.coil.group.scale.z = m.depthScale;
+    this.coil.group.rotation.x = m.tiltX;
     this.coil.update(centre, radius, turns, span, spin, m.alpha);
   }
 

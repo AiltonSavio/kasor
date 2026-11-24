@@ -85,6 +85,12 @@ describe("the foil creases into the band", () => {
     expect(at(0.88, 0.5, folded).x - at(0.12, 0.5, folded).x).toBeGreaterThan(0.6);
   });
 
+  it("folds material back over a neighbouring row before the last turn closes", () => {
+    const creased = { ...foil, fold: 0.65 };
+    const heights = Array.from({ length: 35 }, (_, i) => at(0.55, (i + 3) / 44, creased).y);
+    expect(heights.some((y, i) => i > 0 && y < heights[i - 1]! - 0.004)).toBe(true);
+  });
+
   it("buckles the printed surface in depth between the creases", () => {
     const samples = [0.2, 0.27, 0.34, 0.41, 0.48].map(
       (v) => at(0.5, v, { ...foil, fold: 0.6 }).z - at(0.5, v, foil).z,

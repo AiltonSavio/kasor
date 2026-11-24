@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COIL_TIMES, coilMotion, coilSpin, PACK_SCALE, SLAB_STARTS_MS } from "@/lib/rip3d/coil";
 import { POUCH } from "@/lib/rip3d/pouch";
+import { RING } from "@/lib/rip3d/ring";
 
 describe("the ribbon coils round the pack and ends as a crown", () => {
   it("is not there at the tear and fully there once it has swept in", () => {
@@ -36,6 +37,15 @@ describe("the foil folds inside the last turn", () => {
       expect(Math.abs(m.yaw)).toBeLessThan(0.5);
       expect(m.span).toBeCloseTo(POUCH.height * PACK_SCALE * 0.84 * (1 - m.fold), 5);
     }
+  });
+
+  it("tips once on release before settling on the crown's circular orbit", () => {
+    const tuck = coilMotion(COIL_TIMES.foldTo);
+    const released = coilMotion(COIL_TIMES.openTo);
+    expect(tuck.depthScale).toBeLessThan(0.7);
+    expect(coilMotion((COIL_TIMES.foldTo + COIL_TIMES.openTo) / 2).tiltX).toBeGreaterThan(RING.tiltX);
+    expect(released.depthScale).toBe(1);
+    expect(released.tiltX).toBeCloseTo(RING.tiltX);
   });
 
   it("closes on one continuous turn before the band releases and the slab rises", () => {
