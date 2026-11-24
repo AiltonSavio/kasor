@@ -402,8 +402,9 @@
         {
           "name": "caller",
           "docs": [
-            "Anyone, the Treasury and the Player included. Pays the transaction fee and no USDC, receives the receipt account's",
-            "rent, and cannot choose the Card's recipient: the Card goes to the Config's Treasury."
+            "Anyone, the Treasury and the Player included. Pays no USDC; receives the receipt account's rent when that account",
+            "is empty, unfrozen and closed here; and cannot choose the Card's recipient: the Card goes to the Config's Treasury.",
+            "The transaction's fee payer is whoever the transaction names, not necessarily this account."
           ],
           "writable": true,
           "signer": true
