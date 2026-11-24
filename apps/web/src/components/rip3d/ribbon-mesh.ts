@@ -111,7 +111,7 @@ export class RibbonMesh {
       const theta = spin + u * turn;
       const cx = centre.x + Math.cos(theta) * motion.radius;
       const cy = centre.y + (u - 0.5) * span * lerp(1.5, 1, clamp01(motion.alpha));
-      const cz = centre.z + Math.sin(theta) * motion.radius;
+      const cz = centre.z + Math.sin(theta) * motion.radius - 2.2 * motion.behind;
       // The flat band: the Reveal's path, in the plane the slab's front rests on.
       const p = points[i];
       const fx = ((p?.x ?? 0) - view.width / 2) * unit;

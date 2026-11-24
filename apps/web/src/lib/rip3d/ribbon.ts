@@ -102,6 +102,8 @@ export type RibbonMotion = {
   turns: number;
   /** 0 a coil round the pack, 1 flat exactly where the Reveal draws it. */
   flat: number;
+  /** 0 in front of the slab's place, 1 pushed back behind it, so the unwinding band passes behind the rising slab. */
+  behind: number;
 };
 
 /** The ribbon sweeps in, winds round the pack and tightens, opens out in the burst, then lies down where the Reveal draws it. */
@@ -121,6 +123,7 @@ export function ribbonMotion(elapsedMs: number): RibbonMotion {
     radius,
     turns: lerp(1.2, 3.4, tightening),
     flat: smooth(t.flatFrom, t.flatTo, elapsedMs),
+    behind: smooth(t.windTo + 200, t.burstTo + 400, elapsedMs),
   };
 }
 

@@ -391,7 +391,7 @@ export class RipScene {
     const planeHeight = 2 * distance * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     this.backdropMesh.scale.set(planeHeight * (width / height), planeHeight, 1);
     setUniform(this.backdrop, "aspect", width / height);
-    setUniform(this.backdrop, "radius", Math.min(0.6, Math.max(0.42, 0.9 * (width / height))));
+    setUniform(this.backdrop, "radius", Math.min(0.75, Math.max(0.52, 1.15 * (width / height))));
     setUniform(
       this.moteMaterial,
       "uPx",

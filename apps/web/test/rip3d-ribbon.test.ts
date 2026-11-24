@@ -49,6 +49,11 @@ describe("the ribbon's motion", () => {
     expect(spinRate(RIBBON_TIMES.windTo)).toBeGreaterThan(spinRate(RIBBON_TIMES.windFrom));
   });
 
+  it("passes behind the slab's place once the burst is over, and not before", () => {
+    expect(ribbonMotion(RIBBON_TIMES.windTo).behind).toBe(0);
+    expect(ribbonMotion(RIBBON_TIMES.burstTo + 400).behind).toBe(1);
+  });
+
   it("stays coiled until the burst is over and lies exactly flat at the end", () => {
     expect(ribbonMotion(RIBBON_TIMES.flatFrom).flat).toBe(0);
     expect(ribbonMotion(RIBBON_TIMES.flatTo).flat).toBe(1);
