@@ -1,0 +1,18 @@
+[package]
+name = "pnft_probe"
+version = "0.1.0"
+description = "THROWAWAY: a probe that moves a pNFT out of a program-derived owner, to measure what the real binaries do; never deployed"
+edition = "2021"
+
+[features]
+custom-heap = []
+custom-panic = []
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program = "2.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
