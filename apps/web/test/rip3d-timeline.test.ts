@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { HOLD_AT_MS, heldElapsed, PHASES, phaseAt, RIP_DURATION_MS } from "@/lib/rip3d/timeline";
+import {
+  advanceAfterTear,
+  HOLD_AT_MS,
+  heldElapsed,
+  PHASES,
+  phaseAt,
+  RIP_DURATION_MS,
+} from "@/lib/rip3d/timeline";
 
 describe("phaseAt", () => {
   it("is idle until the pack is ripped", () => {
@@ -47,4 +54,13 @@ describe("phaseAt", () => {
     expect(heldElapsed(1200, false)).toBe(1200);
     expect(heldElapsed(1200, true)).toBe(1200);
   });
+});
+
+it("plays the fold from the held frame when a late card arrives unless the player skips", () => {
+  const stalled = advanceAfterTear(2100, 200, false, false);
+  expect(stalled).toBe(HOLD_AT_MS);
+  expect(advanceAfterTear(stalled, 4000, false, false)).toBe(stalled);
+  expect(advanceAfterTear(stalled, 16, true, false)).toBe(stalled + 16);
+  expect(advanceAfterTear(stalled, 16, false, true)).toBe(stalled);
+  expect(advanceAfterTear(stalled, 16, true, true)).toBe(RIP_DURATION_MS);
 });

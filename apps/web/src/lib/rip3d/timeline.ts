@@ -1,11 +1,8 @@
 export type Phase = "idle" | "torn" | "wind" | "burst" | "rise" | "settle" | "flip" | "done";
 
 /**
- * When each phase of the Rip begins, in ms after the seal is torn: the strip falls and the ticker ribbon sweeps in (torn); the
- * ribbon tightens round the pack, which is drawn up into it, spinning faster, while the light builds and the Card is waited
- * for (wind); the pack breaks into light and foil at the one bloom (burst); a held beat with only the ribbon and the glow,
- * then the slab rises from below, back first, as the ribbon opens out and settles as a crown (rise); the slab hangs a moment
- * (settle); and turns onto the Reveal (flip).
+ * Milliseconds after the tear. The ticker winds onto the pouch, holds for the card image, folds the foil into its last
+ * turn, then opens to crown the arriving slab. The slab rises back first and turns onto the Reveal.
  */
 export const PHASES: readonly { phase: Exclude<Phase, "idle">; startMs: number }[] = [
   { phase: "torn", startMs: 0 },
@@ -39,9 +36,19 @@ export function phaseAt(msSinceRip: number | null): PhaseClock {
   return { phase: current.phase, t: elapsed / (next.startMs - current.startMs), elapsed };
 }
 
-/** The tunnel's last moment: the clock waits here, pack held and light pulsing, until the real Card has arrived. */
+/** The wound pouch waits here until the real Card is ready. */
 export const HOLD_AT_MS = PHASES.find((p) => p.phase === "burst")!.startMs - 1;
 
 /** The time the sequence plays at: the real time since the tear, but never past the hold while there is no Card. */
 export const heldElapsed = (elapsedMs: number, cardReady: boolean): number =>
   cardReady ? elapsedMs : Math.min(elapsedMs, HOLD_AT_MS);
+
+/** Advance from the frame actually shown. Time spent waiting for the image cannot eat the fold or the reveal. */
+export function advanceAfterTear(
+  playedMs: number,
+  frameMs: number,
+  cardReady: boolean,
+  skip: boolean,
+): number {
+  return heldElapsed(skip ? RIP_DURATION_MS : playedMs + frameMs, cardReady);
+}

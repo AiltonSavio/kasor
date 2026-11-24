@@ -25,7 +25,7 @@ import {
   type TearControl,
   tap,
 } from "@/lib/rip3d/tear-control";
-import { heldElapsed, type Phase, phaseAt } from "@/lib/rip3d/timeline";
+import { advanceAfterTear, HOLD_AT_MS, type Phase, phaseAt } from "@/lib/rip3d/timeline";
 import { CoilMesh } from "./coil-mesh";
 import { foilMaterial } from "./pack-mesh";
 
@@ -165,10 +165,12 @@ export class RipScene {
   private viewWidth = 1;
   private viewHeight = 1;
   private lastMs: number | null = null;
-  /** The scene's own clock: it only advances while frames are pulledUp, a little at a time. */
+  /** The scene's own clock: it advances a little at a time while rendering. */
   private timeMs = 0;
   private seconds = 0;
   private rippedAtMs: number | null = null;
+  private playedMs = 0;
+  private skipRequested = false;
   private phase: Phase = "idle";
   private tear: TearControl = idleTear();
   private finger: { u: number; v: number; press: number } | undefined;
@@ -378,7 +380,7 @@ export class RipScene {
     this.backdrop.uniforms.fade!.value = fade;
   }
 
-  /** True once the real Card's slab is built: the light waits for it before the slab pushes out. */
+  /** True once the real Card's slab is built: the last fold waits for it. */
   get hasCard(): boolean {
     return this.cardBuilt;
   }
@@ -521,7 +523,8 @@ export class RipScene {
   /** Jumps to the Card face up. Safe before the first frame. */
   skip(): void {
     this.tear = { ...this.tear, front: 1, target: 1, mode: "finish" };
-    this.rippedAtMs = this.timeMs - 5500;
+    this.skipRequested = true;
+    this.rip();
   }
 
   private rip(): void {
@@ -554,16 +557,23 @@ export class RipScene {
       this.tear = stepped.tear;
       if (stepped.torn) this.rip();
     }
-    // The light waits for the real Card: pouch held open and swelling, until the slab is built.
+    // Hold on the wound pouch if the card image is late. The ticker keeps turning while the sequence waits.
     const since = this.rippedAtMs === null ? null : this.timeMs - this.rippedAtMs;
-    const played = since === null ? null : heldElapsed(since, this.cardBuilt);
-    this.holding = since !== null && played !== null && played < since;
-    const clock = phaseAt(played);
+    if (since !== null) {
+      this.playedMs = advanceAfterTear(
+        this.playedMs,
+        Math.min(since, dt * 1000),
+        this.cardBuilt,
+        this.skipRequested,
+      );
+    }
+    this.holding = !this.cardBuilt && this.playedMs === HOLD_AT_MS;
+    const clock = phaseAt(since === null ? null : this.playedMs);
     if (clock.phase !== this.phase) {
       this.phase = clock.phase;
       this.onPhase(clock.phase);
     }
-    const e = played ?? 0;
+    const e = this.playedMs;
     const motion = coilMotion(e);
     this.drawPouch(clock.phase, e, dt, since ?? 0, motion);
     this.drawStage(e);
