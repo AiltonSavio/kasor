@@ -65,33 +65,81 @@ function gradientTexture(size: number, fn: (x: number, y: number) => number): TH
   return t;
 }
 
-/** The back of a slab: dark plastic with a pale label strip, as a small canvas. */
-function slabBackTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 372;
+/** The back of a slab: clear plastic, the label's reverse and the Card's back seen through it, in the band's colour. */
+function slabBackTexture(accent: string): THREE.CanvasTexture {
+  const w = 320;
+  const h = Math.round(w * (931 / 640));
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext("2d");
   if (g) {
-    const grad = g.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, "#5a6068");
-    grad.addColorStop(0.5, "#3a3f46");
-    grad.addColorStop(1, "#59606a");
-    g.fillStyle = grad;
+    const plastic = g.createLinearGradient(0, 0, w, h);
+    plastic.addColorStop(0, "#9aa4ad");
+    plastic.addColorStop(0.45, "#dfe5ea");
+    plastic.addColorStop(1, "#8d97a1");
+    g.fillStyle = plastic;
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = "rgba(255,255,255,0.35)";
+    g.strokeStyle = "rgba(255,255,255,0.7)";
     g.lineWidth = 3;
-    g.strokeRect(12, 12, w - 24, h - 24);
-    g.strokeStyle = "rgba(255,255,255,0.2)";
-    g.strokeRect(26, 26, w - 52, h - 52);
-    g.fillStyle = "rgba(235,235,230,0.82)";
-    g.fillRect(34, 34, w - 68, 54);
+    g.strokeRect(9, 9, w - 18, h - 18);
+    g.strokeStyle = "rgba(60,70,80,0.35)";
+    g.lineWidth = 2;
+    g.strokeRect(22, 22, w - 44, h - 44);
+    // The label's reverse: pale, with faint print showing through.
+    g.fillStyle = "rgba(246,246,242,0.95)";
+    g.fillRect(28, 28, w - 56, 78);
     g.fillStyle = "rgba(0,0,0,0.12)";
-    g.fillRect(34, 120, w - 68, h - 190);
+    for (let i = 0; i < 6; i++) g.fillRect(44 + i * 6, 44, 2 + (i % 3), 46);
+    g.fillRect(w - 120, 48, 70, 6);
+    g.fillRect(w - 150, 64, 100, 6);
+    // The Card's back: deep ink with a diamond lattice and a medallion.
+    const cx = 44;
+    const cy = 128;
+    const cw = w - 88;
+    const ch = h - cy - 52;
+    const back = g.createLinearGradient(0, cy, 0, cy + ch);
+    back.addColorStop(0, "#14161c");
+    back.addColorStop(1, "#0b0c10");
+    g.fillStyle = back;
+    g.fillRect(cx, cy, cw, ch);
+    g.save();
+    g.beginPath();
+    g.rect(cx, cy, cw, ch);
+    g.clip();
+    g.strokeStyle = accent;
+    g.globalAlpha = 0.35;
+    g.lineWidth = 1.5;
+    for (let k = -ch; k < cw + ch; k += 26) {
+      g.beginPath();
+      g.moveTo(cx + k, cy);
+      g.lineTo(cx + k + ch, cy + ch);
+      g.moveTo(cx + k + ch, cy);
+      g.lineTo(cx + k, cy + ch);
+      g.stroke();
+    }
+    g.restore();
+    g.globalAlpha = 1;
+    g.strokeStyle = accent;
+    g.lineWidth = 4;
+    g.strokeRect(cx + 8, cy + 8, cw - 16, ch - 16);
+    g.fillStyle = "#101216";
+    g.beginPath();
+    g.arc(cx + cw / 2, cy + ch / 2, 46, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = accent;
+    g.beginPath();
+    g.moveTo(cx + cw / 2, cy + ch / 2 - 24);
+    g.lineTo(cx + cw / 2 + 18, cy + ch / 2);
+    g.lineTo(cx + cw / 2, cy + ch / 2 + 24);
+    g.lineTo(cx + cw / 2 - 18, cy + ch / 2);
+    g.closePath();
+    g.fill();
   }
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -399,7 +447,7 @@ export class RipScene {
       alphaToCoverage: true,
       alphaTest: 0.5,
     });
-    const backTexture = slabBackTexture();
+    const backTexture = slabBackTexture(`#${this.accent.getHexString()}`);
     this.owned.push(frontMaterial, backTexture);
     const backMaterial = new THREE.MeshBasicMaterial({ map: backTexture });
     const edgeMaterial = new THREE.MeshStandardMaterial({

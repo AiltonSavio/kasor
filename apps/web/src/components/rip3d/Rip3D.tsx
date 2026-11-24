@@ -45,7 +45,7 @@ const hex = (accent: string) => {
 /** Where the pack rests and how wide it is, from the window alone, so the placeholder and the scene agree. */
 export function restPlace(vw: number, vh: number): { x: number; y: number; width: number } {
   const width = Math.min(0.54 * vw, 340, (0.62 * vh) / (1000 / 600));
-  return { x: vw / 2, y: vh * 0.46, width };
+  return { x: vw / 2, y: vh * (vw > 700 ? 0.42 : 0.46), width };
 }
 
 type Mode = "3d" | "fade";
