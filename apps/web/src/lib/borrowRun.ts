@@ -105,12 +105,10 @@ export async function preflight(input: {
   if (answer.refused) {
     return {
       ok: false,
-      message: plainAttestMessage({
-        ok: false,
-        kind: "refused",
-        reason: answer.reason,
-        message: answer.message,
-      }),
+      message: plainAttestMessage(
+        { ok: false, kind: "refused", reason: answer.reason, message: answer.message },
+        "beforeDeposit",
+      ),
       cannotBorrow: cannotBorrowReason(answer.reason),
     };
   }
@@ -193,7 +191,7 @@ export async function runBorrow(input: {
       return {
         ok: false,
         deposited,
-        message: plainAttestMessage(attested),
+        message: plainAttestMessage(attested, "afterDeposit"),
         cannotBorrow: cannotBorrowReason(attested.reason),
       };
     }

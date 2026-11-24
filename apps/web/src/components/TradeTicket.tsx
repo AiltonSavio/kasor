@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { amountAtStep, clampAmount, parseAmount, quickAmount, sliderSteps, stepOfAmount } from "@/lib/amount";
+import {
+  amountAtStep,
+  chipActive,
+  clampAmount,
+  parseAmount,
+  quickAmount,
+  sliderSteps,
+  stepOfAmount,
+} from "@/lib/amount";
 import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
   drawRange,
@@ -296,9 +304,9 @@ export function TradeTicket({
                     <button
                       key={label}
                       type="button"
-                      aria-pressed={range !== undefined && principal === quickAmount(range, share) && inRange}
+                      aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
                       className={
-                        range !== undefined && principal === quickAmount(range, share) && inRange
+                        range !== undefined && inRange && chipActive(range, principal, share)
                           ? "quick-pick on"
                           : "quick-pick"
                       }

@@ -108,9 +108,12 @@ export function App({
       setBalance(await usdcBalance(wallet.address));
     }
   }, [wallet]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different wallet clears the figure
   useEffect(() => {
     setBalance(undefined);
+  }, [wallet]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balance again
+  useEffect(() => {
     refreshBalance().catch(() => setError("Could not read your USDC balance. Try again in a moment."));
   }, [refreshBalance, fundedTick]);
 

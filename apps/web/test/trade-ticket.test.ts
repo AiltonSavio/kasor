@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   amountAtStep,
+  chipActive,
   clampAmount,
   parseAmount,
   quickAmount,
@@ -104,5 +105,39 @@ describe("the amount slider", () => {
   it("puts an amount outside the range at the nearest end", () => {
     expect(stepOfAmount(range, 1_000_000n)).toBe(0);
     expect(stepOfAmount(range, 999_000_000n)).toBe(1000);
+  });
+});
+
+describe("the quick-pick chips at the smallest Loan", () => {
+  // A $21 Card: the most to borrow is $15.75 and the smallest Loan is $10.
+  const range = { min: 10_000_000n, max: 15_750_000n };
+
+  it("both round up to the smallest Loan when pressed", () => {
+    expect(quickAmount(range, 0.25)).toBe(10_000_000n);
+    expect(quickAmount(range, 0.5)).toBe(10_000_000n);
+  });
+
+  it("neither shows as active at the smallest Loan, because the amount is not what its label says", () => {
+    expect(chipActive(range, 10_000_000n, 0.25)).toBe(false);
+    expect(chipActive(range, 10_000_000n, 0.5)).toBe(false);
+    expect(chipActive(range, 10_000_000n, 1)).toBe(false);
+  });
+
+  it("Max is active at the most", () => {
+    expect(chipActive(range, 15_750_000n, 1)).toBe(true);
+  });
+
+  it("a chip is active when the amount equals its own share and that share is a real Loan", () => {
+    const wide = { min: 10_000_000n, max: 169_500_000n };
+    expect(chipActive(wide, 42_370_000n, 0.25)).toBe(true);
+    expect(chipActive(wide, 84_750_000n, 0.5)).toBe(true);
+    expect(chipActive(wide, 84_760_000n, 0.5)).toBe(false);
+    expect(chipActive(wide, undefined, 0.5)).toBe(false);
+  });
+
+  it("only the chip whose share the amount equals is active", () => {
+    const wide = { min: 10_000_000n, max: 169_500_000n };
+    const active = [0.25, 0.5, 1].filter((share) => chipActive(wide, 84_750_000n, share));
+    expect(active).toEqual([0.5]);
   });
 });
