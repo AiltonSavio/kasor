@@ -87,6 +87,24 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       loading: { ...base, feed: "loading", choices: [] },
       none: { ...base, feed: "ready", choices: [] },
       error: { ...base, feed: "error", choices: [] },
+      quote: {
+        ...base,
+        feed: "ready",
+        choices,
+        eventId: "g1",
+        outcomeKey: "g1-a:yes",
+        mainnet: true,
+        quote: { contractsMicro: 18_240_000n, payoutUsd: 18_240_000n, feeUsd: 310_000n, costUsd: 9_960_000n },
+      },
+      noquote: {
+        ...base,
+        feed: "ready",
+        choices,
+        eventId: "g1",
+        outcomeKey: "g1-a:yes",
+        mainnet: true,
+        quote: "none",
+      },
     };
     if (view === "moved") {
       return (

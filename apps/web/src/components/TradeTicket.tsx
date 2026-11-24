@@ -33,7 +33,7 @@ import { changeText, fetchStats, type Stats, statsChange } from "@/lib/marketSta
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
-import { fetchPredictFeed } from "@/lib/predict/client";
+import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { placeSimulatedBet } from "@/lib/predict/sim";
@@ -75,6 +75,19 @@ export type PredictionChoice = ChoiceBase & {
 };
 
 export type TicketChoice = PerpChoice | PredictionChoice;
+
+/** Whether the window is wide enough for the list and the event to sit side by side (the same 1100px the stylesheet uses). */
+function useWide(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1100px)");
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
 
 const contractsText = (micro: bigint) => {
   const text = (Number(micro) / 1_000_000).toFixed(1).replace(/\.0$/, "");
@@ -122,10 +135,14 @@ export function TradeTicket({
     eventId?: string;
     outcomeKey?: string;
     now?: bigint;
+    /** Show the real route's step two: a quote from the server, or "none" for the fallback. */
+    mainnet?: boolean;
+    quote?: Quote | "none";
   };
 }) {
   const loanRange = drawRange(reveal.buyback, limits);
   const [tab, setTab] = useState<Tab>(preview?.tab ?? "perps");
+  const wide = useWide();
   // On the Predictions tab the amount borrowed is the amount bet, so its lowest is raised to the smallest order.
   const range = tab === "predictions" && loanRange ? betRange(loanRange) : loanRange;
   const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
@@ -254,22 +271,70 @@ export function TradeTicket({
     ? outcomesOf(selected, strikeId).find((o) => `${o.marketId}:${o.side}` === outcomeKey)
     : undefined;
   const chosenOption = selected?.options.find((o) => o.marketId === chosen?.marketId);
+  // The bet's own contracts, payout and fee before the Loan: on mainnet from our server's quote (an order built for a stand-in owner and
+  // never signed); without a quote, from the listed price before the fee. In the sandbox from the sandbox's own arithmetic.
+  const realRoute = NETWORK === "mainnet" || preview?.mainnet === true;
+  const [betQuote, setBetQuote] = useState<{
+    key: string;
+    state: "loading" | "ready" | "none";
+    value?: Quote;
+  }>();
+  const quoteKey =
+    chosen && principal !== undefined && inRange
+      ? `${chosen.marketId}:${chosen.side}:${principal}`
+      : undefined;
+  const previewQuote = preview?.quote;
+  useEffect(() => {
+    if (!realRoute || !quoteKey || !chosen || principal === undefined) return;
+    if (previewQuote !== undefined) {
+      setBetQuote({
+        key: quoteKey,
+        state: previewQuote === "none" ? "none" : "ready",
+        value: previewQuote === "none" ? undefined : previewQuote,
+      });
+      return;
+    }
+    let cancelled = false;
+    setBetQuote({ key: quoteKey, state: "loading" });
+    const timer = setTimeout(() => {
+      fetchQuote({ marketId: chosen.marketId, side: chosen.side, amount: principal }).then((value) => {
+        if (!cancelled) setBetQuote({ key: quoteKey, state: value ? "ready" : "none", value });
+      });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [realRoute, quoteKey, chosen, principal, previewQuote]);
+  const quoteNow = realRoute && betQuote?.key === quoteKey ? betQuote : undefined;
+  const quoting =
+    realRoute && quoteKey !== undefined && (quoteNow === undefined || quoteNow.state === "loading");
   const figures = (() => {
     if (!chosen || !chosenOption || principal === undefined) return undefined;
-    if (NETWORK !== "mainnet") {
+    if (!realRoute) {
       try {
         const bet = placeSimulatedBet({ market: chosenOption, side: chosen.side, amount: principal, now });
         return {
           contracts: bet.contractsMicro,
           payout: bet.contractsMicro,
           fee: bet.feeMicro as bigint | null,
+          shown: undefined,
         };
       } catch {
         return undefined;
       }
     }
+    if (quoteNow?.state === "ready" && quoteNow.value) {
+      const v = quoteNow.value;
+      return {
+        contracts: v.contractsMicro,
+        payout: v.payoutUsd,
+        fee: v.feeUsd as bigint | null,
+        shown: { contractsMicro: v.contractsMicro, feeUsd: v.feeUsd as bigint | null },
+      };
+    }
     const c = contractsAtPrice(principal, chosen.price);
-    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null };
+    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null, shown: undefined };
   })();
   const canBet =
     !busy &&
@@ -279,7 +344,8 @@ export function TradeTicket({
     summary?.deadline.ok === true &&
     selected !== undefined &&
     chosen !== undefined &&
-    figures !== undefined;
+    figures !== undefined &&
+    !quoting;
   const selectEvent = (id: string | undefined) => {
     setEventId(id);
     setStrikeId(undefined);
@@ -297,6 +363,7 @@ export function TradeTicket({
         option: chosenOption,
         side: chosen.side,
         amount: principal,
+        ...(figures?.shown ? { shown: figures.shown } : {}),
         outcomeLabel:
           eventMode(selected) === "strikes" ? `${chosen.label} ${chosenOption.label}` : chosen.label,
       },
@@ -316,6 +383,28 @@ export function TradeTicket({
       });
     }
   };
+
+  const ruleLine = (
+    <p className="ticket-line-text">
+      {windowEnd > 0n
+        ? ruleSentence({
+            sellsFor: formatUsdc(reveal.buyback),
+            receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
+            becomesOurs: becomesOursAt(windowEnd, now),
+          })
+        : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
+      {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
+        <Link href="/terms" target="_blank">
+          Terms
+        </Link>
+      ) : null}
+    </p>
+  );
+  const betButton = (
+    <button type="button" className="btn-place" disabled={!canBet} onClick={placeBet}>
+      Place bet
+    </button>
+  );
 
   return (
     <div className="ticket">
@@ -521,7 +610,11 @@ export function TradeTicket({
                       }}
                       onOutcome={setOutcomeKey}
                     />
-                    {figures && chosen ? (
+                    {quoting ? (
+                      <p className="predict-note" role="status">
+                        Getting the exact figures
+                      </p>
+                    ) : figures && chosen ? (
                       <p className="predict-buys">
                         {formatUsdc(principal ?? 0n)} buys about {contractsText(figures.contracts)}
                         {figures.fee === null ? " before the fee" : ""}, pays {formatUsdc(figures.payout)} if{" "}
@@ -536,7 +629,13 @@ export function TradeTicket({
                       <Tile
                         label="Fee"
                         wide
-                        value={figures?.fee != null ? formatUsdc(figures.fee) : "Shown before you approve"}
+                        value={
+                          quoting
+                            ? "…"
+                            : figures?.fee != null
+                              ? formatUsdc(figures.fee)
+                              : "Shown before you approve"
+                        }
                       />
                       <Tile
                         label="Market closes"
@@ -555,6 +654,12 @@ export function TradeTicket({
                         }
                       />
                     </div>
+                    {wide ? (
+                      <div className="predict-detail-actions">
+                        {ruleLine}
+                        {betButton}
+                      </div>
+                    ) : null}
                   </>
                 ) : (
                   <p className="predict-note predict-pick">Pick an event to bet on.</p>
@@ -599,22 +704,7 @@ export function TradeTicket({
               </div>
             </>
           )}
-          {tab === "perps" || selected ? (
-            <p className="ticket-line-text">
-              {windowEnd > 0n
-                ? ruleSentence({
-                    sellsFor: formatUsdc(reveal.buyback),
-                    receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
-                    becomesOurs: becomesOursAt(windowEnd, now),
-                  })
-                : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
-              {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
-                <Link href="/terms" target="_blank">
-                  Terms
-                </Link>
-              ) : null}
-            </p>
-          ) : null}
+          {tab === "perps" || (selected && !wide) ? ruleLine : null}
           {capabilities.email ? (
             <div className="email-field">
               <label className="email-label" htmlFor="ticket-email">
@@ -659,12 +749,10 @@ export function TradeTicket({
                   Short
                 </button>
               </div>
-            ) : (
-              <div className="ticket-actions single">
-                <button type="button" className="btn-place" disabled={!canBet} onClick={placeBet}>
-                  Place bet
-                </button>
-              </div>
+            ) : selected && !wide ? (
+              <div className="ticket-actions single">{betButton}</div>
+            ) : selected ? null : (
+              <p className="predict-note predict-choose">Choose an event</p>
             )}
           </PinnedBar>
         </div>

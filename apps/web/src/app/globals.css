@@ -4361,3 +4361,64 @@ body:has(.pinned-bar) {
   display: grid;
   gap: 12px;
 }
+
+.predict-lead {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 15px;
+}
+
+.predict-lead-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.predict-lead-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.predict-lead-cell .predict-price {
+  flex-shrink: 0;
+}
+
+.predict-detail-actions {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 1100px) {
+  .predict-detail {
+    position: sticky;
+    top: 12px;
+  }
+  .predict-row {
+    min-height: 0;
+    padding: 8px 14px;
+  }
+  .predict-rows {
+    gap: 8px;
+  }
+  .predict-row-main {
+    gap: 3px;
+  }
+  .predict-row-title {
+    font-size: 17px;
+  }
+  .predict-heading {
+    margin: 0 0 6px;
+    font-size: 20px;
+  }
+  .predict-detail .stat-tile {
+    padding: 6px 14px 8px;
+  }
+  .predict-detail .ticket-line-text {
+    margin: 0;
+    font-size: 14px;
+  }
+}

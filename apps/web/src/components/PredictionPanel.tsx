@@ -113,11 +113,16 @@ export function PredictionList({
                 <span className="predict-row-meta">
                   <span className="predict-chip">{closesIn(c.closeTime, now)}</span>
                   <span className="predict-kind">{KIND_WORD[c.kind]}</span>
-                  {leadPrices(c).map((p) => (
-                    <span key={p.label} className={`predict-price tone-${p.tone}`}>
-                      {p.label} {p.text}
-                    </span>
-                  ))}
+                </span>
+                <span className="predict-lead">
+                  {leadPrices(c)
+                    .slice(0, 2)
+                    .map((p) => (
+                      <span key={p.label} className="predict-lead-cell">
+                        <span className="predict-lead-name">{p.label}</span>
+                        <span className={`predict-price tone-${p.tone}`}>{p.text}</span>
+                      </span>
+                    ))}
                 </span>
               </span>
               <Chevron />
