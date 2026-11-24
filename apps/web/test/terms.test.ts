@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  MAINNET_RISKS,
-  mainnetTerms,
-  type TermsNames,
-  termsAvailable,
-  termsIntro,
-} from "../src/lib/termsText";
+import { MAINNET_RISKS, mainnetTerms, type TermsNames, termsAvailable } from "../src/lib/termsText";
 
 const names: TermsNames = {
   product: "Card Margin",
@@ -24,19 +18,12 @@ describe("the mainnet Terms page exists only with an operator named and the text
     operatorName: "Ana Example Silva",
     operatorEmail: "ana@example.com",
     approved: true,
-    preview: false,
   };
   it("renders on mainnet when the name and email are set and the text is approved", () => {
     expect(termsAvailable({ network: "mainnet", ...ok })).toBe(true);
   });
   it("does not render on mainnet until the text is approved, as with an empty name", () => {
     expect(termsAvailable({ network: "mainnet", ...ok, approved: false })).toBe(false);
-  });
-  it("renders the draft on mainnet only in a build made on purpose to preview it", () => {
-    expect(termsAvailable({ network: "mainnet", ...ok, approved: false, preview: true })).toBe(true);
-    expect(
-      termsAvailable({ network: "mainnet", ...ok, approved: false, preview: true, operatorName: "" }),
-    ).toBe(false);
   });
   it("does not render on mainnet while the name is empty", () => {
     expect(termsAvailable({ network: "mainnet", ...ok, operatorName: "" })).toBe(false);
@@ -53,7 +40,6 @@ describe("the mainnet Terms page exists only with an operator named and the text
         operatorName: "",
         operatorEmail: "",
         approved: true,
-        preview: false,
       }),
     ).toBe(false);
   });
@@ -64,7 +50,6 @@ describe("the mainnet Terms page exists only with an operator named and the text
         operatorName: "",
         operatorEmail: "",
         approved: false,
-        preview: false,
       }),
     ).toBe(true);
   });
@@ -156,25 +141,13 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
 });
 
 describe("the operator in the config file", () => {
-  it("is Ailton, with the accents, and his contact email; the text is not approved yet", async () => {
+  it("is Ailton, with the accents, and his contact email; the text is approved", async () => {
     const { OPERATOR_EMAIL, OPERATOR_NAME, TERMS_APPROVED, TERMS_AVAILABLE_NOW } = await import(
       "../src/lib/operator"
     );
     expect(OPERATOR_NAME).toBe("Ailton Sávio Sacramento Júnior");
     expect(OPERATOR_EMAIL).toBe("ailtossjr@gmail.com");
-    expect(termsAvailable({ ...TERMS_AVAILABLE_NOW, network: "mainnet" })).toBe(
-      TERMS_APPROVED || TERMS_AVAILABLE_NOW.preview,
-    );
-  });
-});
-
-describe("the draft line on the Terms page", () => {
-  it("is shown only while the text is not approved", () => {
-    expect(termsIntro(false)).toEqual(["Draft: not yet read by the operator."]);
-    expect(termsIntro(true)).toEqual([]);
-  });
-  it("is not approved today, so a mainnet build has no Terms page unless it is a preview build", async () => {
-    const { TERMS_APPROVED } = await import("../src/lib/operator");
-    expect(TERMS_APPROVED).toBe(false);
+    expect(TERMS_APPROVED).toBe(true);
+    expect(termsAvailable({ ...TERMS_AVAILABLE_NOW, network: "mainnet" })).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-// The mainnet Terms and Risks, as text. DRAFT for Ailton to read (ticket 27). The names the text uses come in as one object, so the
+// The mainnet Terms and Risks, as text, approved by Ailton on 2026-11-24 (ticket 27). The names the text uses come in as one object, so the
 // product's name, the operator and the companies named can each be changed in one place (`lib/operator.ts`).
 
 export type TermsNames = {
@@ -20,8 +20,7 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Whether the Terms page may be shown. A mainnet build shows it only when the operator's name and a contact email are
- * set AND the text has been approved (`TERMS_APPROVED`): the page names the person who lends the money, and it must not
- * go live as a draft. A build made on purpose to preview the draft (`preview`) may show it unapproved. Devnet keeps its
+ * set AND the text is approved (`TERMS_APPROVED`): the page names the person who lends the money. Devnet keeps its
  * sandbox page whatever is set.
  */
 export function termsAvailable(input: {
@@ -29,16 +28,10 @@ export function termsAvailable(input: {
   operatorName: string;
   operatorEmail: string;
   approved: boolean;
-  preview: boolean;
 }): boolean {
   if (input.network !== "mainnet") return true;
   const named = input.operatorName.trim().length > 0 && EMAIL_SHAPE.test(input.operatorEmail.trim());
-  return named && (input.approved || input.preview);
-}
-
-/** The lines above the Terms: a note that it is a draft, only while the text is not approved. */
-export function termsIntro(approved: boolean): string[] {
-  return approved ? [] : ["Draft: not yet read by the operator."];
+  return named && input.approved;
 }
 
 /** The Terms for a Player on mainnet, in plain words. */
