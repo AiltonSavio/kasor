@@ -283,9 +283,11 @@ for (const [w, h, mobile, label] of BAR_SIZES) {
     // view and never ends, so its end cannot be scrolled to; a Card screen is also scrolled to its end and measured.)
     const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed" })`));
     check(`${label} ${name}: the page's bottom padding is at least the bar's height`, !pad.fixed || pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
-    if (name !== "pack screen" && w >= 900) {
-      const fixedBar = await js(`getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed"`);
+    if (w >= 900) {
+      const fixedBar = await js(`(() => { const s = getComputedStyle(document.querySelector(".pinned-bar")); return s.position === "fixed" && s.display !== "none"; })()`);
       check(`${label} ${name}: on a wide window its actions end the panel, no fixed band covers or cuts the page`, fixedBar === false);
+      const fixedBands = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).position === "fixed" && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && !el.closest("dialog") && !el.closest("nextjs-portal")).map((el) => el.className || el.tagName))`));
+      check(`${label} ${name}: nothing fixed covers the page on a wide window`, fixedBands.length === 0, fixedBands.join(", "));
     }
     if (name === "pack screen") continue;
     await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);

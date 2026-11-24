@@ -1857,16 +1857,70 @@ body:has(.pinned-bar) {
 
 .rip-bar {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 0;
-  transform: translateX(-50%);
-  width: min(100%, var(--page));
   display: grid;
   gap: 8px;
-  padding: 12px var(--gutter) calc(14px + env(safe-area-inset-bottom));
-  background: var(--ground);
-  border-top: 1px solid var(--line);
+  padding: 32px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, rgb(13 13 15 / 0), var(--ground) 42%);
+  pointer-events: none;
   z-index: 5;
+}
+
+.rip-bar > * {
+  pointer-events: auto;
+}
+
+.rip-hero {
+  display: none;
+}
+
+.header-rip {
+  display: none;
+}
+
+.btn.header-rip {
+  min-height: 44px;
+  padding: 0 22px;
+  font-size: 16px;
+}
+
+@media (min-width: 900px) {
+  .rip-bar {
+    display: none;
+  }
+
+  .rip-hero {
+    display: grid;
+    gap: 8px;
+    width: min(100%, 420px);
+    margin: 0 auto;
+  }
+
+  .header-rip {
+    display: inline-flex;
+  }
+
+  .pack-page .site-header .links {
+    order: 1;
+    width: auto;
+  }
+
+  .pack-page .site-header .header-rip {
+    order: 2;
+  }
+
+  .pack-page .site-header .pill {
+    order: 3;
+  }
+
+  .pack-page .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--ground);
+  }
 }
 
 .rip-bar .btn.rip {

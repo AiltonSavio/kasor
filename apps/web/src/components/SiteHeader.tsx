@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { pillAction, shortAddress } from "@/lib/accountMenu";
 import { CARDS, HOME } from "@/lib/routes";
 import { useWallet } from "./WalletContext";
 
-/** The header every screen shares: the name, Your Cards, and the wallet button. */
-export function SiteHeader() {
+/** The header every screen shares: the name, Your Cards, an optional action and the wallet button. */
+export function SiteHeader({ action }: { action?: ReactNode } = {}) {
   const { wallet, openConnect, openAccount } = useWallet();
   const short = useMemo(() => (wallet ? shortAddress(wallet.address) : ""), [wallet]);
   return (
@@ -20,6 +20,7 @@ export function SiteHeader() {
           Your Cards
         </Link>
       </nav>
+      {action}
       {pillAction(wallet) === "account" && wallet ? (
         <button
           type="button"
