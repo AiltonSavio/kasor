@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { inBand, PRICE_BAND } from "../src/lib/predict/band";
 import { MAX_CHOICES, selectChoices } from "../src/lib/predict/markets";
@@ -268,5 +269,41 @@ describe("the BTC rounds (switched on for these tests)", () => {
     const at = open + 60n;
     expect(ROUNDS_ENABLED).toBe(false);
     expect(selectChoices(live(at), { now: at, deadline: at + 3n * 3600n })).toEqual([]);
+  });
+});
+
+describe("short series are rounds by another name", () => {
+  // A real listing read from the API at 13:05 ET on 24 Nov 2026: Polymarket's "Bitcoin Up or Down" over five minutes, tagged `5m`.
+  const listed = JSON.parse(
+    readFileSync(new URL("./fixtures/predict-updown-event.json", import.meta.url), "utf8"),
+  );
+  const open = BigInt(listed[0].markets[0].openTime);
+  const asked = { now: open + 100n, deadline: open + 64n * 3600n, gap: 120n };
+
+  it("the real listing is open, priced and in the time window, and is still not offered", () => {
+    const m = listed[0].markets[0];
+    expect(m.status).toBe("open");
+    expect(BigInt(m.closeTime)).toBeGreaterThan(asked.now);
+    expect(selectChoices(listed, asked)).toEqual([]);
+    expect(selectChoices(listed, { ...asked, rounds: true })).toEqual([]);
+  });
+  it("is told by its duration tag, not by its title", () => {
+    const retitled = [
+      {
+        ...listed[0],
+        metadata: { ...listed[0].metadata, title: "Will Bitcoin be higher?", slug: "btc-higher" },
+      },
+    ];
+    expect(selectChoices(retitled, asked)).toEqual([]);
+  });
+  it("is told by its slug when it carries no tag", () => {
+    const untagged = [{ ...listed[0], tags: ["crypto"] }];
+    expect(selectChoices(untagged, asked)).toEqual([]);
+  });
+  it("a plain price market with the same two options is still offered", () => {
+    const plain = [
+      { ...listed[0], tags: ["crypto"], metadata: { ...listed[0].metadata, slug: "bitcoin-above-100k" } },
+    ];
+    expect(selectChoices(plain, asked)).toHaveLength(1);
   });
 });

@@ -4422,3 +4422,9 @@ body:has(.pinned-bar) {
     font-size: 14px;
   }
 }
+
+.collected {
+  margin: 12px 0 0;
+  font-weight: 600;
+  color: var(--profit, #4ade80);
+}

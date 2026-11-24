@@ -4,7 +4,8 @@ import { PREDICTION_API } from "@/lib/predict/order";
 export type FeedEvent = {
   eventId: string;
   category: string;
-  metadata: { title: string; closeTime?: string };
+  tags: string[];
+  metadata: { title: string; closeTime?: string; slug?: string };
   markets: {
     provider: string;
     marketId: string;
@@ -66,9 +67,11 @@ function slim(raw: unknown): FeedEvent | undefined {
   return {
     eventId,
     category,
+    tags: Array.isArray(e?.tags) ? e.tags.filter((t): t is string => typeof t === "string") : [],
     metadata: {
       title: String(meta?.title ?? eventId),
       closeTime: typeof meta?.closeTime === "string" ? meta.closeTime : undefined,
+      slug: typeof meta?.slug === "string" ? meta.slug : undefined,
     },
     markets: markets.slice(0, MAX_MARKETS),
   };

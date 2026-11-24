@@ -92,6 +92,10 @@ export function simulatedState(
   const position: Position = {
     pubkey: null,
     marketId: bet.marketId,
+    openedAt: null,
+    eventTitle: null,
+    outcomeTitle: null,
+    closeTime: null,
     avgPriceUsd: bet.priceUsd,
     markPriceUsd: null,
     valueUsd: null,

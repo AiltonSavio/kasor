@@ -27,6 +27,11 @@ export type Position = {
   costUsd: bigint | null;
   /** Profit or loss after fees, signed. */
   pnlUsd: bigint | null;
+  /** Unix seconds the position was opened, the event's title, the market's own title (the outcome) and its close. */
+  openedAt: bigint | null;
+  eventTitle: string | null;
+  outcomeTitle: string | null;
+  closeTime: bigint | null;
   isYes: boolean;
   /** Micro-contracts: 1,000,000 is one contract, which pays $1 (1,000,000 micro-USD) if it wins. */
   contractsMicro: bigint;
@@ -58,6 +63,11 @@ export function parsePosition(body: unknown): Position {
     pnlUsd: usd(p.pnlUsdAfterFees ?? p.pnlUsd),
     pubkey: typeof p.pubkey === "string" ? p.pubkey : null,
     marketId: typeof p.marketId === "string" ? p.marketId : null,
+    openedAt: typeof p.openedAt === "number" ? BigInt(Math.trunc(p.openedAt)) : null,
+    eventTitle:
+      typeof obj(p.eventMetadata)?.title === "string" ? (obj(p.eventMetadata)?.title as string) : null,
+    outcomeTitle: typeof market?.title === "string" ? market.title : null,
+    closeTime: typeof market?.closeTime === "number" ? BigInt(Math.trunc(market.closeTime)) : null,
     isYes: p.isYes,
     contractsMicro: micro,
     openOrders: typeof p.openOrders === "number" ? p.openOrders : 0,

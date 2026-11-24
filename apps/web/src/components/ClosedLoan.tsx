@@ -21,6 +21,8 @@ export function ClosedLoan(p: {
   steps?: React.ReactNode;
   error?: string;
   claimable: bigint;
+  /** What the Player has just collected, acknowledged where the button was. */
+  collected?: bigint;
   busy: boolean;
   onCollect: () => void;
 }) {
@@ -49,6 +51,11 @@ export function ClosedLoan(p: {
                 : "This Card has no Loan: it was returned or sold."}
         </p>
         {p.steps}
+        {p.collected !== undefined && p.claimable === 0n ? (
+          <p className="collected" role="status">
+            Collected {formatUsdc(p.collected)}. It is in your wallet.
+          </p>
+        ) : null}
         {p.error ? (
           <p className="error" role="alert">
             {p.error}

@@ -18,6 +18,10 @@ const bet: SimBet = {
 };
 const sim = { kind: "stand-in" as const, bet };
 const position = (over: Partial<Position> = {}): Position => ({
+  openedAt: null,
+  eventTitle: null,
+  outcomeTitle: null,
+  closeTime: null,
   avgPriceUsd: 620_000n,
   markPriceUsd: 690_000n,
   valueUsd: 44_518_800n,

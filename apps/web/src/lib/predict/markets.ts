@@ -69,6 +69,17 @@ function soonest(options: PredictOption[]): bigint {
   return first;
 }
 
+/**
+ * Polymarket's own short series ("Bitcoin Up or Down" over five minutes, fifteen, an hour) are rounds by another name: a price over a
+ * short range that settles within minutes. They carry a duration tag (`5m`, `15m`, `1h`) and an `updown` slug; either marks one.
+ */
+export function isShortSeries(event: Raw): boolean {
+  const tags = Array.isArray(event.tags) ? event.tags : [];
+  if (tags.some((t) => typeof t === "string" && /^\d+[mh]$/i.test(t))) return true;
+  const slug = str(obj(event.metadata)?.slug) ?? "";
+  return /(^|-)updown(-|$)/.test(slug);
+}
+
 function kindOf(event: Raw, market: Raw, now: bigint, rounds: boolean): PredictKind | undefined {
   if (market.status !== "open") return undefined;
   if (market.provider === "bisonfi") {
@@ -76,7 +87,7 @@ function kindOf(event: Raw, market: Raw, now: bigint, rounds: boolean): PredictK
     const openTime = int(market.openTime);
     return market.tradable === true && openTime !== undefined && openTime <= now ? "round" : undefined;
   }
-  if (market.provider !== "polymarket") return undefined;
+  if (market.provider !== "polymarket" || isShortSeries(event)) return undefined;
   if (event.category === "sports") return market.sportsMarketType === "moneyline" ? "sports" : undefined;
   if (event.category === "crypto") return market.sportsMarketType ? undefined : "crypto";
   return undefined;

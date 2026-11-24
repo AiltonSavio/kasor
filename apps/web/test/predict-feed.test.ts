@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { selectChoices } from "../src/lib/predict/markets";
 import { loadFeed, resetFeedCache } from "../src/server/predictFeed";
@@ -83,5 +84,19 @@ describe("the list of events the app serves", () => {
     resetFeedCache();
     const none = vi.fn(async () => json({}, 500));
     await expect(loadFeed({ fetch: none as never, sleep: async () => {}, now: () => 1 })).rejects.toThrow();
+  });
+
+  it("carries each event's tags and slug through, so a short series is still recognised after the feed has slimmed it", async () => {
+    const updown = JSON.parse(
+      readFileSync(new URL("./fixtures/predict-updown-event.json", import.meta.url), "utf8"),
+    );
+    const fetchFn = vi.fn(async () => page(updown));
+    const feed = await loadFeed({ fetch: fetchFn as never, sleep: async () => {}, now: () => 1 });
+    expect(feed.events[0].tags).toEqual(["crypto", "5m"]);
+    expect(feed.events[0].metadata.slug).toMatch(/updown-5m/);
+    const open = BigInt(updown[0].markets[0].openTime);
+    expect(selectChoices(feed.events, { now: open + 100n, deadline: open + 64n * 3600n, gap: 120n })).toEqual(
+      [],
+    );
   });
 });

@@ -100,3 +100,21 @@ export function betSummary(bet: Exclude<StoredBet, { kind: "failed" }>): {
         closeTime: bet.bet.closeTime,
       };
 }
+
+/** The position accounts that bets remembered in this browser point at, so a position is never given to two Cards. */
+export function takenPositions(
+  storage: Pick<Storage, "length" | "key" | "getItem"> = localStorage,
+): Set<string> {
+  const taken = new Set<string>();
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (!key?.startsWith("card-margin:prediction:")) continue;
+      const bet = decodeBet(storage.getItem(key) ?? "");
+      if (bet.kind === "order" && bet.positionPubkey) taken.add(bet.positionPubkey);
+    }
+  } catch {
+    // unreadable storage: nothing is taken
+  }
+  return taken;
+}
