@@ -13,6 +13,7 @@ import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { reclaimOutcome, settleOutcome } from "@/lib/live";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
+import { watchLoan } from "@/lib/loanWatch";
 import { DEFAULT_MARKET } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { getPositions } from "@/lib/predict/api";
@@ -188,6 +189,29 @@ export function LoanView({ card }: { card: string }) {
     };
   }, [hasBet, card]);
 
+  // While a Loan is open, read it again: the Bot may sell the Card at the Deadline while the screen is up, and then the
+  // screen must show the sale, not a debt it can no longer repay.
+  const openDeadline = loan && loan.state === "drawn" ? loan.deadline : undefined;
+  useEffect(() => {
+    if (openDeadline === undefined) return;
+    return watchLoan({
+      read: async () => (await fetchLoanForCard(address(card))) ?? null,
+      onClosed: () => {
+        // The owner read taken while the Loan was open names the escrow: read the Card again before saying where it went.
+        setExitRead(false);
+        void fetchCardInfo(address(card))
+          .then((fresh) => setInfo(fresh))
+          .catch(() => {})
+          .finally(() => {
+            setError(undefined);
+            setLoan(null);
+          });
+      },
+      deadline: openDeadline,
+      nowSeconds: () => BigInt(Math.floor(Date.now() / 1000)),
+    });
+  }, [openDeadline, card]);
+
   // The market's price since the position's entry, from Coinbase's candles; read again each minute while the trade is open.
   const filledAt = trade?.filledAt;
   const market = trade?.market ?? DEFAULT_MARKET;
@@ -276,6 +300,10 @@ export function LoanView({ card }: { card: string }) {
   useEffect(() => {
     void refreshClaim();
   }, [refreshClaim]);
+  // The Loan just closed (the Bot sold the Card): the Player's share is in Collect now.
+  useEffect(() => {
+    if (loan === null) void refreshClaim();
+  }, [loan, refreshClaim]);
 
   const isPlayer = wallet !== undefined && loan?.player === wallet.address;
   const mark =
@@ -292,6 +320,18 @@ export function LoanView({ card }: { card: string }) {
     saveTrade(closed);
     setTrade(closed);
     return closed;
+  };
+
+  /** After a failed Repay or Give up: when the Loan has just closed (the Bot sold the Card), show that instead of an error. */
+  const closedMeanwhile = async (): Promise<boolean> => {
+    try {
+      if ((await fetchLoanForCard(address(card))) !== undefined) return false;
+    } catch {
+      return false;
+    }
+    setError(undefined);
+    setLoan(null);
+    return true;
   };
 
   const reclaim = async () => {
@@ -317,7 +357,7 @@ export function LoanView({ card }: { card: string }) {
       });
       setLoan(null);
     } catch (e) {
-      setError(sendAndConfirmFailure(e) ?? describeError(e));
+      if (!(await closedMeanwhile())) setError(sendAndConfirmFailure(e) ?? describeError(e));
     } finally {
       setBusy(undefined);
     }
