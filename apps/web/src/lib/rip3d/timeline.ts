@@ -1,18 +1,20 @@
 export type Phase = "idle" | "torn" | "wind" | "burst" | "rise" | "settle" | "flip" | "done";
 
 /**
- * When each phase of the Rip begins, in ms after the pack is torn: the strip falls and the mouth springs (torn), the light builds
- * inside the swelling pouch while the Card is waited for (wind), the slab pushes out and the pouch stretches (burst), the pouch
- * goes slack and drops as the slab settles into view (rise, settle), the slab turns onto the Reveal (flip).
+ * When each phase of the Rip begins, in ms after the seal is torn: the strip falls and the ticker ribbon sweeps in (torn); the
+ * ribbon tightens round the pack, which is drawn up into it, spinning faster, while the light builds and the Card is waited
+ * for (wind); the pack breaks into light and foil at the one bloom (burst); a held beat with only the ribbon and the glow,
+ * then the slab rises from below, back first, as the ribbon opens out and settles as a crown (rise); the slab hangs a moment
+ * (settle); and turns onto the Reveal (flip).
  */
 export const PHASES: readonly { phase: Exclude<Phase, "idle">; startMs: number }[] = [
   { phase: "torn", startMs: 0 },
-  { phase: "wind", startMs: 1000 },
-  { phase: "burst", startMs: 2400 },
-  { phase: "rise", startMs: 3500 },
-  { phase: "settle", startMs: 4400 },
-  { phase: "flip", startMs: 4900 },
-  { phase: "done", startMs: 5900 },
+  { phase: "wind", startMs: 800 },
+  { phase: "burst", startMs: 2200 },
+  { phase: "rise", startMs: 2900 },
+  { phase: "settle", startMs: 3900 },
+  { phase: "flip", startMs: 4500 },
+  { phase: "done", startMs: 5500 },
 ];
 
 export const RIP_DURATION_MS = PHASES.at(-1)!.startMs;

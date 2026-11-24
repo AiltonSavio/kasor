@@ -4,12 +4,13 @@
  */
 export const RING = {
   /** Radius, in widths of the object it circles (the slab). */
-  radius: 0.62,
-  /** Where the ring's centre sits down the slab, as a fraction of its height from the top. */
-  centreY: 0.58,
-  /** Tilt: the top leans toward the viewer (about x), and a little sideways (about z), in radians. */
-  tiltX: 0.37,
-  tiltZ: 0.1,
+  radius: 0.58,
+  /** Where the ring's centre sits, as a fraction of the slab's height down from its top: negative is above it, so the ring is
+   * a crown round the label end, its near arc across the very top edge and never over the art. */
+  centreY: -0.06,
+  /** Tilt: the top leans a little toward the viewer (about x), and a little sideways (about z), in radians. */
+  tiltX: 0.2,
+  tiltZ: 0.06,
   /** How fast it orbits, radians a second. */
   speed: 0.5,
   /** The tape the prices ride on: its height in pixels, and how many panels the CSS ring is cut into. */

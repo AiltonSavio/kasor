@@ -64,18 +64,12 @@ describe("the seal splits at the finger", () => {
   });
 });
 
-describe("the pouch through the slab's push and its fall", () => {
-  it("stretches at the top when the slab pushes out", () => {
-    const rest = at(0.5, 0.9, restState(0));
-    const pushed = at(0.5, 0.9, { ...restState(0), push: 1 });
-    expect(pushed.y).toBeGreaterThan(rest.y + 0.1);
-  });
-
-  it("goes slack: flatter and drooping", () => {
-    const rest = at(0.5, 0.7, { ...restState(0), breathe: 0 });
-    const slack = at(0.5, 0.7, { ...restState(0), breathe: 0, slack: 1 });
-    expect(Math.abs(slack.z)).toBeLessThan(Math.abs(rest.z) * 0.5 + 0.05);
-    expect(slack.y).toBeLessThan(rest.y - 0.1);
+describe("the ribbon's grip", () => {
+  it("draws the pack in and up as it tightens", () => {
+    const rest = at(0.9, 0.9, { ...restState(0), breathe: 0 });
+    const gripped = at(0.9, 0.9, { ...restState(0), breathe: 0, squeeze: 1 });
+    expect(gripped.x).toBeLessThan(rest.x - 0.05);
+    expect(gripped.y).toBeGreaterThan(rest.y);
   });
 });
 

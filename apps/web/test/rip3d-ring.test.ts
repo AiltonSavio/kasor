@@ -2,18 +2,24 @@ import { describe, expect, it } from "vitest";
 import { bandHeight, RING, RING_PERIOD_S, ringAngle } from "@/lib/rip3d/ring";
 
 describe("the ticker ring", () => {
-  it("is slightly tilted and sits below the slab's label, so it never lies flat across the face", () => {
-    expect(RING.tiltX).toBeGreaterThan(0.2);
-    expect(RING.tiltX).toBeLessThan(0.6);
-    expect(RING.centreY).toBeGreaterThan(0.45);
+  it("is a crown round the top of the slab: a slight tilt, centred above the top edge", () => {
+    expect(RING.tiltX).toBeGreaterThan(0.1);
+    expect(RING.tiltX).toBeLessThan(0.35);
+    expect(RING.centreY).toBeLessThan(0);
   });
 
-  it("keeps its nearest arc clear of the slab's bottom, where the price badge and the name begin", () => {
-    // The front arc hangs this far below the ring's centre, in slab widths; the slab is about 1.45 widths tall.
-    const frontArcBelowCentre = RING.radius * Math.sin(RING.tiltX);
+  it("keeps its nearest arc off the card's art, the badge and the name", () => {
+    // In slab widths; the slab is about 1.45 widths tall and its art starts about a fifth of the way down.
     const slabHeight = 1.45;
-    const frontArcFromTop = RING.centreY * slabHeight + frontArcBelowCentre + bandHeight(30) / 2;
-    expect(frontArcFromTop).toBeLessThan(slabHeight * 0.85);
+    const nearArcBottom = RING.centreY * slabHeight + RING.radius * Math.sin(RING.tiltX) + bandHeight(32) / 2;
+    expect(nearArcBottom).toBeLessThan(slabHeight * 0.15);
+  });
+
+  it("keeps its farthest arc above the top of the stage's room", () => {
+    const slabHeight = 1.45;
+    const farArcTop = RING.centreY * slabHeight - RING.radius * Math.sin(RING.tiltX) - bandHeight(32) / 2;
+    // The Reveal leaves this much room above the slab, in slab widths (96 px on a 312 px slab).
+    expect(-farArcTop).toBeLessThan(96 / 312);
   });
 
   it("carries letters that stay readable: the band is tall enough for the lettering at its length", () => {

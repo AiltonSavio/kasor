@@ -141,7 +141,8 @@ a:focus-visible {
 .stage {
   position: relative;
   margin: 0 calc(var(--gutter) * -1);
-  padding: 54px var(--gutter) 40px;
+  /* room above the slab for the ticker ring that crowns it */
+  padding: 96px var(--gutter) 40px;
 }
 
 .floor {

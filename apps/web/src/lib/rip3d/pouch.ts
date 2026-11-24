@@ -53,12 +53,8 @@ export type PouchState = {
   front: number;
   /** The mouth's spring after the strip comes free: a damped swing, about -1 to 1. */
   recoil: number;
-  /** The opened mouth's bulge, and the whole pouch swelling as the light builds inside it. */
-  mouth: number;
-  swell: number;
-  /** Stretch while the slab pushes out through the mouth, then slack and crumpled. */
-  push: number;
-  slack: number;
+  /** The ribbon's grip: the pack is drawn in and up as it tightens, 0 to 1. */
+  squeeze: number;
 };
 
 export const restState = (t = 0): PouchState => ({
@@ -67,10 +63,7 @@ export const restState = (t = 0): PouchState => ({
   side: "left",
   front: 0,
   recoil: 0,
-  mouth: 0,
-  swell: 0,
-  push: 0,
-  slack: 0,
+  squeeze: 0,
 });
 
 /** The mouth's damped spring after the seal lets go: `sinceMs` after the tear completes. */
@@ -88,7 +81,6 @@ export function pouchVertex(
 ): void {
   const d0 = bodyDepth(u, v);
   const lens = d0 / POUCH.maxDepth;
-  const across = 1 - Math.abs(2 * u - 1) ** 3;
   let x = (u - 0.5) * POUCH.width;
   let y = (v - 0.5) * POUCH.height;
   let z = sigma * d0;
@@ -115,20 +107,11 @@ export function pouchVertex(
   x *= 1 - 0.05 * behind * band;
   y -= 0.03 * behind * band;
 
-  // Opened: the mouth bulges and the pouch swells as the light builds.
-  z += sigma * 0.06 * s.mouth * band * across;
-  z += sigma * (d0 * 0.22 * s.swell + 0.03 * s.swell * smooth(0.55, 1, v) * across);
-
-  // The slab pushes out: the top stretches up and the sheets bulge where it passes.
-  y += 0.3 * s.push * smooth(0.45, 1, v) ** 1.2;
-  z += sigma * 0.05 * s.push * across * smooth(0.2, 0.95, v);
-  x *= 1 + 0.04 * s.push;
-
-  // Then it goes slack: flatter, drooping at the top, crumpled.
-  z *= 1 - 0.8 * s.slack;
-  y -= 0.35 * s.slack * smooth(0.35, 1, v);
-  z += sigma * 0.035 * s.slack * Math.sin(u * 17 + v * 23 + s.t * 2.5) * Math.sin(v * 11 - u * 9);
-  x += 0.03 * s.slack * Math.sin(v * 13 + s.t * 2);
+  // The ribbon draws the pack in and up as it tightens.
+  const grip = s.squeeze * smooth(0.1, 0.9, v);
+  x *= 1 - 0.22 * s.squeeze * (0.4 + 0.6 * smooth(0, 1, v));
+  y += 0.12 * grip;
+  z *= 1 - 0.35 * s.squeeze;
 
   if (v >= POUCH.tearV - 1e-6) y += jag(u);
   out[at] = x;
