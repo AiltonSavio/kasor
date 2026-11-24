@@ -59,7 +59,36 @@ async function drag(label, from, to, steps = 18, stepMs = 16, expectTear = true)
   return { label, expectTear, phaseAfterDrag: phase, ...end, torn, ok: expectTear ? torn && end.gone : !torn && end.scrollY === 0 };
 }
 
+/** The seal splits under the finger: at three finger positions the visible tear front is where the finger is. */
+async function tracking() {
+  await send("Page.navigate", { url: `${base}/dev/rip3d?bar=0&auto=1&pack=50` });
+  await evalJs("new Promise(r => { const t = setInterval(() => { if (window.__rip3d?.scene) { clearInterval(t); r(1); } }, 50); })");
+  await sleep(600);
+  const l = JSON.parse(await evalJs("JSON.stringify(window.__rip3d.scene.tearLineOnScreen())"));
+  const left = l.left * 390;
+  const width = (l.right - l.left) * 390;
+  const y = l.y * 844 + 40;
+  await touch("touchStart", left + 4, y);
+  const seen = [];
+  let x = left + 4;
+  for (const f of [0.3, 0.6, 0.9]) {
+    const to = left + width * f;
+    const steps = 10;
+    for (let i = 1; i <= steps; i++) {
+      await touch("touchMove", x + ((to - x) * i) / steps, y);
+      await sleep(16);
+    }
+    x = to;
+    await sleep(350);
+    seen.push({ finger: f, front: await evalJs("window.__rip3d.scene.tearFront") });
+  }
+  await touch("touchEnd");
+  const ok = seen.every((p) => Math.abs(p.front - p.finger) < 0.12) && seen[0].front < seen[1].front && seen[1].front < seen[2].front;
+  return { label: "the tear's front follows the finger at 30%, 60% and 90% of the seal", seen, ok };
+}
+
 const results = [
+  await tracking(),
   await drag("along the seal", {}, {}),
   await drag("across the middle of the pack", { y: 844 * 0.62 }, {}),
   await drag("slanted, from the seal downward", {}, { y: 844 * 0.62 }),

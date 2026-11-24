@@ -1,14 +1,18 @@
 export type Phase = "idle" | "torn" | "wind" | "burst" | "rise" | "settle" | "flip" | "done";
 
-/** When each phase of the Rip begins, in ms after the pack is torn. */
+/**
+ * When each phase of the Rip begins, in ms after the pack is torn: the strip falls and the mouth springs (torn), the light builds
+ * inside the swelling pouch while the Card is waited for (wind), the slab pushes out and the pouch stretches (burst), the pouch
+ * goes slack and drops as the slab settles into view (rise, settle), the slab turns onto the Reveal (flip).
+ */
 export const PHASES: readonly { phase: Exclude<Phase, "idle">; startMs: number }[] = [
   { phase: "torn", startMs: 0 },
-  { phase: "wind", startMs: 950 },
-  { phase: "burst", startMs: 3050 },
-  { phase: "rise", startMs: 3800 },
-  { phase: "settle", startMs: 4800 },
-  { phase: "flip", startMs: 5300 },
-  { phase: "done", startMs: 6300 },
+  { phase: "wind", startMs: 1000 },
+  { phase: "burst", startMs: 2400 },
+  { phase: "rise", startMs: 3500 },
+  { phase: "settle", startMs: 4400 },
+  { phase: "flip", startMs: 4900 },
+  { phase: "done", startMs: 5900 },
 ];
 
 export const RIP_DURATION_MS = PHASES.at(-1)!.startMs;

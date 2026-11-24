@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { packArtFor } from "@/lib/packArt";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
-import { finishesOnRelease, gestureOf } from "@/lib/rip3d/swipe";
+import { gestureOf } from "@/lib/rip3d/swipe";
 import { Floor } from "../Floor";
 
 type Entry = typeof import("./entry");
@@ -23,8 +23,6 @@ export type Rip3DProps = {
   card: RipCard | undefined;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
-  /** The Reveal's ribbon (its svg box) in pixels, read every frame: the ribbon lies down exactly there. */
-  getRibbonRect: () => Rect | undefined;
   /** The Reveal's grid floor in pixels, read every frame: the stage shows the same floor from the start. */
   getFloorRect: () => Rect | undefined;
   /** The slab is at rest on the Reveal's place: show the Reveal beneath now. */
@@ -129,7 +127,6 @@ export function Rip3D(p: Rip3DProps) {
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
           getSlabRect: () => latest.current.getSlabRect(),
-          getRibbonRect: () => latest.current.getRibbonRect(),
           onPhase: (phase) => {
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;
@@ -158,10 +155,12 @@ export function Rip3D(p: Rip3DProps) {
       };
       el.addEventListener("webglcontextlost", lost);
 
-      // The Player's gesture: a sideways swipe anywhere on the pack tears the top seal as the finger goes (the scene's own
-      // trace wants a finger on the seal's thin line, which a thumb on a phone rarely hits); a tap tears it by itself.
+      // The Player's gesture: a sideways swipe anywhere on the pack unzips the seal under the finger (the thin seal line is
+      // too small a target for a thumb); a tap tears it by itself. A finger on the pack dents the foil.
       type Down = { x: number; y: number; swiping: boolean };
       let down: Down | undefined;
+      let lastX = 0;
+      let lastY = 0;
       const frac = (x: number, y: number) => [x / window.innerWidth, y / window.innerHeight] as const;
       const onDown = (e: PointerEvent) => {
         if ((e.target as HTMLElement).closest("button")) return;
@@ -169,33 +168,25 @@ export function Rip3D(p: Rip3DProps) {
         down = { x: e.clientX, y: e.clientY, swiping: false };
         lastX = e.clientX;
         lastY = e.clientY;
+        sc.press(...frac(e.clientX, e.clientY));
       };
       const onMove = (e: PointerEvent) => {
-        if (!down) return sc.pointerMove(...frac(e.clientX, e.clientY));
-        const line = sc.tearLineOnScreen();
-        if (!down.swiping && gestureOf(down, { x: e.clientX, y: e.clientY }) === "swipe") {
-          down.swiping = true;
-          sc.pointerDown(down.x / window.innerWidth, line.y);
-        }
-        if (down.swiping) sc.pointerMove(e.clientX / window.innerWidth, line.y);
-        else sc.pointerMove(...frac(e.clientX, e.clientY));
         lastX = e.clientX;
         lastY = e.clientY;
+        if (!down) return;
+        if (!down.swiping && gestureOf(down, { x: e.clientX, y: e.clientY }) === "swipe") {
+          down.swiping = true;
+          sc.swipeBegin(e.clientX - down.x);
+        }
+        sc.press(...frac(e.clientX, e.clientY));
+        if (down.swiping) sc.swipeMove(e.clientX / window.innerWidth);
       };
-      let lastX = 0;
-      let lastY = 0;
       const onUp = () => {
         const d = down;
         down = undefined;
+        sc.liftFinger();
         if (!d) return;
-        if (d.swiping) {
-          const line = sc.tearLineOnScreen();
-          const crossed = Math.abs(lastX - d.x) / (window.innerWidth * (line.right - line.left));
-          sc.pointerUp();
-          if (finishesOnRelease(crossed)) sc.ripForPlayer();
-          return;
-        }
-        sc.pointerUp();
+        if (d.swiping) return sc.swipeEnd();
         if (gestureOf(d, { x: lastX, y: lastY }) === "tap") sc.ripForPlayer();
       };
       const onKey = (e: KeyboardEvent) => {

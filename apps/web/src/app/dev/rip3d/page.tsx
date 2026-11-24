@@ -129,7 +129,6 @@ function Dev() {
           getSlabRect={() =>
             document.querySelector(".stage-slab .slab")?.getBoundingClientRect() ?? undefined
           }
-          getRibbonRect={() => document.querySelector(".stage .ribbon")?.getBoundingClientRect() ?? undefined}
           getFloorRect={() => document.querySelector(".stage .floor")?.getBoundingClientRect() ?? undefined}
           onHandOver={() => setHandedOver(true)}
           onDone={done}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FINISH_AT, finishesOnRelease, gestureOf, MOVE_PX } from "@/lib/rip3d/swipe";
+import { gestureOf, MOVE_PX } from "@/lib/rip3d/swipe";
 
 describe("what a finger on the pack means", () => {
   const down = { x: 100, y: 500 };
@@ -25,10 +25,5 @@ describe("what a finger on the pack means", () => {
   it("needs more than a wobble to count as moved", () => {
     expect(gestureOf(down, { x: 100 + MOVE_PX - 1, y: 500 })).toBe("tap");
     expect(gestureOf(down, { x: 100 + MOVE_PX + 1, y: 500 })).toBe("swipe");
-  });
-
-  it("finishes the tear by itself when the swipe went far enough, and lets a short flick go", () => {
-    expect(finishesOnRelease(FINISH_AT + 0.05)).toBe(true);
-    expect(finishesOnRelease(FINISH_AT - 0.05)).toBe(false);
   });
 });
