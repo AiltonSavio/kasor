@@ -5,11 +5,13 @@ import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor } from "./borrow";
 import { fetchBuyback } from "./cardData";
 import type { LimitsRead } from "./chain";
+import { NETWORK } from "./config";
 import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
+import { type BetFigures, runBet, saveBet } from "./predictRun";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import type { AppWallet } from "./wallet/types";
@@ -140,6 +142,8 @@ export async function runBorrow(input: {
   loadDeps?: (card: Address) => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
+  /** Asked when a prediction's own figures differ from the ones shown; no stops the bet before anything is signed. */
+  confirmBet?: (figures: BetFigures) => Promise<boolean>;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, choice, onProgress } = input;
   const card = address(reveal.card.address);
@@ -212,6 +216,22 @@ export async function runBorrow(input: {
     if (!verdict.ok) throw new Error(verdict.message);
     onProgress(approvalLine(wallet.name, false));
     await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
+    if ("pick" in choice) {
+      // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
+      // and offers the Loan's own exits.
+      const placed = await runBet({
+        wallet,
+        card,
+        pick: choice.pick,
+        title: choice.title,
+        network: NETWORK === "mainnet" ? "mainnet" : "devnet",
+        available: choice.principal,
+        onProgress,
+        confirm: input.confirmBet,
+      });
+      if (!placed.ok) saveBet({ kind: "failed", card, owner: wallet.address, message: placed.message });
+      return { ok: true };
+    }
     onProgress("Placing the trade");
     const requested = requestSimulatedTrade({
       card,

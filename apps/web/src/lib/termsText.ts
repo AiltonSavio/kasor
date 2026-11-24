@@ -1,4 +1,4 @@
-// The mainnet Terms and Risks, as text. DRAFT for Ailton to read (ticket 27). The names the text uses come in as one object, so the
+// The mainnet Terms and Risks, as text, approved by Ailton on 2026-11-24 (ticket 27). The names the text uses come in as one object, so the
 // product's name, the operator and the companies named can each be changed in one place (`lib/operator.ts`).
 
 export type TermsNames = {
@@ -16,12 +16,13 @@ export type TermsNames = {
 
 export type TermsSection = { heading: string; paragraphs: string[] };
 
+import { EMAIL_ON } from "./emailOn";
+
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Whether the Terms page may be shown. A mainnet build shows it only when the operator's name and a contact email are
- * set AND the text has been approved (`TERMS_APPROVED`): the page names the person who lends the money, and it must not
- * go live as a draft. A build made on purpose to preview the draft (`preview`) may show it unapproved. Devnet keeps its
+ * set AND the text is approved (`TERMS_APPROVED`): the page names the person who lends the money. Devnet keeps its
  * sandbox page whatever is set.
  */
 export function termsAvailable(input: {
@@ -29,20 +30,14 @@ export function termsAvailable(input: {
   operatorName: string;
   operatorEmail: string;
   approved: boolean;
-  preview: boolean;
 }): boolean {
   if (input.network !== "mainnet") return true;
   const named = input.operatorName.trim().length > 0 && EMAIL_SHAPE.test(input.operatorEmail.trim());
-  return named && (input.approved || input.preview);
-}
-
-/** The lines above the Terms: a note that it is a draft, only while the text is not approved. */
-export function termsIntro(approved: boolean): string[] {
-  return approved ? [] : ["Draft: not yet read by the operator."];
+  return named && input.approved;
 }
 
 /** The Terms for a Player on mainnet, in plain words. */
-export function mainnetTerms(n: TermsNames): TermsSection[] {
+export function mainnetTerms(n: TermsNames, emailOn: boolean = EMAIL_ON): TermsSection[] {
   return [
     {
       heading: "Who runs this",
@@ -99,7 +94,11 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       heading: "Privacy",
       paragraphs: [
         `${n.product} asks for no name and no account. It reads your wallet address, which is public on the chain.`,
-        `When you borrow you may leave an email address. It is optional. It is sent to our server with your borrow request and kept there for that Loan only; your browser does not store it. We use it once: for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
+        ...(emailOn
+          ? [
+              `When you borrow you may leave an email address. It is optional. It is sent to our server with your borrow request and kept there for that Loan only; your browser does not store it. We use it once: for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
+            ]
+          : []),
         `Questions about your data: ${n.email}.`,
       ],
     },

@@ -8,6 +8,8 @@ import { browserStore, readSold } from "@/lib/history";
 import type { MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
+import { betSummary } from "@/lib/predict/store";
+import { loadBet, readBetState } from "@/lib/predictRun";
 import { cardPath, HOME } from "@/lib/routes";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
@@ -32,6 +34,8 @@ export function CardsScreen() {
   const [collectError, setCollectError] = useState<string>();
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
+  // Each prediction bet's profit or loss, read again every minute.
+  const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
 
   const refreshClaim = useCallback(async () => {
     if (!wallet) return setClaimable(0n);
@@ -96,6 +100,33 @@ export function CardsScreen() {
     };
   }, [marketsInUse]);
 
+  const betCards = (yours?.loans ?? [])
+    .filter((l) => l.loan.state === "drawn" && loadBet(l.card.address) !== undefined)
+    .map((l) => l.card.address)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!betCards) return;
+    let cancelled = false;
+    const read = async () => {
+      for (const card of betCards.split(",")) {
+        const stored = loadBet(card);
+        if (!stored) continue;
+        const r = await readBetState(stored);
+        if (!cancelled && r.figures.pnlUsd !== null) {
+          const pnl = r.figures.pnlUsd;
+          setBetPnl((c) => ({ ...c, [card]: pnl }));
+        }
+      }
+    };
+    void read();
+    const id = setInterval(read, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [betCards]);
+
   const rows: YoursRow[] = useMemo(() => {
     if (!yours) return [];
     const out: YoursRow[] = [];
@@ -103,7 +134,19 @@ export function CardsScreen() {
       const value = item.buyback?.available ? item.buyback.price : item.loan.floor;
       const base = { card: item.card.address, name: item.card.name, imageUrl: item.card.imageUrl, value };
       const trade = item.loan.state === "drawn" ? loadTrade(item.card.address) : undefined;
-      if (trade && isFilled(trade)) {
+      const bet = item.loan.state === "drawn" && !trade ? loadBet(item.card.address) : undefined;
+      if (bet && bet.kind !== "failed") {
+        const sum = betSummary(bet);
+        out.push({
+          ...base,
+          kind: "bet",
+          pnl: betPnl[item.card.address] ?? 0n,
+          owed: item.loan.principal + item.loan.fee,
+          question: sum.title,
+          outcome: sum.isYes ? "yes" : "no",
+          deadline: item.loan.deadline,
+        });
+      } else if (trade && isFilled(trade)) {
         const mark = markTrade(trade, prices[trade.market] ?? trade.entryPrice);
         out.push({
           ...base,
@@ -136,7 +179,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices]);
+  }, [yours, prices, betPnl]);
 
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));

@@ -4302,3 +4302,380 @@ body:has(.pinned-bar) {
   justify-self: start;
   margin-top: 4px;
 }
+
+/* ---- the Predictions tab: step one (the list) and step two (the event) ---- */
+.predict-split {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.predict-split > * {
+  min-width: 0;
+}
+
+.predict-heading {
+  margin: 4px 0 8px;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.predict-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.predict-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.predict-row.on {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.predict-row:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.predict-row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.predict-row-main {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.predict-row-title {
+  font-weight: 800;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.predict-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 15px;
+}
+
+.predict-chip {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: rgb(253 181 42 / 0.2);
+  color: var(--amber);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.predict-kind {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.predict-price {
+  font-weight: 700;
+}
+
+.predict-price.tone-profit {
+  color: var(--profit);
+}
+
+.predict-price.tone-loss {
+  color: var(--loss);
+}
+
+.predict-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.predict-skeleton {
+  min-height: 72px;
+  border-style: dashed;
+  opacity: 0.5;
+}
+
+.predict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.predict-back {
+  justify-self: start;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.predict-outcomes,
+.predict-detail {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.strike-field {
+  display: grid;
+  gap: 4px;
+}
+
+.strike-select {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 14px;
+  background: var(--tile);
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.outcome-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.outcome-btn {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  align-content: center;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--tile-line);
+  border-radius: 20px;
+  background: var(--tile);
+  color: var(--ink);
+  font-family: var(--font);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.outcome-label {
+  font-weight: 700;
+  font-size: 17px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.outcome-price {
+  font-weight: 800;
+  font-size: 26px;
+}
+
+.outcome-btn.on.tone-pick {
+  background: var(--ink);
+  color: #111;
+}
+
+.outcome-btn.on.tone-yes {
+  background: var(--long);
+  border-color: var(--long);
+  color: #fff;
+}
+
+.outcome-btn.on.tone-no {
+  background: var(--short);
+  border-color: var(--short);
+  color: #fff;
+}
+
+.outcome-btn:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+}
+
+.outcome-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.predict-buys {
+  margin: 4px 0 0;
+  font-weight: 800;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.predict-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (min-width: 1100px) {
+  .ticket-grid:has(.predict-split) {
+    grid-template-columns: minmax(0, 1fr) 820px;
+    gap: 32px;
+  }
+  .predict-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+  }
+}
+
+.ticket-actions.single {
+  grid-template-columns: 1fr;
+}
+
+.btn-place {
+  min-height: 56px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: #ff6a5a;
+  color: #1a0a08;
+  font-family: var(--font);
+  font-weight: 800;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.btn-place:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-place:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+}
+
+/* A phone shows the list or the event, never both; a wide window shows both side by side. */
+@media (max-width: 1099px) {
+  .predict-split.has-event .predict-list {
+    display: none;
+  }
+  .predict-split:not(.has-event) .predict-detail {
+    display: none;
+  }
+}
+
+@media (min-width: 1100px) {
+  .predict-back {
+    display: none;
+  }
+}
+
+.bet-state {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.bet-title {
+  font-weight: 700;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.bet-confirm {
+  display: grid;
+  gap: 12px;
+}
+
+.predict-lead {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 15px;
+}
+
+.predict-lead-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.predict-lead-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.predict-lead-cell .predict-price {
+  flex-shrink: 0;
+}
+
+.predict-detail-actions {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 1100px) {
+  .predict-detail {
+    position: sticky;
+    top: 12px;
+  }
+  .predict-row {
+    min-height: 0;
+    padding: 8px 14px;
+  }
+  .predict-rows {
+    gap: 8px;
+  }
+  .predict-row-main {
+    gap: 3px;
+  }
+  .predict-row-title {
+    font-size: 17px;
+  }
+  .predict-heading {
+    margin: 0 0 6px;
+    font-size: 20px;
+  }
+  .predict-detail .stat-tile {
+    padding: 6px 14px 8px;
+  }
+  .predict-detail .ticket-line-text {
+    margin: 0;
+    font-size: 14px;
+  }
+}
+
+.collected {
+  margin: 12px 0 0;
+  font-weight: 600;
+  color: var(--profit, #4ade80);
+}

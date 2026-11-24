@@ -47,4 +47,28 @@ describe("waitForConfirmation", () => {
       /did not confirm in time/,
     );
   });
+
+  it("keeps waiting through a rate-limited read, since the transaction may already have landed", async () => {
+    let calls = 0;
+    const d = deps([{ err: null, confirmed: true }], [100n]);
+    const flaky: ConfirmDeps = {
+      ...d,
+      status: async () => {
+        if (calls++ < 3) throw new Error("HTTP error (429): Too Many Requests");
+        return { err: null, confirmed: true };
+      },
+    };
+    await expect(waitForConfirmation(flaky, 150n)).resolves.toBeUndefined();
+    expect(calls).toBe(4);
+  });
+  it("gives up when the reads keep failing, and says the transaction may have landed", async () => {
+    const down: ConfirmDeps = {
+      status: async () => {
+        throw new Error("HTTP error (429): Too Many Requests");
+      },
+      blockHeight: async () => 100n,
+      sleep: async () => {},
+    };
+    await expect(waitForConfirmation(down, 150n)).rejects.toThrow(/may have gone through/);
+  });
 });

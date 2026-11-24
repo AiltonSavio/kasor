@@ -4,6 +4,7 @@
 
 import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
+import { BetConfirm } from "@/components/BetConfirm";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Tile } from "@/components/Tile";
@@ -13,6 +14,7 @@ import { SPEC_LIMITS } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
+import { devChoices } from "@/lib/predict/devData";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -63,6 +65,68 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         onBack={() => {}}
       />
     );
+  }
+  if (name.startsWith("predict-")) {
+    const nowSec = BigInt(Math.floor(Date.now() / 1000));
+    const choices = devChoices(nowSec);
+    const view = name.slice("predict-".length);
+    const common = {
+      reveal,
+      limits: SPEC_LIMITS,
+      busy: false,
+      progress: undefined,
+      error: undefined,
+      onBorrow: () => {},
+      onBack: () => {},
+    };
+    const base = { tab: "predictions" as const, now: nowSec };
+    const previews: Record<string, NonNullable<React.ComponentProps<typeof TradeTicket>["preview"]>> = {
+      list: { ...base, feed: "ready", choices },
+      event: { ...base, feed: "ready", choices, eventId: "g1", outcomeKey: "g1-a:yes" },
+      strikes: { ...base, feed: "ready", choices, eventId: "c1", outcomeKey: "c1-$100k:yes" },
+      loading: { ...base, feed: "loading", choices: [] },
+      none: { ...base, feed: "ready", choices: [] },
+      error: { ...base, feed: "error", choices: [] },
+      quote: {
+        ...base,
+        feed: "ready",
+        choices,
+        eventId: "g1",
+        outcomeKey: "g1-a:yes",
+        mainnet: true,
+        quote: { contractsMicro: 18_240_000n, payoutUsd: 18_240_000n, feeUsd: 310_000n, costUsd: 9_960_000n },
+      },
+      noquote: {
+        ...base,
+        feed: "ready",
+        choices,
+        eventId: "g1",
+        outcomeKey: "g1-a:yes",
+        mainnet: true,
+        quote: "none",
+      },
+    };
+    if (view === "moved") {
+      return (
+        <>
+          <TradeTicket {...common} preview={previews.event} />
+          <BetConfirm
+            confirm={{
+              figures: {
+                contractsMicro: 17_900_000n,
+                payoutUsd: 17_900_000n,
+                feeUsd: 240_000n,
+                costUsd: 10_000_000n,
+                moved: true,
+              },
+              answer: () => {},
+            }}
+          />
+        </>
+      );
+    }
+    const preview = previews[view];
+    if (preview) return <TradeTicket {...common} preview={preview} />;
   }
   if (name === "yours") {
     const now = new Date();

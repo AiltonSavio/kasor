@@ -1,11 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  MAINNET_RISKS,
-  mainnetTerms,
-  type TermsNames,
-  termsAvailable,
-  termsIntro,
-} from "../src/lib/termsText";
+import { EMAIL_ON } from "../src/lib/emailOn";
+import { MAINNET_RISKS, mainnetTerms, type TermsNames, termsAvailable } from "../src/lib/termsText";
 
 const names: TermsNames = {
   product: "Card Margin",
@@ -24,19 +20,12 @@ describe("the mainnet Terms page exists only with an operator named and the text
     operatorName: "Ana Example Silva",
     operatorEmail: "ana@example.com",
     approved: true,
-    preview: false,
   };
   it("renders on mainnet when the name and email are set and the text is approved", () => {
     expect(termsAvailable({ network: "mainnet", ...ok })).toBe(true);
   });
   it("does not render on mainnet until the text is approved, as with an empty name", () => {
     expect(termsAvailable({ network: "mainnet", ...ok, approved: false })).toBe(false);
-  });
-  it("renders the draft on mainnet only in a build made on purpose to preview it", () => {
-    expect(termsAvailable({ network: "mainnet", ...ok, approved: false, preview: true })).toBe(true);
-    expect(
-      termsAvailable({ network: "mainnet", ...ok, approved: false, preview: true, operatorName: "" }),
-    ).toBe(false);
   });
   it("does not render on mainnet while the name is empty", () => {
     expect(termsAvailable({ network: "mainnet", ...ok, operatorName: "" })).toBe(false);
@@ -53,7 +42,6 @@ describe("the mainnet Terms page exists only with an operator named and the text
         operatorName: "",
         operatorEmail: "",
         approved: true,
-        preview: false,
       }),
     ).toBe(false);
   });
@@ -64,7 +52,6 @@ describe("the mainnet Terms page exists only with an operator named and the text
         operatorName: "",
         operatorEmail: "",
         approved: false,
-        preview: false,
       }),
     ).toBe(true);
   });
@@ -111,11 +98,11 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(all).toMatch(/\$200/);
     expect(all).toMatch(/\$1,000/);
   });
-  it("has a privacy section: the optional email, why, and that it is deleted when the Loan closes", () => {
+  it("has a privacy section that says only what the app does: no name, no account, and the contact line", () => {
     expect(all).toMatch(/Privacy/);
-    expect(all).toMatch(/optional/i);
-    expect(all).toMatch(/deleted when the Loan closes/i);
-    expect(all).toMatch(/marketing/i);
+    expect(all).toMatch(/asks for no name and no account/);
+    expect(all).toMatch(/wallet address, which is public/);
+    expect(all).toMatch(/Questions about your data: ana@example\.com/);
   });
   it("has none of the devnet lines", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
@@ -156,25 +143,47 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
 });
 
 describe("the operator in the config file", () => {
-  it("is Ailton, with the accents, and his contact email; the text is not approved yet", async () => {
+  it("is Ailton, with the accents, and his contact email; the text is approved", async () => {
     const { OPERATOR_EMAIL, OPERATOR_NAME, TERMS_APPROVED, TERMS_AVAILABLE_NOW } = await import(
       "../src/lib/operator"
     );
     expect(OPERATOR_NAME).toBe("Ailton Sávio Sacramento Júnior");
     expect(OPERATOR_EMAIL).toBe("ailtossjr@gmail.com");
-    expect(termsAvailable({ ...TERMS_AVAILABLE_NOW, network: "mainnet" })).toBe(
-      TERMS_APPROVED || TERMS_AVAILABLE_NOW.preview,
-    );
+    expect(TERMS_APPROVED).toBe(true);
+    expect(termsAvailable({ ...TERMS_AVAILABLE_NOW, network: "mainnet" })).toBe(true);
   });
 });
 
-describe("the draft line on the Terms page", () => {
-  it("is shown only while the text is not approved", () => {
-    expect(termsIntro(false)).toEqual(["Draft: not yet read by the operator."]);
-    expect(termsIntro(true)).toEqual([]);
+describe("the Privacy section follows the email switch", () => {
+  const privacy = (emailOn: boolean) =>
+    (mainnetTerms(names, emailOn).find((s) => s.heading === "Privacy")?.paragraphs ?? []).join("\n");
+
+  it("with the email off: the first sentence and the contact line, nothing about an email address", () => {
+    const text = privacy(false);
+    expect(text.split("\n")).toHaveLength(2);
+    expect(text).toMatch(/^Card Margin asks for no name and no account\./);
+    expect(text).toMatch(/Questions about your data: ana@example\.com\.$/);
+    expect(text.replace(names.email, "")).not.toMatch(/e-?mail/i);
   });
-  it("is not approved today, so a mainnet build has no Terms page unless it is a preview build", async () => {
-    const { TERMS_APPROVED } = await import("../src/lib/operator");
-    expect(TERMS_APPROVED).toBe(false);
+
+  it("with the email on: the paragraph on the optional email, what it is used for, and that it is deleted", () => {
+    const text = privacy(true);
+    expect(text).toMatch(/you may leave an email address/);
+    expect(text).toMatch(/optional/i);
+    expect(text).toMatch(/one message/);
+    expect(text).toMatch(/deleted when the Loan closes/i);
+    expect(text).toMatch(/marketing/i);
+    expect(text).toMatch(/your browser does not store it/);
+  });
+
+  it("the Terms follow the same switch as the service: the two constants cannot disagree", () => {
+    const source = readFileSync(new URL("../../service/src/env.ts", import.meta.url), "utf8");
+    const service = /export const EMAIL_READY = (true|false);/.exec(source)?.[1];
+    expect(service).toBeDefined();
+    expect(EMAIL_ON).toBe(service === "true");
+  });
+
+  it("the Terms page text uses the switch by default", () => {
+    expect(mainnetTerms(names)).toEqual(mainnetTerms(names, EMAIL_ON));
   });
 });

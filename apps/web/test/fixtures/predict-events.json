@@ -1,0 +1,1604 @@
+{
+ "now": 1795531097.81,
+ "events": [
+  {
+   "eventId": "POLY-1358757",
+   "isActive": true,
+   "isLive": false,
+   "category": "sports",
+   "subcategory": "egy1",
+   "tags": [
+    "sports",
+    "games",
+    "soccer",
+    "egypt-premier-league",
+    "egy1"
+   ],
+   "metadata": {
+    "title": "Smouha SC vs. National Bank of Egypt Club",
+    "closeTime": "2026-11-24T15:00:00Z",
+    "league": "Egypt 1",
+    "series": "polymarket"
+   },
+   "beginAt": "1795532400",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943453",
+     "status": "open",
+     "result": null,
+     "title": "Draw",
+     "openTime": 1794340813,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 370000,
+      "sellYesPriceUsd": 360000,
+      "sellNoPriceUsd": 630000,
+      "buyNoPriceUsd": 640000,
+      "volume": 617
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943452",
+     "status": "open",
+     "result": null,
+     "title": "Smouha SC",
+     "openTime": 1794340813,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 340000,
+      "sellYesPriceUsd": 330000,
+      "sellNoPriceUsd": 660000,
+      "buyNoPriceUsd": 670000,
+      "volume": 37
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943454",
+     "status": "open",
+     "result": null,
+     "title": "National Bank of Egypt Club",
+     "openTime": 1794340813,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 310000,
+      "sellYesPriceUsd": 300000,
+      "sellNoPriceUsd": 690000,
+      "buyNoPriceUsd": 700000,
+      "volume": 235
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6962503-1",
+     "status": "open",
+     "result": null,
+     "title": "National Bank of Egypt Club",
+     "openTime": 1794404511,
+     "closeTime": 1795532400,
+     "sportsMarketType": "spreads",
+     "pricing": {
+      "buyYesPriceUsd": 880000,
+      "sellYesPriceUsd": 860000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 0
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6962504-0",
+     "status": "open",
+     "result": null,
+     "title": "National Bank of Egypt Club",
+     "openTime": 1794404511,
+     "closeTime": 1795532400,
+     "sportsMarketType": "spreads",
+     "pricing": {
+      "buyYesPriceUsd": 120000,
+      "sellYesPriceUsd": 100000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 0
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6962504-1",
+     "status": "open",
+     "result": null,
+     "title": "Smouha SC",
+     "openTime": 1794404511,
+     "closeTime": 1795532400,
+     "sportsMarketType": "spreads",
+     "pricing": {
+      "buyYesPriceUsd": 900000,
+      "sellYesPriceUsd": 880000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 0
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6962505-1",
+     "status": "open",
+     "result": null,
+     "title": "National Bank of Egypt Club",
+     "openTime": 1794404511,
+     "closeTime": 1795532400,
+     "sportsMarketType": "spreads",
+     "pricing": {
+      "buyYesPriceUsd": 969000,
+      "sellYesPriceUsd": 960000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 0
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1358770",
+   "isActive": true,
+   "isLive": false,
+   "category": "sports",
+   "subcategory": "egy1",
+   "tags": [
+    "sports",
+    "games",
+    "soccer",
+    "egypt-premier-league",
+    "egy1"
+   ],
+   "metadata": {
+    "title": "ZED FC vs. Abo Qir Semad SC",
+    "closeTime": "2026-11-24T15:00:00Z",
+    "league": "Egypt 1",
+    "series": "polymarket"
+   },
+   "beginAt": "1795532400",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943548",
+     "status": "open",
+     "result": null,
+     "title": "ZED FC",
+     "openTime": 1794340834,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 560000,
+      "sellYesPriceUsd": 550000,
+      "sellNoPriceUsd": 440000,
+      "buyNoPriceUsd": 450000,
+      "volume": 2775
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943550",
+     "status": "open",
+     "result": null,
+     "title": "Draw",
+     "openTime": 1794340834,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 290000,
+      "sellYesPriceUsd": 280000,
+      "sellNoPriceUsd": 710000,
+      "buyNoPriceUsd": 720000,
+      "volume": 661
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943553",
+     "status": "open",
+     "result": null,
+     "title": "Abo Qir Semad SC",
+     "openTime": 1794340834,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 180000,
+      "sellYesPriceUsd": 170000,
+      "sellNoPriceUsd": 820000,
+      "buyNoPriceUsd": 830000,
+      "volume": 427
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6962471-1",
+     "status": "open",
+     "result": null,
+     "title": "ZED FC",
+     "openTime": 1794404500,
+     "closeTime": 1795532400,
+     "sportsMarketType": "spreads",
+     "pricing": {
+      "buyYesPriceUsd": 999000,
+      "sellYesPriceUsd": 990000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 0
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943566",
+     "status": "open",
+     "result": null,
+     "title": "Draw",
+     "openTime": 1794340834,
+     "closeTime": 1795532400,
+     "sportsMarketType": "soccer_halftime_result",
+     "pricing": {
+      "buyYesPriceUsd": 460000,
+      "sellYesPriceUsd": 450000,
+      "sellNoPriceUsd": 540000,
+      "buyNoPriceUsd": 550000,
+      "volume": 223
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6962485",
+     "status": "open",
+     "result": null,
+     "title": "Both Teams to Score",
+     "openTime": 1794404500,
+     "closeTime": 1795532400,
+     "sportsMarketType": "both_teams_to_score",
+     "pricing": {
+      "buyYesPriceUsd": 450000,
+      "sellYesPriceUsd": 430000,
+      "sellNoPriceUsd": 550000,
+      "buyNoPriceUsd": 570000,
+      "volume": 157
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6943563",
+     "status": "open",
+     "result": null,
+     "title": "ZED FC",
+     "openTime": 1794340834,
+     "closeTime": 1795532400,
+     "sportsMarketType": "soccer_halftime_result",
+     "pricing": {
+      "buyYesPriceUsd": 400000,
+      "sellYesPriceUsd": 380000,
+      "sellNoPriceUsd": 600000,
+      "buyNoPriceUsd": 620000,
+      "volume": 588
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1374797",
+   "isActive": true,
+   "isLive": false,
+   "category": "sports",
+   "subcategory": "cbb",
+   "tags": [
+    "sports",
+    "basketball",
+    "ncaa",
+    "games",
+    "ncaa-basketball",
+    "cbb"
+   ],
+   "metadata": {
+    "title": "St. Bonaventure Bonnies vs. Wright State Raiders",
+    "closeTime": "2026-11-24T15:00:00Z",
+    "league": "NCAA CBB",
+    "series": "polymarket"
+   },
+   "beginAt": "1795532400",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6998657-0",
+     "status": "open",
+     "result": null,
+     "title": "St. Bonaventure Bonnies",
+     "openTime": 1794519066,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 520000,
+      "sellYesPriceUsd": 510000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 1153
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6998657-1",
+     "status": "open",
+     "result": null,
+     "title": "Wright State Raiders",
+     "openTime": 1794519066,
+     "closeTime": 1795532400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 490000,
+      "sellYesPriceUsd": 480000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 1153
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1437398",
+   "isActive": true,
+   "isLive": false,
+   "category": "sports",
+   "subcategory": "ahl",
+   "tags": [
+    "sports",
+    "games",
+    "hockey",
+    "ahl"
+   ],
+   "metadata": {
+    "title": "AHL: Grand Rapids Griffins vs. Manitoba Moose",
+    "closeTime": "2026-11-24T15:30:00Z",
+    "league": "ahl-2026",
+    "series": "polymarket"
+   },
+   "beginAt": "1795534200",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7230172-0",
+     "status": "open",
+     "result": null,
+     "title": "Grand Rapids Griffins",
+     "openTime": 1795275609,
+     "closeTime": 1795534200,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 550000,
+      "sellYesPriceUsd": 520000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 126
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7230172-1",
+     "status": "open",
+     "result": null,
+     "title": "Manitoba Moose",
+     "openTime": 1795275609,
+     "closeTime": 1795534200,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 480000,
+      "sellYesPriceUsd": 450000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 126
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1374802",
+   "isActive": true,
+   "isLive": false,
+   "category": "sports",
+   "subcategory": "cbb",
+   "tags": [
+    "sports",
+    "basketball",
+    "ncaa",
+    "games",
+    "ncaa-basketball",
+    "cbb"
+   ],
+   "metadata": {
+    "title": "Ohio Bobcats vs. New Mexico State Aggies",
+    "closeTime": "2026-11-24T16:00:00Z",
+    "league": "NCAA CBB",
+    "series": "polymarket"
+   },
+   "beginAt": "1795536000",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6998662-0",
+     "status": "open",
+     "result": null,
+     "title": "Ohio Bobcats",
+     "openTime": 1794519072,
+     "closeTime": 1795536000,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 670000,
+      "sellYesPriceUsd": 660000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 212
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6998662-1",
+     "status": "open",
+     "result": null,
+     "title": "New Mexico State Aggies",
+     "openTime": 1794519072,
+     "closeTime": 1795536000,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 340000,
+      "sellYesPriceUsd": 330000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 212
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1436632",
+   "isActive": true,
+   "isLive": true,
+   "category": "sports",
+   "subcategory": "atp",
+   "tags": [
+    "tennis",
+    "sports",
+    "games",
+    "atp"
+   ],
+   "metadata": {
+    "title": "Yokohama: Jie Cui vs Benjamin Hassan",
+    "closeTime": "2026-11-30T01:00:00Z",
+    "league": "ATP",
+    "series": "polymarket"
+   },
+   "beginAt": "1795500600",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7222310-0",
+     "status": "open",
+     "result": null,
+     "title": "Jie Cui",
+     "openTime": 1795262741,
+     "closeTime": 1796000400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 550000,
+      "sellYesPriceUsd": 540000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 684829
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7222310-1",
+     "status": "open",
+     "result": null,
+     "title": "Benjamin Hassan",
+     "openTime": 1795262741,
+     "closeTime": 1796000400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 460000,
+      "sellYesPriceUsd": 450000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 684829
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223009-0",
+     "status": "open",
+     "result": null,
+     "title": "Over 2.5",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_set_totals",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 510000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 189
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223009-1",
+     "status": "open",
+     "result": null,
+     "title": "Under 2.5",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_set_totals",
+     "pricing": {
+      "buyYesPriceUsd": 490000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 189
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223015-0",
+     "status": "open",
+     "result": null,
+     "title": "Over",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_match_totals",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 500000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 6
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223015-1",
+     "status": "open",
+     "result": null,
+     "title": "Under",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_match_totals",
+     "pricing": {
+      "buyYesPriceUsd": 500000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 6
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1436631",
+   "isActive": true,
+   "isLive": true,
+   "category": "sports",
+   "subcategory": "atp",
+   "tags": [
+    "tennis",
+    "sports",
+    "games",
+    "atp"
+   ],
+   "metadata": {
+    "title": "Yokohama: Rio Noguchi vs Maximus Jones",
+    "closeTime": "2026-11-30T01:00:00Z",
+    "league": "ATP",
+    "series": "polymarket"
+   },
+   "beginAt": "1795499700",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7222309-0",
+     "status": "open",
+     "result": null,
+     "title": "Rio Noguchi",
+     "openTime": 1795262740,
+     "closeTime": 1796000400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 940000,
+      "sellYesPriceUsd": 933000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 401537
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7222309-1",
+     "status": "open",
+     "result": null,
+     "title": "Maximus Jones",
+     "openTime": 1795262740,
+     "closeTime": 1796000400,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 67000,
+      "sellYesPriceUsd": 60000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 401537
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223008-0",
+     "status": "open",
+     "result": null,
+     "title": "Over 2.5",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_set_totals",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 4
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223008-1",
+     "status": "open",
+     "result": null,
+     "title": "Under 2.5",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_set_totals",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 4
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223014-0",
+     "status": "open",
+     "result": null,
+     "title": "Over",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_match_totals",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 172
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7223014-1",
+     "status": "open",
+     "result": null,
+     "title": "Under",
+     "openTime": 1795265061,
+     "closeTime": 1796000400,
+     "sportsMarketType": "tennis_match_totals",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 172
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1359312",
+   "isActive": true,
+   "isLive": true,
+   "category": "sports",
+   "subcategory": "isp",
+   "tags": [
+    "sports",
+    "games",
+    "soccer",
+    "indian-super-league",
+    "isp"
+   ],
+   "metadata": {
+    "title": "North East United FC vs. SC Delhi",
+    "closeTime": "2026-11-24T14:00:00Z",
+    "league": "Indian Super League",
+    "series": "polymarket"
+   },
+   "beginAt": "1795528800",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6945280",
+     "status": "open",
+     "result": null,
+     "title": "North East United FC",
+     "openTime": 1794345312,
+     "closeTime": 1795528800,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 600000,
+      "sellYesPriceUsd": 540000,
+      "sellNoPriceUsd": 400000,
+      "buyNoPriceUsd": 460000,
+      "volume": 184
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6945281",
+     "status": "open",
+     "result": null,
+     "title": "Draw",
+     "openTime": 1794345312,
+     "closeTime": 1795528800,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 270000,
+      "sellYesPriceUsd": 210000,
+      "sellNoPriceUsd": 730000,
+      "buyNoPriceUsd": 790000,
+      "volume": 25
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6945282",
+     "status": "open",
+     "result": null,
+     "title": "SC Delhi",
+     "openTime": 1794345312,
+     "closeTime": 1795528800,
+     "sportsMarketType": "moneyline",
+     "pricing": {
+      "buyYesPriceUsd": 200000,
+      "sellYesPriceUsd": 150000,
+      "sellNoPriceUsd": 800000,
+      "buyNoPriceUsd": 850000,
+      "volume": 254
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6945501",
+     "status": "open",
+     "result": null,
+     "title": "Both Teams to Score",
+     "openTime": 1794346220,
+     "closeTime": 1795528800,
+     "sportsMarketType": "both_teams_to_score",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 999000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 1000,
+      "volume": 290
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6945284",
+     "status": "open",
+     "result": null,
+     "title": "Draw",
+     "openTime": 1794345314,
+     "closeTime": 1795528800,
+     "sportsMarketType": "soccer_halftime_result",
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 70000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 930000,
+      "volume": 22
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6945482-0",
+     "status": "open",
+     "result": null,
+     "title": "North East United FC",
+     "openTime": 1794346222,
+     "closeTime": 1795528800,
+     "sportsMarketType": "spreads",
+     "pricing": {
+      "buyYesPriceUsd": 400000,
+      "sellYesPriceUsd": 190000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 83
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-6945482-1",
+     "status": "open",
+     "result": null,
+     "title": "SC Delhi",
+     "openTime": 1794346222,
+     "closeTime": 1795528800,
+     "sportsMarketType": "spreads",
+     "pricing": {
+      "buyYesPriceUsd": 810000,
+      "sellYesPriceUsd": 600000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 83
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1410639",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "bitcoin",
+    "weekly",
+    "multi-strikes",
+    "crypto-prices",
+    "recurring",
+    "hide-from-new"
+   ],
+   "metadata": {
+    "title": "Bitcoin above ___ on November 24?",
+    "closeTime": "2026-11-24T17:00:00Z",
+    "series": "polymarket"
+   },
+   "beginAt": null,
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121563",
+     "status": "open",
+     "result": null,
+     "title": "54,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 1000000,
+      "sellYesPriceUsd": 999000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 1000,
+      "volume": 172569
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121565",
+     "status": "open",
+     "result": null,
+     "title": "56,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 997000,
+      "sellYesPriceUsd": 996000,
+      "sellNoPriceUsd": 3000,
+      "buyNoPriceUsd": 4000,
+      "volume": 96258
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121567",
+     "status": "open",
+     "result": null,
+     "title": "58,000",
+     "openTime": 1794934814,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 944000,
+      "sellYesPriceUsd": 921000,
+      "sellNoPriceUsd": 56000,
+      "buyNoPriceUsd": 79000,
+      "volume": 86019
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121569",
+     "status": "open",
+     "result": null,
+     "title": "60,000",
+     "openTime": 1794934814,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 613000,
+      "sellYesPriceUsd": 595000,
+      "sellNoPriceUsd": 387000,
+      "buyNoPriceUsd": 405000,
+      "volume": 81955
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121571",
+     "status": "open",
+     "result": null,
+     "title": "62,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 59000,
+      "sellYesPriceUsd": 46000,
+      "sellNoPriceUsd": 941000,
+      "buyNoPriceUsd": 954000,
+      "volume": 68485
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121573",
+     "status": "open",
+     "result": null,
+     "title": "64,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 8000,
+      "sellYesPriceUsd": 7000,
+      "sellNoPriceUsd": 992000,
+      "buyNoPriceUsd": 993000,
+      "volume": 81876
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121575",
+     "status": "open",
+     "result": null,
+     "title": "66,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 2000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 998000,
+      "buyNoPriceUsd": 1000000,
+      "volume": 85712
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121577",
+     "status": "open",
+     "result": null,
+     "title": "68,000",
+     "openTime": 1794934814,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 1000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 999000,
+      "buyNoPriceUsd": 1000000,
+      "volume": 93846
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121579",
+     "status": "open",
+     "result": null,
+     "title": "70,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 1000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 999000,
+      "buyNoPriceUsd": 1000000,
+      "volume": 72126
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121581",
+     "status": "open",
+     "result": null,
+     "title": "72,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 1000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 999000,
+      "buyNoPriceUsd": 1000000,
+      "volume": 36511
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7121583",
+     "status": "open",
+     "result": null,
+     "title": "74,000",
+     "openTime": 1794934816,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 1000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 999000,
+      "buyNoPriceUsd": 1000000,
+      "volume": 2591
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1417826",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "bitcoin",
+    "weekly",
+    "multi-strikes",
+    "crypto-prices",
+    "recurring",
+    "hide-from-new"
+   ],
+   "metadata": {
+    "title": "Bitcoin above ___ on November 25?",
+    "closeTime": "2026-11-25T17:00:00Z",
+    "series": "polymarket"
+   },
+   "beginAt": null,
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150178",
+     "status": "open",
+     "result": null,
+     "title": "52,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 992000,
+      "sellYesPriceUsd": 977000,
+      "sellNoPriceUsd": 8000,
+      "buyNoPriceUsd": 23000,
+      "volume": 36276
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150179",
+     "status": "open",
+     "result": null,
+     "title": "54,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 987000,
+      "sellYesPriceUsd": 973000,
+      "sellNoPriceUsd": 13000,
+      "buyNoPriceUsd": 27000,
+      "volume": 51984
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150180",
+     "status": "open",
+     "result": null,
+     "title": "56,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 947000,
+      "sellYesPriceUsd": 946000,
+      "sellNoPriceUsd": 53000,
+      "buyNoPriceUsd": 54000,
+      "volume": 52821
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150182",
+     "status": "open",
+     "result": null,
+     "title": "58,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 845000,
+      "sellYesPriceUsd": 833000,
+      "sellNoPriceUsd": 155000,
+      "buyNoPriceUsd": 167000,
+      "volume": 28880
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150184",
+     "status": "open",
+     "result": null,
+     "title": "60,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 570000,
+      "sellYesPriceUsd": 550000,
+      "sellNoPriceUsd": 430000,
+      "buyNoPriceUsd": 450000,
+      "volume": 19275
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150186",
+     "status": "open",
+     "result": null,
+     "title": "62,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 220000,
+      "sellYesPriceUsd": 200000,
+      "sellNoPriceUsd": 780000,
+      "buyNoPriceUsd": 800000,
+      "volume": 12717
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150188",
+     "status": "open",
+     "result": null,
+     "title": "64,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 48000,
+      "sellYesPriceUsd": 43000,
+      "sellNoPriceUsd": 952000,
+      "buyNoPriceUsd": 957000,
+      "volume": 12190
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150190",
+     "status": "open",
+     "result": null,
+     "title": "66,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 14000,
+      "sellYesPriceUsd": 12000,
+      "sellNoPriceUsd": 986000,
+      "buyNoPriceUsd": 988000,
+      "volume": 22523
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150192",
+     "status": "open",
+     "result": null,
+     "title": "68,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 2000,
+      "sellYesPriceUsd": 1000,
+      "sellNoPriceUsd": 998000,
+      "buyNoPriceUsd": 999000,
+      "volume": 27247
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150194",
+     "status": "open",
+     "result": null,
+     "title": "70,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 2000,
+      "sellYesPriceUsd": 1000,
+      "sellNoPriceUsd": 998000,
+      "buyNoPriceUsd": 999000,
+      "volume": 10542
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7150196",
+     "status": "open",
+     "result": null,
+     "title": "72,000",
+     "openTime": 1795021216,
+     "closeTime": 1795626000,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 1000,
+      "sellYesPriceUsd": 0,
+      "sellNoPriceUsd": 999000,
+      "buyNoPriceUsd": 1000000,
+      "volume": 3205
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1443336",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "up-or-down",
+    "crypto-prices",
+    "hide-from-new",
+    "recurring",
+    "bitcoin",
+    "today",
+    "daily",
+    "daily-close"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up or Down on November 24?",
+    "closeTime": "2026-11-24T17:00:00Z",
+    "series": "polymarket"
+   },
+   "beginAt": "1795453200",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7260688-0",
+     "status": "open",
+     "result": null,
+     "title": "Up",
+     "openTime": 1795367285,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 53000,
+      "sellYesPriceUsd": 48000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 30337
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7260688-1",
+     "status": "open",
+     "result": null,
+     "title": "Down",
+     "openTime": 1795367285,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 952000,
+      "sellYesPriceUsd": 947000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 30337
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1443329",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "eth",
+   "tags": [
+    "crypto",
+    "up-or-down",
+    "crypto-prices",
+    "hide-from-new",
+    "recurring",
+    "ethereum",
+    "today",
+    "daily",
+    "daily-close"
+   ],
+   "metadata": {
+    "title": "Ethereum Up or Down on November 24?",
+    "closeTime": "2026-11-24T17:00:00Z",
+    "series": "polymarket"
+   },
+   "beginAt": "1795453200",
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7260680-0",
+     "status": "open",
+     "result": null,
+     "title": "Up",
+     "openTime": 1795367296,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 51000,
+      "sellYesPriceUsd": 16000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 8958
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7260680-1",
+     "status": "open",
+     "result": null,
+     "title": "Down",
+     "openTime": 1795367296,
+     "closeTime": 1795539600,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 984000,
+      "sellYesPriceUsd": 949000,
+      "sellNoPriceUsd": 0,
+      "buyNoPriceUsd": 0,
+      "volume": 8958
+     }
+    }
+   ]
+  },
+  {
+   "eventId": "POLY-1432561",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "bitcoin",
+    "weekly",
+    "neg-risk",
+    "crypto-prices",
+    "recurring",
+    "hide-from-new"
+   ],
+   "metadata": {
+    "title": "Bitcoin price on November 27?",
+    "closeTime": "2026-11-27T17:00:00Z",
+    "series": "polymarket"
+   },
+   "beginAt": null,
+   "markets": [
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203506",
+     "status": "open",
+     "result": null,
+     "title": "60,000-62,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 450000,
+      "sellYesPriceUsd": 240000,
+      "sellNoPriceUsd": 550000,
+      "buyNoPriceUsd": 760000,
+      "volume": 625
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203508",
+     "status": "open",
+     "result": null,
+     "title": "62,000-64,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 270000,
+      "sellYesPriceUsd": 170000,
+      "sellNoPriceUsd": 730000,
+      "buyNoPriceUsd": 830000,
+      "volume": 230
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203502",
+     "status": "open",
+     "result": null,
+     "title": "56,000-58,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 236000,
+      "sellYesPriceUsd": 41000,
+      "sellNoPriceUsd": 764000,
+      "buyNoPriceUsd": 959000,
+      "volume": 1384
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203505",
+     "status": "open",
+     "result": null,
+     "title": "58,000-60,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 220000,
+      "sellYesPriceUsd": 170000,
+      "sellNoPriceUsd": 780000,
+      "buyNoPriceUsd": 830000,
+      "volume": 1060
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203510",
+     "status": "open",
+     "result": null,
+     "title": "64,000-66,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 139000,
+      "sellYesPriceUsd": 77000,
+      "sellNoPriceUsd": 861000,
+      "buyNoPriceUsd": 923000,
+      "volume": 151
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203492",
+     "status": "open",
+     "result": null,
+     "title": "50,000-52,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 69000,
+      "sellYesPriceUsd": 8000,
+      "sellNoPriceUsd": 931000,
+      "buyNoPriceUsd": 992000,
+      "volume": 2273
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203499",
+     "status": "open",
+     "result": null,
+     "title": "54,000-56,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 57000,
+      "sellYesPriceUsd": 41000,
+      "sellNoPriceUsd": 943000,
+      "buyNoPriceUsd": 959000,
+      "volume": 711
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203489",
+     "status": "open",
+     "result": null,
+     "title": "<50,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 28000,
+      "sellYesPriceUsd": 8000,
+      "sellNoPriceUsd": 972000,
+      "buyNoPriceUsd": 992000,
+      "volume": 4208
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203512",
+     "status": "open",
+     "result": null,
+     "title": "66,000-68,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 27000,
+      "sellYesPriceUsd": 17000,
+      "sellNoPriceUsd": 973000,
+      "buyNoPriceUsd": 983000,
+      "volume": 218
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203496",
+     "status": "open",
+     "result": null,
+     "title": "52,000-54,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 24000,
+      "sellYesPriceUsd": 23000,
+      "sellNoPriceUsd": 976000,
+      "buyNoPriceUsd": 977000,
+      "volume": 1742
+     }
+    },
+    {
+     "provider": "polymarket",
+     "marketId": "POLY-7203514",
+     "status": "open",
+     "result": null,
+     "title": ">68,000",
+     "openTime": 1795194017,
+     "closeTime": 1795798800,
+     "sportsMarketType": null,
+     "pricing": {
+      "buyYesPriceUsd": 19000,
+      "sellYesPriceUsd": 18000,
+      "sellNoPriceUsd": 981000,
+      "buyNoPriceUsd": 982000,
+      "volume": 380
+     }
+    }
+   ]
+  }
+ ]
+}

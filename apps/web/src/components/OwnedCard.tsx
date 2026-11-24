@@ -10,9 +10,11 @@ import { describeError, type Reveal, sellCard } from "@/lib/flow";
 import { browserStore, recordSold } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
+import type { BetFigures } from "@/lib/predictRun";
 import { cardPath } from "@/lib/routes";
 import { reclaimUndrawn } from "@/lib/txs";
 import { Badge } from "./Badge";
+import { BetConfirm } from "./BetConfirm";
 import { CardImage } from "./CardImage";
 import { OwnedScreen } from "./OwnedScreen";
 import { SoldView } from "./SoldView";
@@ -45,6 +47,8 @@ export function OwnedCard({
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
+  // A bet whose own figures moved from the ones shown waits here for the Player's yes or no.
+  const [confirm, setConfirm] = useState<{ figures: BetFigures; answer: (yes: boolean) => void }>();
   const [pack, setPack] = useState<Pack>();
   // Where the pull sits in its pack needs the pack's odds: the one this browser ripped the Card from, when known.
   useEffect(() => {
@@ -86,7 +90,24 @@ export function OwnedCard({
     if (!wallet || !limits) return;
     setBusy(true);
     setError(undefined);
-    const outcome = await runBorrow({ wallet, limits, reveal, resume, choice, onProgress: setProgress });
+    const outcome = await runBorrow({
+      wallet,
+      limits,
+      reveal,
+      resume,
+      choice,
+      onProgress: setProgress,
+      confirmBet: (figures) =>
+        new Promise<boolean>((resolve) =>
+          setConfirm({
+            figures,
+            answer: (yes) => {
+              setConfirm(undefined);
+              resolve(yes);
+            },
+          }),
+        ),
+    });
     setBusy(false);
     setProgress(undefined);
     if (outcome.ok) {
@@ -127,16 +148,19 @@ export function OwnedCard({
   };
   if (sheet && limits) {
     return (
-      <TradeTicket
-        reveal={reveal}
-        limits={limits.limits}
-        busy={busy}
-        progress={progress}
-        error={error}
-        cannotBorrow={cannotBorrow}
-        onBorrow={borrow}
-        onBack={closeSheet}
-      />
+      <>
+        <TradeTicket
+          reveal={reveal}
+          limits={limits.limits}
+          busy={busy}
+          progress={progress}
+          error={error}
+          cannotBorrow={cannotBorrow}
+          onBorrow={borrow}
+          onBack={closeSheet}
+        />
+        <BetConfirm confirm={confirm} />
+      </>
     );
   }
 

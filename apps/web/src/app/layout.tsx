@@ -7,6 +7,8 @@ import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
 import { WalletProvider } from "@/components/WalletContext";
+import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
+import { termsAvailable } from "@/lib/termsText";
 import "./globals.css";
 
 const sans = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans" });
@@ -24,8 +26,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <footer className="site-foot">
               <DevnetStrip />
               <GuideLink className="link" />
-              {" · "}
-              <Link href="/terms">Terms</Link>
+              {termsAvailable(TERMS_AVAILABLE_NOW) ? (
+                <>
+                  {" · "}
+                  <Link href="/terms">Terms</Link>
+                </>
+              ) : null}
             </footer>
             <ConnectDialog />
             <AccountDialog />
