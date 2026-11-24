@@ -331,9 +331,6 @@ export function TradeTicket({
               </Link>
             ) : null}
           </p>
-          {NETWORK === "devnet" ? (
-            <p className="muted ticket-note">Simulated on devnet: no order is placed.</p>
-          ) : null}
           <PinnedBar className="ticket-bar">
             {progress ? (
               <p className="progress" aria-live="polite">

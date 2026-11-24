@@ -3240,10 +3240,6 @@ body:has(.pinned-bar) {
   line-height: 1.4;
 }
 
-.ticket-note {
-  margin: 0;
-}
-
 .ticket-bar {
   position: fixed;
   left: 50%;
