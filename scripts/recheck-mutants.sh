@@ -23,6 +23,7 @@ declare -A start_hash
 stop() { echo "STOPPING: $*"; status=1; trap - EXIT; exit 1; }
 restore() {
   for f in "${touched[@]+"${touched[@]}"}"; do
+    [ -f "$f.orig" ] || stop "the backup of $f is missing"
     if [ -f "$f.orig" ]; then
       mv "$f.orig" "$f" || stop "restoring $f failed"
       touch "$f"
@@ -93,7 +94,7 @@ if [ "${CHECK_ONLY:-}" != 1 ]; then
   [ "$here_hash" = "$EXPECTED_SOURCE_HASH" ] || { echo "this copy is not the commit: source hash differs from EXPECTED_SOURCE_HASH"; exit 1; }
   if find programs -name '*.orig' | grep -q .; then echo "A .orig file is left over from a killed run; refusing to start"; exit 1; fi
   if in_git && [ -n "$(git status --porcelain -- programs/)" ]; then echo "programs/ has uncommitted changes; refusing to start"; exit 1; fi
-  start_snapshot=$(snapshot)
+  start_snapshot=$(snapshot) || stop "taking the starting snapshot failed"
   echo "clean run first: ./scripts/test.sh"
   if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
   echo "clean run passes"
@@ -164,5 +165,6 @@ if ! ./scripts/build.sh >"$LOG-final-build.log" 2>&1; then echo "FINAL REBUILD F
 if in_git; then
   git diff --quiet -- programs/ || { echo "programs/ differs from the commit after the run"; status=1; }
 fi
-[ "$(snapshot)" = "$start_snapshot" ] || { echo "the sources differ from what they were at the start"; status=1; }
+end_snapshot=$(snapshot) || stop "taking the final snapshot failed"
+[ "$end_snapshot" = "$start_snapshot" ] || { echo "the sources differ from what they were at the start"; status=1; }
 exit $status

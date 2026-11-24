@@ -1,4 +1,4 @@
-import { createChain, createCollectorCrypt, loadLookupTable } from "@card-margin/service";
+import { createChain, createCollectorCrypt, type GateDeps, loadLookupTable } from "@card-margin/service";
 import type { Address } from "@solana/kit";
 import { SETTLE_LOOKUP_TABLE } from "../lib/lookupTable";
 
@@ -13,6 +13,8 @@ export async function createAttestorDeps(input: {
   signer: Deps["attestor"];
   rpcUrl: string;
   ccApiBase: string;
+  /** Who may borrow, the buyback allowance check and the email store: required, so a caller cannot leave one out. */
+  gate: GateDeps;
   /** Replaceable in tests. */
   loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
 }): Promise<Deps> {
@@ -22,5 +24,17 @@ export async function createAttestorDeps(input: {
     chain: createChain({ rpcUrl: input.rpcUrl }),
     cc: createCollectorCrypt({ baseUrl: input.ccApiBase }),
     lookupTables: await load(input.rpcUrl, SETTLE_LOOKUP_TABLE),
+    ...input.gate,
+  };
+}
+
+/**
+ * What the preflight needs: the chain and the same gates, and no signer, so a dry run never reads the Attestor's key.
+ */
+export function createPreflightDeps(input: { rpcUrl: string; gate: GateDeps }) {
+  return {
+    chain: createChain({ rpcUrl: input.rpcUrl }),
+    allowedPlayers: input.gate.allowedPlayers,
+    allowance: input.gate.allowance,
   };
 }

@@ -1150,9 +1150,10 @@ fn a_stranger_settles_after_the_deadline_when_the_players_account_has_become_exe
         "the executable Player's balance rose by exactly the Loan's rent"
     );
     let caller_after = s.w.h.svm.get_account(&caller).unwrap().lamports;
-    println!(
-        "caller delta {}",
-        caller_after as i64 - caller_before as i64
+    assert_eq!(
+        caller_after,
+        caller_before - 10_000,
+        "the caller paid two signatures' fees and received no receipt rent"
     );
 }
 

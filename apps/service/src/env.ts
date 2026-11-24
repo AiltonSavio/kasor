@@ -7,6 +7,9 @@ export class ConfigError extends Error {
   }
 }
 
+/** Whether the email may be switched on. See `Reader.emailStoreDir`. */
+export const EMAIL_READY = false;
+
 type Env = Record<string, string | undefined>;
 
 class Reader {
@@ -47,6 +50,12 @@ class Reader {
     }
   }
 
+  /** A whole number in range, or undefined when the variable is absent. */
+  optionalInt(name: string, min: number, max: number): number | undefined {
+    if (this.raw(name) === undefined) return undefined;
+    return this.int(name, min, min, max);
+  }
+
   int(name: string, fallback: number, min: number, max: number): number {
     const value = this.raw(name);
     if (value === undefined) return fallback;
@@ -56,6 +65,24 @@ class Reader {
       return fallback;
     }
     return number;
+  }
+
+  /**
+   * The release gate: required, and explicit. A comma separated list of wallets, or `*` for everyone. Absent, empty or
+   * misspelled stops the start, so a dropped line can never open borrowing.
+   */
+  allowedPlayers(name: string): Address[] | "everyone" {
+    const raw = this.raw(name);
+    if (raw === undefined) {
+      this.problems.push(`${name} is required: a comma separated list of wallets, or * for everyone`);
+      return [];
+    }
+    if (raw === "*") return "everyone";
+    if (raw.includes("*")) {
+      this.problems.push(`${name} must be a list of wallets, or the single character * for everyone`);
+      return [];
+    }
+    return this.addressList(name);
   }
 
   /** Addresses separated by commas; empty or absent gives an empty list. */
@@ -70,6 +97,23 @@ class Reader {
         return [];
       }
     });
+  }
+
+  /**
+   * The email is off. The code is written and tested, but four things must be done before a store is ever switched on, so
+   * setting `EMAIL_STORE_DIR` refuses to start with this message instead of quietly keeping addresses. Turning the email on
+   * later means setting `EMAIL_READY` to true here, with its test.
+   */
+  emailStoreDir(): string | undefined {
+    const dir = this.raw("EMAIL_STORE_DIR");
+    if (dir === undefined) return undefined;
+    if (!EMAIL_READY) {
+      this.problems.push(
+        "EMAIL_STORE_DIR is set, but the email is not switched on: unset it. It stays off until the open items on ticket 19 (binding the address to the landed Draw, one message exactly, the store's upkeep, when the message goes out) are done and reviewed",
+      );
+      return undefined;
+    }
+    return dir;
   }
 
   string(name: string, fallback: string): string {
@@ -106,7 +150,36 @@ function common(r: Reader): CommonConfig {
   };
 }
 
-export interface AttestorConfig extends CommonConfig {
+/** The three gates every Attestor must decide about: who may borrow, the buyback allowance check, the email store. */
+export interface AttestorGate {
+  /** `everyone` only when `ALLOWED_PLAYERS=*`. */
+  allowedPlayers: Address[] | "everyone";
+  /** Collector Crypt's USDC treasury account to read the buyback allowance from; undefined when the check is off. */
+  allowanceTreasury: Address | undefined;
+  /** Directory that keeps the optional email of a Draw (`EMAIL_STORE_DIR`); undefined means no email is accepted. */
+  emailStoreDir: string | undefined;
+}
+
+function readGate(r: Reader): AttestorGate {
+  const check = r.string("CC_ALLOWANCE_CHECK", "on");
+  if (check !== "on" && check !== "off") r.problems.push("CC_ALLOWANCE_CHECK must be on or off");
+  const treasury = check === "off" ? undefined : r.address("CC_TREASURY_ACCOUNT");
+  return {
+    allowedPlayers: r.allowedPlayers("ALLOWED_PLAYERS"),
+    allowanceTreasury: treasury || undefined,
+    emailStoreDir: r.emailStoreDir(),
+  };
+}
+
+/** The gates from the environment, by the one parser both the HTTP wrapper and the web server use. */
+export function loadAttestorGate(env: Env): AttestorGate {
+  const r = new Reader(env);
+  const gate = readGate(r);
+  r.finish();
+  return gate;
+}
+
+export interface AttestorConfig extends CommonConfig, AttestorGate {
   attestorKeyFile: string;
   host: string;
   port: number;
@@ -115,21 +188,14 @@ export interface AttestorConfig extends CommonConfig {
   lookupTable: Address;
   rateLimitPerMinute: number;
   ccMaxQueue: number;
-  /** Collector Crypt's USDC treasury account to read the buyback allowance from; undefined when the check is off. */
-  allowanceTreasury: Address | undefined;
-  /** Players the Attestor signs for; empty means everyone (`ALLOWED_PLAYERS`, comma separated). The release gate. */
-  allowedPlayers: Address[];
-  /** Directory that keeps the optional email of a Draw (`EMAIL_STORE_DIR`); undefined means no email is accepted. */
-  emailStoreDir: string | undefined;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
   const r = new Reader(env);
-  const check = r.string("CC_ALLOWANCE_CHECK", "on");
-  if (check !== "on" && check !== "off") r.problems.push("CC_ALLOWANCE_CHECK must be on or off");
-  const treasuryText = check === "off" ? undefined : r.address("CC_TREASURY_ACCOUNT");
+  const gate = readGate(r);
   const config = {
     ...common(r),
+    ...gate,
     attestorKeyFile: r.required("ATTESTOR_KEY_FILE"),
     host: r.string("ATTESTOR_HTTP_HOST", "127.0.0.1"),
     port: r.int("ATTESTOR_HTTP_PORT", 8787, 1, 65_535),
@@ -137,9 +203,6 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     lookupTable: r.address("LOOKUP_TABLE"),
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
-    allowanceTreasury: treasuryText || undefined,
-    allowedPlayers: r.addressList("ALLOWED_PLAYERS"),
-    emailStoreDir: r.string("EMAIL_STORE_DIR", "") || undefined,
   };
   r.finish();
   return config;
@@ -152,7 +215,12 @@ export interface BotConfig extends CommonConfig {
   retryBaseSecs: number;
   retryMaxSecs: number;
   graceRetrySecs: number;
-  forfeitApiGraceSecs: number;
+  /** Unset by default; see `BotSettings.forfeitWhenUnknownAfterSecs`. */
+  forfeitWhenUnknownAfterSecs: number | undefined;
+  /** Where a Settle that was sent is written down before it is broadcast (`BOT_STATE_DIR`). Required. */
+  stateDir: string;
+  /** Which sender the email goes through (`EMAIL_SENDER`). Only `logging` exists: it sends nothing. */
+  emailSender: "logging";
   /** Directory of the optional emails kept at the Draw, shared with the Attestor; undefined means none are sent. */
   emailStoreDir: string | undefined;
   confirmTimeoutSecs: number;
@@ -161,6 +229,16 @@ export interface BotConfig extends CommonConfig {
   minBotLamports: bigint;
   /** Simulate instead of sending (`DRY_RUN=1`). */
   dryRun: boolean;
+}
+
+function readEmailSender(r: Reader): "logging" {
+  const sender = r.string("EMAIL_SENDER", "logging");
+  if (sender !== "logging") {
+    r.problems.push(
+      `EMAIL_SENDER ${sender} is not implemented: only "logging" exists, and it sends no email`,
+    );
+  }
+  return "logging";
 }
 
 export function loadBotConfig(env: Env): BotConfig {
@@ -180,8 +258,10 @@ export function loadBotConfig(env: Env): BotConfig {
     retryBaseSecs,
     retryMaxSecs,
     graceRetrySecs: r.int("GRACE_RETRY_SECS", 21_600, 600, 604_800),
-    forfeitApiGraceSecs: r.int("FORFEIT_API_GRACE_SECS", 86_400, 600, 604_800),
-    emailStoreDir: r.string("EMAIL_STORE_DIR", "") || undefined,
+    stateDir: r.required("BOT_STATE_DIR"),
+    emailSender: readEmailSender(r),
+    forfeitWhenUnknownAfterSecs: r.optionalInt("FORFEIT_WHEN_UNKNOWN_AFTER_SECS", 3_600, 31_536_000),
+    emailStoreDir: r.emailStoreDir(),
     confirmTimeoutSecs: r.int("CONFIRM_TIMEOUT_SECS", 60, 10, 600),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
     dryRun: r.string("DRY_RUN", "") === "1",

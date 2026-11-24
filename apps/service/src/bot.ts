@@ -15,7 +15,12 @@ import type { BotChain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
 import type { Logger } from "./log";
+import type { SettleStateStore } from "./settle-state";
 
+/** A message waits until the Deadline is this far past, so a Settle that is about to confirm is not announced as failed. */
+const NOTICE_AFTER_DEADLINE_SECS = 900;
+/** A pending address whose Draw never landed is discarded after this long. */
+const EMAIL_PENDING_MAX_AGE_SECS = 1_800;
 /** What `forfeit` uses with room: the program measured 54,000 to 79,000. */
 const FORFEIT_COMPUTE_UNIT_LIMIT = 200_000;
 const UNSET_TREASURY = "11111111111111111111111111111111";
@@ -35,11 +40,14 @@ export interface BotSettings {
    * interval (a few times a day) instead of at the retry backoff.
    */
   graceRetrySecs: number;
+  /** Seconds after the forfeiture time before `forfeit` is sent, so the cluster's clock is surely past it. */
+  forfeitSlackSecs: number;
   /**
-   * When Collector Crypt cannot be asked (API down, rate limited) at the forfeiture time, the Bot waits this long before
-   * forfeiting anyway: "no covering Quote" is only known when it answered.
+   * The operator's one switch for every Loan at once, unset by default: when Collector Crypt gave no Quote and no clear
+   * answer (an outage, float, rate limit) this long after the forfeiture time, forfeit anyway. It never applies to the
+   * causes that need a person. Never per Loan, so nobody chooses which Cards to take.
    */
-  forfeitApiGraceSecs: number;
+  forfeitWhenUnknownAfterSecs?: number;
 }
 
 export type AlertEvent =
@@ -47,7 +55,11 @@ export type AlertEvent =
   | "settle-failed"
   | "settle-not-confirmed"
   | "forfeit-sent"
-  | "forfeit-failed";
+  | "forfeit-failed"
+  | "forfeit-held-unknown-quote"
+  | "forfeit-held-covering-quote"
+  | "loan-job-failed"
+  | "email-send-unresolved";
 
 /** Sent to the webhook, and logged, for a Loan that needs a person's eyes. */
 export interface Alert {
@@ -80,6 +92,8 @@ export interface BotDeps {
   /** Where the address a Player left at the Draw is kept; with `mailer`, one message goes out when a due Settle has not confirmed. */
   emails?: EmailStore;
   mailer?: Mailer;
+  /** Where a Settle that was sent is written down before it is broadcast, so its outcome is never lost. */
+  settleState: SettleStateStore;
 }
 
 interface Tracked {
@@ -90,11 +104,11 @@ interface Tracked {
   /** The window-end alert has been raised for this job. */
   alerted: boolean;
   /** The kinds of alert already raised for this job, so each is raised once. */
-  raised: Set<AlertEvent>;
+  raised: Map<AlertEvent, number>;
   /** A Settle that was sent and whose outcome is not known yet. Nothing else is sent for the Loan until it is resolved. */
   pendingSettle?: { signature: string; lastValidBlockHeight: bigint };
-  /** Since when Collector Crypt could not be asked, once the forfeiture time has passed. */
-  unknownSince?: number;
+  /** Consecutive times a pass over this Loan threw; the wait before the next one grows with it. */
+  failures: number;
   /** When to look at this Loan next; `Infinity` once nothing more can be done for it. */
   nextAt: number;
   attempts: number;
@@ -135,11 +149,27 @@ export class SettleBot {
     try {
       if (!this.started) {
         this.started = true;
+        const after = this.deps.settings.forfeitWhenUnknownAfterSecs;
+        if (after !== undefined) {
+          logger.error("forfeit-when-unknown-enabled", {
+            afterSecs: after,
+            effect:
+              "every Loan with no clear answer from Collector Crypt is forfeited this long after its forfeiture time, except the causes that need a person",
+          });
+        }
+        if (this.deps.emails && this.deps.mailer) {
+          logger.info("email-sender", { sender: this.deps.mailer.name });
+          if (this.deps.mailer.name.startsWith("logging")) {
+            logger.warn("email-sender-logging-only", {
+              effect: "no email is sent: a due message is only recorded as logged, not sent",
+            });
+          }
+        }
         await this.checkBalance("start");
       }
       if (this.deps.now() >= this.nextDiscoveryAt) await this.discover();
       for (const entry of [...this.tracked.values()]) {
-        if (entry.nextAt <= this.deps.now()) await this.process(entry);
+        if (entry.nextAt <= this.deps.now()) await this.processSafely(entry);
       }
     } catch (error) {
       logger.error("tick-failed", { error: describe(error) });
@@ -147,6 +177,34 @@ export class SettleBot {
     let wake = this.nextDiscoveryAt;
     for (const entry of this.tracked.values()) wake = Math.min(wake, entry.nextAt);
     return Number.isFinite(wake) ? wake : this.deps.now() + settings.discoveryIntervalSecs;
+  }
+
+  /**
+   * One Loan's pass. If it throws, only that Loan is affected: the others are still looked at, this one waits longer after
+   * each failure (up to the retry cap), and the person hears of it once.
+   */
+  private async processSafely(entry: Tracked): Promise<void> {
+    try {
+      await this.process(entry);
+      entry.failures = 0;
+    } catch (error) {
+      entry.failures += 1;
+      const { settings } = this.deps;
+      const wait = Math.min(settings.retryMaxSecs, settings.retryBaseSecs * 2 ** (entry.failures - 1));
+      entry.nextAt = this.deps.now() + wait;
+      this.deps.logger.error("loan-job-failed", {
+        loan: entry.address,
+        card: entry.loan.card,
+        loanNumber: entry.loanNumber,
+        failures: entry.failures,
+        error: describe(error),
+      });
+      await this.raise(
+        entry,
+        "loan-job-failed",
+        `Card Margin: looking at Loan ${entry.address} fails (${error instanceof Error ? error.name : "error"}). The other Loans are not affected; this one is retried with a growing wait.`,
+      );
+    }
   }
 
   /** Runs until `signal` aborts. `sleep` takes seconds. */
@@ -177,12 +235,22 @@ export class SettleBot {
       seen.add(address);
       const known = this.tracked.get(address);
       if (known && known.loanNumber === loan.loanNumber) continue;
+      let pending: Awaited<ReturnType<SettleStateStore["get"]>>;
+      try {
+        pending = await this.deps.settleState.get(loan.card, loan.loanNumber);
+      } catch (error) {
+        // Without what was sent before, this Loan is not touched: it is looked at again at the next discovery.
+        logger.error("settle-state-failed", { loan: address, error: describe(error) });
+        continue;
+      }
       this.tracked.set(address, {
         address,
         loan,
+        ...(pending ? { pendingSettle: pending } : {}),
         loanNumber: loan.loanNumber,
         alerted: false,
-        raised: new Set<AlertEvent>(),
+        raised: new Map<AlertEvent, number>(),
+        failures: 0,
         nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
         attempts: 0,
         lastReason: "none",
@@ -199,13 +267,14 @@ export class SettleBot {
     for (const [address, entry] of this.tracked) {
       if (!seen.has(address)) await this.closedByOther(entry, "no longer among the program's open Loans");
     }
-    await this.pruneEmails();
+    await this.reconcileEmails();
   }
 
   /** The Loan is gone: say how it ended, from the chain's history when that can be read. Whoever closed it, the job is finished. */
   private async closedByOther(entry: Tracked, how: string) {
     this.tracked.delete(entry.address);
     await this.forgetEmail(entry);
+    await this.clearSettleState(entry);
     const fields = { loan: entry.address, card: entry.loan.card, loanNumber: entry.loanNumber };
     let exit: Awaited<ReturnType<BotChain["exitOf"]>> = null;
     try {
@@ -270,6 +339,11 @@ export class SettleBot {
     return loan.version === 3 ? Number(forfeitStart(loan.windowEnd, loan.drawnAt)) : Number.POSITIVE_INFINITY;
   }
 
+  /** The second from which `forfeit` is sent: the forfeiture time plus the slack. */
+  private forfeitSendAt(loan: Loan): number {
+    return this.forfeitAt(loan) + this.deps.settings.forfeitSlackSecs;
+  }
+
   private retryLater(entry: Tracked, reason: string) {
     const { settings } = this.deps;
     entry.attempts += 1;
@@ -286,8 +360,10 @@ export class SettleBot {
       entry.nextAt = Math.min(now + wait * jitter, windowEnd);
     }
     // The second at which a forfeit becomes possible is never slept through.
-    const forfeitAt = this.forfeitAt(entry.loan);
-    if (now < forfeitAt) entry.nextAt = Math.min(entry.nextAt, forfeitAt);
+    const sendAt = this.forfeitSendAt(entry.loan);
+    if (now < sendAt) entry.nextAt = Math.min(entry.nextAt, sendAt);
+    const after = settings.forfeitWhenUnknownAfterSecs;
+    if (after !== undefined && now < sendAt + after) entry.nextAt = Math.min(entry.nextAt, sendAt + after);
   }
 
   /** Looks at a Settle that was sent and not seen to confirm. True when it is still unknown and the Loan must wait. */
@@ -307,7 +383,7 @@ export class SettleBot {
         card: entry.loan.card,
         signature: pending.signature,
       });
-      entry.pendingSettle = undefined;
+      await this.clearSettleState(entry);
       return false;
     }
     this.deps.logger.warn("settle-unresolved", {
@@ -350,26 +426,38 @@ export class SettleBot {
     // Not settled at or after the Deadline: the Player hears of it once, and a forfeit is considered.
     await this.notifyDue(entry);
     if (outcome.kind === "stopped") return;
-    if (now >= this.forfeitAt(loan) && asset) {
+    const noticeAt = Number(loan.deadline) + NOTICE_AFTER_DEADLINE_SECS;
+    const noticeDue = now < noticeAt && (await this.messageStillDue(entry));
+    entry.lastReason = outcome.reason;
+    if (now >= this.forfeitSendAt(loan) && asset) {
       if (outcome.kind === "no-covering-quote") return this.forfeit(entry, config, asset.collection);
+      if (outcome.kind === "failed") {
+        await this.raise(
+          entry,
+          "forfeit-held-covering-quote",
+          `Card Margin: the forfeiture time of Loan ${entry.address} has passed, and a covering Quote exists whose Settle keeps failing (${outcome.reason}). It is not forfeited; a person should look.`,
+        );
+      }
       if (outcome.kind === "unknown-quote") {
-        entry.unknownSince ??= now;
-        if (now - entry.unknownSince >= this.deps.settings.forfeitApiGraceSecs) {
-          return this.forfeit(entry, config, asset.collection);
-        }
-        logger.warn("forfeit-waiting", {
-          ...fields,
-          reason: "Collector Crypt could not be asked",
-          since: entry.unknownSince,
-        });
-        this.retryLater(entry, outcome.reason);
-        entry.nextAt = Math.min(entry.nextAt, entry.unknownSince + this.deps.settings.forfeitApiGraceSecs);
-        return;
+        const { forfeitWhenUnknownAfterSecs: after } = this.deps.settings;
+        const forced =
+          after !== undefined &&
+          !NEEDS_A_PERSON.has(outcome.reason as QuoteFailure) &&
+          now >= this.forfeitSendAt(loan) + after;
+        if (forced) return this.forfeit(entry, config, asset.collection);
+        logger.warn("forfeit-held-unknown-quote", { ...fields, cause: outcome.reason });
+        await this.raise(
+          entry,
+          "forfeit-held-unknown-quote",
+          `Card Margin: the forfeiture time of Loan ${entry.address} has passed and Collector Crypt gave no clear answer about buying the Card back (${outcome.reason}). It is not forfeited: that needs a clear refusal, or the operator's switch.`,
+          undefined,
+          86_400,
+        );
       }
     }
-    if (outcome.kind !== "unknown-quote") entry.unknownSince = undefined;
     this.retryLater(entry, outcome.reason);
     if (outcome.kind === "waiting") entry.nextAt = Math.min(entry.nextAt, outcome.recoveryAt);
+    if (noticeDue) entry.nextAt = Math.min(entry.nextAt, noticeAt);
   }
 
   /** One attempt to settle: ask for a Quote for the Custody and send the Settle when it covers what the rules require. */
@@ -379,7 +467,7 @@ export class SettleBot {
     collection: Address,
     fields: { loan: Address; card: Address; attempt: number },
   ): Promise<SettleOutcome> {
-    const { chain, cc, logger } = this.deps;
+    const { cc, logger } = this.deps;
     const loan = entry.loan;
     const now = this.deps.now();
     const [custody] = await findCardMarginPda("custody", loan.card);
@@ -392,10 +480,9 @@ export class SettleBot {
       const detail = { ...fields, cause: outcome.cause, status: outcome.status, detail: outcome.detail };
       if (NEEDS_A_PERSON.has(outcome.cause)) logger.error("quote-unavailable", detail);
       else logger.warn("quote-unavailable", detail);
-      // The API not answering says nothing about whether Collector Crypt would pay; every other cause is its answer.
-      const unknown =
-        outcome.cause === "api-down" || outcome.cause === "rate-limited" || outcome.cause === "busy";
-      return { kind: unknown ? "unknown-quote" : "no-covering-quote", reason: outcome.cause };
+      // No answer that is a Quote is not an answer that Collector Crypt will not buy: float, a refusal by its edge, a
+      // changed route, a signer rotation, an outage. Only a real Quote under the debt says that.
+      return { kind: "unknown-quote", reason: outcome.cause };
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
     const price = BigInt(quote.price);
@@ -423,10 +510,11 @@ export class SettleBot {
       expectedLoanNumber: entry.loanNumber,
       quote,
     });
-    const result = await chain.send({ feePayer: this.deps.bot, instructions });
+    const result = await this.sendSettle(entry, instructions);
     if (result.ok) {
       this.tracked.delete(entry.address);
       await this.forgetEmail(entry);
+      await this.clearSettleState(entry);
       logger.info("loan-settled", {
         ...fields,
         signature: result.signature,
@@ -436,6 +524,7 @@ export class SettleBot {
       });
       return { kind: "settled" };
     }
+    if (!result.uncertain) await this.clearSettleState(entry);
     if (result.uncertain) {
       entry.pendingSettle = result.uncertain;
       logger.warn("settle-not-confirmed", {
@@ -464,6 +553,39 @@ export class SettleBot {
     return { kind: "failed", reason };
   }
 
+  /**
+   * Sends a Settle, with its signature written to disk first. If anything goes wrong after the broadcast, such as an RPC
+   * error while waiting for the confirmation, the outcome is unknown, not lost: the written signature is what is asked
+   * about later, and nothing else is sent for the Loan until it is known.
+   */
+  private async sendSettle(entry: Tracked, instructions: Instruction[]) {
+    const { chain, settleState } = this.deps;
+    try {
+      return await chain.send({
+        feePayer: this.deps.bot,
+        instructions,
+        beforeBroadcast: async (pending) => {
+          await settleState.put(entry.loan.card, entry.loanNumber, pending);
+          entry.pendingSettle = pending;
+        },
+      });
+    } catch (error) {
+      if (entry.pendingSettle) {
+        return { ok: false as const, error: describe(error), uncertain: entry.pendingSettle };
+      }
+      throw error;
+    }
+  }
+
+  private async clearSettleState(entry: Tracked): Promise<void> {
+    entry.pendingSettle = undefined;
+    try {
+      await this.deps.settleState.delete(entry.loan.card, entry.loanNumber);
+    } catch (error) {
+      this.deps.logger.warn("settle-state-failed", { loan: entry.address, error: describe(error) });
+    }
+  }
+
   /** Sends `forfeit` for a Loan nothing could settle. Anyone may; the Card goes to the Config's Treasury, never to the Bot. */
   private async forfeit(
     entry: Tracked,
@@ -476,6 +598,12 @@ export class SettleBot {
     const fields = { loan: entry.address, card: loan.card, loanNumber: entry.loanNumber };
     const retryAt = now + Math.min(settings.graceRetrySecs, 3_600);
     const fail = async (error: string, programError?: string) => {
+      if (programError === "ForfeitNotOpen") {
+        // The cluster's clock is not there yet: not a failure, one more try in a minute.
+        logger.info("forfeit-not-open-yet", fields);
+        entry.nextAt = now + 60;
+        return;
+      }
       logger.error("forfeit-failed", { ...fields, error, programError });
       await this.raise(
         entry,
@@ -501,6 +629,7 @@ export class SettleBot {
     if (result.ok) {
       this.tracked.delete(entry.address);
       await this.forgetEmail(entry);
+      await this.clearSettleState(entry);
       logger.info("loan-forfeit-sent", { ...fields, signature: result.signature, treasury: config.treasury });
       await this.raise(
         entry,
@@ -515,11 +644,34 @@ export class SettleBot {
     await fail(result.error, result.programError);
   }
 
-  /** The one message to the address left at the Draw, when a Settle that was due has not confirmed. */
+  /** True when a message is still to be sent for this Loan: an active address, nothing sent, logged or in doubt yet. */
+  private async messageStillDue(entry: Tracked): Promise<boolean> {
+    const { emails } = this.deps;
+    if (!emails || !this.deps.mailer || entry.loan.version !== 3) return false;
+    try {
+      const record = await emails.get(entry.loan.card, entry.loanNumber);
+      return (
+        !!record &&
+        record.notifiedAt === undefined &&
+        record.loggedAt === undefined &&
+        record.sendingAt === undefined
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The one message to the address left at the Draw: sent only when the Deadline is at least 15 minutes past and the Loan
+   * is still open, and never twice. A marker is written before the send; a marker with no result means the send may have
+   * happened, so it is not repeated and a person is told.
+   */
   private async notifyDue(entry: Tracked): Promise<void> {
     const { emails, mailer, logger } = this.deps;
     const loan = entry.loan;
     if (!emails || !mailer || loan.version !== 3) return;
+    const now = Math.floor(this.deps.now());
+    if (now < Number(loan.deadline) + NOTICE_AFTER_DEADLINE_SECS) return;
     let record: Awaited<ReturnType<EmailStore["get"]>>;
     try {
       record = await emails.get(loan.card, entry.loanNumber);
@@ -527,7 +679,20 @@ export class SettleBot {
       logger.warn("email-store-failed", { loan: entry.address, error: describe(error) });
       return;
     }
-    if (!record || record.notifiedAt !== undefined) return;
+    if (!record || record.notifiedAt !== undefined || record.loggedAt !== undefined) return;
+    const unresolved = async () =>
+      this.raise(
+        entry,
+        "email-send-unresolved",
+        `Card Margin: the one message for Loan ${entry.address} may or may not have been sent; it is not sent again.`,
+      );
+    if (record.sendingAt !== undefined) return unresolved();
+    try {
+      await emails.update({ ...record, sendingAt: now });
+    } catch (error) {
+      logger.warn("email-store-failed", { loan: entry.address, error: describe(error) });
+      return;
+    }
     const owed = loan.principal + loan.fee;
     const usdc = `${owed / 1_000_000n}.${((owed % 1_000_000n) / 10_000n).toString().padStart(2, "0")}`;
     const message = dueSettleMessage({
@@ -535,52 +700,98 @@ export class SettleBot {
       forfeitDate: new Date(this.forfeitAt(loan) * 1_000),
       card: `Card ${loan.card}`,
     });
+    let delivered: boolean;
     try {
-      await mailer.send({ to: record.email, ...message });
-      await emails.markNotified(loan.card, entry.loanNumber, Math.floor(this.deps.now()));
-      logger.info("email-sent", { loan: entry.address, card: loan.card, loanNumber: entry.loanNumber });
+      ({ delivered } = await mailer.send({ to: record.email, ...message }));
     } catch (error) {
-      // The error's text may carry the address; only its kind is logged.
+      // The error's text may carry the address; only its kind is logged. The marker stays: it is not sent again.
       logger.warn("email-failed", {
         loan: entry.address,
         card: loan.card,
         error: error instanceof Error ? error.name : "unknown",
       });
+      return unresolved();
     }
+    try {
+      await emails.update({
+        ...record,
+        sendingAt: now,
+        ...(delivered ? { notifiedAt: now } : { loggedAt: now }),
+      });
+    } catch (error) {
+      logger.warn("email-store-failed", { loan: entry.address, error: describe(error) });
+      return;
+    }
+    const fields = { loan: entry.address, card: loan.card, loanNumber: entry.loanNumber };
+    if (delivered) logger.info("email-sent", fields);
+    else logger.warn("email-not-sent", { ...fields, mailer: mailer.name, reason: "the sender only logs" });
   }
 
   /** The address is kept for one Loan only: gone when the Loan closes, however it closes. */
   private async forgetEmail(entry: Tracked): Promise<void> {
     try {
-      await this.deps.emails?.delete(entry.loan.card, entry.loanNumber);
+      await this.deps.emails?.deleteLoan(entry.loan.card, entry.loanNumber);
     } catch (error) {
       this.deps.logger.warn("email-store-failed", { loan: entry.address, error: describe(error) });
     }
   }
 
-  /** Removes the address of any Loan that is gone, and keeps one whose Loan is still open (a Deposit not drawn yet). */
-  private async pruneEmails(): Promise<void> {
-    const { emails, chain } = this.deps;
+  /**
+   * Keeps the email store true to the chain. A pending address becomes active only when the Attestor's signature it was
+   * kept under is found in a transaction that landed for that Loan; a pending address whose Loan was drawn by anything else,
+   * or was never drawn within half an hour, is deleted, and so is any address whose Loan is gone or has another number.
+   */
+  private async reconcileEmails(): Promise<void> {
+    const { emails, chain, logger } = this.deps;
     if (!emails) return;
+    let records: Awaited<ReturnType<EmailStore["list"]>>;
     try {
-      for (const record of await emails.list()) {
-        const tracked = [...this.tracked.values()].some(
-          (t) => t.loan.card === record.card && t.loanNumber === record.loanNumber,
-        );
-        if (tracked) continue;
+      records = await emails.list();
+    } catch (error) {
+      logger.warn("email-store-failed", { error: describe(error) });
+      return;
+    }
+    const now = this.deps.now();
+    for (const record of records) {
+      try {
         const [loanAddress] = await findCardMarginPda("loan", record.card);
         const loan = await chain.getLoan(loanAddress);
-        if (!loan || loan.loanNumber !== record.loanNumber)
-          await emails.delete(record.card, record.loanNumber);
+        if (!loan || loan.loanNumber !== record.loanNumber) {
+          await emails.delete(record);
+        } else if (record.state === "pending") {
+          if (loan.state === LoanState.Drawn) {
+            if (await chain.findAttestedDraw(loanAddress, record.attestorSignature)) {
+              await emails.activate(record.card, record.loanNumber, record.attestorSignature);
+              logger.info("email-activated", {
+                loan: loanAddress,
+                card: record.card,
+                loanNumber: record.loanNumber,
+              });
+            } else {
+              await emails.delete(record);
+            }
+          } else if (now - record.createdAt > EMAIL_PENDING_MAX_AGE_SECS) {
+            await emails.delete(record);
+          }
+        }
+      } catch (error) {
+        logger.warn("email-store-failed", { card: record.card, error: describe(error) });
       }
-    } catch (error) {
-      this.deps.logger.warn("email-prune-failed", { error: describe(error) });
     }
   }
 
-  private async raise(entry: Tracked, event: AlertEvent, text: string, signature?: string): Promise<void> {
-    if (entry.raised.has(event)) return;
-    entry.raised.add(event);
+  /** Raises an alert once per job, or at most once every `every` seconds when that is given. */
+  private async raise(
+    entry: Tracked,
+    event: AlertEvent,
+    text: string,
+    signature?: string,
+    every?: number,
+  ): Promise<void> {
+    const now = this.deps.now();
+    const last = entry.raised.get(event);
+    if (last !== undefined && (every === undefined || now - last < every)) return;
+    entry.raised.set(event, now);
     const { loan } = entry;
     const alert: Alert = {
       event,

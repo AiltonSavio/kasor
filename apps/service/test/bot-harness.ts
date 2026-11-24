@@ -5,6 +5,7 @@ import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
 import type { BotChain, LoanExit, SendResult } from "../src/chain";
 import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
+import { memorySettleState, type SettleStateStore } from "../src/settle-state";
 import { CARD, CUSTODY, coreAsset, devnetConfig, loanAddress, loanFor, REAL_QUOTE, USDC } from "./support";
 
 export const T0 = 1_795_000_000;
@@ -16,7 +17,7 @@ export const SETTINGS: BotSettings = {
   minBotLamports: 50_000_000n,
   graceRetrySecs: 21_600,
   deadlineSlackSecs: 2,
-  forfeitApiGraceSecs: 86_400,
+  forfeitSlackSecs: 45,
 };
 
 export class Harness {
@@ -50,6 +51,17 @@ export class Harness {
   emails: EmailStore = memoryEmailStore();
   mails: { to: string; subject: string; text: string }[] = [];
   mailerFails: () => boolean = () => false;
+  /** Whether the mailer really delivers; false is the logging sender's answer. */
+  mailerDelivers = true;
+  /** The Attestor signatures of Draws the chain shows as landed for their Loan. */
+  landed = new Set<string>();
+  settleState: SettleStateStore = memorySettleState();
+  /** `send` throws after it has broadcast, as an RPC error in the confirm loop does. */
+  sendThrowsAfterBroadcast = false;
+  /** Cards whose account read throws, as a Loan whose job keeps failing does. */
+  throwingCards = new Set<Address>();
+  /** What the settle state held at the moment each transaction was broadcast. */
+  stateAtBroadcast: (unknown | null)[] = [];
   /** Every Loan the chain knows, by Card: the first is the one `create` made. */
   cards = new Map<Address, Address>();
   loanAddr!: Address;
@@ -69,6 +81,13 @@ export class Harness {
     return h;
   }
 
+  /** The Loan `create` made. */
+  loanOf(): Loan {
+    const loan = this.loans.get(this.loanAddr);
+    if (!loan) throw new Error("the Loan is gone");
+    return loan;
+  }
+
   /** A second Loan against another Card, drawn by the same Player. */
   async addLoan(card: Address, overrides: Partial<Loan> = {}) {
     const [loanAddr] = await findCardMarginPda("loan", card);
@@ -84,7 +103,10 @@ export class Harness {
         this.getLoanCalls++;
         return this.loans.get(a) ?? null;
       },
-      getAccount: async (a) => (this.cards.has(a) ? coreAsset(CUSTODY) : null),
+      getAccount: async (a) => {
+        if (this.throwingCards.has(a)) throw new Error("the account could not be read");
+        return this.cards.has(a) ? coreAsset(CUSTODY) : null;
+      },
       getLatestBlockhash: async () => ({ blockhash: "x" as never, lastValidBlockHeight: 1n }),
       listDrawnLoans: async () => {
         this.discoveryCalls++;
@@ -100,8 +122,15 @@ export class Harness {
       },
       getBalance: async () => this.balance,
       signatureStatus: async (signature) => this.statuses.get(signature) ?? "unknown",
+      findAttestedDraw: async (_loan, attestorSignature) => this.landed.has(attestorSignature),
       send: async (input) => {
         this.sent.push(input);
+        const pending = { signature: `BROADCAST${this.sent.length}`, lastValidBlockHeight: 5n };
+        await input.beforeBroadcast?.(pending);
+        this.stateAtBroadcast.push(
+          await this.settleState.get(this.cardOfLastSend(input), this.loanNumberOfLastSend()),
+        );
+        if (this.sendThrowsAfterBroadcast) throw new Error("rpc error after the broadcast");
         const result = this.sendResult(this.sent.length);
         if (result.ok) {
           const touched = (input.instructions.at(-1)?.accounts ?? []).map((a) => a.address);
@@ -126,10 +155,13 @@ export class Harness {
       now: () => this.now,
       random: () => 0.5,
       emails: this.emails,
+      settleState: this.settleState,
       mailer: {
+        name: this.mailerDelivers ? "test sender" : "logging (no email is sent)",
         send: async (message) => {
           if (this.mailerFails()) throw new Error(`could not send to ${message.to}`);
-          this.mails.push(message);
+          if (this.mailerDelivers) this.mails.push(message);
+          return { delivered: this.mailerDelivers };
         },
       } satisfies Mailer,
       postAlert: async (alert) => {
@@ -137,6 +169,16 @@ export class Harness {
         this.alerts.push(alert);
       },
     });
+  }
+
+  /** The Card a transaction names (its last instruction's accounts). */
+  private cardOfLastSend(input: { instructions: Instruction[] }): Address {
+    const touched = (input.instructions.at(-1)?.accounts ?? []).map((a) => a.address);
+    return [...this.cards.keys()].find((c) => touched.includes(c)) ?? CARD;
+  }
+
+  private loanNumberOfLastSend(): bigint {
+    return 2n;
   }
 
   at(offset: number) {

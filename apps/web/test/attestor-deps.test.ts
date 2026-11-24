@@ -12,6 +12,7 @@ describe("the Attestor's dependencies", () => {
       signer,
       rpcUrl: "https://api.devnet.solana.com",
       ccApiBase: "https://dev-gacha.collectorcrypt.com",
+      gate: { allowedPlayers: "everyone", allowance: "off", emails: "off" },
       loadTable: async (_rpc, table) => {
         asked.push(table);
         return { [table]: [] };
@@ -20,6 +21,24 @@ describe("the Attestor's dependencies", () => {
     expect(asked).toEqual([SETTLE_LOOKUP_TABLE]);
     expect(Object.keys(deps.lookupTables ?? {})).toEqual([SETTLE_LOOKUP_TABLE]);
     expect(deps.attestor).toBe(signer);
+  });
+
+  it("carry the gates they were given, so none can be left out", async () => {
+    const gate = {
+      allowedPlayers: ["4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w" as never],
+      allowance: "off" as const,
+      emails: "off" as const,
+    };
+    const deps = await createAttestorDeps({
+      signer,
+      rpcUrl: "https://api.devnet.solana.com",
+      ccApiBase: "https://dev-gacha.collectorcrypt.com",
+      gate,
+      loadTable: async () => ({}),
+    });
+    expect(deps.allowedPlayers).toBe(gate.allowedPlayers);
+    expect(deps.allowance).toBe("off");
+    expect(deps.emails).toBe("off");
   });
 });
 

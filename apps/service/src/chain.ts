@@ -94,7 +94,17 @@ export interface BotChain extends Chain {
   ): Promise<"confirmed" | "failed" | "unknown">;
   /** How Loan number `loanNumber` at `loan` ended, or null when the history shows no exit event. May throw when it cannot be read. */
   exitOf(loan: Address, loanNumber: bigint): Promise<LoanExit | null>;
-  send(input: { feePayer: TransactionSigner; instructions: Instruction[] }): Promise<SendResult>;
+  /**
+   * Whether a transaction that landed for this Loan carries the Attestor's signature `attestorSignature` (base58): the proof
+   * that the Draw the Player signed is the one that was attested.
+   */
+  findAttestedDraw(loan: Address, attestorSignature: string): Promise<boolean>;
+  /** `beforeBroadcast` runs with the signature just before the transaction is sent; it is where the signature is written down. */
+  send(input: {
+    feePayer: TransactionSigner;
+    instructions: Instruction[];
+    beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>;
+  }): Promise<SendResult>;
 }
 
 /** Offset of `state` in a Loan account: the discriminator, then `version`, `bump` and `custody_bump`. */
@@ -255,6 +265,24 @@ export function createChain(options: {
       return null;
     },
 
+    async findAttestedDraw(loan, attestorSignature) {
+      const signatures = await rpc
+        .getSignaturesForAddress(loan, { limit: 10, commitment: "confirmed" })
+        .send();
+      for (const entry of signatures) {
+        if (entry.err) continue;
+        const tx = await rpc
+          .getTransaction(entry.signature, {
+            maxSupportedTransactionVersion: 0,
+            encoding: "json",
+            commitment: "confirmed",
+          })
+          .send();
+        if (tx?.transaction.signatures.includes(attestorSignature as never)) return true;
+      }
+      return false;
+    },
+
     async getBalance(address) {
       return (await rpc.getBalance(address, { commitment: "confirmed" }).send()).value;
     },
@@ -270,7 +298,7 @@ export function createChain(options: {
       return height > lastValidBlockHeight ? "failed" : "unknown";
     },
 
-    async send({ feePayer, instructions }) {
+    async send({ feePayer, instructions, beforeBroadcast }) {
       let signature: Signature;
       let lastValidBlockHeight: bigint;
       let wire: ReturnType<typeof getBase64EncodedWireTransaction>;
@@ -303,6 +331,8 @@ export function createChain(options: {
           programError: programErrorName(error),
         };
       }
+      // Written down before it is broadcast: an error or a crash from here on leaves the outcome unknown, not lost.
+      await beforeBroadcast?.({ signature, lastValidBlockHeight });
       try {
         await rpc.sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" }).send();
       } catch (error) {
@@ -319,31 +349,40 @@ export function createChain(options: {
         };
         return definitive ? failure : { ...failure, uncertain: { signature, lastValidBlockHeight } };
       }
-      const deadline = Date.now() + confirmTimeoutMs;
-      while (Date.now() < deadline) {
-        const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-        if (status?.err) {
-          return {
-            ok: false,
-            error: `${signature} failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
-            programError: programErrorName(status.err),
-          };
+      try {
+        const deadline = Date.now() + confirmTimeoutMs;
+        while (Date.now() < deadline) {
+          const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
+          if (status?.err) {
+            return {
+              ok: false,
+              error: `${signature} failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+              programError: programErrorName(status.err),
+            };
+          }
+          if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
+            return { ok: true, signature };
+          }
+          if ((await rpc.getBlockHeight({ commitment: "confirmed" }).send()) > lastValidBlockHeight) break;
+          await new Promise((resolve) => setTimeout(resolve, 1_000));
         }
-        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
-          return { ok: true, signature };
-        }
-        if ((await rpc.getBlockHeight({ commitment: "confirmed" }).send()) > lastValidBlockHeight) break;
-        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        // Its blockhash may have expired a moment ago: look once more before calling the outcome unknown.
+        const final = await this.signatureStatus(signature, lastValidBlockHeight).catch(
+          () => "unknown" as const,
+        );
+        if (final === "confirmed") return { ok: true, signature };
+        const error = `${signature} was not confirmed within ${confirmTimeoutMs} ms`;
+        if (final === "failed")
+          return { ok: false, error: `${error}; it did not land before its blockhash expired` };
+        return { ok: false, error, uncertain: { signature, lastValidBlockHeight } };
+      } catch (error) {
+        // The transaction was broadcast and the cluster could not be asked what became of it: unknown, not failed.
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+          uncertain: { signature, lastValidBlockHeight },
+        };
       }
-      // Its blockhash may have expired a moment ago: look once more before calling the outcome unknown.
-      const final = await this.signatureStatus(signature, lastValidBlockHeight).catch(
-        () => "unknown" as const,
-      );
-      if (final === "confirmed") return { ok: true, signature };
-      const error = `${signature} was not confirmed within ${confirmTimeoutMs} ms`;
-      if (final === "failed")
-        return { ok: false, error: `${error}; it did not land before its blockhash expired` };
-      return { ok: false, error, uncertain: { signature, lastValidBlockHeight } };
     },
   };
 }

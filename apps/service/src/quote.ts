@@ -105,3 +105,15 @@ export function parseQuote(
     },
   };
 }
+
+/** The Quote as the shared Draw check compares it: numbers as bigint, and the Ed25519 data as Collector Crypt gave it. */
+export function expectedQuote(quote: CollectorCryptQuote) {
+  return {
+    price: BigInt(quote.price),
+    expiresAt: BigInt(quote.expiresAt),
+    quoteId: BigInt(quote.quoteId),
+    destinationOwner: address(quote.destinationOwner),
+    memo: quote.memo,
+    ed25519Data: quote.ed25519Instruction.data,
+  };
+}
