@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { drawTape, RING, RING_COLOURS, TAPE_ASPECT } from "@/lib/rip3d/ring";
+import { drawTape, RING_COLOURS, TAPE_ASPECT } from "@/lib/rip3d/ring";
+import { COIL, halfBand, type Winding, windingPoint } from "@/lib/rip3d/winding";
 
 /** One strip of ticker tape, with a printed outside and an unprinted reverse. */
 export class RibbonMesh {
   readonly group = new THREE.Group();
   private readonly geometry = new THREE.BufferGeometry();
-  private readonly segments = 96;
+  private readonly segments = 200;
   private readonly positions = new THREE.BufferAttribute(new Float32Array((this.segments + 1) * 6), 3);
   private readonly uvs = new THREE.BufferAttribute(new Float32Array((this.segments + 1) * 4), 2);
   private readonly canvas = document.createElement("canvas");
@@ -34,7 +35,6 @@ export class RibbonMesh {
       mesh.frustumCulled = false;
       this.group.add(mesh);
     }
-    this.group.rotation.set(RING.tiltX, 0, RING.tiltZ, "XZY");
     this.group.visible = false;
   }
 
@@ -45,18 +45,24 @@ export class RibbonMesh {
     this.texture.needsUpdate = true;
   }
 
-  update(radius: number, span: number, sweep: number, spin: number) {
-    const halfHeight = (Math.PI * radius) / TAPE_ASPECT;
+  /**
+   * Lays the ribbon along `windingPoint`: the first `winding.sweep` of it, in the slab's own scale (`width` world units across,
+   * `height` up), so a coil, its sweep-in and the crown are one continuous shape.
+   */
+  update(winding: Winding, width: number, height: number, seconds: number, clockMs: number) {
+    const h = height / width;
+    const crown = Math.min(1, winding.crown);
+    const turns = COIL.turns + (1 - COIL.turns) * crown;
+    const radius = winding.radius + (0.58 - winding.radius) * crown;
+    const half = halfBand(radius, TAPE_ASPECT) * width;
     for (let i = 0; i <= this.segments; i++) {
-      const u = (i / this.segments) * sweep;
-      const angle = u * 2 * Math.PI - spin;
-      const x = radius * Math.sin(angle);
-      const z = radius * Math.cos(angle);
-      const y = (u - 0.5) * span;
-      this.positions.setXYZ(2 * i, x, y - halfHeight, z);
-      this.positions.setXYZ(2 * i + 1, x, y + halfHeight, z);
-      this.uvs.setXY(2 * i, u, 0);
-      this.uvs.setXY(2 * i + 1, u, 1);
+      const u = (i / this.segments) * winding.sweep;
+      const [x, y, z] = windingPoint(u, winding, h, seconds, clockMs);
+      // The band stands upright along the slab's height at the coil, and tilts with the ring as it becomes the crown.
+      this.positions.setXYZ(2 * i, x * width, y * width - half, z * width);
+      this.positions.setXYZ(2 * i + 1, x * width, y * width + half, z * width);
+      this.uvs.setXY(2 * i, u * turns, 0);
+      this.uvs.setXY(2 * i + 1, u * turns, 1);
     }
     this.positions.needsUpdate = true;
     this.uvs.needsUpdate = true;

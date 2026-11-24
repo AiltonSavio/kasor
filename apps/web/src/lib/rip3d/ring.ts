@@ -1,6 +1,3 @@
-import { flipMotion } from "./flip";
-import { DETAIL_MS, FIRST_DETAIL_MS, type Phase } from "./timeline";
-
 /**
  * The ticker ring: the product's band of prices as a real ring that circles the card, slightly tilted, passing behind it and
  * in front of it on the face-up Reveal.
@@ -20,40 +17,6 @@ export const RING = {
   tapePx: 64,
   segments: 36,
 } as const;
-
-/** Where the tape circles the slab, as a fraction of its height down from the top, at each detail: round the base, then up, then
- * above the art under the label; at the turn it climbs to the crown. It never sits across the emblem (the middle fifth). */
-export const LEVELS = [0.92, 0.8, 0.12] as const;
-
-const ease = (value: number) => {
-  const k = Math.max(0, Math.min(1, value));
-  return k * k * (3 - 2 * k);
-};
-export const CLIMB_MS = 520;
-
-/** The tape's level and how much of the ring is there. `e` is ms after the tear, `count` how many details there are. */
-export function slabOrbit(
-  phase: Phase,
-  t: number,
-  e = 0,
-  count = 3,
-  firstDetail = FIRST_DETAIL_MS,
-  detailMs = DETAIL_MS,
-) {
-  const visible = phase === "rise" || phase === "details" || phase === "flip" || phase === "done";
-  const sweep = phase === "rise" ? ease((t - 0.03) / 0.66) : Number(visible);
-  const levelAt = (index: number) => LEVELS[Math.min(index, LEVELS.length - 1)] ?? LEVELS[0];
-  let centreY: number = LEVELS[0];
-  if (count > 0 && e >= firstDetail) {
-    const index = Math.min(count - 1, Math.floor((e - firstDetail) / detailMs));
-    const local = e - firstDetail - index * detailMs;
-    centreY = index === 0 ? levelAt(0) : lerpTo(levelAt(index - 1), levelAt(index), ease(local / CLIMB_MS));
-  }
-  // The crown rides up with the turn, overshoots the top a little and drops onto it, ending exactly on the Reveal's ring.
-  const lift = phase === "done" ? 1 : phase === "flip" ? flipMotion(t).crown : 0;
-  return { sweep, centreY: centreY + (RING.centreY - centreY) * lift, span: 0 };
-}
-const lerpTo = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** The orbit angle at a moment of a shared clock, so the rip and the Reveal turn together. */
 export const ringAngle = (ms: number): number => ((ms / 1000) * RING.speed) % (Math.PI * 2);

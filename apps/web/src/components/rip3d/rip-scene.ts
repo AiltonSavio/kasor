@@ -15,7 +15,6 @@ import {
   TEAR_Y,
   writeSheet,
 } from "@/lib/rip3d/pouch";
-import { RING, ringAngle, slabOrbit } from "@/lib/rip3d/ring";
 import {
   beginDrag,
   dragTo,
@@ -37,6 +36,7 @@ import {
   phaseAt,
   scheduleFor,
 } from "@/lib/rip3d/timeline";
+import { windingAt } from "@/lib/rip3d/winding";
 import { FoilBurst } from "./foil-burst";
 import { foilMaterial } from "./pack-mesh";
 import { RibbonMesh } from "./ribbon-mesh";
@@ -930,22 +930,26 @@ export class RipScene {
   }
 
   private drawRibbon(phase: Phase, t: number) {
-    const orbit = slabOrbit(phase, t, this.playedMs, this.detailCount);
+    const cue = phase === "details" ? detailAt(this.playedMs, this.detailCount) : null;
+    // Each detail lands as a beat: the coil tightens a touch and eases back. No stepping.
+    const beat = cue && cue.local < 560 ? Math.sin((Math.PI * cue.local) / 560) ** 2 : 0;
+    const winding = windingAt(phase, t, beat);
     const ribbon = this.ribbon;
-    ribbon.group.visible = this.card.visible && orbit.sweep > 0;
+    ribbon.group.visible = this.card.visible && winding.sweep > 0;
     if (!ribbon.group.visible) return;
     const { position, scale } = this.card;
     ribbon.group.position.set(
       position.x,
-      position.y + ((0.5 - orbit.centreY) * scale.y) / this.cardAspect,
-      position.z + ART_Z * scale.x,
+      position.y,
+      position.z + ART_Z * scale.x * Math.min(1, winding.crown),
     );
     ribbon.setText(this.getTickerText());
     ribbon.update(
-      RING.radius * scale.x,
-      (orbit.span * scale.y) / this.cardAspect,
-      orbit.sweep,
-      ringAngle(Number(document.timeline.currentTime ?? performance.now())),
+      winding,
+      scale.x,
+      scale.y / this.cardAspect,
+      this.seconds,
+      Number(document.timeline.currentTime ?? performance.now()),
     );
   }
 
