@@ -193,6 +193,50 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   check(`${label} guide: Skip closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`));
 }
 
+// The guide on a phone, with real touch input: a tap on each of its buttons (Next, Back, the X, Close) does what a click does.
+// (A tap is sent only once the sheet has stopped moving, as a thumb would land on it.)
+{
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await send("Page.navigate", { url: BASE });
+  await waitFor(`!!document.querySelector(".pack-title") && !!document.querySelector(".site-foot button")`, 45000);
+  await sleep(800);
+  const tap = async (matcher) => {
+    const rectOf = () => js(`(() => { const b = [...document.querySelectorAll("dialog[open] button")].find((b) => ${matcher}); if (!b) return null; const r = b.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]); })()`);
+    let at = await rectOf();
+    for (let i = 0; i < 30; i++) {
+      await sleep(120);
+      const next = await rectOf();
+      if (next && next === at) break;
+      at = next;
+    }
+    if (!at) return false;
+    const [x, y] = JSON.parse(at);
+    const hit = await js(`(() => { const e = document.elementFromPoint(${x}, ${y}); return !!e && !!e.closest("dialog[open]"); })()`);
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] });
+    await sleep(50);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(300);
+    return hit;
+  };
+  const opener = `[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`;
+  const counter = () => js(`document.querySelector(".guide-counter")?.textContent ?? null`);
+  await js(opener);
+  check("390x844 guide, real touch: it opens", await waitFor(`document.querySelectorAll("dialog[open]").length === 1`));
+  await tap(`b.textContent === "Next"`);
+  check("390x844 guide, real touch: a tap on Next goes to step 2", (await counter()) === "Step 2 of 6", String(await counter()));
+  await tap(`b.textContent === "Back"`);
+  check("390x844 guide, real touch: a tap on Back returns to step 1", (await counter()) === "Step 1 of 6", String(await counter()));
+  await tap(`b.getAttribute("aria-label") === "Close"`);
+  check("390x844 guide, real touch: a tap on the X closes it", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 3000));
+  await sleep(400);
+  await js(opener);
+  await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+  await tap(`b.classList.contains("guide-skip")`);
+  check("390x844 guide, real touch: a tap on Skip (Close) closes it", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 3000));
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+}
+
 const packs = await (await fetch(`${BASE}/api/packs`)).json().catch(() => ({ packs: [] }));
 // Every main screen loads with no console error and no Next dev-overlay issue (a duplicate React key, a hydration
 // mismatch, a failed request logged as an error). The Card screen is checked when LOAN_CARD names one.
