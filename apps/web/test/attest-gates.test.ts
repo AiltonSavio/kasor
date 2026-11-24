@@ -169,15 +169,123 @@ describe("GET /api/attest/capabilities", () => {
   it("says no email: the email is switched off, and a configured store refuses the gates instead of being used", async () => {
     process.env.ALLOWED_PLAYERS = "*";
     process.env.CC_ALLOWANCE_CHECK = "off";
-    expect(await (await GET()).json()).toEqual({ email: false });
+    process.env.ATTESTOR_KEY_FILE = "/not/read.json";
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true });
     const dir = mkdtempSync(join(tmpdir(), "cm-web-email-"));
     dirs.push(dir);
     process.env.EMAIL_STORE_DIR = dir;
-    // the gates do not parse with a store set, so no Draw is signed and no email field is offered
-    expect(await (await GET()).json()).toEqual({ email: false });
-    delete process.env.EMAIL_STORE_DIR;
-    delete process.env.ALLOWED_PLAYERS;
-    expect(await (await GET()).json()).toEqual({ email: false });
+    // the gates do not parse with a store set, so no Draw is signed: no email field, and no borrowing
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: false });
+  });
+
+  it("answers 200 with borrowing false when the gate settings are absent, malformed, or the key file is not set", async () => {
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    process.env.ATTESTOR_KEY_FILE = "/not/read.json";
+    // absent
+    let response = await GET();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ email: false, borrowing: false });
+    // malformed
+    for (const wrong of ["everyone", "all", "**", "nonsense,,"]) {
+      process.env.ALLOWED_PLAYERS = wrong;
+      response = await GET();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ email: false, borrowing: false });
+    }
+    // well formed, but no key to sign with
+    process.env.ALLOWED_PLAYERS = "*";
+    delete process.env.ATTESTOR_KEY_FILE;
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: false });
+  });
+});
+
+describe("a server without its gate settings", () => {
+  const errors = () => vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const lines = (spy: ReturnType<typeof errors>) =>
+    spy.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("attestor-not-configured"));
+
+  it("answers 503 attestor-not-configured on the attest and the preflight routes, never a 500, for an absent and for a malformed setting", async () => {
+    const t = await setup();
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    const preflight = async () =>
+      PREFLIGHT(
+        new Request("http://localhost/api/attest/preflight", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `10.2.0.${Math.floor(Math.random() * 250)}`,
+          },
+          body: JSON.stringify({ player: t.w.player.address, principal: "20000000" }),
+        }),
+      );
+    for (const setting of [undefined, "everyone", "all", "**"]) {
+      resetAttestorDepsForTests();
+      if (setting === undefined) delete process.env.ALLOWED_PLAYERS;
+      else process.env.ALLOWED_PLAYERS = setting;
+      const pre = await preflight();
+      expect(pre.status).toBe(503);
+      expect(await pre.json()).toMatchObject({
+        ok: false,
+        kind: "unavailable",
+        reason: "attestor-not-configured",
+      });
+      const real = await POST(
+        new Request("http://localhost/api/attest", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `10.3.0.${Math.floor(Math.random() * 250)}`,
+          },
+          body: JSON.stringify({
+            card: "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+            player: t.w.player.address,
+            principal: "20000000",
+            termsVersion: 3,
+            maxFee: "200000",
+            minDeadline: "1",
+            quote: REAL_QUOTE,
+          }),
+        }),
+      );
+      expect(real.status).toBe(503);
+      expect(await real.json()).toMatchObject({
+        ok: false,
+        kind: "unavailable",
+        reason: "attestor-not-configured",
+      });
+    }
+  });
+
+  it("logs the cause once at error level, not once per request, and again when the cause changes", async () => {
+    const t = await setup();
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    const spy = errors();
+    const ask = () =>
+      PREFLIGHT(
+        new Request("http://localhost/api/attest/preflight", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `10.4.0.${Math.floor(Math.random() * 250)}`,
+          },
+          body: JSON.stringify({ player: t.w.player.address, principal: "20000000" }),
+        }),
+      );
+    try {
+      delete process.env.ALLOWED_PLAYERS;
+      await ask();
+      await ask();
+      await GET();
+      await ask();
+      expect(lines(spy)).toHaveLength(1);
+      expect(lines(spy)[0]).toContain("ALLOWED_PLAYERS is required");
+      process.env.ALLOWED_PLAYERS = "everyone";
+      await ask();
+      await ask();
+      expect(lines(spy)).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
