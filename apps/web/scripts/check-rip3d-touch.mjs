@@ -35,9 +35,26 @@ await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints
 const touch = (type, x, y) =>
   send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
 
+async function waitForScene(expression, label, timeout = 25000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await evalJs(expression)) return;
+    await sleep(60);
+  }
+  throw Error(label);
+}
+
+let visit = 0;
+async function openPack(query) {
+  const url = new URL("/dev/rip3d?bar=0&auto=1&" + query, base);
+  url.searchParams.set("visit", String(++visit));
+  await send("Page.navigate", { url: url.href });
+  await waitForScene(`location.href === ${JSON.stringify(url.href)} && Boolean(window.__rip3d?.scene)`,
+    "A fresh pack scene did not start");
+}
+
 async function drag(label, from, to, steps = 18, stepMs = 16, expectTear = true) {
-  await send("Page.navigate", { url: `${base}/dev/rip3d?bar=0&auto=1&pack=50` });
-  await evalJs("new Promise(r => { const t = setInterval(() => { if (window.__rip3d?.scene) { clearInterval(t); r(1); } }, 50); })");
+  await openPack("pack=50");
   await sleep(500);
   const line = await evalJs("JSON.stringify(window.__rip3d.scene.tearLineOnScreen())");
   const l = JSON.parse(line);
@@ -54,15 +71,14 @@ async function drag(label, from, to, steps = 18, stepMs = 16, expectTear = true)
   await sleep(1200);
   const phase = await evalJs("document.querySelector('.rip3d')?.dataset.phase ?? 'none'");
   await sleep(7500);
-  const end = await evalJs("({ phase: document.querySelector('.rip3d')?.dataset.phase ?? 'gone', scrollY: window.scrollY, gone: !document.querySelector('.rip3d') })");
+  const end = await evalJs("({ phase: document.querySelector('.rip3d') ? (document.querySelector('.rip3d').dataset.phase ?? 'idle') : 'gone', scrollY: window.scrollY, gone: !document.querySelector('.rip3d') })");
   const torn = phase !== "idle" && phase !== "none";
-  return { label, expectTear, phaseAfterDrag: phase, ...end, torn, ok: expectTear ? torn && end.gone : !torn && end.scrollY === 0 };
+  return { label, expectTear, phaseAfterDrag: phase, ...end, torn, ok: expectTear ? torn && end.gone : !torn && !end.gone && end.scrollY === 0 };
 }
 
 /** The seal splits under the finger: at three finger positions the visible tear front is where the finger is. */
 async function tracking() {
-  await send("Page.navigate", { url: `${base}/dev/rip3d?bar=0&auto=1&pack=50` });
-  await evalJs("new Promise(r => { const t = setInterval(() => { if (window.__rip3d?.scene) { clearInterval(t); r(1); } }, 50); })");
+  await openPack("pack=50");
   await sleep(600);
   const l = JSON.parse(await evalJs("JSON.stringify(window.__rip3d.scene.tearLineOnScreen())"));
   const left = l.left * 390;
@@ -87,7 +103,50 @@ async function tracking() {
   return { label: "the tear's front follows the finger at 30%, 60% and 90% of the seal", seen, ok };
 }
 
+/** The teal pack makes premature amber tape visible in a canvas readback, even when the CSS crown is hidden. */
+async function revealCrown() {
+  await openPack("manual=1&pack=25");
+  await evalJs("window.__rip3d.advance(0)");
+  await waitForScene("window.__rip3d.scene.hasCard", "The card texture did not load");
+  const before = await evalJs(`(() => {
+    const rip = window.__rip3d;
+    rip.rip();
+    for (let i = 0; i < 60 && rip.scene.rippedAtMs === null; i++) rip.advance(40);
+    if (rip.scene.rippedAtMs === null) throw Error("The manual tear never completed");
+    const canvas = document.createElement("canvas");
+    canvas.width = 130;
+    canvas.height = 281;
+    const ctx = canvas.getContext("2d", {willReadFrequently: true});
+    let amber = 0;
+    let crownVisible = false;
+    let painted = 0;
+    for (const ms of [1250, 2100, 2380, 3720, 5200]) {
+      for (let i = 0; i < 60 && ms - rip.scene.playedMs > 0.001; i++) {
+        rip.advance(Math.min(120, ms - rip.scene.playedMs));
+      }
+      if (Math.abs(ms - rip.scene.playedMs) > 0.001) throw Error("Could not sample the requested rip frame");
+      crownVisible ||= getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible";
+      if (ms > 4000) continue; // The actual card face has amber artwork.
+      ctx.drawImage(document.querySelector(".rip3d canvas"), 0, 0, canvas.width, canvas.height);
+      const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i=0; i<px.length; i+=4) {
+        if (px[i+3]>210) painted++;
+        if (px[i]>235 && Math.abs(px[i+1]-181)<18 && Math.abs(px[i+2]-42)<18 && px[i+3]>210) amber++;
+      }
+    }
+    for (let i=0; i<8; i++) rip.advance(120);
+    return {amber, painted, crownVisible};
+  })()`);
+  await waitForScene(`!document.querySelector(".rip3d") &&
+    getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible" &&
+    !!document.querySelector(".ring-spin")`, "The face-up Reveal never showed its ticker", 5000);
+  return { label: "the ticker first appears on the face-up Reveal", before,
+    ok: before && before.painted > 100 && before.amber < 10 && !before.crownVisible };
+
+}
+
 const results = [
+  await revealCrown(),
   await tracking(),
   await drag("along the seal", {}, {}),
   await drag("across the middle of the pack", { y: 844 * 0.62 }, {}),
@@ -103,4 +162,4 @@ if (bad.length) {
   console.error(`FAIL: ${bad.map((b) => b.label).join("; ")}`);
   process.exit(1);
 }
-console.log("PASS: every sideways swipe and tap tore the pack and the sequence ran to the Reveal; a vertical drag tore nothing and the page did not scroll");
+console.log("PASS: the crown appeared on Reveal, sideways swipes and taps opened the pack, and a vertical drag left the pack closed and the page still");
