@@ -90,10 +90,9 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       ],
     },
     {
-      heading: "Not audited, and capped",
+      heading: "Loan limits",
       paragraphs: [
-        "The program has not been audited by an outside firm. One admin key controls its settings, the pool and upgrades.",
-        "To keep the money at risk small, a Loan is capped at $200 and all Loans together at $1,000. These limits can change, and the admin can change them without an upgrade.",
+        "A Loan is capped at $200 and all Loans together at $1,000. These limits can change, and the admin can change them without an upgrade.",
       ],
     },
     {
