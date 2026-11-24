@@ -1,6 +1,7 @@
 import { generateKeyPairSigner, getAddressEncoder, lamports } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import {
+  decodeLoan,
   findCardMarginPda,
   findConfigPda,
   findPoolTokenAddress,
@@ -9,8 +10,9 @@ import {
   getInitializeInstructionAsync,
   getReclaimInstructionAsync,
   getReclaimUndrawnInstruction,
+  LoanState,
 } from "../src";
-import { addCard, CC_PROGRAM, newSvm, POLICY, send, USDC, USDC_MINT } from "./litesvm";
+import { addCard, CC_PROGRAM, fixtureAccount, newSvm, POLICY, send, USDC, USDC_MINT } from "./litesvm";
 
 const LIMITS = {
   maxDrawBps: 7_500,
@@ -24,7 +26,10 @@ const LIMITS = {
   longestLoanSecs: null,
 };
 
-/** A Card deposited under the new program, with the Config cut back to the 257-byte version 1 layout devnet still has. */
+/**
+ * A Card deposited under the new program, with the Loan set back to version 1 and the Config replaced by the real
+ * devnet account (257 bytes, version 1, read-only dump), as devnet stands before the migration.
+ */
 async function depositedLoanOnAnUnmigratedConfig() {
   const admin = await generateKeyPairSigner();
   const player = await generateKeyPairSigner();
@@ -46,12 +51,21 @@ async function depositedLoanOnAnUnmigratedConfig() {
   await send(svm, admin, [initialize]);
   await send(svm, player, [await getDepositCardInstructionAsync({ player, card, collection })]);
 
+  const [loanAddress] = await findCardMarginPda("loan", card);
+  const loanAccount = svm.getAccount(loanAddress);
+  if (!loanAccount.exists) throw new Error("no Loan");
+  const loanData = new Uint8Array(loanAccount.data);
+  loanData[8] = 1;
+  svm.setAccount({ ...loanAccount, data: loanData });
+  const decodedLoan = decodeLoan(svm.getAccount(loanAddress) as never).data;
+  expect(decodedLoan.version).toBe(1);
+  expect(decodedLoan.state).toBe(LoanState.Deposited);
+
   const [configAddress] = await findConfigPda();
-  const config = svm.getAccount(configAddress);
-  if (!config.exists) throw new Error("no Config");
-  const old = new Uint8Array(config.data.slice(0, 257));
-  old[8] = 1;
-  svm.setAccount({ ...config, data: old, space: 257n });
+  const dump = fixtureAccount("devnet_config_v1");
+  expect(dump.data.length).toBe(257);
+  expect(dump.data[8]).toBe(1);
+  svm.setAccount({ ...dump, address: configAddress });
   return { svm, player, card, collection };
 }
 
@@ -82,6 +96,6 @@ describe("a Deposited Loan's Reclaim on a Config nobody has migrated", () => {
       collection,
       expectedLoanNumber: 1n,
     });
-    await expect(send(svm, player, [withConfig])).rejects.toThrow();
+    await expect(send(svm, player, [withConfig])).rejects.toThrow(/AccountDidNotDeserialize|3003/);
   });
 });

@@ -27,7 +27,7 @@ pub struct Forfeit<'info> {
         has_one = player,
     )]
     pub loan: Box<Account<'info, Loan>>,
-    /// CHECK: the Loan's Player; it only receives the Loan's rent and the receipt account's.
+    /// CHECK: the Loan's Player; it only receives the Loan's rent.
     #[account(mut)]
     pub player: UncheckedAccount<'info>,
     /// CHECK: holds no data; the Card's holder and the owner of the receipt account.
@@ -145,7 +145,10 @@ fn claim_can_receive(a: &Forfeit) -> bool {
     })
 }
 
-/// Moves whatever the Custody's receipt account holds to the Player's Claim account and closes it to the Player. An
+/// Moves whatever the Custody's receipt account holds to the Player's Claim account and closes it to the caller, as Settle
+/// does: no call into another program ever credits the Player's wallet, so a Player whose wallet address has become an
+/// executable account cannot make a forfeiture fail (the runtime does not copy such an account's balance back after a
+/// call). The Loan's own rent still goes to the Player, by Anchor's `close`. An
 /// absent account is left absent; a frozen one is left alone, because a forfeiture must not depend on it; one holding a
 /// balance the Claim account cannot receive is left alone for the same reason. Returns what the account held and what
 /// was moved.
@@ -180,7 +183,7 @@ fn sweep_receipt(a: &Forfeit, seeds: &[&[u8]], claim_can_receive: bool) -> Resul
         a.token_program.to_account_info(),
         CloseAccount {
             account: a.custody_token.to_account_info(),
-            destination: a.player.to_account_info(),
+            destination: a.caller.to_account_info(),
             authority: a.custody.to_account_info(),
         },
         &[seeds],

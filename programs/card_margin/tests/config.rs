@@ -50,10 +50,10 @@ fn initialize_refuses_anyone_but_the_upgrade_authority() {
         .find(|m| m.pubkey == program_data_address())
         .unwrap()
         .pubkey = other;
-    assert!(
-        w.h.send(&w.admin, &[], &[ix]).is_err(),
-        "a ProgramData that is not the program's"
-    );
+    let error =
+        w.h.send(&w.admin, &[], &[ix])
+            .expect_err("a ProgramData that is not the program's");
+    assert!(error.contains("AccountNotInitialized"), "{error}");
     assert!(w.h.svm.get_account(&config_address()).is_none());
 }
 

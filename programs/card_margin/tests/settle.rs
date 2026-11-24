@@ -1125,8 +1125,20 @@ fn a_stranger_settles_after_the_deadline_when_the_players_account_has_become_exe
     s.w.h.svm.set_account(key, account).unwrap();
     s.w.h.set_time(deadline(&s));
     let sale = Sale::by_stranger(&mut s, FLOOR);
+    let loan_rent =
+        s.w.h
+            .svm
+            .get_account(&loan_address(&s.card))
+            .unwrap()
+            .lamports;
+    let player_before = s.w.h.svm.get_account(&key).unwrap().lamports;
     settle(&mut s, &sale).unwrap();
     assert!(loan(&s.w, &s.card).is_none());
+    assert_eq!(
+        s.w.h.svm.get_account(&key).unwrap().lamports,
+        player_before + loan_rent,
+        "the executable Player's balance rose by exactly the Loan's rent"
+    );
 }
 
 /// Settle reads the Config too, so it fails on a Config nobody has migrated and changes nothing.
@@ -1141,9 +1153,6 @@ fn a_settle_fails_on_a_config_that_has_not_been_migrated() {
     let sale = Sale::by_stranger(&mut s, FLOOR);
     let before = snapshot(&s, &s.card);
     let error = settle(&mut s, &sale).expect_err("old layout");
-    assert!(
-        error.contains("AccountDidNotDeserialize") || error.contains("3003"),
-        "{error}"
-    );
+    assert!(error.contains("AccountDidNotDeserialize"), "{error}");
     assert_eq!(snapshot(&s, &s.card), before);
 }

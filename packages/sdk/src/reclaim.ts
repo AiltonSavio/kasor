@@ -6,7 +6,7 @@ import { findPoolTokenAddress } from "./pool";
 /**
  * `reclaim` for a drawn Loan: the Player's USDC account pays principal plus fee into the Pool and the Card comes
  * back. The Player must hold the debt in that account. For a Loan that was never drawn, call
- * `getReclaimInstructionAsync` without the USDC accounts instead.
+ * `getReclaimUndrawnInstruction` instead: it needs no USDC accounts and no Config.
  */
 export async function getReclaimWithDebtInstruction(input: {
   player: TransactionSigner;

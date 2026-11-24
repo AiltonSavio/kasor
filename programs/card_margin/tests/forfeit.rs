@@ -11,6 +11,8 @@ use solana_sdk::{
 const WEEK: i64 = 604_800;
 const HOUR_SECS: i64 = 3_600;
 const DAY: i64 = 86_400;
+/// The fee the harness charges the caller for one signature.
+const FEE: u64 = 5_000;
 
 /// A drawn Loan, a stranger who can call `forfeit`, and the Treasury the Config names.
 struct Fx {
@@ -615,11 +617,12 @@ fn an_absent_receipt_account_is_not_created() {
 }
 
 #[test]
-fn a_receipt_balance_goes_to_the_players_claim_account_and_the_account_closes_to_the_player() {
+fn a_receipt_balance_goes_to_the_players_claim_account_and_the_account_closes_to_the_caller() {
     let mut f = fx();
     open_at(&mut f, 0);
     let token = receipt(&mut f, 7);
     let (claim, player) = (claim_balance(&f.s), lamports(&f.s, &f.s.player.pubkey()));
+    let caller = lamports(&f.s, &f.caller.pubkey());
     let loan_rent = lamports(&f.s, &loan_address(&f.s.card));
     let receipt_rent = lamports(&f.s, &token);
     let logs = forfeit(&mut f, 1).unwrap();
@@ -627,8 +630,13 @@ fn a_receipt_balance_goes_to_the_players_claim_account_and_the_account_closes_to
     assert!(is_closed(&f.s, &token), "closed");
     assert_eq!(
         lamports(&f.s, &f.s.player.pubkey()),
-        player + loan_rent + receipt_rent,
-        "both rents go to the Player"
+        player + loan_rent,
+        "the Loan's rent goes to the Player"
+    );
+    assert_eq!(
+        lamports(&f.s, &f.caller.pubkey()),
+        caller + receipt_rent - FEE,
+        "the receipt account's rent goes to the caller, less the fee"
     );
     let e = event_data(&logs, "Forfeited").unwrap();
     assert_eq!(u64_at(&e, 152), 7, "receipt balance");
@@ -666,7 +674,7 @@ fn damage_claim(f: &mut Fx, how: &str) {
 }
 
 /// Every Claim state with every receipt state: the Card always reaches the Treasury and the Loan always closes; an empty
-/// receipt always closes to the Player; a balance moves only into a Claim account that can receive it.
+/// receipt always closes to the caller; a balance moves only into a Claim account that can receive it.
 #[test]
 fn every_claim_and_receipt_state_forfeits_whole_and_pays_the_right_party() {
     let claims = ["healthy", "frozen", "closed", "another owner", "wrong mint"];
@@ -739,16 +747,19 @@ fn every_claim_and_receipt_state_forfeits_whole_and_pays_the_right_party() {
     }
 }
 
-/// An empty receipt account closes to the Player even when the Claim account cannot receive; the Player's lamports rise
-/// by exactly the Loan's rent and the receipt account's rent.
+/// An empty receipt account closes to the caller even when the Claim account cannot receive; the Player's lamports rise
+/// by exactly the Loan's rent and the caller's by the receipt account's rent (less the fee).
 #[test]
-fn an_empty_receipt_account_closes_to_the_player_even_when_the_claim_account_cannot_receive() {
+fn an_empty_receipt_account_closes_to_the_caller_even_when_the_claim_account_cannot_receive() {
     for how in ["frozen", "closed", "another owner"] {
         let mut f = fx();
         open_at(&mut f, 0);
         let token = receipt(&mut f, 0);
         damage_claim(&mut f, how);
-        let player = lamports(&f.s, &f.s.player.pubkey());
+        let (player, caller) = (
+            lamports(&f.s, &f.s.player.pubkey()),
+            lamports(&f.s, &f.caller.pubkey()),
+        );
         let (loan_rent, receipt_rent) = (
             lamports(&f.s, &loan_address(&f.s.card)),
             lamports(&f.s, &token),
@@ -760,8 +771,13 @@ fn an_empty_receipt_account_closes_to_the_player_even_when_the_claim_account_can
         );
         assert_eq!(
             lamports(&f.s, &f.s.player.pubkey()),
-            player + loan_rent + receipt_rent,
-            "{how}: the Player gets exactly the Loan's rent and the receipt account's rent"
+            player + loan_rent,
+            "{how}: the Player gets exactly the Loan's rent"
+        );
+        assert_eq!(
+            lamports(&f.s, &f.caller.pubkey()),
+            caller + receipt_rent - FEE,
+            "{how}: the caller gets the receipt account's rent, less the fee"
         );
     }
 }
@@ -832,14 +848,16 @@ fn another_account_named_as_the_player_is_refused() {
     let mut f = fx();
     open_at(&mut f, 0);
     let other = Pubkey::new_unique();
-    let ix = forfeit_ix(
+    let mut ix = forfeit_ix(
         &f.caller.pubkey(),
-        &other,
+        &f.s.player.pubkey(),
         &f.s.card,
         &f.s.collection,
         &f.treasury.pubkey(),
         1,
     );
+    assert_eq!(ix.accounts[3].pubkey, f.s.player.pubkey());
+    ix.accounts[3].pubkey = other; // only the Player account changes; the Claim account is still the real one's
     let caller = Keypair::from_bytes(&f.caller.to_bytes()).unwrap();
     let before = snapshot(&f);
     let error =
@@ -857,8 +875,15 @@ fn another_account_named_as_the_player_is_refused() {
 fn a_forfeiture_that_sweeps_a_funded_receipt_stays_within_the_compute_budget() {
     let mut f = fx();
     open_at(&mut f, 0);
-    receipt(&mut f, 7);
+    let token = receipt(&mut f, 7);
     let logs = forfeit(&mut f, 1).unwrap();
+    let e = event_data(&logs, "Forfeited").unwrap();
+    assert_eq!(
+        u64_at(&e, 160),
+        7,
+        "the measured transaction swept the balance"
+    );
+    assert!(is_closed(&f.s, &token), "and closed the receipt account");
     for line in logs
         .iter()
         .filter(|l| l.contains("DApmD") && l.contains("consumed"))
@@ -905,7 +930,11 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     f.s.w.h.patch(&f.s.card, |d| d[freeze_at] = 1);
     let (account_before, claim) = (f.s.w.h.svm.get_account(&token), claim_balance(&f.s));
     let before = snapshot(&f);
-    forfeit(&mut f, 1).expect_err("frozen Card");
+    let error = forfeit(&mut f, 1).expect_err("frozen Card");
+    assert!(
+        error.contains(CORE_PROGRAM) && error.contains("failed"),
+        "the Card transfer failed: {error}"
+    );
     assert_eq!(f.s.w.h.svm.get_account(&token), account_before);
     assert_eq!(
         claim_balance(&f.s),
@@ -914,4 +943,54 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     );
     assert_eq!(snapshot(&f), before);
     assert_eq!(loan(&f.s.w, &f.s.card).unwrap().state, LoanState::Drawn);
+}
+
+/// Row 1 of the recheck: an executable, loader-owned Player account together with a receipt account that can be closed.
+/// The receipt account closes to the caller and only the Loan's rent reaches the Player, so nothing is ever credited to
+/// the Player's wallet by a call into another program (the runtime does not copy an executable account's balance back
+/// after such a call, which made the first version fail with `UnbalancedInstruction`).
+fn executable_player_with_a_receipt(amount: u64) {
+    let mut f = fx();
+    make_player_executable(&mut f.s);
+    let token = receipt(&mut f, amount);
+    open_at(&mut f, 0);
+    let account = f.s.w.h.svm.get_account(&f.s.player.pubkey()).unwrap();
+    assert!(account.executable, "the Player's account is executable");
+    assert_eq!(account.owner, solana_sdk::bpf_loader_upgradeable::id());
+    let (player, loan_rent, receipt_rent) = (
+        account.lamports,
+        lamports(&f.s, &loan_address(&f.s.card)),
+        lamports(&f.s, &token),
+    );
+    let claim = claim_balance(&f.s);
+    let caller = lamports(&f.s, &f.caller.pubkey());
+    forfeit(&mut f, 1).unwrap_or_else(|e| panic!("receipt holding {amount}: {e}"));
+    assert!(is_closed(&f.s, &token), "the receipt account is closed");
+    assert!(loan(&f.s.w, &f.s.card).is_none(), "the Loan is closed");
+    assert_eq!(f.s.w.h.card_owner(), f.treasury.pubkey());
+    assert_eq!(
+        claim_balance(&f.s),
+        claim + amount,
+        "the balance reached the Claim account"
+    );
+    assert_eq!(
+        lamports(&f.s, &f.s.player.pubkey()),
+        player + loan_rent,
+        "the Player is exactly the Loan's rent higher"
+    );
+    assert_eq!(
+        lamports(&f.s, &f.caller.pubkey()),
+        caller + receipt_rent - FEE,
+        "the caller gets the receipt account's rent, less the fee"
+    );
+}
+
+#[test]
+fn an_executable_player_with_an_empty_receipt_account_is_credited_only_the_loans_rent() {
+    executable_player_with_a_receipt(0);
+}
+
+#[test]
+fn an_executable_player_with_a_funded_receipt_account_is_credited_only_the_loans_rent() {
+    executable_player_with_a_receipt(7);
 }

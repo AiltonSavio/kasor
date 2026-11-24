@@ -199,7 +199,7 @@ fn every_instruction_that_reads_the_config_fails_on_the_old_layout_and_changes_n
                 .send(&payer, &extra_refs, &ixs)
                 .expect_err(&format!("{name} must not work on the old layout"));
         assert!(
-            error.contains("AccountDidNotDeserialize") || error.contains("3003"),
+            error.contains("AccountDidNotDeserialize"),
             "{name} fails because the Config does not deserialize: {error}"
         );
         assert_eq!(

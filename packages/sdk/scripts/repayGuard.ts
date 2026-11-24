@@ -26,3 +26,24 @@ export function mayBuildAnother(
     reason: `the repayment ${attempt.signature} of ${attempt.amount} base units is not resolved: not confirmed and its blockhash is still valid (until block ${attempt.lastValidBlockHeight}). Read the Config's forfeited total and the signature before sending anything else.`,
   };
 }
+
+/** Parses USDC text such as "30" or "30.25" (up to 6 decimals) straight to base units, with no floating point. */
+export function parseUsdc(text: string | undefined, name: string): bigint {
+  if (!text || !/^\d+(\.\d{1,6})?$/.test(text)) {
+    throw new Error(`${name} is required: USDC with up to 6 decimals`);
+  }
+  const [whole, fraction = ""] = text.split(".");
+  return BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, "0"));
+}
+
+/**
+ * The operator states the forfeited total they expect to still be unpaid. A repayment that already confirmed lowered the
+ * real total, so a blind rerun of the same command no longer matches and is refused.
+ */
+export function totalMatches(expected: bigint, actual: bigint): { ok: true } | { ok: false; reason: string } {
+  if (expected === actual) return { ok: true };
+  return {
+    ok: false,
+    reason: `the Config's forfeited_unpaid is ${actual} base units, not the ${expected} you expected: an earlier repayment may have landed. Read the signature before sending anything.`,
+  };
+}
