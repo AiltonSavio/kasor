@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { drawTape, RING, RING_COLOURS, ringText } from "@/lib/rip3d/ring";
+import { drawTape, RING, RING_COLOURS, TAPE_ASPECT } from "@/lib/rip3d/ring";
 
 /**
  * The ticker ring in the scene: a real band in depth, tilted, circling the object. Its outside carries the prices; where
@@ -13,14 +13,17 @@ export class RingMesh {
   private readonly materials: THREE.MeshBasicMaterial[] = [];
   private readonly texture: THREE.CanvasTexture;
 
-  constructor(font: string) {
-    const tape = drawTape(ringText(), font);
+  private readonly canvas = document.createElement("canvas");
+  private text = "";
+
+  constructor(private readonly font: string) {
+    const tape = drawTape("", font, this.canvas);
     this.texture = new THREE.CanvasTexture(tape.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
     this.texture.wrapS = THREE.RepeatWrapping;
     // The band goes round once: as tall as its length over the tape's proportions, in units of the ring's radius.
-    this.geometry = new THREE.CylinderGeometry(1, 1, (2 * Math.PI) / tape.aspect, 96, 1, true);
+    this.geometry = new THREE.CylinderGeometry(1, 1, (2 * Math.PI) / TAPE_ASPECT, 96, 1, true);
     const outside = new THREE.MeshBasicMaterial({
       map: this.texture,
       transparent: true,
@@ -39,6 +42,14 @@ export class RingMesh {
     this.group.add(this.spinner);
     this.group.rotation.set(RING.tiltX, 0, RING.tiltZ, "XZY");
     this.group.visible = false;
+  }
+
+  /** The line the band carries: redrawn in place when it changes (the prices move). */
+  setText(text: string): void {
+    if (text === this.text) return;
+    this.text = text;
+    drawTape(text, this.font, this.canvas);
+    this.texture.needsUpdate = true;
   }
 
   /** `centre` and `radius` in scene units; `angle` the orbit angle; `alpha` how much of it shows. */

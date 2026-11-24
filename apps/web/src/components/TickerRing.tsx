@@ -1,7 +1,9 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { bandHeight, drawTape, RING, RING_COLOURS, RING_PERIOD_S, ringText } from "@/lib/rip3d/ring";
+import { bandHeight, drawTape, RING, RING_COLOURS, RING_PERIOD_S } from "@/lib/rip3d/ring";
+import { tickerLine } from "@/lib/ticker";
+import { useMarketPrices } from "@/lib/useMarketPrices";
 
 type Tape = { url: string; aspect: number };
 
@@ -17,9 +19,14 @@ export function TickerRing() {
   const [width, setWidth] = useState(0);
   const [delay, setDelay] = useState(0);
 
+  const quotes = useMarketPrices();
+  const text = tickerLine(quotes);
   useEffect(() => {
-    const t = drawTape(ringText(), getComputedStyle(document.body).fontFamily);
+    const t = drawTape(text, getComputedStyle(document.body).fontFamily);
     setTape({ url: t.canvas.toDataURL("image/png"), aspect: t.aspect });
+  }, [text]);
+
+  useEffect(() => {
     // One shared clock with the rip: from here on the ring is at the angle the rip's ring would be at.
     setDelay(
       -((((document.timeline.currentTime as number | null) ?? performance.now()) / 1000) % RING_PERIOD_S),

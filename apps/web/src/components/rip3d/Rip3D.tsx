@@ -29,6 +29,8 @@ export type Rip3DProps = {
   onHandOver: () => void;
   /** The overlay has faded: unmount it. */
   onDone: () => void;
+  /** The prices the ring carries, from the shared market-price hook (only what has been fetched). */
+  tickerText: string;
   /** Reduced motion asks for the plain cross-fade. */
   reducedMotion?: boolean;
   /** Test hook: pretend WebGL is missing. */
@@ -128,6 +130,7 @@ export function Rip3D(p: Rip3DProps) {
           accent: latest.current.accent,
           getSlabRect: () => latest.current.getSlabRect(),
           getRingTime: () => performance.now(),
+          getRingText: () => latest.current.tickerText,
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
             if (phase === "done") handPending = true;

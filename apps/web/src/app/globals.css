@@ -4198,6 +4198,7 @@ body:has(.pinned-bar) {
   .ring-spin {
     animation: none;
   }
+}
 
 .overdue {
   display: grid;

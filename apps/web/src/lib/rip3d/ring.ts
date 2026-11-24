@@ -1,5 +1,3 @@
-import { tickerText } from "@/lib/ticker";
-
 /**
  * The ticker ring: the product's band of prices as a real ring that circles the card, slightly tilted, passing behind it and
  * in front of it. The numbers here are shared by the 3D rip (WebGL) and the Reveal screen (CSS 3D), so the two agree.
@@ -28,39 +26,44 @@ export const bandHeight = (aspect: number): number => (2 * Math.PI * RING.radius
 /** One lap of the CSS ring in seconds. */
 export const RING_PERIOD_S = (2 * Math.PI) / RING.speed;
 
-/** The prices to carry: today a static line (there is no live source yet); a live feed replaces `tickerText` and nothing else. */
-export const ringText = (): string => tickerText();
-
 /** Amber outside with dark lettering; plain darker amber on the inside, where the band's back faces the viewer. */
 export const RING_COLOURS = { outside: "#fdb52a", ink: "#1c1c1c", inside: "#a8710f" } as const;
 
+/** The tape is always this wide, so the band's proportions never change when the prices do. */
+export const TAPE_PX = 2048;
+export const TAPE_ASPECT = TAPE_PX / RING.tapePx;
+
 export type Tape = { canvas: HTMLCanvasElement; aspect: number };
 
-/** The tape as a canvas: the prices repeated to fill one lap, ending exactly where they begin, so the ring has no seam. */
+/**
+ * Draws the tape: the line repeated to fill one lap, the copies spaced evenly so the last ends where the first begins and the
+ * ring has no seam. Into `canvas` when given (so a texture can be redrawn in place when the prices change).
+ */
 export function drawTape(
   text: string,
   font: string,
+  canvas: HTMLCanvasElement = document.createElement("canvas"),
   colours: { outside: string; ink: string } = RING_COLOURS,
 ): Tape {
   const h = RING.tapePx;
-  const probe = document.createElement("canvas").getContext("2d");
-  let unit = 900;
-  if (probe) {
-    probe.font = `800 ${h * 0.44}px ${font}`;
-    unit = Math.ceil(probe.measureText(text).width);
-  }
-  const copies = Math.max(1, Math.round(1500 / unit));
-  const canvas = document.createElement("canvas");
-  canvas.width = unit * copies;
+  canvas.width = TAPE_PX;
   canvas.height = h;
   const g = canvas.getContext("2d");
   if (g) {
     g.fillStyle = colours.outside;
-    g.fillRect(0, 0, canvas.width, h);
+    g.fillRect(0, 0, TAPE_PX, h);
     g.fillStyle = colours.ink;
-    g.font = `800 ${h * 0.44}px ${font}`;
+    let size = h * 0.44;
+    g.font = `800 ${size}px ${font}`;
+    const wide = g.measureText(text).width;
+    if (wide > TAPE_PX) {
+      size *= TAPE_PX / wide;
+      g.font = `800 ${size}px ${font}`;
+    }
     g.textBaseline = "middle";
-    for (let i = 0; i < copies; i++) g.fillText(text, i * unit, h / 2 + 1);
+    const unit = g.measureText(text).width || 1;
+    const copies = Math.max(1, Math.floor(TAPE_PX / unit));
+    for (let i = 0; i < copies; i++) g.fillText(text, (i * TAPE_PX) / copies, h / 2 + 1);
   }
-  return { canvas, aspect: canvas.width / h };
+  return { canvas, aspect: TAPE_ASPECT };
 }

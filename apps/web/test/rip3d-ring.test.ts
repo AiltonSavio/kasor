@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandHeight, RING, RING_PERIOD_S, ringAngle, ringText } from "@/lib/rip3d/ring";
+import { bandHeight, RING, RING_PERIOD_S, ringAngle } from "@/lib/rip3d/ring";
 
 describe("the ticker ring", () => {
   it("is slightly tilted and sits below the slab's label, so it never lies flat across the face", () => {
@@ -26,9 +26,5 @@ describe("the ticker ring", () => {
     expect(ringAngle(0)).toBe(0);
     expect(ringAngle(1000)).toBeCloseTo(RING.speed);
     expect(ringAngle(RING_PERIOD_S * 1000 + 40)).toBeCloseTo(ringAngle(40), 6);
-  });
-
-  it("carries the prices the page has (today's static line)", () => {
-    expect(ringText()).toContain("BTC");
   });
 });

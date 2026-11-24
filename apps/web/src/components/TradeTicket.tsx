@@ -28,13 +28,14 @@ import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
-import { changeText, fetchStats, type Stats, statsChange } from "@/lib/marketStats";
+import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { termsAvailable } from "@/lib/termsText";
-import { fetchMarketPrice, tradeQuote } from "@/lib/trade";
+import { tradeQuote } from "@/lib/trade";
+import { useMarketPrices } from "@/lib/useMarketPrices";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
 import { PinnedBar } from "./PinnedBar";
@@ -103,33 +104,12 @@ export function TradeTicket({
     };
   }, []);
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
-  const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
-  const [stats, setStats] = useState<Partial<Record<MarketKey, Stats>>>({});
+  const { prices, stats } = useMarketPrices();
   const [points, setPoints] = useState<{ time: number; price: bigint }[]>([]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
     return () => clearInterval(id);
-  }, []);
-
-  // Every market's live price and 24-hour change, for the three chips; read again every 15 seconds.
-  useEffect(() => {
-    let cancelled = false;
-    const read = () => {
-      for (const m of MARKET_KEYS) {
-        fetchMarketPrice(m).then(
-          (p) => !cancelled && setPrices((c) => ({ ...c, [m]: p })),
-          () => undefined,
-        );
-        fetchStats(m).then((s) => s && !cancelled && setStats((c) => ({ ...c, [m]: s })));
-      }
-    };
-    read();
-    const id = setInterval(read, 15_000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
   }, []);
 
   // The chosen market's chart for the chosen range, read again each minute.

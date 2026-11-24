@@ -9,6 +9,8 @@ import { RevealScreen } from "@/components/RevealScreen";
 import { type FrameStats, preloadRip3D, Rip3D, type RipCard } from "@/components/rip3d/Rip3D";
 import type { Reveal } from "@/lib/flow";
 import { accentFor } from "@/lib/packs";
+import { tickerLine } from "@/lib/ticker";
+import { useMarketPrices } from "@/lib/useMarketPrices";
 
 const PRICES = [25, 50, 100, 250, 1000];
 const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc";
@@ -22,6 +24,7 @@ function Dev() {
   const [card, setCard] = useState<RipCard | undefined>();
   const [handedOver, setHandedOver] = useState(false);
   const [finished, setFinished] = useState(false);
+  const quotes = useMarketPrices();
   const stats = useRef<FrameStats>({ frameMs: [], sceneMs: [] });
   const [report, setReport] = useState("");
   const reduced = q.get("motion") === "reduce";
@@ -122,6 +125,7 @@ function Dev() {
           price={price}
           accent={accent}
           card={card}
+          tickerText={tickerLine(quotes)}
           reducedMotion={reduced}
           forceNoWebgl={q.get("webgl") === "off"}
           stats={stats.current}

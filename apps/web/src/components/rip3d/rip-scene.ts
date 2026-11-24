@@ -47,6 +47,8 @@ export interface RipSceneOptions {
   getRingTime?: () => number;
   /** The page's font family, for the lettering on the ring. */
   font?: string;
+  /** The prices the ring carries, read every frame (they refresh while it is on screen). */
+  getRingText?: () => string;
   onPhase?: (phase: Phase) => void;
 }
 
@@ -134,6 +136,7 @@ export class RipScene {
   private readonly onPhase: (phase: Phase) => void;
   private readonly getSlabRect: () => Rect | undefined;
   private readonly getRingTime: () => number;
+  private readonly getRingText: () => string;
   private readonly ring: RingMesh;
   private readonly accent: THREE.Color;
 
@@ -180,6 +183,7 @@ export class RipScene {
     this.onPhase = options.onPhase ?? (() => {});
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
     this.getRingTime = options.getRingTime ?? (() => this.timeMs);
+    this.getRingText = options.getRingText ?? (() => "");
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
     const { textures } = options;
@@ -786,6 +790,7 @@ export class RipScene {
 
   /** The ring circles the pack while the light builds, then the slab it brings out, and stays with the slab to the end. */
   private drawRing(e: number): void {
+    this.ring.setText(this.getRingText());
     const show = this.rippedAtMs === null ? 0 : smooth(900, 1500, e);
     const arrive = 1 + 0.5 * (1 - easeOut(smooth(900, 1700, e)));
     // On the pack: wider than the pouch. On the slab: the ring's own proportions to the slab, as the Reveal draws it.
