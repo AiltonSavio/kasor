@@ -23,6 +23,7 @@ import {
   getInitializeInstructionAsync,
   getLookupTableAddresses,
   getSetPausedInstruction,
+  getSetTreasuryInstructionAsync,
   transactionSize,
 } from "../src";
 import {
@@ -68,7 +69,10 @@ async function setup() {
     attestor: attestor.address,
     limits: LIMITS,
   });
-  await send(svm, admin, [initialize]);
+  const treasury = await generateKeyPairSigner();
+  svm.airdrop(treasury.address, lamports(1_000_000_000n));
+  const setTreasury = await getSetTreasuryInstructionAsync({ admin, treasury });
+  await send(svm, admin, [initialize, setTreasury]);
   return { svm, admin, attestor, adminToken, poolToken };
 }
 

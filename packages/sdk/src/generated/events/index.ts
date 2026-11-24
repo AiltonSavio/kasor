@@ -7,5 +7,8 @@
  */
 
 export * from './claimed';
+export * from './forfeited';
+export * from './forfeitedRepaid';
 export * from './reclaimed';
 export * from './settled';
+export * from './treasurySet';

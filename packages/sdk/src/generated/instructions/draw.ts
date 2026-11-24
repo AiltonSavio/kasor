@@ -6,7 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
-import { combineCodec, fixDecoderSize, fixEncoderSize, getBytesDecoder, getBytesEncoder, getI64Decoder, getI64Encoder, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU64Decoder, getU64Encoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type Codec, type Decoder, type Encoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
+import { combineCodec, fixDecoderSize, fixEncoderSize, getBytesDecoder, getBytesEncoder, getI64Decoder, getI64Encoder, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU64Decoder, getU64Encoder, getU8Decoder, getU8Encoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type Codec, type Decoder, type Encoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
 import { getAccountMetaFactory, getAddressFromResolvedInstructionAccount, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findClaimAuthorityPda, findConfigPda, findCustodyPda, findLoanPda, findPoolAuthorityPda } from '../pdas';
 import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
@@ -19,16 +19,16 @@ export function getDrawDiscriminatorBytes(): ReadonlyUint8Array { return fixEnco
 export type DrawInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountPlayer extends string | AccountMeta<string> = string, TAccountAttestor extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountPoolAuthority extends string | AccountMeta<string> = string, TAccountPoolToken extends string | AccountMeta<string> = string, TAccountLoan extends string | AccountMeta<string> = string, TAccountCustody extends string | AccountMeta<string> = string, TAccountCard extends string | AccountMeta<string> = string, TAccountCollection extends string | AccountMeta<string> = string, TAccountCcPolicy extends string | AccountMeta<string> = string, TAccountUsdcMint extends string | AccountMeta<string> = string, TAccountPlayerToken extends string | AccountMeta<string> = string, TAccountClaimAuthority extends string | AccountMeta<string> = string, TAccountClaimToken extends string | AccountMeta<string> = string, TAccountInstructions extends string | AccountMeta<string> = "Sysvar1nstructions1111111111111111111111111", TAccountTokenProgram extends string | AccountMeta<string> = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", TAccountAssociatedTokenProgram extends string | AccountMeta<string> = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111", TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountPlayer extends string ? WritableSignerAccount<TAccountPlayer> & AccountSignerMeta<TAccountPlayer> : TAccountPlayer, TAccountAttestor extends string ? ReadonlySignerAccount<TAccountAttestor> & AccountSignerMeta<TAccountAttestor> : TAccountAttestor, TAccountConfig extends string ? WritableAccount<TAccountConfig> : TAccountConfig, TAccountPoolAuthority extends string ? ReadonlyAccount<TAccountPoolAuthority> : TAccountPoolAuthority, TAccountPoolToken extends string ? WritableAccount<TAccountPoolToken> : TAccountPoolToken, TAccountLoan extends string ? WritableAccount<TAccountLoan> : TAccountLoan, TAccountCustody extends string ? ReadonlyAccount<TAccountCustody> : TAccountCustody, TAccountCard extends string ? ReadonlyAccount<TAccountCard> : TAccountCard, TAccountCollection extends string ? ReadonlyAccount<TAccountCollection> : TAccountCollection, TAccountCcPolicy extends string ? ReadonlyAccount<TAccountCcPolicy> : TAccountCcPolicy, TAccountUsdcMint extends string ? ReadonlyAccount<TAccountUsdcMint> : TAccountUsdcMint, TAccountPlayerToken extends string ? WritableAccount<TAccountPlayerToken> : TAccountPlayerToken, TAccountClaimAuthority extends string ? ReadonlyAccount<TAccountClaimAuthority> : TAccountClaimAuthority, TAccountClaimToken extends string ? WritableAccount<TAccountClaimToken> : TAccountClaimToken, TAccountInstructions extends string ? ReadonlyAccount<TAccountInstructions> : TAccountInstructions, TAccountTokenProgram extends string ? ReadonlyAccount<TAccountTokenProgram> : TAccountTokenProgram, TAccountAssociatedTokenProgram extends string ? ReadonlyAccount<TAccountAssociatedTokenProgram> : TAccountAssociatedTokenProgram, TAccountSystemProgram extends string ? ReadonlyAccount<TAccountSystemProgram> : TAccountSystemProgram, ...TRemainingAccounts]>;
 
-export type DrawInstructionData = { discriminator: ReadonlyUint8Array; expectedLoanNumber: bigint; principal: bigint; quote: QuoteArgs; windowEnd: bigint; ed25519IxIndex: number;  };
+export type DrawInstructionData = { discriminator: ReadonlyUint8Array; expectedLoanNumber: bigint; termsVersion: number; maxFee: bigint; minDeadline: bigint; principal: bigint; quote: QuoteArgs; windowEnd: bigint; ed25519IxIndex: number;  };
 
-export type DrawInstructionDataArgs = { expectedLoanNumber: number | bigint; principal: number | bigint; quote: QuoteArgsArgs; windowEnd: number | bigint; ed25519IxIndex: number;  };
+export type DrawInstructionDataArgs = { expectedLoanNumber: number | bigint; termsVersion: number; maxFee: number | bigint; minDeadline: number | bigint; principal: number | bigint; quote: QuoteArgsArgs; windowEnd: number | bigint; ed25519IxIndex: number;  };
 
 export function getDrawInstructionDataEncoder(): Encoder<DrawInstructionDataArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['expectedLoanNumber', getU64Encoder()], ['principal', getU64Encoder()], ['quote', getQuoteArgsEncoder()], ['windowEnd', getI64Encoder()], ['ed25519IxIndex', getU16Encoder()]]), (value) => ({ ...value, discriminator: DRAW_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['expectedLoanNumber', getU64Encoder()], ['termsVersion', getU8Encoder()], ['maxFee', getU64Encoder()], ['minDeadline', getI64Encoder()], ['principal', getU64Encoder()], ['quote', getQuoteArgsEncoder()], ['windowEnd', getI64Encoder()], ['ed25519IxIndex', getU16Encoder()]]), (value) => ({ ...value, discriminator: DRAW_DISCRIMINATOR }));
 }
 
 export function getDrawInstructionDataDecoder(): Decoder<DrawInstructionData> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['expectedLoanNumber', getU64Decoder()], ['principal', getU64Decoder()], ['quote', getQuoteArgsDecoder()], ['windowEnd', getI64Decoder()], ['ed25519IxIndex', getU16Decoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['expectedLoanNumber', getU64Decoder()], ['termsVersion', getU8Decoder()], ['maxFee', getU64Decoder()], ['minDeadline', getI64Decoder()], ['principal', getU64Decoder()], ['quote', getQuoteArgsDecoder()], ['windowEnd', getI64Decoder()], ['ed25519IxIndex', getU16Decoder()]]);
 }
 
 export function getDrawInstructionDataCodec(): Codec<DrawInstructionDataArgs, DrawInstructionData> {
@@ -55,6 +55,9 @@ tokenProgram?: TAccountTokenProgram;
 associatedTokenProgram?: TAccountAssociatedTokenProgram;
 systemProgram?: TAccountSystemProgram;
 expectedLoanNumber: DrawInstructionDataArgs["expectedLoanNumber"];
+termsVersion: DrawInstructionDataArgs["termsVersion"];
+maxFee: DrawInstructionDataArgs["maxFee"];
+minDeadline: DrawInstructionDataArgs["minDeadline"];
 principal: DrawInstructionDataArgs["principal"];
 quote: DrawInstructionDataArgs["quote"];
 windowEnd: DrawInstructionDataArgs["windowEnd"];
@@ -130,6 +133,9 @@ tokenProgram?: TAccountTokenProgram;
 associatedTokenProgram?: TAccountAssociatedTokenProgram;
 systemProgram?: TAccountSystemProgram;
 expectedLoanNumber: DrawInstructionDataArgs["expectedLoanNumber"];
+termsVersion: DrawInstructionDataArgs["termsVersion"];
+maxFee: DrawInstructionDataArgs["maxFee"];
+minDeadline: DrawInstructionDataArgs["minDeadline"];
 principal: DrawInstructionDataArgs["principal"];
 quote: DrawInstructionDataArgs["quote"];
 windowEnd: DrawInstructionDataArgs["windowEnd"];

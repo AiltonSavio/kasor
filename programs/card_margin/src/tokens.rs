@@ -1,0 +1,38 @@
+//! Helpers shared by the instructions that pay out of the Custody, the Pool and the Claim account.
+use crate::errors::CardMarginError;
+use crate::state::{CLAIM_SEED, POOL_SEED};
+use anchor_lang::prelude::*;
+use anchor_spl::token::{self, TokenAccount};
+
+pub fn pool_authority(bump: u8) -> Result<Pubkey> {
+    Pubkey::create_program_address(&[POOL_SEED, &[bump]], &crate::ID)
+        .map_err(|_| error!(CardMarginError::WrongPoolToken))
+}
+
+pub fn claim_authority(player: &Pubkey) -> (Pubkey, u8) {
+    Pubkey::find_program_address(&[CLAIM_SEED, player.as_ref()], &crate::ID)
+}
+
+pub struct TokenView {
+    pub mint: Pubkey,
+    pub owner: Pubkey,
+    pub amount: u64,
+    pub frozen: bool,
+}
+
+/// Reads an initialized classic SPL token account, or `None` when the account is anything else.
+pub fn read_token_account(account: &AccountInfo) -> Option<TokenView> {
+    if *account.owner != token::ID {
+        return None;
+    }
+    let data = account.try_borrow_data().ok()?;
+    if data.len() != TokenAccount::LEN || data[108] == 0 {
+        return None;
+    }
+    Some(TokenView {
+        mint: Pubkey::new_from_array(data[0..32].try_into().unwrap()),
+        owner: Pubkey::new_from_array(data[32..64].try_into().unwrap()),
+        amount: u64::from_le_bytes(data[64..72].try_into().unwrap()),
+        frozen: data[108] == 2,
+    })
+}

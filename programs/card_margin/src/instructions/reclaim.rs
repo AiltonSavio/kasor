@@ -1,7 +1,9 @@
 use crate::core_asset::{Transfer, CORE_PROGRAM};
 use crate::errors::CardMarginError;
 use crate::events::Reclaimed;
-use crate::state::{Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED};
+use crate::state::{
+    require_known_version, Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED,
+};
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
@@ -44,6 +46,7 @@ pub struct Reclaim<'info> {
 }
 
 pub fn reclaim_handler(ctx: Context<Reclaim>, expected_loan_number: u64) -> Result<()> {
+    require_known_version(ctx.accounts.loan.version)?;
     require!(
         ctx.accounts.loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch

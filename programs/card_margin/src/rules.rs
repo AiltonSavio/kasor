@@ -1,5 +1,6 @@
 //! The pure rules of a Settle: who may call at what price, and how the payout splits.
 use crate::errors::CardMarginError;
+use crate::state::{GRACE_SECS, STANDARD_WINDOW_SECS};
 use anchor_lang::prelude::*;
 
 /// The Loan's Player may Settle at any time at a price that covers the debt. Anyone else may from the Deadline on at
@@ -46,4 +47,16 @@ pub fn payout(before: u64, after: u64, price: u64, debt: u64) -> Result<Payout> 
         to_player_side,
         prior_balance: before,
     })
+}
+
+/// When a Loan can be forfeited: the Grace Period after the later of the Buyback Window's end and 72 hours after the
+/// Draw, so on mainnet never earlier than ten days after the Draw, whatever window end the Attestor stated.
+pub fn forfeit_start(window_end: i64, drawn_at: i64) -> Result<i64> {
+    let standard_end = drawn_at
+        .checked_add(STANDARD_WINDOW_SECS)
+        .ok_or(CardMarginError::ForfeitNotOpen)?;
+    window_end
+        .max(standard_end)
+        .checked_add(GRACE_SECS)
+        .ok_or_else(|| error!(CardMarginError::ForfeitNotOpen))
 }

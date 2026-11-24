@@ -31,3 +31,31 @@ pub struct Claimed {
     pub player: Pubkey,
     pub amount: u64,
 }
+
+/// A Loan was forfeited: its Card went to the Treasury and its debt was cleared. `receipt_balance` is what the Custody's
+/// USDC account held, and `receipt_swept` is what moved to the Player's Claim account (0 when it was left or absent).
+#[event]
+pub struct Forfeited {
+    pub loan_number: u64,
+    pub card: Pubkey,
+    pub player: Pubkey,
+    pub caller: Pubkey,
+    pub treasury: Pubkey,
+    pub principal: u64,
+    pub fee: u64,
+    pub receipt_balance: u64,
+    pub receipt_swept: u64,
+}
+
+/// The Treasury was named, once.
+#[event]
+pub struct TreasurySet {
+    pub treasury: Pubkey,
+}
+
+/// The admin paid forfeited principal back into the Pool. `remaining` is the forfeited principal still unpaid.
+#[event]
+pub struct ForfeitedRepaid {
+    pub amount: u64,
+    pub remaining: u64,
+}

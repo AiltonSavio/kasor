@@ -4,8 +4,9 @@ use crate::events::Settled;
 use crate::quote::QuoteArgs;
 use crate::rules::{check_caller_and_price, payout};
 use crate::state::{
-    Config, Loan, LoanState, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED,
+    require_known_version, Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED,
 };
+use crate::tokens::{claim_authority, pool_authority, read_token_account};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::solana_program::program::invoke_signed;
@@ -99,37 +100,6 @@ pub struct Settle<'info> {
     pub system_program: Program<'info, System>,
 }
 
-fn pool_authority(bump: u8) -> Result<Pubkey> {
-    Pubkey::create_program_address(&[POOL_SEED, &[bump]], &crate::ID)
-        .map_err(|_| error!(CardMarginError::WrongPoolToken))
-}
-
-fn claim_authority(player: &Pubkey) -> (Pubkey, u8) {
-    Pubkey::find_program_address(&[CLAIM_SEED, player.as_ref()], &crate::ID)
-}
-
-struct TokenView {
-    mint: Pubkey,
-    owner: Pubkey,
-    amount: u64,
-}
-
-/// Reads an initialized classic SPL token account, or `None` when the account is anything else.
-fn read_token_account(account: &AccountInfo) -> Option<TokenView> {
-    if *account.owner != token::ID {
-        return None;
-    }
-    let data = account.try_borrow_data().ok()?;
-    if data.len() != TokenAccount::LEN || data[108] == 0 {
-        return None;
-    }
-    Some(TokenView {
-        mint: Pubkey::new_from_array(data[0..32].try_into().unwrap()),
-        owner: Pubkey::new_from_array(data[32..64].try_into().unwrap()),
-        amount: u64::from_le_bytes(data[64..72].try_into().unwrap()),
-    })
-}
-
 fn custody_balance(account: &AccountInfo) -> Result<u64> {
     let view = read_token_account(account).ok_or(CardMarginError::WrongCustodyToken)?;
     Ok(view.amount)
@@ -145,6 +115,7 @@ pub fn settle_handler(
         a.loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );
+    require_known_version(a.loan.version)?;
     require!(
         a.loan.state == LoanState::Drawn,
         CardMarginError::LoanNotDrawn
