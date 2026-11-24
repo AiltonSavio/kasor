@@ -70,7 +70,8 @@ async function drag(label, from, to, steps = 18, stepMs = 16, expectTear = true)
   await touch("touchEnd");
   await sleep(1200);
   const phase = await evalJs("document.querySelector('.rip3d')?.dataset.phase ?? 'none'");
-  await sleep(7500);
+  if (expectTear) await waitForScene("!document.querySelector('.rip3d')", label + " never reached Reveal", 18000);
+  else await sleep(1000);
   const end = await evalJs("({ phase: document.querySelector('.rip3d') ? (document.querySelector('.rip3d').dataset.phase ?? 'idle') : 'gone', scrollY: window.scrollY, gone: !document.querySelector('.rip3d') })");
   const torn = phase !== "idle" && phase !== "none";
   return { label, expectTear, phaseAfterDrag: phase, ...end, torn, ok: expectTear ? torn && end.gone : !torn && !end.gone && end.scrollY === 0 };
@@ -118,33 +119,49 @@ async function revealCrown() {
     canvas.height = 281;
     const ctx = canvas.getContext("2d", {willReadFrequently: true});
     let packAmber = 0;
-    let slabAmber = 0;
-    let crownVisible = false;
     let painted = 0;
-    for (const ms of [1250, 2100, 2380, 3720, 4200, 5200]) {
-      for (let i = 0; i < 60 && ms - rip.scene.playedMs > 0.001; i++) {
+    let whiteCore = 0;
+    let fullWhite = false;
+    let crownVisible = false;
+    const details = [];
+    for (const ms of [1250, 2100, 2450, 3050, 3800, 5300, 6600, 8050]) {
+      for (let i = 0; i < 80 && ms - rip.scene.playedMs > 0.001; i++) {
         rip.advance(Math.min(120, ms - rip.scene.playedMs));
       }
-      if (Math.abs(ms - rip.scene.playedMs) > 0.001) throw Error("Could not sample the requested rip frame");
+      if (Math.abs(ms - rip.scene.playedMs) > 0.001) throw Error("Could not reach frame " + ms);
+      const root = document.querySelector(".rip3d");
       crownVisible ||= getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible";
-      if (ms > 4500) continue; // The actual card face has amber artwork.
-      ctx.drawImage(document.querySelector(".rip3d canvas"), 0, 0, canvas.width, canvas.height);
+      const white = Number(getComputedStyle(root.querySelector(".rip3d-white")).opacity);
+      if (ms === 3050) fullWhite = white === 1;
+      if (ms > 7500) continue;
+      ctx.drawImage(root.querySelector("canvas"), 0, 0, canvas.width, canvas.height);
       const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let amber = 0;
       for (let i=0; i<px.length; i+=4) {
         if (px[i+3]>210) painted++;
-        if (px[i]>235 && Math.abs(px[i+1]-181)<18 && Math.abs(px[i+2]-42)<18 && px[i+3]>210) {
-          if (ms < 3000) packAmber++; else slabAmber++;
-        }
+        if (px[i]>235 && Math.abs(px[i+1]-181)<18 && Math.abs(px[i+2]-42)<18 && px[i+3]>210) amber++;
+        if (ms === 2450 && white === 0 && rip.scene.fragments.group.visible &&
+          px[i]>249 && px[i+1]>249 && px[i+2]>249 && px[i+3]>250) whiteCore++;
+      }
+      if (ms < 3050) packAmber += amber;
+      if (ms === 3800 || ms === 5300 || ms === 6600) {
+        const fact = root.querySelector(".rip3d-details > :not([hidden])");
+        details.push({label: fact?.firstElementChild.textContent, value: fact?.lastElementChild.textContent,
+          visible: fact && Number(getComputedStyle(fact).opacity) > 0.9 && white === 0,
+          back: rip.scene.card.visible && Math.cos(rip.scene.card.rotation.y) < -0.9, amber});
       }
     }
     for (let i=0; i<8; i++) rip.advance(120);
-    return {packAmber, slabAmber, painted, crownVisible};
+    return {packAmber, whiteCore, fullWhite, details, painted, crownVisible};
   })()`);
   await waitForScene(`!document.querySelector(".rip3d") &&
     getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible" &&
     !!document.querySelector(".ring-spin")`, "The face-up Reveal never showed its ticker", 5000);
-  return { label: "the ticker orbits the rising slab and crowns the Reveal", before,
-    ok: before && before.painted > 100 && before.packAmber < 10 && before.slabAmber > 40 && !before.crownVisible };
+  return { label: "white card in the foil, full white, three details with an orbit, then the face-up crown", before,
+    ok: before && before.painted > 100 && before.packAmber < 10 && before.whiteCore > 200 &&
+      before.fullWhite && !before.crownVisible && before.details.length === 3 &&
+      before.details.every((d, i) => d.visible && d.back && d.amber > 40 &&
+        d.label === ["Year", "Condition", "Rarity"][i] && d.value === ["2026", "Gem MT 10", "Common"][i]) };
 
 }
 
