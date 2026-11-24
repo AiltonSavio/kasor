@@ -33,16 +33,6 @@ const deps: DrawCheckDeps = {
   config: { attestor: ATTESTOR, ccPolicy: POLICY, usdcMint: USDC },
   lookupTables: {},
 };
-const shown: ShownDraw = {
-  player: PLAYER,
-  card: CARD,
-  termsVersion: DRAW_TERMS_VERSION,
-  maxFee: 300_000n,
-  minDeadline: 1_800_000_000n,
-  principal: 30_000_000n,
-  loanNumber: 12n,
-};
-
 const quote = {
   price: "51000000",
   expiresAt: 1_900_000_000,
@@ -52,8 +42,25 @@ const quote = {
   ed25519Instruction: { programId: "Ed25519SigVerify111111111111111111111111111", data: "AQAAAAAAAAA=" },
 };
 
+const WINDOW_END = 1_800_100_000n;
+const shown: ShownDraw = {
+  player: PLAYER,
+  card: CARD,
+  termsVersion: DRAW_TERMS_VERSION,
+  maxFee: 300_000n,
+  minDeadline: 1_800_000_000n,
+  principal: 30_000_000n,
+  loanNumber: 12n,
+  windowEnd: WINDOW_END,
+  quote,
+};
+
 /** The SDK's own Draw instructions for `over`'s values, as one transaction in base64. */
-async function transaction(over: Partial<ShownDraw> = {}, extra: Instruction[] = []) {
+async function transaction(
+  over: Partial<ShownDraw> = {},
+  extra: Instruction[] = [],
+  over2: { quote?: typeof quote; windowEnd?: bigint } = {},
+) {
   const [playerToken] = await findAssociatedTokenPda({
     owner: PLAYER,
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
@@ -73,8 +80,8 @@ async function transaction(over: Partial<ShownDraw> = {}, extra: Instruction[] =
     maxFee: over.maxFee ?? shown.maxFee,
     minDeadline: over.minDeadline ?? shown.minDeadline,
     principal: over.principal ?? shown.principal,
-    quote,
-    windowEnd: 1_800_100_000n,
+    quote: over2.quote ?? quote,
+    windowEnd: over2.windowEnd ?? WINDOW_END,
   });
   const tx = compileTransaction(
     pipe(
@@ -116,6 +123,38 @@ describe("the Draw is checked against what the ticket showed, before the wallet 
         expect(result.message).toMatch(/Nothing was signed/);
         expect(result.message).not.toMatch(/draw|reclaim|forfeit/i);
       }
+    });
+  }
+
+  it("stops when the window end in the Draw is not the one shown", async () => {
+    const result = await checkDrawTransaction(
+      await transaction({}, [], { windowEnd: WINDOW_END + 3_600n }),
+      shown,
+      deps,
+    );
+    expect(result).toMatchObject({ ok: false, field: "windowEnd" });
+  });
+
+  const quoteChanges: [string, Partial<typeof quote>, string][] = [
+    ["price", { price: "99000000" }, "quote"],
+    ["expiry", { expiresAt: 1_900_000_001 }, "quote"],
+    ["quote id", { quoteId: "2" }, "quote"],
+    ["destination owner", { destinationOwner: "Gp3qFBgaqLwVgKdMr9d2oR3pNLQ5YdAkqf8WJw3MqkMG" }, "quote"],
+    ["memo", { memo: "other" }, "quote"],
+    [
+      "Ed25519 data",
+      { ed25519Instruction: { programId: quote.ed25519Instruction.programId, data: "AgAAAAAAAAA=" } },
+      "verification",
+    ],
+  ];
+  for (const [name, change, field] of quoteChanges) {
+    it(`stops when the ${name} of the Quote differs from the one this page fetched`, async () => {
+      const result = await checkDrawTransaction(
+        await transaction({}, [], { quote: { ...quote, ...change } }),
+        shown,
+        deps,
+      );
+      expect(result).toMatchObject({ ok: false, field });
     });
   }
 

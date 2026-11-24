@@ -4,7 +4,7 @@ import { approvalLine } from "./approval";
 import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor } from "./borrow";
 import type { LimitsRead } from "./chain";
-import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
+import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
@@ -26,11 +26,13 @@ type Preflight = { ok: true; deps: DrawCheckDeps } | { ok: false; message: strin
  * check of the Draw that comes back.
  */
 export async function preflight(input: {
+  player: string;
   limits: LimitsRead;
   reveal: Reveal;
   choice: TicketChoice;
   now?: bigint;
   loadDeps?: () => Promise<DrawCheckDeps>;
+  ask?: typeof askPreflight;
 }): Promise<Preflight> {
   const { limits, reveal, choice } = input;
   const range = drawRange(reveal.buyback, limits.limits);
@@ -49,6 +51,26 @@ export async function preflight(input: {
       message:
         "Too little time is left on this Card's buyback to borrow against it safely. You can keep it or sell it.",
       cannotBorrow: true,
+    };
+  }
+  // The server's own refusals (the test list, paused, the pool's cap, Collector Crypt's allowance) are asked for before the
+  // Deposit. Only a clear refusal stops here; a missing route or a network error does not block, because the real path
+  // still refuses on its own.
+  const answer = await (input.ask ?? askPreflight)({
+    player: input.player,
+    principal: choice.principal,
+    price: reveal.buyback,
+  });
+  if (answer.refused) {
+    return {
+      ok: false,
+      message: plainAttestMessage({
+        ok: false,
+        kind: "refused",
+        reason: answer.reason,
+        message: answer.message,
+      }),
+      cannotBorrow: cannotBorrowReason(answer.reason),
     };
   }
   try {
@@ -73,6 +95,7 @@ export async function runBorrow(input: {
   choice: TicketChoice;
   onProgress: (line: string) => void;
   loadDeps?: () => Promise<DrawCheckDeps>;
+  ask?: typeof askPreflight;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, choice, onProgress } = input;
   const card = address(reveal.card.address);
@@ -80,7 +103,14 @@ export async function runBorrow(input: {
   try {
     // Everything that can refuse for a reason known now is settled before the Deposit is signed: after it, the Card is in
     // its Custody and the Player has paid, so only a reason that could not be known may stop the borrow.
-    const early = await preflight({ limits, reveal, choice, loadDeps: input.loadDeps });
+    const early = await preflight({
+      player: wallet.address,
+      limits,
+      reveal,
+      choice,
+      loadDeps: input.loadDeps,
+      ask: input.ask,
+    });
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
     if (!resume) {
       onProgress(approvalLine(wallet.name, true));
@@ -129,6 +159,10 @@ export async function runBorrow(input: {
         ...shown,
         principal: choice.principal,
         loanNumber: loan.loanNumber,
+        quote,
+        ...(reveal.buybackEndsAt
+          ? { windowEnd: BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) }
+          : {}),
       },
       early.deps,
     );

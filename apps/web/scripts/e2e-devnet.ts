@@ -108,6 +108,8 @@ check(
     minDeadline: shownDeadline,
     principal,
     loanNumber: loanAfterDeposit?.loanNumber ?? 0n,
+    quote,
+    ...(reveal.buybackEndsAt ? { windowEnd: BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) } : {}),
   }, await loadDrawCheckDeps())).ok,
   "terms version, fee ceiling, earliest Deadline, principal and Loan number",
 );
