@@ -11,6 +11,7 @@ import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
+import { browserStore, recordSold, soldRecord } from "@/lib/history";
 import { reclaimOutcome, settleOutcome } from "@/lib/live";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { watchLoan } from "@/lib/loanWatch";
@@ -237,13 +238,24 @@ export function LoanView({ card }: { card: string }) {
     let cancelled = false;
     fetchLastExit(address(card), wallet?.address).then((found) => {
       if (cancelled) return;
+      // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too.
+      if (found?.kind === "settled" && wallet && info && !soldRecord(browserStore(), wallet.address, card)) {
+        recordSold(browserStore(), wallet.address, {
+          card,
+          name: info.name,
+          imageUrl: info.imageUrl,
+          refund: found.toPlayer.toString(),
+          price: found.price.toString(),
+          at: Date.now(),
+        });
+      }
       setExit(found);
       setExitRead(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [loan, card, wallet?.address]);
+  }, [loan, card, wallet, info]);
 
   // The live price: read every ten seconds while a trade is open; fills a trade that was only requested.
   useEffect(() => {
@@ -369,6 +381,16 @@ export function LoanView({ card }: { card: string }) {
     setError(undefined);
     try {
       const { price: sold } = await playerSettle(wallet, loan);
+      // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received.
+      const owedNow = loan.principal + loan.fee;
+      recordSold(browserStore(), wallet.address, {
+        card,
+        name: info?.name ?? "Your Card",
+        imageUrl: info?.imageUrl,
+        refund: (sold > owedNow ? sold - owedNow : 0n).toString(),
+        price: sold.toString(),
+        at: Date.now(),
+      });
       closeSimulated();
       setResult({
         kind: "sold",

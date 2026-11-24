@@ -134,6 +134,7 @@ describe("a Loan that ended with the Card becoming ours, from its Forfeited even
     expect(exitFromLogs([forfeitedLine(2_000_000n)])).toEqual({
       kind: "forfeited",
       loanNumber: 40n,
+      card: CARD,
       player: PLAYER,
       principal: 30_000_000n,
       fee: 300_000n,

@@ -4513,3 +4513,20 @@ body:has(.pinned-bar) {
   flex-wrap: wrap;
   gap: 4px 16px;
 }
+
+.giveup-confirm {
+  display: grid;
+  gap: 16px;
+}
+
+.giveup-text {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.giveup-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}

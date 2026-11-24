@@ -1,6 +1,17 @@
 // Cards this browser saw sold. The chain keeps no record of a sale once the Card is gone, so "sold" is known only
 // from here: a Card sold from another browser shows no sale. Kept per wallet in localStorage.
-export type SoldRecord = { card: string; name: string; imageUrl?: string; refund: string; at: number };
+/**
+ * `refund` is what the Player received, in USDC base units. `price` is what the Card was sold for, when that is more than
+ * the Player received (a sale that first repaid a Loan); a direct Sell has no `price`: the Player received all of it.
+ */
+export type SoldRecord = {
+  card: string;
+  name: string;
+  imageUrl?: string;
+  refund: string;
+  price?: string;
+  at: number;
+};
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 

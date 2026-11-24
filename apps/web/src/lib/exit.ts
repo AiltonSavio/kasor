@@ -16,6 +16,7 @@ type LoanExitBase =
   | {
       kind: "settled";
       loanNumber: bigint;
+      card: string;
       /** Who sent the Settle: the Player (their own give-up) or someone else (the Settle Bot after the Deadline). */
       caller: string;
       player: string;
@@ -24,11 +25,12 @@ type LoanExitBase =
       /** True when the Player's share went to their Claim account, to Collect. */
       toClaim: boolean;
     }
-  | { kind: "reclaimed"; loanNumber: bigint; player: string; paid: bigint }
+  | { kind: "reclaimed"; loanNumber: bigint; card: string; player: string; paid: bigint }
   /** The Grace Period passed: the Card went to our Treasury and the debt was cleared. */
   | {
       kind: "forfeited";
       loanNumber: bigint;
+      card: string;
       player: string;
       principal: bigint;
       fee: bigint;
@@ -60,6 +62,7 @@ export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
         return {
           kind: "settled",
           loanNumber: e.loanNumber,
+          card: e.card,
           caller: e.caller,
           player: e.player,
           price: e.price,
@@ -69,13 +72,14 @@ export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
       }
       if (is(RECLAIMED_EVENT_DISCRIMINATOR as Uint8Array)) {
         const e = getReclaimedEventDecoder().decode(bytes);
-        return { kind: "reclaimed", loanNumber: e.loanNumber, player: e.player, paid: e.paid };
+        return { kind: "reclaimed", loanNumber: e.loanNumber, card: e.card, player: e.player, paid: e.paid };
       }
       if (is(FORFEITED_EVENT_DISCRIMINATOR as Uint8Array)) {
         const e = getForfeitedEventDecoder().decode(bytes);
         return {
           kind: "forfeited",
           loanNumber: e.loanNumber,
+          card: e.card,
           player: e.player,
           principal: e.principal,
           fee: e.fee,
