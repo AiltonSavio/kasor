@@ -117,31 +117,34 @@ async function revealCrown() {
     canvas.width = 130;
     canvas.height = 281;
     const ctx = canvas.getContext("2d", {willReadFrequently: true});
-    let amber = 0;
+    let packAmber = 0;
+    let slabAmber = 0;
     let crownVisible = false;
     let painted = 0;
-    for (const ms of [1250, 2100, 2380, 3720, 5200]) {
+    for (const ms of [1250, 2100, 2380, 3720, 4200, 5200]) {
       for (let i = 0; i < 60 && ms - rip.scene.playedMs > 0.001; i++) {
         rip.advance(Math.min(120, ms - rip.scene.playedMs));
       }
       if (Math.abs(ms - rip.scene.playedMs) > 0.001) throw Error("Could not sample the requested rip frame");
       crownVisible ||= getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible";
-      if (ms > 4000) continue; // The actual card face has amber artwork.
+      if (ms > 4500) continue; // The actual card face has amber artwork.
       ctx.drawImage(document.querySelector(".rip3d canvas"), 0, 0, canvas.width, canvas.height);
       const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       for (let i=0; i<px.length; i+=4) {
         if (px[i+3]>210) painted++;
-        if (px[i]>235 && Math.abs(px[i+1]-181)<18 && Math.abs(px[i+2]-42)<18 && px[i+3]>210) amber++;
+        if (px[i]>235 && Math.abs(px[i+1]-181)<18 && Math.abs(px[i+2]-42)<18 && px[i+3]>210) {
+          if (ms < 3000) packAmber++; else slabAmber++;
+        }
       }
     }
     for (let i=0; i<8; i++) rip.advance(120);
-    return {amber, painted, crownVisible};
+    return {packAmber, slabAmber, painted, crownVisible};
   })()`);
   await waitForScene(`!document.querySelector(".rip3d") &&
     getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible" &&
     !!document.querySelector(".ring-spin")`, "The face-up Reveal never showed its ticker", 5000);
-  return { label: "the ticker first appears on the face-up Reveal", before,
-    ok: before && before.painted > 100 && before.amber < 10 && !before.crownVisible };
+  return { label: "the ticker orbits the rising slab and crowns the Reveal", before,
+    ok: before && before.painted > 100 && before.packAmber < 10 && before.slabAmber > 40 && !before.crownVisible };
 
 }
 
