@@ -106,7 +106,9 @@ export function LoanView({ card }: { card: string }) {
   const [price, setPrice] = useState<bigint>();
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [failed, setFailed] = useState(false);
-  const [claimable, setClaimable] = useState<bigint>(0n);
+  /** What the Claim account holds for this Player, or undefined until it has been read (a failed read leaves it unknown). */
+  const [claimRead, setClaimRead] = useState<bigint>();
+  const claimable = claimRead ?? 0n;
   /** What the Player just collected, kept to say so once the button has gone. */
   const [collected, setCollected] = useState<bigint>();
   const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | "claim" | undefined>();
@@ -263,11 +265,11 @@ export function LoanView({ card }: { card: string }) {
   }, [loan, trade]);
 
   const refreshClaim = useCallback(async () => {
-    if (!wallet) return setClaimable(0n);
+    if (!wallet) return setClaimRead(undefined);
     try {
-      setClaimable(await readClaimBalance(wallet.address));
+      setClaimRead(await readClaimBalance(wallet.address));
     } catch {
-      setClaimable(0n);
+      setClaimRead(undefined);
     }
   }, [wallet]);
   useEffect(() => {
@@ -422,6 +424,7 @@ export function LoanView({ card }: { card: string }) {
         steps={trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : undefined}
         error={error}
         claimable={claimable}
+        claimLeft={claimRead}
         collected={collected}
         busy={busy !== undefined}
         onCollect={collect}

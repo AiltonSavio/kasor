@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { niceName } from "@/lib/cardName";
-import { exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
+import { claimNote, exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
 import { formatUsdc } from "@/lib/money";
 import { CardImage } from "./CardImage";
 import { Stage } from "./Stage";
@@ -21,6 +21,8 @@ export function ClosedLoan(p: {
   steps?: React.ReactNode;
   error?: string;
   claimable: bigint;
+  /** What the Claim account holds for this Player now; undefined while unread, when the sentence keeps to what the sale showed. */
+  claimLeft?: bigint;
   /** What the Player has just collected, acknowledged where the button was. */
   collected?: bigint;
   busy: boolean;
@@ -39,18 +41,19 @@ export function ClosedLoan(p: {
         </h1>
         <p className="subtitle">
           {becameOurs
-            ? p.exitRead && exitMessage(p.exit)
+            ? p.exitRead && exitMessage(p.exit, p.claimLeft)
             : p.mine
               ? p.exitRead && p.exit?.kind === "reclaimed"
-                ? exitMessage(p.exit)
+                ? exitMessage(p.exit, p.claimLeft)
                 : `You have ${niceName(p.name)} back.`
               : sold
                 ? p.exitRead
-                  ? exitMessage(p.exit)
+                  ? exitMessage(p.exit, p.claimLeft)
                   : "Checking what happened to this Loan."
                 : "This Card has no Loan: it was returned or sold."}
         </p>
         {p.steps}
+        {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
         {p.collected !== undefined && p.claimable === 0n ? (
           <p className="collected" role="status">
             Collected {formatUsdc(p.collected)}. It is in your wallet.
