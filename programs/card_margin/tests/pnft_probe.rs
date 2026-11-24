@@ -140,6 +140,7 @@ fn world(holder: &Keypair) -> (Harness, Pnft) {
 /// The 17 accounts of Token Metadata's `TransferV1`, in its order.
 #[allow(clippy::too_many_arguments)]
 fn transfer_accounts(
+    h: &Harness,
     pnft: &Pnft,
     from_owner: &Pubkey,
     to_owner: &Pubkey,
@@ -147,6 +148,7 @@ fn transfer_accounts(
     authority_signs: bool,
     payer: &Pubkey,
 ) -> Vec<AccountMeta> {
+    let rules = named_rule_set(h, pnft);
     let (from_token, to_token) = (ata(from_owner, &pnft.mint), ata(to_owner, &pnft.mint));
     vec![
         AccountMeta::new(from_token, false),
@@ -164,9 +166,25 @@ fn transfer_accounts(
         AccountMeta::new_readonly(pk(SYSVAR_INSTRUCTIONS), false),
         AccountMeta::new_readonly(pk(SPL_TOKEN), false),
         AccountMeta::new_readonly(pk(ATA_PROGRAM), false),
-        AccountMeta::new_readonly(pk(AUTH_RULES), false),
-        AccountMeta::new_readonly(pnft.rule_set, false),
+        // The rule set the Metadata names at this moment, read from it now (never remembered); with none, Metaplex's
+        // convention for an absent optional account is Token Metadata's own address.
+        AccountMeta::new_readonly(
+            if rules.is_some() {
+                pk(AUTH_RULES)
+            } else {
+                pk(TOKEN_METADATA)
+            },
+            false,
+        ),
+        AccountMeta::new_readonly(rules.unwrap_or_else(|| pk(TOKEN_METADATA)), false),
     ]
+}
+
+/// The rule set the pNFT's Metadata names right now, decoded from the account's bytes.
+fn named_rule_set(h: &Harness, pnft: &Pnft) -> Option<Pubkey> {
+    let data = h.svm.get_account(&pnft.metadata).unwrap().data;
+    let at = rule_set_tag_offset(&data);
+    (data[at] == 1).then(|| Pubkey::new_from_array(data[at + 1..at + 33].try_into().unwrap()))
 }
 
 /// `TransferV1`: data `49, 0`, the amount, then `0` for no authorization data.
@@ -181,6 +199,7 @@ fn transfer_data(amount: u64) -> Vec<u8> {
 fn deposit(h: &mut Harness, pnft: &Pnft, holder: &Keypair) -> Result<Vec<String>, String> {
     let to = custody(&pnft.mint);
     let accounts = transfer_accounts(
+        h,
         pnft,
         &holder.pubkey(),
         &to,
@@ -206,7 +225,7 @@ fn exit(
     close_loan: Option<(&Pubkey, &Pubkey)>,
 ) -> Result<Vec<String>, String> {
     let from = custody(&pnft.mint);
-    let mut accounts = transfer_accounts(pnft, &from, to_owner, &from, false, &payer.pubkey());
+    let mut accounts = transfer_accounts(h, pnft, &from, to_owner, &from, false, &payer.pubkey());
     accounts.push(AccountMeta::new_readonly(pk(TOKEN_METADATA), false));
     let mut data = vec![if close_loan.is_some() { 1 } else { 0 }];
     data.extend_from_slice(&1u64.to_le_bytes());
@@ -343,11 +362,18 @@ fn proof_1_a_pnft_owned_by_a_program_derived_address_moves_out_under_the_current
 fn proof_1_the_exit_when_the_rule_set_changed_under_us() {
     for (what, change) in [
         ("no rule set", None),
-        ("a different rule set", Some(Pubkey::new_unique())),
+        (
+            "a different rule set (a CLONE of the Foundation rule set at another address)",
+            Some(Pubkey::new_unique()),
+        ),
     ] {
         let holder = Keypair::new();
         let (mut h, pnft) = world(&holder);
         deposit(&mut h, &pnft, &holder).unwrap();
+        if let Some(other) = change {
+            let clone = h.svm.get_account(&pnft.rule_set).unwrap();
+            h.svm.set_account(other, clone).unwrap();
+        }
         h.patch(&pnft.metadata, |d| {
             let at = rule_set_tag_offset(d);
             match change {
@@ -363,15 +389,16 @@ fn proof_1_the_exit_when_the_rule_set_changed_under_us() {
         });
         let payer = Keypair::new();
         h.fund(&payer.pubkey(), 1_000_000_000);
+        // The exit reads the rule set the Metadata names now and passes that one (PATCHED Metadata, cloned rule set).
         let result = exit(&mut h, &pnft, &Keypair::new().pubkey(), &payer, None);
         println!(
             "exit after the Metadata (patched) names {what}: {:?}",
-            result
-                .as_ref()
-                .map(|_| "ok")
-                .map_err(|e| e.lines().next().unwrap_or("").to_string())
+            result.as_ref().map(|_| "ok").map_err(|e| e
+                .lines()
+                .filter(|l| l.contains("failed") || l.contains("Error"))
+                .collect::<Vec<_>>()
+                .join(" | "))
         );
-        // The answer is recorded in pnft-facts-spike.md; this test only has to run to produce it.
     }
 }
 
@@ -492,6 +519,7 @@ fn proof_2_exact_lamports_of_the_exit() {
             let back = Instruction {
                 program_id: pk(TOKEN_METADATA),
                 accounts: transfer_accounts(
+                    &h,
                     &pnft,
                     &destination.pubkey(),
                     &custody(&pnft.mint),
@@ -568,6 +596,7 @@ fn proof_2_the_treasury_moves_a_forfeited_pnft_on_with_its_own_signature() {
     // The Treasury sends it on to a wallet: a plain wallet-signed TransferV1, the same one a Deposit uses.
     let next = Keypair::new();
     let accounts = transfer_accounts(
+        &h,
         &pnft,
         &treasury.pubkey(),
         &next.pubkey(),
@@ -587,4 +616,340 @@ fn proof_2_the_treasury_moves_a_forfeited_pnft_on_with_its_own_signature() {
         u64::from_le_bytes(moved.data[64..72].try_into().unwrap()),
         1
     );
+}
+
+// ---------------------------------------------------------------- proof 3: a whole pNFT Settle against the real cc_buyback
+
+const POLICY_RENT_DESTINATION_AT: usize = 1676;
+
+struct SettleWorld {
+    h: Harness,
+    pnft: Pnft,
+    caller: Keypair,
+    rent_destination: Pubkey,
+    receipt: Pubkey,
+    pool_token: Pubkey,
+    player_token: Pubkey,
+    destination_token: Pubkey,
+    ixs: Vec<Instruction>,
+}
+
+const PRICE: u64 = 40 * USDC;
+const DEBT: u64 = 30_300_000;
+const LEFT_IN_RECEIPT: u64 = 7;
+
+/// A deposited pNFT in the probe's Custody, a policy whose three key positions hold three different keys (the quote
+/// signer at 72, the original key at 104, a fresh rent destination at 1676), a receipt account that already holds 7 base
+/// units, and the Settle transaction's instructions: compute budget, Ed25519 verification, the probe's settle.
+/// `refuse_at_buyback` signs a digest for another price: the Ed25519 check passes, `authorize_and_pay` refuses, after the
+/// transfer and the close already ran.
+fn settle_world(refuse_at_buyback: bool) -> SettleWorld {
+    let holder = Keypair::new();
+    let (mut h, pnft) = world(&holder);
+    deposit(&mut h, &pnft, &holder).unwrap();
+    let custody_key = custody(&pnft.mint);
+    let rent_destination = Pubkey::new_unique();
+    h.patch(&pk(POLICY), |d| {
+        d[POLICY_RENT_DESTINATION_AT..POLICY_RENT_DESTINATION_AT + 32]
+            .copy_from_slice(rent_destination.as_ref())
+    });
+    let usdc = pk(USDC_MINT);
+    let receipt = ata(&custody_key, &usdc);
+    set_token_account(&mut h.svm, &receipt, &usdc, &custody_key, LEFT_IN_RECEIPT);
+    let (pool_token, player_token) = (Pubkey::new_unique(), Pubkey::new_unique());
+    set_token_account(&mut h.svm, &pool_token, &usdc, &Pubkey::new_unique(), 0);
+    set_token_account(&mut h.svm, &player_token, &usdc, &Pubkey::new_unique(), 0);
+    let caller = Keypair::new();
+    h.fund(&caller.pubkey(), 1_000_000_000);
+
+    let (quote_id, expires_at) = (7u64, NOW + 600);
+    let memo = format!("settle-{quote_id}:buyback");
+    let destination = pk(DESTINATION_OWNER);
+    let signed_price = if refuse_at_buyback { PRICE + 1 } else { PRICE };
+    let digest = quote_digest_for(
+        &pk(CC_PROGRAM),
+        &usdc,
+        &custody_key,
+        &pnft.mint,
+        &destination,
+        signed_price,
+        expires_at,
+        quote_id,
+        &memo,
+    );
+    let signer = Keypair::from_bytes(&h.quote_signer.to_bytes()).unwrap();
+    let signature: [u8; 64] = signer.sign_message(&digest).as_ref().try_into().unwrap();
+    let verify =
+        Ed25519Spec::standard(h.quote_signer.pubkey(), signature, digest.to_vec()).instruction();
+    let marker = Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0;
+    let destination_token = ata(&destination, &pnft.mint);
+
+    let mut data = vec![2u8];
+    data.extend_from_slice(&PRICE.to_le_bytes());
+    data.extend_from_slice(&quote_id.to_le_bytes());
+    data.extend_from_slice(&expires_at.to_le_bytes());
+    data.extend_from_slice(&(memo.len() as u32).to_le_bytes());
+    data.extend_from_slice(memo.as_bytes());
+    data.extend_from_slice(&DEBT.to_le_bytes());
+    let rules = named_rule_set(&h, &pnft);
+    let custody_token = ata(&custody_key, &pnft.mint);
+    let w = |key: Pubkey| AccountMeta::new(key, false);
+    let r = |key: Pubkey| AccountMeta::new_readonly(key, false);
+    let accounts = vec![
+        AccountMeta::new(caller.pubkey(), true),
+        r(custody_key),
+        r(pnft.mint),
+        w(custody_token),
+        r(destination),
+        w(destination_token),
+        w(pnft.metadata),
+        r(pnft.edition),
+        w(token_record(&pnft.mint, &custody_token)),
+        w(token_record(&pnft.mint, &destination_token)),
+        r(pk(TOKEN_METADATA)),
+        r(if rules.is_some() {
+            pk(AUTH_RULES)
+        } else {
+            pk(TOKEN_METADATA)
+        }),
+        r(rules.unwrap_or_else(|| pk(TOKEN_METADATA))),
+        r(pk(SPL_TOKEN)),
+        r(pk(ATA_PROGRAM)),
+        r(system_program::id()),
+        r(pk(SYSVAR_INSTRUCTIONS)),
+        w(rent_destination),
+        r(pk(POLICY)),
+        w(pk(LANE_TREASURY)),
+        w(receipt),
+        r(usdc),
+        w(marker),
+        w(pk(RENT_VAULT)),
+        r(pk(MEMO_PROGRAM)),
+        r(pk(CC_PROGRAM)),
+        w(pool_token),
+        w(player_token),
+    ];
+    let settle = Instruction {
+        program_id: probe(),
+        accounts,
+        data,
+    };
+    SettleWorld {
+        h,
+        pnft,
+        caller,
+        rent_destination,
+        receipt,
+        pool_token,
+        player_token,
+        destination_token,
+        ixs: vec![budget(), verify, settle],
+    }
+}
+
+fn balances(w: &SettleWorld) -> Vec<(&'static str, u64)> {
+    let custody_token = ata(&custody(&w.pnft.mint), &w.pnft.mint);
+    let amount = |k: &Pubkey| {
+        w.h.svm
+            .get_account(k)
+            .filter(|a| a.data.len() >= 72)
+            .map_or(0, |a| {
+                u64::from_le_bytes(a.data[64..72].try_into().unwrap())
+            })
+    };
+    vec![
+        ("receipt", amount(&w.receipt)),
+        ("pool token", amount(&w.pool_token)),
+        ("player's side", amount(&w.player_token)),
+        ("custody pNFT token account", amount(&custody_token)),
+        (
+            "destination pNFT token account",
+            amount(&w.destination_token),
+        ),
+        (
+            "rent destination lamports",
+            lamports(&w.h, &w.rent_destination),
+        ),
+        (
+            "custody pNFT token account lamports",
+            lamports(&w.h, &custody_token),
+        ),
+        ("caller lamports", lamports(&w.h, &w.caller.pubkey())),
+    ]
+}
+
+#[test]
+fn proof_3_a_whole_pnft_settle_pays_out_exactly() {
+    let mut w = settle_world(false);
+    let before = balances(&w);
+    let ixs = w.ixs.clone();
+    let caller = Keypair::from_bytes(&w.caller.to_bytes()).unwrap();
+    let logs =
+        w.h.send_logs(&caller, &[], &ixs)
+            .unwrap_or_else(|e| panic!("the pNFT Settle: {e}"));
+    let after = balances(&w);
+    for ((name, b), (_, a)) in before.iter().zip(after.iter()) {
+        println!("  {name}: {b} -> {a}");
+    }
+    for line in logs.iter().filter(|l| {
+        l.contains("consumed")
+            && (l.contains("grhv")
+                || l.contains("CcBuy")
+                || l.contains("metaqbxx")
+                || l.contains("auth9"))
+    }) {
+        println!("  {line}");
+    }
+    let get = |rows: &Vec<(&str, u64)>, n: &str| rows.iter().find(|(k, _)| *k == n).unwrap().1;
+    assert_eq!(
+        get(&after, "pool token"),
+        DEBT,
+        "the Pool receives exactly the debt"
+    );
+    assert_eq!(
+        get(&after, "player's side"),
+        PRICE + LEFT_IN_RECEIPT - DEBT,
+        "the rest, with the money already in the receipt account, goes to the Player's side"
+    );
+    assert_eq!(get(&after, "receipt"), 0);
+    assert_eq!(
+        get(&after, "destination pNFT token account"),
+        1,
+        "the pNFT reached Collector Crypt's destination"
+    );
+    assert_eq!(
+        get(&after, "rent destination lamports"),
+        2_039_280,
+        "the emptied token account's rent went to the policy's rent destination"
+    );
+}
+
+#[test]
+fn proof_3_a_refused_buyback_rolls_the_whole_settle_back() {
+    let mut w = settle_world(true);
+    let before = balances(&w);
+    let ixs = w.ixs.clone();
+    let caller = Keypair::from_bytes(&w.caller.to_bytes()).unwrap();
+    let error =
+        w.h.send_logs(&caller, &[], &ixs)
+            .expect_err("a Quote signed by someone else");
+    println!("refused: {}", error.lines().next().unwrap_or(""));
+    let after = balances(&w);
+    // Everything but the fee is as before: the pNFT never left, the token account stayed open, no money moved.
+    for ((name, b), (_, a)) in before.iter().zip(after.iter()) {
+        if *name != "caller lamports" {
+            assert_eq!(b, a, "{name} is unchanged after a refused buyback");
+        }
+    }
+}
+
+/// `cc_buyback` takes the close's destination from the policy (bytes 1676..1708, here the fresh key): closing the emptied
+/// token account to any other account is refused. (The three key positions of the policy hold three different keys, so
+/// the test also shows which of them is read.)
+#[test]
+fn proof_3_closing_to_any_other_account_than_the_policys_rent_destination_is_refused() {
+    let mut w = settle_world(false);
+    let before = balances(&w);
+    // Account 17 of the probe's instruction is the close destination.
+    w.ixs[2].accounts[17] = AccountMeta::new(Pubkey::new_unique(), false);
+    let ixs = w.ixs.clone();
+    let caller = Keypair::from_bytes(&w.caller.to_bytes()).unwrap();
+    let error =
+        w.h.send_logs(&caller, &[], &ixs)
+            .expect_err("a close to another account");
+    println!("close elsewhere: {}", error.lines().next().unwrap_or(""));
+    let after = balances(&w);
+    for ((name, b), (_, a)) in before.iter().zip(after.iter()) {
+        if *name != "caller lamports" {
+            assert_eq!(b, a, "{name} unchanged");
+        }
+    }
+}
+
+/// Size and compute units of the pNFT Settle: legacy, with Collector Crypt's lookup table (read-only dump of its 12
+/// entries; its authority can deactivate it, so it is only a measurement here), and with a table of ours that holds the
+/// same 12 plus our own. The tables are written into the test's accounts (the dump with its slots reset).
+#[test]
+fn proof_3_size_and_compute_units_of_the_pnft_settle() {
+    use solana_sdk::message::{v0, AddressLookupTableAccount, VersionedMessage};
+    use solana_sdk::transaction::VersionedTransaction;
+    let mut w = settle_world(false);
+    w.h.svm.warp_to_slot(100);
+    let caller = Keypair::from_bytes(&w.caller.to_bytes()).unwrap();
+    let blockhash = w.h.svm.latest_blockhash();
+    let (_, table) = pnft_account("cc_lookup_table.devnet");
+    let cc_entries: Vec<Pubkey> = table.data[56..]
+        .chunks(32)
+        .map(|c| Pubkey::new_from_array(c.try_into().unwrap()))
+        .collect();
+    assert_eq!(cc_entries.len(), 12);
+    let ours_extra = [
+        probe(),
+        pk(MEMO_PROGRAM),
+        pk(RENT_VAULT),
+        pk(POLICY),
+        pk(LANE_TREASURY),
+        pk(DESTINATION_OWNER),
+        w.rent_destination,
+    ];
+    let mut ours: Vec<Pubkey> = cc_entries.clone();
+    for k in ours_extra {
+        if !ours.contains(&k) {
+            ours.push(k);
+        }
+    }
+    let legacy = solana_sdk::transaction::Transaction::new_signed_with_payer(
+        &w.ixs,
+        Some(&caller.pubkey()),
+        &[&caller],
+        blockhash,
+    );
+    println!(
+        "legacy transaction: {} bytes",
+        bincode::serialize(&legacy).unwrap().len()
+    );
+    let mut results = vec![];
+    for (name, entries) in [
+        ("Collector Crypt's table (12 entries)", cc_entries.clone()),
+        ("our table (12 + ours)", ours),
+    ] {
+        let key = Pubkey::new_unique();
+        let mut data = table.data[..56].to_vec();
+        data[12..20].copy_from_slice(&0u64.to_le_bytes()); // last extended slot 0: every entry is active
+        data[20] = 0;
+        for e in &entries {
+            data.extend_from_slice(e.as_ref());
+        }
+        w.h.svm
+            .set_account(
+                key,
+                Account {
+                    lamports: 10_000_000,
+                    data,
+                    owner: pk("AddressLookupTab1e1111111111111111111111111"),
+                    executable: false,
+                    rent_epoch: 0,
+                },
+            )
+            .unwrap();
+        let alt = AddressLookupTableAccount {
+            key,
+            addresses: entries,
+        };
+        let message =
+            v0::Message::try_compile(&caller.pubkey(), &w.ixs, &[alt], blockhash).unwrap();
+        let tx = VersionedTransaction::try_new(VersionedMessage::V0(message), &[&caller]).unwrap();
+        println!("{name}: {} bytes", bincode::serialize(&tx).unwrap().len());
+        results.push((name, tx));
+    }
+    let (name, tx) = results.pop().unwrap();
+    let meta =
+        w.h.svm
+            .send_transaction(tx)
+            .unwrap_or_else(|e| panic!("{name}: {:?}\n{}", e.err, e.meta.logs.join("\n")));
+    println!(
+        "sent with {name}: {} compute units in all",
+        meta.compute_units_consumed
+    );
+    assert!(meta.compute_units_consumed < 1_400_000);
 }
