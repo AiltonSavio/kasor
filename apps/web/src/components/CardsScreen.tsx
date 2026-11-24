@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { withBetMark } from "@/lib/betMarks";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
@@ -108,6 +109,9 @@ export function CardsScreen() {
     .map((l) => l.card.address)
     .sort()
     .join(",");
+  // The bets' marks are read when the list opens, every minute, and again whenever the Player comes back to it (the tab shows
+  // again, the window is focused), so the list and the Card the Player opens from it read the same marks. A read that finds no
+  // figure removes the old one: nothing is shown rather than a stale number.
   useEffect(() => {
     if (!betCards) return;
     let cancelled = false;
@@ -116,17 +120,23 @@ export function CardsScreen() {
         const stored = loadBet(card);
         if (!stored) continue;
         const r = await readBetState(stored);
-        if (!cancelled && r.figures.pnlUsd !== null) {
-          const pnl = r.figures.pnlUsd;
-          setBetPnl((c) => ({ ...c, [card]: pnl }));
-        }
+        if (cancelled) return;
+        const pnl = r.figures.pnlUsd;
+        setBetPnl((c) => withBetMark(c, card, pnl));
       }
+    };
+    const again = () => {
+      if (document.visibilityState === "visible") void read();
     };
     void read();
     const id = setInterval(read, 60_000);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
     return () => {
       cancelled = true;
       clearInterval(id);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
     };
   }, [betCards]);
 
@@ -143,7 +153,7 @@ export function CardsScreen() {
         out.push({
           ...base,
           kind: "bet",
-          pnl: betPnl[item.card.address] ?? 0n,
+          pnl: betPnl[item.card.address],
           owed: item.loan.principal + item.loan.fee,
           question: sum.title,
           outcome: sum.isYes ? "yes" : "no",

@@ -15,7 +15,8 @@ export type PerpRow = Base &
 export type BetRow = Base &
   Spark & {
     kind: "bet";
-    pnl: bigint;
+    /** Undefined until the bet's marks have been read: no figure is shown, rather than a stale or invented one. */
+    pnl: bigint | undefined;
     owed: bigint;
     question: string;
     outcome: "yes" | "no";
@@ -48,7 +49,7 @@ export function buildSections(rows: YoursRow[]): { sections: Section[]; totals: 
     totals.cards += r.value;
     if (r.kind !== "owned") {
       totals.owed += r.owed;
-      totals.positions += r.pnl;
+      totals.positions += r.pnl ?? 0n;
     }
   }
   return { sections, totals };
