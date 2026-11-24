@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   amountAtStep,
   chipActive,
+  chipBelowMinimum,
   clampAmount,
   parseAmount,
   quickAmount,
@@ -139,5 +140,22 @@ describe("the quick-pick chips at the smallest Loan", () => {
     const wide = { min: 10_000_000n, max: 169_500_000n };
     const active = [0.25, 0.5, 1].filter((share) => chipActive(wide, 84_750_000n, share));
     expect(active).toEqual([0.5]);
+  });
+});
+
+describe("a chip below the smallest Loan is disabled, with the minimum shown, not silently snapped", () => {
+  const small = { min: 10_000_000n, max: 15_750_000n };
+  const wide = { min: 10_000_000n, max: 169_500_000n };
+
+  it("25% and 50% of a $15.75 limit are below the $10 minimum; Max never is", () => {
+    expect(chipBelowMinimum(small, 0.25)).toBe(true);
+    expect(chipBelowMinimum(small, 0.5)).toBe(true);
+    expect(chipBelowMinimum(small, 1)).toBe(false);
+  });
+
+  it("a chip whose share reaches the minimum stays usable", () => {
+    expect(chipBelowMinimum(wide, 0.25)).toBe(false);
+    expect(chipBelowMinimum({ min: 10_000_000n, max: 20_000_000n }, 0.5)).toBe(false);
+    expect(chipBelowMinimum({ min: 10_000_000n, max: 19_990_000n }, 0.5)).toBe(true);
   });
 });

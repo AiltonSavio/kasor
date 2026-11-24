@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   amountAtStep,
   chipActive,
+  chipBelowMinimum,
   clampAmount,
   parseAmount,
   quickAmount,
@@ -520,12 +521,15 @@ export function TradeTicket({
                           ? "quick-pick on"
                           : "quick-pick"
                       }
-                      disabled={busy || !range}
+                      disabled={busy || !range || chipBelowMinimum(range, share)}
                       onClick={() =>
                         range && setAmountText(dollars(quickAmount(range, share)).replace(/\.00$/, ""))
                       }
                     >
                       {label}
+                      {range && chipBelowMinimum(range, share) ? (
+                        <span className="quick-min">Min {formatUsdc(range.min)}</span>
+                      ) : null}
                     </button>
                   ))}
                 </div>

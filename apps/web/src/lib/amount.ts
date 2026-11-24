@@ -67,3 +67,8 @@ export function stepOfAmount(range: AmountRange, amount: bigint): number {
   const clamped = clampAmount(amount, range);
   return Math.round((Number(clamped - range.min) / Number(span)) * steps);
 }
+
+/** True when a chip's own share is below the smallest Loan: the chip cannot be used, and says what the smallest Loan is. */
+export function chipBelowMinimum(range: AmountRange, share: number): boolean {
+  return share < 1 && shareAmount(range, share) < range.min;
+}
