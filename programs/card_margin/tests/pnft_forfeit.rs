@@ -1,0 +1,267 @@
+//! `forfeit_pnft`: anyone, after the opening time, sends the pNFT to the Treasury's token account (created by the caller
+//! when absent), closes the Custody's emptied token account and any closable receipt account to the caller, pays the
+//! Loan's rent to the Player, and moves the principal from the open total to the forfeited total.
+mod common;
+
+use card_margin::state::LoanState;
+use common::*;
+use solana_sdk::{
+    pubkey::Pubkey,
+    signature::{Keypair, Signer},
+};
+
+fn treasury_token(s: &PnftSetup) -> Pubkey {
+    ata(&s.w.treasury.pubkey(), &s.k.mint)
+}
+
+fn at_opening(s: &mut PnftSetup) -> Keypair {
+    let at = s.opening();
+    s.w.h.set_time(at);
+    s.funded(5_000_000_000)
+}
+
+/// A refused forfeiture changes nothing: the pNFT stays in the Custody, the Loan stays Drawn, the totals are as they were.
+fn refused(s: &mut PnftSetup, caller: &Keypair, loan_number: u64, reason: &str, what: &str) {
+    let config_before = config_bytes(&s.w);
+    let caller_before = s.lamports(&caller.pubkey());
+    let result = s.forfeit(caller, loan_number);
+    assert_refused(result, reason, what);
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn, "{what}");
+    assert_eq!(
+        s.w.h.token_balance(&s.k.custody_token),
+        1,
+        "{what}: the pNFT stays in the Custody"
+    );
+    assert_eq!(config_bytes(&s.w), config_before, "{what}: Config");
+    assert!(
+        s.lamports(&caller.pubkey()) + SIGNATURE_FEE >= caller_before,
+        "{what}: nothing but the fee left the caller"
+    );
+}
+
+#[test]
+fn a_stranger_forfeits_and_every_lamport_is_accounted_for() {
+    let mut s = pnft_drawn();
+    let (player, k) = (s.player.pubkey(), s.k.clone());
+    let caller = at_opening(&mut s);
+    let loan_rent = s.lamports(&loan_address(&k.mint));
+    let (player_before, caller_before) = (s.lamports(&player), s.lamports(&caller.pubkey()));
+    let treasury_token = treasury_token(&s);
+
+    let logs = s.forfeit(&caller, 1).expect("a stranger's forfeiture");
+    println!("CU forfeit_pnft: {}", program_cu(&logs));
+    assert_eq!(
+        s.w.h.token_balance(&treasury_token),
+        1,
+        "the pNFT is the Treasury's"
+    );
+    assert!(s.loan().is_none(), "the Loan is closed");
+    assert!(!exists(&s.w.h, &k.custody_token) && !exists(&s.w.h, &k.custody_record));
+    let c = config(&s.w);
+    assert_eq!(
+        (c.outstanding_principal, c.forfeited_unpaid),
+        (0, 30 * USDC)
+    );
+    assert_eq!(
+        s.lamports(&player),
+        player_before + loan_rent,
+        "the Player is credited the Loan's rent only"
+    );
+    // The caller is the fee payer and the transfer's payer: the Custody's token account rent and record refund come in,
+    // the Treasury's new token account and record go out.
+    assert_eq!(
+        s.lamports(&caller.pubkey()),
+        caller_before - SIGNATURE_FEE + TOKEN_ACCOUNT_RENT + NEW_RECORD_RENT
+            - TOKEN_ACCOUNT_RENT
+            - NEW_RECORD_RENT,
+        "the caller's lamports, exactly"
+    );
+    assert_eq!(s.lamports(&treasury_token), TOKEN_ACCOUNT_RENT);
+    assert_eq!(
+        s.lamports(&token_record(&k.mint, &treasury_token)),
+        NEW_RECORD_RENT
+    );
+}
+
+#[test]
+fn an_executable_player_does_not_stop_a_forfeiture() {
+    let mut s = pnft_drawn();
+    let (player, k) = (s.player.pubkey(), s.k.clone());
+    let caller = at_opening(&mut s);
+    s.make_executable(&player);
+    let loan_rent = s.lamports(&loan_address(&k.mint));
+    let before = s.lamports(&player);
+    s.forfeit(&caller, 1).expect("an executable Player");
+    assert_eq!(s.lamports(&player), before + loan_rent);
+}
+
+#[test]
+fn a_receipt_balance_is_swept_to_the_claim_account_and_the_account_closes_to_the_caller() {
+    let mut s = pnft_drawn();
+    let k = s.k.clone();
+    let caller = at_opening(&mut s);
+    let receipt = custody_token_address(&k.mint);
+    set_token_account(
+        &mut s.w.h.svm,
+        &receipt,
+        &pk(USDC_MINT),
+        &k.custody,
+        9 * USDC,
+    );
+    let receipt_rent = s.lamports(&receipt);
+    let before = s.lamports(&caller.pubkey());
+    s.forfeit(&caller, 1)
+        .expect("a forfeiture with a funded receipt account");
+    assert_eq!(
+        s.w.h
+            .token_balance(&claim_token_address(&s.player.pubkey())),
+        9 * USDC
+    );
+    assert!(!exists(&s.w.h, &receipt), "the receipt account is closed");
+    assert_eq!(
+        s.lamports(&caller.pubkey()),
+        before - SIGNATURE_FEE + receipt_rent,
+        "its rent went to the caller"
+    );
+}
+
+#[test]
+fn a_treasury_token_account_created_by_anyone_is_used_if_it_is_clean() {
+    let mut s = pnft_drawn();
+    let (caller, k) = (at_opening(&mut s), s.k.clone());
+    let token = treasury_token(&s);
+    set_token_account(&mut s.w.h.svm, &token, &k.mint, &s.w.treasury.pubkey(), 0);
+    s.w.h.patch(&token, |d| d[108] = 1);
+    let before = s.lamports(&caller.pubkey());
+    s.forfeit(&caller, 1)
+        .expect("a clean pre-created Treasury token account");
+    assert_eq!(s.w.h.token_balance(&token), 1);
+    assert_eq!(
+        s.lamports(&caller.pubkey()),
+        before - SIGNATURE_FEE + TOKEN_ACCOUNT_RENT,
+        "the caller does not pay for the token account; the record refund and the new record cancel"
+    );
+}
+
+#[test]
+fn a_treasury_token_account_with_the_wrong_mint_owner_delegate_or_authority_is_refused() {
+    type Change = Box<dyn Fn(&mut Vec<u8>)>;
+    let cases: Vec<(&str, Change)> = vec![
+        (
+            "another owner",
+            Box::new(|d| d[32..64].copy_from_slice(Pubkey::new_unique().as_ref())),
+        ),
+        (
+            "another mint",
+            Box::new(|d| d[0..32].copy_from_slice(Pubkey::new_unique().as_ref())),
+        ),
+        (
+            "an SPL delegate",
+            Box::new(|d| {
+                d[72..76].copy_from_slice(&1u32.to_le_bytes());
+                d[76..108].copy_from_slice(Pubkey::new_unique().as_ref());
+            }),
+        ),
+        (
+            "a close authority",
+            Box::new(|d| {
+                d[129..133].copy_from_slice(&1u32.to_le_bytes());
+                d[133..165].copy_from_slice(Pubkey::new_unique().as_ref());
+            }),
+        ),
+    ];
+    for (what, change) in cases {
+        let mut s = pnft_drawn();
+        let (caller, k) = (at_opening(&mut s), s.k.clone());
+        let token = treasury_token(&s);
+        set_token_account(&mut s.w.h.svm, &token, &k.mint, &s.w.treasury.pubkey(), 0);
+        s.w.h.patch(&token, |d| change(d));
+        refused(&mut s, &caller, 1, "WrongTreasuryToken", what);
+    }
+}
+
+#[test]
+fn the_opening_time_the_loan_number_and_the_version_are_checked_as_for_a_core_card() {
+    let mut s = pnft_drawn();
+    let caller = s.funded(5_000_000_000);
+    let at = s.opening();
+    s.w.h.set_time(at - 1);
+    refused(
+        &mut s,
+        &caller,
+        1,
+        "ForfeitNotOpen",
+        "one second before the opening time",
+    );
+    s.w.h.set_time(at);
+    refused(
+        &mut s,
+        &caller,
+        2,
+        "LoanNumberMismatch",
+        "a wrong Loan number",
+    );
+    let loan = loan_address(&s.k.mint);
+    s.w.h.patch(&loan, |d| d[8] = 1);
+    refused(
+        &mut s,
+        &caller,
+        1,
+        "ForfeitNeedsVersion3",
+        "a version 1 Loan",
+    );
+    s.w.h.patch(&loan, |d| d[8] = 3);
+    s.forfeit(&caller, 1).expect("at the opening time");
+}
+
+#[test]
+fn only_the_configs_treasury_may_receive_the_pnft() {
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    let other = Keypair::new();
+    let ix = forfeit_pnft_ix(&s.k, &caller.pubkey(), &other.pubkey(), 1);
+    let result = s.w.h.send_logs(&caller, &[], &[budget(), ix]);
+    assert_refused(
+        result,
+        "WrongTreasury",
+        "a recipient that is not the Treasury",
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+}
+
+#[test]
+fn a_loan_of_the_other_standard_is_refused_both_ways() {
+    // The Core `forfeit` on a pNFT Loan, after its opening time.
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    let ix = forfeit_ix(
+        &caller.pubkey(),
+        &s.player.pubkey(),
+        &s.k.mint,
+        &pk(COLLECTION),
+        &s.w.treasury.pubkey(),
+        1,
+    );
+    let result = s.w.h.send_logs(&caller, &[], &[ix]);
+    assert_refused(result, "WrongCardStandard", "Core forfeit of a pNFT Loan");
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+    assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
+
+    // `forfeit_pnft` on a Core Loan.
+    let mut c = drawn();
+    let l = loan(&c.w, &c.card).unwrap();
+    c.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
+    let caller = Keypair::new();
+    c.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let k = Keys::new(
+        c.card,
+        Pubkey::new_unique(),
+        Pubkey::new_unique(),
+        &c.player.pubkey(),
+    );
+    let ix = forfeit_pnft_ix(&k, &caller.pubkey(), &c.w.treasury.pubkey(), 1);
+    let result = c.w.h.send_logs(&caller, &[], &[budget(), ix]);
+    assert_refused(result, "WrongCardStandard", "forfeit_pnft of a Core Loan");
+    assert_eq!(loan(&c.w, &c.card).unwrap().state, LoanState::Drawn);
+}
