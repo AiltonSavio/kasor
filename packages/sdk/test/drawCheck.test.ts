@@ -98,6 +98,15 @@ beforeAll(async () => {
     termsVersion: TERMS_VERSION,
     maxFee: 300_000n,
     minDeadline: 1_800_000_000n,
+    windowEnd: 1_800_100_000n,
+    quote: {
+      price: 51_000_000n,
+      expiresAt: 1_900_000_000n,
+      quoteId: 1n,
+      destinationOwner: address("11111111111111111111111111111111"),
+      memo: "memo",
+      ed25519Data: quote.ed25519Instruction.data,
+    },
   };
   draw = await getDrawInstructions({
     player: createNoopSigner(player),
@@ -243,19 +252,8 @@ describe("a Draw is checked as exactly a Draw, before anything is signed", () =>
   }
 });
 
-describe("the Quote and the window end, when the caller knows them", () => {
-  const known = () => ({
-    ...expected,
-    windowEnd: 1_800_100_000n,
-    quote: {
-      price: 51_000_000n,
-      expiresAt: 1_900_000_000n,
-      quoteId: 1n,
-      destinationOwner: address("11111111111111111111111111111111"),
-      memo: "memo",
-      ed25519Data: quote.ed25519Instruction.data,
-    },
-  });
+describe("the Quote and the window end, which every caller must give", () => {
+  const known = () => expected;
 
   it("accepts the Draw built from exactly them", async () => {
     expect(await verifyDrawTransaction(await build(draw), known())).toEqual({ ok: true });
@@ -308,5 +306,17 @@ describe("the Quote and the window end, when the caller knows them", () => {
       ok: false,
       field: "verification",
     });
+  });
+});
+
+describe("the Quote and the window end cannot be left out", () => {
+  it("does not type-check without them", () => {
+    // @ts-expect-error `windowEnd` and `quote` are required in what is expected
+    const missing: ExpectedDraw = { ...expected, windowEnd: undefined, quote: undefined };
+    expect(missing).toBeDefined();
+    const { windowEnd: _w, quote: _q, ...rest } = expected;
+    // @ts-expect-error the same, by leaving the two keys out
+    const left: ExpectedDraw = rest;
+    expect(left).toBeDefined();
   });
 });

@@ -38,12 +38,10 @@ export type ExpectedDraw = {
   minDeadline: bigint;
   /** The only lookup tables the transaction may use, with the addresses each holds. */
   lookupTables?: Record<Address, Address[]>;
-  /**
-   * What only the caller that built or fetched the Quote knows. When given, the Draw must carry exactly this window end,
-   * these Quote fields, and an Ed25519 instruction whose data is the Quote's own (base64).
-   */
-  windowEnd?: bigint;
-  quote?: {
+  /** The end of the Buyback Window the Draw must carry: required, so a caller cannot leave it unchecked. */
+  windowEnd: bigint;
+  /** The Quote the Draw must carry, and the Ed25519 instruction's data (base64) that must be the Quote's own. Required. */
+  quote: {
     price: bigint;
     expiresAt: bigint;
     quoteId: bigint;
@@ -192,21 +190,19 @@ export async function verifyDrawTransaction(
   // `draw` reads its Quote verification from the instruction right before it (index 1), and from nowhere else.
   if (args.ed25519IxIndex !== 1)
     return no("verification", `draw reads its verification from instruction ${args.ed25519IxIndex}, not 1`);
-  if (expected.windowEnd !== undefined && args.windowEnd !== expected.windowEnd) {
+  if (args.windowEnd !== expected.windowEnd) {
     return no("windowEnd", `window end ${args.windowEnd}, expected ${expected.windowEnd}`);
   }
-  if (expected.quote) {
-    const q = expected.quote;
-    const same =
-      args.quote.price === q.price &&
-      args.quote.expiresAt === q.expiresAt &&
-      args.quote.quoteId === q.quoteId &&
-      args.quote.destinationOwner === q.destinationOwner &&
-      args.quote.memo === q.memo;
-    if (!same) return no("quote", "the Quote in draw is not the one that was fetched");
-    if (getBase64Decoder().decode(verification.data ?? new Uint8Array()) !== q.ed25519Data) {
-      return no("verification", "the Ed25519 instruction is not the Quote's own");
-    }
+  const q = expected.quote;
+  const sameQuote =
+    args.quote.price === q.price &&
+    args.quote.expiresAt === q.expiresAt &&
+    args.quote.quoteId === q.quoteId &&
+    args.quote.destinationOwner === q.destinationOwner &&
+    args.quote.memo === q.memo;
+  if (!sameQuote) return no("quote", "the Quote in draw is not the one that was fetched");
+  if (getBase64Decoder().decode(verification.data ?? new Uint8Array()) !== q.ed25519Data) {
+    return no("verification", "the Ed25519 instruction is not the Quote's own");
   }
 
   // The accounts the page itself would name for this Card and Player: PDAs, token accounts, collection, policy.
@@ -234,8 +230,14 @@ export async function verifyDrawTransaction(
     maxFee: expected.maxFee,
     minDeadline: expected.minDeadline,
     principal: expected.principal,
-    quote: args.quote,
-    windowEnd: args.windowEnd,
+    quote: {
+      price: q.price,
+      expiresAt: q.expiresAt,
+      quoteId: q.quoteId,
+      destinationOwner: q.destinationOwner,
+      memo: q.memo,
+    },
+    windowEnd: expected.windowEnd,
     ed25519IxIndex: args.ed25519IxIndex,
   });
   const wanted = derived.accounts.map((meta) => meta.address);
