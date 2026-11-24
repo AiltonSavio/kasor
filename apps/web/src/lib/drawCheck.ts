@@ -1,8 +1,9 @@
 import { type DrawCheckField, TERMS_VERSION, verifyDrawTransaction } from "@card-margin/sdk";
-import { type Address, getTransactionDecoder } from "@solana/kit";
+import { type Address, address, getTransactionDecoder } from "@solana/kit";
 import { formatDeadline } from "./borrow";
+import type { CustodyQuote } from "./cc";
 import { type DrawConfig, fromBase64, readDrawConfig } from "./chain";
-import { COLLECTION } from "./config";
+import { readCardCollection } from "./coreAsset";
 import { loadSettleLookupTable } from "./lookupTable";
 
 /** The terms version this app shows and asks the Attestor to sign. */
@@ -21,6 +22,10 @@ export type ShownDraw = {
   principal: bigint;
   /** The Loan number read from the chain after the Deposit. */
   loanNumber: bigint;
+  /** The end of the Buyback Window the page showed, in unix seconds (the rounded-down second the Attestor reads too). */
+  windowEnd: bigint;
+  /** The Quote this page fetched: the Draw must carry exactly its fields and its own Ed25519 data. */
+  quote: CustodyQuote;
 };
 
 export type DrawCheck = { ok: true } | { ok: false; field: DrawCheckField; message: string };
@@ -29,12 +34,18 @@ export type DrawCheck = { ok: true } | { ok: false; field: DrawCheckField; messa
 export type DrawCheckDeps = {
   config: DrawConfig;
   lookupTables: Record<Address, Address[]>;
+  /** The Card's own collection, read from the Card's account as the Attestor reads it. */
+  collection: Address;
 };
 
-/** Reads the Config and the lookup table from the chain; throws when either cannot be read. */
-export async function loadDrawCheckDeps(): Promise<DrawCheckDeps> {
-  const [config, lookupTables] = await Promise.all([readDrawConfig(), loadSettleLookupTable()]);
-  return { config, lookupTables };
+/** Reads the Config, the lookup table and the Card's own collection from the chain; throws when either cannot be read. */
+export async function loadDrawCheckDeps(card: Address): Promise<DrawCheckDeps> {
+  const [config, lookupTables, collection] = await Promise.all([
+    readDrawConfig(),
+    loadSettleLookupTable(),
+    readCardCollection(card),
+  ]);
+  return { config, lookupTables, collection };
 }
 
 const stop = (
@@ -67,7 +78,7 @@ export async function checkDrawTransaction(
     player: shown.player,
     attestor: deps.config.attestor,
     card: shown.card,
-    collection: COLLECTION,
+    collection: deps.collection,
     ccPolicy: deps.config.ccPolicy,
     usdcMint: deps.config.usdcMint,
     principal: shown.principal,
@@ -76,6 +87,15 @@ export async function checkDrawTransaction(
     maxFee: shown.maxFee,
     minDeadline: shown.minDeadline,
     lookupTables: deps.lookupTables,
+    windowEnd: shown.windowEnd,
+    quote: {
+      price: BigInt(shown.quote.price),
+      expiresAt: BigInt(shown.quote.expiresAt),
+      quoteId: BigInt(shown.quote.quoteId),
+      destinationOwner: address(shown.quote.destinationOwner),
+      memo: shown.quote.memo,
+      ed25519Data: shown.quote.ed25519Instruction.data,
+    },
   });
   if (result.ok) return { ok: true };
   return stop(result.field, MESSAGES[result.field](shown, result.detail));
@@ -87,7 +107,7 @@ const MESSAGES: Record<DrawCheckField, (shown: ShownDraw, detail: string) => str
   signers: () => "The loan the server prepared asks for signatures other than yours and ours.",
   instructions: () => "The loan the server prepared does more than borrow.",
   computeBudget: () => "The loan the server prepared sets a transaction fee we did not show you.",
-  verification: () => "The loan the server prepared holds a check we do not recognise.",
+  verification: () => "The loan the server prepared holds a price check we do not recognise.",
   accounts: () =>
     "The loan the server prepared names accounts other than the ones for this Card and your wallet.",
   termsVersion: (shown) =>
@@ -97,6 +117,8 @@ const MESSAGES: Record<DrawCheckField, (shown: ShownDraw, detail: string) => str
     `The loan the server prepared sets an earlier Deadline than the ${formatDeadline(shown.minDeadline)} you were shown.`,
   principal: () => "The loan the server prepared borrows a different amount than you chose.",
   loanNumber: () => "The loan the server prepared is for a different deposit than yours.",
-  windowEnd: () => "The loan the server prepared uses a different buyback window than the one we read.",
-  quote: () => "The loan the server prepared uses a different buyback offer than the one we fetched.",
+  windowEnd: () =>
+    "The loan the server prepared uses a different end for the buyback window than the one you were shown.",
+  quote: () =>
+    "The loan the server prepared uses a different price offer than the one we fetched for your Card.",
 };

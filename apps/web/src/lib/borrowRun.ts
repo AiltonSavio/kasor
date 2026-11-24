@@ -1,10 +1,11 @@
-import { address } from "@solana/kit";
+import { type Address, address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { approvalLine } from "./approval";
 import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor } from "./borrow";
+import { fetchBuyback } from "./cardData";
 import type { LimitsRead } from "./chain";
-import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
+import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
@@ -18,7 +19,19 @@ export type BorrowOutcome =
   /** `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. */
   | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean };
 
-type Preflight = { ok: true; deps: DrawCheckDeps } | { ok: false; message: string; cannotBorrow?: boolean };
+/** The window end of a Card whose Reveal does not carry one, from Collector Crypt's own availability answer. */
+async function defaultWindowEnd(card: string): Promise<Date | undefined> {
+  try {
+    const found = await fetchBuyback(card);
+    return found?.available ? found.expiresAt : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+type Preflight =
+  | { ok: true; deps: DrawCheckDeps; windowEnd: bigint }
+  | { ok: false; message: string; cannotBorrow?: boolean };
 
 /**
  * What can be known before the Deposit: the amount is inside what the Card allows, the Deadline shown is still
@@ -26,11 +39,15 @@ type Preflight = { ok: true; deps: DrawCheckDeps } | { ok: false; message: strin
  * check of the Draw that comes back.
  */
 export async function preflight(input: {
+  player: string;
   limits: LimitsRead;
   reveal: Reveal;
   choice: TicketChoice;
   now?: bigint;
-  loadDeps?: () => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address) => Promise<DrawCheckDeps>;
+  ask?: typeof askPreflight;
+  /** The end of the Card's Buyback Window, fetched when the Reveal in hand does not carry it. */
+  fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
 }): Promise<Preflight> {
   const { limits, reveal, choice } = input;
   const range = drawRange(reveal.buyback, limits.limits);
@@ -40,7 +57,18 @@ export async function preflight(input: {
   if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
     return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
   }
-  const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
+  // The check of the Draw needs the end of the window the page showed, so a Reveal without one gets it fetched now, or the
+  // borrow stops here with a sentence: the check is never run without it.
+  const endsAt =
+    reveal.buybackEndsAt ?? (await (input.fetchWindowEnd ?? defaultWindowEnd)(reveal.card.address));
+  if (!endsAt) {
+    return {
+      ok: false,
+      message:
+        "We could not read when this Card's buyback ends, so we cannot lend against it right now. Open the Card again and try once more.",
+    };
+  }
+  const windowEnd = BigInt(Math.floor(endsAt.getTime() / 1000));
   const now = input.now ?? BigInt(Math.floor(Date.now() / 1000));
   const deadline = deadlineFor(now, windowEnd, limits.limits);
   if (!deadline.ok || deadline.deadline < choice.minDeadline) {
@@ -51,8 +79,39 @@ export async function preflight(input: {
       cannotBorrow: true,
     };
   }
+  // The server's own refusals (the test list, paused, the pool's cap, Collector Crypt's allowance) are asked for before the
+  // Deposit. Only a clear refusal stops here; a missing route or a network error does not block, because the real path
+  // still refuses on its own.
+  const answer = await (input.ask ?? askPreflight)({
+    player: input.player,
+    principal: choice.principal,
+    price: reveal.buyback,
+  });
+  if (answer.refused && answer.reason === "attestor-not-configured") {
+    return {
+      ok: false,
+      message: "Borrowing is not available right now. Keep and Sell still work.",
+      cannotBorrow: true,
+    };
+  }
+  if (answer.refused) {
+    return {
+      ok: false,
+      message: plainAttestMessage({
+        ok: false,
+        kind: "refused",
+        reason: answer.reason,
+        message: answer.message,
+      }),
+      cannotBorrow: cannotBorrowReason(answer.reason),
+    };
+  }
   try {
-    return { ok: true, deps: await (input.loadDeps ?? loadDrawCheckDeps)() };
+    return {
+      ok: true,
+      deps: await (input.loadDeps ?? loadDrawCheckDeps)(address(reveal.card.address)),
+      windowEnd,
+    };
   } catch {
     return {
       ok: false,
@@ -72,7 +131,9 @@ export async function runBorrow(input: {
   resume: boolean;
   choice: TicketChoice;
   onProgress: (line: string) => void;
-  loadDeps?: () => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address) => Promise<DrawCheckDeps>;
+  ask?: typeof askPreflight;
+  fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, choice, onProgress } = input;
   const card = address(reveal.card.address);
@@ -80,7 +141,15 @@ export async function runBorrow(input: {
   try {
     // Everything that can refuse for a reason known now is settled before the Deposit is signed: after it, the Card is in
     // its Custody and the Player has paid, so only a reason that could not be known may stop the borrow.
-    const early = await preflight({ limits, reveal, choice, loadDeps: input.loadDeps });
+    const early = await preflight({
+      player: wallet.address,
+      limits,
+      reveal,
+      choice,
+      loadDeps: input.loadDeps,
+      ask: input.ask,
+      fetchWindowEnd: input.fetchWindowEnd,
+    });
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
     if (!resume) {
       onProgress(approvalLine(wallet.name, true));
@@ -129,6 +198,8 @@ export async function runBorrow(input: {
         ...shown,
         principal: choice.principal,
         loanNumber: loan.loanNumber,
+        quote,
+        windowEnd: early.windowEnd,
       },
       early.deps,
     );

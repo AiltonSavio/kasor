@@ -108,7 +108,9 @@ check(
     minDeadline: shownDeadline,
     principal,
     loanNumber: loanAfterDeposit?.loanNumber ?? 0n,
-  }, await loadDrawCheckDeps())).ok,
+    quote,
+    windowEnd: BigInt(Math.floor((reveal.buybackEndsAt ?? new Date(0)).getTime() / 1000)),
+  }, await loadDrawCheckDeps(card))).ok,
   "terms version, fee ceiling, earliest Deadline, principal and Loan number",
 );
 log("draw size", `${Buffer.from(attested.transaction, "base64").length} bytes on the wire (limit 1232), built on the lookup table`);

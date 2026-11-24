@@ -56,3 +56,43 @@ export async function signAndSendDraw(
   const signed = await wallet.signTransaction(fromBase64(attested));
   return sendAndConfirm(signed, lastValidBlockHeight);
 }
+
+export type PreflightAnswer = { refused: false } | { refused: true; reason: string; message: string };
+
+/**
+ * `POST /api/attest/preflight`: would this Player be refused a Draw of this size? Asked before the Deposit, so a refusal the
+ * server already knows costs the Player nothing. A courtesy and never a gate: a missing route, a network error, a busy (429, 503)
+ * or unreadable answer all read as "not refused", because the real path still refuses on its own. The one "unavailable"
+ * answer that is a refusal is `attestor-not-configured`: borrowing is not switched on at all.
+ */
+export async function askPreflight(
+  input: { player: string; principal: bigint; price?: bigint },
+  fetchFn: typeof fetch = fetch,
+): Promise<PreflightAnswer> {
+  try {
+    const res = await fetchFn("/api/attest/preflight", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        player: input.player,
+        principal: input.principal.toString(),
+        ...(input.price !== undefined ? { price: input.price.toString() } : {}),
+      }),
+    });
+    const body = (await res.json()) as { ok?: unknown; kind?: unknown; reason?: unknown; message?: unknown };
+    if (
+      body.ok === false &&
+      typeof body.reason === "string" &&
+      (body.kind === "refused" || body.reason === "attestor-not-configured")
+    ) {
+      return {
+        refused: true,
+        reason: body.reason,
+        message: typeof body.message === "string" ? body.message : "",
+      };
+    }
+    return { refused: false };
+  } catch {
+    return { refused: false };
+  }
+}
