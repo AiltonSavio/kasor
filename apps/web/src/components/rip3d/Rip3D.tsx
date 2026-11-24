@@ -19,7 +19,7 @@ export type Rip3DProps = {
   price: number;
   /** The pack's band colour as a hex string. */
   accent: string;
-  /** The real Card. It may arrive while the pack is being torn; the tunnel waits for it. */
+  /** The real Card. It may arrive while the pack is being torn; the wound pack waits for it. */
   card: RipCard | undefined;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
@@ -45,9 +45,8 @@ const BACKDROP_FADE_MS = 300;
 const CANVAS_FADE_MS = 160;
 
 /**
- * The 3D rip as a full-window overlay: the Player swipes across the pack's top seal, light and a burst in the band's
- * colour carry the pack away, a thick glass slab holding the real Card rises, turns, and settles exactly on the Reveal's
- * slab. Without WebGL, after a lost context, or with reduced motion it is a plain cross-fade instead.
+ * The ticker folds the opened wrapper into its last turn, then crowns the slab as it rises onto the Reveal.
+ * A reduced-motion request, a WebGL failure or an unreadable card image uses the plain cross-fade.
  */
 export function Rip3D(p: Rip3DProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -56,7 +55,13 @@ export function Rip3D(p: Rip3DProps) {
   const floor = useRef<HTMLDivElement>(null);
   const latest = useRef(p);
   latest.current = p;
-  const [mode, setMode] = useState<Mode>(p.reducedMotion || p.forceNoWebgl ? "fade" : "3d");
+  const [mode, setMode] = useState<Mode>(() =>
+    p.reducedMotion ||
+    p.forceNoWebgl ||
+    (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      ? "fade"
+      : "3d",
+  );
   const [closing, setClosing] = useState(false);
   const [hinting, setHinting] = useState(true);
   const skip = useRef<() => void>(() => {});
