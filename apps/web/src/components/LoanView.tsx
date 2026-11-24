@@ -7,7 +7,7 @@ import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { sendAndConfirmFailure } from "@/lib/errors";
-import { exitMessage, fetchLastExit, type LoanExit } from "@/lib/exit";
+import { exitMessage, exitTitle, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { reclaimOutcome, settleOutcome } from "@/lib/live";
@@ -313,20 +313,27 @@ export function LoanView({ card }: { card: string }) {
   // No Loan: it was returned, or sold (perhaps by the Bot while the Player was away).
   if (loan === null) {
     const mine = wallet !== undefined && info.owner === wallet.address;
-    const sold = !mine && (trade !== undefined || exit?.kind === "settled");
+    const becameOurs = exit?.kind === "forfeited";
+    const sold = !mine && !becameOurs && (trade !== undefined || exit?.kind === "settled");
     return (
       <main className="screen">
-        {art(null, sold)}
+        {art(null, sold || becameOurs)}
         <div className="below center">
-          <h1 className="title">{mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}</h1>
+          <h1 className="title">
+            {becameOurs ? exitTitle(exit) : mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}
+          </h1>
           <p className="subtitle">
-            {mine
-              ? `You have ${niceName(info.name)} back.`
-              : sold
-                ? exitRead
+            {becameOurs
+              ? exitMessage(exit)
+              : mine
+                ? exitRead && exit?.kind === "reclaimed"
                   ? exitMessage(exit)
-                  : "Reading how this Loan ended."
-                : "This Card has no Loan: it was returned or sold."}
+                  : `You have ${niceName(info.name)} back.`
+                : sold
+                  ? exitRead
+                    ? exitMessage(exit)
+                    : "Reading how this Loan ended."
+                  : "This Card has no Loan: it was returned or sold."}
           </p>
           {trade ? <TradeSteps trade={trade} /> : null}
           {error ? (

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
 import { titleSize } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
@@ -44,6 +45,7 @@ export function PerpLoan(p: Props) {
   const { loan, trade, mark } = p;
   const owed = loan.principal + loan.fee;
   const left = loan.deadline - p.now;
+  const oursAt = becomesOursAt(loan.windowEnd, loan.drawnAt);
   const pnl = mark ? pnlText(mark.pnl) : undefined;
 
   return (
@@ -109,15 +111,23 @@ export function PerpLoan(p: Props) {
             <Tile label="Repay by" value={formatDeadline(loan.deadline)} chip={formatCountdown(left)} />
           </div>
 
-          <p className="deadline-note">
-            At the Deadline the Card is sold for {formatUsdc(loan.floor)} and you receive what is left after{" "}
-            {formatUsdc(owed)}.
-          </p>
           {left <= 0n ? (
-            <p className="muted">
-              The Deadline passed. Anyone can sell this Card now; your share would wait here to collect.
+            <section className="overdue" aria-labelledby="overdue-title">
+              <h2 id="overdue-title" className="overdue-title">
+                The automatic sale has not gone through
+              </h2>
+              <p className="overdue-text">
+                You owe {formatUsdc(owed)}. Repay it to keep the Card, or give the Card up and it is sold for
+                what Collector Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
+              </p>
+            </section>
+          ) : (
+            <p className="deadline-note">
+              At the Deadline the Card is sold back to Collector Crypt for {formatUsdc(loan.floor)} and you
+              receive what is left after {formatUsdc(owed)}. If Collector Crypt does not buy it and you do not
+              repay, the Card becomes ours on {formatDay(oursAt)}.
             </p>
-          ) : null}
+          )}
           {NETWORK === "devnet" ? (
             <p className="muted">
               The sandbox uses a short Deadline so you can watch the automatic sale; on mainnet it is hours
@@ -145,7 +155,7 @@ export function PerpLoan(p: Props) {
             </button>
             <button
               type="button"
-              className="link-btn"
+              className={left <= 0n ? "btn secondary" : "btn-quiet"}
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onGiveUp}
             >

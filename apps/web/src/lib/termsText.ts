@@ -68,7 +68,7 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       ],
     },
     {
-      heading: "The Deadline, the last hour and forfeiture",
+      heading: "The Deadline, the last hour and what happens after",
       paragraphs: [
         "Every Loan has a Deadline, shown before you borrow. Before it you can repay and take the Card back, or give up the Card yourself.",
         `At the Deadline anyone may sell the Card to ${n.vault} at its buyback price. The pool keeps what you owe and the rest is yours: it goes to your wallet, or waits in your Claim account until you collect it.`,
@@ -100,7 +100,7 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       heading: "Privacy",
       paragraphs: [
         `${n.product} asks for no name and no account. It reads your wallet address, which is public on the chain.`,
-        `When you borrow you may leave an email address. It is optional. We keep it for that Loan only, and use it for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
+        `When you borrow you may leave an email address. It is optional. It is sent to our server with your borrow request and kept there for that Loan only; your browser does not store it. We use it once: for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
         `Questions about your data: ${n.email}.`,
       ],
     },

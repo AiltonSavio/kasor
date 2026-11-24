@@ -3978,3 +3978,25 @@ body:has(.pinned-bar) {
   width: 28px;
   height: 28px;
 }
+
+.overdue {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid rgb(253 181 42 / 0.5);
+  border-radius: 16px;
+  background: rgb(253 181 42 / 0.08);
+}
+
+.overdue-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--amber);
+}
+
+.overdue-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+}

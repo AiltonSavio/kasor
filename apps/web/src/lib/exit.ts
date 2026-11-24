@@ -1,5 +1,7 @@
 import {
+  FORFEITED_EVENT_DISCRIMINATOR,
   findLoanPda,
+  getForfeitedEventDecoder,
   getReclaimedEventDecoder,
   getSettledEventDecoder,
   RECLAIMED_EVENT_DISCRIMINATOR,
@@ -13,6 +15,7 @@ import { formatUsdc } from "./money";
 export type LoanExit =
   | {
       kind: "settled";
+      loanNumber: bigint;
       /** Who sent the Settle: the Player (their own give-up) or someone else (the Settle Bot after the Deadline). */
       caller: string;
       player: string;
@@ -21,7 +24,17 @@ export type LoanExit =
       /** True when the Player's share went to their Claim account, to Collect. */
       toClaim: boolean;
     }
-  | { kind: "reclaimed"; player: string };
+  | { kind: "reclaimed"; loanNumber: bigint; player: string; paid: bigint }
+  /** The Grace Period passed: the Card went to our Treasury and the debt was cleared. */
+  | {
+      kind: "forfeited";
+      loanNumber: bigint;
+      player: string;
+      principal: bigint;
+      fee: bigint;
+      /** USDC that was waiting in the Card's receipt account and moved to the Player's Claim account. */
+      receiptSwept: bigint;
+    };
 
 /** The exit event in one transaction's logs, or undefined when it has none. */
 export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
@@ -40,6 +53,7 @@ export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
         const e = getSettledEventDecoder().decode(bytes);
         return {
           kind: "settled",
+          loanNumber: e.loanNumber,
           caller: e.caller,
           player: e.player,
           price: e.price,
@@ -48,7 +62,19 @@ export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
         };
       }
       if (is(RECLAIMED_EVENT_DISCRIMINATOR as Uint8Array)) {
-        return { kind: "reclaimed", player: getReclaimedEventDecoder().decode(bytes).player };
+        const e = getReclaimedEventDecoder().decode(bytes);
+        return { kind: "reclaimed", loanNumber: e.loanNumber, player: e.player, paid: e.paid };
+      }
+      if (is(FORFEITED_EVENT_DISCRIMINATOR as Uint8Array)) {
+        const e = getForfeitedEventDecoder().decode(bytes);
+        return {
+          kind: "forfeited",
+          loanNumber: e.loanNumber,
+          player: e.player,
+          principal: e.principal,
+          fee: e.fee,
+          receiptSwept: e.receiptSwept,
+        };
       }
     } catch {
       // An event that does not decode is not one we can say anything about.
@@ -73,15 +99,36 @@ export function exitForPlayer(
   return undefined;
 }
 
-/** What a closed Loan's Card screen says about its ending; only what the event shows. */
+/** A closed Loan's ending in a Player's words; only what the confirmed event shows. */
 export function exitMessage(exit: LoanExit | undefined): string {
-  if (exit?.kind !== "settled") return "This Loan is closed.";
+  if (!exit) return "This Loan is closed.";
+  if (exit.kind === "reclaimed") {
+    return exit.paid > 0n
+      ? `You repaid ${formatUsdc(exit.paid)} and have the Card back.`
+      : "You took the Card back. Nothing was owed.";
+  }
+  if (exit.kind === "forfeited") {
+    const owed = formatUsdc(exit.principal + exit.fee);
+    const waiting =
+      exit.receiptSwept > 0n
+        ? ` ${formatUsdc(exit.receiptSwept)} that was waiting for this Card is in Collect.`
+        : "";
+    return `The Card was not repaid in time and became ours. Your debt of ${owed} is cleared: nothing more is owed and nothing is paid to you.${waiting}`;
+  }
   const share = formatUsdc(exit.toPlayer);
   const paid = exit.toClaim ? `is waiting in Collect` : `was paid to you`;
   if (exit.caller === exit.player) {
     return `You gave up the Card. It was sold for ${formatUsdc(exit.price)} and your share of ${share} ${paid}.`;
   }
   return `The Card was sold after its Deadline for ${formatUsdc(exit.price)}. Your share of ${share} ${paid}.`;
+}
+
+/** The closed Loan screen's heading for how it ended. */
+export function exitTitle(exit: LoanExit | undefined): string {
+  if (exit?.kind === "forfeited") return "The Card became ours";
+  if (exit?.kind === "settled") return "Card sold";
+  if (exit?.kind === "reclaimed") return "Card returned";
+  return "No open Loan";
 }
 
 /**

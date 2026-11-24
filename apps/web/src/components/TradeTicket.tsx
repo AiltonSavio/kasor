@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { amountAtStep, clampAmount, parseAmount, quickAmount, sliderSteps, stepOfAmount } from "@/lib/amount";
+import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
   drawRange,
   formatDeadline,
@@ -338,8 +339,13 @@ export function TradeTicket({
             />
           </div>
           <p className="ticket-line-text">
-            If not repaid by then, the Card is sold for {formatUsdc(reveal.buyback)} and you receive what is
-            left after {summary ? formatUsdc(summary.owed) : "the debt"}.{" "}
+            {windowEnd > 0n
+              ? ruleSentence({
+                  sellsFor: formatUsdc(reveal.buyback),
+                  receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
+                  becomesOurs: becomesOursAt(windowEnd, now),
+                })
+              : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
             {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
               <Link href="/terms" target="_blank">
                 Terms
