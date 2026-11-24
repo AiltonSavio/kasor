@@ -9,12 +9,14 @@ import {
   type CollectorCryptSettleQuote,
   decodeConfig,
   decodeLoan,
+  defaultSaleStart,
   findCardMarginPda,
   findClaimTokenAddress,
   findConfigPda,
   findPoolTokenAddress,
   findProgramDataAddress,
   getCreateLookupTableInstructions,
+  getDefaultSaleBuyInstruction,
   getDepositCardInstructionAsync,
   getFundPoolInstructionAsync,
   getInitializeInstructionAsync,
@@ -150,6 +152,9 @@ function svmBotChain(
         return loan.state === LoanState.Drawn ? [{ address: a, loan }] : [];
       });
     },
+    async exitOf() {
+      return null;
+    },
     async getBalance(a) {
       return svm.getBalance(a) ?? 0n;
     },
@@ -170,123 +175,173 @@ function svmBotChain(
   };
 }
 
+async function drawnLoan() {
+  const { addCard, fixtureAccount, newSvm, send, setTokenAccount, tokenBalance, usdcAccountOf } =
+    await import(sdkTest("litesvm.ts"));
+  const quoteKeys = await generateKeyPair();
+  const [admin, attestor, player, bot] = await Promise.all([1, 2, 3, 4].map(() => generateKeyPairSigner()));
+  if (!admin || !attestor || !player || !bot) throw new Error("keys");
+  const svm: LiteSVM = await newSvm(admin.address, await getAddressFromPublicKey(quoteKeys.publicKey));
+  for (const who of [admin, player, bot]) svm.airdrop(who.address, lamports(10_000_000_000n));
+  const adminToken = await usdcAccountOf(admin.address);
+  setTokenAccount(svm, adminToken, admin.address, 500n * USDC);
+  const playerToken = await usdcAccountOf(player.address);
+  setTokenAccount(svm, playerToken, player.address, 0n);
+  const poolToken = await findPoolTokenAddress(USDC_MINT);
+  const { card, collection } = addCard(svm, player.address);
+  const lane = {
+    treasury: fixtureAccount("lane_treasury").address,
+    rentVault: fixtureAccount("rent_vault").address,
+  };
+
+  await send(svm, admin, [
+    await getInitializeInstructionAsync({
+      admin,
+      programData: await findProgramDataAddress(),
+      usdcMint: USDC_MINT,
+      poolToken,
+      ccProgram: CC_PROGRAM,
+      ccPolicy: POLICY,
+      attestor: attestor.address,
+      limits: {
+        maxDrawBps: 7_500,
+        feeBps: 100,
+        minDraw: 10n * USDC,
+        maxLoan: 200n * USDC,
+        maxOutstanding: 1_000n * USDC,
+        windowBufferSecs: 4n * 3_600n,
+        minTimeLeftSecs: 2n * 3_600n,
+        maxWindowSecs: 72n * 3_600n,
+        longestLoanSecs: 900n,
+      },
+    }),
+  ]);
+  await send(svm, admin, [
+    await getFundPoolInstructionAsync({
+      admin,
+      adminToken,
+      poolToken,
+      usdcMint: USDC_MINT,
+      amount: 300n * USDC,
+    }),
+  ]);
+  await send(svm, player, [await getDepositCardInstructionAsync({ player, card, collection })]);
+
+  const addresses = await getLookupTableAddresses({
+    usdcMint: USDC_MINT,
+    ccPolicy: POLICY,
+    laneTreasury: lane.treasury,
+    rentVault: lane.rentVault,
+    collection,
+  });
+  const recentSlot = svm.getSlotHashes()[0].slot;
+  const created = await getCreateLookupTableInstructions({
+    authority: admin,
+    payer: admin,
+    recentSlot,
+    addresses,
+  });
+  await send(svm, admin, created.instructions);
+  svm.warpToSlot(recentSlot + 1n);
+  const lookupTables = { [created.lookupTable]: addresses };
+
+  const [custody] = await findCardMarginPda("custody", card);
+  const [loanAddress] = await findCardMarginPda("loan", card);
+  const chain = svmBotChain(svm, lookupTables, [loanAddress]);
+  const clockNow = () => svm.getClock().unixTimestamp;
+  const drawTime = clockNow();
+  const windowEnd = drawTime + 72n * 3_600n;
+
+  // 1. the Attestor
+  const drawQuote = await testQuote(quoteKeys, custody, card, 50n * USDC, drawTime + 600n, 4242n, lane);
+  const draw = await attestDraw(
+    {
+      card,
+      player: player.address,
+      principal: (30n * USDC).toString(),
+      termsVersion: 2,
+      maxFee: "300000",
+      minDeadline: (drawTime + 900n).toString(),
+      quote: drawQuote,
+    },
+    {
+      attestor,
+      chain,
+      cc: {
+        buybackWindow: async () => ({ kind: "window", windowEnd, price: 50n * USDC }),
+        requestQuote: async () => {
+          throw new Error("the Attestor never asks for a Quote");
+        },
+      },
+      now: clockNow,
+    },
+  );
+  if (!draw.ok) throw new Error(`the Attestor refused: ${draw.reason}: ${draw.message}`);
+  const decoded = getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(draw.transaction)));
+  const playerSigned = await partiallySignTransaction([player.keyPair], decoded);
+  const result = svm.sendTransaction(playerSigned as never);
+  svm.expireBlockhash();
+  if (result instanceof FailedTransactionMetadata)
+    throw new Error(`${result.err()}\n${result.meta().logs().join("\n")}`);
+  console.log(`Draw through the Attestor: ${result.computeUnitsConsumed()} compute units`);
+  const drawn = decodeLoan(svm.getAccount(loanAddress) as never).data;
+  expect(drawn.state).toBe(LoanState.Drawn);
+  expect(drawn.principal).toBe(30n * USDC);
+  expect(drawn.windowEnd).toBe(windowEnd);
+  expect(drawn.deadline).toBe(draw.draw.deadline);
+  expect(drawn.deadline).toBe(drawTime + 900n);
+  expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
+  // the Draw created the Player's Claim account, empty, at its one fixed address
+  const claimToken = await findClaimTokenAddress(player.address, USDC_MINT);
+  expect(svm.getAccount(claimToken).exists).toBe(true);
+  expect(tokenBalance(svm, claimToken)).toBe(0n);
+  expect(drawn.recoveryAt).toBe(windowEnd - 3_600n);
+
+  return {
+    svm,
+    quoteKeys,
+    admin,
+    attestor,
+    player,
+    bot,
+    chain,
+    custody,
+    card,
+    collection,
+    lane,
+    loanAddress,
+    drawn,
+    drawTime,
+    windowEnd,
+    drawQuote,
+    playerToken,
+    poolToken,
+    claimToken,
+    tokenBalance,
+    send,
+    lookupTables,
+  };
+}
+
 maybe("the service against the real program in LiteSVM", () => {
   it("attests a Draw that the program accepts, then settles the Loan at its Deadline with a refreshed Quote", async () => {
-    const { addCard, fixtureAccount, newSvm, send, setTokenAccount, tokenBalance, usdcAccountOf } =
-      await import(sdkTest("litesvm.ts"));
-    const quoteKeys = await generateKeyPair();
-    const [admin, attestor, player, bot] = await Promise.all([1, 2, 3, 4].map(() => generateKeyPairSigner()));
-    if (!admin || !attestor || !player || !bot) throw new Error("keys");
-    const svm: LiteSVM = await newSvm(admin.address, await getAddressFromPublicKey(quoteKeys.publicKey));
-    for (const who of [admin, player, bot]) svm.airdrop(who.address, lamports(10_000_000_000n));
-    const adminToken = await usdcAccountOf(admin.address);
-    setTokenAccount(svm, adminToken, admin.address, 500n * USDC);
-    const playerToken = await usdcAccountOf(player.address);
-    setTokenAccount(svm, playerToken, player.address, 0n);
-    const poolToken = await findPoolTokenAddress(USDC_MINT);
-    const { card, collection } = addCard(svm, player.address);
-    const lane = {
-      treasury: fixtureAccount("lane_treasury").address,
-      rentVault: fixtureAccount("rent_vault").address,
-    };
-
-    await send(svm, admin, [
-      await getInitializeInstructionAsync({
-        admin,
-        programData: await findProgramDataAddress(),
-        usdcMint: USDC_MINT,
-        poolToken,
-        ccProgram: CC_PROGRAM,
-        ccPolicy: POLICY,
-        attestor: attestor.address,
-        limits: {
-          maxDrawBps: 7_500,
-          feeBps: 100,
-          minDraw: 10n * USDC,
-          maxLoan: 200n * USDC,
-          maxOutstanding: 1_000n * USDC,
-          windowBufferSecs: 4n * 3_600n,
-          minTimeLeftSecs: 2n * 3_600n,
-          maxWindowSecs: 72n * 3_600n,
-          longestLoanSecs: 900n,
-        },
-      }),
-    ]);
-    await send(svm, admin, [
-      await getFundPoolInstructionAsync({
-        admin,
-        adminToken,
-        poolToken,
-        usdcMint: USDC_MINT,
-        amount: 300n * USDC,
-      }),
-    ]);
-    await send(svm, player, [await getDepositCardInstructionAsync({ player, card, collection })]);
-
-    const addresses = await getLookupTableAddresses({
-      usdcMint: USDC_MINT,
-      ccPolicy: POLICY,
-      laneTreasury: lane.treasury,
-      rentVault: lane.rentVault,
-      collection,
-    });
-    const recentSlot = svm.getSlotHashes()[0].slot;
-    const created = await getCreateLookupTableInstructions({
-      authority: admin,
-      payer: admin,
-      recentSlot,
-      addresses,
-    });
-    await send(svm, admin, created.instructions);
-    svm.warpToSlot(recentSlot + 1n);
-    const lookupTables = { [created.lookupTable]: addresses };
-
-    const [custody] = await findCardMarginPda("custody", card);
-    const [loanAddress] = await findCardMarginPda("loan", card);
-    const chain = svmBotChain(svm, lookupTables, [loanAddress]);
-    const clockNow = () => svm.getClock().unixTimestamp;
-    const drawTime = clockNow();
-    const windowEnd = drawTime + 72n * 3_600n;
-
-    // 1. the Attestor
-    const drawQuote = await testQuote(quoteKeys, custody, card, 50n * USDC, drawTime + 600n, 4242n, lane);
-    const draw = await attestDraw(
-      { card, player: player.address, principal: (30n * USDC).toString(), quote: drawQuote },
-      {
-        attestor,
-        chain,
-        cc: {
-          buybackWindow: async () => ({ kind: "window", windowEnd, price: 50n * USDC }),
-          requestQuote: async () => {
-            throw new Error("the Attestor never asks for a Quote");
-          },
-        },
-        now: clockNow,
-      },
-    );
-    if (!draw.ok) throw new Error(`the Attestor refused: ${draw.reason}: ${draw.message}`);
-    const decoded = getTransactionDecoder().decode(
-      new Uint8Array(getBase64Encoder().encode(draw.transaction)),
-    );
-    const playerSigned = await partiallySignTransaction([player.keyPair], decoded);
-    const result = svm.sendTransaction(playerSigned as never);
-    svm.expireBlockhash();
-    if (result instanceof FailedTransactionMetadata)
-      throw new Error(`${result.err()}\n${result.meta().logs().join("\n")}`);
-    console.log(`Draw through the Attestor: ${result.computeUnitsConsumed()} compute units`);
-    const drawn = decodeLoan(svm.getAccount(loanAddress) as never).data;
-    expect(drawn.state).toBe(LoanState.Drawn);
-    expect(drawn.principal).toBe(30n * USDC);
-    expect(drawn.windowEnd).toBe(windowEnd);
-    expect(drawn.deadline).toBe(draw.draw.deadline);
-    expect(drawn.deadline).toBe(drawTime + 900n);
-    expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
-    // the Draw created the Player's Claim account, empty, at its one fixed address
-    const claimToken = await findClaimTokenAddress(player.address, USDC_MINT);
-    expect(svm.getAccount(claimToken).exists).toBe(true);
-    expect(tokenBalance(svm, claimToken)).toBe(0n);
-    expect(drawn.recoveryAt).toBe(windowEnd - 3_600n);
-
+    const {
+      svm,
+      quoteKeys,
+      bot,
+      chain,
+      custody,
+      card,
+      lane,
+      loanAddress,
+      drawn,
+      drawTime,
+      drawQuote,
+      playerToken,
+      poolToken,
+      claimToken,
+      tokenBalance,
+    } = await drawnLoan();
     // 2. the Bot, a long time after the Draw's Quote expired
     let nowSecs = Number(drawTime);
     const logger = recordingLogger();
@@ -322,6 +377,7 @@ maybe("the service against the real program in LiteSVM", () => {
         retryBaseSecs: 15,
         retryMaxSecs: 300,
         minBotLamports: 1n,
+        graceRetrySecs: 21_600,
         deadlineSlackSecs: 2,
       },
       now: () => nowSecs,
@@ -351,5 +407,120 @@ maybe("the service against the real program in LiteSVM", () => {
     // a stranger's Settle credits the Player's Claim account, not the Player's own USDC account
     expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
     expect(tokenBalance(svm, claimToken)).toBe(50n * USDC - 30_300_000n);
+  });
+
+  /** A Bot with a clock set from `nowSecs()` over the LiteSVM chain, and the Quote Collector Crypt would sign for the Custody. */
+  async function botFor(ctx: Awaited<ReturnType<typeof drawnLoan>>, quoteAvailable: () => boolean) {
+    const { svm, quoteKeys, bot, chain, custody, card, lane } = ctx;
+    const logger = recordingLogger();
+    let quotes = 0;
+    const cc: CollectorCrypt = {
+      buybackWindow: async () => ({ kind: "no-buyback" }),
+      requestQuote: async (): Promise<QuoteOutcome> => {
+        quotes++;
+        if (!quoteAvailable())
+          return {
+            kind: "unavailable",
+            cause: "insufficient-float",
+            status: 503,
+            detail: "INSUFFICIENT_FLOAT",
+          };
+        const expiresAt = svm.getClock().unixTimestamp + 600n;
+        return {
+          kind: "quote",
+          quote: await testQuote(
+            quoteKeys,
+            custody,
+            card,
+            50n * USDC,
+            expiresAt,
+            9000n + BigInt(quotes),
+            lane,
+          ),
+        };
+      },
+    };
+    const alerts: unknown[] = [];
+    const settleBot = new SettleBot({
+      chain,
+      cc,
+      bot,
+      logger,
+      settings: {
+        discoveryIntervalSecs: 120,
+        retryBaseSecs: 15,
+        retryMaxSecs: 300,
+        minBotLamports: 1n,
+        deadlineSlackSecs: 2,
+        graceRetrySecs: 21_600,
+      },
+      now: () => Number(svm.getClock().unixTimestamp),
+      random: () => 0.5,
+      postAlert: async (alert) => {
+        alerts.push(alert);
+      },
+    });
+    const setClock = (secs: bigint) => {
+      const clock = svm.getClock();
+      clock.unixTimestamp = secs;
+      svm.setClock(clock);
+    };
+    return { settleBot, logger, alerts, setClock, quotes: () => quotes };
+  }
+
+  it("settles in the Grace Period, after the window ended, through the real program", async () => {
+    const ctx = await drawnLoan();
+    const { svm, loanAddress, drawn, tokenBalance, claimToken } = ctx;
+    let available = false;
+    const t = await botFor(ctx, () => available);
+    await t.settleBot.tick();
+    // the window has ended and the Bot's attempts have failed; the alert was raised once
+    t.setClock(drawn.windowEnd + 3_600n);
+    await t.settleBot.tick();
+    expect(t.alerts).toHaveLength(1);
+    expect(svm.getAccount(loanAddress).exists).toBe(true);
+    // two days into the Grace Period Collector Crypt answers again, and the Settle still works
+    available = true;
+    t.setClock(drawn.windowEnd + 2n * 86_400n);
+    await t.settleBot.tick();
+    expect(t.logger.records.filter((r) => r.event === "loan-settled")).toHaveLength(1);
+    expect(svm.getAccount(loanAddress).exists).toBe(false);
+    expect(tokenBalance(svm, claimToken)).toBe(50n * USDC - 30_300_000n);
+  });
+
+  it("treats a Loan sold in a Default Sale before it could settle as finished: no Quote, no transaction, no alert", async () => {
+    const ctx = await drawnLoan();
+    const { svm, loanAddress, drawn, card, collection, player } = ctx;
+    const { setTokenAccount, usdcAccountOf, send } = await import(sdkTest("litesvm.ts"));
+    const t = await botFor(ctx, () => false);
+    await t.settleBot.tick();
+    const buyer = await generateKeyPairSigner();
+    svm.airdrop(buyer.address, lamports(10_000_000_000n));
+    const buyerToken = await usdcAccountOf(buyer.address);
+    setTokenAccount(svm, buyerToken, buyer.address, 1_000n * USDC);
+    const opens = defaultSaleStart(drawn.windowEnd, drawn.drawnAt);
+    t.setClock(opens + 4n * 86_400n);
+    const buy = await getDefaultSaleBuyInstruction({
+      buyer,
+      player: player.address,
+      card,
+      collection,
+      usdcMint: USDC_MINT,
+      buyerToken,
+      expectedLoanNumber: drawn.loanNumber,
+      maxPrice: 1_000n * USDC,
+    });
+    await send(svm, buyer, [buy]);
+    expect(svm.getAccount(loanAddress).exists).toBe(false);
+    const quotesBefore = t.quotes();
+    t.setClock(opens + 4n * 86_400n + 60n);
+    await t.settleBot.tick();
+    // the Loan is gone: the job is finished and nothing further is asked or sent
+    expect(t.quotes()).toBe(quotesBefore);
+    expect(t.logger.records.map((r) => r.event)).toContain("loan-closed-by-other");
+    expect(t.logger.records.filter((r) => r.level === "error")).toHaveLength(0);
+    expect(
+      t.alerts.filter((a) => (a as { event: string }).event === "unsettled-at-window-end").length,
+    ).toBeLessThanOrEqual(1);
   });
 });

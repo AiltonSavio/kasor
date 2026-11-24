@@ -28,6 +28,7 @@ try {
       discoveryIntervalSecs: config.discoveryIntervalSecs,
       retryBaseSecs: config.retryBaseSecs,
       retryMaxSecs: config.retryMaxSecs,
+      graceRetrySecs: config.graceRetrySecs,
       minBotLamports: config.minBotLamports,
       deadlineSlackSecs: 2,
     },

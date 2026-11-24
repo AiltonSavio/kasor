@@ -22,6 +22,11 @@ export interface BotSettings {
   minBotLamports: bigint;
   /** Seconds after the Deadline before the first attempt, so the cluster's clock is surely past it. */
   deadlineSlackSecs: number;
+  /**
+   * After the Buyback Window ends a Settle can still succeed until a buyer's Default Sale lands, so the Bot goes on asking
+   * at this interval (a few times a day) instead of at the retry backoff.
+   */
+  graceRetrySecs: number;
 }
 
 /** Sent to the webhook, and logged, for a Loan the Bot could not settle before the end of its Buyback Window. */
@@ -58,6 +63,8 @@ interface Tracked {
   loan: Loan;
   /** The Loan number found at discovery; every step of this job is for this number only. */
   loanNumber: bigint;
+  /** The window-end alert has been raised for this job. */
+  alerted: boolean;
   /** When to look at this Loan next; `Infinity` once nothing more can be done for it. */
   nextAt: number;
   attempts: number;
@@ -131,6 +138,7 @@ export class SettleBot {
         address,
         loan,
         loanNumber: loan.loanNumber,
+        alerted: false,
         nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
         attempts: 0,
         lastReason: "none",
@@ -145,19 +153,47 @@ export class SettleBot {
       });
     }
     for (const [address, entry] of this.tracked) {
-      if (!seen.has(address)) this.closedByOther(entry, "no longer among the program's open Loans");
+      if (!seen.has(address)) await this.closedByOther(entry, "no longer among the program's open Loans");
     }
   }
 
-  private closedByOther(entry: Tracked, how: string) {
+  /** The Loan is gone: say how it ended, from the chain's history when that can be read. A Default Sale is a finished job. */
+  private async closedByOther(entry: Tracked, how: string) {
     this.tracked.delete(entry.address);
-    this.deps.logger.info("loan-closed-by-other", { loan: entry.address, card: entry.loan.card, how });
+    const fields = { loan: entry.address, card: entry.loan.card, loanNumber: entry.loanNumber };
+    let exit: Awaited<ReturnType<BotChain["exitOf"]>> = null;
+    try {
+      exit = await this.deps.chain.exitOf(entry.address, entry.loanNumber);
+    } catch (error) {
+      this.deps.logger.warn("exit-lookup-failed", { ...fields, error: describe(error) });
+    }
+    if (exit?.kind === "default-sold") {
+      this.deps.logger.info("loan-default-sold", {
+        ...fields,
+        signature: exit.signature,
+        buyer: exit.buyer,
+        price: exit.price,
+        toPool: exit.toPool,
+        toPlayer: exit.toPlayer,
+      });
+    } else if (exit?.kind === "settled") {
+      this.deps.logger.info("loan-settled-by-other", {
+        ...fields,
+        signature: exit.signature,
+        caller: exit.caller,
+        price: exit.price,
+      });
+    } else if (exit?.kind === "reclaimed") {
+      this.deps.logger.info("loan-reclaimed", { ...fields, signature: exit.signature });
+    } else {
+      this.deps.logger.info("loan-closed-by-other", { ...fields, how });
+    }
   }
 
   private async stillOpen(entry: Tracked): Promise<boolean> {
     const loan = await this.deps.chain.getLoan(entry.address);
     if (!loan || loan.state !== LoanState.Drawn) {
-      this.closedByOther(entry, loan ? "the Loan is not drawn any more" : "the Loan account is gone");
+      await this.closedByOther(entry, loan ? "the Loan is not drawn any more" : "the Loan account is gone");
       return false;
     }
     if (loan.loanNumber !== entry.loanNumber) {
@@ -180,8 +216,15 @@ export class SettleBot {
     entry.lastReason = reason;
     const wait = Math.min(settings.retryMaxSecs, settings.retryBaseSecs * 2 ** (entry.attempts - 1));
     const jitter = 0.8 + 0.4 * this.deps.random();
-    // The last look is at the window's end, to raise the alert there.
-    entry.nextAt = Math.min(this.deps.now() + wait * jitter, Number(entry.loan.windowEnd));
+    const now = this.deps.now();
+    const windowEnd = Number(entry.loan.windowEnd);
+    // The Grace Period: the window has ended but a Settle can still land until a buyer's Default Sale does.
+    if (now >= windowEnd) {
+      entry.nextAt = now + settings.graceRetrySecs;
+      return;
+    }
+    // Before the window ends the last look is at its end, to raise the alert there.
+    entry.nextAt = Math.min(now + wait * jitter, windowEnd);
   }
 
   private async process(entry: Tracked): Promise<void> {
@@ -192,7 +235,7 @@ export class SettleBot {
     const deadline = Number(loan.deadline);
     const windowEnd = Number(loan.windowEnd);
 
-    if (now >= windowEnd) return this.alert(entry);
+    if (now >= windowEnd && !entry.alerted) await this.alert(entry);
     if (now < deadline + this.deps.settings.deadlineSlackSecs) {
       entry.nextAt = deadline + this.deps.settings.deadlineSlackSecs;
       return;
@@ -264,7 +307,7 @@ export class SettleBot {
   }
 
   private async alert(entry: Tracked): Promise<void> {
-    entry.nextAt = Number.POSITIVE_INFINITY;
+    entry.alerted = true;
     const { loan } = entry;
     const alert: Alert = {
       event: "unsettled-at-window-end",

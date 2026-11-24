@@ -10,7 +10,7 @@ import { type Address, generateKeyPairSigner, type Instruction, type Transaction
 import { describe, expect, it } from "vitest";
 import { type Alert, type BotSettings, SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
-import type { BotChain, SendResult } from "../src/chain";
+import type { BotChain, LoanExit, SendResult } from "../src/chain";
 import { type LogRecord, recordingLogger } from "../src/log";
 import {
   ata,
@@ -34,6 +34,7 @@ const SETTINGS: BotSettings = {
   retryBaseSecs: 15,
   retryMaxSecs: 300,
   minBotLamports: 50_000_000n,
+  graceRetrySecs: 21_600,
   deadlineSlackSecs: 2,
 };
 
@@ -58,6 +59,10 @@ class Harness {
   /** Called when a send succeeds: closes the Loan as the program would. */
   discoveryFails = false;
   alertFails = false;
+  /** How the Loan ended, as the chain's history would show it; set by a test that ends the Loan. */
+  exit: LoanExit | null = null;
+  exitFails = false;
+  exitAsked: bigint[] = [];
   balance = 1_000_000_000n;
   loanAddr!: Address;
   player!: Address;
@@ -90,6 +95,11 @@ class Harness {
         return [...this.loans]
           .filter(([, l]) => l.state === LoanState.Drawn)
           .map(([address, loan]) => ({ address, loan }));
+      },
+      exitOf: async (_loan, loanNumber) => {
+        this.exitAsked.push(loanNumber);
+        if (this.exitFails) throw new Error("history unavailable");
+        return this.exit;
       },
       getBalance: async () => this.balance,
       send: async (input) => {
@@ -492,8 +502,11 @@ describe("a Loan whose number changed", () => {
 });
 
 describe("a Loan it could not settle before the window ends", () => {
-  it("raises one alert at the window's end, in the log and to the webhook, and stops asking", async () => {
-    const h = await Harness.create({ deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000) });
+  it("raises one alert at the window's end, in the log and to the webhook, and goes on asking a few times a day", async () => {
+    const h = await Harness.create(
+      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000) },
+      { graceRetrySecs: 3_600, discoveryIntervalSecs: 1_000_000 },
+    );
     h.quote = () => ({
       kind: "unavailable",
       cause: "insufficient-float",
@@ -516,12 +529,38 @@ describe("a Loan it could not settle before the window ends", () => {
     });
     expect(h.events("unsettled-at-window-end")).toHaveLength(1);
     expect(h.events("unsettled-at-window-end")[0]?.level).toBe("error");
+    // the Grace Period: one attempt an hour here (a few a day by default), never a tight loop, and no second alert
     const calls = h.quoteCalls;
-    h.at(2_000);
+    let wake = await h.bot.tick();
+    expect(wake - h.now).toBeLessThanOrEqual(3_600);
+    for (let i = 0; i < 24; i++) {
+      h.now = Math.max(wake, h.now + 1);
+      wake = await h.bot.tick();
+    }
+    expect(h.quoteCalls - calls).toBeGreaterThanOrEqual(20);
+    expect(h.quoteCalls - calls).toBeLessThanOrEqual(26);
+    expect(h.alerts).toHaveLength(1);
+  });
+
+  it("settles in the Grace Period when Collector Crypt pays late", async () => {
+    const h = await Harness.create(
+      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000), recoveryAt: BigInt(T0 + 400) },
+      { graceRetrySecs: 3_600, discoveryIntervalSecs: 1_000_000 },
+    );
+    h.quote = () => ({ kind: "unavailable", cause: "insufficient-float", status: 503, detail: "x" });
     await h.bot.tick();
-    h.at(5_000);
+    h.now = T0 + 1_000;
     await h.bot.tick();
-    expect(h.quoteCalls).toBe(calls);
+    expect(h.alerts).toHaveLength(1);
+    // two days after the window ended the buyback answers again
+    h.quote = () => ({
+      kind: "quote",
+      quote: { ...REAL_QUOTE, price: "28050000" } as unknown as CollectorCryptSettleQuote,
+    });
+    h.now = T0 + 1_000 + 2 * 86_400;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.events("loan-settled")).toHaveLength(1);
     expect(h.alerts).toHaveLength(1);
   });
 
@@ -543,7 +582,8 @@ describe("a Loan it could not settle before the window ends", () => {
     const h = await Harness.create({ deadline: BigInt(T0 - 5_000), windowEnd: BigInt(T0 - 10) });
     await h.bot.tick();
     expect(h.alerts).toHaveLength(1);
-    expect(h.quoteCalls).toBe(0);
+    // one attempt, then the Grace Period's slow cadence
+    expect(h.quoteCalls).toBe(1);
   });
 
   it("logs a webhook that fails instead of crashing", async () => {
@@ -581,5 +621,125 @@ describe("running", () => {
     });
     expect(sleeps[0]).toBe(602);
     expect(h.sent).toHaveLength(1);
+  });
+});
+
+describe("a Loan sold in a Default Sale", () => {
+  const sold: LoanExit = {
+    kind: "default-sold",
+    signature: "SALE",
+    buyer: "BuYeR11111111111111111111111111111111111111" as never,
+    price: 40_000_000n,
+    toPool: 20_200_000n,
+    toPlayer: 19_800_000n,
+  };
+
+  it("is finished, not an error, when it was sold before the Bot looked at it at its Deadline", async () => {
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
+    await h.bot.tick();
+    h.loans.clear();
+    h.exit = sold;
+    h.at(602);
+    await h.bot.tick();
+    expect(h.quoteCalls).toBe(0);
+    expect(h.sent).toHaveLength(0);
+    expect(h.events("loan-default-sold")).toHaveLength(1);
+    expect(h.events("loan-default-sold")[0]).toMatchObject({ level: "info" });
+    expect(h.events("loan-default-sold")[0]?.fields).toMatchObject({
+      buyer: sold.buyer,
+      price: 40_000_000n,
+      signature: "SALE",
+    });
+    expect(h.events("loan-closed-by-other")).toHaveLength(0);
+    expect(h.events("settle-failed")).toHaveLength(0);
+    expect(h.alerts).toHaveLength(0);
+    h.at(10_000);
+    await h.bot.tick();
+    expect(h.quoteCalls).toBe(0);
+  });
+
+  it("is noticed when the sale lands while the Bot's own Settle is failing, and not retried", async () => {
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
+    h.sendResult = () => {
+      h.loans.clear();
+      h.exit = sold;
+      return { ok: false, error: "simulation failed", programError: "AccountNotInitialized" };
+    };
+    await h.bot.tick();
+    h.at(602);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.events("loan-default-sold")).toHaveLength(1);
+    expect(h.events("settle-failed")).toHaveLength(0);
+    h.at(5_000);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.quoteCalls).toBe(1);
+  });
+
+  it("ends the retries of a Loan whose window already ended and was alerted, when it is sold", async () => {
+    const h = await Harness.create(
+      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000) },
+      { graceRetrySecs: 3_600, discoveryIntervalSecs: 1_000_000 },
+    );
+    h.quote = () => ({ kind: "unavailable", cause: "insufficient-float", status: 503, detail: "x" });
+    await h.bot.tick();
+    h.now = T0 + 1_000;
+    await h.bot.tick();
+    expect(h.alerts).toHaveLength(1);
+    const calls = h.quoteCalls;
+    h.loans.clear();
+    h.exit = sold;
+    h.now = T0 + 1_000 + 8 * 86_400;
+    await h.bot.tick();
+    expect(h.events("loan-default-sold")).toHaveLength(1);
+    expect(h.quoteCalls).toBe(calls);
+    h.now += 86_400;
+    await h.bot.tick();
+    expect(h.quoteCalls).toBe(calls);
+    expect(h.alerts).toHaveLength(1);
+  });
+
+  it("is also named when discovery finds the Loan gone", async () => {
+    const h = await Harness.create({ deadline: BigInt(T0 + 5_000), windowEnd: BigInt(T0 + 9_000) });
+    await h.bot.tick();
+    h.loans.clear();
+    h.exit = sold;
+    h.at(120);
+    await h.bot.tick();
+    expect(h.events("loan-default-sold")).toHaveLength(1);
+  });
+
+  it("asks for the exit of the Loan number it tracked", async () => {
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
+    await h.bot.tick();
+    h.loans.clear();
+    h.at(602);
+    await h.bot.tick();
+    expect(h.exitAsked).toEqual([2n]);
+  });
+
+  it("names the other ways a Loan can end, and falls back when the history cannot be read", async () => {
+    for (const [exit, event] of [
+      [{ kind: "settled", signature: "S", caller: "x" as never, price: 1n }, "loan-settled-by-other"],
+      [{ kind: "reclaimed", signature: "R" }, "loan-reclaimed"],
+      [null, "loan-closed-by-other"],
+    ] as const) {
+      const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
+      await h.bot.tick();
+      h.loans.clear();
+      h.exit = exit as LoanExit | null;
+      h.at(602);
+      await h.bot.tick();
+      expect(h.events(event)).toHaveLength(1);
+    }
+    const h = await Harness.create({}, { discoveryIntervalSecs: 1_000_000 });
+    await h.bot.tick();
+    h.loans.clear();
+    h.exitFails = true;
+    h.at(602);
+    await h.bot.tick();
+    expect(h.events("loan-closed-by-other")).toHaveLength(1);
+    expect(h.quoteCalls).toBe(0);
   });
 });

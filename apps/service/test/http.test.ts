@@ -37,6 +37,9 @@ async function start(configure: Parameters<typeof world>[0] = {}, options: Serve
     card: CARD,
     player: w.player.address,
     principal: (20n * USDC).toString(),
+    termsVersion: 2,
+    maxFee: "200000",
+    minDeadline: (NOW + 900n).toString(),
     quote: REAL_QUOTE,
   };
   return { base, body, logger, w };
@@ -128,6 +131,24 @@ describe("POST /attest", () => {
     expect(JSON.stringify(await response.json())).not.toContain("SECRET");
     const logged = t.logger.records.find((r) => r.event === "draw-unavailable");
     expect(logged?.fields.detail).toBeTruthy();
+  });
+});
+
+describe("a request shaped like the old browser's", () => {
+  it("reaches the Attestor and is refused with the reason `invalid-request`, signing nothing", async () => {
+    const t = await start();
+    const old = {
+      card: CARD,
+      player: t.w.player.address,
+      principal: (20n * USDC).toString(),
+      quote: REAL_QUOTE,
+    };
+    const response = await post(t.base, old);
+    expect(response.status).toBe(422);
+    const body = await response.json();
+    expect(body).toMatchObject({ ok: false, kind: "refused", reason: "invalid-request" });
+    expect(body.transaction).toBeUndefined();
+    expect(t.w.state.blockhashCalls).toBe(0);
   });
 });
 

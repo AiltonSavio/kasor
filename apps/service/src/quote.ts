@@ -60,7 +60,9 @@ export function ed25519Message(data: Uint8Array): Uint8Array | null {
  * Reads the `quote` object of a Collector Crypt response (or the whole response) into the fields a Draw needs.
  * Returns what is wrong when it cannot.
  */
-export function parseQuote(raw: unknown): { quote: CollectorCryptQuote } | { error: string } {
+export function parseQuote(
+  raw: unknown,
+): { quote: CollectorCryptQuote & { treasury?: string } } | { error: string } {
   let candidate = raw as Record<string, unknown> | null;
   if (candidate && typeof candidate === "object" && "quote" in candidate && !("price" in candidate)) {
     candidate = candidate.quote as Record<string, unknown> | null;
@@ -99,6 +101,7 @@ export function parseQuote(raw: unknown): { quote: CollectorCryptQuote } | { err
       destinationOwner,
       memo,
       ed25519Instruction: { programId: ED25519_PROGRAM, data: instruction.data },
+      ...(typeof candidate.treasury === "string" ? { treasury: candidate.treasury } : {}),
     },
   };
 }

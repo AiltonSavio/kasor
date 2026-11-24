@@ -6,6 +6,7 @@ import {
   getDrawInstructionDataDecoder,
   getDrawInstructions,
   LoanState,
+  TERMS_VERSION,
 } from "@card-margin/sdk";
 import {
   type Address,
@@ -26,6 +27,7 @@ import {
   type Transaction,
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { readTokenAllowance } from "./allowance";
 import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
@@ -41,6 +43,16 @@ export interface AttestRequest {
   player: string;
   /** USDC base units, a whole number. */
   principal: string | bigint;
+  /**
+   * What the Player was shown and accepted, all three required and none defaulted: a browser tab opened before the
+   * terms existed sends none of them and is refused, not handed a Draw.
+   */
+  /** The terms version, a whole number; this service builds `TERMS_VERSION` only. */
+  termsVersion: number;
+  /** The most the Player accepted as a fee, USDC base units. */
+  maxFee: string | bigint;
+  /** The earliest Deadline the Player accepted, unix seconds. */
+  minDeadline: string | bigint;
   /** The `quote` object of Collector Crypt's response for the Card's Custody, or the whole response. */
   quote: unknown;
 }
@@ -56,6 +68,12 @@ export interface AttestDeps {
    * others. Without one the Draw is about 1,160 bytes with a 256-byte memo, close to the 1,232 limit.
    */
   lookupTables?: Record<Address, Address[]>;
+  /**
+   * Collector Crypt's USDC treasury account, the one `cc_buyback` pays a Settle from as a delegate. When set, the Attestor
+   * reads its delegate and delegated amount before co-signing and refuses a Draw the allowance could not pay. Leave it
+   * out to switch the check off.
+   */
+  allowance?: { treasury: Address };
   /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
   quoteMinLifetimeSecs?: bigint;
 }
@@ -80,6 +98,11 @@ export type RefusalReason =
   | "above-share-limit"
   | "above-loan-cap"
   | "above-total-cap"
+  | "buyback-allowance-too-low"
+  | "buyback-allowance-unavailable"
+  | "terms-version-unsupported"
+  | "fee-above-max"
+  | "deadline-below-min"
   | "draw-too-large";
 
 /** The Attestor could not check, which is not a refusal: try again. */
@@ -92,6 +115,9 @@ export interface DrawSummary {
   player: Address;
   attestor: Address;
   principal: bigint;
+  termsVersion: number;
+  maxFee: bigint;
+  minDeadline: bigint;
   fee: bigint;
   floor: bigint;
   /** From Collector Crypt's `buybackExpiresAt`. */
@@ -132,7 +158,22 @@ const unavailable = (reason: UnavailableReason, detail: string): AttestOutcome =
   detail,
 });
 
-type ParsedRequest = { card: Address; player: Address; principal: bigint; quote: CollectorCryptQuote };
+type ParsedRequest = {
+  card: Address;
+  player: Address;
+  principal: bigint;
+  termsVersion: number;
+  maxFee: bigint;
+  minDeadline: bigint;
+  quote: CollectorCryptQuote & { treasury?: string };
+};
+
+/** A whole number sent as a string of digits or a bigint; never a JavaScript number, which loses precision. */
+function wholeNumber(value: unknown): bigint | null {
+  if (typeof value === "bigint") return value >= 0n ? value : null;
+  if (typeof value === "string" && /^\d{1,20}$/.test(value)) return BigInt(value);
+  return null;
+}
 
 function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   const request = raw as Partial<AttestRequest> | null;
@@ -156,9 +197,55 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
     principal = BigInt(raw_principal);
   else return { error: "principal is not a whole number of USDC base units" };
   if (principal <= 0n) return { error: "principal must be above zero" };
+  const termsVersion = request.termsVersion;
+  if (typeof termsVersion !== "number" || !Number.isInteger(termsVersion) || termsVersion < 0) {
+    return { error: "termsVersion is required: the terms version the Player accepted" };
+  }
+  const maxFee = wholeNumber(request.maxFee);
+  if (maxFee === null)
+    return { error: "maxFee is required: the most the Player accepted as a fee, in USDC base units" };
+  const minDeadline = wholeNumber(request.minDeadline);
+  if (minDeadline === null)
+    return { error: "minDeadline is required: the earliest Deadline the Player accepted, in unix seconds" };
   const parsed = parseQuote(request.quote);
   if ("error" in parsed) return { error: parsed.error };
-  return { card, player, principal, quote: parsed.quote };
+  return { card, player, principal, termsVersion, maxFee, minDeadline, quote: parsed.quote };
+}
+
+const ALLOWANCE_WORDS =
+  "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
+
+/**
+ * Collector Crypt pays a Settle from its treasury account as a delegate with a spending allowance. A Draw whose Quote
+ * is above what is left would fail to settle, so it is refused. Anything the check cannot establish refuses too: the
+ * treasury is missing, is not a token account, has another delegate, is not the one the Quote names, or cannot be read.
+ */
+async function checkAllowance(
+  deps: AttestDeps,
+  input: { policy: Address; quote: CollectorCryptQuote & { treasury?: string } },
+): Promise<AttestOutcome | null> {
+  const treasury = deps.allowance?.treasury;
+  if (!treasury) return null;
+  const unavailableRefusal = (why: string) =>
+    refuse("buyback-allowance-unavailable", `${ALLOWANCE_WORDS} (${why})`);
+  if (input.quote.treasury !== undefined && input.quote.treasury !== treasury) {
+    return unavailableRefusal("the Quote names another treasury than the one checked");
+  }
+  let account: Awaited<ReturnType<Chain["getAccount"]>>;
+  try {
+    account = await deps.chain.getAccount(treasury);
+  } catch {
+    return unavailableRefusal("the treasury account could not be read");
+  }
+  const allowance =
+    account && account.owner === TOKEN_PROGRAM_ADDRESS ? readTokenAllowance(account.data) : null;
+  if (!allowance) return unavailableRefusal("the treasury is not a token account");
+  if (allowance.delegate !== input.policy)
+    return unavailableRefusal("the treasury has no delegate or another one");
+  if (BigInt(input.quote.price) > allowance.delegatedAmount) {
+    return refuse("buyback-allowance-too-low", ALLOWANCE_WORDS);
+  }
+  return null;
 }
 
 async function readChain(chain: Chain, input: { loanAddress: Address; card: Address; player: Address }) {
@@ -194,7 +281,13 @@ export function createAttestor(deps: AttestDeps): (input: AttestRequest) => Prom
 export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
-  const { card, player, principal, quote } = parsed;
+  const { card, player, principal, termsVersion, maxFee, minDeadline, quote } = parsed;
+  if (termsVersion !== TERMS_VERSION) {
+    return refuse(
+      "terms-version-unsupported",
+      `This service builds terms version ${TERMS_VERSION}; the request accepted version ${termsVersion}.`,
+    );
+  }
   const now = (deps.now ?? (() => BigInt(Math.floor(Date.now() / 1_000))))();
 
   const [[loanAddress], [custody]] = await Promise.all([
@@ -258,6 +351,11 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     );
   }
 
+  if (deps.allowance) {
+    const refusal = await checkAllowance(deps, { policy: config.ccPolicy, quote });
+    if (refusal) return refusal;
+  }
+
   const limits = config.limits;
   if (windowEnd <= now) return refuse("window-ended", "The Buyback Window has ended.");
   if (windowEnd > now + limits.maxWindowSecs) {
@@ -269,6 +367,13 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
   }
   const longest = limits.longestLoanSecs.__option === "Some" ? now + limits.longestLoanSecs.value : null;
   const deadline = longest !== null && longest < windowDeadline ? longest : windowDeadline;
+
+  if (deadline < minDeadline) {
+    return refuse(
+      "deadline-below-min",
+      "The Deadline would be earlier than the earliest the Player accepted.",
+    );
+  }
 
   const price = BigInt(quote.price);
   if (principal < limits.minDraw)
@@ -285,6 +390,7 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     return refuse("above-total-cap", "The Pool's total outstanding would pass its cap.");
   }
   const fee = (principal * BigInt(limits.feeBps) + BPS - 1n) / BPS;
+  if (fee > maxFee) return refuse("fee-above-max", "The fee is higher than the most the Player accepted.");
 
   const lifetime = await deps.chain.getLatestBlockhash().catch(() => null);
   if (!lifetime) return unavailable("chain-unreachable", "could not get a blockhash");
@@ -300,6 +406,9 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     poolToken: await findPoolTokenAddress(config.usdcMint),
     playerToken: token.address,
     expectedLoanNumber: loan.loanNumber,
+    termsVersion,
+    maxFee,
+    minDeadline,
     principal,
     quote,
     windowEnd,
@@ -328,6 +437,9 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
     card,
     principal,
     expectedLoanNumber: loan.loanNumber,
+    termsVersion,
+    maxFee,
+    minDeadline,
     windowEnd,
     quote,
     lookupTables: deps.lookupTables ?? {},
@@ -350,6 +462,9 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
       player,
       attestor: deps.attestor.address,
       principal,
+      termsVersion,
+      maxFee,
+      minDeadline,
       fee,
       floor: price,
       windowEnd,
@@ -371,6 +486,9 @@ export function assertDrawTransaction(
     card: Address;
     principal: bigint;
     expectedLoanNumber: bigint;
+    termsVersion: number;
+    maxFee: bigint;
+    minDeadline: bigint;
     windowEnd: bigint;
     quote: CollectorCryptQuote;
     /** The only lookup tables the transaction may use, with what each holds. */
@@ -418,6 +536,9 @@ export function assertDrawTransaction(
   const matches =
     data.principal === expected.principal &&
     data.expectedLoanNumber === expected.expectedLoanNumber &&
+    data.termsVersion === expected.termsVersion &&
+    data.maxFee === expected.maxFee &&
+    data.minDeadline === expected.minDeadline &&
     data.windowEnd === expected.windowEnd &&
     data.ed25519IxIndex === 1 &&
     quote.price === BigInt(expected.quote.price) &&

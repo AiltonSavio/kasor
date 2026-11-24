@@ -101,10 +101,15 @@ export interface AttestorConfig extends CommonConfig {
   lookupTable: Address;
   rateLimitPerMinute: number;
   ccMaxQueue: number;
+  /** Collector Crypt's USDC treasury account to read the buyback allowance from; undefined when the check is off. */
+  allowanceTreasury: Address | undefined;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
   const r = new Reader(env);
+  const check = r.string("CC_ALLOWANCE_CHECK", "on");
+  if (check !== "on" && check !== "off") r.problems.push("CC_ALLOWANCE_CHECK must be on or off");
+  const treasuryText = check === "off" ? undefined : r.address("CC_TREASURY_ACCOUNT");
   const config = {
     ...common(r),
     attestorKeyFile: r.required("ATTESTOR_KEY_FILE"),
@@ -114,6 +119,7 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     lookupTable: r.address("LOOKUP_TABLE"),
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
+    allowanceTreasury: treasuryText || undefined,
   };
   r.finish();
   return config;
@@ -125,6 +131,7 @@ export interface BotConfig extends CommonConfig {
   discoveryIntervalSecs: number;
   retryBaseSecs: number;
   retryMaxSecs: number;
+  graceRetrySecs: number;
   confirmTimeoutSecs: number;
   alertWebhookUrl: string | undefined;
   /** Below this balance the Bot logs a warning at start and after each failed send. */
@@ -149,6 +156,7 @@ export function loadBotConfig(env: Env): BotConfig {
     discoveryIntervalSecs,
     retryBaseSecs,
     retryMaxSecs,
+    graceRetrySecs: r.int("GRACE_RETRY_SECS", 21_600, 600, 604_800),
     confirmTimeoutSecs: r.int("CONFIRM_TIMEOUT_SECS", 60, 10, 600),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
     dryRun: r.string("DRY_RUN", "") === "1",
