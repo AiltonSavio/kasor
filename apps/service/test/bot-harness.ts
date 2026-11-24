@@ -1,13 +1,37 @@
 import { type CollectorCryptSettleQuote, findCardMarginPda, type Loan, LoanState } from "@card-margin/sdk";
-import { type Address, generateKeyPairSigner, type Instruction, type TransactionSigner } from "@solana/kit";
+import {
+  type Address,
+  generateKeyPair,
+  generateKeyPairSigner,
+  getAddressEncoder,
+  getAddressFromPublicKey,
+  getBase64Decoder,
+  type Instruction,
+  signBytes,
+  type TransactionSigner,
+} from "@solana/kit";
 import { type Alert, type BotSettings, SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
 import type { BotChain, LoanExit, SendResult } from "../src/chain";
 import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
+import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
-import { CARD, CUSTODY, coreAsset, devnetConfig, loanAddress, loanFor, REAL_QUOTE, USDC } from "./support";
+import {
+  CARD,
+  CC_PROGRAM,
+  CUSTODY,
+  coreAsset,
+  devnetConfig,
+  loanAddress,
+  loanFor,
+  POLICY,
+  REAL_QUOTE,
+  USDC,
+  USDC_MINT,
+} from "./support";
 
+const ED25519 = "Ed25519SigVerify111111111111111111111111111";
 export const T0 = 1_795_000_000;
 export const FLOOR = 28_050_000n;
 export const SETTINGS: BotSettings = {
@@ -50,6 +74,12 @@ export class Harness {
   statuses = new Map<string, "confirmed" | "failed" | "unknown">();
   emails: EmailStore = memoryEmailStore();
   mails: { to: string; subject: string; text: string }[] = [];
+  /** The key Collector Crypt signs its Quotes with, as the policy account names it. */
+  quoteKey!: CryptoKeyPair;
+  /** `quote` is handed to the Bot exactly as given, instead of being signed for the request. */
+  rawQuotes = false;
+  /** The policy account cannot be read. */
+  policyMissing = false;
   mailerFails: () => boolean = () => false;
   /** Whether the mailer really delivers; false is the logging sender's answer. */
   mailerDelivers = true;
@@ -71,6 +101,7 @@ export class Harness {
 
   static async create(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
     const h = new Harness();
+    h.quoteKey = await generateKeyPair();
     h.signer = await generateKeyPairSigner();
     h.loanAddr = await loanAddress();
     const player = (await generateKeyPairSigner()).address;
@@ -79,6 +110,56 @@ export class Harness {
     h.cards.set(CARD, h.loanAddr);
     h.bot = h.build(settings);
     return h;
+  }
+
+  /**
+   * A Quote Collector Crypt could have signed: the digest of the Custody, the Card and the price, signed by `key` (the policy's
+   * quote signer unless a test says otherwise), in the shape of the API's response.
+   */
+  async signedQuote(options: {
+    price: bigint | string;
+    card?: Address;
+    custody?: Address;
+    expiresAt?: number;
+    key?: CryptoKeyPair;
+  }): Promise<CollectorCryptSettleQuote> {
+    const key = options.key ?? this.quoteKey;
+    const base = { ...REAL_QUOTE, price: String(options.price) } as unknown as CollectorCryptSettleQuote;
+    const expiresAt = options.expiresAt ?? this.now + 600;
+    const full = { ...base, expiresAt };
+    const digest = quoteDigest({
+      ccProgram: CC_PROGRAM,
+      seller: options.custody ?? CUSTODY,
+      asset: options.card ?? CARD,
+      paymentMint: USDC_MINT,
+      quote: full,
+    });
+    const signature = await signBytes(key.privateKey, digest);
+    const data = new Uint8Array(144);
+    const view = new DataView(data.buffer);
+    data.set([1, 0], 0);
+    for (const [at, value] of [
+      [2, 48],
+      [4, 0xffff],
+      [6, 16],
+      [8, 0xffff],
+      [10, 112],
+      [12, 32],
+      [14, 0xffff],
+    ] as const) {
+      view.setUint16(at, value, true);
+    }
+    data.set(getAddressEncoder().encode(await getAddressFromPublicKey(key.publicKey)), 16);
+    data.set(signature, 48);
+    data.set(digest, 112);
+    return { ...full, ed25519Instruction: { programId: ED25519, data: getBase64Decoder().decode(data) } };
+  }
+
+  /** The `cc_buyback` policy account as the chain would serve it, naming the quote signer. */
+  private async policyAccount() {
+    const data = new Uint8Array(1_932);
+    data.set(getAddressEncoder().encode(await getAddressFromPublicKey(this.quoteKey.publicKey)), 72);
+    return { address: POLICY, owner: CC_PROGRAM, data };
   }
 
   /** The Loan `create` made. */
@@ -105,6 +186,7 @@ export class Harness {
       },
       getAccount: async (a) => {
         if (this.throwingCards.has(a)) throw new Error("the account could not be read");
+        if (a === POLICY) return this.policyMissing ? null : this.policyAccount();
         return this.cards.has(a) ? coreAsset(CUSTODY) : null;
       },
       getLatestBlockhash: async () => ({ blockhash: "x" as never, lastValidBlockHeight: 1n }),
@@ -141,9 +223,19 @@ export class Harness {
     };
     const cc: CollectorCrypt = {
       buybackWindow: async () => ({ kind: "no-buyback" }),
-      requestQuote: async () => {
+      requestQuote: async (request) => {
         this.quoteCalls++;
-        return this.quote();
+        const outcome = this.quote();
+        if (outcome.kind !== "quote" || this.rawQuotes) return outcome;
+        // a Quote Collector Crypt would really sign for this Card's Custody at the price the test chose
+        return {
+          kind: "quote",
+          quote: await this.signedQuote({
+            price: outcome.quote.price,
+            card: request.card as Address,
+            custody: request.custody as Address,
+          }),
+        };
       },
     };
     return new SettleBot({

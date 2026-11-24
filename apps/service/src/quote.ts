@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import type { CollectorCryptQuote } from "@card-margin/sdk";
-import { type Address, address, getAddressEncoder, getBase64Encoder } from "@solana/kit";
+import {
+  type Address,
+  address,
+  getAddressDecoder,
+  getAddressEncoder,
+  getBase64Encoder,
+  getPublicKeyFromAddress,
+  verifySignature,
+} from "@solana/kit";
 
 export const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");
 
@@ -116,4 +124,86 @@ export function expectedQuote(quote: CollectorCryptQuote) {
     memo: quote.memo,
     ed25519Data: quote.ed25519Instruction.data,
   };
+}
+
+const POLICY_LEN = 1_932;
+const POLICY_SIGNER_OFFSET = 72;
+
+/** The Quote signer in a `cc_buyback` policy account (bytes 72 to 104), or null when the data is not the expected length. */
+export function readPolicySigner(data: Uint8Array): Address | null {
+  if (data.length !== POLICY_LEN) return null;
+  return getAddressDecoder().decode(data, POLICY_SIGNER_OFFSET);
+}
+
+const THIS_INSTRUCTION = 0xffff;
+
+/** The signature, public key and message of an Ed25519 verification instruction that verifies one signature in itself. */
+export function ed25519Parts(
+  data: Uint8Array,
+): { publicKey: Uint8Array; signature: Uint8Array; message: Uint8Array } | null {
+  if (data.length < 16 || data[0] !== 1) return null;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const field = (i: number) => view.getUint16(2 + 2 * i, true);
+  if (field(1) !== THIS_INSTRUCTION || field(3) !== THIS_INSTRUCTION || field(6) !== THIS_INSTRUCTION)
+    return null;
+  if (field(5) !== 32) return null;
+  const [sigAt, pkAt, msgAt] = [field(0), field(2), field(4)];
+  if (sigAt + 64 > data.length || pkAt + 32 > data.length || msgAt + 32 > data.length) return null;
+  return {
+    signature: data.slice(sigAt, sigAt + 64),
+    publicKey: data.slice(pkAt, pkAt + 32),
+    message: data.slice(msgAt, msgAt + 32),
+  };
+}
+
+/** True when the Quote's signed message is the digest of this Custody, this Card and the Quote's own fields. */
+export function quoteIsForCustody(
+  quote: CollectorCryptQuote,
+  context: { ccProgram: Address; usdcMint: Address; custody: Address; card: Address },
+): boolean {
+  const message = ed25519Message(new Uint8Array(getBase64Encoder().encode(quote.ed25519Instruction.data)));
+  if (!message) return false;
+  const digest = quoteDigest({
+    ccProgram: context.ccProgram,
+    seller: context.custody,
+    asset: context.card,
+    paymentMint: context.usdcMint,
+    quote,
+  });
+  return Buffer.compare(Buffer.from(message), Buffer.from(digest)) === 0;
+}
+
+/**
+ * Why a Quote is not good enough to settle on, or null when it is: it names this Custody and this Card, it is signed by
+ * the quote signer in the policy account, it has not expired and its price is above zero. A Quote that fails any of these
+ * says nothing about whether Collector Crypt will buy the Card, so the Bot never forfeits on it.
+ */
+export async function quoteProblem(
+  quote: CollectorCryptQuote,
+  context: {
+    ccProgram: Address;
+    usdcMint: Address;
+    custody: Address;
+    card: Address;
+    /** The data of the `cc_buyback` policy account, or null when it could not be read. */
+    policyData: Uint8Array | null;
+    /** Unix seconds. */
+    now: number;
+  },
+): Promise<string | null> {
+  if (BigInt(quote.price) <= 0n) return "price-not-positive";
+  if (quote.expiresAt <= context.now) return "expired";
+  if (!quoteIsForCustody(quote, context)) return "not-for-this-custody";
+  const signer = context.policyData ? readPolicySigner(context.policyData) : null;
+  if (!signer) return "policy-unreadable";
+  const parts = ed25519Parts(new Uint8Array(getBase64Encoder().encode(quote.ed25519Instruction.data)));
+  if (!parts || getAddressDecoder().decode(parts.publicKey) !== signer)
+    return "not-signed-by-the-policy-signer";
+  try {
+    const key = await getPublicKeyFromAddress(signer);
+    const valid = await verifySignature(key, parts.signature as never, parts.message);
+    return valid ? null : "signature-invalid";
+  } catch {
+    return "signature-invalid";
+  }
 }

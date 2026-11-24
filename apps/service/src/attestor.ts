@@ -19,7 +19,6 @@ import {
   createTransactionMessage,
   getBase58Decoder,
   getBase64Decoder,
-  getBase64Encoder,
   getTransactionEncoder,
   type KeyPairSigner,
   pipe,
@@ -32,7 +31,7 @@ import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { type EmailStore, isEmail } from "./email";
-import { ed25519Message, expectedQuote, parseQuote, quoteDigest } from "./quote";
+import { expectedQuote, parseQuote, quoteIsForCustody } from "./quote";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
 const _COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
@@ -516,15 +515,8 @@ async function attest(
       "The Quote expires too soon to sign and send: ask Collector Crypt for a new one.",
     );
   }
-  const message = ed25519Message(Buffer.from(getBase64Encoder().encode(quote.ed25519Instruction.data)));
-  const digest = quoteDigest({
-    ccProgram: config.ccProgram,
-    seller: custody,
-    asset: card,
-    paymentMint: config.usdcMint,
-    quote,
-  });
-  if (!message || Buffer.compare(Buffer.from(message), Buffer.from(digest)) !== 0) {
+  // One function decides whether a Quote is for this Custody and Card; the Bot uses it before it forfeits on a Quote.
+  if (!quoteIsForCustody(quote, { ccProgram: config.ccProgram, usdcMint: config.usdcMint, custody, card })) {
     return refuse(
       "quote-does-not-match",
       "The Quote is not Collector Crypt's offer for this Card's Custody.",

@@ -7,13 +7,16 @@ import {
   getSettleInstructionDataDecoder,
   LoanState,
 } from "@card-margin/sdk";
-import { address, type Instruction } from "@solana/kit";
+import { address, generateKeyPair, getBase64Decoder, getBase64Encoder, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { QuoteFailure, QuoteOutcome } from "../src/cc";
 import type { LoanExit } from "../src/chain";
 import { Harness, T0 } from "./bot-harness";
-import { CARD, CC_PROGRAM, POLICY, REAL_QUOTE, TREASURY_WALLET, USDC_MINT } from "./support";
+import { CARD, REAL_QUOTE, TREASURY_WALLET, USDC_MINT } from "./support";
 
+/** Two more Cards, for the tests with several Loans. Neither is an account any instruction names. */
+const CARD_B = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
+const CARD_C = address("HZ5diKa4mpoTfoWvCqZcvs2bcx396VcDt7Agf62u66DV");
 const BIG = { discoveryIntervalSecs: 100_000_000 };
 /** The Loan `Harness.create` makes was drawn at T0 - 900 and its window ends at T0 + 3600: ten days after the Draw wins. */
 const START = Number(forfeitStart(BigInt(T0 + 3_600), BigInt(T0 - 900)));
@@ -37,6 +40,15 @@ const FORFEIT_DISCRIMINATOR = (instructions: readonly Instruction[]) => {
   const data = instructions.at(-1)?.data ?? new Uint8Array();
   return getForfeitInstructionDataDecoder().decode(data);
 };
+
+/** Ticks at each moment the Bot asks to be woken, until `to`, then once at `to`. */
+async function advance(h: Harness, to: number) {
+  while (h.now < to) {
+    const wake = await h.bot.tick();
+    h.now = Math.min(Math.max(wake, h.now + 1), to);
+  }
+  await h.bot.tick();
+}
 
 async function discovered(loanOverrides = {}, settings = {}) {
   const h = await Harness.create(loanOverrides, { ...BIG, ...settings });
@@ -123,8 +135,8 @@ describe("forfeiting an unpaid Loan", () => {
 
   it("forfeits every eligible Loan, not a chosen few", async () => {
     const h = await discovered();
-    const other = POLICY;
-    const third = CC_PROGRAM;
+    const other = CARD_B;
+    const third = CARD_C;
     await h.addLoan(other, { loanNumber: 51n, drawnAt: BigInt(T0 - 900), windowEnd: BigInt(T0 + 3_600) });
     await h.addLoan(third, { loanNumber: 52n, drawnAt: BigInt(T0 - 900), windowEnd: BigInt(T0 + 3_600) });
     h.bot = h.build({ ...BIG });
@@ -271,12 +283,17 @@ describe("a Settle always comes first", () => {
 
     it("applies to every eligible Loan alike, not to a chosen few", async () => {
       const h = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
-      await h.addLoan(POLICY, { loanNumber: 51n, drawnAt: BigInt(T0 - 900), windowEnd: BigInt(T0 + 3_600) });
+      await h.addLoan(CARD_B, {
+        loanNumber: 51n,
+        drawnAt: BigInt(T0 - 900),
+        windowEnd: BigInt(T0 + 3_600),
+      });
       h.bot = h.build({ ...BIG, forfeitWhenUnknownAfterSecs: WAIT });
       await h.bot.tick();
       h.quote = () => unknown("api-down");
-      h.now = START + WAIT + SLACK;
+      h.now = SEND;
       await h.bot.tick();
+      await advance(h, SEND + WAIT);
       expect(h.sent).toHaveLength(2);
     });
 
@@ -489,6 +506,216 @@ describe("a Loan that closed", () => {
     h.at(602);
     await h.bot.tick();
     expect(h.events("loan-closed-by-other")).toHaveLength(1);
+  });
+});
+
+describe("a Quote counts as under the debt only if it was good enough to settle on", () => {
+  const quoteFor = async (h: Harness, options: Parameters<Harness["signedQuote"]>[0]) => {
+    h.rawQuotes = true;
+    const q = await h.signedQuote(options);
+    h.quote = () => ({ kind: "quote", quote: q });
+  };
+  const noForfeit = async (h: Harness, why: string) => {
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(0);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    expect(h.alerts.find((a) => a.event === "forfeit-held-unknown-quote")?.lastReason).toBe(
+      `quote-invalid:${why}`,
+    );
+  };
+
+  it("forfeits on a Quote that is valid in every way and one base unit under the debt", async () => {
+    const h = await discovered();
+    await quoteFor(h, { price: 20_199_999n, expiresAt: SEND + 600 });
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(1);
+  });
+
+  it("does not forfeit on a Quote with a price of zero", async () => {
+    const h = await discovered();
+    await quoteFor(h, { price: 0n, expiresAt: SEND + 600 });
+    await noForfeit(h, "price-not-positive");
+  });
+
+  it("does not forfeit on a Quote that has already expired", async () => {
+    const h = await discovered();
+    await quoteFor(h, { price: 20_199_999n, expiresAt: SEND - 1 });
+    await noForfeit(h, "expired");
+    const epoch = await discovered();
+    await quoteFor(epoch, { price: 20_199_999n, expiresAt: 1_000 });
+    await noForfeit(epoch, "expired");
+  });
+
+  it("does not forfeit on a Quote whose Ed25519 data is not the digest of it, as with junk data", async () => {
+    const h = await discovered();
+    h.rawQuotes = true;
+    h.quote = () => ({
+      kind: "quote",
+      quote: {
+        ...REAL_QUOTE,
+        price: "20199999",
+        expiresAt: SEND + 600,
+      } as unknown as CollectorCryptSettleQuote,
+    });
+    await noForfeit(h, "not-for-this-custody");
+  });
+
+  it("does not forfeit on a Quote for another Card or another Custody", async () => {
+    const card = await discovered();
+    await quoteFor(card, { price: 20_199_999n, expiresAt: SEND + 600, card: CARD_B });
+    await noForfeit(card, "not-for-this-custody");
+    const custody = await discovered();
+    await quoteFor(custody, { price: 20_199_999n, expiresAt: SEND + 600, custody: CARD_C });
+    await noForfeit(custody, "not-for-this-custody");
+  });
+
+  it("does not forfeit on a Quote signed by a key that is not the policy's quote signer", async () => {
+    const h = await discovered();
+    await quoteFor(h, { price: 20_199_999n, expiresAt: SEND + 600, key: await generateKeyPair() });
+    await noForfeit(h, "not-signed-by-the-policy-signer");
+  });
+
+  it("does not forfeit on a Quote whose signature does not verify", async () => {
+    const h = await discovered();
+    h.rawQuotes = true;
+    const q = await h.signedQuote({ price: 20_199_999n, expiresAt: SEND + 600 });
+    const bytes = new Uint8Array(getBase64Encoder().encode(q.ed25519Instruction.data));
+    bytes[50] = (bytes[50] ?? 0) ^ 0xff;
+    h.quote = () => ({
+      kind: "quote",
+      quote: {
+        ...q,
+        ed25519Instruction: { ...q.ed25519Instruction, data: getBase64Decoder().decode(bytes) },
+      },
+    });
+    await noForfeit(h, "signature-invalid");
+  });
+
+  it("does not forfeit when the policy account cannot be read, since the signer is then not known", async () => {
+    const h = await discovered();
+    await quoteFor(h, { price: 20_199_999n, expiresAt: SEND + 600 });
+    h.policyMissing = true;
+    await noForfeit(h, "policy-unreadable");
+  });
+
+  it("does not settle on such a Quote either", async () => {
+    const h = await discovered();
+    await quoteFor(h, { price: 50_000_000n, expiresAt: SEND + 600, key: await generateKeyPair() });
+    h.now = T0 + 602;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(0);
+  });
+});
+
+describe("the switch counts an unbroken run of unknown answers", () => {
+  const WAIT = 86_400;
+  const WEEK = 7 * 86_400;
+
+  it("a week of covering Quotes whose Settle fails, then one 503, does not forfeit", async () => {
+    const h = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
+    h.quote = () => quoteAt("28050000");
+    h.sendResult = () => ({ ok: false, error: "simulation failed", programError: "AllowanceExhausted" });
+    h.now = T0 + 602;
+    await advance(h, SEND + WEEK);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    // the first answer that is unknown starts the run, at the next time the Bot asks
+    h.quote = () => unknown("insufficient-float");
+    h.sendResult = () => ({ ok: true, signature: "SIG" });
+    const first = await h.bot.tick();
+    h.now = Math.max(first, h.now + 1);
+    await h.bot.tick();
+    const startOfRun = h.now;
+    expect(h.sent.every((sent) => sent.instructions.length === 3)).toBe(true);
+    await advance(h, startOfRun + WAIT - 1);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    await advance(h, startOfRun + WAIT);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(1);
+  });
+
+  it("any valid Quote that is not under the debt starts the count again", async () => {
+    const h = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
+    h.quote = () => unknown("api-down");
+    h.now = SEND;
+    await h.bot.tick();
+    // most of the way to the switch, a covering Quote arrives and its Settle fails
+    h.quote = () => quoteAt("28050000");
+    h.sendResult = () => ({ ok: false, error: "simulation failed", programError: "AllowanceExhausted" });
+    await advance(h, SEND + WAIT - 3_600);
+    const resetAt = h.now;
+    // then the answers are unknown again: the run starts over from here
+    h.quote = () => unknown("api-down");
+    h.sendResult = () => ({ ok: true, signature: "SIG" });
+    // a day short of the switch counted from the covering Quote, nothing is forfeited, though the first unknown answer is old
+    await advance(h, resetAt + WAIT - 1);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    // and a run that has gone unbroken for the whole wait since then does forfeit
+    await advance(h, resetAt + WAIT + 21_600 + 1);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(1);
+  });
+});
+
+describe("a settle state that cannot be read", () => {
+  const unreadable = (h: Harness) => {
+    h.settleState = {
+      ...h.settleState,
+      get: async () => Promise.reject(new Error("the settle state cannot be parsed")),
+    };
+    h.bot = h.build(BIG);
+  };
+
+  it("keeps the Loan tracked, alerts, and does not forfeit it", async () => {
+    const h = await Harness.create({}, BIG);
+    unreadable(h);
+    h.quote = () => noQuote;
+    await h.bot.tick();
+    expect(h.events("loan-discovered")).toHaveLength(1);
+    expect(h.alerts.filter((a) => a.event === "settle-state-unreadable")).toHaveLength(1);
+    h.now = SEND;
+    await h.bot.tick();
+    h.now = SEND + 100_000;
+    await h.bot.tick();
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    expect(h.sent).toHaveLength(0);
+    expect(h.alerts.filter((a) => a.event === "settle-state-unreadable")).toHaveLength(1);
+  });
+
+  it("goes on trying to settle it, since that is harmless, and forfeits once a person has repaired the file", async () => {
+    const h = await Harness.create({}, BIG);
+    const good = h.settleState;
+    unreadable(h);
+    h.quote = () => noQuote;
+    await h.bot.tick();
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    h.settleState = good;
+    h.bot = h.build(BIG);
+    h.now = SEND + 100_000;
+    await h.bot.tick();
+    expect(h.events("loan-forfeit-sent")).toHaveLength(1);
+  });
+
+  it("stops blocking as soon as the file reads again, without a restart", async () => {
+    const h = await Harness.create({}, BIG);
+    let broken = true;
+    const good = h.settleState;
+    h.settleState = {
+      ...good,
+      get: async (c, n) => (broken ? Promise.reject(new Error("unreadable")) : good.get(c, n)),
+    };
+    h.bot = h.build(BIG);
+    h.quote = () => noQuote;
+    await h.bot.tick();
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+    broken = false;
+    h.now = SEND + 100_000;
+    await h.bot.tick();
+    expect(h.events("loan-forfeit-sent")).toHaveLength(1);
   });
 });
 
@@ -855,7 +1082,7 @@ describe("a Settle that was sent is written down before it is broadcast", () => 
 describe("one Loan that throws does not stop the others", () => {
   it("settles the later Loan, backs the failing one off, alerts once, and does not loop", async () => {
     const h = await discovered();
-    const other = POLICY;
+    const other = CARD_B;
     await h.addLoan(other, { loanNumber: 51n, drawnAt: BigInt(T0 - 900), windowEnd: BigInt(T0 + 3_600) });
     h.bot = h.build(BIG);
     await h.bot.tick();

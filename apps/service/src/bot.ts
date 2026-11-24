@@ -15,6 +15,7 @@ import type { BotChain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
 import type { Logger } from "./log";
+import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
 /** A message waits until the Deadline is this far past, so a Settle that is about to confirm is not announced as failed. */
@@ -59,7 +60,8 @@ export type AlertEvent =
   | "forfeit-held-unknown-quote"
   | "forfeit-held-covering-quote"
   | "loan-job-failed"
-  | "email-send-unresolved";
+  | "email-send-unresolved"
+  | "settle-state-unreadable";
 
 /** Sent to the webhook, and logged, for a Loan that needs a person's eyes. */
 export interface Alert {
@@ -109,6 +111,10 @@ interface Tracked {
   pendingSettle?: { signature: string; lastValidBlockHeight: bigint };
   /** Consecutive times a pass over this Loan threw; the wait before the next one grows with it. */
   failures: number;
+  /** Since when the answers have been unknown without a break; any valid Quote that is not under the debt ends the run. */
+  unknownSince?: number;
+  /** The settle state file could not be read: a Settle may be pending, so the Loan is not forfeited until it is. */
+  stateUnreadable?: boolean;
   /** When to look at this Loan next; `Infinity` once nothing more can be done for it. */
   nextAt: number;
   attempts: number;
@@ -235,18 +241,20 @@ export class SettleBot {
       seen.add(address);
       const known = this.tracked.get(address);
       if (known && known.loanNumber === loan.loanNumber) continue;
-      let pending: Awaited<ReturnType<SettleStateStore["get"]>>;
+      let pending: Awaited<ReturnType<SettleStateStore["get"]>> = null;
+      let unreadable = false;
       try {
         pending = await this.deps.settleState.get(loan.card, loan.loanNumber);
       } catch (error) {
-        // Without what was sent before, this Loan is not touched: it is looked at again at the next discovery.
+        // A Settle may be pending in a file that cannot be read: the Loan is still looked after, but never forfeited.
+        unreadable = true;
         logger.error("settle-state-failed", { loan: address, error: describe(error) });
-        continue;
       }
       this.tracked.set(address, {
         address,
         loan,
         ...(pending ? { pendingSettle: pending } : {}),
+        ...(unreadable ? { stateUnreadable: true } : {}),
         loanNumber: loan.loanNumber,
         alerted: false,
         raised: new Map<AlertEvent, number>(),
@@ -255,6 +263,7 @@ export class SettleBot {
         attempts: 0,
         lastReason: "none",
       });
+      if (unreadable) await this.raiseUnreadable(this.tracked.get(address) as Tracked);
       logger.info("loan-discovered", {
         loan: address,
         card: loan.card,
@@ -363,7 +372,9 @@ export class SettleBot {
     const sendAt = this.forfeitSendAt(entry.loan);
     if (now < sendAt) entry.nextAt = Math.min(entry.nextAt, sendAt);
     const after = settings.forfeitWhenUnknownAfterSecs;
-    if (after !== undefined && now < sendAt + after) entry.nextAt = Math.min(entry.nextAt, sendAt + after);
+    if (after !== undefined && entry.unknownSince !== undefined && now < entry.unknownSince + after) {
+      entry.nextAt = Math.min(entry.nextAt, entry.unknownSince + after);
+    }
   }
 
   /** Looks at a Settle that was sent and not seen to confirm. True when it is still unknown and the Loan must wait. */
@@ -411,6 +422,7 @@ export class SettleBot {
       return;
     }
 
+    if (entry.stateUnreadable) await this.rereadSettleState(entry);
     const [config, cardAccount] = await Promise.all([chain.getConfig(), chain.getAccount(loan.card)]);
     const asset = cardAccount?.owner === CORE_PROGRAM ? parseCoreAsset(cardAccount.data) : null;
     const fields = { loan: entry.address, card: loan.card, attempt: entry.attempts + 1 };
@@ -429,7 +441,15 @@ export class SettleBot {
     const noticeAt = Number(loan.deadline) + NOTICE_AFTER_DEADLINE_SECS;
     const noticeDue = now < noticeAt && (await this.messageStillDue(entry));
     entry.lastReason = outcome.reason;
+    // The run of unknown answers, which the operator's switch counts: any valid Quote that is not under the debt ends it.
+    if (outcome.kind === "unknown-quote") entry.unknownSince ??= now;
+    else entry.unknownSince = undefined;
     if (now >= this.forfeitSendAt(loan) && asset) {
+      if (entry.stateUnreadable) {
+        logger.warn("forfeit-held-settle-state", fields);
+        this.retryLater(entry, "settle-state-unreadable");
+        return;
+      }
       if (outcome.kind === "no-covering-quote") return this.forfeit(entry, config, asset.collection);
       if (outcome.kind === "failed") {
         await this.raise(
@@ -443,7 +463,9 @@ export class SettleBot {
         const forced =
           after !== undefined &&
           !NEEDS_A_PERSON.has(outcome.reason as QuoteFailure) &&
-          now >= this.forfeitSendAt(loan) + after;
+          !outcome.reason.startsWith("quote-invalid") &&
+          entry.unknownSince !== undefined &&
+          now - entry.unknownSince >= after;
         if (forced) return this.forfeit(entry, config, asset.collection);
         logger.warn("forfeit-held-unknown-quote", { ...fields, cause: outcome.reason });
         await this.raise(
@@ -467,7 +489,7 @@ export class SettleBot {
     collection: Address,
     fields: { loan: Address; card: Address; attempt: number },
   ): Promise<SettleOutcome> {
-    const { cc, logger } = this.deps;
+    const { chain, cc, logger } = this.deps;
     const loan = entry.loan;
     const now = this.deps.now();
     const [custody] = await findCardMarginPda("custody", loan.card);
@@ -485,6 +507,27 @@ export class SettleBot {
       return { kind: "unknown-quote", reason: outcome.cause };
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
+    // Only a Quote that could have been settled on says anything: it names this Custody and Card, is signed by the policy's
+    // quote signer, has not expired and has a price. Anything else is not an answer, so it never leads to a forfeit.
+    let policyData: Uint8Array | null = null;
+    try {
+      const policy = await chain.getAccount(config.ccPolicy);
+      policyData = policy && policy.owner === config.ccProgram ? policy.data : null;
+    } catch {
+      policyData = null;
+    }
+    const problem = await quoteProblem(quote, {
+      ccProgram: config.ccProgram,
+      usdcMint: config.usdcMint,
+      custody,
+      card: loan.card,
+      policyData,
+      now,
+    });
+    if (problem) {
+      logger.warn("quote-invalid", { ...fields, problem });
+      return { kind: "unknown-quote", reason: `quote-invalid:${problem}` };
+    }
     const price = BigInt(quote.price);
     const debt = loan.principal + loan.fee;
     const recovering = now >= Number(loan.recoveryAt);
@@ -583,6 +626,25 @@ export class SettleBot {
       await this.deps.settleState.delete(entry.loan.card, entry.loanNumber);
     } catch (error) {
       this.deps.logger.warn("settle-state-failed", { loan: entry.address, error: describe(error) });
+    }
+  }
+
+  private async raiseUnreadable(entry: Tracked): Promise<void> {
+    await this.raise(
+      entry,
+      "settle-state-unreadable",
+      `Card Margin: the file that says whether a Settle of Loan ${entry.address} is pending cannot be read. The Loan is not forfeited until a person repairs or removes it.`,
+    );
+  }
+
+  /** Reads the settle state again after it could not be read: the block ends the moment the file reads. */
+  private async rereadSettleState(entry: Tracked): Promise<void> {
+    try {
+      const pending = await this.deps.settleState.get(entry.loan.card, entry.loanNumber);
+      entry.stateUnreadable = false;
+      entry.pendingSettle = pending ?? undefined;
+    } catch {
+      await this.raiseUnreadable(entry);
     }
   }
 
