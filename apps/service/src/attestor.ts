@@ -17,6 +17,7 @@ import {
   compressTransactionMessageUsingAddressLookupTables,
   createNoopSigner,
   createTransactionMessage,
+  getBase58Decoder,
   getBase64Decoder,
   getBase64Encoder,
   getTransactionEncoder,
@@ -523,16 +524,26 @@ async function attest(
     lookupTables: deps.lookupTables ?? {},
   });
 
+  const [signatures] = await deps.attestor.signTransactions([unsigned]);
+  const signature = signatures?.[deps.attestor.address];
+  if (!signature) throw new Error("the Attestor's signer returned no signature");
+  // The address waits as pending under this signature, which is in the transaction the Player signs and nowhere else:
+  // only the Bot finding that exact transaction on chain for the Loan makes it active.
   if (email !== undefined && deps.emails !== "off") {
     try {
-      await deps.emails.put({ email, player, card, loanNumber: loan.loanNumber });
+      await deps.emails.put({
+        email,
+        player,
+        card,
+        loanNumber: loan.loanNumber,
+        attestorSignature: getBase58Decoder().decode(signature),
+        createdAt: Number(now),
+        state: "pending",
+      });
     } catch {
       return unavailable("email-store-unavailable", "the email store could not be written");
     }
   }
-  const [signatures] = await deps.attestor.signTransactions([unsigned]);
-  const signature = signatures?.[deps.attestor.address];
-  if (!signature) throw new Error("the Attestor's signer returned no signature");
   const signed = { ...unsigned, signatures: { ...unsigned.signatures, [deps.attestor.address]: signature } };
 
   return {

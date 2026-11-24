@@ -192,3 +192,35 @@ describe("a bounded queue", () => {
     expect(results[1]).toMatchObject({ kind: "unavailable", cause: "busy" });
   });
 });
+
+describe("a Quote must be valid to be a Quote", () => {
+  const bad: [string, Record<string, unknown>][] = [
+    ["a price that is not a whole number", { price: "abc" }],
+    ["a price with a decimal point", { price: "1.5" }],
+    ["a negative price", { price: "-5" }],
+    ["a price above u64", { price: "18446744073709551616" }],
+    ["a quote id that is not a whole number", { quoteId: "x1" }],
+    ["a marker that is not an address", { quoteMarker: "" }],
+    ["a treasury that is not an address", { treasury: "not an address" }],
+    ["a rent vault that is not an address", { rentVault: "0" }],
+    ["a destination that is not an address", { destinationOwner: "nope" }],
+    ["an expiry that is not a unix time", { expiresAt: 1.5 }],
+  ];
+
+  it.each(bad)("answers as no Quote for %s, never throws later", async (_name, override) => {
+    const body = { ...quoteFixture.response, quote: { ...quoteFixture.response.quote, ...override } };
+    const { fetchFn } = fakeFetch(() => ({ status: 200, body }));
+    const cc = createCollectorCrypt({ baseUrl: "https://cc.example", fetch: fetchFn });
+    expect(await cc.requestQuote({ card: CARD, custody: CUSTODY, sellerProgram: PROGRAM })).toMatchObject({
+      kind: "unavailable",
+    });
+  });
+
+  it("accepts the real Quote", async () => {
+    const { fetchFn } = fakeFetch(() => ({ status: 200, body: quoteFixture.response }));
+    const cc = createCollectorCrypt({ baseUrl: "https://cc.example", fetch: fetchFn });
+    expect((await cc.requestQuote({ card: CARD, custody: CUSTODY, sellerProgram: PROGRAM })).kind).toBe(
+      "quote",
+    );
+  });
+});

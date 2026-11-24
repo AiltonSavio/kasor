@@ -1,3 +1,4 @@
+import { getBase58Decoder, getBase64Encoder, getTransactionDecoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { type AttestDeps, type AttestOutcome, type AttestRequest, attestDraw } from "../src/attestor";
 import { memoryEmailStore } from "../src/email";
@@ -134,24 +135,58 @@ describe("the email left at the Draw", () => {
     const t = await setup({}, { emails: store });
     return { ...t, store };
   };
+  const attestorSignatureOf = (transaction: string, attestor: string) => {
+    const decoded = getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(transaction)));
+    return decoded.signatures[attestor as never];
+  };
 
-  it("keeps the address for that Loan only when the Draw is attested", async () => {
+  it("keeps the address pending, under the Attestor's own signature of the attested message", async () => {
     const t = await withStore();
     const outcome = await attestDraw({ ...t.request, email: "ana@example.com" }, t.deps);
-    expect(outcome.ok).toBe(true);
-    expect(await t.store.get(CARD, 2n)).toMatchObject({
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const stored = await t.store.list();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
       email: "ana@example.com",
+      state: "pending",
+      loanNumber: 2n,
       player: t.w.player.address,
     });
+    // the key is the signature the Attestor put in the transaction the Player is to sign
+    const signature = attestorSignatureOf(outcome.transaction, t.w.attestor.address);
+    expect(signature).toBeTruthy();
+    expect(getBase58Decoder().decode(signature as never)).toBe(stored[0]?.attestorSignature);
+    // and until the Bot finds that transaction on chain nothing uses it
+    expect(await t.store.get(CARD, 2n)).toBeNull();
+  });
+
+  it("keeps two attestations of one Loan apart when their messages differ, so a later one cannot replace the Player's own", async () => {
+    const t = await withStore();
+    const a = await attestDraw({ ...t.request, email: "ana@example.com" }, t.deps);
+    const b = await attestDraw(
+      { ...t.request, principal: (19n * USDC).toString(), email: "mallory@example.com" },
+      t.deps,
+    );
+    expect(a.ok && b.ok).toBe(true);
+    const emails = (await t.store.list()).map((r) => r.email).sort();
+    expect(emails).toEqual(["ana@example.com", "mallory@example.com"]);
+    expect(await t.store.get(CARD, 2n)).toBeNull();
+  });
+
+  it("keeps neither address when the very same message is attested for two addresses", async () => {
+    const t = await withStore();
+    await attestDraw({ ...t.request, email: "ana@example.com" }, t.deps);
+    await attestDraw({ ...t.request, email: "mallory@example.com" }, t.deps);
+    expect(await t.store.list()).toEqual([]);
   });
 
   it("keeps nothing when no address was left, or when the Draw was refused", async () => {
     const t = await withStore();
     await attestDraw(t.request, t.deps);
-    expect(await t.store.get(CARD, 2n)).toBeNull();
+    expect(await t.store.list()).toEqual([]);
     const refused = await attestDraw({ ...t.request, principal: "1", email: "ana@example.com" }, t.deps);
     expect(refused.ok).toBe(false);
-    expect(await t.store.get(CARD, 2n)).toBeNull();
+    expect(await t.store.list()).toEqual([]);
   });
 
   it("refuses an address that is not one, and one where no store is configured", async () => {
@@ -162,6 +197,7 @@ describe("the email left at the Draw", () => {
       `${"x".repeat(260)}@example.com`,
       "two@@example.com",
       "a b@example.com",
+      "a,b@example.com",
       7,
     ]) {
       expect(reason(await attestDraw({ ...t.request, email } as never, t.deps))).toBe("invalid-request");
@@ -171,6 +207,17 @@ describe("the email left at the Draw", () => {
       "email-unavailable",
     );
     expect(none.signs()).toBe(0);
+  });
+
+  it("returns nothing signed when the address cannot be kept", async () => {
+    const t = await withStore();
+    const broken = {
+      ...t.deps,
+      emails: { ...t.store, put: async () => Promise.reject(new Error("disk full")) },
+    };
+    const outcome = await attestDraw({ ...t.request, email: "ana@example.com" }, broken);
+    expect(outcome).toMatchObject({ ok: false, kind: "unavailable", reason: "email-store-unavailable" });
+    expect((outcome as { transaction?: string }).transaction).toBeUndefined();
   });
 
   it("does not put the address in the result", async () => {

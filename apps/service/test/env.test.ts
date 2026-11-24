@@ -17,6 +17,7 @@ const attestorEnv = {
 const botEnv = {
   ...common,
   BOT_KEY_FILE: "/keys/bot.json",
+  BOT_STATE_DIR: "/var/lib/card-margin/bot-state",
   LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
 };
 
@@ -149,6 +150,20 @@ describe("the operator's switch to forfeit on unknown answers", () => {
   });
 });
 
+describe("the Bot's state directory and sender", () => {
+  it("requires BOT_STATE_DIR, so a Settle's signature is always written somewhere", () => {
+    const { BOT_STATE_DIR: _gone, ...without } = botEnv;
+    expect(problems(() => loadBotConfig(without)).join()).toContain("BOT_STATE_DIR");
+  });
+
+  it("knows one sender, the logging one, and refuses a name that is not implemented", () => {
+    expect(loadBotConfig({ ...botEnv, EMAIL_SENDER: "logging" }).emailSender).toBe("logging");
+    expect(problems(() => loadBotConfig({ ...botEnv, EMAIL_SENDER: "sendgrid" })).join()).toContain(
+      "EMAIL_SENDER",
+    );
+  });
+});
+
 describe("Settle Bot configuration", () => {
   it("reads a valid environment and fills the defaults", () => {
     expect(loadBotConfig(botEnv)).toMatchObject({
@@ -159,6 +174,8 @@ describe("Settle Bot configuration", () => {
       retryMaxSecs: 300,
       graceRetrySecs: 21_600,
       forfeitWhenUnknownAfterSecs: undefined,
+      stateDir: "/var/lib/card-margin/bot-state",
+      emailSender: "logging",
       emailStoreDir: undefined,
       alertWebhookUrl: undefined,
     });

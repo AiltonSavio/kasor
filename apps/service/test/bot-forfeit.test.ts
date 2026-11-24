@@ -494,19 +494,44 @@ describe("a Loan that closed", () => {
 
 describe("the email", () => {
   const LEFT = "ana@example.com";
-  const record = (h: Harness, loanNumber = 2n) =>
-    h.emails.put({ email: LEFT, player: h.player, card: CARD, loanNumber });
+  const SIG = "A".repeat(64);
+  /** The Deadline is T0 + 600; the message waits until 15 minutes after it. */
+  const NOTICE_AT = T0 + 600 + 900;
+  const leave = async (
+    h: Harness,
+    options: { loanNumber?: bigint; active?: boolean; createdAt?: number; sig?: string } = {},
+  ) => {
+    const { loanNumber = 2n, active = true, createdAt = T0, sig = SIG } = options;
+    await h.emails.put({
+      email: LEFT,
+      player: h.player,
+      card: CARD,
+      loanNumber,
+      attestorSignature: sig,
+      createdAt,
+      state: "pending",
+    });
+    if (active) await h.emails.activate(CARD, loanNumber, sig);
+  };
 
-  it("sends exactly one message when the Settle due at the Deadline did not confirm, with what is owed and the date", async () => {
+  it("sends exactly one message once the Deadline is 15 minutes past with the Loan still open, with what is owed and the date", async () => {
     const h = await discovered();
-    await record(h);
+    await leave(h);
     h.now = T0 + 602;
+    const wake = await h.bot.tick();
+    expect(h.mails).toHaveLength(0);
+    // an attempt is scheduled for the moment the message is due
+    expect(wake).toBeLessThanOrEqual(NOTICE_AT);
+    h.now = NOTICE_AT - 1;
+    await h.bot.tick();
+    expect(h.mails).toHaveLength(0);
+    h.now = NOTICE_AT;
     await h.bot.tick();
     expect(h.mails).toHaveLength(1);
     expect(h.mails[0]?.to).toBe(LEFT);
     expect(h.mails[0]?.text).toContain("$20.20");
     expect(h.mails[0]?.text).toContain("28 November 2026");
-    for (const at of [T0 + 700, T0 + 5_000, T0 + 100_000]) {
+    for (const at of [NOTICE_AT + 100, T0 + 5_000, T0 + 100_000]) {
       h.now = at;
       await h.bot.tick();
     }
@@ -516,8 +541,8 @@ describe("the email", () => {
 
   it("does not send a second one after a restart", async () => {
     const h = await discovered();
-    await record(h);
-    h.now = T0 + 602;
+    await leave(h);
+    h.now = NOTICE_AT;
     await h.bot.tick();
     h.bot = h.build(BIG);
     await h.bot.tick();
@@ -526,63 +551,133 @@ describe("the email", () => {
     expect(h.mails).toHaveLength(1);
   });
 
-  it("sends none when no address was left, none before the Deadline, and none when the Settle confirmed", async () => {
+  it("sends none when no address was left, none when the Settle confirmed, and none for a Loan that cannot be forfeited", async () => {
     const none = await discovered();
-    none.now = T0 + 602;
+    none.now = NOTICE_AT;
     await none.bot.tick();
     expect(none.mails).toHaveLength(0);
 
-    const early = await discovered();
-    await record(early);
-    early.now = T0 + 300;
-    await early.bot.tick();
-    expect(early.mails).toHaveLength(0);
-
     const settled = await Harness.create({}, BIG);
-    await record(settled);
+    await leave(settled);
     await settled.bot.tick();
     settled.now = T0 + 602;
     await settled.bot.tick();
     expect(settled.events("loan-settled")).toHaveLength(1);
     expect(settled.mails).toHaveLength(0);
+
+    const v1 = await discovered({ version: 1 });
+    await leave(v1);
+    v1.now = NOTICE_AT;
+    await v1.bot.tick();
+    expect(v1.mails).toHaveLength(0);
   });
 
-  it("sends none for a Loan of version 1, which can never be forfeited", async () => {
-    const h = await discovered({ version: 1 });
-    await record(h);
+  it("sends none when the Settle goes through in the 15 minutes", async () => {
+    const h = await discovered();
+    await leave(h);
     h.now = T0 + 602;
+    await h.bot.tick();
+    h.quote = () => quoteAt("28050000");
+    h.now = NOTICE_AT - 100;
+    await h.bot.tick();
+    expect(h.events("loan-settled")).toHaveLength(1);
+    h.now = NOTICE_AT + 100;
     await h.bot.tick();
     expect(h.mails).toHaveLength(0);
   });
 
+  it("never uses a record that is still pending: the Player may never have signed that Draw", async () => {
+    const h = await discovered();
+    await leave(h, { active: false });
+    h.now = NOTICE_AT;
+    await h.bot.tick();
+    expect(h.mails).toHaveLength(0);
+  });
+
+  describe("a record becomes active only for the exact Draw that landed", () => {
+    it("activates the one whose attested signature is in the landed transaction and discards the others", async () => {
+      const h = await Harness.create({}, { discoveryIntervalSecs: 100 });
+      await leave(h, { active: false, sig: "A".repeat(64) });
+      await h.emails.put({
+        email: "mallory@example.com",
+        player: h.player,
+        card: CARD,
+        loanNumber: 2n,
+        attestorSignature: "B".repeat(64),
+        createdAt: T0,
+        state: "pending",
+      });
+      h.landed.add("A".repeat(64));
+      await h.bot.tick();
+      expect(await h.emails.get(CARD, 2n)).toMatchObject({ email: LEFT, state: "active" });
+      expect(await h.emails.list()).toHaveLength(1);
+      expect(h.events("email-activated")).toHaveLength(1);
+      expect(
+        JSON.stringify(h.logger.records, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
+      ).not.toContain("example.com");
+    });
+
+    it("discards every pending record when the Loan was drawn by a transaction that is none of them", async () => {
+      const h = await Harness.create({}, { discoveryIntervalSecs: 100 });
+      await leave(h, { active: false });
+      await h.bot.tick();
+      expect(await h.emails.list()).toEqual([]);
+      expect(await h.emails.get(CARD, 2n)).toBeNull();
+    });
+
+    it("keeps a young pending record for a Loan that is not drawn yet, and discards an old one", async () => {
+      const young = await Harness.create({}, { discoveryIntervalSecs: 100 });
+      young.loans.set(young.loanAddr, { ...young.loanOf(), state: LoanState.Deposited });
+      await leave(young, { active: false, createdAt: T0 - 600 });
+      young.now = T0 + 130;
+      await young.bot.tick();
+      expect(await young.emails.list()).toHaveLength(1);
+
+      const old = await Harness.create({}, { discoveryIntervalSecs: 100 });
+      old.loans.set(old.loanAddr, { ...old.loanOf(), state: LoanState.Deposited });
+      await leave(old, { active: false, createdAt: T0 - 7_200 });
+      old.now = T0 + 130;
+      await old.bot.tick();
+      expect(await old.emails.list()).toEqual([]);
+    });
+  });
+
   it("deletes the address when the Loan closes, however it closes", async () => {
     const settled = await Harness.create({}, BIG);
-    await record(settled);
+    await leave(settled);
     await settled.bot.tick();
     settled.now = T0 + 602;
     await settled.bot.tick();
-    expect(await settled.emails.get(CARD, 2n)).toBeNull();
+    expect(await settled.emails.list()).toEqual([]);
 
     const forfeitedByUs = await discovered();
-    await record(forfeitedByUs);
+    await leave(forfeitedByUs);
     forfeitedByUs.now = SEND;
     await forfeitedByUs.bot.tick();
     expect(forfeitedByUs.events("loan-forfeit-sent")).toHaveLength(1);
-    expect(await forfeitedByUs.emails.get(CARD, 2n)).toBeNull();
+    expect(await forfeitedByUs.emails.list()).toEqual([]);
 
     const other = await Harness.create({}, BIG);
-    await record(other);
+    await leave(other);
     await other.bot.tick();
     other.loans.clear();
     other.now = T0 + 602;
     await other.bot.tick();
-    expect(await other.emails.get(CARD, 2n)).toBeNull();
+    expect(await other.emails.list()).toEqual([]);
   });
 
-  it("removes the record of a Loan that is gone at the next discovery, and keeps one whose Loan is still open", async () => {
+  it("removes the records of a Loan that is gone at the next discovery, and keeps one whose Loan is still open", async () => {
     const h = await Harness.create({}, { discoveryIntervalSecs: 120 });
-    await record(h, 2n);
-    await h.emails.put({ email: "old@example.com", player: h.player, card: CARD, loanNumber: 1n });
+    await leave(h);
+    await h.emails.put({
+      email: "old@example.com",
+      player: h.player,
+      card: CARD,
+      loanNumber: 1n,
+      attestorSignature: "C".repeat(64),
+      createdAt: T0,
+      state: "active",
+    });
     await h.bot.tick();
     h.now = T0 + 130;
     await h.bot.tick();
@@ -590,26 +685,106 @@ describe("the email", () => {
     expect(await h.emails.get(CARD, 2n)).not.toBeNull();
   });
 
-  it("logs a failed send without the address, and tries again at the next failed attempt", async () => {
+  describe("the logging sender is not a sender", () => {
+    it("records the message as logged, not sent, once, and never as notified", async () => {
+      const h = await discovered();
+      h.mailerDelivers = false;
+      await leave(h);
+      h.now = NOTICE_AT;
+      await h.bot.tick();
+      const record = await h.emails.get(CARD, 2n);
+      expect(record?.loggedAt).toBeGreaterThan(0);
+      expect(record?.notifiedAt).toBeUndefined();
+      expect(h.events("email-not-sent")).toHaveLength(1);
+      expect(h.events("email-sent")).toHaveLength(0);
+      h.now = NOTICE_AT + 100_000;
+      await h.bot.tick();
+      expect(h.events("email-not-sent")).toHaveLength(1);
+    });
+
+    it("says at start that nothing is sent, and does not when the sender is real", async () => {
+      const logging = await discovered();
+      logging.mailerDelivers = false;
+      logging.bot = logging.build(BIG);
+      await logging.bot.tick();
+      expect(logging.events("email-sender-logging-only")).toHaveLength(1);
+      expect(logging.events("email-sender-logging-only")[0]).toMatchObject({ level: "warn" });
+      const real = await discovered();
+      expect(real.events("email-sender-logging-only")).toHaveLength(0);
+    });
+  });
+
+  describe("a send that may have happened is never repeated", () => {
+    it("writes the marker before sending, and alerts when it finds a marker with no result", async () => {
+      const h = await discovered();
+      await leave(h);
+      const active = await h.emails.get(CARD, 2n);
+      if (!active) throw new Error("not active");
+      await h.emails.update({ ...active, sendingAt: T0 + 700 });
+      h.now = NOTICE_AT;
+      await h.bot.tick();
+      expect(h.mails).toHaveLength(0);
+      expect(h.alerts.filter((a) => a.event === "email-send-unresolved")).toHaveLength(1);
+      h.now = NOTICE_AT + 100_000;
+      await h.bot.tick();
+      expect(h.alerts.filter((a) => a.event === "email-send-unresolved")).toHaveLength(1);
+    });
+
+    it("keeps the marker when the sender throws, so the next attempt does not send again", async () => {
+      const h = await discovered();
+      await leave(h);
+      let fail = true;
+      h.mailerFails = () => fail;
+      h.now = NOTICE_AT;
+      await h.bot.tick();
+      expect(h.events("email-failed")).toHaveLength(1);
+      expect((await h.emails.get(CARD, 2n))?.sendingAt).toBeGreaterThan(0);
+      fail = false;
+      h.now = NOTICE_AT + 100_000;
+      await h.bot.tick();
+      expect(h.mails).toHaveLength(0);
+      expect(h.alerts.filter((a) => a.event === "email-send-unresolved")).toHaveLength(1);
+    });
+
+    it("does not send again when the mark after a successful send failed", async () => {
+      const h = await discovered();
+      await leave(h);
+      const real = h.emails;
+      let updates = 0;
+      h.emails = {
+        ...real,
+        update: async (record) => {
+          updates++;
+          if (updates === 2) throw new Error("disk full");
+          return real.update(record);
+        },
+      };
+      h.bot = h.build(BIG);
+      await h.bot.tick();
+      h.now = NOTICE_AT;
+      await h.bot.tick();
+      h.now = NOTICE_AT + 100_000;
+      await h.bot.tick();
+      expect(h.mails).toHaveLength(1);
+    });
+  });
+
+  it("does not hide a failing store: it logs it", async () => {
     const h = await discovered();
-    await record(h);
-    let fail = true;
-    h.mailerFails = () => fail;
-    h.now = T0 + 602;
+    await leave(h);
+    h.emails = { ...h.emails, get: async () => Promise.reject(new Error("the store is unreadable")) };
+    h.bot = h.build(BIG);
     await h.bot.tick();
-    expect(h.events("email-failed")).toHaveLength(1);
-    expect(h.mails).toHaveLength(0);
-    fail = false;
-    h.now = T0 + 5_000;
+    h.now = NOTICE_AT;
     await h.bot.tick();
-    expect(h.mails).toHaveLength(1);
+    expect(h.events("email-store-failed").length).toBeGreaterThan(0);
   });
 
   it("never puts the address in a log line or an alert", async () => {
     const h = await discovered();
-    await record(h);
+    await leave(h);
     h.mailerFails = () => true;
-    for (const at of [T0 + 602, START, START + 90_000]) {
+    for (const at of [T0 + 602, NOTICE_AT, SEND, SEND + 90_000]) {
       h.now = at;
       await h.bot.tick();
     }
@@ -618,5 +793,95 @@ describe("the email", () => {
     );
     expect(text).not.toContain(LEFT);
     expect(text).not.toContain("example.com");
+  });
+});
+
+describe("a Settle that was sent is written down before it is broadcast", () => {
+  it("keeps its signature on disk at the moment of the broadcast", async () => {
+    const h = await discovered();
+    h.quote = () => quoteAt("28050000");
+    h.now = T0 + 602;
+    await h.bot.tick();
+    expect(h.stateAtBroadcast[0]).toEqual({ signature: "BROADCAST1", lastValidBlockHeight: 5n });
+  });
+
+  it("is cleared once the Settle is known to have confirmed", async () => {
+    const h = await discovered();
+    h.quote = () => quoteAt("28050000");
+    h.now = T0 + 602;
+    await h.bot.tick();
+    expect(await h.settleState.get(CARD, 2n)).toBeNull();
+  });
+
+  it("an error after the broadcast leaves the Settle unknown: nothing else is sent for the Loan, and it alerts", async () => {
+    const h = await discovered();
+    h.quote = () => quoteAt("28050000");
+    h.sendThrowsAfterBroadcast = true;
+    h.now = T0 + 602;
+    await h.bot.tick();
+    expect(h.alerts.filter((a) => a.event === "settle-not-confirmed")).toHaveLength(1);
+    expect(await h.settleState.get(CARD, 2n)).toEqual({ signature: "BROADCAST1", lastValidBlockHeight: 5n });
+    h.sendThrowsAfterBroadcast = false;
+    h.quote = () => noQuote;
+    for (const at of [T0 + 700, SEND, SEND + 90_000]) {
+      h.now = at;
+      await h.bot.tick();
+    }
+    expect(h.sent).toHaveLength(1);
+    expect(h.events("loan-forfeit-sent")).toHaveLength(0);
+  });
+
+  it("is read again after a restart, so a new Bot does not forfeit over a Settle that may have landed", async () => {
+    const h = await discovered();
+    h.quote = () => quoteAt("28050000");
+    h.sendThrowsAfterBroadcast = true;
+    h.now = T0 + 602;
+    await h.bot.tick();
+    h.sendThrowsAfterBroadcast = false;
+    h.quote = () => noQuote;
+    h.bot = h.build(BIG);
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    // once the cluster says it never landed, the Loan goes on
+    h.statuses.set("BROADCAST1", "failed");
+    h.now = SEND + 60;
+    await h.bot.tick();
+    expect(h.events("loan-forfeit-sent")).toHaveLength(1);
+    expect(await h.settleState.get(CARD, 2n)).toBeNull();
+  });
+});
+
+describe("one Loan that throws does not stop the others", () => {
+  it("settles the later Loan, backs the failing one off, alerts once, and does not loop", async () => {
+    const h = await discovered();
+    const other = POLICY;
+    await h.addLoan(other, { loanNumber: 51n, drawnAt: BigInt(T0 - 900), windowEnd: BigInt(T0 + 3_600) });
+    h.bot = h.build(BIG);
+    await h.bot.tick();
+    h.throwingCards.add(CARD);
+    h.quote = () => quoteAt("28050000");
+    h.now = T0 + 602;
+    const wake = await h.bot.tick();
+    // the Loan after the failing one was settled in the same pass
+    expect(h.events("loan-settled")).toHaveLength(1);
+    expect(h.events("loan-settled")[0]?.fields.card).toBe(other);
+    expect(h.events("loan-job-failed")).toHaveLength(1);
+    expect(h.alerts.filter((a) => a.event === "loan-job-failed")).toHaveLength(1);
+    expect(wake - h.now).toBeGreaterThanOrEqual(15);
+    // backoff per Loan: the wait grows and is capped, and the alert is not repeated
+    const waits: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      h.now = wake > h.now ? Math.max(h.now + 1, await h.bot.tick()) : h.now + 1;
+    }
+    let at = h.now;
+    for (let i = 0; i < 6; i++) {
+      const next = await h.bot.tick();
+      waits.push(next - at);
+      at = next;
+      h.now = next;
+    }
+    expect(h.alerts.filter((a) => a.event === "loan-job-failed")).toHaveLength(1);
+    expect(Math.max(...waits)).toBeLessThanOrEqual(300);
   });
 });

@@ -46,6 +46,7 @@ import { SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
 import type { BotChain, SendResult } from "../src/chain";
 import { recordingLogger } from "../src/log";
+import { memorySettleState } from "../src/settle-state";
 import { CC_PROGRAM, OPEN_GATES, POLICY, USDC, USDC_MINT } from "./support";
 
 const sdkTest = (name: string) =>
@@ -155,6 +156,9 @@ function svmBotChain(
     },
     async exitOf() {
       return null;
+    },
+    async findAttestedDraw() {
+      return false;
     },
     async signatureStatus() {
       return "unknown";
@@ -393,6 +397,7 @@ maybe("the service against the real program in LiteSVM", () => {
       },
       now: () => nowSecs,
       random: () => 0.5,
+      settleState: memorySettleState(),
       postAlert: async () => {},
     });
     const setClock = (secs: number) => {
@@ -455,6 +460,7 @@ maybe("the service against the real program in LiteSVM", () => {
       },
       now: () => Number(svm.getClock().unixTimestamp),
       random: () => 0.5,
+      settleState: memorySettleState(),
       postAlert: async (alert) => {
         alerts.push(alert);
       },

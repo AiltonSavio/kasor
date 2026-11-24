@@ -197,6 +197,10 @@ export interface BotConfig extends CommonConfig {
   graceRetrySecs: number;
   /** Unset by default; see `BotSettings.forfeitWhenUnknownAfterSecs`. */
   forfeitWhenUnknownAfterSecs: number | undefined;
+  /** Where a Settle that was sent is written down before it is broadcast (`BOT_STATE_DIR`). Required. */
+  stateDir: string;
+  /** Which sender the email goes through (`EMAIL_SENDER`). Only `logging` exists: it sends nothing. */
+  emailSender: "logging";
   /** Directory of the optional emails kept at the Draw, shared with the Attestor; undefined means none are sent. */
   emailStoreDir: string | undefined;
   confirmTimeoutSecs: number;
@@ -205,6 +209,16 @@ export interface BotConfig extends CommonConfig {
   minBotLamports: bigint;
   /** Simulate instead of sending (`DRY_RUN=1`). */
   dryRun: boolean;
+}
+
+function readEmailSender(r: Reader): "logging" {
+  const sender = r.string("EMAIL_SENDER", "logging");
+  if (sender !== "logging") {
+    r.problems.push(
+      `EMAIL_SENDER ${sender} is not implemented: only "logging" exists, and it sends no email`,
+    );
+  }
+  return "logging";
 }
 
 export function loadBotConfig(env: Env): BotConfig {
@@ -224,6 +238,8 @@ export function loadBotConfig(env: Env): BotConfig {
     retryBaseSecs,
     retryMaxSecs,
     graceRetrySecs: r.int("GRACE_RETRY_SECS", 21_600, 600, 604_800),
+    stateDir: r.required("BOT_STATE_DIR"),
+    emailSender: readEmailSender(r),
     forfeitWhenUnknownAfterSecs: r.optionalInt("FORFEIT_WHEN_UNKNOWN_AFTER_SECS", 3_600, 31_536_000),
     emailStoreDir: r.string("EMAIL_STORE_DIR", "") || undefined,
     confirmTimeoutSecs: r.int("CONFIRM_TIMEOUT_SECS", 60, 10, 600),
