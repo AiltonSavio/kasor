@@ -3815,6 +3815,7 @@ body:has(.pinned-bar) {
   background: white;
   mix-blend-mode: screen;
   opacity: 0;
+  display: none;
 }
 
 .rip3d-details {

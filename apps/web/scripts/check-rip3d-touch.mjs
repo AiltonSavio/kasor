@@ -181,6 +181,32 @@ async function revealCrown() {
 
 }
 
+/**
+ * Hitches on a phone came from work done for the first time in the middle of the sequence: a program compiled, a texture or
+ * buffer uploaded. The scene warms everything before the tear. This runs the whole sequence on a fixed clock and fails when
+ * any frame after the first creates a GPU program, texture or geometry, or spends more than the budget in script.
+ * (Render time is not counted: this browser draws in software.)
+ */
+async function frameBudget() {
+  await openPack("manual=1&pack=50");
+  await evalJs("window.__rip3d.advance(0)");
+  await waitForScene("window.__rip3d.scene.hasCard", "The card texture did not load");
+  const r = await evalJs(`(() => {
+    const rip = window.__rip3d;
+    rip.rip();
+    for (let i = 0; i < 80 && rip.scene.rippedAtMs === null; i++) rip.advance(16);
+    const from = window.__ripStats.samples.length;
+    let guard = 0;
+    while (document.querySelector(".rip3d") && guard++ < 1200) rip.advance(16);
+    const frames = window.__ripStats.samples.slice(from);
+    const created = frames.filter((f) => f.newPrograms > 0 || f.newTextures > 0 || f.newGeometries > 0);
+    return { frames: frames.length, created: created.map((f) => f.phase + "@" + Math.round(f.played)).slice(0, 8),
+      worstScriptMs: Math.round(Math.max(...frames.map((f) => f.updateMs))) };
+  })()`);
+  return { label: "no frame creates a program, texture or buffer, and none spends over 40 ms in script", ...r,
+    ok: r.frames > 300 && r.created.length === 0 && r.worstScriptMs < 40 };
+}
+
 const results = [
   await revealCrown(),
   await tracking(),
@@ -190,6 +216,7 @@ const results = [
   await drag("a short swipe from the right corner", { x: 340 }, { x: 150 }),
   await drag("a tap", { x: 195, y: 400 }, { x: 195, y: 400 }, 1),
   await drag("a drag straight down (a scroll or pull to refresh): no tear, no scroll", { x: 195, y: 300 }, { x: 195, y: 700 }, 18, 16, false),
+  await frameBudget(),
 ];
 console.log(JSON.stringify(results, null, 1));
 ws.close();

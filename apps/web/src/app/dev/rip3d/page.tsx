@@ -22,7 +22,7 @@ function Dev() {
   const [card, setCard] = useState<RipCard | undefined>();
   const [handedOver, setHandedOver] = useState(false);
   const [finished, setFinished] = useState(false);
-  const stats = useRef<FrameStats>({ frameMs: [], sceneMs: [] });
+  const stats = useRef<FrameStats>({ frameMs: [], sceneMs: [], samples: [] });
   const [report, setReport] = useState("");
   const reduced = q.get("motion") === "reduce";
   const showBar = q.get("bar") !== "0";
@@ -45,7 +45,8 @@ function Dev() {
   );
 
   const start = useCallback(() => {
-    stats.current = { frameMs: [], sceneMs: [] };
+    stats.current = { frameMs: [], sceneMs: [], samples: [] };
+    (window as unknown as { __ripStats?: unknown }).__ripStats = stats.current;
     setReport("");
     setCard(undefined);
     setHandedOver(false);
