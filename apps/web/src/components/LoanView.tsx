@@ -61,7 +61,6 @@ function TradeSteps({ trade }: { trade: SimulatedTrade }) {
           </li>
         ))}
       </ol>
-      <p className="muted">Simulated on devnet: no order exists.</p>
     </div>
   );
 }
