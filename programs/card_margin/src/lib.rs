@@ -39,8 +39,12 @@ pub mod card_margin {
         instructions::set_treasury::set_treasury_handler(ctx)
     }
 
-    pub fn repay_forfeited(ctx: Context<RepayForfeited>, amount: u64) -> Result<()> {
-        instructions::repay_forfeited::repay_forfeited_handler(ctx, amount)
+    pub fn repay_forfeited(
+        ctx: Context<RepayForfeited>,
+        amount: u64,
+        expected_unpaid: u64,
+    ) -> Result<()> {
+        instructions::repay_forfeited::repay_forfeited_handler(ctx, amount, expected_unpaid)
     }
 
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {

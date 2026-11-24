@@ -22,11 +22,15 @@ pub struct Setup {
 }
 
 pub fn setup() -> Setup {
+    setup_with_player(Keypair::new())
+}
+
+/// `setup` with a chosen Player key, for tests whose figures depend on it (address searches cost by their bump).
+pub fn setup_with_player(player: Keypair) -> Setup {
     let mut w = initialized_with_treasury();
     let admin = w.admin.pubkey();
     let ix = fund_pool_ix(&admin, &w.admin_token, 300 * USDC);
     w.h.send(&w.admin, &[], &[ix]).unwrap();
-    let player = Keypair::new();
     w.h.fund(&player.pubkey(), 1_000_000_000);
     w.h.place_card(&player.pubkey());
     let (card, collection) = (pk(CARD), pk(COLLECTION));
@@ -191,7 +195,11 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
 
 /// A Loan that has been drawn: 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
 pub fn drawn() -> Setup {
-    let mut s = setup();
+    drawn_with_player(Keypair::new())
+}
+
+pub fn drawn_with_player(player: Keypair) -> Setup {
+    let mut s = setup_with_player(player);
     let attempt = Attempt::valid(&s);
     run(&mut s, &attempt).unwrap();
     s

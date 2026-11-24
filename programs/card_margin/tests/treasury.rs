@@ -110,8 +110,7 @@ fn forfeited_principal_counts_against_the_cap_until_it_is_paid_back() {
     assert!(error.contains("AboveTotalCap"), "{error}");
     assert_eq!(config_bytes(&s.w), before);
 
-    let admin = s.w.admin.pubkey();
-    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 200 * USDC);
+    let ix = repay_forfeited_now_ix(&s.w, 200 * USDC);
     s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
     assert_eq!(config(&s.w).forfeited_unpaid, 800 * USDC);
     try_draw(&mut s).expect("paying 200 back allows one more");
@@ -146,13 +145,12 @@ fn open_and_forfeited_principal_add_up_against_the_cap() {
 fn repaying_moves_real_usdc_into_the_pool_lowers_the_forfeited_total_and_leaves_funded_alone() {
     let mut s = setup();
     set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
-    let admin = s.w.admin.pubkey();
     let (pool, admin_balance, funded) = (
         s.w.h.token_balance(&pool_token()),
         s.w.h.token_balance(&s.w.admin_token),
         config(&s.w).funded,
     );
-    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 40 * USDC);
+    let ix = repay_forfeited_now_ix(&s.w, 40 * USDC);
     let logs = s.w.h.send_logs(&s.w.admin, &[], &[ix]).unwrap();
     let e = event_data(&logs, "ForfeitedRepaid").expect("a ForfeitedRepaid event");
     assert_eq!(u64::from_le_bytes(e[..8].try_into().unwrap()), 40 * USDC);
@@ -174,10 +172,9 @@ fn repaying_moves_real_usdc_into_the_pool_lowers_the_forfeited_total_and_leaves_
 fn a_repayment_of_nothing_or_of_more_than_is_unpaid_is_refused() {
     let mut s = setup();
     set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
-    let admin = s.w.admin.pubkey();
     for (amount, reason) in [(0, "ZeroAmount"), (100 * USDC + 1, "AboveForfeitedUnpaid")] {
         let before = (config_bytes(&s.w), s.w.h.token_balance(&pool_token()));
-        let ix = repay_forfeited_ix(&admin, &s.w.admin_token, amount);
+        let ix = repay_forfeited_now_ix(&s.w, amount);
         let error = s.w.h.send(&s.w.admin, &[], &[ix]).expect_err(reason);
         assert!(error.contains(reason), "{reason}: {error}");
         assert_eq!(
@@ -185,7 +182,7 @@ fn a_repayment_of_nothing_or_of_more_than_is_unpaid_is_refused() {
             before
         );
     }
-    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 100 * USDC);
+    let ix = repay_forfeited_now_ix(&s.w, 100 * USDC);
     s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
     assert_eq!(config(&s.w).forfeited_unpaid, 0);
 }
@@ -195,17 +192,16 @@ fn only_the_admin_can_repay_and_an_admin_without_the_usdc_changes_nothing() {
     let mut s = setup();
     set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
     let (stranger, stranger_token) = stranger(&mut s.w, 500 * USDC);
-    let ix = repay_forfeited_ix(&stranger.pubkey(), &stranger_token, 10 * USDC);
+    let ix = repay_forfeited_ix(&stranger.pubkey(), &stranger_token, 10 * USDC, 100 * USDC);
     let error =
         s.w.h
             .send(&stranger, &[], &[ix])
             .expect_err("not the admin");
     assert!(error.contains("ConstraintHasOne"), "{error}");
 
-    let admin = s.w.admin.pubkey();
     s.w.h.set_token_amount(&s.w.admin_token, 5 * USDC);
     let before = (config_bytes(&s.w), s.w.h.token_balance(&pool_token()));
-    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 10 * USDC);
+    let ix = repay_forfeited_now_ix(&s.w, 10 * USDC);
     let error =
         s.w.h
             .send(&s.w.admin, &[], &[ix])
@@ -309,8 +305,7 @@ fn a_real_forfeiture_uses_up_the_cap_until_the_admin_repays_it() {
     let error = run(&mut s, &a).expect_err("the forfeited principal fills the cap");
     assert!(error.contains("AboveTotalCap"), "{error}");
 
-    let admin = s.w.admin.pubkey();
-    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 30 * USDC);
+    let ix = repay_forfeited_now_ix(&s.w, 30 * USDC);
     s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
     run(&mut s, &a).expect("after the repayment the Draw fits");
 }
@@ -342,7 +337,7 @@ fn the_new_instructions_stay_within_a_modest_compute_budget() {
     println!("CU migrate_config (version 2, no-op): {}", consumed(&logs));
 
     set_config(&mut w, |c| c.forfeited_unpaid = 100 * USDC);
-    let ix = repay_forfeited_ix(&admin, &w.admin_token, 40 * USDC);
+    let ix = repay_forfeited_now_ix(&w, 40 * USDC);
     let logs = w.h.send_logs(&w.admin, &[], &[ix]).unwrap();
     println!("CU repay_forfeited: {}", consumed(&logs));
     assert!(consumed(&logs) < 40_000);
@@ -422,9 +417,72 @@ fn five_real_forfeitures_of_the_largest_loan_fill_the_cap_and_one_repayment_admi
     let error =
         draw_largest(&mut s, cards[5], 30).expect_err("the cap is full of forfeited principal");
     assert!(error.contains("AboveTotalCap"), "{error}");
-    let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 200 * USDC);
+    let ix = repay_forfeited_now_ix(&s.w, 200 * USDC);
     s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
     draw_largest(&mut s, cards[5], 31).expect("one repayment admits one more Draw");
     assert_eq!(config(&s.w).forfeited_unpaid, 800 * USDC);
     assert_eq!(config(&s.w).outstanding_principal, 200 * USDC);
+}
+
+// ---------------------------------------------------------------- repay_forfeited names the total it expects
+
+#[test]
+fn a_repayment_that_expects_another_total_is_refused_and_changes_nothing() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
+    let admin = s.w.admin.pubkey();
+    for expected in [0, 100 * USDC - 1, 100 * USDC + 1] {
+        let before = (
+            config_bytes(&s.w),
+            s.w.h.token_balance(&pool_token()),
+            s.w.h.token_balance(&s.w.admin_token),
+        );
+        let ix = repay_forfeited_ix(&admin, &s.w.admin_token, 40 * USDC, expected);
+        let error =
+            s.w.h
+                .send(&s.w.admin, &[], &[ix])
+                .expect_err("wrong expected total");
+        assert!(
+            error.contains("ForfeitedTotalChanged"),
+            "{expected}: {error}"
+        );
+        assert_eq!(
+            (
+                config_bytes(&s.w),
+                s.w.h.token_balance(&pool_token()),
+                s.w.h.token_balance(&s.w.admin_token)
+            ),
+            before,
+            "{expected}: nothing changed"
+        );
+    }
+}
+
+/// Two payments built from the same intent (the same amount against the same expected total): the first lands, the second
+/// finds a lower total and is refused, so one repayment can never become two whatever the client remembers.
+#[test]
+fn two_payments_built_against_the_same_total_pay_once() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
+    let admin = s.w.admin.pubkey();
+    let first = repay_forfeited_ix(&admin, &s.w.admin_token, 40 * USDC, 100 * USDC);
+    let second = repay_forfeited_ix(&admin, &s.w.admin_token, 40 * USDC, 100 * USDC);
+    let pool = s.w.h.token_balance(&pool_token());
+    s.w.h.send(&s.w.admin, &[], &[first]).unwrap();
+    let after_first = (config_bytes(&s.w), s.w.h.token_balance(&pool_token()));
+    let error =
+        s.w.h
+            .send(&s.w.admin, &[], &[second])
+            .expect_err("the same intent again");
+    assert!(error.contains("ForfeitedTotalChanged"), "{error}");
+    assert_eq!(
+        (config_bytes(&s.w), s.w.h.token_balance(&pool_token())),
+        after_first
+    );
+    assert_eq!(
+        s.w.h.token_balance(&pool_token()),
+        pool + 40 * USDC,
+        "paid once"
+    );
+    assert_eq!(config(&s.w).forfeited_unpaid, 60 * USDC);
 }

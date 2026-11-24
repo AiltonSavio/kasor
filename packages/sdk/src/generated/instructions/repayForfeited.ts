@@ -18,16 +18,16 @@ export function getRepayForfeitedDiscriminatorBytes(): ReadonlyUint8Array { retu
 export type RepayForfeitedInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountAdminToken extends string | AccountMeta<string> = string, TAccountPoolToken extends string | AccountMeta<string> = string, TAccountUsdcMint extends string | AccountMeta<string> = string, TAccountTokenProgram extends string | AccountMeta<string> = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountAdmin extends string ? ReadonlySignerAccount<TAccountAdmin> & AccountSignerMeta<TAccountAdmin> : TAccountAdmin, TAccountConfig extends string ? WritableAccount<TAccountConfig> : TAccountConfig, TAccountAdminToken extends string ? WritableAccount<TAccountAdminToken> : TAccountAdminToken, TAccountPoolToken extends string ? WritableAccount<TAccountPoolToken> : TAccountPoolToken, TAccountUsdcMint extends string ? ReadonlyAccount<TAccountUsdcMint> : TAccountUsdcMint, TAccountTokenProgram extends string ? ReadonlyAccount<TAccountTokenProgram> : TAccountTokenProgram, ...TRemainingAccounts]>;
 
-export type RepayForfeitedInstructionData = { discriminator: ReadonlyUint8Array; amount: bigint;  };
+export type RepayForfeitedInstructionData = { discriminator: ReadonlyUint8Array; amount: bigint; expectedUnpaid: bigint;  };
 
-export type RepayForfeitedInstructionDataArgs = { amount: number | bigint;  };
+export type RepayForfeitedInstructionDataArgs = { amount: number | bigint; expectedUnpaid: number | bigint;  };
 
 export function getRepayForfeitedInstructionDataEncoder(): FixedSizeEncoder<RepayForfeitedInstructionDataArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['amount', getU64Encoder()]]), (value) => ({ ...value, discriminator: REPAY_FORFEITED_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['amount', getU64Encoder()], ['expectedUnpaid', getU64Encoder()]]), (value) => ({ ...value, discriminator: REPAY_FORFEITED_DISCRIMINATOR }));
 }
 
 export function getRepayForfeitedInstructionDataDecoder(): FixedSizeDecoder<RepayForfeitedInstructionData> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['amount', getU64Decoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['amount', getU64Decoder()], ['expectedUnpaid', getU64Decoder()]]);
 }
 
 export function getRepayForfeitedInstructionDataCodec(): FixedSizeCodec<RepayForfeitedInstructionDataArgs, RepayForfeitedInstructionData> {
@@ -42,6 +42,7 @@ poolToken: TAccountPoolToken;
 usdcMint: TAccountUsdcMint;
 tokenProgram?: TAccountTokenProgram;
 amount: RepayForfeitedInstructionDataArgs["amount"];
+expectedUnpaid: RepayForfeitedInstructionDataArgs["expectedUnpaid"];
 }
 
 export async function getRepayForfeitedInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountAdminToken extends InstructionAccountInput, TAccountPoolToken extends InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: RepayForfeitedAsyncInput<TAccountAdmin, TAccountConfig, TAccountAdminToken, TAccountPoolToken, TAccountUsdcMint, TAccountTokenProgram>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<RepayForfeitedInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountAdminToken, InstructionAccountInputAddress<TAccountAdminToken>>, ResolvedInstructionAccountMeta<TAccountPoolToken, InstructionAccountInputAddress<TAccountPoolToken>>, ResolvedInstructionAccountMeta<TAccountUsdcMint, InstructionAccountInputAddress<TAccountUsdcMint>>, ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>>> {
@@ -80,6 +81,7 @@ poolToken: TAccountPoolToken;
 usdcMint: TAccountUsdcMint;
 tokenProgram?: TAccountTokenProgram;
 amount: RepayForfeitedInstructionDataArgs["amount"];
+expectedUnpaid: RepayForfeitedInstructionDataArgs["expectedUnpaid"];
 }
 
 export function getRepayForfeitedInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountAdminToken extends InstructionAccountInput, TAccountPoolToken extends InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: RepayForfeitedInput<TAccountAdmin, TAccountConfig, TAccountAdminToken, TAccountPoolToken, TAccountUsdcMint, TAccountTokenProgram>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): RepayForfeitedInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountAdminToken, InstructionAccountInputAddress<TAccountAdminToken>>, ResolvedInstructionAccountMeta<TAccountPoolToken, InstructionAccountInputAddress<TAccountPoolToken>>, ResolvedInstructionAccountMeta<TAccountUsdcMint, InstructionAccountInputAddress<TAccountUsdcMint>>, ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>> {

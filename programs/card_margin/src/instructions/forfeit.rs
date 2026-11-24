@@ -13,7 +13,8 @@ use anchor_spl::token::{self, CloseAccount, Mint, Token, TransferChecked};
 
 #[derive(Accounts)]
 pub struct Forfeit<'info> {
-    /// Anyone. Pays nothing and never receives the Card.
+    /// Anyone, the Treasury and the Player included. Pays the transaction fee and no USDC, receives the receipt account's
+    /// rent, and cannot choose the Card's recipient: the Card goes to the Config's Treasury.
     #[account(mut)]
     pub caller: Signer<'info>,
     #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
@@ -97,8 +98,8 @@ pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Resu
     let card = a.card.key();
     let seeds: &[&[u8]] = &[CUSTODY_SEED, card.as_ref(), &[loan.custody_bump]];
     // A positive receipt balance is moved only into a Claim account that can receive; otherwise it is left exactly as
-    // it is, so a Claim account the forfeiture cannot pay into never stops it. An empty receipt account has nothing to
-    // move and always closes to the Player.
+    // it is, so a Claim account the forfeiture cannot pay into never stops it. An empty, unfrozen receipt account closes
+    // to the caller; the Loan closes to the Player; the Card goes to the Config's Treasury, which the caller cannot choose.
     let (receipt_balance, receipt_swept) = sweep_receipt(a, seeds, claim_can_receive(a))?;
     Transfer {
         core_program: &a.core_program,

@@ -140,7 +140,7 @@ fn every_instruction_that_reads_the_config_fails_on_the_old_layout_and_changes_n
         ),
         (
             "repay_forfeited",
-            vec![repay_forfeited_ix(&admin, &s.w.admin_token, USDC)],
+            vec![repay_forfeited_ix(&admin, &s.w.admin_token, USDC, 0)],
             vec![],
             Keypair::from_bytes(&s.w.admin.to_bytes()).unwrap(),
         ),
