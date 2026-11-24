@@ -80,6 +80,8 @@ export class Harness {
   rawQuotes = false;
   /** The policy account cannot be read. */
   policyMissing = false;
+  /** Serve this as the policy account's data instead of one that names the harness's key. */
+  policyData?: Uint8Array;
   mailerFails: () => boolean = () => false;
   /** Whether the mailer really delivers; false is the logging sender's answer. */
   mailerDelivers = true;
@@ -157,6 +159,7 @@ export class Harness {
 
   /** The `cc_buyback` policy account as the chain would serve it, naming the quote signer. */
   private async policyAccount() {
+    if (this.policyData) return { address: POLICY, owner: CC_PROGRAM, data: this.policyData };
     const data = new Uint8Array(1_932);
     data.set(getAddressEncoder().encode(await getAddressFromPublicKey(this.quoteKey.publicKey)), 72);
     return { address: POLICY, owner: CC_PROGRAM, data };
