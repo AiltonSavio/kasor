@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { burstAt, foilPanels, fragmentFlight, SLAB_STARTS_MS } from "@/lib/rip3d/burst";
+import { burstAt, foilPanels, fragmentFlight } from "@/lib/rip3d/burst";
 import { POUCH } from "@/lib/rip3d/pouch";
-import { HOLD_AT_MS } from "@/lib/rip3d/timeline";
+import { HOLD_AT_MS, SLAB_STARTS_MS } from "@/lib/rip3d/timeline";
 
 it("reassembles the whole printed wrapper from closed patches with shared torn edges", () => {
   const edges = new Map<string, number>();

@@ -61,9 +61,18 @@ function Dev() {
   // The Card arrives `delay` ms after the pack was chosen, as it does in the real flow.
   useEffect(() => {
     if (run === 0) return;
-    const t = setTimeout(() => setCard({ imageUrl, name: "Glimmer Otter" }), delay);
+    // Year and condition are printed on the local slab. The remote image is a transport fixture.
+    const details: RipCard["details"] =
+      imageUrl === REMOTE
+        ? []
+        : [
+            { label: "Year", value: "2026" },
+            { label: "Condition", value: "Gem MT 10" },
+            ...(reveal.card.rarity ? [{ label: "Rarity" as const, value: reveal.card.rarity }] : []),
+          ];
+    const t = setTimeout(() => setCard({ ...reveal.card, details }), delay);
     return () => clearTimeout(t);
-  }, [run, delay, imageUrl]);
+  }, [run, delay, imageUrl, reveal]);
 
   const accent = accentFor(price);
 

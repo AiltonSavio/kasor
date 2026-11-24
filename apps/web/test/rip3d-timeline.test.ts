@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   advanceAfterTear,
+  detailAt,
+  exposureAt,
   HOLD_AT_MS,
   heldElapsed,
   PHASES,
   phaseAt,
   RIP_DURATION_MS,
+  scheduleFor,
 } from "@/lib/rip3d/timeline";
 
 describe("phaseAt", () => {
@@ -40,8 +43,33 @@ describe("phaseAt", () => {
     expect(phaseAt(RIP_DURATION_MS + 60_000).t).toBe(1);
   });
 
-  it("has no facts phases: the Card rises, settles and turns onto the Reveal", () => {
-    expect(PHASES.map((p) => p.phase)).toEqual(["torn", "wind", "burst", "rise", "settle", "flip", "done"]);
+  it("exposes a white card inside the flying foil before a single full white transition", () => {
+    expect(exposureAt(2199)).toEqual({ silhouette: 0, white: 0 });
+    expect(exposureAt(2450)).toEqual({ silhouette: 1, white: 0 });
+    expect(exposureAt(2730).white).toBeGreaterThan(0);
+    expect(exposureAt(2990).white).toBe(1);
+    expect(exposureAt(3150).white).toBe(1);
+    expect(exposureAt(3600)).toEqual({ silhouette: 0, white: 0 });
+  });
+
+  it("starts details during the rise, giving each supplied detail a readable beat before the flip", () => {
+    for (const count of [0, 1, 2, 3]) {
+      const phases = scheduleFor(count);
+      expect(phaseAt(advanceAfterTear(0, 0, true, true, phases), phases).phase).toBe("done");
+      const seen = new Set<number>();
+      for (let ms = 0; ms < RIP_DURATION_MS; ms += 20) {
+        const cue = detailAt(ms, count);
+        if (!cue || cue.opacity < 0.95) continue;
+        seen.add(cue.index);
+        expect(["rise", "details"]).toContain(phaseAt(ms, phases).phase);
+      }
+      expect([...seen]).toEqual(Array.from({ length: count }, (_, i) => i));
+      expect(phases.some((p) => p.phase === "details")).toBe(count > 0);
+      if (count > 0) {
+        expect(phaseAt(3800, phases).phase).toBe("rise");
+        expect(detailAt(3800, count)).toMatchObject({ index: 0, opacity: 1 });
+      }
+    }
   });
 
   it("waits for the real Card at the end of the tunnel, before the burst", () => {

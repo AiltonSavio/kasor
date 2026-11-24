@@ -6,7 +6,6 @@ export type FoilPanel = { edge: UV[]; centre: UV };
 
 const impactMs = HOLD_AT_MS + 1;
 const flightMs = 790;
-export const SLAB_STARTS_MS = impactMs + flightMs + 200;
 
 /** Junctions of the tears in the printed face, in texture space from the bottom left. */
 const junctions = [

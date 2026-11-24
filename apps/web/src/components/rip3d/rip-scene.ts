@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { burstAt, SLAB_STARTS_MS } from "@/lib/rip3d/burst";
+import { burstAt } from "@/lib/rip3d/burst";
 import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
 import {
   buildGrid,
@@ -25,7 +25,14 @@ import {
   type TearControl,
   tap,
 } from "@/lib/rip3d/tear-control";
-import { advanceAfterTear, HOLD_AT_MS, type Phase, phaseAt } from "@/lib/rip3d/timeline";
+import {
+  advanceAfterTear,
+  exposureAt,
+  HOLD_AT_MS,
+  type Phase,
+  phaseAt,
+  scheduleFor,
+} from "@/lib/rip3d/timeline";
 import { FoilBurst } from "./foil-burst";
 import { foilMaterial } from "./pack-mesh";
 import { RibbonMesh } from "./ribbon-mesh";
@@ -157,6 +164,8 @@ export class RipScene {
   private readonly raycaster = new THREE.Raycaster();
   private foilMaps: THREE.Texture[] = [];
 
+  private silhouette?: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
+  private phases = scheduleFor(0);
   private cardBuilt = false;
   private cardAspect = 0.6875;
   private holding = false;
@@ -391,7 +400,7 @@ export class RipScene {
     return this.tear.front;
   }
 
-  setCard(texture: THREE.Texture, width: number, height: number): void {
+  setCard(texture: THREE.Texture, width: number, height: number, detailCount: number): void {
     if (this.cardBuilt) return;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
@@ -413,6 +422,15 @@ export class RipScene {
       sh.absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
       return sh;
     };
+    this.phases = scheduleFor(detailCount);
+    this.silhouette = new THREE.Mesh(
+      new THREE.ShapeGeometry(rounded(0), 10),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false }),
+    );
+    this.silhouette.scale.setScalar(0.74);
+    this.silhouette.position.z = -0.08;
+    this.silhouette.visible = false;
+    this.pack.add(this.silhouette);
     const face = (flip: boolean) => {
       const g = new THREE.ShapeGeometry(rounded(0), 10);
       const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -459,6 +477,10 @@ export class RipScene {
     body.renderOrder = 3;
     this.card.add(front, back, body);
     this.cardBuilt = true;
+  }
+
+  get elapsedAfterTear(): number {
+    return this.playedMs;
   }
 
   /** Where the seal sits on screen, as fractions of the view (y from the top). */
@@ -566,10 +588,11 @@ export class RipScene {
         Math.min(since, dt * 1000),
         this.cardBuilt,
         this.skipRequested,
+        this.phases,
       );
     }
     this.holding = !this.cardBuilt && this.playedMs === HOLD_AT_MS;
-    const clock = phaseAt(since === null ? null : this.playedMs);
+    const clock = phaseAt(since === null ? null : this.playedMs, this.phases);
     if (clock.phase !== this.phase) {
       this.phase = clock.phase;
       this.onPhase(clock.phase);
@@ -577,7 +600,7 @@ export class RipScene {
     const e = this.playedMs;
     this.drawPouch(clock.phase, e, dt, since ?? 0);
     this.drawStage(e);
-    this.drawCard(clock.phase, clock.t, e);
+    this.drawCard(clock.phase, clock.t);
     this.drawRibbon(clock.phase, clock.t);
 
     // The studio turns slowly and leans with the finger, so highlights travel over the foil.
@@ -613,6 +636,11 @@ export class RipScene {
     pack.visible = burst.progress < 1;
     this.fragments.update(burst);
     if (!pack.visible) return;
+    if (this.silhouette) {
+      const { silhouette } = exposureAt(e);
+      this.silhouette.visible = silhouette > 0;
+      this.silhouette.material.opacity = silhouette;
+    }
 
     const state = this.pouchState(e, torn);
     this.front.mesh.visible = this.back.mesh.visible = !burst.started;
@@ -709,14 +737,14 @@ export class RipScene {
     setUniform(this.moteMaterial, "uAlpha", 0.22 + 0.2 * building);
   }
 
-  private drawCard(phase: Phase, t: number, e: number): void {
+  private drawCard(phase: Phase, t: number): void {
     const { card } = this;
     const s = this.seconds;
     card.visible =
-      this.cardBuilt && (phase === "rise" || phase === "settle" || phase === "flip" || phase === "done");
+      this.cardBuilt && (phase === "rise" || phase === "details" || phase === "flip" || phase === "done");
     if (!card.visible) return;
-    const restPos = new THREE.Vector3(0, -0.3, 0.2);
-    const restScale = 0.97;
+    const restPos = new THREE.Vector3(0, -0.6, 0.2);
+    const restScale = 0.91;
     const ch = 1 / this.cardAspect;
     const rect = this.getSlabRect() ?? {
       left: this.viewWidth * 0.1,
@@ -729,12 +757,11 @@ export class RipScene {
     const targetScaleY = target.height / ch;
     let glass = 1;
     if (phase === "rise") {
-      // After a held beat with only the glow, the slab rises from below, back first.
-      const k = clamp01((e - SLAB_STARTS_MS) / (3900 - SLAB_STARTS_MS));
+      const k = t;
       card.position.set(0, lerp(-3.4, restPos.y, easeOutBack(k)), restPos.z);
       card.rotation.set(0, Math.PI + (1 - k) * 0.5, 0);
       card.scale.set(restScale, restScale, restScale);
-    } else if (phase === "settle") {
+    } else if (phase === "details") {
       card.position.set(restPos.x, restPos.y + Math.sin(s * 0.9) * 0.012, restPos.z);
       card.rotation.set(Math.sin(s * 0.6) * 0.02, Math.PI + Math.sin(s * 0.8) * 0.07, 0);
       card.scale.set(restScale, restScale, restScale);
@@ -762,7 +789,6 @@ export class RipScene {
     this.glass.opacity = 0.24 * glass;
     this.glass.envMapIntensity = 2.4 * glass;
     this.glass.visible = glass > 0.001;
-    void t;
   }
 
   private drawRibbon(phase: Phase, t: number) {

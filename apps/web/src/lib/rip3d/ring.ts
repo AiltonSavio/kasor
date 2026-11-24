@@ -26,9 +26,9 @@ export function slabOrbit(phase: Phase, t: number) {
     const k = Math.max(0, Math.min(1, value));
     return k * k * (3 - 2 * k);
   };
-  const visible = phase === "rise" || phase === "settle" || phase === "flip" || phase === "done";
-  const sweep = phase === "rise" ? ease((t - 0.42) / 0.58) : Number(visible);
-  const lift = phase === "done" ? 1 : phase === "flip" ? ease(t) : 0;
+  const visible = phase === "rise" || phase === "details" || phase === "flip" || phase === "done";
+  const sweep = phase === "rise" ? ease((t - 0.03) / 0.66) : Number(visible);
+  const lift = phase === "done" ? 1 : phase === "flip" ? ease((t - 0.5) / 0.5) : 0;
   return { sweep, centreY: RING.centreY + (0.43 - RING.centreY) * (1 - lift), span: 0.28 * (1 - lift) };
 }
 

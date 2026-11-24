@@ -5,6 +5,7 @@ import { packArtFor } from "@/lib/packArt";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
 import { gestureOf } from "@/lib/rip3d/swipe";
+import { detailAt, exposureAt } from "@/lib/rip3d/timeline";
 import { Floor } from "../Floor";
 
 type Entry = typeof import("./entry");
@@ -12,7 +13,8 @@ type Entry = typeof import("./entry");
 /** Starts fetching the 3D code. Call it when a rip is likely (the pack screen shows); the rip itself waits for it. */
 export const preloadRip3D = (): Promise<Entry> => import("./entry");
 
-export type RipCard = { imageUrl?: string; name: string };
+type Detail = { label: "Year" | "Condition" | "Rarity"; value: string };
+export type RipCard = { imageUrl?: string; name: string; details: readonly Detail[] };
 export type FrameStats = { frameMs: number[]; sceneMs: number[] };
 
 export type Rip3DProps = {
@@ -51,6 +53,8 @@ const CANVAS_FADE_MS = 160;
 export function Rip3D(p: Rip3DProps) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const white = useRef<HTMLDivElement>(null);
+  const details = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const floor = useRef<HTMLDivElement>(null);
   const latest = useRef(p);
@@ -234,10 +238,11 @@ export function Rip3D(p: Rip3DProps) {
         if (cur.card?.imageUrl && cardLoading !== cur.card.imageUrl && !cardFailed) {
           cardLoading = cur.card.imageUrl;
           const imageUrl = cardLoading;
+          const count = cur.card.details.length;
           mod
             .loadTexture(cardTextureSrc(imageUrl))
             .then((t) => {
-              if (!cancelled && cardLoading === imageUrl) sc.setCard(t.texture, t.width, t.height);
+              if (!cancelled && cardLoading === imageUrl) sc.setCard(t.texture, t.width, t.height, count);
             })
             .catch(() => {
               cardFailed = true;
@@ -255,6 +260,18 @@ export function Rip3D(p: Rip3DProps) {
         }
         const t0 = performance.now();
         sc.update(now);
+        const elapsed = sc.elapsedAfterTear;
+        if (white.current) white.current.style.opacity = String(exposureAt(elapsed).white);
+        const nodes = details.current?.children;
+        if (nodes?.length) {
+          const cue = detailAt(elapsed, nodes.length);
+          for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i] as HTMLElement;
+            const active = cue?.index === i;
+            node.hidden = !active;
+            if (active) node.style.opacity = String(cue.opacity);
+          }
+        }
         if (cur.stats) {
           cur.stats.frameMs.push(frameMs);
           cur.stats.sceneMs.push(performance.now() - t0);
@@ -333,7 +350,20 @@ export function Rip3D(p: Rip3DProps) {
           }}
         />
       ) : null}
-      {mode === "3d" ? <canvas ref={canvas} /> : null}
+      {mode === "3d" ? (
+        <>
+          <canvas ref={canvas} />
+          <div className="rip3d-details" ref={details}>
+            {p.card?.details.map(({ label, value }) => (
+              <div key={label} hidden>
+                <span className="rip3d-detail-label">{label}</span>
+                <strong className="rip3d-detail-value">{value}</strong>
+              </div>
+            ))}
+          </div>
+          <div ref={white} className="rip3d-white" aria-hidden="true" />
+        </>
+      ) : null}
       {mode === "3d" ? (
         <p className="rip3d-hint" style={{ opacity: hinting ? 1 : 0 }}>
           Swipe across the top to tear it open, or tap
