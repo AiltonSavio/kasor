@@ -9,7 +9,7 @@
 # A mutant is killed only when cargo prints `test result: FAILED` and names a test under `failures:`. The run stops at
 # once if a backup, a restore or a snapshot fails, and compares every restored file with its starting hash. A full run
 # needs EXPECTED_SOURCE_HASH, the output of ./scripts/source-hash.sh taken on the machine the commit lives on, and fails
-# when this copy hashes differently.
+# when this copy hashes differently, before the run, after the clean run and after the final rebuild.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
@@ -98,6 +98,9 @@ if [ "${CHECK_ONLY:-}" != 1 ]; then
   echo "clean run first: ./scripts/test.sh"
   if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
   echo "clean run passes"
+  # The build and the tests can rewrite a file of the hashed set (cargo rewrites a stale Cargo.lock): hash again.
+  after_clean=$(./scripts/source-hash.sh) || { echo "hashing the sources after the clean run failed"; exit 1; }
+  [ "$after_clean" = "$EXPECTED_SOURCE_HASH" ] || { echo "the clean run changed the sources: source hash $after_clean differs from EXPECTED_SOURCE_HASH"; exit 1; }
 fi
 
 # Not here, on purpose: removing the explicit `amount <= forfeited_unpaid` check in repay_forfeited is an equivalent mutant.
@@ -314,6 +317,8 @@ if ! ./scripts/build.sh >"$LOG-final-build.log" 2>&1; then echo "FINAL REBUILD F
 if in_git; then
   git diff --quiet -- programs/ || { echo "programs/ differs from the commit after the run"; status=1; }
 fi
+final_hash=$(./scripts/source-hash.sh) || { echo "hashing the sources after the final rebuild failed"; status=1; }
+[ "${final_hash:-}" = "$EXPECTED_SOURCE_HASH" ] || { echo "after the final rebuild the source hash differs from EXPECTED_SOURCE_HASH"; status=1; }
 end_snapshot=$(snapshot) || stop "taking the final snapshot failed"
 [ "$end_snapshot" = "$start_snapshot" ] || { echo "the sources differ from what they were at the start"; status=1; }
 exit $status
