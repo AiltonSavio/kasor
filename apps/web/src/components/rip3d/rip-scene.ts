@@ -28,8 +28,8 @@ import {
 import {
   advanceAfterTear,
   BURST_MS,
-  detailAt,
   exposureAt,
+  FIRST_DETAIL_MS,
   HOLD_AT_MS,
   NEAREST_MS,
   type Phase,
@@ -165,9 +165,7 @@ export class RipScene {
   private foilMaps: THREE.Texture[] = [];
 
   private readonly cardGlow: THREE.Sprite;
-  private detailCount = 0;
   private sheen?: THREE.ShaderMaterial;
-  private emblem?: THREE.Mesh;
   private backSheet?: THREE.Mesh;
   private readonly edgeLight: THREE.PointLight;
   private impact: { position: THREE.Vector3; scale: number } | undefined;
@@ -440,7 +438,6 @@ export class RipScene {
       return sh;
     };
     this.phases = scheduleFor(detailCount);
-    this.detailCount = detailCount;
     const face = (flip: boolean) => {
       const g = new THREE.ShapeGeometry(rounded(0), 10);
       const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -504,24 +501,10 @@ export class RipScene {
     this.backSheet = new THREE.Mesh(face(true), this.sheen);
     this.backSheet.position.z = -ART_Z - 0.004;
     this.backSheet.renderOrder = 4;
-    const ringRadius = 82 / 384;
-    this.emblem = new THREE.Mesh(
-      new THREE.RingGeometry(ringRadius - 0.012, ringRadius + 0.012, 64),
-      new THREE.MeshBasicMaterial({
-        color: this.accent.clone().lerp(new THREE.Color(0xffffff), 0.35),
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-      }),
-    );
-    this.emblem.position.set(0, (0.5 - 0.53) * ch, -ART_Z - 0.006);
-    this.emblem.renderOrder = 5;
     const frontSheet = new THREE.Mesh(face(false), this.sheen);
     frontSheet.position.z = ART_Z + 0.004;
     frontSheet.renderOrder = 4;
-    this.card.add(front, back, body, this.backSheet, frontSheet, this.emblem);
+    this.card.add(front, back, body, this.backSheet, frontSheet);
     this.cardBuilt = true;
   }
 
@@ -647,7 +630,7 @@ export class RipScene {
     this.drawPouch(clock.phase, e, dt, since ?? 0);
     this.drawStage(e);
     this.drawCard(clock.phase, clock.t);
-    this.drawRibbon(clock.phase, clock.t);
+    this.drawRibbon();
 
     // The studio turns slowly and leans with the finger, so highlights travel over the foil.
     for (const m of [...this.packMaterials, this.stripMaterial]) {
@@ -807,7 +790,6 @@ export class RipScene {
     const targetZ = -ART_Z * target.width;
     const targetScaleY = target.height / ch;
     let glass = 1;
-    let detailBeat = 0;
     let flipShine = 0;
     let flipSweep = 0;
     // The slab is the thing that came out of the pack: it leaves the burst back first, turning as it comes toward the viewer,
@@ -836,22 +818,10 @@ export class RipScene {
       card.scale.set(w, w, w);
       edge = 1 - k;
     } else if (phase === "details") {
-      // Alive: a slow float, a few degrees of sway, and a small push as each detail lands that settles back.
-      const cue = detailAt(e, this.detailCount);
-      const beat = cue && cue.local < 560 ? Math.sin((Math.PI * cue.local) / 560) ** 2 : 0;
-      card.position.set(
-        restPos.x + Math.sin(s * 0.5) * 0.02,
-        restPos.y + Math.sin(s * 0.9) * 0.03,
-        restPos.z + 0.1 * beat,
-      );
-      card.rotation.set(
-        Math.sin(s * 0.6) * 0.045 - 0.04 * beat,
-        Math.PI + Math.sin(s * 0.8) * 0.13 + 0.05 * beat * (cue && cue.index % 2 ? -1 : 1),
-        Math.sin(s * 0.7) * 0.025,
-      );
-      const w = restScale * (1 + 0.03 * beat);
-      card.scale.set(w, w, w);
-      detailBeat = beat;
+      // Still, apart from a very slow float of a few pixels.
+      card.position.set(restPos.x, restPos.y + Math.sin(s * 0.5) * 0.008, restPos.z);
+      card.rotation.set(0, Math.PI, 0);
+      card.scale.set(restScale, restScale, restScale);
     } else if (phase === "flip") {
       // Gather, turn through a sweep of reflection, overshoot, settle: see flip.ts. Ends exactly on the Reveal's slab.
       const m = flipMotion(t);
@@ -886,16 +856,13 @@ export class RipScene {
     this.glass.envMapIntensity = (2.4 + 2.4 * edge) * glass;
     this.glass.visible = glass > 0.001;
 
-    // The sheen sweeps the glass while it hovers; the emblem ring breathes and flares on each beat.
-    const hovering = phase === "details" || phase === "rise";
+    // One light sweep crosses the glass as the details begin; through the turn one bright band crosses it once.
+    const hovering = phase === "details";
     if (this.sheen) {
-      // While hovering a slow band crosses the glass; through the turn one bright band crosses it once.
-      this.sheen.uniforms.sweep!.value = phase === "flip" ? -0.3 + 1.7 * flipSweep : ((s * 0.32) % 2.4) - 0.5;
-      this.sheen.uniforms.strength!.value = phase === "flip" ? 0.95 * flipShine : hovering ? 0.55 : 0;
-    }
-    if (this.emblem) {
-      const mat = this.emblem.material as THREE.MeshBasicMaterial;
-      mat.opacity = hovering ? 0.22 + 0.2 * (0.5 + 0.5 * Math.sin(s * 3.1)) + 0.5 * detailBeat : 0;
+      const intro = clamp01((e - FIRST_DETAIL_MS) / 2000);
+      this.sheen.uniforms.sweep!.value = phase === "flip" ? -0.3 + 1.7 * flipSweep : -0.5 + 2 * intro;
+      this.sheen.uniforms.strength!.value =
+        phase === "flip" ? 0.95 * flipShine : hovering && intro < 1 ? 0.55 * Math.sin(Math.PI * intro) : 0;
     }
     // Its own light: the glow behind it grows to fill the frame and falls back, and a point of light runs round its edge.
     const exposure = exposureAt(e);
@@ -929,26 +896,19 @@ export class RipScene {
     return this.exposureView;
   }
 
-  private drawRibbon(phase: Phase, t: number) {
-    const cue = phase === "details" ? detailAt(this.playedMs, this.detailCount) : null;
-    // Each detail lands as a beat: the coil tightens a touch and eases back. No stepping.
-    const beat = cue && cue.local < 560 ? Math.sin((Math.PI * cue.local) / 560) ** 2 : 0;
-    const winding = windingAt(phase, t, beat);
+  private drawRibbon() {
+    const mark = (phase: Phase) => this.phases.find((p) => p.phase === phase)?.startMs ?? 0;
+    const winding = windingAt(this.playedMs, { flipStartMs: mark("flip"), doneStartMs: mark("done") });
     const ribbon = this.ribbon;
-    ribbon.group.visible = this.card.visible && winding.sweep > 0;
+    ribbon.group.visible = this.card.visible && winding.head - winding.tail > 0.002;
     if (!ribbon.group.visible) return;
     const { position, scale } = this.card;
-    ribbon.group.position.set(
-      position.x,
-      position.y,
-      position.z + ART_Z * scale.x * Math.min(1, winding.crown),
-    );
+    ribbon.group.position.set(position.x, position.y, position.z + ART_Z * scale.x * winding.release);
     ribbon.setText(this.getTickerText());
     ribbon.update(
       winding,
       scale.x,
       scale.y / this.cardAspect,
-      this.seconds,
       Number(document.timeline.currentTime ?? performance.now()),
     );
   }
