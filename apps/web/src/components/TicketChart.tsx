@@ -1,12 +1,21 @@
-type Point = { time: number; price: bigint };
+import type { ChartLoad } from "@/lib/chartLoad";
 
 const W = 440;
 const H = 120;
 
 /** A market's price over the chosen range as an area line, green when it ended higher than it began and red when lower. */
-export function TicketChart({ points, label }: { points: Point[]; label: string }) {
-  if (points.length < 2)
+export function TicketChart({ chart, label }: { chart: ChartLoad; label: string }) {
+  if (chart.status === "loading") {
+    return (
+      <p className="muted ticket-chart-empty" aria-live="polite">
+        Loading the price history
+      </p>
+    );
+  }
+  if (chart.status === "failed") {
     return <p className="muted ticket-chart-empty">The price history could not be read.</p>;
+  }
+  const points = chart.points;
   const prices = points.map((p) => Number(p.price));
   const lo = Math.min(...prices);
   const hi = Math.max(...prices);

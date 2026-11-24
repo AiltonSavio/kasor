@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { payingLine } from "@/lib/approval";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
@@ -134,10 +135,12 @@ export function App({
     await new Promise((resolve) => setTimeout(resolve, 260));
     // The 3D rip takes the window: the Player tears the pack while the payment goes through.
     const rip = ripper.begin(chosen);
-    rip.setStatus(STAGES.paying);
+    rip.setStatus(payingLine(wallet.name));
     setLeaving(false);
     try {
-      const reveal = await ripPack(wallet, [chosen.code], (stage) => rip.setStatus(STAGES[stage]));
+      const reveal = await ripPack(wallet, [chosen.code], (stage) =>
+        rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+      );
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.

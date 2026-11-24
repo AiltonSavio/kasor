@@ -27,6 +27,7 @@ import {
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
 import { niceName } from "@/lib/cardName";
+import { CHART_LOADING, type ChartLoad, chartAfterRead } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
@@ -173,7 +174,7 @@ export function TradeTicket({
   }, [preview]);
   const [now, setNow] = useState(() => preview?.now ?? BigInt(Math.floor(Date.now() / 1000)));
   const { prices, stats } = useMarketPrices();
-  const [points, setPoints] = useState<{ time: number; price: bigint }[]>([]);
+  const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
 
   const previewNow = preview?.now;
   useEffect(() => {
@@ -196,12 +197,16 @@ export function TradeTicket({
 
   // The chosen market's chart for the chosen range, read again each minute.
   useEffect(() => {
-    setPoints([]);
+    // A new market or range starts loading: "could not be read" is for a read that finished without a chart.
+    setChart(CHART_LOADING);
     let cancelled = false;
     const read = async () => {
       const to = Math.floor(Date.now() / 1000);
       const candles = await fetchCandles(market, rangeStart(chartRange, to), to);
-      if (!cancelled) setPoints(candles.map((c) => ({ time: c.time, price: c.close })));
+      if (!cancelled) {
+        const points = candles.map((c) => ({ time: c.time, price: c.close }));
+        setChart((previous) => chartAfterRead(previous, points));
+      }
     };
     void read();
     const id = setInterval(read, 60_000);
@@ -478,7 +483,7 @@ export function TradeTicket({
                 className="range-seg"
                 options={RANGES.map((r) => ({ value: r, label: r }))}
               />
-              <TicketChart points={points} label={`${market} price, ${chartRange}`} />
+              <TicketChart chart={chart} label={`${market} price, ${chartRange}`} />
             </>
           ) : null}
 
