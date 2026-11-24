@@ -4,6 +4,7 @@
  */
 const HOSTS = new Set([
   "dq63y5568o1bp.cloudfront.net",
+  "d1xpxki1g4htqu.cloudfront.net",
   "nft-dev.collectorcrypt.com",
   "nft.collectorcrypt.com",
   "arweave.net",

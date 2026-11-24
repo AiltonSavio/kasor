@@ -1,5 +1,6 @@
 import { glowClass, type PositionState } from "@/lib/position";
 import { CardImage } from "./CardImage";
+import { TickerRing } from "./TickerRing";
 
 /** The Card's slab with a soft glow around it: green in profit, red at a loss, none for an owned or flat Card. */
 export function GlowSlab({
@@ -7,15 +8,19 @@ export function GlowSlab({
   name,
   state,
   className = "",
+  ring = false,
 }: {
   url?: string;
   name: string;
   state?: PositionState;
   className?: string;
+  /** The ticker ring crowns the slab (the Card's own screen after a rip). */
+  ring?: boolean;
 }) {
   return (
-    <div className={`glow-slab ${glowClass(state)} ${className}`.trim()}>
+    <div className={`glow-slab ${glowClass(state)} ${ring ? "has-ring" : ""} ${className}`.trim()}>
       <CardImage url={url} name={name} />
+      {ring ? <TickerRing /> : null}
     </div>
   );
 }

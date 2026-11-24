@@ -25,6 +25,8 @@ export type Rip3DProps = {
   card: RipCard | undefined;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
+  /** One plain line of what is happening while the pack is held (for example the wallet approval). */
+  status?: string;
   /** The live line already displayed by the Reveal. */
   getTickerText?: () => string;
   /** The Reveal's grid floor in pixels, read every frame: the stage shows the same floor from the start. */
@@ -396,6 +398,7 @@ export function Rip3D(p: Rip3DProps) {
       >
         Skip
       </button>
+      {p.status && !cardReady ? <p className="rip3d-status">{p.status}</p> : null}
       <p className="visually-hidden" aria-live="polite">
         {cardReady ? "Your card is ready" : "Opening your pack"}
       </p>

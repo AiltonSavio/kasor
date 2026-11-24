@@ -6,6 +6,7 @@ import { ConnectDialog } from "@/components/ConnectDialog";
 import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
+import { RipProvider } from "@/components/RipProvider";
 import { WalletProvider } from "@/components/WalletContext";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
@@ -22,19 +23,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <WalletProvider>
           <GuideProvider>
-            {children}
-            <footer className="site-foot">
-              <DevnetStrip />
-              <GuideLink className="link" />
-              {termsAvailable(TERMS_AVAILABLE_NOW) ? (
-                <>
-                  {" · "}
-                  <Link href="/terms">Terms</Link>
-                </>
-              ) : null}
-            </footer>
-            <ConnectDialog />
-            <AccountDialog />
+            <RipProvider>
+              {children}
+              <footer className="site-foot">
+                <DevnetStrip />
+                <GuideLink className="link" />
+                {termsAvailable(TERMS_AVAILABLE_NOW) ? (
+                  <>
+                    {" · "}
+                    <Link href="/terms">Terms</Link>
+                  </>
+                ) : null}
+              </footer>
+              <ConnectDialog />
+              <AccountDialog />
+            </RipProvider>
           </GuideProvider>
         </WalletProvider>
       </body>

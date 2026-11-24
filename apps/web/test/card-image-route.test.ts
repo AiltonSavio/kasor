@@ -40,6 +40,13 @@ describe("the Card image route refuses what it should", () => {
     expect(isAllowedCardImage("https://x.arweave.net/x")).toBe(false);
   });
 
+  it("allows the mainnet image host, found in the research data, and only exactly", () => {
+    expect(
+      isAllowedCardImage("https://d1xpxki1g4htqu.cloudfront.net/OZJYuoUVgxC4jPAoSAiX1fMNmJONQIW3J_fYqkpjpCg"),
+    ).toBe(true);
+    expect(isAllowedCardImage("https://x.d1xpxki1g4htqu.cloudfront.net/a")).toBe(false);
+  });
+
   it("refuses http", async () => {
     const r = await fetchCardImage("http://dq63y5568o1bp.cloudfront.net/abc", {
       fetch: calls().to(() => image()),
