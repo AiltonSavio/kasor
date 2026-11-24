@@ -113,7 +113,7 @@ export function exitMessage(exit: LoanExit | undefined): string {
       exit.receiptSwept > 0n
         ? ` ${formatUsdc(exit.receiptSwept)} that was waiting for this Card is in Collect.`
         : "";
-    return `The Card was not repaid in time and became ours. Your debt of ${owed} is cleared: nothing more is owed and nothing is paid to you.${waiting}`;
+    return `The Loan was not repaid in time, so the Card became ours. Your debt of ${owed} is cleared: nothing more is owed and nothing is paid to you.${waiting}`;
   }
   const share = formatUsdc(exit.toPlayer);
   const paid = exit.toClaim ? `is waiting in Collect` : `was paid to you`;

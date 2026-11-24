@@ -9,7 +9,7 @@ const WORD = /\bforfeit(ed|ing|s|ure)?\b/i;
 const NOT_SHOWN: NotShown[] = [
   { remove: /"forfeited"/g, why: "the event kind read from the chain, compared with, never shown" },
   {
-    remove: /"above-forfeited-unpaid"/g,
+    remove: /"above-total-cap-forfeited-principal"/g,
     why: "a reason code of the Attestor, mapped to a sentence, never shown",
   },
 ];

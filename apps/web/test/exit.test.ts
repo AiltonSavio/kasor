@@ -143,7 +143,7 @@ describe("a Loan that ended with the Card becoming ours, from its Forfeited even
 
   it("says what was owed, that the debt is cleared and that nothing more is owed or paid", () => {
     const text = exitMessage(exitFromLogs([forfeitedLine(0n)]));
-    expect(text).toMatch(/became ours/);
+    expect(text).toMatch(/^The Loan was not repaid in time, so the Card became ours\./);
     expect(text).toMatch(/debt of \$30\.30 is cleared/);
     expect(text).toMatch(/nothing more is owed and nothing is paid to you/);
     expect(text).not.toMatch(/Collect/);

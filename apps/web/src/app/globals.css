@@ -1852,7 +1852,7 @@ html.dialog-open {
 }
 
 body:has(.pinned-bar) {
-  padding-bottom: calc(var(--bar-h, 150px) + 8px);
+  padding-bottom: calc(var(--bar-h, 150px) + 24px);
 }
 
 .rip-bar {
