@@ -32,7 +32,7 @@ const reveal = {
 const limits = { limits: SPEC_LIMITS, source: "spec" } as never;
 const PLAYER = "11111111111111111111111111111111";
 const allowed = async () => ({ refused: false }) as const;
-const deps = async () => ({ config: {} as never, lookupTables: {} });
+const deps = async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never });
 const choice = (over: object = {}) =>
   ({
     principal: 30_000_000n,
@@ -259,5 +259,86 @@ describe("the server's own refusals are asked for before the Deposit", () => {
         ),
       ).toEqual({ refused: true, reason: "paused", message: "m" });
     });
+  });
+});
+
+describe("the check is never run without the end of the window", () => {
+  const noEnd = { ...(reveal as object), buybackEndsAt: undefined } as never;
+  const base = { player: PLAYER, ask: allowed, limits, choice: choice(), now: NOW, loadDeps: deps };
+
+  it("fetches it when the Reveal in hand has none, and returns it for the check", async () => {
+    const end = new Date(Number(NOW + 3n * 86_400n) * 1000);
+    const result = await preflight({ ...base, reveal: noEnd, fetchWindowEnd: async () => end });
+    expect(result).toMatchObject({ ok: true, windowEnd: NOW + 3n * 86_400n });
+  });
+
+  it("refuses with a sentence when it cannot be fetched either", async () => {
+    const result = await preflight({ ...base, reveal: noEnd, fetchWindowEnd: async () => undefined });
+    expect(result).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/when this Card's buyback ends/),
+    });
+  });
+
+  it("never signs the Deposit then", async () => {
+    const wallet = { name: "W", address: PLAYER } as never;
+    const outcome = await runBorrow({
+      wallet,
+      limits,
+      reveal: noEnd,
+      resume: false,
+      choice: choice(),
+      onProgress: () => undefined,
+      loadDeps: deps,
+      ask: allowed,
+      fetchWindowEnd: async () => undefined,
+    });
+    expect(outcome).toMatchObject({ ok: false, deposited: false });
+    expect(deposit).not.toHaveBeenCalled();
+  });
+});
+
+describe("borrowing switched off on the server is a refusal, not a pass", () => {
+  it("stops before the Deposit with a plain sentence", async () => {
+    const answer = await askPreflight({ player: PLAYER, principal: 1n }, (async () =>
+      Response.json(
+        { ok: false, kind: "unavailable", reason: "attestor-not-configured", message: "m" },
+        { status: 503 },
+      )) as never);
+    expect(answer).toEqual({ refused: true, reason: "attestor-not-configured", message: "m" });
+    const result = await preflight({
+      player: PLAYER,
+      limits,
+      reveal,
+      choice: choice(),
+      now: NOW,
+      loadDeps: deps,
+      ask: async () => answer,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      cannotBorrow: true,
+      message: "Borrowing is not available right now. Keep and Sell still work.",
+    });
+  });
+
+  it("lets a 429, a 503 or a missing route through", async () => {
+    for (const make of [
+      async () =>
+        Response.json(
+          { ok: false, kind: "unavailable", reason: "rate-limited", message: "m" },
+          { status: 429 },
+        ),
+      async () =>
+        Response.json(
+          { ok: false, kind: "unavailable", reason: "chain-unreachable", message: "m" },
+          { status: 503 },
+        ),
+      async () => new Response("no", { status: 404 }),
+    ]) {
+      expect(await askPreflight({ player: PLAYER, principal: 1n }, make as never)).toEqual({
+        refused: false,
+      });
+    }
   });
 });

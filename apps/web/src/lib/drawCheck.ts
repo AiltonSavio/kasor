@@ -3,7 +3,7 @@ import { type Address, address, getTransactionDecoder } from "@solana/kit";
 import { formatDeadline } from "./borrow";
 import type { CustodyQuote } from "./cc";
 import { type DrawConfig, fromBase64, readDrawConfig } from "./chain";
-import { COLLECTION } from "./config";
+import { readCardCollection } from "./coreAsset";
 import { loadSettleLookupTable } from "./lookupTable";
 
 /** The terms version this app shows and asks the Attestor to sign. */
@@ -23,9 +23,9 @@ export type ShownDraw = {
   /** The Loan number read from the chain after the Deposit. */
   loanNumber: bigint;
   /** The end of the Buyback Window the page showed, in unix seconds (the rounded-down second the Attestor reads too). */
-  windowEnd?: bigint;
+  windowEnd: bigint;
   /** The Quote this page fetched: the Draw must carry exactly its fields and its own Ed25519 data. */
-  quote?: CustodyQuote;
+  quote: CustodyQuote;
 };
 
 export type DrawCheck = { ok: true } | { ok: false; field: DrawCheckField; message: string };
@@ -34,12 +34,18 @@ export type DrawCheck = { ok: true } | { ok: false; field: DrawCheckField; messa
 export type DrawCheckDeps = {
   config: DrawConfig;
   lookupTables: Record<Address, Address[]>;
+  /** The Card's own collection, read from the Card's account as the Attestor reads it. */
+  collection: Address;
 };
 
-/** Reads the Config and the lookup table from the chain; throws when either cannot be read. */
-export async function loadDrawCheckDeps(): Promise<DrawCheckDeps> {
-  const [config, lookupTables] = await Promise.all([readDrawConfig(), loadSettleLookupTable()]);
-  return { config, lookupTables };
+/** Reads the Config, the lookup table and the Card's own collection from the chain; throws when either cannot be read. */
+export async function loadDrawCheckDeps(card: Address): Promise<DrawCheckDeps> {
+  const [config, lookupTables, collection] = await Promise.all([
+    readDrawConfig(),
+    loadSettleLookupTable(),
+    readCardCollection(card),
+  ]);
+  return { config, lookupTables, collection };
 }
 
 const stop = (
@@ -72,7 +78,7 @@ export async function checkDrawTransaction(
     player: shown.player,
     attestor: deps.config.attestor,
     card: shown.card,
-    collection: COLLECTION,
+    collection: deps.collection,
     ccPolicy: deps.config.ccPolicy,
     usdcMint: deps.config.usdcMint,
     principal: shown.principal,
@@ -81,19 +87,15 @@ export async function checkDrawTransaction(
     maxFee: shown.maxFee,
     minDeadline: shown.minDeadline,
     lookupTables: deps.lookupTables,
-    ...(shown.windowEnd !== undefined ? { windowEnd: shown.windowEnd } : {}),
-    ...(shown.quote
-      ? {
-          quote: {
-            price: BigInt(shown.quote.price),
-            expiresAt: BigInt(shown.quote.expiresAt),
-            quoteId: BigInt(shown.quote.quoteId),
-            destinationOwner: address(shown.quote.destinationOwner),
-            memo: shown.quote.memo,
-            ed25519Data: shown.quote.ed25519Instruction.data,
-          },
-        }
-      : {}),
+    windowEnd: shown.windowEnd,
+    quote: {
+      price: BigInt(shown.quote.price),
+      expiresAt: BigInt(shown.quote.expiresAt),
+      quoteId: BigInt(shown.quote.quoteId),
+      destinationOwner: address(shown.quote.destinationOwner),
+      memo: shown.quote.memo,
+      ed25519Data: shown.quote.ed25519Instruction.data,
+    },
   });
   if (result.ok) return { ok: true };
   return stop(result.field, MESSAGES[result.field](shown, result.detail));

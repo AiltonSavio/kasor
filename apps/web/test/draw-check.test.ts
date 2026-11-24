@@ -32,6 +32,7 @@ const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 const deps: DrawCheckDeps = {
   config: { attestor: ATTESTOR, ccPolicy: POLICY, usdcMint: USDC },
   lookupTables: {},
+  collection: COLLECTION,
 };
 const quote = {
   price: "51000000",
@@ -59,7 +60,7 @@ const shown: ShownDraw = {
 async function transaction(
   over: Partial<ShownDraw> = {},
   extra: Instruction[] = [],
-  over2: { quote?: typeof quote; windowEnd?: bigint } = {},
+  over2: { quote?: typeof quote; windowEnd?: bigint; collection?: Address } = {},
 ) {
   const [playerToken] = await findAssociatedTokenPda({
     owner: PLAYER,
@@ -70,7 +71,7 @@ async function transaction(
     player: createNoopSigner(PLAYER),
     attestor: createNoopSigner(ATTESTOR),
     card: CARD,
-    collection: COLLECTION,
+    collection: over2.collection ?? COLLECTION,
     ccPolicy: POLICY,
     usdcMint: USDC,
     poolToken: await findPoolTokenAddress(USDC),
@@ -125,6 +126,12 @@ describe("the Draw is checked against what the ticket showed, before the wallet 
       }
     });
   }
+
+  it("uses the Card's own collection: a Card of another collection is checked against that one, not a constant", async () => {
+    const other = await transaction({}, [], { collection: OTHER });
+    expect(await checkDrawTransaction(other, shown, deps)).toMatchObject({ ok: false, field: "accounts" });
+    expect(await checkDrawTransaction(other, shown, { ...deps, collection: OTHER })).toEqual({ ok: true });
+  });
 
   it("stops when the window end in the Draw is not the one shown", async () => {
     const result = await checkDrawTransaction(
