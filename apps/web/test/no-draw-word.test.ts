@@ -15,7 +15,7 @@ const NOT_SHOWN: NotShown[] = [
   { remove: /"drawn"/g, why: "the Loan state read from the chain, compared with, never shown" },
   { remove: /\bconst drawn\b|\(!drawn\)/g, why: "a local name for that state" },
   {
-    remove: /"loan-already-drawn"|"below-smallest-draw"/g,
+    remove: /"loan-already-drawn"|"below-smallest-draw"|"draw-too-large"/g,
     why: "error codes of the Attestor's reply; the message beside each is what is shown",
   },
   { remove: /from "\.\/draw"/g, why: "an import path" },

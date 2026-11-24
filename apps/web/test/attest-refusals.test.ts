@@ -42,8 +42,11 @@ describe("why the Attestor refused, in a Player's words", () => {
 
 describe("every reason the Attestor can return has a sentence", () => {
   const source = readFileSync(new URL("../../service/src/attestor.ts", import.meta.url), "utf8");
-  const union = /export type AttestReason =([\s\S]*?);/.exec(source)?.[1] ?? "";
-  const reasons = [...union.matchAll(/"([a-z][a-z-]+)"/g)].map((m) => m[1] as string);
+  // The service's own unions: what it refuses (RefusalReason) and what it could not check (UnavailableReason).
+  const unions = [...source.matchAll(/export type (?:Refusal|Unavailable)Reason =([\s\S]*?);/g)].map(
+    (m) => m[1] ?? "",
+  );
+  const reasons = unions.flatMap((u) => [...u.matchAll(/"([a-z][a-z-]+)"/g)].map((m) => m[1] as string));
   const web = ["attestor-not-configured", "bad-request", "rate-limited"];
 
   it("reads the service's own list of reasons", () => {
