@@ -120,7 +120,6 @@ export function MAINNET_RISKS(n: TermsNames): string[] {
     "The USDC issuer can freeze an account. A frozen pool, custody or Claim account blocks the payment that passes through it.",
     `Only ${n.vault}'s signature ties a Card to ${n.vault}. The program pins no card collection: it lends only against a buyback price that ${n.vault} signed for that Card.`,
     "The admin can raise the Loan caps without an upgrade, up to hard limits of $500 per Loan and $5,000 in total.",
-    "The program is unaudited and one admin key controls its settings, the pool and upgrades. The caps keep the money at risk small.",
     "We trust our own service to state when a Card's buyback window ends.",
     `There is no partnership with ${n.vault}. ${n.product} is operated independently, uses only what ${n.vault} publishes, and is not endorsed by it.`,
   ];
