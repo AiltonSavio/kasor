@@ -1693,8 +1693,52 @@ html.dialog-open {
 
 .cards-empty {
   display: grid;
-  gap: 12px;
-  justify-items: start;
+  gap: 16px;
+  justify-items: center;
+  align-content: center;
+  min-height: 62vh;
+  text-align: center;
+}
+
+.empty-packs {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: min(100%, 420px);
+  height: clamp(200px, 34vh, 300px);
+  background: radial-gradient(ellipse at 50% 55%, rgb(253 181 42 / 0.42), rgb(253 181 42 / 0) 68%);
+}
+
+.empty-pack {
+  height: 78%;
+  width: auto;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.55));
+}
+
+.empty-pack-25 {
+  margin-right: -26px;
+  transform: rotate(-9deg);
+}
+
+.empty-pack-50 {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+}
+
+.empty-pack-100 {
+  margin-left: -26px;
+  transform: rotate(9deg);
+}
+
+.empty-line {
+  margin: 0;
+  font-size: 18px;
+}
+
+.empty-cta {
+  min-width: 220px;
 }
 
 .cards-total {

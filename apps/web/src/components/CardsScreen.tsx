@@ -172,8 +172,19 @@ export function CardsScreen() {
           </p>
         ) : rows.length === 0 && sold.length === 0 ? (
           <div className="cards-empty">
-            <p>You have no Cards yet.</p>
-            <Link className="btn secondary" href={HOME}>
+            <div className="empty-packs" aria-hidden="true">
+              {[25, 50, 100].map((price) => (
+                // biome-ignore lint/performance/noImgElement: static pack art
+                <img
+                  key={price}
+                  className={`empty-pack empty-pack-${price}`}
+                  src={`/packs/pack-${price}.webp`}
+                  alt=""
+                />
+              ))}
+            </div>
+            <p className="empty-line">No Cards yet. Rip a pack to get your first.</p>
+            <Link className="btn primary empty-cta" href={HOME}>
               Rip a pack
             </Link>
           </div>
