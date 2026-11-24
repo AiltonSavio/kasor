@@ -64,41 +64,6 @@ describe("the seal splits at the finger", () => {
   });
 });
 
-describe("the ribbon's grip", () => {
-  it("draws the pack in and up as it tightens", () => {
-    const rest = at(0.9, 0.9, { ...restState(0), breathe: 0 });
-    const gripped = at(0.9, 0.9, { ...restState(0), breathe: 0, squeeze: 1 });
-    expect(gripped.x).toBeLessThan(rest.x - 0.05);
-    expect(gripped.y).toBeGreaterThan(rest.y);
-  });
-});
-
-describe("the foil creases into the band", () => {
-  const foil = { ...restState(), front: 1, breathe: 0, squeeze: 1 };
-  it("brings the cut and crimped edges together and keeps the foil broad across the band", () => {
-    const folded = { ...foil, fold: 1 };
-    for (const u of [0.12, 0.5, 0.88]) {
-      for (const v of [0.02, 0.3, 0.6, POUCH.tearV]) {
-        expect(Math.abs(at(u, v, folded).y)).toBeLessThan(0.025);
-      }
-    }
-    expect(at(0.88, 0.5, folded).x - at(0.12, 0.5, folded).x).toBeGreaterThan(0.6);
-  });
-
-  it("folds material back over a neighbouring row before the last turn closes", () => {
-    const creased = { ...foil, fold: 0.65 };
-    const heights = Array.from({ length: 35 }, (_, i) => at(0.55, (i + 3) / 44, creased).y);
-    expect(heights.some((y, i) => i > 0 && y < heights[i - 1]! - 0.004)).toBe(true);
-  });
-
-  it("buckles the printed surface in depth between the creases", () => {
-    const samples = [0.2, 0.27, 0.34, 0.41, 0.48].map(
-      (v) => at(0.5, v, { ...foil, fold: 0.6 }).z - at(0.5, v, foil).z,
-    );
-    expect(Math.max(...samples) - Math.min(...samples)).toBeGreaterThan(0.1);
-  });
-});
-
 describe("the strip", () => {
   const cols = 56;
   const rows = 4;

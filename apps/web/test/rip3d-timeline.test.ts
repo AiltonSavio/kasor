@@ -56,7 +56,7 @@ describe("phaseAt", () => {
   });
 });
 
-it("plays the fold from the held frame when a late card arrives unless the player skips", () => {
+it("plays the burst from the held frame when a late card arrives unless the player skips", () => {
   const stalled = advanceAfterTear(2100, 200, false, false);
   expect(stalled).toBe(HOLD_AT_MS);
   expect(advanceAfterTear(stalled, 4000, false, false)).toBe(stalled);

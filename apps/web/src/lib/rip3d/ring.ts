@@ -1,6 +1,6 @@
 /**
  * The ticker ring: the product's band of prices as a real ring that circles the card, slightly tilted, passing behind it and
- * in front of it. The numbers here are shared by the 3D rip (WebGL) and the Reveal screen (CSS 3D), so the two agree.
+ * in front of it on the face-up Reveal.
  */
 export const RING = {
   /** Radius, in widths of the object it circles (the slab). */

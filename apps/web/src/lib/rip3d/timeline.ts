@@ -1,9 +1,6 @@
 export type Phase = "idle" | "torn" | "wind" | "burst" | "rise" | "settle" | "flip" | "done";
 
-/**
- * Milliseconds after the tear. The ticker winds onto the pouch, holds for the card image, folds the foil into its last
- * turn, then opens to crown the arriving slab. The slab rises back first and turns onto the Reveal.
- */
+/** The pack recoils, bursts and clears the stage before the slab rises and turns face up. */
 export const PHASES: readonly { phase: Exclude<Phase, "idle">; startMs: number }[] = [
   { phase: "torn", startMs: 0 },
   { phase: "wind", startMs: 800 },
@@ -36,14 +33,14 @@ export function phaseAt(msSinceRip: number | null): PhaseClock {
   return { phase: current.phase, t: elapsed / (next.startMs - current.startMs), elapsed };
 }
 
-/** The wound pouch waits here until the real Card is ready. */
+/** The airborne pouch waits here until the real Card is ready. */
 export const HOLD_AT_MS = PHASES.find((p) => p.phase === "burst")!.startMs - 1;
 
 /** The time the sequence plays at: the real time since the tear, but never past the hold while there is no Card. */
 export const heldElapsed = (elapsedMs: number, cardReady: boolean): number =>
   cardReady ? elapsedMs : Math.min(elapsedMs, HOLD_AT_MS);
 
-/** Advance from the frame actually shown. Time spent waiting for the image cannot eat the fold or the reveal. */
+/** Advance from the frame actually shown. Time spent waiting for the image cannot skip the burst or the reveal. */
 export function advanceAfterTear(
   playedMs: number,
   frameMs: number,

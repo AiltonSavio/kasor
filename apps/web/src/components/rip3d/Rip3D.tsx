@@ -19,7 +19,7 @@ export type Rip3DProps = {
   price: number;
   /** The pack's band colour as a hex string. */
   accent: string;
-  /** The real Card. It may arrive while the pack is being torn; the wound pack waits for it. */
+  /** The real Card. It may arrive while the pack is being torn; the burst waits for it. */
   card: RipCard | undefined;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
@@ -29,8 +29,6 @@ export type Rip3DProps = {
   onHandOver: () => void;
   /** The overlay has faded: unmount it. */
   onDone: () => void;
-  /** The prices the ring carries, from the shared market-price hook (only what has been fetched). */
-  tickerText: string;
   /** Reduced motion asks for the plain cross-fade. */
   reducedMotion?: boolean;
   /** Test hook: pretend WebGL is missing. */
@@ -45,7 +43,7 @@ const BACKDROP_FADE_MS = 300;
 const CANVAS_FADE_MS = 160;
 
 /**
- * The ticker folds the opened wrapper into its last turn, then crowns the slab as it rises onto the Reveal.
+ * The pack bursts into printed foil. The slab rises and turns before the Reveal shows its ticker.
  * A reduced-motion request, a WebGL failure or an unreadable card image uses the plain cross-fade.
  */
 export function Rip3D(p: Rip3DProps) {
@@ -134,9 +132,6 @@ export function Rip3D(p: Rip3DProps) {
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
           getSlabRect: () => latest.current.getSlabRect(),
-          getRingTime: () => performance.now(),
-          getRingText: () => latest.current.tickerText,
-          font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;

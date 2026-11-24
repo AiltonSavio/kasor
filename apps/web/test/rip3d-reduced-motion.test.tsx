@@ -13,7 +13,6 @@ it("starts in the plain fade when the device requests reduced motion", () => {
       price={50}
       card={undefined}
       accent="#ffab00"
-      tickerText=""
       getSlabRect={() => undefined}
       getFloorRect={() => undefined}
       onHandOver={() => {}}

@@ -27,7 +27,7 @@ export function TickerRing() {
   }, [text]);
 
   useEffect(() => {
-    // One shared clock with the rip: from here on the ring is at the angle the rip's ring would be at.
+    // Keep the ticker on the document clock when the Reveal is mounted again.
     setDelay(
       -((((document.timeline.currentTime as number | null) ?? performance.now()) / 1000) % RING_PERIOD_S),
     );
