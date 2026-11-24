@@ -201,6 +201,108 @@ run_mutant draw-standard-check-removed test $S/instructions/draw.rs "engine::req
 run_mutant reclaim-standard-check-removed test $S/instructions/reclaim.rs "engine::require_standard(&ctx.accounts.loan, STANDARD_CORE)?;" ""
 run_mutant settle-standard-check-removed test $S/instructions/settle.rs "engine::require_standard(&a.loan, STANDARD_CORE)?;" ""
 run_mutant forfeit-standard-check-removed test $S/instructions/forfeit.rs "engine::require_standard(&a.loan, STANDARD_CORE)?;" ""
+run_mutant pnft-collection-check-removed test $S/pnft_asset.rs "facts.collection == Some((true, COLLECTOR_CRYPT_PNFT_COLLECTION))," "true,"
+run_mutant pnft-collection-verified-flag-ignored test $S/pnft_asset.rs "facts.collection == Some((true, COLLECTOR_CRYPT_PNFT_COLLECTION))," "facts.collection.map(|c| c.1) == Some(COLLECTOR_CRYPT_PNFT_COLLECTION),"
+run_mutant pnft-rule-set-allow-list-removed test $S/pnft_asset.rs "facts.rule_set.is_none() || facts.rule_set == Some(FOUNDATION_RULE_SET)," "true,"
+run_mutant pnft-rule-set-passed-unchecked test $S/pnft_asset.rs "passed.map(|account| account.key()) == facts.rule_set," "true,"
+run_mutant pnft-token-standard-unchecked test $S/pnft_asset.rs "facts.token_standard == Some(TOKEN_STANDARD_PROGRAMMABLE_NFT)," "true,"
+run_mutant pnft-metadata-mint-unchecked test $S/pnft_asset.rs "require_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongPnftAccount);" ""
+run_mutant pnft-metadata-address-unchecked test $S/pnft_asset.rs "        metadata.key(),
+        metadata_address(&mint.key())," "        metadata.key(),
+        metadata.key(),"
+run_mutant pnft-freeze-authority-unchecked test $S/pnft_asset.rs "if coption(&data, 46).flatten() != Some(edition.key()) {" "if false {"
+run_mutant pnft-supply-unchecked test $S/pnft_asset.rs "if supply != 1 || data[44] != 0 {" "if false {"
+run_mutant pnft-amount-unchecked test $S/pnft_asset.rs "facts.mint == *mint && facts.owner == *owner && facts.amount == 1," "facts.mint == *mint && facts.owner == *owner,"
+run_mutant pnft-holder-delegate-unchecked test $S/pnft_asset.rs "!facts.has_delegate && !facts.has_close_authority,
+        CardMarginError::PnftEncumbered" "true,
+        CardMarginError::PnftEncumbered"
+run_mutant pnft-record-state-unchecked test $S/pnft_asset.rs "require!(
+        facts.state == TOKEN_STATE_UNLOCKED
+            && facts.delegate.is_none()
+            && facts.locked_transfer.is_none()," "require!(
+        facts.delegate.is_none()
+            && facts.locked_transfer.is_none(),"
+run_mutant pnft-destination-delegate-unchecked test $S/pnft_asset.rs "            && !facts.has_delegate
+            && !facts.has_close_authority,
+        wrong," "            && !facts.has_close_authority,
+        wrong,"
+run_mutant pnft-destination-owner-unchecked test $S/pnft_asset.rs "facts.mint == *mint
+            && facts.owner == *owner
+            && !facts.has_delegate" "facts.mint == *mint
+            && !facts.has_delegate"
+run_mutant pnft-policy-rent-offset-is-the-signer test $S/quote.rs "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 1_676;" "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 72;"
+run_mutant pnft-policy-rent-offset-is-104 test $S/quote.rs "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 1_676;" "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 104;"
+run_mutant pnft-rent-destination-unchecked test $S/instructions/settle_pnft.rs "        a.rent_destination.key(),
+        CardMarginError::WrongRentDestination" "        policy_rent_destination(&a.cc_policy, &a.config.cc_program)?,
+        CardMarginError::WrongRentDestination"
+run_mutant pnft-settle-closes-to-the-caller test $S/instructions/settle_pnft.rs "        &a.custody_token,
+        &a.rent_destination," "        &a.custody_token,
+        &a.caller,"
+run_mutant pnft-forfeit-closes-to-the-player test $S/instructions/forfeit_pnft.rs "        &a.custody_token,
+        &a.caller,
+        &a.custody," "        &a.custody_token,
+        &a.player,
+        &a.custody,"
+run_mutant pnft-reclaim-closes-to-the-player test $S/instructions/reclaim_pnft.rs "        &a.custody_token,
+        &a.payer,
+        &a.custody," "        &a.custody_token,
+        &a.player,
+        &a.custody,"
+run_mutant pnft-reclaim-payer-is-the-player test $S/instructions/reclaim_pnft.rs "        payer: &a.payer," "        payer: &a.player,"
+run_mutant pnft-settle-payer-is-the-caller test $S/instructions/settle_pnft.rs "        payer: &a.payer," "        payer: &a.caller,"
+run_mutant pnft-draw-standard-check-removed test $S/instructions/draw_pnft.rs "engine::require_standard(&a.loan, STANDARD_PNFT)?;" ""
+run_mutant pnft-reclaim-standard-check-removed test $S/instructions/reclaim_pnft.rs "engine::require_standard(&ctx.accounts.loan, STANDARD_PNFT)?;" ""
+run_mutant pnft-settle-standard-check-removed test $S/instructions/settle_pnft.rs "engine::require_standard(&a.loan, STANDARD_PNFT)?;" ""
+run_mutant pnft-forfeit-standard-check-removed test $S/instructions/forfeit_pnft.rs "engine::require_standard(&a.loan, STANDARD_PNFT)?;" ""
+run_mutant pnft-draw-custody-hold-unchecked test $S/instructions/draw_pnft.rs "    require_held_by(
+        &a.custody_token,
+        &a.mint.key(),
+        &a.custody.key(),
+        CardMarginError::PnftNotInCustody,
+    )?;" ""
+run_mutant pnft-deposit-collection-unchecked test $S/instructions/deposit_pnft.rs "    require_collector_crypt_collection(&facts)?;" ""
+run_mutant pnft-deposit-player-hold-unchecked test $S/instructions/deposit_pnft.rs "    require_held_by(
+        &a.player_token,
+        &mint,
+        &a.player.key(),
+        CardMarginError::PnftNotHeldByPlayer,
+    )?;" ""
+run_mutant pnft-deposit-record-unchecked test $S/instructions/deposit_pnft.rs "    require_clean_record(&a.player_record, &mint, &a.player_token.key())?;" ""
+run_mutant pnft-deposit-post-check-removed test $S/instructions/deposit_pnft.rs "    require_held_by(
+        &a.custody_token,
+        &mint,
+        &custody.key(),
+        CardMarginError::PnftNotInCustody,
+    )?;" ""
+run_mutant pnft-reclaim-destination-unchecked test $S/instructions/reclaim_pnft.rs "        require_usable_destination(
+            &a.player_token,
+            &a.player_record,
+            &a.mint.key(),
+            &a.player.key(),
+            CardMarginError::WrongDestinationToken,
+        )?;" ""
+run_mutant pnft-forfeit-treasury-token-unchecked test $S/instructions/forfeit_pnft.rs "    require_usable_destination(
+        &a.treasury_token,
+        &a.treasury_record,
+        &mint,
+        &a.treasury.key(),
+        CardMarginError::WrongTreasuryToken,
+    )?;" ""
+run_mutant pnft-settle-destination-unchecked test $S/instructions/settle_pnft.rs "    require_usable_destination(
+        &a.destination_token,
+        &a.destination_record,
+        &mint,
+        &a.destination_owner.key(),
+        CardMarginError::WrongDestinationToken,
+    )?;" ""
+run_mutant pnft-settle-rule-set-passed-removed test $S/instructions/settle_pnft.rs "    require_rule_set_passed(&facts, rule_set.as_ref())?;" ""
+run_mutant pnft-forfeit-rule-set-passed-removed test $S/instructions/forfeit_pnft.rs "    require_rule_set_passed(&facts, rule_set.as_ref())?;" ""
+run_mutant pnft-reclaim-rule-set-passed-removed test $S/instructions/reclaim_pnft.rs "        require_rule_set_passed(&facts, rule_set.as_ref())?;" ""
+run_mutant pnft-draw-rule-set-allow-removed test $S/instructions/draw_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
+run_mutant pnft-settle-rule-set-allow-removed test $S/instructions/settle_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
+run_mutant pnft-forfeit-rule-set-allow-removed test $S/instructions/forfeit_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
+run_mutant pnft-reclaim-rule-set-allow-removed test $S/instructions/reclaim_pnft.rs "        require_allowed_rule_set(&facts)?;" ""
+run_mutant pnft-deposit-rule-set-allow-removed test $S/instructions/deposit_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
 
 if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"

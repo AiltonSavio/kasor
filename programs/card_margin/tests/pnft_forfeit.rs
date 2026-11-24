@@ -265,3 +265,64 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_refused(result, "WrongCardStandard", "forfeit_pnft of a Core Loan");
     assert_eq!(loan(&c.w, &c.card).unwrap().state, LoanState::Drawn);
 }
+
+#[test]
+fn the_rule_set_is_read_from_the_metadata_at_the_forfeiture_too() {
+    let other = Pubkey::new_unique();
+    let metadata_of = |s: &PnftSetup| s.k.metadata;
+    // Repointed to a rule set that is not allowed: refused, and the pNFT stays in the Custody.
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    let metadata = metadata_of(&s);
+    s.w.h.patch(&metadata, |d| {
+        let at = rule_set_tag_offset(d);
+        d[at + 1..at + 33].copy_from_slice(other.as_ref());
+    });
+    s.k.rule_set = Some(other);
+    refused(
+        &mut s,
+        &caller,
+        1,
+        "RuleSetNotAllowed",
+        "a repointed rule set",
+    );
+
+    // Another account passed as the rule set.
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    s.k.rule_set = Some(other);
+    refused(
+        &mut s,
+        &caller,
+        1,
+        "RuleSetMismatch",
+        "another account as the rule set",
+    );
+
+    // None: allowed and passed as absent.
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    s.w.h.patch(&metadata, |d| {
+        let at = rule_set_tag_offset(d);
+        d[at] = 0;
+        d[at + 1..at + 33].fill(0);
+    });
+    s.k.rule_set = None;
+    s.forfeit(&caller, 1)
+        .expect("no rule set is allowed at the forfeiture");
+}
+
+#[test]
+fn the_treasurys_token_account_must_be_its_own_associated_account() {
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    let mut ix = forfeit_pnft_ix(&s.k, &caller.pubkey(), &s.w.treasury.pubkey(), 1);
+    ix.accounts[11].pubkey = Pubkey::new_unique();
+    let result = s.w.h.send_logs(&caller, &[], &[budget(), ix]);
+    assert_refused(
+        result,
+        "WrongTreasuryToken",
+        "a token account that is not the associated one",
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+}

@@ -217,6 +217,18 @@ fn the_rule_set_the_metadata_names_now_is_the_one_passed_and_an_unallowed_one_is
     s.k.rule_set = None;
     s.reclaim(&payer, 1)
         .expect("no rule set is allowed at the exit");
+
+    // Another account passed as the rule set although the Metadata names the Foundation one.
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    s.k.rule_set = Some(solana_sdk::pubkey::Pubkey::new_unique());
+    unchanged_after_refusal(
+        &mut s,
+        &payer,
+        1,
+        "RuleSetMismatch",
+        "another account as the rule set",
+    );
 }
 
 #[test]

@@ -390,3 +390,75 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_refused(result, "WrongCardStandard", "settle_pnft of a Core Loan");
     assert_eq!(loan(&c.w, &c.card).unwrap().state, LoanState::Drawn);
 }
+
+#[test]
+fn the_rule_set_is_read_from_the_metadata_at_the_settle_too() {
+    let other = Pubkey::new_unique();
+    // Repointed to a rule set that is not allowed (and passed as such): refused by name.
+    let mut s = pnft_drawn();
+    let metadata = s.k.metadata;
+    s.w.h.patch(&metadata, |d| {
+        let at = rule_set_tag_offset(d);
+        d[at + 1..at + 33].copy_from_slice(other.as_ref());
+    });
+    s.k.rule_set = Some(other);
+    let sale = s.sale_by_player(FLOOR);
+    refused(&mut s, &sale, "RuleSetNotAllowed", "a repointed rule set");
+
+    // The Metadata names the Foundation rule set, another account is passed.
+    let mut s = pnft_drawn();
+    s.k.rule_set = Some(other);
+    let sale = s.sale_by_player(FLOOR);
+    refused(
+        &mut s,
+        &sale,
+        "RuleSetMismatch",
+        "another account as the rule set",
+    );
+
+    // Repointed to none: allowed, passed as absent, and the Settle completes.
+    let mut s = pnft_drawn();
+    s.w.h.patch(&metadata, |d| {
+        let at = rule_set_tag_offset(d);
+        d[at] = 0;
+        d[at + 1..at + 33].fill(0);
+    });
+    s.k.rule_set = None;
+    let sale = s.sale_by_player(FLOOR);
+    s.settle(&sale)
+        .expect("no rule set is allowed at the Settle");
+}
+
+#[test]
+fn the_destination_token_account_must_be_the_destination_owners_own() {
+    let mut s = pnft_drawn();
+    let sale = s.sale_by_player(FLOOR);
+    let mut ixs = s.settle_ixs(&sale);
+    ixs[2].accounts[12].pubkey = Pubkey::new_unique();
+    let caller = s.player_key();
+    let result = s.w.h.send_logs(&caller, &[], &ixs);
+    assert_refused(
+        result,
+        "WrongDestinationToken",
+        "a token account that is not the associated one",
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+    assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
+
+    // An existing destination token account of another mint, or with a delegate, is refused.
+    for what in ["another owner", "an SPL delegate"] {
+        let mut s = pnft_drawn();
+        let token = ata(&pk(DESTINATION_OWNER), &s.k.mint);
+        set_token_account(&mut s.w.h.svm, &token, &s.k.mint, &pk(DESTINATION_OWNER), 0);
+        s.w.h.patch(&token, |d| {
+            if what == "another owner" {
+                d[32..64].copy_from_slice(Pubkey::new_unique().as_ref());
+            } else {
+                d[72..76].copy_from_slice(&1u32.to_le_bytes());
+                d[76..108].copy_from_slice(Pubkey::new_unique().as_ref());
+            }
+        });
+        let sale = s.sale_by_player(FLOOR);
+        refused(&mut s, &sale, "WrongDestinationToken", what);
+    }
+}
