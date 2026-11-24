@@ -481,3 +481,17 @@ pub fn set_token_account(
     )
     .unwrap();
 }
+
+/// The compute units card_margin's own instruction reported at its top-level invocation (the last such line in the logs).
+pub fn program_cu(logs: &[String]) -> u64 {
+    logs.iter()
+        .filter(|l| l.starts_with(&format!("Program {} consumed", card_margin::ID)))
+        .filter_map(|l| l.split("consumed ").nth(1)?.split(' ').next()?.parse().ok())
+        .next_back()
+        .expect("a compute unit line from card_margin")
+}
+
+/// A fixed key, so the figures that depend on address searches are the same in every run.
+pub fn fixed_player() -> Keypair {
+    solana_sdk::signer::keypair::keypair_from_seed(&[7u8; 32]).unwrap()
+}

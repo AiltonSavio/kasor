@@ -1172,3 +1172,18 @@ fn a_settle_fails_on_a_config_that_has_not_been_migrated() {
     assert!(error.contains("AccountDidNotDeserialize"), "{error}");
     assert_eq!(snapshot(&s, &s.card), before);
 }
+
+/// Baseline for the refactor of ticket 34: the compute units of a Player's and of a stranger's Settle, printed.
+#[test]
+fn compute_units_of_a_settle() {
+    let mut s = drawn_with_player(fixed_player());
+    let sale = Sale::by_player(&s, FLOOR);
+    let logs = settle(&mut s, &sale).unwrap();
+    println!("CU settle by the Player: {}", program_cu(&logs));
+
+    let mut s = drawn_with_player(fixed_player());
+    s.w.h.set_time(deadline(&s));
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    let logs = settle(&mut s, &sale).unwrap();
+    println!("CU settle by a stranger: {}", program_cu(&logs));
+}

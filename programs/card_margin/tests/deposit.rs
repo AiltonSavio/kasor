@@ -244,3 +244,15 @@ fn permanent_freeze_offset(data: &[u8]) -> usize {
     );
     PERMANENT_FREEZE_AT
 }
+
+/// Baseline for the refactor of ticket 34: the compute units of a Deposit, printed (run with `--nocapture`).
+#[test]
+fn compute_units_of_a_deposit() {
+    let mut w = initialized();
+    let player = fixed_player();
+    w.h.fund(&player.pubkey(), 1_000_000_000);
+    w.h.place_card(&player.pubkey());
+    let ix = deposit_card_ix(&player.pubkey(), &pk(CARD), &pk(COLLECTION));
+    let logs = w.h.send_logs(&player, &[], &[ix]).unwrap();
+    println!("CU deposit_card: {}", program_cu(&logs));
+}

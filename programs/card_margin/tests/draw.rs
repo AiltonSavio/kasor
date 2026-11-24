@@ -761,3 +761,15 @@ fn a_draw_signed_for_one_deadline_is_refused_after_the_config_moves_it_earlier()
         );
     }
 }
+
+/// Baseline for the refactor of ticket 34: the compute units of a Draw, printed (run with `--nocapture`).
+#[test]
+fn compute_units_of_a_draw() {
+    let mut s = setup_with_player(fixed_player());
+    let a = Attempt::valid(&s);
+    let ixs = build(&s, &a);
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    let attestor = Keypair::from_bytes(&a.attestor.to_bytes()).unwrap();
+    let logs = s.w.h.send_logs(&player, &[&attestor], &ixs).unwrap();
+    println!("CU draw: {}", program_cu(&logs));
+}
