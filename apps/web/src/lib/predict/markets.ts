@@ -1,8 +1,12 @@
+import { inBand } from "./band";
 import { type PredictKind, shownForLoan } from "./rule";
+import { ROUNDS_ENABLED } from "./switches";
 
 /** The most choices the sheet shows. */
 export const MAX_CHOICES = 6;
 
+/** An event is listed only while at least this many options are left to choose between. */
+const MIN_OPTIONS = 2;
 const MIN_ORDER = 5_000_000n;
 const ROUND_MAX_ORDER = 250_000_000n;
 
@@ -48,8 +52,11 @@ function optionOf(market: Raw, kind: PredictKind): PredictOption | undefined {
   const closeTime = int(market.closeTime);
   if (!marketId || closeTime === undefined) return undefined;
   const pricing = obj(market.pricing);
-  const yesPriceUsd = price(pricing?.buyYesPriceUsd);
-  const noPriceUsd = price(pricing?.buyNoPriceUsd);
+  const yes = price(pricing?.buyYesPriceUsd);
+  const no = price(pricing?.buyNoPriceUsd);
+  // A side priced out of the band is not offered; a round has no price in its listing and is not held to the band.
+  const yesPriceUsd = kind === "round" ? yes : yes !== null && inBand(yes) ? yes : null;
+  const noPriceUsd = kind === "round" ? no : no !== null && inBand(no) ? no : null;
   // A round's listing carries no price (it comes with the order's quote); every other market needs one on some side.
   if (kind !== "round" && yesPriceUsd === null && noPriceUsd === null) return undefined;
   return { marketId, label: str(market.title) ?? marketId, yesPriceUsd, noPriceUsd, closeTime };
@@ -62,9 +69,10 @@ function soonest(options: PredictOption[]): bigint {
   return first;
 }
 
-function kindOf(event: Raw, market: Raw, now: bigint): PredictKind | undefined {
+function kindOf(event: Raw, market: Raw, now: bigint, rounds: boolean): PredictKind | undefined {
   if (market.status !== "open") return undefined;
   if (market.provider === "bisonfi") {
+    if (!rounds) return undefined;
     const openTime = int(market.openTime);
     return market.tradable === true && openTime !== undefined && openTime <= now ? "round" : undefined;
   }
@@ -79,7 +87,10 @@ function kindOf(event: Raw, market: Raw, now: bigint): PredictKind | undefined {
  * open this second, each kept only if it passes the time rule for this Loan's Deadline, soonest close first, at most six.
  * `events` is the `data` array of Jupiter's `GET /events?includeMarkets=true`, whatever provider it came from.
  */
-export function selectChoices(events: unknown[], input: { now: bigint; deadline: bigint }): PredictChoice[] {
+export function selectChoices(
+  events: unknown[],
+  input: { now: bigint; deadline: bigint; rounds?: boolean },
+): PredictChoice[] {
   const choices: PredictChoice[] = [];
   for (const raw of events) {
     const event = obj(raw);
@@ -91,7 +102,7 @@ export function selectChoices(events: unknown[], input: { now: bigint; deadline:
     for (const m of markets) {
       const market = obj(m);
       if (!market) continue;
-      const kind = kindOf(event, market, input.now);
+      const kind = kindOf(event, market, input.now, input.rounds ?? ROUNDS_ENABLED);
       if (!kind) continue;
       const option = optionOf(market, kind);
       if (!option) continue;
@@ -100,6 +111,7 @@ export function selectChoices(events: unknown[], input: { now: bigint; deadline:
       byKind.set(kind, [...(byKind.get(kind) ?? []), option]);
     }
     for (const [kind, options] of byKind) {
+      if (options.length < MIN_OPTIONS) continue;
       const closeTime = soonest(options);
       const title = str(obj(event.metadata)?.title) ?? eventId;
       choices.push({

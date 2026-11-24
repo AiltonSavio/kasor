@@ -17,6 +17,9 @@ export function parseOrderStatus(body: unknown): OrderStatus {
 }
 
 export type Position = {
+  /** The position account, when the API named it. */
+  pubkey: string | null;
+  marketId: string | null;
   isYes: boolean;
   /** Micro-contracts: 1,000,000 is one contract, which pays $1 (1,000,000 micro-USD) if it wins. */
   contractsMicro: bigint;
@@ -40,6 +43,8 @@ export function parsePosition(body: unknown): Position {
   const status = market?.status;
   const result = market?.result;
   return {
+    pubkey: typeof p.pubkey === "string" ? p.pubkey : null,
+    marketId: typeof p.marketId === "string" ? p.marketId : null,
     isYes: p.isYes,
     contractsMicro: micro,
     openOrders: typeof p.openOrders === "number" ? p.openOrders : 0,

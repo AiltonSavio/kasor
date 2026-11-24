@@ -53,6 +53,11 @@ export type PlacedOrder = {
   /** The order and position accounts; a round settles in the swap itself and returns neither. */
   orderPubkey: string | null;
   positionPubkey: string | null;
+  /** The order's own token account, and the id Jupiter gave the order (it appears inside the order instruction). */
+  orderAtaPubkey: string | null;
+  externalOrderId: string | null;
+  /** The blockhash's last valid height, after which the transaction can no longer land. */
+  lastValidBlockHeight: bigint | null;
   contractsMicro: bigint | null;
   costUsd: bigint | null;
   feeUsd: bigint | null;
@@ -91,6 +96,9 @@ export function parseOrderResponse(body: unknown): PlacedOrder {
     requiredSigners: signers,
     orderPubkey: text(order?.orderPubkey),
     positionPubkey: text(order?.positionPubkey),
+    orderAtaPubkey: text(order?.orderAtaPubkey),
+    externalOrderId: text(b.externalOrderId),
+    lastValidBlockHeight: big(obj(b.txMeta)?.lastValidBlockHeight),
     contractsMicro: big(order?.contractsMicro),
     costUsd: big(order?.orderCostUsd),
     feeUsd: big(order?.estimatedTotalFeeUsd),

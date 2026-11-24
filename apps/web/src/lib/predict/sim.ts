@@ -90,6 +90,8 @@ export function simulatedState(
   const autoClaimed = known && market.resolvedAt !== null && now >= market.resolvedAt + AUTO_CLAIM_SECONDS;
   const claimed = won && ((bet.claimedAt !== null && now >= bet.claimedAt) || autoClaimed);
   const position: Position = {
+    pubkey: null,
+    marketId: bet.marketId,
     isYes: bet.isYes,
     contractsMicro: filled ? bet.contractsMicro : 0n,
     openOrders: filled ? 0 : 1,

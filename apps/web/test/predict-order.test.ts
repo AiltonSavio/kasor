@@ -129,6 +129,9 @@ describe("the order response, read from a real build", () => {
     expect(placed.orderPubkey).toBe(real.order.orderPubkey);
     expect(placed.positionPubkey).toBe(real.order.positionPubkey);
     expect(placed.execution.context).toEqual({ type: "create_order" });
+    expect(placed.orderAtaPubkey).toBe(real.order.orderAtaPubkey);
+    expect(placed.externalOrderId).toBe(real.externalOrderId);
+    expect(placed.lastValidBlockHeight).toBe(BigInt(real.txMeta.lastValidBlockHeight));
   });
 
   it("reads the contracts as micro-contracts and the money as micro-USD, without rounding", () => {
