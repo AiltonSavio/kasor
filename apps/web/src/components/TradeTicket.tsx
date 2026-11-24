@@ -24,6 +24,7 @@ import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { termsAvailable } from "@/lib/termsText";
 import { fetchMarketPrice, tradeQuote } from "@/lib/trade";
 import { GlowSlab } from "./GlowSlab";
+import { MarketLogo } from "./MarketLogo";
 import { PinnedBar } from "./PinnedBar";
 import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
@@ -193,7 +194,10 @@ export function TradeTicket({
                   disabled={busy}
                   onClick={() => setMarket(m)}
                 >
-                  <span className="market-name">{m}</span>
+                  <span className="market-name">
+                    <MarketLogo market={m} size={22} />
+                    {m}
+                  </span>
                   <span className="market-price">
                     {prices[m] !== undefined ? formatUsdc(prices[m] as bigint) : "…"}
                   </span>
