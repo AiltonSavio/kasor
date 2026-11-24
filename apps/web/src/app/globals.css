@@ -2091,9 +2091,8 @@ body:has(.pinned-bar) {
 }
 
 .card-page-slab .back-arrow {
-  position: absolute;
-  top: 0;
-  left: -10px;
+  justify-self: start;
+  margin-bottom: 14px;
 }
 
 .card-page-body {
@@ -3851,4 +3850,27 @@ body:has(.pinned-bar) {
   .ticket-controls .liq-pair {
     font-size: 17px;
   }
+}
+
+.btn-quiet {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-pill);
+  background: var(--tile);
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.btn-quiet:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-quiet:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
 }
