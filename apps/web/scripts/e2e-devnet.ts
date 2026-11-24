@@ -6,7 +6,7 @@
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
-import { checkDrawTransaction, DRAW_TERMS_VERSION } from "../src/lib/drawCheck";
+import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
 import {
   address,
   createKeyPairFromPrivateKeyBytes,
@@ -100,14 +100,15 @@ if (!attested.ok) {
 }
 check(
   "the Draw says what was shown",
-  checkDrawTransaction(attested.transaction, {
+  (await checkDrawTransaction(attested.transaction, {
     player: wallet.address,
+    card,
     termsVersion: DRAW_TERMS_VERSION,
     maxFee: shownFee,
     minDeadline: shownDeadline,
     principal,
     loanNumber: loanAfterDeposit?.loanNumber ?? 0n,
-  }).ok,
+  }, await loadDrawCheckDeps())).ok,
   "terms version, fee ceiling, earliest Deadline, principal and Loan number",
 );
 log("draw size", `${Buffer.from(attested.transaction, "base64").length} bytes on the wire (limit 1232), built on the lookup table`);

@@ -277,7 +277,7 @@ export function LoanView({ card }: { card: string }) {
       <main className="screen">
         <h1 className="title">Loan</h1>
         <p className="subtitle" aria-live="polite">
-          Reading the Loan from the chain
+          Opening your Card
         </p>
       </main>
     );

@@ -45,7 +45,7 @@ export function ClosedLoan(p: {
               : sold
                 ? p.exitRead
                   ? exitMessage(p.exit)
-                  : "Reading how this Loan ended."
+                  : "Checking what happened to this Loan."
                 : "This Card has no Loan: it was returned or sold."}
         </p>
         {p.steps}

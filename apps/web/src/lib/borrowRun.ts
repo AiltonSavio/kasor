@@ -2,10 +2,11 @@ import { address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { approvalLine } from "./approval";
 import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
-import { drawRange, feeFor } from "./borrow";
+import { deadlineFor, drawRange, feeFor } from "./borrow";
 import type { LimitsRead } from "./chain";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
-import { checkDrawTransaction, DRAW_TERMS_VERSION } from "./drawCheck";
+import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
+import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
@@ -16,6 +17,49 @@ export type BorrowOutcome =
   | { ok: true }
   /** `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. */
   | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean };
+
+type Preflight = { ok: true; deps: DrawCheckDeps } | { ok: false; message: string; cannotBorrow?: boolean };
+
+/**
+ * What can be known before the Deposit: the amount is inside what the Card allows, the Deadline shown is still
+ * available, the email (if any) is shaped like one, and the chain's own Config and lookup table can be read for the
+ * check of the Draw that comes back.
+ */
+export async function preflight(input: {
+  limits: LimitsRead;
+  reveal: Reveal;
+  choice: TicketChoice;
+  now?: bigint;
+  loadDeps?: () => Promise<DrawCheckDeps>;
+}): Promise<Preflight> {
+  const { limits, reveal, choice } = input;
+  const range = drawRange(reveal.buyback, limits.limits);
+  if (!range || choice.principal < range.min || choice.principal > range.max) {
+    return { ok: false, message: "That amount is not one this Card allows. Go back and choose another." };
+  }
+  if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
+    return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
+  }
+  const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
+  const now = input.now ?? BigInt(Math.floor(Date.now() / 1000));
+  const deadline = deadlineFor(now, windowEnd, limits.limits);
+  if (!deadline.ok || deadline.deadline < choice.minDeadline) {
+    return {
+      ok: false,
+      message:
+        "Too little time is left on this Card's buyback to borrow against it safely. You can keep it or sell it.",
+      cannotBorrow: true,
+    };
+  }
+  try {
+    return { ok: true, deps: await (input.loadDeps ?? loadDrawCheckDeps)() };
+  } catch {
+    return {
+      ok: false,
+      message: "We could not read the loan's terms from the Solana network. Try again in a moment.",
+    };
+  }
+}
 
 /**
  * The Deposit, the Quote that names the Custody, the Attestor's signature, the Draw and the simulated trade, stopping
@@ -28,17 +72,22 @@ export async function runBorrow(input: {
   resume: boolean;
   choice: TicketChoice;
   onProgress: (line: string) => void;
+  loadDeps?: () => Promise<DrawCheckDeps>;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, choice, onProgress } = input;
   const card = address(reveal.card.address);
   let deposited = resume;
   try {
+    // Everything that can refuse for a reason known now is settled before the Deposit is signed: after it, the Card is in
+    // its Custody and the Player has paid, so only a reason that could not be known may stop the borrow.
+    const early = await preflight({ limits, reveal, choice, loadDeps: input.loadDeps });
+    if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
     if (!resume) {
-      onProgress(approvalLine(wallet.name, "Deposit"));
+      onProgress(approvalLine(wallet.name, true));
       await deposit(wallet, card);
       deposited = true;
     }
-    onProgress("Asking Collector Crypt for a Quote that names the Custody");
+    onProgress("Getting your loan ready");
     const quote = await requestCustodyQuote(card);
     const range = drawRange(BigInt(quote.price), limits.limits);
     if (!range || choice.principal > range.max) {
@@ -55,7 +104,6 @@ export async function runBorrow(input: {
       maxFee: feeFor(choice.principal, limits.limits.feeBps),
       minDeadline: choice.minDeadline,
     };
-    onProgress("Asking the Attestor to sign the loan");
     const attested = await requestAttestedDraw({
       card,
       player: wallet.address,
@@ -73,16 +121,21 @@ export async function runBorrow(input: {
       };
     }
     // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
-    const verdict = checkDrawTransaction(attested.transaction, {
-      player: address(wallet.address),
-      ...shown,
-      principal: choice.principal,
-      loanNumber: loan.loanNumber,
-    });
+    const verdict = await checkDrawTransaction(
+      attested.transaction,
+      {
+        player: address(wallet.address),
+        card,
+        ...shown,
+        principal: choice.principal,
+        loanNumber: loan.loanNumber,
+      },
+      early.deps,
+    );
     if (!verdict.ok) throw new Error(verdict.message);
-    onProgress(approvalLine(wallet.name, "Borrow"));
+    onProgress(approvalLine(wallet.name, false));
     await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
-    onProgress("Placing the simulated trade");
+    onProgress("Placing the trade");
     const requested = requestSimulatedTrade({
       card,
       market: choice.market,

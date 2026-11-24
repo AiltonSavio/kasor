@@ -14,6 +14,7 @@ import {
   type Side,
   summarise,
 } from "@/lib/borrow";
+import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
@@ -84,6 +85,14 @@ export function TradeTicket({
     range ? dollars(quickAmount(range, 0.5)).replace(/\.00$/, "") : "",
   );
   const [emailText, setEmailText] = useState("");
+  const [capabilities, setCapabilities] = useState<Capabilities>({ email: false });
+  useEffect(() => {
+    let cancelled = false;
+    fetchCapabilities().then((c) => !cancelled && setCapabilities(c));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [stats, setStats] = useState<Partial<Record<MarketKey, Stats>>>({});
@@ -147,7 +156,7 @@ export function TradeTicket({
     principal === undefined ? undefined : tradeQuote({ side: "long", leverage, principal, price });
   const quoteShort =
     principal === undefined ? undefined : tradeQuote({ side: "short", leverage, principal, price });
-  const emailEntry = readEmail(emailText);
+  const emailEntry = capabilities.email ? readEmail(emailText) : ({ kind: "none" } as const);
   const canAct =
     !busy &&
     cannotBorrow === undefined &&
@@ -379,28 +388,30 @@ export function TradeTicket({
               </Link>
             ) : null}
           </p>
-          <div className="email-field">
-            <label className="email-label" htmlFor="ticket-email">
-              Email (optional)
-            </label>
-            <input
-              id="ticket-email"
-              className="email-input"
-              type="email"
-              inputMode="email"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="you@example.com"
-              value={emailText}
-              disabled={busy}
-              aria-invalid={emailEntry.kind === "bad"}
-              aria-describedby="ticket-email-note"
-              onChange={(e) => setEmailText(e.target.value)}
-            />
-            <p id="ticket-email-note" className="muted email-note">
-              Used for one message if the automatic sale fails, and deleted when the Loan closes.
-            </p>
-          </div>
+          {capabilities.email ? (
+            <div className="email-field">
+              <label className="email-label" htmlFor="ticket-email">
+                Email (optional)
+              </label>
+              <input
+                id="ticket-email"
+                className="email-input"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="you@example.com"
+                value={emailText}
+                disabled={busy}
+                aria-invalid={emailEntry.kind === "bad"}
+                aria-describedby="ticket-email-note"
+                onChange={(e) => setEmailText(e.target.value)}
+              />
+              <p id="ticket-email-note" className="muted email-note">
+                Used for one message if the automatic sale fails, and deleted when the Loan closes.
+              </p>
+            </div>
+          ) : null}
           <PinnedBar className="ticket-bar">
             {progress ? (
               <p className="progress" aria-live="polite">
