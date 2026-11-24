@@ -76,7 +76,7 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
             .lamports()
             .checked_add(lamports)
             .ok_or(ProgramError::ArithmeticOverflow)?;
-        loan.resize(0)?;
+        loan.realloc(0, false)?;
         loan.assign(&solana_program::system_program::ID);
     }
     Ok(())
