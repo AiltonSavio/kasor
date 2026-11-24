@@ -7,14 +7,17 @@ export class FoilBurst {
   readonly group = new THREE.Group();
   private readonly panels = foilPanels();
   private readonly pieces: THREE.Group[] = [];
-  private readonly ink: THREE.MeshStandardMaterial;
-  private readonly lining: THREE.MeshStandardMaterial;
+  private readonly inks: THREE.MeshStandardMaterial[] = [];
+  private readonly linings: THREE.MeshStandardMaterial[] = [];
+  private readonly euler = new THREE.Euler();
+  private readonly normal = new THREE.Vector3();
+  private readonly light = new THREE.Vector3(-0.35, 0.55, 0.75).normalize();
 
   constructor(print: THREE.MeshStandardMaterial, environment: THREE.Texture) {
-    this.ink = print.clone();
-    this.ink.transparent = true;
-    this.ink.alphaTest = 0.015;
-    this.lining = new THREE.MeshStandardMaterial({
+    const ink = print.clone();
+    ink.transparent = true;
+    ink.alphaTest = 0.015;
+    const lining = new THREE.MeshStandardMaterial({
       side: THREE.BackSide,
       map: print.map,
       transparent: true,
@@ -25,7 +28,7 @@ export class FoilBurst {
       envMapIntensity: 1.1,
     });
     // The lining has the same cutout silhouette as the print.
-    this.lining.onBeforeCompile = (shader) => {
+    lining.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <map_fragment>",
         "#include <map_fragment>\n diffuseColor.rgb=vec3(0.69,0.72,0.75);",
@@ -47,9 +50,14 @@ export class FoilBurst {
       geometry.setIndex(edge.flatMap((_, i) => [0, i + 1, 1 + ((i + 1) % edge.length)]));
       geometry.translate(-pivot.x, -pivot.y, -pivot.z);
       geometry.computeVertexNormals();
+      // Each piece has its own materials, so each can catch the light on its own.
+      const pieceInk = ink.clone();
+      const pieceLining = lining.clone();
+      pieceLining.onBeforeCompile = lining.onBeforeCompile;
+      this.inks.push(pieceInk);
+      this.linings.push(pieceLining);
       const piece = new THREE.Group();
-      const printFace = new THREE.Mesh(geometry, this.ink);
-      piece.add(printFace, new THREE.Mesh(geometry, this.lining));
+      piece.add(new THREE.Mesh(geometry, pieceInk), new THREE.Mesh(geometry, pieceLining));
       // The pivot stays at the centre of this patch as the piece spins.
       const anchor = new THREE.Group();
       anchor.position.copy(pivot);
@@ -63,11 +71,22 @@ export class FoilBurst {
   update(burst: ReturnType<typeof burstAt>) {
     this.group.visible = burst.started && burst.progress < 1;
     if (!this.group.visible) return;
-    this.ink.opacity = this.lining.opacity = burst.opacity;
     this.pieces.forEach((piece, i) => {
       const flight = fragmentFlight(this.panels[i]!, i, burst.progress);
       piece.position.set(flight.x, flight.y, flight.z);
-      piece.rotation.set(flight.pitch, flight.yaw, flight.roll);
+      this.euler.set(flight.pitch, flight.yaw, flight.roll);
+      piece.rotation.copy(this.euler);
+      // A piece glints when the side it shows faces the light: the print on its front, the silver lining on its back.
+      this.normal.set(0, 0, 1).applyEuler(this.euler);
+      const facing = this.normal.dot(this.light);
+      const front = Math.max(0, facing) ** 14;
+      const back = Math.max(0, -facing) ** 14;
+      const ink = this.inks[i]!;
+      const lining = this.linings[i]!;
+      ink.opacity = lining.opacity = burst.opacity;
+      ink.emissiveIntensity = 0.32 + 1.5 * front;
+      lining.emissive.setScalar(back);
+      lining.emissiveIntensity = 1.4;
     });
   }
 }

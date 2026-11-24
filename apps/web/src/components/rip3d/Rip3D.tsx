@@ -5,7 +5,7 @@ import { packArtFor } from "@/lib/packArt";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
 import { gestureOf } from "@/lib/rip3d/swipe";
-import { detailAt, exposureAt } from "@/lib/rip3d/timeline";
+import { detailAt } from "@/lib/rip3d/timeline";
 import { Floor } from "../Floor";
 
 type Entry = typeof import("./entry");
@@ -261,7 +261,15 @@ export function Rip3D(p: Rip3DProps) {
         const t0 = performance.now();
         sc.update(now);
         const elapsed = sc.elapsedAfterTear;
-        if (white.current) white.current.style.opacity = String(exposureAt(elapsed).white);
+        if (white.current) {
+          // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
+          const x = sc.exposure;
+          white.current.style.opacity = String(x.white);
+          white.current.style.background =
+            x.white > 0
+              ? `radial-gradient(circle at ${x.x.toFixed(1)}px ${x.y.toFixed(1)}px, #fffaf0 ${x.inner.toFixed(1)}px, rgba(255,250,240,0) ${Math.max(x.outer, x.inner + 1).toFixed(1)}px)`
+              : "";
+        }
         const nodes = details.current?.children;
         if (nodes?.length) {
           const cue = detailAt(elapsed, nodes.length);

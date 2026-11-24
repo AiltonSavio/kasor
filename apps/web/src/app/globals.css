@@ -4009,6 +4009,7 @@ body:has(.pinned-bar) {
   inset: 0;
   pointer-events: none;
   background: white;
+  mix-blend-mode: screen;
   opacity: 0;
 }
 

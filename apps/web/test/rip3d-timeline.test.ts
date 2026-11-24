@@ -43,13 +43,19 @@ describe("phaseAt", () => {
     expect(phaseAt(RIP_DURATION_MS + 60_000).t).toBe(1);
   });
 
-  it("exposes a white card inside the flying foil before a single full white transition", () => {
-    expect(exposureAt(2199)).toEqual({ silhouette: 0, white: 0 });
-    expect(exposureAt(2450)).toEqual({ silhouette: 1, white: 0 });
-    expect(exposureAt(2730).white).toBeGreaterThan(0);
-    expect(exposureAt(2990).white).toBe(1);
-    expect(exposureAt(3150).white).toBe(1);
-    expect(exposureAt(3600)).toEqual({ silhouette: 0, white: 0 });
+  it("grows the slab's own glow until it fills the frame, then lets it fall back onto the card", () => {
+    expect(exposureAt(2199)).toEqual({ glow: 0, white: 0 });
+    expect(exposureAt(2500).glow).toBeGreaterThan(0.2);
+    expect(exposureAt(2900)).toEqual({ glow: expect.any(Number), white: 1 });
+    expect(exposureAt(2900).glow).toBeGreaterThan(0.9);
+    expect(exposureAt(3600)).toEqual({ glow: 0, white: 0 });
+    // The glow only ever spreads and then recedes: no frame where it jumps.
+    let last = 0;
+    for (let ms = 2200; ms < 3600; ms += 10) {
+      const g = exposureAt(ms).glow;
+      expect(Math.abs(g - last)).toBeLessThan(0.08);
+      last = g;
+    }
   });
 
   it("starts details during the rise, giving each supplied detail a readable beat before the flip", () => {
@@ -61,13 +67,13 @@ describe("phaseAt", () => {
         const cue = detailAt(ms, count);
         if (!cue || cue.opacity < 0.95) continue;
         seen.add(cue.index);
-        expect(["rise", "details"]).toContain(phaseAt(ms, phases).phase);
+        expect(["details"]).toContain(phaseAt(ms, phases).phase);
       }
       expect([...seen]).toEqual(Array.from({ length: count }, (_, i) => i));
       expect(phases.some((p) => p.phase === "details")).toBe(count > 0);
       if (count > 0) {
         expect(phaseAt(3800, phases).phase).toBe("rise");
-        expect(detailAt(3800, count)).toMatchObject({ index: 0, opacity: 1 });
+        expect(detailAt(3900 + 500, count)).toMatchObject({ index: 0, opacity: 1 });
       }
     }
   });

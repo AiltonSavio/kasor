@@ -5,7 +5,6 @@ type UV = { u: number; v: number };
 export type FoilPanel = { edge: UV[]; centre: UV };
 
 const impactMs = HOLD_AT_MS + 1;
-const flightMs = 790;
 
 /** Junctions of the tears in the printed face, in texture space from the bottom left. */
 const junctions = [
@@ -75,29 +74,62 @@ export function foilPanels(): FoilPanel[] {
   });
 }
 
+export const FLIGHT_MS = 1700;
+
 export function burstAt(ms: number) {
-  const progress = Math.min(1, Math.max(0, (ms - impactMs) / flightMs));
-  const fade = Math.min(1, Math.max(0, (progress - 0.45) / 0.55));
+  const progress = Math.min(1, Math.max(0, (ms - impactMs) / FLIGHT_MS));
+  const fade = Math.min(1, Math.max(0, (progress - 0.78) / 0.2));
   return {
     started: ms >= impactMs,
     progress,
-    opacity: 1 - fade * fade * (3 - 2 * fade),
-    light: progress < 0.57 ? Math.sin((Math.PI * progress) / 0.57) ** 2 : 0,
+    opacity: 1 - fade,
+    light: progress < 0.3 ? Math.sin((Math.PI * progress) / 0.3) ** 2 : 0,
   };
 }
 
-/** Offsets from the fragment's original position. A fast impulse gives way to drag and gravity. */
-export function fragmentFlight(panel: FoilPanel, i: number, t: number) {
+const unit = (i: number, k: number) => {
+  const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** What each piece is doing at `t` (0 to 1 over the flight): its place, and the turns it has made about its own three axes. */
+export type Flight = {
+  x: number;
+  y: number;
+  z: number;
+  pitch: number;
+  yaw: number;
+  roll: number;
+  /** How much the piece is still fluttering, 1 to 0. */
+  flutter: number;
+};
+
+const GRAVITY = 3.6;
+const DRAG = 1.9;
+
+/**
+ * Foil, not shards: a fast impulse outward and toward the viewer that drag takes away, gravity that pulls each piece down
+ * and clear of the frame, and a spin of its own about its own axes, with a flutter that dies away as it falls. Positions
+ * are offsets from the piece's printed place, in the pack's own units; angles in radians.
+ */
+export function fragmentFlight(panel: FoilPanel, i: number, t: number): Flight {
+  const s = (t * FLIGHT_MS) / 1000;
   const dx = panel.centre.u - 0.5;
   const dy = (panel.centre.v - 0.51) * POUCH.height;
   const length = Math.max(0.09, Math.hypot(dx, dy));
-  const travel = (1 - Math.exp(-4 * t)) * (0.67 + 0.42 * ((i * 0.618) % 1));
+  const speed = 2.1 + 1.9 * unit(i, 1);
+  const out = (1 - Math.exp(-DRAG * s)) / DRAG;
+  const gravityIn = Math.min(1, s / 0.35);
+  const spin = (k: number) => (unit(i, k) < 0.5 ? -1 : 1) * (2.2 + 5.5 * unit(i, k + 10));
+  const flutter = Math.exp(-1.1 * s);
+  const wobble = flutter * 0.9 * Math.sin(8.5 * s + unit(i, 5) * 6.28);
   return {
-    x: (dx / length) * travel,
-    y: (dy / length) * travel - 0.6 * t * t,
-    z: (0.22 + 0.9 * ((i * 0.753) % 1)) * travel,
-    pitch: (i % 2 === 0 ? 1 : -1) * (1.5 + (i % 3)) * t,
-    yaw: Math.sin(i * 2.1 + 1) * 3.6 * t,
-    roll: dx * 2.2 * t,
+    x: (dx / length) * speed * out + 0.25 * (unit(i, 6) - 0.5) * s,
+    y: (dy / length) * speed * out - 0.5 * GRAVITY * gravityIn * s * s,
+    z: (0.5 + 1.6 * unit(i, 2)) * out - 0.3 * s * s,
+    pitch: spin(3) * s * (0.4 + 0.6 * flutter) + wobble,
+    yaw: spin(4) * s * (0.4 + 0.6 * flutter),
+    roll: spin(7) * s * 0.5 - wobble * 0.6,
+    flutter,
   };
 }

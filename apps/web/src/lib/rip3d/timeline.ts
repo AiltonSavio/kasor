@@ -1,21 +1,25 @@
 export type Phase = "idle" | "torn" | "wind" | "burst" | "rise" | "details" | "flip" | "done";
 
 type Mark = { phase: Exclude<Phase, "idle">; startMs: number };
-export const SLAB_STARTS_MS = 3190;
-const riseEnds = 4040;
-const firstDetail = 3600;
-const detailDuration = 1280;
+/** The pack bursts here; the slab leaves it at the same moment, back first, and comes toward the viewer. */
+export const BURST_MS = 2200;
+/** The slab is nearest the viewer and the glow fills the frame; from here it settles into its hover. */
+export const NEAREST_MS = 2860;
+export const SETTLE_MS = 3000;
+const hoverStarts = 3900;
+const firstDetail = 3900;
+const detailDuration = 1200;
 
 export function scheduleFor(detailCount: number): Mark[] {
-  const flip = Math.max(riseEnds, firstDetail + detailDuration * detailCount);
+  const flip = Math.max(hoverStarts, firstDetail + detailDuration * detailCount);
   const marks: Mark[] = [
     { phase: "torn", startMs: 0 },
     { phase: "wind", startMs: 800 },
-    { phase: "burst", startMs: 2200 },
-    { phase: "rise", startMs: SLAB_STARTS_MS },
+    { phase: "burst", startMs: BURST_MS },
+    { phase: "rise", startMs: SETTLE_MS },
   ];
-  if (detailCount) marks.push({ phase: "details", startMs: riseEnds });
-  marks.push({ phase: "flip", startMs: flip }, { phase: "done", startMs: flip + 1000 });
+  if (detailCount) marks.push({ phase: "details", startMs: hoverStarts });
+  marks.push({ phase: "flip", startMs: flip }, { phase: "done", startMs: flip + 1100 });
   return marks;
 }
 
@@ -26,10 +30,15 @@ function ramp(start: number, end: number, ms: number) {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * The slab's own glow: it grows around the card as it comes out of the pack until it fills the frame, then falls back onto the
+ * card, which is already there. `glow` is how far it has spread (0 at the card's edge, 1 over the whole frame); `white` is
+ * how solid it is.
+ */
 export function exposureAt(ms: number) {
   return {
-    silhouette: ramp(2200, 2330, ms) * (1 - ramp(2960, 2990, ms)),
-    white: ramp(2690, 2960, ms) * (1 - ramp(3160, 3580, ms)),
+    glow: ramp(2260, 2800, ms) * (1 - ramp(2960, 3500, ms)),
+    white: ramp(2420, 2760, ms) * (1 - ramp(2980, 3420, ms)),
   };
 }
 
@@ -38,7 +47,9 @@ export function detailAt(ms: number, count: number) {
   const index = Math.floor(elapsed / detailDuration);
   if (index < 0 || index >= count) return null;
   const local = elapsed % detailDuration;
-  return { index, opacity: ramp(0, 160, local) * (1 - ramp(detailDuration - 150, detailDuration, local)) };
+  const enter = ramp(0, 380, local);
+  const exit = ramp(detailDuration - 220, detailDuration, local);
+  return { index, local, enter, exit, opacity: enter * (1 - exit) };
 }
 
 export const RIP_DURATION_MS = PHASES.at(-1)!.startMs;

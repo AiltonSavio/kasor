@@ -27,8 +27,10 @@ import {
 } from "@/lib/rip3d/tear-control";
 import {
   advanceAfterTear,
+  BURST_MS,
   exposureAt,
   HOLD_AT_MS,
+  NEAREST_MS,
   type Phase,
   phaseAt,
   scheduleFor,
@@ -83,10 +85,6 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (a: number, b: number, x: number) => {
   const k = clamp01((x - a) / (b - a));
   return k * k * (3 - 2 * k);
-};
-const easeOutBack = (t: number) => {
-  const k = clamp01(t) - 1;
-  return 1 + 2.2 * k * k * k + 1.2 * k * k;
 };
 const easeInOut = (t: number) => {
   const k = clamp01(t);
@@ -164,7 +162,10 @@ export class RipScene {
   private readonly raycaster = new THREE.Raycaster();
   private foilMaps: THREE.Texture[] = [];
 
-  private silhouette?: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
+  private readonly cardGlow: THREE.Sprite;
+  private readonly edgeLight: THREE.PointLight;
+  private impact: { position: THREE.Vector3; scale: number } | undefined;
+  private exposureView = { white: 0, x: 0, y: 0, inner: 0, outer: 0 };
   private phases = scheduleFor(0);
   private cardBuilt = false;
   private cardAspect = 0.6875;
@@ -362,6 +363,13 @@ export class RipScene {
     });
     this.card.visible = false;
     this.scene.add(this.card);
+    // The card's own light: a soft glow behind it, and a point of light that travels round its edge as it comes out.
+    this.cardGlow = sprite(0, 1, 0xfff1d0);
+    this.cardGlow.renderOrder = 1;
+    this.cardGlow.visible = false;
+    this.scene.add(this.cardGlow);
+    this.edgeLight = new THREE.PointLight(0xfff0d0, 0, 5, 1.3);
+    this.scene.add(this.edgeLight);
 
     this.resize(options.width, options.height);
     this.writePouch(restState(0));
@@ -423,14 +431,6 @@ export class RipScene {
       return sh;
     };
     this.phases = scheduleFor(detailCount);
-    this.silhouette = new THREE.Mesh(
-      new THREE.ShapeGeometry(rounded(0), 10),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false }),
-    );
-    this.silhouette.scale.setScalar(0.74);
-    this.silhouette.position.z = -0.08;
-    this.silhouette.visible = false;
-    this.pack.add(this.silhouette);
     const face = (flip: boolean) => {
       const g = new THREE.ShapeGeometry(rounded(0), 10);
       const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -636,11 +636,6 @@ export class RipScene {
     pack.visible = burst.progress < 1;
     this.fragments.update(burst);
     if (!pack.visible) return;
-    if (this.silhouette) {
-      const { silhouette } = exposureAt(e);
-      this.silhouette.visible = silhouette > 0;
-      this.silhouette.material.opacity = silhouette;
-    }
 
     const state = this.pouchState(e, torn);
     this.front.mesh.visible = this.back.mesh.visible = !burst.started;
@@ -740,9 +735,18 @@ export class RipScene {
   private drawCard(phase: Phase, t: number): void {
     const { card } = this;
     const s = this.seconds;
+    const e = this.playedMs;
     card.visible =
-      this.cardBuilt && (phase === "rise" || phase === "details" || phase === "flip" || phase === "done");
-    if (!card.visible) return;
+      this.cardBuilt &&
+      (phase === "burst" || phase === "rise" || phase === "details" || phase === "flip" || phase === "done");
+    if (!card.visible) {
+      this.cardGlow.visible = false;
+      this.edgeLight.intensity = 0;
+      return;
+    }
+    if (!this.impact && phase === "burst") {
+      this.impact = { position: this.pack.position.clone(), scale: this.pack.scale.x };
+    }
     const restPos = new THREE.Vector3(0, -0.6, 0.2);
     const restScale = 0.91;
     const ch = 1 / this.cardAspect;
@@ -756,11 +760,31 @@ export class RipScene {
     const targetZ = -ART_Z * target.width;
     const targetScaleY = target.height / ch;
     let glass = 1;
-    if (phase === "rise") {
-      const k = t;
-      card.position.set(0, lerp(-3.4, restPos.y, easeOutBack(k)), restPos.z);
-      card.rotation.set(0, Math.PI + (1 - k) * 0.5, 0);
-      card.scale.set(restScale, restScale, restScale);
+    // The slab is the thing that came out of the pack: it leaves the burst back first, turning as it comes toward the viewer,
+    // is nearest as the glow fills the frame, and settles into its hover while the glow falls back onto it.
+    const nearest = new THREE.Vector3(0, -0.25, 1.3);
+    const start = this.impact ?? { position: this.pack.position.clone(), scale: this.pack.scale.x };
+    let edge = 0;
+    if (phase === "burst") {
+      const k = clamp01((e - BURST_MS) / (NEAREST_MS - BURST_MS));
+      const out = 1 - (1 - k) ** 3;
+      card.position.lerpVectors(start.position, nearest, out);
+      // Back to the viewer all the way: it turns and rolls as it comes, but the face stays a secret until the end.
+      card.rotation.set(
+        0.42 * Math.sin(Math.PI * k),
+        Math.PI - 1.15 * (1 - out) ** 1.5,
+        0.9 * (1 - out) ** 1.2,
+      );
+      const w = lerp(0.78 * start.scale, 1.08, out);
+      card.scale.set(w, w, w);
+      edge = 1;
+    } else if (phase === "rise") {
+      const k = easeInOut(t);
+      card.position.lerpVectors(nearest, restPos, k);
+      card.rotation.set(0.05 * Math.sin(t * 7) * (1 - k), Math.PI + 0.12 * Math.sin(t * 6) * (1 - k), 0);
+      const w = lerp(1.08, restScale, k);
+      card.scale.set(w, w, w);
+      edge = 1 - k;
     } else if (phase === "details") {
       card.position.set(restPos.x, restPos.y + Math.sin(s * 0.9) * 0.012, restPos.z);
       card.rotation.set(Math.sin(s * 0.6) * 0.02, Math.PI + Math.sin(s * 0.8) * 0.07, 0);
@@ -786,9 +810,39 @@ export class RipScene {
       glass = 0;
     }
     // The case melts into the picture of it at the very end, so the last frame is the Reveal's slab and nothing else.
-    this.glass.opacity = 0.24 * glass;
-    this.glass.envMapIntensity = 2.4 * glass;
+    this.glass.opacity = (0.24 + 0.3 * edge) * glass;
+    this.glass.envMapIntensity = (2.4 + 2.4 * edge) * glass;
     this.glass.visible = glass > 0.001;
+
+    // Its own light: the glow behind it grows to fill the frame and falls back, and a point of light runs round its edge.
+    const exposure = exposureAt(e);
+    const slabWidth = card.scale.x;
+    this.cardGlow.visible = exposure.glow > 0.001 || edge > 0;
+    this.cardGlow.position.set(card.position.x, card.position.y, card.position.z - 0.1);
+    this.cardGlow.scale.setScalar(slabWidth * (1.5 + 9 * exposure.glow));
+    (this.cardGlow.material as THREE.SpriteMaterial).opacity = 0.55 * Math.max(edge * 0.6, exposure.white);
+    const sweep = e * 0.0045;
+    this.edgeLight.position.set(
+      card.position.x + Math.cos(sweep) * slabWidth * 0.7,
+      card.position.y + Math.sin(sweep) * slabWidth * 0.9,
+      card.position.z + 0.5,
+    );
+    this.edgeLight.intensity = 6 * edge;
+    // Where the DOM white is centred, and how far it has spread: out from the card's own edge to the whole frame.
+    const screen = card.position.clone().project(this.camera);
+    const diagonal = Math.hypot(this.viewWidth, this.viewHeight);
+    this.exposureView = {
+      white: exposure.white,
+      x: ((screen.x + 1) / 2) * this.viewWidth,
+      y: ((1 - screen.y) / 2) * this.viewHeight,
+      inner: lerp(0, diagonal * 1.1, exposure.glow ** 1.4),
+      outer: lerp(slabWidth * this.viewWidth * 0.55, diagonal * 1.4, exposure.glow),
+    };
+  }
+
+  /** The slab's glow as the host paints it over the canvas: centred on the card, spreading from its edge to the whole frame. */
+  get exposure() {
+    return this.exposureView;
   }
 
   private drawRibbon(phase: Phase, t: number) {

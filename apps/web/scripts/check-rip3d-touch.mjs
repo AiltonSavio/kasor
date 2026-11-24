@@ -120,11 +120,27 @@ async function revealCrown() {
     const ctx = canvas.getContext("2d", {willReadFrequently: true});
     let packAmber = 0;
     let painted = 0;
-    let whiteCore = 0;
+    let fragmentsWithSlab = false;
     let fullWhite = false;
+    let slabEverMissing = false;
+    let biggestJump = 0;
+    let previous;
     let crownVisible = false;
     const details = [];
-    for (const ms of [1250, 2100, 2450, 3050, 3800, 5300, 6600, 8050]) {
+    for (const ms of [1250, 2100, 2450, 2900, 3300, 4500, 5700, 6900, 8300]) {
+      // The slab that came out of the pack is the slab that stays: from the burst on it is always there, and it never jumps.
+      while (ms > rip.scene.playedMs + 0.001) {
+        rip.advance(Math.min(40, ms - rip.scene.playedMs));
+        if (rip.scene.playedMs >= 2200) {
+          const c = rip.scene.card;
+          if (!c.visible) slabEverMissing = true;
+          else {
+            const now = [c.position.x, c.position.y, c.position.z, c.scale.x * 2];
+            if (previous) biggestJump = Math.max(biggestJump, ...now.map((v, i) => Math.abs(v - previous[i])));
+            previous = now;
+          }
+        }
+      }
       for (let i = 0; i < 80 && ms - rip.scene.playedMs > 0.001; i++) {
         rip.advance(Math.min(120, ms - rip.scene.playedMs));
       }
@@ -132,7 +148,7 @@ async function revealCrown() {
       const root = document.querySelector(".rip3d");
       crownVisible ||= getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible";
       const white = Number(getComputedStyle(root.querySelector(".rip3d-white")).opacity);
-      if (ms === 3050) fullWhite = white === 1;
+      if (ms === 2900) fullWhite = white === 1 && rip.scene.exposure.inner > 600;
       if (ms > 7500) continue;
       ctx.drawImage(root.querySelector("canvas"), 0, 0, canvas.width, canvas.height);
       const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -140,11 +156,11 @@ async function revealCrown() {
       for (let i=0; i<px.length; i+=4) {
         if (px[i+3]>210) painted++;
         if (px[i]>235 && Math.abs(px[i+1]-181)<18 && Math.abs(px[i+2]-42)<18 && px[i+3]>210) amber++;
-        if (ms === 2450 && white === 0 && rip.scene.fragments.group.visible &&
-          px[i]>249 && px[i+1]>249 && px[i+2]>249 && px[i+3]>250) whiteCore++;
+
       }
+      if (ms === 2450) fragmentsWithSlab = rip.scene.fragments.group.visible && rip.scene.card.visible && Math.cos(rip.scene.card.rotation.y) < 0;
       if (ms < 3050) packAmber += amber;
-      if (ms === 3800 || ms === 5300 || ms === 6600) {
+      if (ms === 4500 || ms === 5700 || ms === 6900) {
         const fact = root.querySelector(".rip3d-details > :not([hidden])");
         details.push({label: fact?.firstElementChild.textContent, value: fact?.lastElementChild.textContent,
           visible: fact && Number(getComputedStyle(fact).opacity) > 0.9 && white === 0,
@@ -152,14 +168,14 @@ async function revealCrown() {
       }
     }
     for (let i=0; i<8; i++) rip.advance(120);
-    return {packAmber, whiteCore, fullWhite, details, painted, crownVisible};
+    return {packAmber, fragmentsWithSlab, fullWhite, slabEverMissing, biggestJump, details, painted, crownVisible};
   })()`);
   await waitForScene(`!document.querySelector(".rip3d") &&
     getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible" &&
     !!document.querySelector(".ring-spin")`, "The face-up Reveal never showed its ticker", 5000);
-  return { label: "white card in the foil, full white, three details with an orbit, then the face-up crown", before,
-    ok: before && before.painted > 100 && before.packAmber < 10 && before.whiteCore > 200 &&
-      before.fullWhite && !before.crownVisible && before.details.length === 3 &&
+  return { label: "the slab comes out of the foil and never pops in, its glow fills the frame, three details with an orbit, then the face-up crown", before,
+    ok: before && before.painted > 100 && before.packAmber < 10 && before.fragmentsWithSlab &&
+      before.fullWhite && !before.slabEverMissing && before.biggestJump < 0.9 && !before.crownVisible && before.details.length === 3 &&
       before.details.every((d, i) => d.visible && d.back && d.amber > 40 &&
         d.label === ["Year", "Condition", "Rarity"][i] && d.value === ["2026", "Gem MT 10", "Common"][i]) };
 
