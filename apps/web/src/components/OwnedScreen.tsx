@@ -41,6 +41,10 @@ type Props = {
   error?: string;
   canAct: boolean;
   onSell: () => void;
+  /** Keep: the Card stays the Player's and nothing is sent. Offered right after a rip, with Sell and Borrow and trade. */
+  onKeep?: () => void;
+  /** This Card was just ripped: the Reveal's three choices. A Card opened later is not. */
+  justRipped?: boolean;
   onBorrow?: () => void;
   note?: string;
 };
@@ -54,6 +58,8 @@ export function OwnedScreen({
   error,
   canAct,
   onSell,
+  onKeep,
+  justRipped,
   onBorrow,
   note,
 }: Props) {
@@ -79,6 +85,14 @@ export function OwnedScreen({
   const borrowUpTo = limits
     ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
     : undefined;
+  // Right after a rip the Reveal offers three choices: Keep, Sell, Borrow and trade. Keep sends nothing: it says the Card is
+  // theirs and goes to Your Cards. A Card opened later has its two actions only.
+  const keepOffered = justRipped === true && onKeep !== undefined;
+  const [kept, setKept] = useState(false);
+  const keep = () => {
+    setKept(true);
+    setTimeout(() => onKeep?.(), 700);
+  };
   const standing = pack && insured !== undefined ? pullStanding(pack, insured) : undefined;
   const _bar =
     insured !== undefined && borrowUpTo !== undefined
@@ -219,9 +233,21 @@ export function OwnedScreen({
                   : " "}
               </span>
             </button>
-            <button type="button" className="btn-quiet" disabled={selling || !canAct} onClick={onSell}>
-              {selling ? "Selling your Card" : `Sell for ${price}`}
-            </button>
+            <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
+              {keepOffered ? (
+                <button type="button" className="btn-quiet" disabled={selling || kept} onClick={keep}>
+                  {kept ? "Kept" : "Keep"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn-quiet"
+                disabled={selling || !canAct || kept}
+                onClick={onSell}
+              >
+                {selling ? "Selling your Card" : `Sell for ${price}`}
+              </button>
+            </div>
           </PinnedBar>
         </div>
       </div>

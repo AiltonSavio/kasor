@@ -7,6 +7,7 @@ import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/flow";
+import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
@@ -139,6 +140,8 @@ export function App({
       const reveal = await ripPack(wallet, [chosen.code], (stage) => rip.setStatus(STAGES[stage]));
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
+      // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
+      markJustRipped(sessionStorage, reveal.card.address);
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
     } catch (e) {
       rip.fail();

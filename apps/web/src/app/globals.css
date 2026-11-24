@@ -4530,3 +4530,12 @@ body:has(.pinned-bar) {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+
+.owned-quiet-row {
+  display: grid;
+  gap: 8px;
+}
+
+.owned-quiet-row.two {
+  grid-template-columns: 1fr 1fr;
+}

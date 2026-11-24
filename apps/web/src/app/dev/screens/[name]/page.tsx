@@ -5,7 +5,7 @@
 const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
-import { notFound } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { OwnedScreen } from "@/components/OwnedScreen";
@@ -50,6 +50,7 @@ const pack: Pack = {
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
   if (process.env.NODE_ENV === "production") notFound();
+  const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
@@ -62,6 +63,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         canAct
         onSell={() => {}}
         onBorrow={() => {}}
+        onKeep={() => router.push("/cards")}
+        justRipped={new URLSearchParams(window.location.search).has("ripped")}
       />
     );
   }
