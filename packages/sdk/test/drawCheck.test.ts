@@ -22,7 +22,6 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   type ExpectedDraw,
-  findClaimTokenAddress,
   findPoolTokenAddress,
   getDrawInstructions,
   TERMS_VERSION,

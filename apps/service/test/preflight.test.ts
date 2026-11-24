@@ -56,7 +56,13 @@ async function setup(options: {
     ...OPEN_GATES,
     allowedPlayers: options.allowed === "otherwise" ? [POLICY] : "everyone",
     allowance: options.treasury === undefined ? "off" : { treasury: TREASURY },
-    emails: { ...store, put: async (r) => (puts.push(r), store.put(r)) },
+    emails: {
+      ...store,
+      put: async (r) => {
+        puts.push(r);
+        return store.put(r);
+      },
+    },
   };
   const request: AttestRequest = {
     card: CARD,

@@ -6,8 +6,6 @@ import { address, generateKeyPairSigner } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  fakeCc,
-  fakeChain,
   NOW,
   POLICY,
   REAL_PRICE,
