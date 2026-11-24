@@ -127,6 +127,8 @@ export function Rip3D(p: Rip3DProps) {
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
           getSlabRect: () => latest.current.getSlabRect(),
+          getRingTime: () => performance.now(),
+          font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;

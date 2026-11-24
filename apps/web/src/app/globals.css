@@ -181,30 +181,6 @@ a:focus-visible {
   vector-effect: non-scaling-stroke;
 }
 
-.ribbon {
-  position: absolute;
-  left: -3%;
-  top: 0;
-  width: 110%;
-  overflow: visible;
-  height: auto;
-  pointer-events: none;
-}
-
-.ribbon-band {
-  fill: none;
-  stroke: var(--amber);
-  stroke-width: 30;
-}
-
-.ribbon-text {
-  font-family: var(--font);
-  font-weight: 800;
-  font-size: 13px;
-  fill: var(--on-accent);
-  white-space: pre;
-}
-
 .stage-slab {
   position: relative;
   width: min(80%, calc((100dvh - 360px) * 0.6));
@@ -490,10 +466,6 @@ a:focus-visible {
 }
 
 @media (min-width: 900px) {
-  .hero-art .ribbon {
-    mask-image: linear-gradient(to right, #000 78%, transparent);
-  }
-
   .topbar {
     flex-wrap: nowrap;
     padding-top: 24px;
@@ -4142,5 +4114,79 @@ body:has(.pinned-bar) {
   .rip3d-backdrop,
   .rip3d-glow {
     transition-duration: 1ms;
+  }
+}
+
+/* ---- the ticker ring around the slab (CSS 3D; the far half is behind the slab, the near half in front) ---- */
+.stage-slab.has-ring {
+  transform-style: preserve-3d;
+  perspective: calc(100dvh * 1.585);
+  perspective-origin: var(--po, 50% 50%);
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+
+.ring-orbit {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--ring-y) * 100%);
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--ring-tx)) rotateZ(var(--ring-tz));
+}
+
+.ring-spin {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: ring-turn var(--ring-period) linear infinite;
+  animation-delay: var(--ring-delay);
+}
+
+@keyframes ring-turn {
+  from {
+    transform: rotateY(0deg);
+  }
+
+  to {
+    transform: rotateY(-360deg);
+  }
+}
+
+.ring-panel {
+  position: absolute;
+  left: calc(var(--pw) / -2);
+  top: calc(var(--ph) / -2);
+  width: var(--pw);
+  height: var(--ph);
+  transform-style: preserve-3d;
+}
+
+.ring-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+
+.ring-face.out {
+  background-image: var(--tape);
+  background-size: calc(var(--ring-segments, 36) * 100%) 100%;
+  background-repeat: no-repeat;
+}
+
+.ring-face.in {
+  background: var(--inside);
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-spin {
+    animation: none;
   }
 }

@@ -13,6 +13,7 @@ import {
   TEAR_Y,
   writeSheet,
 } from "@/lib/rip3d/pouch";
+import { RING, ringAngle } from "@/lib/rip3d/ring";
 import {
   beginDrag,
   dragTo,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/rip3d/tear-control";
 import { heldElapsed, type Phase, phaseAt } from "@/lib/rip3d/timeline";
 import { foilMaterial } from "./pack-mesh";
+import { RingMesh } from "./ring-mesh";
 
 export interface RipTextures {
   packFront: THREE.Texture;
@@ -41,6 +43,10 @@ export interface RipSceneOptions {
   accent: string;
   /** Where the Reveal draws its slab, in pixels; read every frame. The slab turns onto exactly that place. */
   getSlabRect?: () => Rect | undefined;
+  /** The clock the ticker ring turns on, in ms; the Reveal's ring uses the same one, so the two agree at the hand-over. */
+  getRingTime?: () => number;
+  /** The page's font family, for the lettering on the ring. */
+  font?: string;
   onPhase?: (phase: Phase) => void;
 }
 
@@ -127,6 +133,8 @@ export class RipScene {
   private readonly flash: THREE.ShaderMaterial;
   private readonly onPhase: (phase: Phase) => void;
   private readonly getSlabRect: () => Rect | undefined;
+  private readonly getRingTime: () => number;
+  private readonly ring: RingMesh;
   private readonly accent: THREE.Color;
 
   private readonly backdrop: THREE.ShaderMaterial;
@@ -171,6 +179,7 @@ export class RipScene {
     this.renderer = options.renderer;
     this.onPhase = options.onPhase ?? (() => {});
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
+    this.getRingTime = options.getRingTime ?? (() => this.timeMs);
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
     const { textures } = options;
@@ -323,6 +332,9 @@ export class RipScene {
     this.motes = new THREE.Points(moteGeometry, this.moteMaterial);
     this.motes.frustumCulled = false;
     this.scene.add(this.motes);
+
+    this.ring = new RingMesh(options.font ?? "system-ui, sans-serif");
+    this.scene.add(this.ring.group);
 
     // The Card's slab is built when the real Card's image has arrived (setCard).
     this.glass = new THREE.MeshStandardMaterial({
@@ -570,6 +582,7 @@ export class RipScene {
     this.drawPouch(clock.phase, e, dt, since ?? 0);
     this.drawStage(e, dt);
     this.drawCard(clock.phase, clock.t, e);
+    this.drawRing(e);
 
     // One restrained bloom, as the slab pushes out.
     this.flash.uniforms.opacity!.value =
@@ -771,6 +784,29 @@ export class RipScene {
     this.glass.visible = glass > 0.001;
   }
 
+  /** The ring circles the pack while the light builds, then the slab it brings out, and stays with the slab to the end. */
+  private drawRing(e: number): void {
+    const show = this.rippedAtMs === null ? 0 : smooth(900, 1500, e);
+    const arrive = 1 + 0.5 * (1 - easeOut(smooth(900, 1700, e)));
+    // On the pack: wider than the pouch. On the slab: the ring's own proportions to the slab, as the Reveal draws it.
+    const packWidth = this.pack.scale.x * 1.13;
+    const centre = new THREE.Vector3().copy(this.pack.position);
+    let width = packWidth;
+    if (this.cardBuilt && this.card.visible) {
+      const slabWidth = this.card.scale.x;
+      const slabHeight = this.card.scale.y / this.cardAspect;
+      const onSlab = new THREE.Vector3(
+        this.card.position.x,
+        this.card.position.y + (0.5 - RING.centreY) * slabHeight,
+        this.card.position.z + ART_Z * slabWidth,
+      );
+      const k = smooth(2700, 3700, e);
+      centre.lerp(onSlab, k);
+      width = lerp(packWidth, slabWidth, k);
+    }
+    this.ring.update(centre, RING.radius * width * arrive, ringAngle(this.getRingTime()), show);
+  }
+
   /** Frees everything the scene made or was given. The host frees the renderer. */
   dispose(): void {
     for (const root of [this.scene, this.overlay]) {
@@ -789,6 +825,7 @@ export class RipScene {
     this.environment.dispose();
     for (const t of this.foilMaps) t.dispose();
     this.glass.dispose();
+    this.ring.dispose();
   }
 }
 
