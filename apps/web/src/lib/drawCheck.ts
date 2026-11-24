@@ -97,4 +97,6 @@ const MESSAGES: Record<DrawCheckField, (shown: ShownDraw, detail: string) => str
     `The loan the server prepared sets an earlier Deadline than the ${formatDeadline(shown.minDeadline)} you were shown.`,
   principal: () => "The loan the server prepared borrows a different amount than you chose.",
   loanNumber: () => "The loan the server prepared is for a different deposit than yours.",
+  windowEnd: () => "The loan the server prepared uses a different buyback window than the one we read.",
+  quote: () => "The loan the server prepared uses a different buyback offer than the one we fetched.",
 };
