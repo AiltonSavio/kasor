@@ -26,11 +26,23 @@ export async function requestAttestedDraw(input: {
   player: Address;
   principal: bigint;
   quote: CustodyQuote;
+  /** The terms version, the largest fee and the earliest Deadline the ticket showed. */
+  shown: { termsVersion: number; maxFee: bigint; minDeadline: bigint };
+  /** Optional, sent only with this request and never kept in the browser. */
+  email?: string;
 }): Promise<AttestResult> {
+  const { shown, email, ...rest } = input;
   const res = await fetch("/api/attest", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...input, principal: input.principal.toString() }),
+    body: JSON.stringify({
+      ...rest,
+      principal: input.principal.toString(),
+      termsVersion: shown.termsVersion,
+      maxFee: shown.maxFee.toString(),
+      minDeadline: shown.minDeadline.toString(),
+      ...(email ? { email } : {}),
+    }),
   });
   return (await res.json()) as AttestResult;
 }

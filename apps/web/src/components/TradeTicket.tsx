@@ -30,7 +30,16 @@ import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
 
-export type TicketChoice = { principal: bigint; market: MarketKey; side: Side; leverage: Leverage };
+export type TicketChoice = {
+  principal: bigint;
+  market: MarketKey;
+  side: Side;
+  leverage: Leverage;
+  /** The earliest Deadline the ticket showed, in unix seconds: the Draw must not set an earlier one. */
+  minDeadline: bigint;
+  /** Optional; used once, for a message if the automatic sale fails. */
+  email?: string;
+};
 
 /** Leverage is preselected at 3x; 10x stays the top. */
 const DEFAULT_LEVERAGE: Leverage = 3;
@@ -136,7 +145,9 @@ export function TradeTicket({
   const borrowUpTo = range ? formatUsdc(range.max) : "nothing";
 
   const start = (side: Side) => {
-    if (principal !== undefined && canAct) onBorrow({ principal, market, side, leverage });
+    if (principal !== undefined && canAct && summary?.deadline.ok) {
+      onBorrow({ principal, market, side, leverage, minDeadline: summary.deadline.deadline });
+    }
   };
 
   return (

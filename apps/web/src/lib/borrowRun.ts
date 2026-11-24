@@ -2,10 +2,12 @@ import { address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { approvalLine } from "./approval";
 import { plainAttestMessage } from "./attestMessages";
-import { drawRange } from "./borrow";
+import { drawRange, feeFor } from "./borrow";
 import type { LimitsRead } from "./chain";
 import { requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
+import { checkDrawTransaction, DRAW_TERMS_VERSION } from "./drawCheck";
 import { describeError, type Reveal } from "./flow";
+import { fetchLoanForCard } from "./loans";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import type { AppWallet } from "./wallet/types";
@@ -44,14 +46,33 @@ export async function runBorrow(input: {
         "The Quote's price allows a smaller amount to borrow. Go back and choose a smaller amount.",
       );
     }
+    const loan = await fetchLoanForCard(card);
+    if (loan?.state !== "deposited" || loan.player !== wallet.address) {
+      throw new Error("We could not find the deposit for this Card. Reload the page and try again.");
+    }
+    const shown = {
+      termsVersion: DRAW_TERMS_VERSION,
+      maxFee: feeFor(choice.principal, limits.limits.feeBps),
+      minDeadline: choice.minDeadline,
+    };
     onProgress("Asking the Attestor to sign the loan");
     const attested = await requestAttestedDraw({
       card,
       player: wallet.address,
       principal: choice.principal,
       quote,
+      shown,
+      email: choice.email,
     });
     if (!attested.ok) throw new Error(plainAttestMessage(attested));
+    // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
+    const verdict = checkDrawTransaction(attested.transaction, {
+      player: address(wallet.address),
+      ...shown,
+      principal: choice.principal,
+      loanNumber: loan.loanNumber,
+    });
+    if (!verdict.ok) throw new Error(verdict.message);
     onProgress(approvalLine(wallet.name, "Borrow"));
     await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
     onProgress("Placing the simulated trade");
