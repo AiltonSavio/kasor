@@ -440,13 +440,13 @@ export class RipScene {
 
     // The Card's slab is built when the real Card's image has arrived (setCard).
     this.glass = new THREE.MeshStandardMaterial({
-      color: 0xcfe0e4,
+      color: new THREE.Color(0xdcecf0).lerp(accent, 0.12),
       transparent: true,
-      opacity: 0.2,
-      roughness: 0.05,
+      opacity: 0.24,
+      roughness: 0.03,
       metalness: 0.1,
       envMap: this.environment,
-      envMapIntensity: 1.6,
+      envMapIntensity: 2.4,
       depthWrite: false,
     });
     this.card.visible = false;
@@ -548,7 +548,11 @@ export class RipScene {
     );
     front.position.z = ART_Z;
     const backTexture = plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`);
-    const back = new THREE.Mesh(face(true), new THREE.MeshBasicMaterial({ map: backTexture }));
+    const back = new THREE.Mesh(
+      face(true),
+      new THREE.MeshBasicMaterial({ map: backTexture, transparent: true, depthWrite: false }),
+    );
+    back.renderOrder = 2;
     back.position.z = -ART_Z;
     const bevel = 0.02;
     const body = new THREE.Mesh(
@@ -905,8 +909,8 @@ export class RipScene {
       glass = 0;
     }
     // The case melts into the picture of it at the very end, so the last frame is the Reveal's slab and nothing else.
-    this.glass.opacity = 0.2 * glass;
-    this.glass.envMapIntensity = 1.6 * glass;
+    this.glass.opacity = 0.24 * glass;
+    this.glass.envMapIntensity = 2.4 * glass;
     this.glass.visible = glass > 0.001;
   }
 
@@ -934,43 +938,64 @@ export class RipScene {
   }
 }
 
-/** The slab's back: clear plastic with the label's reverse and a plain dark card back, as a small canvas. */
+/**
+ * The slab's back, as seen through clear plastic: a faintly tinted case with bright rims, the label's reverse as a pale
+ * translucent strip, and the Card's own back as a dark panel with one ring in the band's colour. Transparent canvas.
+ */
 function plainBackTexture(aspect: number, accent: string): THREE.CanvasTexture {
-  const w = 320;
+  const w = 384;
   const h = Math.round(w / aspect);
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const g = canvas.getContext("2d");
   if (g) {
-    const plastic = g.createLinearGradient(0, 0, w, h);
-    plastic.addColorStop(0, "#5d666f");
-    plastic.addColorStop(0.45, "#8e99a3");
-    plastic.addColorStop(1, "#515a63");
-    g.fillStyle = plastic;
+    const tint = new THREE.Color(accent).lerp(new THREE.Color(0xffffff), 0.7);
+    const tintCss = `${Math.round(tint.r * 255)},${Math.round(tint.g * 255)},${Math.round(tint.b * 255)}`;
+    // The case: a faint wash in the band's colour, brighter toward the rims.
+    const wash = g.createLinearGradient(0, 0, w, h);
+    wash.addColorStop(0, `rgba(${tintCss},0.34)`);
+    wash.addColorStop(0.5, `rgba(${tintCss},0.18)`);
+    wash.addColorStop(1, `rgba(${tintCss},0.3)`);
+    g.fillStyle = wash;
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = "rgba(255,255,255,0.7)";
-    g.lineWidth = 3;
-    g.strokeRect(9, 9, w - 18, h - 18);
-    g.fillStyle = "rgba(168,176,184,0.95)";
-    g.fillRect(28, 28, w - 56, h * 0.085);
-    g.fillStyle = "#0d0f13";
-    g.fillRect(44, h * 0.15, w - 88, h * 0.76);
-    g.strokeStyle = "rgba(255,255,255,0.18)";
+    g.strokeStyle = "rgba(255,255,255,0.85)";
+    g.lineWidth = 5;
+    g.strokeRect(6, 6, w - 12, h - 12);
+    g.strokeStyle = "rgba(255,255,255,0.4)";
     g.lineWidth = 2;
-    g.strokeRect(54, h * 0.15 + 10, w - 108, h * 0.76 - 20);
-    // One ring in the band's colour, as the only mark on the back.
+    g.strokeRect(20, 20, w - 40, h - 40);
+    // The label's reverse.
+    g.fillStyle = "rgba(235,242,246,0.38)";
+    g.fillRect(34, 34, w - 68, h * 0.085);
+    g.fillStyle = "rgba(255,255,255,0.22)";
+    for (let k = 0; k < 4; k++) g.fillRect(48 + k * 7, 44, 2, h * 0.085 - 20);
+    // The Card's back, seen through the plastic.
+    const px = 52;
+    const py = h * 0.16;
+    const pw = w - 104;
+    const ph = h * 0.74;
+    const panel = g.createLinearGradient(0, py, 0, py + ph);
+    panel.addColorStop(0, "rgba(8,10,14,0.93)");
+    panel.addColorStop(1, "rgba(14,17,22,0.9)");
+    g.fillStyle = panel;
+    g.fillRect(px, py, pw, ph);
+    g.strokeStyle = "rgba(255,255,255,0.28)";
+    g.lineWidth = 2;
+    g.strokeRect(px + 10, py + 10, pw - 20, ph - 20);
     const cx = w / 2;
-    const cy = h * 0.15 + (h * 0.76) / 2;
+    const cy = py + ph / 2;
     g.strokeStyle = accent;
     g.shadowColor = accent;
-    g.shadowBlur = 18;
-    g.lineWidth = 7;
+    g.shadowBlur = 22;
+    g.lineWidth = 8;
     g.beginPath();
-    g.arc(cx, cy, 74, 0, Math.PI * 2);
+    g.arc(cx, cy, 82, 0, Math.PI * 2);
     g.stroke();
+    g.shadowBlur = 0;
   }
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
