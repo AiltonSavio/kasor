@@ -365,3 +365,42 @@ fn a_deposit_under_an_old_allow_list_revision_fails_like_the_exit_does() {
         }
     }
 }
+
+/// The mint's freeze authority must be the canonical MasterEdition of this mint.
+#[test]
+fn the_mints_freeze_authority_must_be_the_canonical_edition() {
+    let mut s = pnft_setup();
+    let mint = s.k.mint;
+    s.w.h.patch(&mint, |d| {
+        d[50..82].copy_from_slice(Pubkey::new_unique().as_ref());
+    });
+    refused(
+        &mut s,
+        "WrongPnftAccount",
+        "a freeze authority that is not the edition",
+    );
+}
+
+/// The pNFT must end up in the Custody's associated token account, whatever account the caller names as the destination.
+#[test]
+fn a_custody_token_account_that_is_not_the_associated_one_is_refused() {
+    let mut s = pnft_setup();
+    let odd = Pubkey::new_unique();
+    let mint = s.k.mint;
+    let custody = s.k.custody;
+    set_token_account(&mut s.w.h.svm, &odd, &mint, &custody, 0);
+    s.k.custody_token = odd;
+    s.k.custody_record = token_record(&mint, &odd);
+    let result = s.deposit();
+    assert_refused(
+        result,
+        "WrongPnftAccount",
+        "a destination that is not the associated account",
+    );
+    assert!(s.loan().is_none());
+    assert_eq!(
+        s.w.h.token_balance(&s.k.player_token),
+        1,
+        "the pNFT stays with the Player"
+    );
+}

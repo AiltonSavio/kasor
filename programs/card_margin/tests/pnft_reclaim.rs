@@ -288,3 +288,35 @@ fn an_exit_under_an_old_allow_list_revision_fails_and_changes_nothing() {
         }
     }
 }
+
+/// The pNFT goes to the Player's own associated token account, which must be clean if it exists.
+#[test]
+fn the_players_token_account_must_be_their_own_clean_associated_account() {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    let mut ix = reclaim_pnft_ix(&s.k, &payer.pubkey(), 1, None);
+    ix.accounts[9].pubkey = solana_sdk::pubkey::Pubkey::new_unique();
+    let player = s.player_key();
+    let result = s.w.h.send_logs(&payer, &[&player], &[budget(), ix]);
+    assert_refused(
+        result,
+        "WrongDestinationToken",
+        "a token account that is not the associated one",
+    );
+    assert!(pnft_is_with(&s, &s.k.custody_token.clone()));
+
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    let token = s.k.player_token;
+    s.w.h.patch(&token, |d| {
+        d[72..76].copy_from_slice(&1u32.to_le_bytes());
+        d[76..108].copy_from_slice(solana_sdk::pubkey::Pubkey::new_unique().as_ref());
+    });
+    unchanged_after_refusal(
+        &mut s,
+        &payer,
+        1,
+        "WrongDestinationToken",
+        "an SPL delegate on the Player's token account",
+    );
+}
