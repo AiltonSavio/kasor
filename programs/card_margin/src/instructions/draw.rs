@@ -1,20 +1,12 @@
 use crate::core_asset::read_card;
+use crate::engine::{self, DrawRequest, LendParts};
 use crate::errors::CardMarginError;
-use crate::quote::{
-    parse_ed25519_data, policy_signer, quote_digest, QuoteArgs, ED25519_PROGRAM, MEMO_MAX_LEN,
-};
-use crate::state::{
-    require_known_version, Config, Loan, LoanState, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED,
-    LOAN_SEED, LOAN_VERSION, POOL_SEED, RECOVERY_SECS,
-};
+use crate::quote::QuoteArgs;
+use crate::state::{Config, Loan, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED};
 use anchor_lang::prelude::*;
-use anchor_lang::solana_program::sysvar::instructions::{
-    self as instructions_sysvar, load_instruction_at_checked,
-};
-use anchor_spl::associated_token::{self, get_associated_token_address, AssociatedToken, Create};
-use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
-
-const BPS: u128 = 10_000;
+use anchor_lang::solana_program::sysvar::instructions as instructions_sysvar;
+use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken};
+use anchor_spl::token::{Mint, Token, TokenAccount};
 
 #[derive(Accounts)]
 pub struct Draw<'info> {
@@ -86,24 +78,15 @@ pub fn draw_handler(
 ) -> Result<()> {
     let a = &ctx.accounts;
     let config = &a.config;
-    require!(
-        a.loan.loan_number == expected_loan_number,
-        CardMarginError::LoanNumberMismatch
-    );
-    require!(
-        terms_version == LOAN_VERSION,
-        CardMarginError::WrongTermsVersion
-    );
-    require_known_version(a.loan.version)?;
-    require!(!config.paused, CardMarginError::Paused);
-    require!(
-        config.treasury != Pubkey::default(),
-        CardMarginError::TreasuryNotSet
-    );
-    require!(
-        a.loan.state == LoanState::Deposited,
-        CardMarginError::LoanAlreadyDrawn
-    );
+    let request = DrawRequest {
+        expected_loan_number,
+        terms_version,
+        max_fee,
+        min_deadline,
+        principal,
+        window_end,
+    };
+    engine::precheck_draw(config, &a.loan, &request)?;
 
     let card = read_card(&a.card)?;
     require_keys_eq!(
@@ -117,125 +100,41 @@ pub fn draw_handler(
         CardMarginError::CollectionMismatch
     );
 
-    let signer = policy_signer(&a.cc_policy, &config.cc_program)?;
-    let verification = load_instruction_at_checked(ed25519_ix_index as usize, &a.instructions)?;
-    require_keys_eq!(
-        verification.program_id,
-        ED25519_PROGRAM,
-        CardMarginError::NotAnEd25519Instruction
-    );
-    let verified = parse_ed25519_data(&verification.data)?;
-    require!(
-        verified.public_key == signer,
-        CardMarginError::QuoteSignerMismatch
-    );
-    require!(
-        quote.memo.len() <= MEMO_MAX_LEN,
-        CardMarginError::MemoTooLong
-    );
-    let digest = quote_digest(
-        &config.cc_program,
+    engine::verify_quote(
+        config,
+        &a.cc_policy,
+        &a.instructions,
+        ed25519_ix_index,
         &a.custody.key(),
         &a.card.key(),
-        &config.usdc_mint,
         &quote,
-    );
-    require!(
-        verified.message == digest,
-        CardMarginError::QuoteMessageMismatch
-    );
+    )?;
+    let plan = engine::plan_draw(config, &request, &quote)?;
 
-    let now = Clock::get()?.unix_timestamp;
-    require!(quote.expires_at > now, CardMarginError::QuoteExpired);
-
-    let limits = &config.limits;
-    let latest_window_end = now
-        .checked_add(limits.max_window_secs)
-        .ok_or(CardMarginError::WindowEndOutOfBounds)?;
-    require!(
-        window_end > now && window_end <= latest_window_end,
-        CardMarginError::WindowEndOutOfBounds
-    );
-    let window_deadline = window_end
-        .checked_sub(limits.window_buffer_secs)
-        .ok_or(CardMarginError::TooLittleTimeLeft)?;
-    require!(
-        window_deadline - now >= limits.min_time_left_secs,
-        CardMarginError::TooLittleTimeLeft
-    );
-    let deadline = match limits.longest_loan_secs {
-        Some(secs) => window_deadline.min(
-            now.checked_add(secs)
-                .ok_or(CardMarginError::WindowEndOutOfBounds)?,
-        ),
-        None => window_deadline,
-    };
-
-    require!(deadline >= min_deadline, CardMarginError::DeadlineBelowMin);
-
-    require!(
-        principal >= limits.min_draw,
-        CardMarginError::BelowSmallestDraw
-    );
-    let share_limit = u128::from(quote.price) * u128::from(limits.max_draw_bps) / BPS;
-    require!(
-        u128::from(principal) <= share_limit,
-        CardMarginError::AboveShareLimit
-    );
-    require!(principal <= limits.max_loan, CardMarginError::AboveLoanCap);
-    let outstanding = config
-        .outstanding_principal
-        .checked_add(principal)
-        .ok_or(CardMarginError::AboveTotalCap)?;
-    // Forfeited principal counts against the cap until the admin pays it back; only the open principal is stored.
-    require!(
-        outstanding
-            .checked_add(config.forfeited_unpaid)
-            .is_some_and(|total| total <= limits.max_outstanding),
-        CardMarginError::AboveTotalCap
-    );
-    let fee = (u128::from(principal) * u128::from(limits.fee_bps)).div_ceil(BPS);
-    let fee = u64::try_from(fee).map_err(|_| CardMarginError::AboveLoanCap)?;
-    require!(fee <= max_fee, CardMarginError::FeeAboveMax);
-
-    associated_token::create_idempotent(CpiContext::new(
-        a.associated_token_program.to_account_info(),
-        Create {
-            payer: a.player.to_account_info(),
-            associated_token: a.claim_token.to_account_info(),
-            authority: a.claim_authority.to_account_info(),
-            mint: a.usdc_mint.to_account_info(),
+    engine::lend(
+        &LendParts {
+            associated_token_program: a.associated_token_program.to_account_info(),
+            player: a.player.to_account_info(),
+            claim_token: a.claim_token.to_account_info(),
+            claim_authority: a.claim_authority.to_account_info(),
+            usdc_mint: a.usdc_mint.to_account_info(),
+            usdc_decimals: a.usdc_mint.decimals,
             system_program: a.system_program.to_account_info(),
             token_program: a.token_program.to_account_info(),
+            pool_token: a.pool_token.to_account_info(),
+            pool_authority: a.pool_authority.to_account_info(),
+            player_token: a.player_token.to_account_info(),
         },
-    ))?;
-
-    let seeds: &[&[u8]] = &[POOL_SEED, &[config.pool_bump]];
-    token::transfer_checked(
-        CpiContext::new_with_signer(
-            a.token_program.to_account_info(),
-            TransferChecked {
-                from: a.pool_token.to_account_info(),
-                mint: a.usdc_mint.to_account_info(),
-                to: a.player_token.to_account_info(),
-                authority: a.pool_authority.to_account_info(),
-            },
-            &[seeds],
-        ),
+        config.pool_bump,
         principal,
-        a.usdc_mint.decimals,
     )?;
 
-    let loan = &mut ctx.accounts.loan;
-    loan.version = LOAN_VERSION;
-    loan.state = LoanState::Drawn;
-    loan.principal = principal;
-    loan.fee = fee;
-    loan.floor = quote.price;
-    loan.window_end = window_end;
-    loan.deadline = deadline;
-    loan.drawn_at = now;
-    loan.recovery_at = window_end - RECOVERY_SECS;
-    ctx.accounts.config.outstanding_principal = outstanding;
+    engine::apply_draw(
+        &mut ctx.accounts.loan,
+        &mut ctx.accounts.config,
+        &request,
+        &quote,
+        &plan,
+    );
     Ok(())
 }

@@ -106,26 +106,48 @@ VERSIONS="[VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant list-loses-1 test $S/state.rs "$VERSIONS" "[VERSION_WITH_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant current-version-missing-from-list build $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_FORFEIT, VERSION_WITHOUT_FORFEIT];"
 run_mutant current-version-raised-past-the-list build $S/state.rs "pub const LOAN_VERSION: u8 = 3;" "pub const LOAN_VERSION: u8 = 4;"
-run_mutant receipt-fix-reverted test $S/instructions/forfeit.rs \
+run_mutant receipt-fix-reverted test $S/engine.rs \
   "if view.frozen || (view.amount > 0 && !claim_can_receive) {" "if view.frozen || !claim_can_receive {"
-run_mutant version-check-removed test $S/instructions/forfeit.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion3)," "VERSION_WITHOUT_FORFEIT => {}"
-run_mutant opening-time-removed test $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" ""
-run_mutant opening-time-off-by-one test $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" "require!(now > start, CardMarginError::ForfeitNotOpen);"
-run_mutant forfeit-without-treasury-check test $S/instructions/forfeit.rs "a.config.treasury != Pubkey::default()," "true,"
+run_mutant version-check-removed test $S/engine.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion3)," "VERSION_WITHOUT_FORFEIT => {}"
+run_mutant opening-time-removed test $S/engine.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" ""
+run_mutant opening-time-off-by-one test $S/engine.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" "require!(now > start, CardMarginError::ForfeitNotOpen);"
+run_mutant forfeit-without-treasury-check test $S/engine.rs "config.treasury != Pubkey::default(),
+        CardMarginError::TreasuryNotSet
+    );
+    let start" "true,
+        CardMarginError::TreasuryNotSet
+    );
+    let start"
 run_mutant card-to-caller test $S/instructions/forfeit.rs "new_owner: &a.treasury," "new_owner: &a.caller,"
 run_mutant treasury-unchecked test $S/instructions/forfeit.rs "#[account(address = config.treasury @ CardMarginError::WrongTreasury)]" ""
-run_mutant forfeited-total-not-moved test $S/instructions/forfeit.rs ".checked_add(principal)" ".checked_add(0)"
-run_mutant open-total-not-reduced test $S/instructions/forfeit.rs ".checked_sub(principal)" ".checked_sub(0)"
+run_mutant forfeited-total-not-moved test $S/engine.rs ".checked_add(loan.principal)" ".checked_add(0)"
+run_mutant open-total-not-reduced test $S/engine.rs ".checked_sub(loan.principal)
+        .ok_or(CardMarginError::PayoutMismatch)?;
+    config.forfeited_unpaid = config" ".checked_sub(0)
+        .ok_or(CardMarginError::PayoutMismatch)?;
+    config.forfeited_unpaid = config"
 run_mutant player-rent-not-returned test $S/instructions/forfeit.rs "close = player," ""
-run_mutant loan-number-check-removed test $S/instructions/forfeit.rs "loan.loan_number == expected_loan_number," "true,"
+run_mutant loan-number-check-removed test $S/engine.rs "pub fn check_forfeit(config: &Config, loan: &Loan, expected_loan_number: u64) -> Result<()> {
+    require!(
+        loan.loan_number == expected_loan_number," "pub fn check_forfeit(config: &Config, loan: &Loan, expected_loan_number: u64) -> Result<()> {
+    require!(
+        true,"
 run_mutant treasury-can-be-reset test $S/instructions/set_treasury.rs "config.treasury == Pubkey::default()," "true,"
-run_mutant draw-without-treasury test $S/instructions/draw.rs "config.treasury != Pubkey::default()," "true,"
-run_mutant cap-ignores-forfeited test $S/instructions/draw.rs ".checked_add(config.forfeited_unpaid)" ".checked_add(0)"
+run_mutant draw-without-treasury test $S/engine.rs "config.treasury != Pubkey::default(),
+        CardMarginError::TreasuryNotSet
+    );
+    require!(
+        loan.state == LoanState::Deposited," "true,
+        CardMarginError::TreasuryNotSet
+    );
+    require!(
+        loan.state == LoanState::Deposited,"
+run_mutant cap-ignores-forfeited test $S/engine.rs ".checked_add(config.forfeited_unpaid)" ".checked_add(0)"
 run_mutant repay-without-transfer test $S/instructions/repay_forfeited.rs "    token::transfer_checked(" "    std::mem::drop((" \
   $S/instructions/repay_forfeited.rs "        a.usdc_mint.decimals,
     )?;" "        a.usdc_mint.decimals,
     ));"
-run_mutant forfeit-accepts-version-2 test $S/instructions/forfeit.rs "VERSION_WITH_FORFEIT => {}" "VERSION_WITH_FORFEIT | 2 => {}"
+run_mutant forfeit-accepts-version-2 test $S/engine.rs "VERSION_WITH_FORFEIT => {}" "VERSION_WITH_FORFEIT | 2 => {}"
 run_mutant migrate-version-not-bumped test $S/instructions/migrate_config.rs "        version: CONFIG_VERSION," "        version: old.version,"
 run_mutant repay-total-not-lowered test $S/instructions/repay_forfeited.rs ".checked_sub(amount)" ".checked_sub(0)"
 run_mutant migrate-any-signer test $S/instructions/migrate_config.rs "    require_keys_eq!(
@@ -136,14 +158,35 @@ run_mutant migrate-any-signer test $S/instructions/migrate_config.rs "    requir
 run_mutant migrate-in-place-version-bump test $S/instructions/migrate_config.rs "data[8..].fill(0);" "" \
   $S/instructions/migrate_config.rs "migrated.serialize(&mut &mut data[8..])?;" "data[8] = CONFIG_VERSION;"
 run_mutant migrate-tail-not-zeroed test $S/instructions/migrate_config.rs "data[8..].fill(0);" "data[8..].fill(1);"
-run_mutant fee-check-removed test $S/instructions/draw.rs "require!(fee <= max_fee, CardMarginError::FeeAboveMax);" ""
-run_mutant min-deadline-removed test $S/instructions/draw.rs \
-  "require!(deadline >= min_deadline, CardMarginError::DeadlineBelowMin);" ""
-run_mutant forfeit-drawn-check-removed test $S/instructions/forfeit.rs "loan.state == LoanState::Drawn," "true,"
-run_mutant draw-version-not-written test $S/instructions/draw.rs "loan.version = LOAN_VERSION;" "loan.version = loan.version;"
+run_mutant fee-check-removed test $S/engine.rs "require!(fee <= request.max_fee, CardMarginError::FeeAboveMax);" ""
+run_mutant min-deadline-removed test $S/engine.rs \
+  "require!(
+        deadline >= request.min_deadline,
+        CardMarginError::DeadlineBelowMin
+    );" ""
+run_mutant forfeit-drawn-check-removed test $S/engine.rs "loan.state == LoanState::Drawn,
+        CardMarginError::LoanNotDrawn
+    );
+    match loan.version" "true,
+        CardMarginError::LoanNotDrawn
+    );
+    match loan.version"
+run_mutant draw-version-not-written test $S/engine.rs "loan.version = LOAN_VERSION;
+    loan.state = LoanState::Drawn;" "loan.version = loan.version;
+    loan.state = LoanState::Drawn;"
 run_mutant forfeit-start-uses-min test $S/rules.rs ".max(standard_end)" ".min(standard_end)"
 run_mutant forfeit-start-without-standard-window test $S/rules.rs ".checked_add(STANDARD_WINDOW_SECS)" ".checked_add(0)"
-run_mutant receipt-closes-to-the-player test $S/instructions/forfeit.rs "destination: a.caller.to_account_info()," "destination: a.player.to_account_info(),"
+run_mutant receipt-closes-to-the-player test $S/engine.rs "destination: p.caller.clone(),
+            authority: p.custody.clone(),
+        },
+        &[seeds],
+    ))?;
+    Ok((view.amount, view.amount))" "destination: p.claim_token.clone(),
+            authority: p.custody.clone(),
+        },
+        &[seeds],
+    ))?;
+    Ok((view.amount, view.amount))"
 run_mutant forfeit-player-unchecked test $S/instructions/forfeit.rs "has_one = player," ""
 run_mutant migrate-noop-admin-unchecked test $S/instructions/migrate_config.rs "current.admin," "ctx.accounts.admin.key(),"
 run_mutant migrate-rent-not-topped-up test $S/instructions/migrate_config.rs "if missing > 0 {" "if false {"
