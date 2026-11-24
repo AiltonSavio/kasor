@@ -159,7 +159,7 @@ export function PerpLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onGiveUp}
             >
-              {p.busy === "settle" ? "Selling" : "Give up the Card"}
+              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
             </button>
           </PinnedBar>
         </div>

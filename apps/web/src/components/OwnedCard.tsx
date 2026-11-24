@@ -162,7 +162,7 @@ export function OwnedCard({
             Continue
           </button>
           <button type="button" className="btn secondary" disabled={busy} onClick={giveBack}>
-            {busy ? "Returning the Card" : "Return the Card"}
+            {busy ? "Returning your Card" : "Return the Card"}
           </button>
         </div>
       </main>

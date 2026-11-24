@@ -83,11 +83,11 @@ export async function runBorrow(input: {
     const early = await preflight({ limits, reveal, choice, loadDeps: input.loadDeps });
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
     if (!resume) {
-      onProgress(approvalLine(wallet.name, "Deposit"));
+      onProgress(approvalLine(wallet.name, true));
       await deposit(wallet, card);
       deposited = true;
     }
-    onProgress("Asking Collector Crypt for a Quote that names the Custody");
+    onProgress("Getting your loan ready");
     const quote = await requestCustodyQuote(card);
     const range = drawRange(BigInt(quote.price), limits.limits);
     if (!range || choice.principal > range.max) {
@@ -104,7 +104,6 @@ export async function runBorrow(input: {
       maxFee: feeFor(choice.principal, limits.limits.feeBps),
       minDeadline: choice.minDeadline,
     };
-    onProgress("Asking the Attestor to sign the loan");
     const attested = await requestAttestedDraw({
       card,
       player: wallet.address,
@@ -134,9 +133,9 @@ export async function runBorrow(input: {
       early.deps,
     );
     if (!verdict.ok) throw new Error(verdict.message);
-    onProgress(approvalLine(wallet.name, "Borrow"));
+    onProgress(approvalLine(wallet.name, false));
     await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
-    onProgress("Placing the simulated trade");
+    onProgress("Placing the trade");
     const requested = requestSimulatedTrade({
       card,
       market: choice.market,

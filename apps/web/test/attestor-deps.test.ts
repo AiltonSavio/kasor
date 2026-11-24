@@ -24,12 +24,12 @@ describe("the Attestor's dependencies", () => {
 });
 
 describe("approvalLine", () => {
-  it("asks a real wallet's owner to approve", () => {
-    expect(approvalLine("Phantom", "Deposit")).toBe("Approve the Deposit in your wallet");
-    expect(approvalLine("Phantom", "Borrow")).toBe("Approve the loan in your wallet");
+  it("asks a real wallet's owner to approve, the first time as securing the Card", () => {
+    expect(approvalLine("Phantom", true)).toBe("Securing your Card. Approve in your wallet");
+    expect(approvalLine("Phantom", false)).toBe("Approve in your wallet");
   });
   it("does not ask for an approval a demo or dev wallet gives by itself", () => {
-    expect(approvalLine("Demo wallet", "Deposit")).toBe("Signing the Deposit with your demo wallet");
-    expect(approvalLine("Dev wallet", "Borrow")).toBe("Signing the loan with the dev wallet");
+    expect(approvalLine("Demo wallet", true)).toBe("Securing your Card. Approving with your demo wallet");
+    expect(approvalLine("Dev wallet", false)).toBe("Approving with the dev wallet");
   });
 });
