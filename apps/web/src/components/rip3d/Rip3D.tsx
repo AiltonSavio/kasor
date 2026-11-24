@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { packArtFor } from "@/lib/packArt";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
+import { finishesOnRelease, gestureOf } from "@/lib/rip3d/swipe";
 
 type Entry = typeof import("./entry");
 
@@ -126,6 +127,7 @@ export function Rip3D(p: Rip3DProps) {
           getSlabRect: () => latest.current.getSlabRect(),
           onPhase: (phase) => {
             if (phase === "done") handPending = true;
+            rootEl.dataset.phase = phase;
             if (phase !== "idle") setHinting(false);
           },
         });
@@ -150,25 +152,45 @@ export function Rip3D(p: Rip3DProps) {
       };
       el.addEventListener("webglcontextlost", lost);
 
-      // The Player's gesture: a swipe along the top seal tears it as the finger goes; a tap anywhere tears it by itself.
-      let down: { x: number; y: number; moved: boolean } | undefined;
-      const at = (e: PointerEvent) =>
-        [e.clientX / window.innerWidth, e.clientY / window.innerHeight] as const;
+      // The Player's gesture: a sideways swipe anywhere on the pack tears the top seal as the finger goes (the scene's own
+      // trace wants a finger on the seal's thin line, which a thumb on a phone rarely hits); a tap tears it by itself.
+      type Down = { x: number; y: number; swiping: boolean };
+      let down: Down | undefined;
+      const frac = (x: number, y: number) => [x / window.innerWidth, y / window.innerHeight] as const;
       const onDown = (e: PointerEvent) => {
         if ((e.target as HTMLElement).closest("button")) return;
         rootEl.setPointerCapture?.(e.pointerId);
-        down = { x: e.clientX, y: e.clientY, moved: false };
-        sc.pointerDown(...at(e));
+        down = { x: e.clientX, y: e.clientY, swiping: false };
+        lastX = e.clientX;
+        lastY = e.clientY;
       };
       const onMove = (e: PointerEvent) => {
-        if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
-        sc.pointerMove(...at(e));
+        if (!down) return sc.pointerMove(...frac(e.clientX, e.clientY));
+        const line = sc.tearLineOnScreen();
+        if (!down.swiping && gestureOf(down, { x: e.clientX, y: e.clientY }) === "swipe") {
+          down.swiping = true;
+          sc.pointerDown(down.x / window.innerWidth, line.y);
+        }
+        if (down.swiping) sc.pointerMove(e.clientX / window.innerWidth, line.y);
+        else sc.pointerMove(...frac(e.clientX, e.clientY));
+        lastX = e.clientX;
+        lastY = e.clientY;
       };
+      let lastX = 0;
+      let lastY = 0;
       const onUp = () => {
         const d = down;
         down = undefined;
+        if (!d) return;
+        if (d.swiping) {
+          const line = sc.tearLineOnScreen();
+          const crossed = Math.abs(lastX - d.x) / (window.innerWidth * (line.right - line.left));
+          sc.pointerUp();
+          if (finishesOnRelease(crossed)) sc.ripForPlayer();
+          return;
+        }
         sc.pointerUp();
-        if (d && !d.moved) sc.ripForPlayer();
+        if (gestureOf(d, { x: lastX, y: lastY }) === "tap") sc.ripForPlayer();
       };
       const onKey = (e: KeyboardEvent) => {
         if (e.key === "Escape") sc.skip();
@@ -246,6 +268,9 @@ export function Rip3D(p: Rip3DProps) {
         };
         last = 0;
       } else {
+        if (process.env.NODE_ENV !== "production") {
+          (window as unknown as { __rip3d?: unknown }).__rip3d = { scene: sc };
+        }
         frameHandle = requestAnimationFrame((n) => tick(n));
       }
     })();
