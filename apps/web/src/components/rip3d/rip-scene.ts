@@ -239,13 +239,13 @@ export class RipScene {
     // Backdrop: the spotlight picture in grey, tinted with the pack's band colour, crossfaded away at the hand-over.
     const peak = Math.max(accent.r, accent.g, accent.b, 0.001);
     const hue = new THREE.Color(accent.r / peak, accent.g / peak, accent.b / peak);
-    hue.r **= 1.3;
-    hue.g **= 1.3;
-    hue.b **= 1.3;
+    hue.r **= 1.6;
+    hue.g **= 1.6;
+    hue.b **= 1.6;
     this.backdrop = new THREE.ShaderMaterial({
       uniforms: {
         map: { value: textures.backdrop },
-        tint: { value: 0.85 },
+        tint: { value: 1 },
         light: { value: 0.85 },
         fade: { value: 1 },
         hue: { value: hue },
@@ -256,7 +256,11 @@ export class RipScene {
         void main() {
           vec3 c = texture2D(map, vUv * cover.zw + cover.xy).rgb;
           float grey = dot(c, vec3(0.299, 0.587, 0.114));
-          gl_FragColor = vec4(grey * mix(vec3(1.0), hue, tint) * light, fade);
+          // Saturated in the body of the cone, white-hot where the picture is brightest.
+          vec3 body = grey * mix(vec3(1.0), hue, tint) * 1.35;
+          float hot = smoothstep(0.5, 0.95, grey);
+          vec3 lit = mix(body, vec3(1.0), hot * 0.85 * light);
+          gl_FragColor = vec4(lit * light, fade);
           #include <colorspace_fragment>
         }`,
       depthWrite: false,
@@ -680,12 +684,6 @@ export class RipScene {
       grey,
       1 - Math.exp(-dt * 9),
     );
-    this.backdrop.uniforms.tint!.value =
-      clock.phase === "rise"
-        ? lerp(0.85, 1, smooth(0, 1, clock.t))
-        : clock.phase === "settle" || clock.phase === "flip" || clock.phase === "done"
-          ? 1
-          : 0.85;
     this.flash.uniforms.opacity!.value =
       clock.phase === "torn"
         ? smooth(0.7, 1, clock.t)
