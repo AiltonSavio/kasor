@@ -382,3 +382,16 @@ fn stale_bytes_after_a_longest_loan_that_went_from_some_to_none_are_not_read_as_
     w.h.send(&w.admin, &[], &[ix]).unwrap();
     assert_preserved(&w, &none);
 }
+
+/// The no-op branch (a version 2 Config of the new size) still requires the admin: a stranger cannot even call it.
+#[test]
+fn the_noop_branch_of_the_migration_also_requires_the_admin() {
+    let mut w = initialized();
+    let (stranger, _) = stranger(&mut w, 0);
+    let before = w.h.svm.get_account(&config_address()).unwrap().data;
+    assert_eq!(before.len(), 297);
+    let ix = migrate_config_ix(&stranger.pubkey());
+    let error = w.h.send(&stranger, &[], &[ix]).expect_err("not the admin");
+    assert!(error.contains("NotAdmin"), "{error}");
+    assert_eq!(w.h.svm.get_account(&config_address()).unwrap().data, before);
+}
