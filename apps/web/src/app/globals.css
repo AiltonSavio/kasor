@@ -141,7 +141,8 @@ a:focus-visible {
 .stage {
   position: relative;
   margin: 0 calc(var(--gutter) * -1);
-  padding: 54px var(--gutter) 40px;
+  /* room above the slab for the ticker ring that crowns it */
+  padding: 96px var(--gutter) 40px;
 }
 
 .floor {
@@ -179,30 +180,6 @@ a:focus-visible {
   stroke: var(--line);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
-}
-
-.ribbon {
-  position: absolute;
-  left: -3%;
-  top: 0;
-  width: 110%;
-  overflow: visible;
-  height: auto;
-  pointer-events: none;
-}
-
-.ribbon-band {
-  fill: none;
-  stroke: var(--amber);
-  stroke-width: 30;
-}
-
-.ribbon-text {
-  font-family: var(--font);
-  font-weight: 800;
-  font-size: 13px;
-  fill: var(--on-accent);
-  white-space: pre;
 }
 
 .stage-slab {
@@ -490,10 +467,6 @@ a:focus-visible {
 }
 
 @media (min-width: 900px) {
-  .hero-art .ribbon {
-    mask-image: linear-gradient(to right, #000 78%, transparent);
-  }
-
   .topbar {
     flex-wrap: nowrap;
     padding-top: 24px;
@@ -1536,34 +1509,9 @@ html.dialog-open {
   font-size: 16px;
 }
 
-.ripping-pack {
-  width: clamp(170px, 50vw, 240px);
-  margin: 36px auto 22px;
-  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
-  animation: shake 900ms var(--ease-out) infinite;
-}
-
-@keyframes shake {
-  0%,
-  100% {
-    transform: rotate(0deg) scale(1.1);
-  }
-  25% {
-    transform: rotate(-2deg) scale(1.1);
-  }
-  75% {
-    transform: rotate(2deg) scale(1.1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .pack-float,
-  .ripping-pack {
+  .pack-float {
     animation: none;
-  }
-
-  .ripping-pack {
-    transform: scale(1.05);
   }
 
   .pack-info {
@@ -3671,177 +3619,6 @@ body:has(.pinned-bar) {
   justify-self: center;
 }
 
-/* ---- the rip (direction C): the pack tears, light, the slab rises, foil falls ---- */
-.tear {
-  position: relative;
-  width: clamp(170px, 50vw, 240px);
-  aspect-ratio: 3 / 5;
-  margin: 36px auto 22px;
-}
-
-.tear-half {
-  position: absolute;
-  inset: 0;
-  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
-}
-
-.tear-left {
-  clip-path: polygon(0 0, 52% 0, 47% 14%, 55% 27%, 46% 41%, 54% 55%, 45% 69%, 53% 83%, 48% 100%, 0 100%);
-  transform-origin: 0 100%;
-  animation: tear-left 1200ms var(--ease-out) both;
-}
-
-.tear-right {
-  clip-path: polygon(
-    52% 0,
-    100% 0,
-    100% 100%,
-    48% 100%,
-    53% 83%,
-    45% 69%,
-    54% 55%,
-    46% 41%,
-    55% 27%,
-    47% 14%
-  );
-  transform-origin: 100% 100%;
-  animation: tear-right 1200ms var(--ease-out) both;
-}
-
-.tear-light {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 70%;
-  aspect-ratio: 1;
-  margin: -35% 0 0 -35%;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff7d6 0%, #ffc233 35%, rgb(255 140 0 / 0) 70%);
-  animation: tear-light 1200ms var(--ease-out) both;
-}
-
-.tear-rays {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 260%;
-  aspect-ratio: 1;
-  margin: -130% 0 0 -130%;
-  background: repeating-conic-gradient(
-    from 0deg,
-    rgb(255 190 60 / 0.55) 0 4deg,
-    rgb(255 190 60 / 0) 4deg 16deg
-  );
-  mask-image: radial-gradient(circle, #000 0%, rgb(0 0 0 / 0) 55%);
-  animation: tear-rays 1200ms var(--ease-out) both;
-}
-
-@keyframes tear-left {
-  0% {
-    transform: none;
-    opacity: 1;
-  }
-  20% {
-    transform: translateX(-4%) rotate(-2deg);
-  }
-  65% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate(-70%, 10%) rotate(-22deg);
-    opacity: 0;
-  }
-}
-
-@keyframes tear-right {
-  0% {
-    transform: none;
-    opacity: 1;
-  }
-  20% {
-    transform: translateX(4%) rotate(2deg);
-  }
-  65% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate(70%, 14%) rotate(24deg);
-    opacity: 0;
-  }
-}
-
-@keyframes tear-light {
-  0% {
-    transform: scale(0.1);
-    opacity: 0;
-  }
-  35% {
-    opacity: 1;
-  }
-  100% {
-    transform: scale(4.5);
-    opacity: 0;
-  }
-}
-
-@keyframes tear-rays {
-  0% {
-    transform: scale(0.2) rotate(0deg);
-    opacity: 0;
-  }
-  35% {
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) rotate(25deg);
-    opacity: 0;
-  }
-}
-
-.card-page-slab.rise .glow-slab {
-  animation: slab-rise 1100ms var(--ease-out) both;
-}
-
-@keyframes slab-rise {
-  0% {
-    transform: translateY(48px) scale(0.9);
-    opacity: 0;
-    filter: drop-shadow(0 0 0 rgb(255 170 30 / 0));
-  }
-  45% {
-    opacity: 1;
-    filter: drop-shadow(0 0 60px rgb(255 170 30 / 0.95));
-  }
-  100% {
-    transform: none;
-    opacity: 1;
-    filter: drop-shadow(0 0 24px rgb(255 170 30 / 0.35));
-  }
-}
-
-.foil-burst {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100svh;
-  pointer-events: none;
-  z-index: 60;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tear-half,
-  .tear-light,
-  .tear-rays,
-  .card-page-slab.rise .glow-slab {
-    animation: none;
-  }
-
-  .tear-half,
-  .tear-rays {
-    display: none;
-  }
-}
-
 /* ---- on a wide window the Card screens' actions end the panel; only phones pin them ---- */
 @media (min-width: 900px) {
   .ticket-bar,
@@ -3986,6 +3763,298 @@ body:has(.pinned-bar) {
 .perp-tags .market-logo {
   width: 28px;
   height: 28px;
+}
+
+/* ---- the 3D rip (a full-window overlay over the Reveal) ---- */
+.rip3d {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  overflow: hidden;
+}
+
+.rip3d-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--ground);
+  transition: opacity 240ms var(--ease-out);
+}
+
+.rip3d-floor {
+  position: absolute;
+  pointer-events: none;
+}
+
+.rip3d-floor .floor {
+  inset: 0;
+  height: 100%;
+}
+
+.rip3d-glow {
+  position: absolute;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+
+.rip3d canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.rip3d-white {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: white;
+  mix-blend-mode: screen;
+  opacity: 0;
+}
+
+.rip3d-details {
+  position: absolute;
+  top: 29%;
+  left: 5%;
+  right: 5%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  text-align: center;
+  color: var(--ink);
+}
+
+.rip3d-detail-label {
+  display: block;
+  text-transform: uppercase;
+  font-weight: 600;
+  font-size: clamp(12px, 1.6vh, 15px);
+  letter-spacing: calc(0.16em + var(--track, 0em));
+  color: #c8c7c3;
+}
+
+.rip3d-detail-value {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(40px, 6.2vh, 64px);
+  font-weight: 700;
+  letter-spacing: calc(-0.045em + var(--track, 0em));
+  line-height: 1.1;
+}
+
+.rip3d-flat {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
+}
+
+.rip3d-flat.out {
+  animation: rip3d-flat-out 220ms var(--ease-out) both;
+}
+
+@keyframes rip3d-flat-out {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.rip3d.closing .rip3d-glow,
+.rip3d.closing .rip3d-flat {
+  opacity: 0;
+}
+
+.rip3d.closing canvas {
+  opacity: 0;
+  transition: opacity 140ms linear 240ms;
+}
+
+.rip3d-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22%;
+  margin: 0;
+  text-align: center;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.rip3d-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(72px, calc(env(safe-area-inset-bottom) + 56px));
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.rip3d-skip {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: rgb(13 13 15 / 0.6);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rip3d-skip:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.rip3d-dev-bar {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100vw - 100px);
+  font-size: 12px;
+}
+
+.rip3d-dev-bar button,
+.rip3d-dev-bar select {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgb(13 13 15 / 0.8);
+  color: var(--ink);
+  font: inherit;
+}
+
+.rip3d-dev-bar button[aria-pressed="true"] {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.rip3d-dev-rest {
+  position: fixed;
+  inset: 0;
+}
+
+.rip3d-dev-rest .btn {
+  position: absolute;
+  left: 50%;
+  bottom: 36px;
+  transform: translateX(-50%);
+  width: min(320px, calc(100vw - 40px));
+}
+
+.rip3d-dev-stats {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: 70;
+  margin: 0;
+  font: 12px / 1.4 monospace;
+  color: var(--muted);
+  white-space: pre;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rip3d-backdrop,
+  .rip3d-glow {
+    transition-duration: 1ms;
+  }
+}
+
+/* ---- the ticker ring around the slab (CSS 3D; the far half is behind the slab, the near half in front) ---- */
+.stage-slab.has-ring,
+.glow-slab.has-ring {
+  position: relative;
+  transform-style: preserve-3d;
+  perspective: calc(100dvh * 1.585);
+  perspective-origin: var(--po, 50% 50%);
+}
+
+.ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+
+.ring-orbit {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--ring-y) * 100%);
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--ring-tx)) rotateZ(var(--ring-tz));
+}
+
+.ring-spin {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: ring-turn var(--ring-period) linear infinite;
+  animation-delay: var(--ring-delay);
+}
+
+@keyframes ring-turn {
+  from {
+    transform: rotateY(0deg);
+  }
+
+  to {
+    transform: rotateY(-360deg);
+  }
+}
+
+.ring-panel {
+  position: absolute;
+  left: calc(var(--pw) / -2);
+  top: calc(var(--ph) / -2);
+  width: var(--pw);
+  height: var(--ph);
+  transform-style: preserve-3d;
+}
+
+.ring-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+
+.ring-face.out {
+  background-image: var(--tape);
+  background-size: calc(var(--ring-segments, 36) * 100%) 100%;
+  background-repeat: no-repeat;
+}
+
+.ring-face.in {
+  background: var(--inside);
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-spin {
+    animation: none;
+  }
 }
 
 .overdue {

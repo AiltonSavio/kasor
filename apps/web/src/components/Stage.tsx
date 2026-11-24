@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Floor } from "./Floor";
-import { Ribbon } from "./Ribbon";
+import { TickerRing } from "./TickerRing";
 
-/** The scene on every screen: floor, ribbon behind the top of the slab, the slab (children), badge on its corner. */
+/** The scene on every screen: floor, the slab (children) with the ticker ring circling it, badge on its corner. */
 export function Stage({
   children,
   badge,
@@ -15,10 +15,10 @@ export function Stage({
   return (
     <div className={compact ? "stage compact" : "stage"}>
       <Floor />
-      <Ribbon />
-      <div className="stage-slab">
+      <div className={compact ? "stage-slab" : "stage-slab has-ring"}>
         {children}
         {badge}
+        {compact ? null : <TickerRing />}
       </div>
     </div>
   );

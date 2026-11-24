@@ -208,7 +208,6 @@ const INJECT_CSS = process.env.INJECT_CSS;
 const SCREENS_ALL = [
   ["home", "/"],
   ["pack page", `/packs/${firstPack}`],
-  ["rip", "/dev/rip"],
   ["owned Card", "/dev/screens/owned"],
   ["trade ticket", "/dev/screens/ticket"],
   ["Predictions: list", "/dev/screens/predict-list"],

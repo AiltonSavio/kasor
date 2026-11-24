@@ -1,0 +1,407 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { packArtFor } from "@/lib/packArt";
+import { cardTextureSrc } from "@/lib/rip3d/cardImage";
+import type { Rect } from "@/lib/rip3d/handover";
+import { gestureOf } from "@/lib/rip3d/swipe";
+import { detailAt } from "@/lib/rip3d/timeline";
+import { Floor } from "../Floor";
+
+type Entry = typeof import("./entry");
+
+/** Starts fetching the 3D code. Call it when a rip is likely (the pack screen shows); the rip itself waits for it. */
+export const preloadRip3D = (): Promise<Entry> => import("./entry");
+
+type Detail = { label: "Year" | "Condition" | "Rarity"; value: string };
+export type RipCard = { imageUrl?: string; name: string; details: readonly Detail[] };
+export type FrameStats = { frameMs: number[]; sceneMs: number[] };
+
+export type Rip3DProps = {
+  price: number;
+  /** The pack's band colour as a hex string. */
+  accent: string;
+  /** The real Card. It may arrive while the pack is being torn; the burst waits for it. */
+  card: RipCard | undefined;
+  /** The Reveal's slab in pixels, read every frame. */
+  getSlabRect: () => Rect | undefined;
+  /** One plain line of what is happening while the pack is held (for example the wallet approval). */
+  status?: string;
+  /** The live line already displayed by the Reveal. */
+  getTickerText?: () => string;
+  /** The Reveal's grid floor in pixels, read every frame: the stage shows the same floor from the start. */
+  getFloorRect: () => Rect | undefined;
+  /** The slab is at rest on the Reveal's place: show the Reveal beneath now. */
+  onHandOver: () => void;
+  /** The overlay has faded: unmount it. */
+  onDone: () => void;
+  /** Reduced motion asks for the plain cross-fade. */
+  reducedMotion?: boolean;
+  /** Test hook: pretend WebGL is missing. */
+  forceNoWebgl?: boolean;
+  stats?: FrameStats;
+  /** Dev only: time moves only when `window.__rip3d.advance(ms)` is called, so a recording has exact frames. */
+  manual?: boolean;
+};
+
+type Mode = "3d" | "fade";
+const BACKDROP_FADE_MS = 300;
+const CANVAS_FADE_MS = 160;
+
+/**
+ * The pack bursts into printed foil. The tape circles the rising slab and settles above its revealed face.
+ * A reduced-motion request, a WebGL failure or an unreadable card image uses the plain cross-fade.
+ */
+export function Rip3D(p: Rip3DProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const white = useRef<HTMLDivElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const ground = useRef<HTMLDivElement>(null);
+  const floor = useRef<HTMLDivElement>(null);
+  const latest = useRef(p);
+  latest.current = p;
+  const [mode, setMode] = useState<Mode>(() =>
+    p.reducedMotion ||
+    p.forceNoWebgl ||
+    (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      ? "fade"
+      : "3d",
+  );
+  const [closing, setClosing] = useState(false);
+  const [hinting, setHinting] = useState(true);
+  const skip = useRef<() => void>(() => {});
+  const art = packArtFor(p.price);
+  const cardReady = Boolean(p.card);
+  const finished = useRef(false);
+  const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));
+  const [vh, setVh] = useState(() => (typeof window === "undefined" ? 844 : window.innerHeight));
+
+  const done = useCallback(() => {
+    setClosing(true);
+    setTimeout(() => latest.current.onDone(), CANVAS_FADE_MS + 40);
+  }, []);
+  const handOver = useCallback(() => {
+    if (finished.current) return;
+    finished.current = true;
+    latest.current.onHandOver();
+  }, []);
+
+  // The plain cross-fade: wait for the Card, then hand over and fade.
+  useEffect(() => {
+    if (mode !== "fade" || !cardReady) return;
+    const t = setTimeout(
+      () => {
+        handOver();
+        done();
+      },
+      p.reducedMotion ? 120 : 200,
+    );
+    return () => clearTimeout(t);
+  }, [mode, cardReady, handOver, done, p.reducedMotion]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setVw(window.innerWidth);
+      setVh(window.innerHeight);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "3d") return;
+    const el = canvas.current;
+    const rootEl = root.current;
+    if (!el || !rootEl) return;
+    let cancelled = false;
+    let frameHandle = 0;
+    let scene: InstanceType<Entry["RipScene"]> | undefined;
+    let renderer: ReturnType<Entry["createRenderer"]> | undefined;
+    let cleanup = () => {};
+    let handPending = false;
+    const fallBack = () => {
+      if (!cancelled) setMode("fade");
+    };
+
+    (async () => {
+      let mod: Entry;
+      try {
+        mod = await preloadRip3D();
+        if (cancelled) return;
+        const url = (name: string) => `/${name}`;
+        const pack = await mod.loadTexture(art ?? url("packs/pack-50.webp"));
+        if (cancelled) return;
+        renderer = mod.createRenderer(el);
+        const size = () => ({ width: window.innerWidth, height: window.innerHeight });
+        scene = new mod.RipScene({
+          renderer,
+          ...size(),
+          textures: { packFront: pack.texture, packBack: pack.texture },
+          accent: latest.current.accent,
+          getSlabRect: () => latest.current.getSlabRect(),
+          getTickerText: () => latest.current.getTickerText?.() ?? "",
+          font: getComputedStyle(document.body).fontFamily,
+          onPhase: (phase) => {
+            if (phase === "done") handPending = true;
+            rootEl.dataset.phase = phase;
+            if (phase !== "idle") setHinting(false);
+          },
+        });
+      } catch (error) {
+        console.error("rip3d: the scene could not start", error);
+        return fallBack();
+      }
+      const sc = scene;
+      const rd = renderer;
+      let handedAt: number | undefined;
+      let virtual = 0;
+      const fitView = () => {
+        const { innerWidth: w, innerHeight: h } = window;
+        rd.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        rd.setSize(w, h, false);
+        sc.resize(w, h);
+      };
+      fitView();
+      window.addEventListener("resize", fitView);
+      const lost = (e: Event) => {
+        e.preventDefault();
+        fallBack();
+      };
+      el.addEventListener("webglcontextlost", lost);
+
+      // The Player's gesture: a sideways swipe anywhere on the pack unzips the seal under the finger (the thin seal line is
+      // too small a target for a thumb); a tap tears it by itself. A finger on the pack dents the foil.
+      type Down = { x: number; y: number; swiping: boolean };
+      let down: Down | undefined;
+      let lastX = 0;
+      let lastY = 0;
+      const frac = (x: number, y: number) => [x / window.innerWidth, y / window.innerHeight] as const;
+      const onDown = (e: PointerEvent) => {
+        if ((e.target as HTMLElement).closest("button")) return;
+        rootEl.setPointerCapture?.(e.pointerId);
+        down = { x: e.clientX, y: e.clientY, swiping: false };
+        lastX = e.clientX;
+        lastY = e.clientY;
+        sc.press(...frac(e.clientX, e.clientY));
+      };
+      const onMove = (e: PointerEvent) => {
+        lastX = e.clientX;
+        lastY = e.clientY;
+        if (!down) return;
+        if (!down.swiping && gestureOf(down, { x: e.clientX, y: e.clientY }) === "swipe") {
+          down.swiping = true;
+          sc.swipeBegin(e.clientX - down.x);
+        }
+        sc.press(...frac(e.clientX, e.clientY));
+        if (down.swiping) sc.swipeMove(e.clientX / window.innerWidth);
+      };
+      const onUp = () => {
+        const d = down;
+        down = undefined;
+        sc.liftFinger();
+        if (!d) return;
+        if (d.swiping) return sc.swipeEnd();
+        if (gestureOf(d, { x: lastX, y: lastY }) === "tap") sc.ripForPlayer();
+      };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") sc.skip();
+        if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement) === rootEl) {
+          e.preventDefault();
+          sc.ripForPlayer();
+        }
+      };
+      rootEl.addEventListener("pointerdown", onDown);
+      rootEl.addEventListener("pointermove", onMove);
+      rootEl.addEventListener("pointerup", onUp);
+      rootEl.addEventListener("pointercancel", onUp);
+      window.addEventListener("keydown", onKey);
+      skip.current = () => sc.skip();
+      cleanup = () => {
+        window.removeEventListener("resize", fitView);
+        el.removeEventListener("webglcontextlost", lost);
+        rootEl.removeEventListener("pointerdown", onDown);
+        rootEl.removeEventListener("pointermove", onMove);
+        rootEl.removeEventListener("pointerup", onUp);
+        rootEl.removeEventListener("pointercancel", onUp);
+        window.removeEventListener("keydown", onKey);
+      };
+
+      let cardLoading: string | undefined;
+      let cardFailed = false;
+      let last = performance.now();
+      let closed = false;
+      const tick = (now: number) => {
+        if (cancelled) return;
+        const cur = latest.current;
+        const frameMs = now - last;
+        last = now;
+        // The real Card's image becomes the slab's face as soon as it is there. A face that cannot be read: plain fade.
+        if (cur.card?.imageUrl && cardLoading !== cur.card.imageUrl && !cardFailed) {
+          cardLoading = cur.card.imageUrl;
+          const imageUrl = cardLoading;
+          const count = cur.card.details.length;
+          mod
+            .loadTexture(cardTextureSrc(imageUrl))
+            .then((t) => {
+              if (!cancelled && cardLoading === imageUrl) sc.setCard(t.texture, t.width, t.height, count);
+            })
+            .catch(() => {
+              cardFailed = true;
+              fallBack();
+            });
+        }
+        const fr = cur.getFloorRect();
+        if (fr && floor.current) {
+          const st = floor.current.style;
+          st.left = `${fr.left}px`;
+          st.top = `${fr.top}px`;
+          st.width = `${fr.width}px`;
+          st.height = `${fr.height}px`;
+          st.display = "block";
+        }
+        const t0 = performance.now();
+        sc.update(now);
+        const elapsed = sc.elapsedAfterTear;
+        if (white.current) {
+          // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
+          const x = sc.exposure;
+          white.current.style.opacity = String(x.white);
+          white.current.style.background =
+            x.white > 0
+              ? `radial-gradient(circle at ${x.x.toFixed(1)}px ${x.y.toFixed(1)}px, rgb(${x.tint}) ${x.inner.toFixed(1)}px, rgba(${x.tint},0) ${Math.max(x.outer, x.inner + 1).toFixed(1)}px)`
+              : "";
+        }
+        const nodes = details.current?.children;
+        if (nodes?.length) {
+          const cue = detailAt(elapsed, nodes.length);
+          for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i] as HTMLElement;
+            const active = cue?.index === i;
+            node.hidden = !active;
+            if (active) {
+              // The words arrive rising out of a blur with their tracking settling, and leave upward.
+              node.style.opacity = String(cue.opacity);
+              node.style.transform = `translateY(${((1 - cue.enter) * 22 - cue.exit * 16).toFixed(1)}px) scale(${(0.96 + 0.04 * cue.enter).toFixed(3)})`;
+              node.style.filter = `blur(${((1 - cue.enter) * 8 + cue.exit * 5).toFixed(1)}px)`;
+              node.style.setProperty("--track", `${((1 - cue.enter) * 0.06).toFixed(3)}em`);
+            }
+          }
+        }
+        if (cur.stats) {
+          cur.stats.frameMs.push(frameMs);
+          cur.stats.sceneMs.push(performance.now() - t0);
+        }
+        // The hand-over: the Reveal shows, the backdrop melts away, then the canvas goes; the slab never moves.
+        if (handPending && handedAt === undefined) handedAt = now;
+        if (handedAt !== undefined) {
+          handOver();
+          const k = Math.min(1, (now - handedAt) / BACKDROP_FADE_MS);
+          sc.setBackdropFade(1 - k);
+          if (ground.current) ground.current.style.opacity = String(1 - k);
+          if (floor.current) floor.current.style.opacity = String(1 - k);
+          if (k >= 1 && !closed) {
+            closed = true;
+            done();
+          }
+        }
+        if (!cur.manual) frameHandle = requestAnimationFrame((n) => tick(n));
+      };
+      if (latest.current.manual) {
+        (window as unknown as { __rip3d?: unknown }).__rip3d = {
+          advance: (ms: number) => {
+            virtual += ms;
+            tick(virtual);
+          },
+          rip: () => sc.ripForPlayer(),
+          scene: sc,
+        };
+        last = 0;
+      } else {
+        if (process.env.NODE_ENV !== "production") {
+          (window as unknown as { __rip3d?: unknown }).__rip3d = { scene: sc };
+        }
+        frameHandle = requestAnimationFrame((n) => tick(n));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frameHandle);
+      cleanup();
+      scene?.dispose();
+      renderer?.dispose();
+      renderer?.forceContextLoss();
+    };
+  }, [mode, art, handOver, done]);
+
+  const place = { x: vw / 2, y: vh * 0.45, width: Math.min(0.54 * vw, 340, (0.62 * vh) / (1000 / 600)) };
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a full-window region, not a form group
+    <div
+      ref={root}
+      className={closing ? "rip3d closing" : "rip3d"}
+      role="group"
+      aria-label="Opening your pack"
+      tabIndex={-1}
+      data-mode={mode}
+    >
+      <div ref={ground} className="rip3d-backdrop" />
+      {mode === "3d" ? (
+        <div ref={floor} className="rip3d-floor" style={{ display: "none" }}>
+          <Floor />
+        </div>
+      ) : null}
+      {mode === "fade" && art ? (
+        // biome-ignore lint/performance/noImgElement: static pack art
+        <img
+          className={cardReady ? "rip3d-flat out" : "rip3d-flat"}
+          src={art}
+          alt=""
+          draggable={false}
+          style={{
+            left: place.x - place.width / 2,
+            top: place.y - place.width * (1000 / 600) * 0.5,
+            width: place.width,
+          }}
+        />
+      ) : null}
+      {mode === "3d" ? (
+        <>
+          <canvas ref={canvas} />
+          <div className="rip3d-details" ref={details}>
+            {p.card?.details.map(({ label, value }) => (
+              <div key={label} hidden>
+                <span className="rip3d-detail-label">{label}</span>
+                <strong className="rip3d-detail-value">{value}</strong>
+              </div>
+            ))}
+          </div>
+          <div ref={white} className="rip3d-white" aria-hidden="true" />
+        </>
+      ) : null}
+      {mode === "3d" ? (
+        <p className="rip3d-hint" style={{ opacity: hinting ? 1 : 0 }}>
+          Swipe across the top to tear it open, or tap
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className="rip3d-skip"
+        onClick={() => {
+          skip.current();
+          if (mode === "fade" && cardReady) {
+            handOver();
+            done();
+          }
+        }}
+      >
+        Skip
+      </button>
+      {p.status && !cardReady ? <p className="rip3d-status">{p.status}</p> : null}
+      <p className="visually-hidden" aria-live="polite">
+        {cardReady ? "Your card is ready" : "Opening your pack"}
+      </p>
+    </div>
+  );
+}
