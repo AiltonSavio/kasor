@@ -1,0 +1,50 @@
+{
+ "transaction": "AQAAAA==",
+ "txMeta": {
+  "blockhash": "AjyAx6Dak57Rnh8my3GQafdCB6XQ8zYzyMiHkZtCKZQq",
+  "lastValidBlockHeight": 451394574
+ },
+ "externalOrderId": "262743bd769844df8e87213fd3ab386e",
+ "requiredSigners": [
+  "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab"
+ ],
+ "isGasless": false,
+ "order": {
+  "orderPubkey": "A3kG1QE59J5XpQmk7ZW2sDz62v7wNn5Rw7HtMyP87xuF",
+  "orderAtaPubkey": "FPRGVAZ5u9VLyVozr3PveMg2iMJjgtxKnfwNQWiHoAb2",
+  "userPubkey": "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab",
+  "marketId": "POLY-6962503-1",
+  "marketIdHash": "1f4646e67d6c495139989df1893dca46",
+  "positionPubkey": "EsUg9fSvodzrNxStioCwE6MWWLt1fV67zNAALcpWN3hs",
+  "isBuy": true,
+  "isYes": true,
+  "contracts": "5",
+  "contractsMicro": "5520000",
+  "contractsDecimal": "5.52",
+  "newContracts": "5",
+  "newContractsMicro": "5520000",
+  "newContractsDecimal": "5.52",
+  "maxBuyPriceUsd": "880000",
+  "minSellPriceUsd": null,
+  "slippageBps": 0,
+  "maxSlippageBps": null,
+  "externalOrderId": "262743bd769844df8e87213fd3ab386e",
+  "orderCostUsd": "4996548",
+  "newAvgPriceUsd": "880000",
+  "newSizeUsd": "4857600",
+  "newPayoutUsd": "5520000",
+  "payoutUsd": "5520000",
+  "estimatedProtocolFeeUsd": "0",
+  "estimatedVenueFeeUsd": "126302",
+  "estimatedIntegratorFeeUsd": "0",
+  "estimatedTotalFeeUsd": "126302",
+  "clientOrderId": "262743bd769844df8e87213fd3ab386e"
+ },
+ "clientOrderId": "262743bd769844df8e87213fd3ab386e",
+ "execution": {
+  "endpoint": "/api/v1/execute",
+  "context": {
+   "type": "create_order"
+  }
+ }
+}

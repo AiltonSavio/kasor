@@ -1,0 +1,436 @@
+{
+ "note": "rounds as listed (none open at the moment the list was read); tests move the clock",
+ "fetchedAt": 1795531097810,
+ "events": [
+  {
+   "eventId": "BISON-xmhAJ19vh7k8SzQ48CQDnwwpxePtsiBeNtjuVo7tzax",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-25T13:10:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795611900",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-xmhAJ19vh7k8SzQ48CQDnwwpxePtsiBeNtjuVo7tzax-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795611900,
+     "closeTime": 1795612200,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-xmhAJ19vh7k8SzQ48CQDnwwpxePtsiBeNtjuVo7tzax-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795611900,
+     "closeTime": 1795612200,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-uZhciVueUw95PGdYzcC8kR46XCQaSdUMCzDoQf293EG",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "15m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (15m)",
+    "closeTime": "2026-11-25T04:45:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795581000",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-uZhciVueUw95PGdYzcC8kR46XCQaSdUMCzDoQf293EG-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795581000,
+     "closeTime": 1795581900,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-uZhciVueUw95PGdYzcC8kR46XCQaSdUMCzDoQf293EG-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795581000,
+     "closeTime": 1795581900,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-oQ2uFzR2BnfDjmtYW7Kx92QnrLxznjHPe7hADNSrftt",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-24T23:15:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795561800",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-oQ2uFzR2BnfDjmtYW7Kx92QnrLxznjHPe7hADNSrftt-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795561800,
+     "closeTime": 1795562100,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-oQ2uFzR2BnfDjmtYW7Kx92QnrLxznjHPe7hADNSrftt-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795561800,
+     "closeTime": 1795562100,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-j92tfEw9MgbTYvQWxTXLy4siCeRJLYX5EMUM7Emf89a",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-25T03:25:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795576800",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-j92tfEw9MgbTYvQWxTXLy4siCeRJLYX5EMUM7Emf89a-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795576800,
+     "closeTime": 1795577100,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-j92tfEw9MgbTYvQWxTXLy4siCeRJLYX5EMUM7Emf89a-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795576800,
+     "closeTime": 1795577100,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-gVeWSXBjFDk1nh6QbtSesoe4PpMGjbX9bFz62Pj3Cga",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-24T19:35:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795548600",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-gVeWSXBjFDk1nh6QbtSesoe4PpMGjbX9bFz62Pj3Cga-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795548600,
+     "closeTime": 1795548900,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-gVeWSXBjFDk1nh6QbtSesoe4PpMGjbX9bFz62Pj3Cga-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795548600,
+     "closeTime": 1795548900,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-fKmqbhzWonsygZMLjM3K4jd685MW4Ckm7UuWbhF2Eht",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-25T08:15:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795594200",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-fKmqbhzWonsygZMLjM3K4jd685MW4Ckm7UuWbhF2Eht-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795594200,
+     "closeTime": 1795594500,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-fKmqbhzWonsygZMLjM3K4jd685MW4Ckm7UuWbhF2Eht-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795594200,
+     "closeTime": 1795594500,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-bqaEA9GKAZ1H4GR7ruP82Q2BaPbfXEDdRK3JbwJxqCK",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-25T00:30:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795566300",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-bqaEA9GKAZ1H4GR7ruP82Q2BaPbfXEDdRK3JbwJxqCK-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795566300,
+     "closeTime": 1795566600,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-bqaEA9GKAZ1H4GR7ruP82Q2BaPbfXEDdRK3JbwJxqCK-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795566300,
+     "closeTime": 1795566600,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-YF1WvEj9389a92GajarNRXSQMyCiiDNVgjg7LBiqehL",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-25T14:25:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795616400",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-YF1WvEj9389a92GajarNRXSQMyCiiDNVgjg7LBiqehL-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795616400,
+     "closeTime": 1795616700,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-YF1WvEj9389a92GajarNRXSQMyCiiDNVgjg7LBiqehL-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795616400,
+     "closeTime": 1795616700,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-WY4o3ZLaixyn77HhqvrWZNYnr6uboZnA3qVxL1EyjA4",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-25T13:15:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795612200",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-WY4o3ZLaixyn77HhqvrWZNYnr6uboZnA3qVxL1EyjA4-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795612200,
+     "closeTime": 1795612500,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-WY4o3ZLaixyn77HhqvrWZNYnr6uboZnA3qVxL1EyjA4-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795612200,
+     "closeTime": 1795612500,
+     "outcomeSide": "up"
+    }
+   ]
+  },
+  {
+   "eventId": "BISON-WAhUk4pgUXSDTG46ghkvC1pECSU3QqGURZseeiBDyFm",
+   "isActive": true,
+   "isLive": false,
+   "category": "crypto",
+   "subcategory": "btc",
+   "tags": [
+    "crypto",
+    "5m"
+   ],
+   "metadata": {
+    "title": "Bitcoin Up/Down (5m)",
+    "closeTime": "2026-11-25T11:50:00.000Z",
+    "series": "btc"
+   },
+   "beginAt": "1795607100",
+   "markets": [
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-WAhUk4pgUXSDTG46ghkvC1pECSU3QqGURZseeiBDyFm-DOWN",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Down",
+     "openTime": 1795607100,
+     "closeTime": 1795607400,
+     "outcomeSide": "down"
+    },
+    {
+     "provider": "bisonfi",
+     "marketId": "BISON-WAhUk4pgUXSDTG46ghkvC1pECSU3QqGURZseeiBDyFm-UP",
+     "status": "open",
+     "lifecycleStatus": "open",
+     "tradable": false,
+     "result": null,
+     "title": "Up",
+     "openTime": 1795607100,
+     "closeTime": 1795607400,
+     "outcomeSide": "up"
+    }
+   ]
+  }
+ ]
+}
