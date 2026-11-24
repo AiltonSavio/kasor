@@ -959,3 +959,216 @@ fn a_stranger_who_passes_the_players_own_account_still_pays_the_claim_account() 
     assert_eq!(claim_balance(&s), FLOOR - DEBT);
     assert_eq!(s.w.h.token_balance(&s.player_token), player_before);
 }
+
+/// A stranger's Settle still works once a forfeiture is allowed, as long as nobody has forfeited. If it lands first, a
+/// later forfeit finds no Loan and the Card stays with Collector Crypt's destination.
+#[test]
+fn a_stranger_settles_after_the_forfeiture_opened_and_a_later_forfeit_finds_no_loan() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    let start = l.window_end.max(l.drawn_at + 259_200) + 604_800;
+    s.w.h.set_time(start + 172_800);
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    settle(&mut s, &sale).expect("Settle works once a forfeiture would be allowed");
+    assert!(loan(&s.w, &s.card).is_none());
+    assert_eq!(claim_balance(&s), FLOOR - DEBT);
+
+    let treasury = Pubkey::new_unique();
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let ix = forfeit_ix(
+        &caller.pubkey(),
+        &s.player.pubkey(),
+        &s.card,
+        &s.collection,
+        &treasury,
+        1,
+    );
+    let error =
+        s.w.h
+            .send(&caller, &[], &[ix])
+            .expect_err("forfeit after Settle");
+    assert!(error.contains("AccountNotInitialized"), "{error}");
+    assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
+}
+
+/// Audit (Opus) coverage: a version 1 Loan keeps Settle as well as Reclaim.
+#[test]
+fn a_version_1_loan_can_still_be_settled_by_its_player() {
+    let mut s = drawn();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
+    let sale = Sale::by_player(&s, FLOOR);
+    settle(&mut s, &sale).expect("a version 1 Loan settles");
+    assert!(loan(&s.w, &s.card).is_none());
+}
+
+/// A version 1 Loan cannot be forfeited, so a Settle after the second a forfeiture would have opened still works, for its Player and
+/// for a stranger, and pays the Player the rest.
+#[test]
+fn a_version_1_loan_is_settled_after_the_time_its_sale_would_have_opened() {
+    for by_player in [true, false] {
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = 1);
+        let l = loan(&s.w, &s.card).unwrap();
+        let start = l.window_end.max(l.drawn_at + 259_200) + 604_800;
+        s.w.h.set_time(start + 172_800);
+        let sale = if by_player {
+            Sale::by_player(&s, FLOOR)
+        } else {
+            Sale::by_stranger(&mut s, FLOOR)
+        };
+        let player_before = s.w.h.token_balance(&s.player_token);
+        settle(&mut s, &sale)
+            .unwrap_or_else(|e| panic!("version 1 Settle (by player: {by_player}): {e}"));
+        assert!(loan(&s.w, &s.card).is_none());
+        if by_player {
+            assert_eq!(
+                s.w.h.token_balance(&s.player_token),
+                player_before + FLOOR - DEBT
+            );
+        } else {
+            assert_eq!(claim_balance(&s), FLOOR - DEBT);
+        }
+    }
+}
+
+/// Loans of version 1 and version 3 keep Reclaim and Settle. Which versions are supported is one list in `state.rs`,
+/// checked over every `u8` by its unit test; this test shows the two exits work on both listed versions.
+#[test]
+fn loans_of_version_1_and_3_keep_reclaim_and_settle() {
+    for version in [1u8, 3] {
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        s.w.h.set_token_amount(&s.player_token, DEBT);
+        let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+        let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
+        s.w.h
+            .send(&player, &[], &[ix])
+            .unwrap_or_else(|e| panic!("Reclaim of a version {version} Loan: {e}"));
+
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        let sale = Sale::by_player(&s, FLOOR);
+        settle(&mut s, &sale).unwrap_or_else(|e| panic!("Settle of a version {version} Loan: {e}"));
+    }
+}
+
+/// Reclaim and a valid Settle are both refused by name once a forfeiture has landed: the Loan no longer exists.
+#[test]
+fn after_a_forfeiture_neither_reclaim_nor_a_valid_settle_works() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    s.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let treasury = s.w.treasury.pubkey();
+    let ix = forfeit_ix(
+        &caller.pubkey(),
+        &s.player.pubkey(),
+        &s.card,
+        &s.collection,
+        &treasury,
+        1,
+    );
+    s.w.h.send(&caller, &[], &[ix]).unwrap();
+
+    let sale = Sale::by_player(&s, FLOOR);
+    let error = settle(&mut s, &sale).expect_err("Settle on a forfeited Loan");
+    assert!(error.contains("AccountNotInitialized"), "{error}");
+    let player = Keypair::from_bytes(&s.player.to_bytes()).unwrap();
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 1, &s.player_token);
+    let error =
+        s.w.h
+            .send(&player, &[], &[ix])
+            .expect_err("Reclaim on a forfeited Loan");
+    assert!(error.contains("AccountNotInitialized"), "{error}");
+    assert_eq!(s.w.h.card_owner(), treasury);
+}
+
+/// Once a forfeiture is allowed and nobody has forfeited, the Player can still Settle with a fresh Quote.
+#[test]
+fn the_player_settles_after_the_forfeiture_opened_while_nobody_has_forfeited() {
+    let mut s = drawn();
+    let l = loan(&s.w, &s.card).unwrap();
+    s.w.h
+        .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800 + 172_800);
+    let sale = Sale::by_player(&s, FLOOR);
+    let pool = s.w.h.token_balance(&pool_token());
+    settle(&mut s, &sale).expect("Settle works once a forfeiture would be allowed");
+    assert_eq!(s.w.h.token_balance(&pool_token()), pool + DEBT);
+    assert!(loan(&s.w, &s.card).is_none());
+    assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
+}
+
+/// Found by a mutation check: removing the version check from Settle used to break no test.
+#[test]
+fn a_loan_with_an_unknown_version_cannot_be_settled() {
+    for version in [0u8, 2, 4, 255] {
+        let mut s = drawn();
+        s.w.h.patch(&loan_address(&s.card), |d| d[8] = version);
+        let sale = Sale::by_player(&s, FLOOR);
+        unchanged_after(&mut s, &sale, "UnknownLoanVersion");
+    }
+}
+
+/// An executable Player account does not stop a stranger's Settle either (see the forfeiture test of the same kind).
+#[test]
+fn a_stranger_settles_after_the_deadline_when_the_players_account_has_become_executable() {
+    let mut s = drawn();
+    let key = s.player.pubkey();
+    let mut account = s.w.h.svm.get_account(&key).unwrap();
+    account.executable = true;
+    account.owner = solana_sdk::bpf_loader_upgradeable::id();
+    account.data = [vec![2, 0, 0, 0], program_data_address().to_bytes().to_vec()].concat();
+    s.w.h.svm.set_account(key, account).unwrap();
+    s.w.h.set_time(deadline(&s));
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    let flags = s.w.h.svm.get_account(&key).unwrap();
+    assert!(
+        flags.executable,
+        "the Player's account is executable just before the Settle"
+    );
+    assert_eq!(flags.owner, solana_sdk::bpf_loader_upgradeable::id());
+    let loan_rent =
+        s.w.h
+            .svm
+            .get_account(&loan_address(&s.card))
+            .unwrap()
+            .lamports;
+    let caller = sale.caller.pubkey();
+    let (player_before, caller_before) = (
+        flags.lamports,
+        s.w.h.svm.get_account(&caller).unwrap().lamports,
+    );
+    settle(&mut s, &sale).unwrap();
+    assert!(loan(&s.w, &s.card).is_none());
+    assert_eq!(
+        s.w.h.svm.get_account(&key).unwrap().lamports,
+        player_before + loan_rent,
+        "the executable Player's balance rose by exactly the Loan's rent"
+    );
+    let caller_after = s.w.h.svm.get_account(&caller).unwrap().lamports;
+    assert_eq!(
+        caller_after,
+        caller_before - 10_000,
+        "the caller paid two signatures' fees and received no receipt rent"
+    );
+}
+
+/// Settle reads the Config too, so it fails on a Config nobody has migrated and changes nothing.
+#[test]
+fn a_settle_fails_on_a_config_that_has_not_been_migrated() {
+    let mut s = drawn();
+    s.w.h.set_time(deadline(&s));
+    let mut account = s.w.h.svm.get_account(&config_address()).unwrap();
+    account.data.truncate(257);
+    account.data[8] = 1;
+    s.w.h.svm.set_account(config_address(), account).unwrap();
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    let before = snapshot(&s, &s.card);
+    let error = settle(&mut s, &sale).expect_err("old layout");
+    assert!(error.contains("AccountDidNotDeserialize"), "{error}");
+    assert_eq!(snapshot(&s, &s.card), before);
+}

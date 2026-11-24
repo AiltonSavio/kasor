@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Mutation check. Runs the whole clean ./scripts/test.sh first, then one mutant at a time, rebuilt and tested whole.
+# ONE RUN AT A TIME on a machine, and nothing else may touch the tree while it runs.
+# Exits non-zero when: the tree was not clean to start with or a `.orig` file is left over; the clean run fails; a mutant
+# pattern does not match exactly once; a mutant is MISSED (the tests pass); a mutant makes the tests fail without naming
+# a failing test; a build fails for any reason but the version assertion; the final rebuild fails; or the sources differ
+# from what they were at the start. The sources are restored on exit, interruption included.
+# `CHECK_ONLY=1 ./scripts/recheck-mutants.sh` only checks that every pattern matches exactly once.
+# A mutant is killed only when cargo prints `test result: FAILED` and names a test under `failures:`. The run stops at
+# once if a backup, a restore or a snapshot fails, and compares every restored file with its starting hash. A full run
+# needs EXPECTED_SOURCE_HASH, the output of ./scripts/source-hash.sh taken on the machine the commit lives on, and fails
+# when this copy hashes differently.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
+S=programs/card_margin/src
+LOG=${TMPDIR:-/tmp}/recheck
+status=0
+touched=()
+in_git() { git rev-parse --git-dir >/dev/null 2>&1; }
+snapshot() { find programs -type f -not -path '*/target/*' | sort | xargs sha256sum | sha256sum; }
+declare -A start_hash
+stop() { echo "STOPPING: $*"; status=1; trap - EXIT; exit 1; }
+restore() {
+  for f in "${touched[@]+"${touched[@]}"}"; do
+    [ -f "$f.orig" ] || stop "the backup of $f is missing"
+    if [ -f "$f.orig" ]; then
+      mv "$f.orig" "$f" || stop "restoring $f failed"
+      touch "$f"
+      [ "$(sha256sum "$f" | cut -d' ' -f1)" = "${start_hash[$f]}" ] || stop "$f differs from its starting hash after the restore"
+    fi
+  done
+  touched=()
+}
+trap 'restore' EXIT
+trap 'restore; exit 130' INT TERM
+# Prints how many times <old> occurs in <file>.
+occurrences() { python3 -c "import sys;print(open(sys.argv[1]).read().count(sys.argv[2]))" "$1" "$2"; }
+apply() { python3 -c "import sys;p,a,b=sys.argv[1:];s=open(p).read()
+if s.count(a)!=1: sys.exit(1)
+open(p,'w').write(s.replace(a,b,1))" "$@"; }
+# run_mutant <name> <test|build> <file> <old> <new> [<file> <old> <new>]...
+# `build` means the build must fail with only the version assertion's error; `test` means a test must fail.
+run_mutant() {
+  local name=$1 expect=$2; shift 2
+  local ok=1
+  if [ "${CHECK_ONLY:-}" = 1 ]; then
+    while [ $# -gt 0 ]; do
+      n=$(occurrences "$1" "$2")
+      if [ "$n" != 1 ]; then echo "$name: PATTERN MATCHES $n TIMES in $1: $2"; status=1; fi
+      shift 3
+    done
+    return
+  fi
+  while [ $# -gt 0 ]; do
+    if [ ! -f "$1.orig" ]; then
+      start_hash[$1]=$(sha256sum "$1" | cut -d' ' -f1) || stop "hashing $1 failed"
+      cp "$1" "$1.orig" || stop "backing up $1 failed"
+      touched+=("$1")
+    fi
+    apply "$1" "$2" "$3" || { echo "$name: PATTERN DOES NOT MATCH EXACTLY ONCE in $1: $2"; ok=0; status=1; }
+    shift 3
+  done
+  if [ $ok = 1 ]; then
+    if ./scripts/build.sh >"$LOG-$name-build.log" 2>&1; then
+      if [ "$expect" = build ]; then echo "$name: MISSED (it should not have built)"; status=1
+      else
+        cargo test -q -p card_margin --no-fail-fast >"$LOG-$name-test.log" 2>&1
+        rc=$?
+        # A name counts only when it is listed under a `failures:` heading, after cargo printed `test result: FAILED`.
+        failed=$(awk '/^failures:$/{in_list=1; next} /^$/{in_list=0} in_list && /^    [a-z_0-9]+$/{gsub(/ /,""); print}' "$LOG-$name-test.log" | sort -u | tr '\n' ' ')
+        if [ $rc -eq 0 ]; then echo "$name: MISSED"; status=1
+        elif ! grep -q '^test result: FAILED' "$LOG-$name-test.log" || [ -z "$failed" ]; then
+          echo "$name: UNNAMED FAILURE (exit $rc, no 'test result: FAILED' with a failing name; see $LOG-$name-test.log)"; status=1
+        else echo "$name: CAUGHT by: $failed" | cut -c1-600; fi
+      fi
+    else
+      errors=$(grep -E '^error' "$LOG-$name-build.log" | grep -v '^error: could not compile' | grep -v '^error: aborting' | wc -l)
+      only=$(grep -cE '^error\[E0080\]: evaluation panicked: LOAN_VERSION is not in SUPPORTED_VERSIONS' "$LOG-$name-build.log")
+      if [ "$expect" = build ] && [ "$errors" = 1 ] && [ "$only" = 1 ]; then
+        echo "$name: EXPECTED BUILD FAILURE: the version assertion, and no other error"
+      else
+        echo "$name: UNEXPECTED BUILD FAILURE ($errors errors): $(grep -hE '^error' -A1 "$LOG-$name-build.log" | head -2 | tr '\n' ' ' | cut -c1-300)"; status=1
+      fi
+    fi
+  fi
+  restore
+}
+
+if [ "${CHECK_ONLY:-}" != 1 ]; then
+  [ -n "${EXPECTED_SOURCE_HASH:-}" ] || { echo "EXPECTED_SOURCE_HASH is required for a full run (./scripts/source-hash.sh on the laptop)"; exit 1; }
+  here_hash=$(./scripts/source-hash.sh) || { echo "hashing the sources failed"; exit 1; }
+  echo "source hash here: $here_hash"
+  [ "$here_hash" = "$EXPECTED_SOURCE_HASH" ] || { echo "this copy is not the commit: source hash differs from EXPECTED_SOURCE_HASH"; exit 1; }
+  if find programs -name '*.orig' | grep -q .; then echo "A .orig file is left over from a killed run; refusing to start"; exit 1; fi
+  if in_git && [ -n "$(git status --porcelain -- programs/)" ]; then echo "programs/ has uncommitted changes; refusing to start"; exit 1; fi
+  start_snapshot=$(snapshot) || stop "taking the starting snapshot failed"
+  echo "clean run first: ./scripts/test.sh"
+  if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
+  echo "clean run passes"
+fi
+
+# Not here, on purpose: removing the explicit `amount <= forfeited_unpaid` check in repay_forfeited is an equivalent mutant.
+# The later `checked_sub` fails with the same error and the whole transaction, transfer included, rolls back.
+VERSIONS="[VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];"
+run_mutant list-loses-1 test $S/state.rs "$VERSIONS" "[VERSION_WITH_FORFEIT, VERSION_WITH_FORFEIT];"
+run_mutant current-version-missing-from-list build $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_FORFEIT, VERSION_WITHOUT_FORFEIT];"
+run_mutant current-version-raised-past-the-list build $S/state.rs "pub const LOAN_VERSION: u8 = 3;" "pub const LOAN_VERSION: u8 = 4;"
+run_mutant receipt-fix-reverted test $S/instructions/forfeit.rs \
+  "if view.frozen || (view.amount > 0 && !claim_can_receive) {" "if view.frozen || !claim_can_receive {"
+run_mutant version-check-removed test $S/instructions/forfeit.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion3)," "VERSION_WITHOUT_FORFEIT => {}"
+run_mutant opening-time-removed test $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" ""
+run_mutant opening-time-off-by-one test $S/instructions/forfeit.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" "require!(now > start, CardMarginError::ForfeitNotOpen);"
+run_mutant forfeit-without-treasury-check test $S/instructions/forfeit.rs "a.config.treasury != Pubkey::default()," "true,"
+run_mutant card-to-caller test $S/instructions/forfeit.rs "new_owner: &a.treasury," "new_owner: &a.caller,"
+run_mutant treasury-unchecked test $S/instructions/forfeit.rs "#[account(address = config.treasury @ CardMarginError::WrongTreasury)]" ""
+run_mutant forfeited-total-not-moved test $S/instructions/forfeit.rs ".checked_add(principal)" ".checked_add(0)"
+run_mutant open-total-not-reduced test $S/instructions/forfeit.rs ".checked_sub(principal)" ".checked_sub(0)"
+run_mutant player-rent-not-returned test $S/instructions/forfeit.rs "close = player," ""
+run_mutant loan-number-check-removed test $S/instructions/forfeit.rs "loan.loan_number == expected_loan_number," "true,"
+run_mutant treasury-can-be-reset test $S/instructions/set_treasury.rs "config.treasury == Pubkey::default()," "true,"
+run_mutant draw-without-treasury test $S/instructions/draw.rs "config.treasury != Pubkey::default()," "true,"
+run_mutant cap-ignores-forfeited test $S/instructions/draw.rs ".checked_add(config.forfeited_unpaid)" ".checked_add(0)"
+run_mutant repay-without-transfer test $S/instructions/repay_forfeited.rs "    token::transfer_checked(" "    std::mem::drop((" \
+  $S/instructions/repay_forfeited.rs "        a.usdc_mint.decimals,
+    )?;" "        a.usdc_mint.decimals,
+    ));"
+run_mutant forfeit-accepts-version-2 test $S/instructions/forfeit.rs "VERSION_WITH_FORFEIT => {}" "VERSION_WITH_FORFEIT | 2 => {}"
+run_mutant migrate-version-not-bumped test $S/instructions/migrate_config.rs "        version: CONFIG_VERSION," "        version: old.version,"
+run_mutant repay-total-not-lowered test $S/instructions/repay_forfeited.rs ".checked_sub(amount)" ".checked_sub(0)"
+run_mutant migrate-any-signer test $S/instructions/migrate_config.rs "    require_keys_eq!(
+        old.admin,
+        ctx.accounts.admin.key(),
+        CardMarginError::NotAdmin
+    );" ""
+run_mutant migrate-in-place-version-bump test $S/instructions/migrate_config.rs "data[8..].fill(0);" "" \
+  $S/instructions/migrate_config.rs "migrated.serialize(&mut &mut data[8..])?;" "data[8] = CONFIG_VERSION;"
+run_mutant migrate-tail-not-zeroed test $S/instructions/migrate_config.rs "data[8..].fill(0);" "data[8..].fill(1);"
+run_mutant fee-check-removed test $S/instructions/draw.rs "require!(fee <= max_fee, CardMarginError::FeeAboveMax);" ""
+run_mutant min-deadline-removed test $S/instructions/draw.rs \
+  "require!(deadline >= min_deadline, CardMarginError::DeadlineBelowMin);" ""
+run_mutant forfeit-drawn-check-removed test $S/instructions/forfeit.rs "loan.state == LoanState::Drawn," "true,"
+run_mutant draw-version-not-written test $S/instructions/draw.rs "loan.version = LOAN_VERSION;" "loan.version = loan.version;"
+run_mutant forfeit-start-uses-min test $S/rules.rs ".max(standard_end)" ".min(standard_end)"
+run_mutant forfeit-start-without-standard-window test $S/rules.rs ".checked_add(STANDARD_WINDOW_SECS)" ".checked_add(0)"
+run_mutant receipt-closes-to-the-player test $S/instructions/forfeit.rs "destination: a.caller.to_account_info()," "destination: a.player.to_account_info(),"
+run_mutant forfeit-player-unchecked test $S/instructions/forfeit.rs "has_one = player," ""
+run_mutant migrate-noop-admin-unchecked test $S/instructions/migrate_config.rs "current.admin," "ctx.accounts.admin.key(),"
+run_mutant migrate-rent-not-topped-up test $S/instructions/migrate_config.rs "if missing > 0 {" "if false {"
+run_mutant repay-to-the-admin test $S/instructions/repay_forfeited.rs "to: a.pool_token.to_account_info()," "to: a.admin_token.to_account_info(),"
+run_mutant treasury-event-removed test $S/instructions/set_treasury.rs "emit!(TreasurySet { treasury });" ""
+run_mutant repaid-event-removed test $S/instructions/repay_forfeited.rs "emit!(ForfeitedRepaid {
+        amount,
+        remaining: config.forfeited_unpaid,
+    });" ""
+run_mutant repay-expected-total-ignored test $S/instructions/repay_forfeited.rs "ctx.accounts.config.forfeited_unpaid == expected_unpaid," "true,"
+
+if [ "${CHECK_ONLY:-}" = 1 ]; then
+  [ $status = 0 ] && echo "every pattern matches exactly once"
+  exit $status
+fi
+echo "final rebuild of the restored sources"
+restore
+if ! ./scripts/build.sh >"$LOG-final-build.log" 2>&1; then echo "FINAL REBUILD FAILED"; status=1; fi
+if in_git; then
+  git diff --quiet -- programs/ || { echo "programs/ differs from the commit after the run"; status=1; }
+fi
+end_snapshot=$(snapshot) || stop "taking the final snapshot failed"
+[ "$end_snapshot" = "$start_snapshot" ] || { echo "the sources differ from what they were at the start"; status=1; }
+exit $status

@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { amountAtStep, clampAmount, parseAmount, quickAmount, sliderSteps, stepOfAmount } from "@/lib/amount";
+import {
+  amountAtStep,
+  chipActive,
+  clampAmount,
+  parseAmount,
+  quickAmount,
+  sliderSteps,
+  stepOfAmount,
+} from "@/lib/amount";
+import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
   drawRange,
   formatDeadline,
@@ -13,8 +22,11 @@ import {
   type Side,
   summarise,
 } from "@/lib/borrow";
+import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
+import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
+import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
 import { changeText, fetchStats, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
@@ -30,7 +42,16 @@ import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
 
-export type TicketChoice = { principal: bigint; market: MarketKey; side: Side; leverage: Leverage };
+export type TicketChoice = {
+  principal: bigint;
+  market: MarketKey;
+  side: Side;
+  leverage: Leverage;
+  /** The earliest Deadline the ticket showed, in unix seconds: the Draw must not set an earlier one. */
+  minDeadline: bigint;
+  /** Optional; used once, for a message if the automatic sale fails. */
+  email?: string;
+};
 
 /** Leverage is preselected at 3x; 10x stays the top. */
 const DEFAULT_LEVERAGE: Leverage = 3;
@@ -51,6 +72,7 @@ export function TradeTicket({
   busy,
   progress,
   error,
+  cannotBorrow: refused,
   onBorrow,
   onBack,
 }: {
@@ -59,6 +81,8 @@ export function TradeTicket({
   busy: boolean;
   progress: string | undefined;
   error: string | undefined;
+  /** Set when the Attestor said this Card or wallet cannot borrow at all: no amount is offered. */
+  cannotBorrow?: string;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
 }) {
@@ -69,6 +93,15 @@ export function TradeTicket({
   const [amountText, setAmountText] = useState(() =>
     range ? dollars(quickAmount(range, 0.5)).replace(/\.00$/, "") : "",
   );
+  const [emailText, setEmailText] = useState("");
+  const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
+  useEffect(() => {
+    let cancelled = false;
+    fetchCapabilities().then((c) => !cancelled && setCapabilities(c));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [stats, setStats] = useState<Partial<Record<MarketKey, Stats>>>({});
@@ -132,11 +165,29 @@ export function TradeTicket({
     principal === undefined ? undefined : tradeQuote({ side: "long", leverage, principal, price });
   const quoteShort =
     principal === undefined ? undefined : tradeQuote({ side: "short", leverage, principal, price });
-  const canAct = !busy && inRange && summary?.deadline.ok === true && price !== undefined;
+  // The server says borrowing is off: the sentence replaces the amount and Long and Short stay disabled, before any amount.
+  const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
+  const emailEntry = capabilities.email ? readEmail(emailText) : ({ kind: "none" } as const);
+  const canAct =
+    !busy &&
+    cannotBorrow === undefined &&
+    emailEntry.kind !== "bad" &&
+    inRange &&
+    summary?.deadline.ok === true &&
+    price !== undefined;
   const borrowUpTo = range ? formatUsdc(range.max) : "nothing";
 
   const start = (side: Side) => {
-    if (principal !== undefined && canAct) onBorrow({ principal, market, side, leverage });
+    if (principal !== undefined && canAct && summary?.deadline.ok) {
+      onBorrow({
+        principal,
+        market,
+        side,
+        leverage,
+        minDeadline: summary.deadline.deadline,
+        ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
+      });
+    }
   };
 
   return (
@@ -220,77 +271,85 @@ export function TradeTicket({
           />
           <TicketChart points={points} label={`${market} price, ${chartRange}`} />
 
-          <div className="amount-row">
-            <label className="amount-field">
-              <span className="visually-hidden">Amount to borrow in dollars</span>
-              <span className="amount-sign" aria-hidden="true">
-                $
-              </span>
-              <input
-                className="amount-input"
-                inputMode="decimal"
-                autoComplete="off"
-                value={amountText}
-                disabled={busy}
-                aria-invalid={!inRange}
-                onChange={(e) => setAmountText(e.target.value)}
-              />
-            </label>
-            <div className="quick-picks">
-              {(
-                [
-                  ["25%", 0.25],
-                  ["50%", 0.5],
-                  ["Max", 1],
-                ] as const
-              ).map(([label, share]) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={range !== undefined && principal === quickAmount(range, share) && inRange}
-                  className={
-                    range !== undefined && principal === quickAmount(range, share) && inRange
-                      ? "quick-pick on"
-                      : "quick-pick"
-                  }
-                  disabled={busy || !range}
-                  onClick={() =>
-                    range && setAmountText(dollars(quickAmount(range, share)).replace(/\.00$/, ""))
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {range ? (
-            <input
-              type="range"
-              className="amount-slider"
-              aria-label="Amount to borrow"
-              min={0}
-              max={sliderSteps(range)}
-              step={1}
-              value={principal !== undefined ? stepOfAmount(range, principal) : 0}
-              disabled={busy}
-              style={{
-                ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
-              }}
-              onChange={(e) =>
-                setAmountText(dollars(amountAtStep(range, Number(e.target.value))).replace(/\.00$/, ""))
-              }
-            />
-          ) : null}
-          {!range ? (
-            <p className="error">
-              This Card is too small to borrow against: the smallest amount to borrow is{" "}
-              {formatUsdc(limits.minDraw)}.
+          {cannotBorrow !== undefined ? (
+            <p className="error" role="alert">
+              {cannotBorrow}
             </p>
-          ) : !inRange ? (
-            <p className="muted amount-note" role="status">
-              Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
-            </p>
-          ) : null}
+          ) : (
+            <>
+              <div className="amount-row">
+                <label className="amount-field">
+                  <span className="visually-hidden">Amount to borrow in dollars</span>
+                  <span className="amount-sign" aria-hidden="true">
+                    $
+                  </span>
+                  <input
+                    className="amount-input"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={amountText}
+                    disabled={busy}
+                    aria-invalid={!inRange}
+                    onChange={(e) => setAmountText(e.target.value)}
+                  />
+                </label>
+                <div className="quick-picks">
+                  {(
+                    [
+                      ["25%", 0.25],
+                      ["50%", 0.5],
+                      ["Max", 1],
+                    ] as const
+                  ).map(([label, share]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
+                      className={
+                        range !== undefined && inRange && chipActive(range, principal, share)
+                          ? "quick-pick on"
+                          : "quick-pick"
+                      }
+                      disabled={busy || !range}
+                      onClick={() =>
+                        range && setAmountText(dollars(quickAmount(range, share)).replace(/\.00$/, ""))
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {range ? (
+                <input
+                  type="range"
+                  className="amount-slider"
+                  aria-label="Amount to borrow"
+                  min={0}
+                  max={sliderSteps(range)}
+                  step={1}
+                  value={principal !== undefined ? stepOfAmount(range, principal) : 0}
+                  disabled={busy}
+                  style={{
+                    ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
+                  }}
+                  onChange={(e) =>
+                    setAmountText(dollars(amountAtStep(range, Number(e.target.value))).replace(/\.00$/, ""))
+                  }
+                />
+              ) : null}
+              {!range ? (
+                <p className="error">
+                  This Card is too small to borrow against: the smallest amount to borrow is{" "}
+                  {formatUsdc(limits.minDraw)}.
+                </p>
+              ) : !inRange ? (
+                <p className="muted amount-note" role="status">
+                  Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
+                </p>
+              ) : null}
+            </>
+          )}
 
           <Segmented
             label="Leverage"
@@ -327,14 +386,43 @@ export function TradeTicket({
             />
           </div>
           <p className="ticket-line-text">
-            If not repaid by then, the Card is sold for {formatUsdc(reveal.buyback)} and you receive what is
-            left after {summary ? formatUsdc(summary.owed) : "the debt"}.{" "}
+            {windowEnd > 0n
+              ? ruleSentence({
+                  sellsFor: formatUsdc(reveal.buyback),
+                  receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
+                  becomesOurs: becomesOursAt(windowEnd, now),
+                })
+              : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
             {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
               <Link href="/terms" target="_blank">
                 Terms
               </Link>
             ) : null}
           </p>
+          {capabilities.email ? (
+            <div className="email-field">
+              <label className="email-label" htmlFor="ticket-email">
+                Email (optional)
+              </label>
+              <input
+                id="ticket-email"
+                className="email-input"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="you@example.com"
+                value={emailText}
+                disabled={busy}
+                aria-invalid={emailEntry.kind === "bad"}
+                aria-describedby="ticket-email-note"
+                onChange={(e) => setEmailText(e.target.value)}
+              />
+              <p id="ticket-email-note" className="muted email-note">
+                Used for one message if the automatic sale fails, and deleted when the Loan closes.
+              </p>
+            </div>
+          ) : null}
           <PinnedBar className="ticket-bar">
             {progress ? (
               <p className="progress" aria-live="polite">

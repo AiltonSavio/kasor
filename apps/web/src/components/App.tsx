@@ -22,9 +22,9 @@ import { Tear } from "./Tear";
 import { useWallet } from "./WalletContext";
 
 const STAGES: Record<RipStage, string> = {
-  paying: "Waiting for your approval, then paying",
-  opening: "Collector Crypt is picking your Card",
-  pricing: "Reading the Buyback Price",
+  paying: "Approve in your wallet",
+  opening: "Opening your pack",
+  pricing: "Opening your pack",
 };
 
 type Screen = { name: "start" } | { name: "ripping"; stage: RipStage; pack: Pack; tearing?: boolean };
@@ -108,9 +108,12 @@ export function App({
       setBalance(await usdcBalance(wallet.address));
     }
   }, [wallet]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different wallet clears the figure
   useEffect(() => {
     setBalance(undefined);
+  }, [wallet]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balance again
+  useEffect(() => {
     refreshBalance().catch(() => setError("Could not read your USDC balance. Try again in a moment."));
   }, [refreshBalance, fundedTick]);
 

@@ -1,0 +1,151 @@
+// DEV ONLY: the live Card, the overdue live Card and the three closed Loans with fixed data and no chain, for design checks.
+// Devnet cannot run a Draw under terms version 3 until the program is upgraded, so these screens are verified here.
+"use client";
+
+import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
+import { getBase64Decoder } from "@solana/kit";
+import { notFound } from "next/navigation";
+import { use, useEffect, useState } from "react";
+import { ClosedLoan } from "@/components/ClosedLoan";
+import { PerpLoan } from "@/components/PerpLoan";
+import { exitFromLogs } from "@/lib/exit";
+import type { OpenLoan } from "@/lib/loans";
+import { markTrade, openSimulatedTrade } from "@/lib/trade";
+
+const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
+const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
+const CARD = "8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy";
+const IMAGE = "/slab-glimmer-otter.webp";
+const NAME = "2024 #014 Glimmer Otter PSA 10";
+
+const DAY = 86_400n;
+const HOUR = 3_600n;
+
+const logLine = (bytes: Uint8Array) => `Program data: ${getBase64Decoder().decode(bytes)}`;
+
+function loan(NOW: bigint, overdue: boolean): OpenLoan {
+  const drawnAt = overdue ? NOW - 3n * DAY : NOW - 2n * HOUR;
+  const windowEnd = overdue ? NOW - 2n * DAY : NOW + 3n * DAY;
+  return {
+    address: CARD as never,
+    state: "drawn",
+    card: CARD as never,
+    player: PLAYER as never,
+    loanNumber: 12n,
+    principal: 30_000_000n,
+    fee: 300_000n,
+    floor: 51_000_000n,
+    windowEnd,
+    deadline: overdue ? NOW - 6n * HOUR : windowEnd - 4n * HOUR,
+    depositedAt: drawnAt - 60n,
+    drawnAt,
+    recoveryAt: windowEnd - HOUR,
+  };
+}
+
+const price = 73_400_000n;
+
+const events = {
+  sold: [
+    logLine(
+      new Uint8Array(
+        getSettledEventEncoder().encode({
+          loanNumber: 12n,
+          card: CARD as never,
+          player: PLAYER as never,
+          caller: BOT as never,
+          price: 51_000_000n,
+          toPool: 30_300_000n,
+          toPlayer: 20_700_000n,
+          priorBalance: 0n,
+          toClaim: true,
+        }),
+      ),
+    ),
+  ],
+  repaid: [
+    logLine(
+      new Uint8Array(
+        getReclaimedEventEncoder().encode({
+          loanNumber: 12n,
+          card: CARD as never,
+          player: PLAYER as never,
+          paid: 30_300_000n,
+        } as never),
+      ),
+    ),
+  ],
+  ours: [
+    logLine(
+      new Uint8Array(
+        getForfeitedEventEncoder().encode({
+          loanNumber: 12n,
+          card: CARD as never,
+          player: PLAYER as never,
+          caller: BOT as never,
+          treasury: BOT as never,
+          principal: 30_000_000n,
+          fee: 300_000n,
+          receiptBalance: 2_000_000n,
+          receiptSwept: 2_000_000n,
+        }),
+      ),
+    ),
+  ],
+} as const;
+
+export default function Page({ params }: { params: Promise<{ state: string }> }) {
+  const { state } = use(params);
+  if (process.env.NODE_ENV === "production") notFound();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  // The clock is read after the page has mounted, so the server's render and the browser's agree.
+  if (!mounted) return null;
+  const NOW = BigInt(Math.floor(Date.now() / 1000));
+  const trade = openSimulatedTrade({
+    card: CARD,
+    market: "SOL",
+    side: state === "short" ? "short" : "long",
+    leverage: 3,
+    collateral: 30_000_000n,
+    entryPrice: 72_000_000n,
+    now: Date.now() - 3_600_000,
+  });
+  const points = Array.from({ length: 40 }, (_, i) => ({
+    time: Math.floor(Date.now() / 1000) - (40 - i) * 90,
+    price: 72_000_000n + BigInt(Math.round(Math.sin(i / 5) * 400_000 + i * 36_000)),
+  }));
+  if (state === "live" || state === "overdue" || state === "short") {
+    return (
+      <PerpLoan
+        name={NAME}
+        imageUrl={IMAGE}
+        loan={loan(NOW, state === "overdue")}
+        trade={trade}
+        mark={markTrade(trade, price)}
+        price={price}
+        now={NOW}
+        points={points}
+        isPlayer
+        onReclaim={() => {}}
+        onGiveUp={() => {}}
+      />
+    );
+  }
+  if (state === "sold" || state === "repaid" || state === "ours") {
+    return (
+      <ClosedLoan
+        name={NAME}
+        imageUrl={IMAGE}
+        mine={state === "repaid"}
+        hadTrade
+        exit={exitFromLogs(events[state])}
+        exitRead
+        claimable={state === "ours" ? 2_000_000n : state === "sold" ? 20_700_000n : 0n}
+        busy={false}
+        onCollect={() => {}}
+      />
+    );
+  }
+  notFound();
+}

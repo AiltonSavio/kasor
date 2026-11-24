@@ -1,5 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { type AttestDeps, type AttestOutcome, type AttestRequest, attestDraw } from "./attestor";
+import {
+  type AttestDeps,
+  type AttestOutcome,
+  type AttestRequest,
+  attestDraw,
+  type PreflightRequest,
+  preflightDraw,
+} from "./attestor";
 import type { Logger } from "./log";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -67,7 +74,8 @@ export function createAttestorServer(deps: AttestDeps, logger: Logger, options: 
         if (request.method !== "GET") return send(response, 405, { ok: false, error: "method not allowed" });
         return send(response, 200, { ok: true, attestor: deps.attestor.address });
       }
-      if (path !== "/attest") return send(response, 404, { ok: false, error: "not found" });
+      if (path !== "/attest" && path !== "/preflight")
+        return send(response, 404, { ok: false, error: "not found" });
       if (request.method !== "POST") return send(response, 405, { ok: false, error: "method not allowed" });
 
       const who = request.socket.remoteAddress ?? "unknown";
@@ -81,12 +89,22 @@ export function createAttestorServer(deps: AttestDeps, logger: Logger, options: 
           message: "Too many requests from this address; try again in a minute.",
         });
       }
-      let body: AttestRequest;
+      const asked = path === "/preflight";
+      let body: AttestRequest & PreflightRequest;
       try {
         body = JSON.parse(await readBody(request));
       } catch (error) {
         if (error instanceof TooLarge) return send(response, 413, { ok: false, error: "request too large" });
         return send(response, 400, { ok: false, error: "the body is not JSON" });
+      }
+      if (asked) {
+        const checked = await preflightDraw(body, deps);
+        const status = checked.ok ? 200 : checked.kind === "refused" ? 422 : 503;
+        if (!checked.ok && checked.kind === "unavailable") {
+          const { detail: _detail, ...visible } = checked;
+          return send(response, status, visible);
+        }
+        return send(response, status, checked);
       }
       const outcome = await attestDraw(body, deps);
       if (outcome.ok) {
@@ -96,11 +114,13 @@ export function createAttestorServer(deps: AttestDeps, logger: Logger, options: 
           principal: outcome.draw.principal,
           windowEnd: outcome.draw.windowEnd,
           deadline: outcome.draw.deadline,
+          totals: outcome.totals,
         });
       } else {
         logger.warn(outcome.kind === "refused" ? "draw-refused" : "draw-unavailable", {
           reason: outcome.reason,
           message: outcome.message,
+          totals: outcome.totals,
           ...(outcome.kind === "unavailable" ? { detail: outcome.detail } : {}),
         });
       }

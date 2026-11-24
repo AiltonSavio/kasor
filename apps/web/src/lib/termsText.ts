@@ -68,7 +68,7 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       ],
     },
     {
-      heading: "The Deadline, the last hour and forfeiture",
+      heading: "The Deadline, the last hour and what happens after",
       paragraphs: [
         "Every Loan has a Deadline, shown before you borrow. Before it you can repay and take the Card back, or give up the Card yourself.",
         `At the Deadline anyone may sell the Card to ${n.vault} at its buyback price. The pool keeps what you owe and the rest is yours: it goes to your wallet, or waits in your Claim account until you collect it.`,
@@ -90,17 +90,16 @@ export function mainnetTerms(n: TermsNames): TermsSection[] {
       ],
     },
     {
-      heading: "Not audited, and capped",
+      heading: "Loan limits",
       paragraphs: [
-        "The program has not been audited by an outside firm. One admin key controls its settings, the pool and upgrades.",
-        "To keep the money at risk small, a Loan is capped at $200 and all Loans together at $1,000. These limits can change, and the admin can change them without an upgrade.",
+        "A Loan is capped at $200 and all Loans together at $1,000. These limits can change, and the admin can change them without an upgrade.",
       ],
     },
     {
       heading: "Privacy",
       paragraphs: [
         `${n.product} asks for no name and no account. It reads your wallet address, which is public on the chain.`,
-        `When you borrow you may leave an email address. It is optional. We keep it for that Loan only, and use it for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
+        `When you borrow you may leave an email address. It is optional. It is sent to our server with your borrow request and kept there for that Loan only; your browser does not store it. We use it once: for one message if the automatic sale of your Card did not go through, saying what is owed, the date the Card becomes the operator's, and what you can do. The address is deleted when the Loan closes. We do not use it for marketing and do not share it.`,
         `Questions about your data: ${n.email}.`,
       ],
     },
@@ -120,7 +119,6 @@ export function MAINNET_RISKS(n: TermsNames): string[] {
     "The USDC issuer can freeze an account. A frozen pool, custody or Claim account blocks the payment that passes through it.",
     `Only ${n.vault}'s signature ties a Card to ${n.vault}. The program pins no card collection: it lends only against a buyback price that ${n.vault} signed for that Card.`,
     "The admin can raise the Loan caps without an upgrade, up to hard limits of $500 per Loan and $5,000 in total.",
-    "The program is unaudited and one admin key controls its settings, the pool and upgrades. The caps keep the money at risk small.",
     "We trust our own service to state when a Card's buyback window ends.",
     `There is no partnership with ${n.vault}. ${n.product} is operated independently, uses only what ${n.vault} publishes, and is not endorsed by it.`,
   ];

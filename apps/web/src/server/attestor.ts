@@ -1,9 +1,18 @@
 // The one place the web app meets the Attestor: the service package's `attestDraw`, run in the route handler on the
 // server. The Attestor's key file is read here and nowhere else; it is never sent to the browser or logged. If its
 // path is not configured, no Draw is started and the answer says so plainly.
-import { loadSigner, attestDraw as serviceAttestDraw } from "@card-margin/service";
+import {
+  attestorGateFromEnv,
+  ConfigError,
+  describeGate,
+  jsonLogger,
+  loadSigner,
+  type PreflightOutcome,
+  preflightDraw,
+  attestDraw as serviceAttestDraw,
+} from "@card-margin/service";
 import type { CustodyQuote } from "@/lib/cc";
-import { createAttestorDeps } from "./attestor-deps";
+import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 
 export type AttestInput = {
   /** The Card's address; the Attestor reads its `buybackExpiresAt` itself. */
@@ -13,6 +22,14 @@ export type AttestInput = {
   principal: string;
   /** The `quote` Collector Crypt signed for the Card's Custody. */
   quote: CustodyQuote;
+  /** The terms version the Player was shown; the Draw is signed under it and no other. */
+  termsVersion: number;
+  /** The largest fee the Player was shown, in USDC base units, as a decimal string. */
+  maxFee: string;
+  /** The earliest Deadline the Player was shown, in unix seconds, as a decimal string. */
+  minDeadline: string;
+  /** Optional: used once, for a message if the automatic sale fails, and deleted when the Loan closes. */
+  email?: string;
 };
 
 /** Lower-case kebab reasons the service returns, plus the one this module adds when it is not configured. */
@@ -72,21 +89,80 @@ export type AttestResult =
 type Deps = Parameters<typeof serviceAttestDraw>[1];
 
 let deps: Promise<Deps> | undefined;
+let lastReportedProblem: string | undefined;
 
-/** Built once from this server's own environment; the key file is read here. */
+/** A `ConfigError` even when the class was bundled twice and `instanceof` cannot tell. */
+const isConfigError = (error: unknown): error is ConfigError =>
+  error instanceof ConfigError || (error instanceof Error && error.name === "ConfigError");
+
+/**
+ * The gate settings did not parse: say why, once at error level (not once per request), and tell the caller plainly that
+ * this server is not configured. Never an exception from a route.
+ */
+function notConfigured(error: ConfigError): {
+  ok: false;
+  kind: "unavailable";
+  reason: "attestor-not-configured";
+  message: string;
+} {
+  if (lastReportedProblem !== error.message) {
+    lastReportedProblem = error.message;
+    console.error(
+      JSON.stringify({ level: "error", event: "attestor-not-configured", problem: error.message }),
+    );
+  }
+  return {
+    ok: false,
+    kind: "unavailable",
+    reason: "attestor-not-configured",
+    message: "The Attestor is not configured on this server, so no loan can be started.",
+  };
+}
+
+/** Forgets the dependencies built from the environment; only the tests need it. */
+export function resetAttestorDepsForTests() {
+  deps = undefined;
+  lastReportedProblem = undefined;
+}
+
+/**
+ * Built once from this server's own environment; the key file is read here. The gates (who may borrow, the buyback
+ * allowance check, the email store) come from the same parser the Attestor's own server uses, and a configuration that
+ * does not parse stops the build, so no Draw is signed.
+ */
 function getDeps(keyFile: string): Promise<Deps> {
   deps ??= (async () => {
+    const gate = attestorGateFromEnv(process.env);
     const { signer } = await loadSigner(keyFile);
-    return createAttestorDeps({
+    const built = await createAttestorDeps({
       signer,
       rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
       ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
+      gate,
     });
+    jsonLogger().info("attestor-gate", describeGate(gate));
+    return built;
   })();
   deps.catch(() => {
     deps = undefined;
   });
   return deps;
+}
+
+/** What the sheet may offer: the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
+export function attestorCapabilities(): { email: boolean; borrowing: boolean } {
+  try {
+    const gate = attestorGateFromEnv(process.env);
+    return { email: gate.emails !== "off", borrowing: Boolean(process.env.ATTESTOR_KEY_FILE) };
+  } catch (error) {
+    // Absent or malformed settings: the sheet is told plainly that borrowing is not on, and the cause is logged once.
+    if (isConfigError(error)) notConfigured(error);
+    else
+      console.error(
+        JSON.stringify({ level: "error", event: "attestor-capabilities-failed", problem: String(error) }),
+      );
+    return { email: false, borrowing: false };
+  }
 }
 
 export async function attestDraw(input: AttestInput): Promise<AttestResult> {
@@ -102,7 +178,8 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
   let resolved: Deps;
   try {
     resolved = await getDeps(keyFile);
-  } catch {
+  } catch (error) {
+    if (isConfigError(error)) return notConfigured(error);
     return {
       ok: false,
       kind: "unavailable",
@@ -111,10 +188,24 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
     };
   }
   const outcome = await serviceAttestDraw(input, resolved);
+  const log = jsonLogger();
   if (!outcome.ok) {
+    // Reason and totals only: never the email, the Quote or the request. One line per call.
+    log[outcome.kind === "refused" ? "warn" : "error"](
+      outcome.kind === "refused" ? "draw-refused" : "draw-unavailable",
+      { reason: outcome.reason, message: outcome.message, totals: outcome.totals },
+    );
     return { ok: false, kind: outcome.kind, reason: outcome.reason, message: outcome.message };
   }
   const d = outcome.draw;
+  log.info("draw-attested", {
+    card: d.card,
+    player: d.player,
+    principal: d.principal,
+    windowEnd: d.windowEnd,
+    deadline: d.deadline,
+    totals: outcome.totals,
+  });
   return {
     ok: true,
     transaction: outcome.transaction,
@@ -131,6 +222,46 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
       floor: d.floor.toString(),
       windowEnd: d.windowEnd.toString(),
       deadline: d.deadline.toString(),
+    },
+  };
+}
+
+/** What the browser asks before the Deposit. `price` is the Card's Buyback Price in USDC base units, when the page knows it. */
+export type PreflightInput = { player: string; principal: string; price?: string };
+
+export type PreflightResult =
+  | { ok: true; totals: { outstandingPrincipal: string; forfeitedUnpaid: string; maxOutstanding: string } }
+  | { ok: false; kind: "refused" | "unavailable"; reason: AttestReason; message: string };
+
+/**
+ * A dry run of the Attestor's checks that need no Loan and no Quote, through the service's own code, so the answer is the
+ * one the real path gives. It signs and keeps nothing; the real path keeps every check.
+ */
+export async function preflight(input: PreflightInput): Promise<PreflightResult> {
+  let gate: ReturnType<typeof attestorGateFromEnv>;
+  try {
+    gate = attestorGateFromEnv(process.env);
+  } catch (error) {
+    if (!isConfigError(error)) throw error;
+    return notConfigured(error);
+  }
+  const deps = createPreflightDeps({
+    rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+    gate,
+  });
+  const outcome: PreflightOutcome = await preflightDraw(input, deps);
+  if (!outcome.ok) {
+    // Below the attest route's level so a probing client cannot flood the log.
+    jsonLogger().info("draw-preflight-refused", { reason: outcome.reason, totals: outcome.totals });
+    return { ok: false, kind: outcome.kind, reason: outcome.reason, message: outcome.message };
+  }
+  const t = outcome.totals;
+  return {
+    ok: true,
+    totals: {
+      outstandingPrincipal: t.outstandingPrincipal.toString(),
+      forfeitedUnpaid: t.forfeitedUnpaid.toString(),
+      maxOutstanding: t.maxOutstanding.toString(),
     },
   };
 }

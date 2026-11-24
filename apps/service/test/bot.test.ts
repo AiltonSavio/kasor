@@ -3,145 +3,11 @@ import {
   type CollectorCryptSettleQuote,
   findClaimTokenAddress,
   getSettleInstructionDataDecoder,
-  type Loan,
-  LoanState,
 } from "@card-margin/sdk";
-import { type Address, generateKeyPairSigner, type Instruction, type TransactionSigner } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { type Alert, type BotSettings, SettleBot } from "../src/bot";
-import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
-import type { BotChain, SendResult } from "../src/chain";
-import { type LogRecord, recordingLogger } from "../src/log";
-import {
-  ata,
-  CARD,
-  COLLECTION,
-  CUSTODY,
-  coreAsset,
-  devnetConfig,
-  loanAddress,
-  loanFor,
-  POLICY,
-  REAL_QUOTE,
-  USDC,
-  USDC_MINT,
-} from "./support";
-
-const T0 = 1_795_000_000;
-const FLOOR = 28_050_000n;
-const SETTINGS: BotSettings = {
-  discoveryIntervalSecs: 120,
-  retryBaseSecs: 15,
-  retryMaxSecs: 300,
-  minBotLamports: 50_000_000n,
-  deadlineSlackSecs: 2,
-};
-
-class Harness {
-  now = T0;
-  loans = new Map<Address, Loan>();
-  sent: { feePayer: TransactionSigner; instructions: Instruction[] }[] = [];
-  quoteCalls = 0;
-  discoveryCalls = 0;
-  getLoanCalls = 0;
-  alerts: Alert[] = [];
-  logger = recordingLogger();
-  quote: () => QuoteOutcome = () => ({
-    kind: "quote",
-    quote: {
-      ...REAL_QUOTE,
-      price: "28050000",
-      treasury: REAL_QUOTE.treasury,
-    } as unknown as CollectorCryptSettleQuote,
-  });
-  sendResult: (n: number) => SendResult = () => ({ ok: true, signature: "SIG" });
-  /** Called when a send succeeds: closes the Loan as the program would. */
-  discoveryFails = false;
-  alertFails = false;
-  balance = 1_000_000_000n;
-  loanAddr!: Address;
-  player!: Address;
-  bot!: SettleBot;
-  signer!: TransactionSigner;
-
-  static async create(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
-    const h = new Harness();
-    h.signer = await generateKeyPairSigner();
-    h.loanAddr = await loanAddress();
-    const player = (await generateKeyPairSigner()).address;
-    h.player = player;
-    h.loans.set(h.loanAddr, drawnLoan(player, loanOverrides));
-    h.bot = h.build(settings);
-    return h;
-  }
-
-  build(settings: Partial<BotSettings> = {}) {
-    const chain: BotChain = {
-      getConfig: async () => devnetConfig(this.signer.address),
-      getLoan: async (a) => {
-        this.getLoanCalls++;
-        return this.loans.get(a) ?? null;
-      },
-      getAccount: async (a) => (a === CARD ? coreAsset(CUSTODY) : null),
-      getLatestBlockhash: async () => ({ blockhash: "x" as never, lastValidBlockHeight: 1n }),
-      listDrawnLoans: async () => {
-        this.discoveryCalls++;
-        if (this.discoveryFails) throw new Error("rpc down");
-        return [...this.loans]
-          .filter(([, l]) => l.state === LoanState.Drawn)
-          .map(([address, loan]) => ({ address, loan }));
-      },
-      getBalance: async () => this.balance,
-      send: async (input) => {
-        this.sent.push(input);
-        const result = this.sendResult(this.sent.length);
-        if (result.ok) this.loans.delete(this.loanAddr);
-        return result;
-      },
-    };
-    const cc: CollectorCrypt = {
-      buybackWindow: async () => ({ kind: "no-buyback" }),
-      requestQuote: async () => {
-        this.quoteCalls++;
-        return this.quote();
-      },
-    };
-    return new SettleBot({
-      chain,
-      cc,
-      bot: this.signer,
-      logger: this.logger,
-      settings: { ...SETTINGS, ...settings },
-      now: () => this.now,
-      random: () => 0.5,
-      postAlert: async (alert) => {
-        if (this.alertFails) throw new Error("webhook answered 500");
-        this.alerts.push(alert);
-      },
-    });
-  }
-
-  at(offset: number) {
-    this.now = T0 + offset;
-  }
-  events(name: string): LogRecord[] {
-    return this.logger.records.filter((r) => r.event === name);
-  }
-}
-
-function drawnLoan(player: Address, overrides: Partial<Loan> = {}): Loan {
-  return loanFor(player, {
-    state: LoanState.Drawn,
-    principal: 20n * USDC,
-    fee: 200_000n,
-    floor: FLOOR,
-    drawnAt: BigInt(T0 - 900),
-    deadline: BigInt(T0 + 600),
-    windowEnd: BigInt(T0 + 3_600),
-    recoveryAt: BigInt(T0 + 3_000),
-    ...overrides,
-  });
-}
+import type { QuoteOutcome } from "../src/cc";
+import { FLOOR, Harness, T0 } from "./bot-harness";
+import { ata, CARD, COLLECTION, CUSTODY, POLICY, REAL_QUOTE, USDC_MINT } from "./support";
 
 describe("waiting for the Deadline", () => {
   it("finds the Loan, asks nothing of Collector Crypt before its Deadline, and wakes at the Deadline", async () => {
@@ -492,8 +358,11 @@ describe("a Loan whose number changed", () => {
 });
 
 describe("a Loan it could not settle before the window ends", () => {
-  it("raises one alert at the window's end, in the log and to the webhook, and stops asking", async () => {
-    const h = await Harness.create({ deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000) });
+  it("raises one alert at the window's end, in the log and to the webhook, and goes on asking a few times a day", async () => {
+    const h = await Harness.create(
+      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000) },
+      { graceRetrySecs: 3_600, discoveryIntervalSecs: 1_000_000 },
+    );
     h.quote = () => ({
       kind: "unavailable",
       cause: "insufficient-float",
@@ -516,12 +385,38 @@ describe("a Loan it could not settle before the window ends", () => {
     });
     expect(h.events("unsettled-at-window-end")).toHaveLength(1);
     expect(h.events("unsettled-at-window-end")[0]?.level).toBe("error");
+    // the Grace Period: one attempt an hour here (a few a day by default), never a tight loop, and no second alert
     const calls = h.quoteCalls;
-    h.at(2_000);
+    let wake = await h.bot.tick();
+    expect(wake - h.now).toBeLessThanOrEqual(3_600);
+    for (let i = 0; i < 24; i++) {
+      h.now = Math.max(wake, h.now + 1);
+      wake = await h.bot.tick();
+    }
+    expect(h.quoteCalls - calls).toBeGreaterThanOrEqual(20);
+    expect(h.quoteCalls - calls).toBeLessThanOrEqual(26);
+    expect(h.alerts).toHaveLength(1);
+  });
+
+  it("settles in the Grace Period when Collector Crypt pays late", async () => {
+    const h = await Harness.create(
+      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000), recoveryAt: BigInt(T0 + 400) },
+      { graceRetrySecs: 3_600, discoveryIntervalSecs: 1_000_000 },
+    );
+    h.quote = () => ({ kind: "unavailable", cause: "insufficient-float", status: 503, detail: "x" });
     await h.bot.tick();
-    h.at(5_000);
+    h.now = T0 + 1_000;
     await h.bot.tick();
-    expect(h.quoteCalls).toBe(calls);
+    expect(h.alerts).toHaveLength(1);
+    // two days after the window ended the buyback answers again
+    h.quote = () => ({
+      kind: "quote",
+      quote: { ...REAL_QUOTE, price: "28050000" } as unknown as CollectorCryptSettleQuote,
+    });
+    h.now = T0 + 1_000 + 2 * 86_400;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.events("loan-settled")).toHaveLength(1);
     expect(h.alerts).toHaveLength(1);
   });
 
@@ -543,7 +438,8 @@ describe("a Loan it could not settle before the window ends", () => {
     const h = await Harness.create({ deadline: BigInt(T0 - 5_000), windowEnd: BigInt(T0 - 10) });
     await h.bot.tick();
     expect(h.alerts).toHaveLength(1);
-    expect(h.quoteCalls).toBe(0);
+    // one attempt, then the Grace Period's slow cadence
+    expect(h.quoteCalls).toBe(1);
   });
 
   it("logs a webhook that fails instead of crashing", async () => {

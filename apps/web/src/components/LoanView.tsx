@@ -7,7 +7,7 @@ import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { sendAndConfirmFailure } from "@/lib/errors";
-import { exitMessage, fetchLastExit, type LoanExit } from "@/lib/exit";
+import { fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { reclaimOutcome, settleOutcome } from "@/lib/live";
@@ -29,6 +29,7 @@ import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
+import { ClosedLoan } from "./ClosedLoan";
 import { PerpLoan } from "./PerpLoan";
 import { Stage } from "./Stage";
 import { useWallet } from "./WalletContext";
@@ -276,7 +277,7 @@ export function LoanView({ card }: { card: string }) {
       <main className="screen">
         <h1 className="title">Loan</h1>
         <p className="subtitle" aria-live="polite">
-          Reading the Loan from the chain
+          Opening your Card
         </p>
       </main>
     );
@@ -312,40 +313,20 @@ export function LoanView({ card }: { card: string }) {
 
   // No Loan: it was returned, or sold (perhaps by the Bot while the Player was away).
   if (loan === null) {
-    const mine = wallet !== undefined && info.owner === wallet.address;
-    const sold = !mine && (trade !== undefined || exit?.kind === "settled");
     return (
-      <main className="screen">
-        {art(null, sold)}
-        <div className="below center">
-          <h1 className="title">{mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}</h1>
-          <p className="subtitle">
-            {mine
-              ? `You have ${niceName(info.name)} back.`
-              : sold
-                ? exitRead
-                  ? exitMessage(exit)
-                  : "Reading how this Loan ended."
-                : "This Card has no Loan: it was returned or sold."}
-          </p>
-          {trade ? <TradeSteps trade={trade} /> : null}
-          {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </div>
-        <div className="actions">
-          {claimable > 0n ? (
-            <button type="button" className="btn primary" disabled={busy !== undefined} onClick={collect}>
-              Collect {formatUsdc(claimable)}
-            </button>
-          ) : null}
-          <Link className={claimable > 0n ? "btn secondary" : "btn primary"} href="/">
-            Done
-          </Link>
-        </div>
-      </main>
+      <ClosedLoan
+        name={info.name}
+        imageUrl={info.imageUrl}
+        mine={wallet !== undefined && info.owner === wallet.address}
+        hadTrade={trade !== undefined}
+        exit={exit}
+        exitRead={exitRead}
+        steps={trade ? <TradeSteps trade={trade} /> : undefined}
+        error={error}
+        claimable={claimable}
+        busy={busy !== undefined}
+        onCollect={collect}
+      />
     );
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { onConfirmed } from "@/lib/confirmed";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import type { AppWallet } from "@/lib/wallet/types";
 
@@ -44,6 +45,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const closeAccount = useCallback(() => setAccountOpen(false), []);
   const [fundedTick, setFundedTick] = useState(0);
   const notifyFunded = useCallback(() => setFundedTick((n) => n + 1), []);
+  // Every confirmed transaction may have moved the Player's USDC: the balances are read again without a reload.
+  useEffect(() => onConfirmed(notifyFunded), [notifyFunded]);
 
   useEffect(() => {
     // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.

@@ -294,7 +294,7 @@ for (const [w, h, mobile, label] of BAR_SIZES) {
     await sleep(600);
     const m = JSON.parse(await js(`JSON.stringify({ scrolled: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight, bar: document.querySelector(".pinned-bar").getBoundingClientRect().top, barBottom: document.querySelector(".pinned-bar").getBoundingClientRect().bottom, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed", foot: document.querySelector(".site-foot")?.getBoundingClientRect().bottom ?? null, footTop: document.querySelector(".site-foot")?.getBoundingClientRect().top ?? null })`));
     const gap = Math.round(m.fixed ? m.bar - m.foot : m.footTop - m.barBottom);
-    check(`${label} ${name}: the end of the page clears the bar`, gap >= 0, `${gap}px between the footer and the bar (scrolled ${m.scrolled} of ${m.height - m.view})`);
+    check(`${label} ${name}: the end of the page clears the bar`, gap >= 12, `${gap}px between the footer and the bar (scrolled ${m.scrolled} of ${m.height - m.view})`);
   }
 }
 
@@ -339,7 +339,7 @@ if (process.env.WITH_WALLET) {
       await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
       await sleep(600);
       const gap = await js(`(() => { const b = document.querySelector(".pinned-bar"); const f = document.querySelector(".site-foot").getBoundingClientRect(); const r = b.getBoundingClientRect(); return getComputedStyle(b).position === "fixed" ? Math.round(r.top - f.bottom) : Math.round(f.top - r.bottom); })()`);
-      ok(`${label} owned Card: the end of the page clears the bar`, gap >= 0, `${gap}px`);
+      ok(`${label} owned Card: the end of the page clears the bar`, gap >= 12, `${gap}px`);
       await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
       // the trade ticket: Perps (Predictions soon), three markets with a price, the chart, the amount, leverage on 3x,
       // the order's numbers, Long and Short pinned inside the window, and Back returns to the Card
@@ -368,7 +368,7 @@ if (process.env.WITH_WALLET) {
         await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
         await sleep(500);
         const clear = await js(`(() => { const b = document.querySelector(".ticket-bar"); const f = document.querySelector(".site-foot").getBoundingClientRect(); const r = b.getBoundingClientRect(); return getComputedStyle(b).position === "fixed" ? Math.round(r.top - f.bottom) : Math.round(f.top - r.bottom); })()`);
-        ok(`${label} trade ticket: the end of the page clears the bar`, clear >= 0, `${clear}px`);
+        ok(`${label} trade ticket: the end of the page clears the bar`, clear >= 12, `${clear}px`);
         await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
         await js(`document.querySelector(".ticket .back-arrow").click()`);
         ok(`${label} trade ticket: Back returns to the Card`, await waitFor(`!document.querySelector(".ticket") && !!document.querySelector(".card-title")`, 8000));

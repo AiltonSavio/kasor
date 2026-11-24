@@ -20,6 +20,9 @@ import availableFixture from "./fixtures/available.json";
 import quoteFixture from "./fixtures/quote-custody.json";
 
 export const USDC = 1_000_000n;
+/** The Treasury a Config names; the default (all zero) key means it is not set. */
+export const TREASURY_WALLET = address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
+export const UNSET_TREASURY = address("11111111111111111111111111111111");
 export const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
 export const CC_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 export const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
@@ -39,7 +42,7 @@ export const NOW = BigInt(REAL_QUOTE.expiresAt) - 300n;
 export function devnetConfig(attestor: Address, overrides: Partial<Config> = {}): Config {
   return {
     discriminator: new Uint8Array(8),
-    version: 1,
+    version: 2,
     bump: 255,
     poolBump: 255,
     paused: false,
@@ -62,6 +65,8 @@ export function devnetConfig(attestor: Address, overrides: Partial<Config> = {})
     outstandingPrincipal: 0n,
     funded: 100n * USDC,
     nextLoanNumber: 3n,
+    treasury: TREASURY_WALLET,
+    forfeitedUnpaid: 0n,
     ...overrides,
   } as Config;
 }
@@ -69,7 +74,7 @@ export function devnetConfig(attestor: Address, overrides: Partial<Config> = {})
 export function loanFor(player: Address, overrides: Partial<Loan> = {}): Loan {
   return {
     discriminator: new Uint8Array(8),
-    version: 1,
+    version: 3,
     bump: 255,
     custodyBump: 255,
     state: LoanState.Deposited,
@@ -197,3 +202,6 @@ export async function lookupTableFor(collection: Address = COLLECTION): Promise<
   });
   return { [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: addresses };
 }
+
+/** The gates left wide open on purpose, as a test that is not about them says so. */
+export const OPEN_GATES = { allowedPlayers: "everyone", allowance: "off", emails: "off" } as const;

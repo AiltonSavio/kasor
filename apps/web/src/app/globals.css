@@ -183,7 +183,7 @@ a:focus-visible {
 
 .stage-slab {
   position: relative;
-  width: min(80%, calc((100dvh - 360px) * 0.6));
+  width: min(80%, calc((100svh - 360px) * 0.6));
   min-width: 220px;
   margin: 0 auto;
 }
@@ -264,7 +264,7 @@ a:focus-visible {
 
 /* ---- Reveal, ripping and sold screens ---- */
 .screen {
-  min-height: 100dvh;
+  min-height: 100svh;
   max-width: var(--page);
   margin: 0 auto;
   padding: 0 var(--gutter) 40px;
@@ -703,7 +703,7 @@ a.btn {
 
 .packs-screen {
   max-width: 1200px;
-  min-height: 100dvh;
+  min-height: 100svh;
   margin: 0 auto;
   padding: 0 var(--gutter) 28px;
   display: flex;
@@ -764,7 +764,7 @@ a.btn {
   width: 100vw;
   flex-shrink: 0;
   height: var(--carousel-h);
-  --carousel-h: clamp(320px, calc(100dvh - 340px), 680px);
+  --carousel-h: clamp(320px, calc(100svh - 340px), 680px);
   --pack-w: min(54vw, calc(var(--carousel-h) * 0.55), 340px);
 }
 
@@ -1011,7 +1011,7 @@ html.dialog-open {
   width: min(480px, calc(100% - 32px));
   max-width: 100%;
   height: auto;
-  max-height: min(90dvh, 820px);
+  max-height: min(90svh, 820px);
   margin: auto;
   overflow: hidden;
   opacity: 0;
@@ -1131,7 +1131,7 @@ html.dialog-open {
   .dialog {
     width: 100%;
     height: auto;
-    max-height: 88dvh;
+    max-height: 88svh;
     margin: auto 0 0;
     border-left: 0;
     border-right: 0;
@@ -1142,7 +1142,7 @@ html.dialog-open {
   }
 
   .dialog.tall {
-    height: 88dvh;
+    height: 88svh;
   }
 
   @starting-style {
@@ -1668,7 +1668,7 @@ html.dialog-open {
   gap: 16px;
   justify-items: center;
   align-content: center;
-  min-height: 62vh;
+  min-height: 62svh;
   text-align: center;
 }
 
@@ -1678,7 +1678,7 @@ html.dialog-open {
   align-items: flex-end;
   justify-content: center;
   width: min(100%, 420px);
-  height: clamp(200px, 34vh, 300px);
+  height: clamp(200px, 62vw, 300px);
   background: radial-gradient(ellipse at 50% 55%, rgb(253 181 42 / 0.42), rgb(253 181 42 / 0) 68%);
 }
 
@@ -1824,7 +1824,7 @@ html.dialog-open {
 }
 
 body:has(.pinned-bar) {
-  padding-bottom: calc(var(--bar-h, 150px) + 8px);
+  padding-bottom: calc(var(--bar-h, 150px) + 24px);
 }
 
 .rip-bar {
@@ -2113,7 +2113,7 @@ body:has(.pinned-bar) {
 }
 
 .card-page-slab .glow-slab {
-  width: min(62%, 260px, 23vh);
+  width: min(62%, 260px, 23svh);
 }
 
 .card-page-slab .back-arrow {
@@ -2306,8 +2306,12 @@ body:has(.pinned-bar) {
 }
 
 .chart-label-liq {
-  transform: translateY(-110%);
   color: var(--loss);
+}
+
+/* a line near the top of the tile gets its label under it, so the label never leaves the tile */
+.chart-label.chart-label-below {
+  transform: translateY(3px);
 }
 
 .chart-empty {
@@ -3310,7 +3314,7 @@ body:has(.pinned-bar) {
   }
 
   .ticket-slab {
-    width: min(100%, calc((100dvh - 260px) * 0.5));
+    width: min(100%, calc((100svh - 260px) * 0.5));
     margin: 16px auto 0;
   }
 
@@ -3425,6 +3429,7 @@ body:has(.pinned-bar) {
 
 .tier-tile {
   display: grid;
+  min-width: 0;
   gap: 4px;
   padding: 12px 14px;
   border: 1px solid var(--tile-line);
@@ -3439,14 +3444,18 @@ body:has(.pinned-bar) {
 
 .tier-tile-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
+  min-width: 0;
 }
 
 .tier-tile-name {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   font-weight: 800;
   font-size: 17px;
+  overflow-wrap: anywhere;
 }
 
 .tier-check {
@@ -3472,7 +3481,7 @@ body:has(.pinned-bar) {
 
 /* ---- Your Cards (direction C): totals tiles, then each section one rounded container ---- */
 .totals3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
 }
 
 .totals3 .stat-tile {
@@ -3481,7 +3490,7 @@ body:has(.pinned-bar) {
 
 .stat-row.totals3 .stat-tile .stat-value {
   font-size: clamp(16px, 4.8vw, 22px);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .yours-card {
@@ -3786,7 +3795,7 @@ body:has(.pinned-bar) {
   position: fixed;
   inset: 0;
   width: 100vw;
-  height: 100dvh;
+  height: 100svh;
   pointer-events: none;
   z-index: 60;
 }
@@ -4189,4 +4198,67 @@ body:has(.pinned-bar) {
   .ring-spin {
     animation: none;
   }
+
+.overdue {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid rgb(253 181 42 / 0.5);
+  border-radius: 16px;
+  background: rgb(253 181 42 / 0.08);
+}
+
+.overdue-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--amber);
+}
+
+.overdue-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.email-field {
+  display: grid;
+  gap: 4px;
+}
+
+.email-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.email-input {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 14px;
+  background: var(--tile);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+}
+
+.email-input:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.email-input[aria-invalid="true"] {
+  border-color: var(--loss);
+}
+
+.email-note {
+  margin: 0;
+  font-size: 13px;
+}
+
+.stat-tile:not(.wide) .stat-chip {
+  position: static;
+  transform: none;
+  justify-self: start;
+  margin-top: 4px;
 }

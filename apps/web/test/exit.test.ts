@@ -1,7 +1,7 @@
-import { getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
+import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { exitForPlayer, exitFromLogs, exitMessage } from "../src/lib/exit";
+import { exitForPlayer, exitFromLogs, exitMessage, exitTitle } from "../src/lib/exit";
 
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
@@ -109,5 +109,78 @@ describe("whose exit a closed Loan shows", () => {
     expect(exitForPlayer(history, CY)).toBeUndefined();
     expect(exitForPlayer(history, undefined)).toBeUndefined();
     expect(exitMessage(exitForPlayer(history, CY))).toBe("This Loan is closed.");
+  });
+});
+
+const forfeitedLine = (receiptSwept: bigint, player = PLAYER, loanNumber = 40n) =>
+  line(
+    new Uint8Array(
+      getForfeitedEventEncoder().encode({
+        loanNumber,
+        card: CARD as never,
+        player: player as never,
+        caller: BOT as never,
+        treasury: BOT as never,
+        principal: 30_000_000n,
+        fee: 300_000n,
+        receiptBalance: receiptSwept,
+        receiptSwept,
+      }),
+    ),
+  );
+
+describe("a Loan that ended with the Card becoming ours, from its Forfeited event", () => {
+  it("reads the Loan number, the debt and the swept amount", () => {
+    expect(exitFromLogs([forfeitedLine(2_000_000n)])).toEqual({
+      kind: "forfeited",
+      loanNumber: 40n,
+      player: PLAYER,
+      principal: 30_000_000n,
+      fee: 300_000n,
+      receiptSwept: 2_000_000n,
+    });
+  });
+
+  it("says what was owed, that the debt is cleared and that nothing more is owed or paid", () => {
+    const text = exitMessage(exitFromLogs([forfeitedLine(0n)]));
+    expect(text).toMatch(/^The Loan was not repaid in time, so the Card became ours\./);
+    expect(text).toMatch(/debt of \$30\.30 is cleared/);
+    expect(text).toMatch(/nothing more is owed and nothing is paid to you/);
+    expect(text).not.toMatch(/Collect/);
+    expect(text).not.toMatch(/forfeit|draw|reclaim/i);
+  });
+
+  it("points to Collect when an amount was swept to the Claim account", () => {
+    expect(exitMessage(exitFromLogs([forfeitedLine(2_000_000n)]))).toMatch(/\$2 .* is in Collect/);
+  });
+
+  it("is told apart from a sale and from a repayment, by heading and by words", () => {
+    const sold = exitFromLogs([settled(BOT, true)]);
+    const repaid = exitFromLogs([
+      line(
+        new Uint8Array(
+          getReclaimedEventEncoder().encode({
+            loanNumber: 41n,
+            card: CARD as never,
+            player: PLAYER as never,
+            paid: 30_300_000n,
+          } as never),
+        ),
+      ),
+    ]);
+    const ours = exitFromLogs([forfeitedLine(0n)]);
+    expect([exitTitle(sold), exitTitle(repaid), exitTitle(ours)]).toEqual([
+      "Card sold",
+      "Card returned",
+      "The Card became ours",
+    ]);
+    expect(exitMessage(repaid)).toBe("You repaid $30.30 and have the Card back.");
+    expect(exitMessage(sold)).toMatch(/sold after its Deadline/);
+  });
+
+  it("shows a Player only their own Loan's ending, and the newest first", () => {
+    const history = [[forfeitedLine(0n, PLAYER, 41n)], [forfeitedLine(0n, PLAYER, 40n)]];
+    expect(exitForPlayer(history, PLAYER)).toMatchObject({ kind: "forfeited", loanNumber: 41n });
+    expect(exitForPlayer([[forfeitedLine(0n, BOT)]], PLAYER)).toBeUndefined();
   });
 });

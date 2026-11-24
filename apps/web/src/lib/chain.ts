@@ -22,6 +22,7 @@ import {
 } from "@solana-program/token";
 import { type Limits, SPEC_LIMITS } from "./borrow";
 import { RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
+import { announceConfirmed } from "./confirmed";
 
 export const rpc = createSolanaRpc(RPC_URL);
 
@@ -52,6 +53,18 @@ export async function usdcBalance(owner: Address): Promise<bigint> {
   });
   const { value } = await rpc.getAccountInfo(token, { commitment: "confirmed", encoding: "base64" }).send();
   return value ? tokenAccountAmount(fromBase64(value.data[0])) : 0n;
+}
+
+/** The Config's accounts a Draw is checked against: who the Attestor is, Collector Crypt's policy and the USDC mint. */
+export type DrawConfig = { attestor: Address; ccPolicy: Address; usdcMint: Address };
+
+/** Read from the chain, never from the server: the browser checks the Draw against what the Config itself says. */
+export async function readDrawConfig(): Promise<DrawConfig> {
+  const [pda] = await findConfigPda();
+  const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
+  if (!account.exists) throw new Error("The Config could not be read");
+  const { attestor, ccPolicy, usdcMint } = account.data;
+  return { attestor, ccPolicy, usdcMint };
 }
 
 export type LimitsRead = { limits: Limits; source: "chain" | "spec" };
@@ -151,10 +164,7 @@ export type ConfirmDeps = {
  * Waits for a sent transaction: returns when it is confirmed, throws when it failed, and throws `TransactionExpired`
  * once the chain has passed `lastValidBlockHeight` without the transaction landing.
  */
-export async function waitForConfirmation(
-  deps: ConfirmDeps,
-  lastValidBlockHeight: bigint | undefined,
-): Promise<void> {
+async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefined): Promise<void> {
   for (let i = 0; i < 90; i++) {
     const status = await deps.status();
     if (status?.err) {
@@ -175,21 +185,21 @@ export async function waitForConfirmation(
   throw new Error("The transaction did not confirm in time. Check your wallet before trying again.");
 }
 
+/** Waits for the transaction to confirm, then announces it so every balance on screen is read again. */
+export async function waitForConfirmation(
+  deps: ConfirmDeps,
+  lastValidBlockHeight: bigint | undefined,
+): Promise<void> {
+  await settle(deps, lastValidBlockHeight);
+  announceConfirmed();
+}
+
 /**
  * Sends a signed transaction through the RPC and waits until it is confirmed. With `lastValidBlockHeight` (the
  * Attestor returns it with a Draw) a transaction that expired unsent is reported as expired.
  */
-export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: bigint): Promise<Signature> {
-  if (lastValidBlockHeight !== undefined) {
-    const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
-    if (height > lastValidBlockHeight) throw new TransactionExpired();
-  }
-  const signature = await rpc
-    .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
-      encoding: "base64",
-      preflightCommitment: "confirmed",
-    })
-    .send();
+/** Waits for a transaction that is already on its way (sent here or by Collector Crypt's server) to confirm. */
+export async function confirmSignature(signature: Signature, lastValidBlockHeight?: bigint): Promise<void> {
   await waitForConfirmation(
     {
       status: async () => {
@@ -205,5 +215,19 @@ export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: 
     },
     lastValidBlockHeight,
   );
+}
+
+export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: bigint): Promise<Signature> {
+  if (lastValidBlockHeight !== undefined) {
+    const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
+    if (height > lastValidBlockHeight) throw new TransactionExpired();
+  }
+  const signature = await rpc
+    .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
+      encoding: "base64",
+      preflightCommitment: "confirmed",
+    })
+    .send();
+  await confirmSignature(signature, lastValidBlockHeight);
   return signature;
 }

@@ -29,3 +29,23 @@ describe("nothing a Player can read says whether a lawyer has checked it", () =>
     });
   }
 });
+
+// Ailton, 2026-11-24: "we don't need to say we're not audited". The Terms, the Risks, the guide and the devnet risk statements
+// never say that the program is unaudited. (Saying the app is not endorsed or audited by Collector Crypt or the venue is a
+// different statement and stays.)
+describe("nothing a Player can read says the program is unaudited", () => {
+  const texts: Record<string, string> = {
+    "the mainnet Terms": mainnetTerms(names)
+      .flatMap((s) => [s.heading, ...s.paragraphs])
+      .join("\n"),
+    "the Terms page's intro lines": [...termsIntro(false), ...termsIntro(true)].join("\n"),
+    "the mainnet Risks": MAINNET_RISKS(names).join("\n"),
+    "the devnet risk statements": JSON.stringify(RISKS),
+    "the first-time guide": JSON.stringify(GUIDE_STEPS),
+  };
+  for (const [where, text] of Object.entries(texts)) {
+    it(`${where}`, () => {
+      expect(text).not.toMatch(/unaudited|not audited|not been audited|no audit|without an audit/i);
+    });
+  }
+});

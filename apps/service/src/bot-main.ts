@@ -3,9 +3,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { SettleBot } from "./bot";
 import { createCollectorCrypt } from "./cc";
 import { createChain, loadLookupTable } from "./chain";
+import { checkStoreAgreement, fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
+import { fileSettleState } from "./settle-state";
 import { postAlert } from "./webhook";
 
 const logger = jsonLogger();
@@ -15,6 +17,19 @@ try {
   const { signer, looseMode } = await loadSigner(config.botKeyFile);
   if (looseMode) logger.warn("key-file-readable-by-others", { path: config.botKeyFile });
   const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
+  if (config.emailStoreDir) {
+    const agreement = checkStoreAgreement(config.emailStoreDir, "bot");
+    if (!agreement.peerSeen)
+      logger.warn("email-store-peer-missing", {
+        peer: "attestor",
+        effect: "no Attestor has started with this directory: addresses it keeps will not be seen",
+      });
+    if (agreement.peerOtherUser)
+      logger.error("email-store-other-user", {
+        peer: "attestor",
+        effect: "records are mode 600: run both as one user",
+      });
+  }
   const bot = new SettleBot({
     chain: createChain({
       rpcUrl: config.rpcUrl,
@@ -28,11 +43,18 @@ try {
       discoveryIntervalSecs: config.discoveryIntervalSecs,
       retryBaseSecs: config.retryBaseSecs,
       retryMaxSecs: config.retryMaxSecs,
+      graceRetrySecs: config.graceRetrySecs,
+      forfeitSlackSecs: 45,
+      forfeitWhenUnknownAfterSecs: config.forfeitWhenUnknownAfterSecs,
       minBotLamports: config.minBotLamports,
       deadlineSlackSecs: 2,
     },
     now: () => Date.now() / 1_000,
     random: Math.random,
+    settleState: fileSettleState(config.stateDir),
+    ...(config.emailStoreDir
+      ? { emails: fileEmailStore(config.emailStoreDir), mailer: loggingMailer(logger) }
+      : {}),
     postAlert: async (alert) => {
       if (config.alertWebhookUrl) await postAlert(config.alertWebhookUrl, alert);
       else logger.warn("alert-not-sent", { reason: "ALERT_WEBHOOK_URL is not set", loan: alert.loan });
@@ -45,6 +67,10 @@ try {
     rpcHost: new URL(config.rpcUrl).host,
     lookupTable: config.lookupTable,
     dryRun: config.dryRun,
+    stateDir: config.stateDir,
+    graceRetrySecs: config.graceRetrySecs,
+    forfeitWhenUnknownAfterSecs: config.forfeitWhenUnknownAfterSecs ?? "off",
+    email: "off",
     alerts: config.alertWebhookUrl ? "webhook" : "log only",
   });
   await bot.run(controller.signal, (seconds) =>

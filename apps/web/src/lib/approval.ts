@@ -1,8 +1,10 @@
-/** The progress line while a transaction is being signed: a real wallet is asked; a built-in test wallet signs by itself. */
-export function approvalLine(walletName: string, what: "Deposit" | "Borrow"): string {
-  // The Player reads "the loan", not the name of the instruction.
-  const noun = what === "Borrow" ? "loan" : what;
-  if (walletName === "Demo wallet") return `Signing the ${noun} with your demo wallet`;
-  if (walletName === "Dev wallet") return `Signing the ${noun} with the dev wallet`;
-  return `Approve the ${noun} in your wallet`;
+/**
+ * The line shown while the wallet is asked to approve: a real wallet is asked; a built-in test wallet approves by itself.
+ * `first` is the step that secures the Card, the one the Player has not seen before.
+ */
+export function approvalLine(walletName: string, first: boolean): string {
+  const lead = first ? "Securing your Card. " : "";
+  if (walletName === "Demo wallet") return `${lead}Approving with your demo wallet`;
+  if (walletName === "Dev wallet") return `${lead}Approving with the dev wallet`;
+  return `${lead}Approve in your wallet`;
 }

@@ -12,6 +12,7 @@ describe("the Attestor's dependencies", () => {
       signer,
       rpcUrl: "https://api.devnet.solana.com",
       ccApiBase: "https://dev-gacha.collectorcrypt.com",
+      gate: { allowedPlayers: "everyone", allowance: "off", emails: "off" },
       loadTable: async (_rpc, table) => {
         asked.push(table);
         return { [table]: [] };
@@ -21,15 +22,33 @@ describe("the Attestor's dependencies", () => {
     expect(Object.keys(deps.lookupTables ?? {})).toEqual([SETTLE_LOOKUP_TABLE]);
     expect(deps.attestor).toBe(signer);
   });
+
+  it("carry the gates they were given, so none can be left out", async () => {
+    const gate = {
+      allowedPlayers: ["4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w" as never],
+      allowance: "off" as const,
+      emails: "off" as const,
+    };
+    const deps = await createAttestorDeps({
+      signer,
+      rpcUrl: "https://api.devnet.solana.com",
+      ccApiBase: "https://dev-gacha.collectorcrypt.com",
+      gate,
+      loadTable: async () => ({}),
+    });
+    expect(deps.allowedPlayers).toBe(gate.allowedPlayers);
+    expect(deps.allowance).toBe("off");
+    expect(deps.emails).toBe("off");
+  });
 });
 
 describe("approvalLine", () => {
-  it("asks a real wallet's owner to approve", () => {
-    expect(approvalLine("Phantom", "Deposit")).toBe("Approve the Deposit in your wallet");
-    expect(approvalLine("Phantom", "Borrow")).toBe("Approve the loan in your wallet");
+  it("asks a real wallet's owner to approve, the first time as securing the Card", () => {
+    expect(approvalLine("Phantom", true)).toBe("Securing your Card. Approve in your wallet");
+    expect(approvalLine("Phantom", false)).toBe("Approve in your wallet");
   });
   it("does not ask for an approval a demo or dev wallet gives by itself", () => {
-    expect(approvalLine("Demo wallet", "Deposit")).toBe("Signing the Deposit with your demo wallet");
-    expect(approvalLine("Dev wallet", "Borrow")).toBe("Signing the loan with the dev wallet");
+    expect(approvalLine("Demo wallet", true)).toBe("Securing your Card. Approving with your demo wallet");
+    expect(approvalLine("Dev wallet", false)).toBe("Approving with the dev wallet");
   });
 });

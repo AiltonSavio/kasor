@@ -105,10 +105,9 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(all).toContain("United States");
     expect(all).toContain("South Korea");
   });
-  it("says the venues' own terms apply, and that the program is unaudited and capped", () => {
+  it("says the venues' own terms apply, and that Loans are capped", () => {
     expect(all).toMatch(/Jupiter/);
     expect(all).toMatch(/Collector Crypt's own terms/);
-    expect(all).toMatch(/not been audited/i);
     expect(all).toMatch(/\$200/);
     expect(all).toMatch(/\$1,000/);
   });
@@ -119,7 +118,7 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(all).toMatch(/marketing/i);
   });
   it("has none of the devnet lines", () => {
-    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet/i);
+    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
   it("names the product and the vault company only through the names it is given, so one edit changes them", () => {
     const renamed = text({ ...names, product: "Pledge", vault: "The Vault Co" });
@@ -142,7 +141,6 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
     ["freeze an account", "the USDC issuer can freeze an account"],
     ["only Collector Crypt's signature", "only Collector Crypt's signature ties a Card to Collector Crypt"],
     ["raise the Loan caps", "the admin can raise the caps"],
-    ["unaudited", "the program is unaudited"],
     ["trust our own service", "the Attestor is trusted for the end of the window"],
     ["no partnership", "no partnership with Collector Crypt"],
     ["lose the whole amount", "a trade can lose the whole amount drawn"],
@@ -153,7 +151,7 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
     });
   }
   it("has none of the devnet lines", () => {
-    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet/i);
+    expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
 });
 

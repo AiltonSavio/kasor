@@ -26,11 +26,23 @@ export async function requestAttestedDraw(input: {
   player: Address;
   principal: bigint;
   quote: CustodyQuote;
+  /** The terms version, the largest fee and the earliest Deadline the ticket showed. */
+  shown: { termsVersion: number; maxFee: bigint; minDeadline: bigint };
+  /** Optional, sent only with this request and never kept in the browser. */
+  email?: string;
 }): Promise<AttestResult> {
+  const { shown, email, ...rest } = input;
   const res = await fetch("/api/attest", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...input, principal: input.principal.toString() }),
+    body: JSON.stringify({
+      ...rest,
+      principal: input.principal.toString(),
+      termsVersion: shown.termsVersion,
+      maxFee: shown.maxFee.toString(),
+      minDeadline: shown.minDeadline.toString(),
+      ...(email ? { email } : {}),
+    }),
   });
   return (await res.json()) as AttestResult;
 }
@@ -43,4 +55,66 @@ export async function signAndSendDraw(
 ): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(attested));
   return sendAndConfirm(signed, lastValidBlockHeight);
+}
+
+export type PreflightAnswer =
+  | { refused: false }
+  | { refused: true; reason: string; message: string }
+  /** The server did not clearly say the borrow can go ahead, so the Deposit must not be signed. */
+  | { refused: true; unavailable: true; reason: "preflight-unavailable"; message: string };
+
+const NOT_CLEAR: PreflightAnswer = {
+  refused: true,
+  unavailable: true,
+  reason: "preflight-unavailable",
+  message: "",
+};
+
+/** How long the server has to answer before the Player is told to try again. */
+const PREFLIGHT_TIMEOUT_MS = 8_000;
+
+/**
+ * `POST /api/attest/preflight`: would this Player be refused a Draw of this size? Asked before the Deposit, because after
+ * it the Card is in its Custody and the Player has paid. The rule: the Deposit is signed only when the server has just said
+ * the borrow can go ahead. `{ ok: true }` goes on, and so does a 404 for the route itself (an older server that has no
+ * preflight). Everything else stops: a refusal, any other status, a network error, a timeout, a 429, a 500, a 503 or a body
+ * that cannot be read.
+ */
+export async function askPreflight(
+  input: { player: string; principal: bigint; price?: bigint },
+  fetchFn: typeof fetch = fetch,
+): Promise<PreflightAnswer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PREFLIGHT_TIMEOUT_MS);
+  try {
+    const res = await fetchFn("/api/attest/preflight", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        player: input.player,
+        principal: input.principal.toString(),
+        ...(input.price !== undefined ? { price: input.price.toString() } : {}),
+      }),
+    });
+    if (res.status === 404) return { refused: false };
+    const body = (await res.json()) as { ok?: unknown; kind?: unknown; reason?: unknown; message?: unknown };
+    if (res.ok && body.ok === true) return { refused: false };
+    if (
+      body.ok === false &&
+      typeof body.reason === "string" &&
+      (body.kind === "refused" || body.reason === "attestor-not-configured")
+    ) {
+      return {
+        refused: true,
+        reason: body.reason,
+        message: typeof body.message === "string" ? body.message : "",
+      };
+    }
+    return NOT_CLEAR;
+  } catch {
+    return NOT_CLEAR;
+  } finally {
+    clearTimeout(timer);
+  }
 }

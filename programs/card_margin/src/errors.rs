@@ -110,4 +110,32 @@ pub enum CardMarginError {
     PlayerDestinationMissing,
     #[msg("The Claim account holds nothing")]
     NothingToClaim,
+    #[msg("The terms version is not the one this program offers")]
+    WrongTermsVersion,
+    #[msg("The fee is above the largest fee the Player accepted")]
+    FeeAboveMax,
+    #[msg("The Loan's version is not one this program knows")]
+    UnknownLoanVersion,
+    #[msg("A version 1 Loan cannot be forfeited")]
+    ForfeitNeedsVersion3,
+    #[msg("The Loan cannot be forfeited yet")]
+    ForfeitNotOpen,
+    #[msg("The account is not the Treasury named in the Config")]
+    WrongTreasury,
+    #[msg("The Deadline is earlier than the earliest the Player accepted")]
+    DeadlineBelowMin,
+    #[msg("The Treasury is not set yet")]
+    TreasuryNotSet,
+    #[msg("The Treasury is already set and cannot be changed")]
+    TreasuryAlreadySet,
+    #[msg("The Treasury must be a real address")]
+    InvalidTreasury,
+    #[msg("The Config account has a size or version this migration does not know")]
+    UnknownConfigLayout,
+    #[msg("Only the Config's admin may do this")]
+    NotAdmin,
+    #[msg("The amount is above the forfeited principal not yet paid back")]
+    AboveForfeitedUnpaid,
+    #[msg("The forfeited total is not the one the admin expected")]
+    ForfeitedTotalChanged,
 }

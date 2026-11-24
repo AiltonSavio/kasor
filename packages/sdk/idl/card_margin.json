@@ -353,6 +353,18 @@
           "type": "u64"
         },
         {
+          "name": "terms_version",
+          "type": "u8"
+        },
+        {
+          "name": "max_fee",
+          "type": "u64"
+        },
+        {
+          "name": "min_deadline",
+          "type": "i64"
+        },
+        {
           "name": "principal",
           "type": "u64"
         },
@@ -371,6 +383,144 @@
         {
           "name": "ed25519_ix_index",
           "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "forfeit",
+      "discriminator": [
+        80,
+        154,
+        237,
+        158,
+        244,
+        198,
+        154,
+        9
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone, the Treasury and the Player included. Pays no USDC; receives the receipt account's rent when that account",
+            "is empty, unfrozen and closed here; and cannot choose the Card's recipient: the Card goes to the Config's Treasury.",
+            "The transaction's fee payer is whoever the transaction names, not necessarily this account."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "collection",
+          "writable": true
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "custody_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
         }
       ]
     },
@@ -538,6 +688,50 @@
       ]
     },
     {
+      "name": "migrate_config",
+      "discriminator": [
+        92,
+        131,
+        58,
+        105,
+        210,
+        154,
+        224,
+        193
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "reclaim",
       "discriminator": [
         44,
@@ -669,6 +863,72 @@
       ]
     },
     {
+      "name": "repay_forfeited",
+      "discriminator": [
+        75,
+        102,
+        227,
+        127,
+        230,
+        193,
+        235,
+        130
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin_token",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "expected_unpaid",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "set_paused",
       "discriminator": [
         91,
@@ -714,6 +974,55 @@
           "type": "bool"
         }
       ]
+    },
+    {
+      "name": "set_treasury",
+      "discriminator": [
+        57,
+        97,
+        196,
+        95,
+        195,
+        206,
+        106,
+        136
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "treasury",
+          "docs": [
+            "The wallet that will receive every forfeited Card. It signs, so an address nobody holds the key to cannot be set."
+          ],
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
     },
     {
       "name": "settle",
@@ -1078,6 +1387,32 @@
       ]
     },
     {
+      "name": "Forfeited",
+      "discriminator": [
+        80,
+        140,
+        117,
+        204,
+        15,
+        230,
+        158,
+        241
+      ]
+    },
+    {
+      "name": "ForfeitedRepaid",
+      "discriminator": [
+        239,
+        36,
+        78,
+        20,
+        112,
+        34,
+        105,
+        119
+      ]
+    },
+    {
       "name": "Reclaimed",
       "discriminator": [
         230,
@@ -1101,6 +1436,19 @@
         124,
         145,
         238
+      ]
+    },
+    {
+      "name": "TreasurySet",
+      "discriminator": [
+        69,
+        231,
+        163,
+        135,
+        254,
+        194,
+        109,
+        166
       ]
     }
   ],
@@ -1374,6 +1722,76 @@
       "code": 6053,
       "name": "NothingToClaim",
       "msg": "The Claim account holds nothing"
+    },
+    {
+      "code": 6054,
+      "name": "WrongTermsVersion",
+      "msg": "The terms version is not the one this program offers"
+    },
+    {
+      "code": 6055,
+      "name": "FeeAboveMax",
+      "msg": "The fee is above the largest fee the Player accepted"
+    },
+    {
+      "code": 6056,
+      "name": "UnknownLoanVersion",
+      "msg": "The Loan's version is not one this program knows"
+    },
+    {
+      "code": 6057,
+      "name": "ForfeitNeedsVersion3",
+      "msg": "A version 1 Loan cannot be forfeited"
+    },
+    {
+      "code": 6058,
+      "name": "ForfeitNotOpen",
+      "msg": "The Loan cannot be forfeited yet"
+    },
+    {
+      "code": 6059,
+      "name": "WrongTreasury",
+      "msg": "The account is not the Treasury named in the Config"
+    },
+    {
+      "code": 6060,
+      "name": "DeadlineBelowMin",
+      "msg": "The Deadline is earlier than the earliest the Player accepted"
+    },
+    {
+      "code": 6061,
+      "name": "TreasuryNotSet",
+      "msg": "The Treasury is not set yet"
+    },
+    {
+      "code": 6062,
+      "name": "TreasuryAlreadySet",
+      "msg": "The Treasury is already set and cannot be changed"
+    },
+    {
+      "code": 6063,
+      "name": "InvalidTreasury",
+      "msg": "The Treasury must be a real address"
+    },
+    {
+      "code": 6064,
+      "name": "UnknownConfigLayout",
+      "msg": "The Config account has a size or version this migration does not know"
+    },
+    {
+      "code": 6065,
+      "name": "NotAdmin",
+      "msg": "Only the Config's admin may do this"
+    },
+    {
+      "code": 6066,
+      "name": "AboveForfeitedUnpaid",
+      "msg": "The amount is above the forfeited principal not yet paid back"
+    },
+    {
+      "code": 6067,
+      "name": "ForfeitedTotalChanged",
+      "msg": "The forfeited total is not the one the admin expected"
     }
   ],
   "types": [
@@ -1461,6 +1879,87 @@
           },
           {
             "name": "next_loan_number",
+            "type": "u64"
+          },
+          {
+            "name": "treasury",
+            "docs": [
+              "The wallet every forfeited Card goes to. The default (all zero) key means it is not set yet."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "forfeited_unpaid",
+            "docs": [
+              "Principal of forfeited Loans the admin has not yet paid back into the Pool. It counts against the cap."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Forfeited",
+      "docs": [
+        "A Loan was forfeited: its Card went to the Treasury and its debt was cleared. `receipt_balance` is what the Custody's",
+        "USDC account held, and `receipt_swept` is what moved to the Player's Claim account (0 when it was left or absent)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "loan_number",
+            "type": "u64"
+          },
+          {
+            "name": "card",
+            "type": "pubkey"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "caller",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          },
+          {
+            "name": "receipt_balance",
+            "type": "u64"
+          },
+          {
+            "name": "receipt_swept",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ForfeitedRepaid",
+      "docs": [
+        "The admin paid forfeited principal back into the Pool. `remaining` is the forfeited principal still unpaid."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "remaining",
             "type": "u64"
           }
         ]
@@ -1747,6 +2246,21 @@
           {
             "name": "to_claim",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TreasurySet",
+      "docs": [
+        "The Treasury was named, once."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "treasury",
+            "type": "pubkey"
           }
         ]
       }
