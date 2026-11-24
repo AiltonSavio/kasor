@@ -100,7 +100,7 @@ export function exitForPlayer(
 }
 
 /** A closed Loan's ending in a Player's words; only what the confirmed event shows. */
-export function exitMessage(exit: LoanExit | undefined): string {
+export function exitMessage(exit: LoanExit | undefined, claimLeft?: bigint): string {
   if (!exit) return "This Loan is closed.";
   if (exit.kind === "reclaimed") {
     return exit.paid > 0n
@@ -111,16 +111,37 @@ export function exitMessage(exit: LoanExit | undefined): string {
     const owed = formatUsdc(exit.principal + exit.fee);
     const waiting =
       exit.receiptSwept > 0n
-        ? ` ${formatUsdc(exit.receiptSwept)} that was waiting for this Card is in Collect.`
+        ? ` ${formatUsdc(exit.receiptSwept)} that was waiting for this Card ${claimLeft === 0n ? "was collected" : "is in Collect"}.`
         : "";
     return `The Loan was not repaid in time, so the Card became ours. Your debt of ${owed} is cleared: nothing more is owed and nothing is paid to you.${waiting}`;
   }
   const share = formatUsdc(exit.toPlayer);
-  const paid = exit.toClaim ? `is waiting in Collect` : `was paid to you`;
+  const paid = exit.toClaim
+    ? claimLeft === 0n
+      ? `was collected`
+      : `is waiting in Collect`
+    : `was paid to you`;
   if (exit.caller === exit.player) {
     return `You gave up the Card. It was sold for ${formatUsdc(exit.price)} and your share of ${share} ${paid}.`;
   }
   return `The Card was sold after its Deadline for ${formatUsdc(exit.price)}. Your share of ${share} ${paid}.`;
+}
+
+/**
+ * The Claim account is one per Player: every share waiting for them, from every Card, sits in it, and one Collect takes all of it.
+ * So a Card cannot tell its own share apart in the balance; it says its share from the event, and when the balance is larger than
+ * that share it says what Collect will take in all. Once the balance is empty every Card's share has been collected.
+ */
+export function claimNote(exit: LoanExit | undefined, claimLeft: bigint | undefined): string | undefined {
+  if (claimLeft === undefined || claimLeft === 0n) return undefined;
+  const share =
+    exit?.kind === "settled" && exit.toClaim
+      ? exit.toPlayer
+      : exit?.kind === "forfeited"
+        ? exit.receiptSwept
+        : 0n;
+  if (share === 0n || claimLeft <= share) return undefined;
+  return `Collect takes everything waiting for you, ${formatUsdc(claimLeft)} in all, including shares from your other Cards.`;
 }
 
 /** The closed Loan screen's heading for how it ended. */

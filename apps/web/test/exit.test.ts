@@ -1,7 +1,7 @@
 import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { exitForPlayer, exitFromLogs, exitMessage, exitTitle } from "../src/lib/exit";
+import { claimNote, exitForPlayer, exitFromLogs, exitMessage, exitTitle } from "../src/lib/exit";
 
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
@@ -182,5 +182,52 @@ describe("a Loan that ended with the Card becoming ours, from its Forfeited even
     const history = [[forfeitedLine(0n, PLAYER, 41n)], [forfeitedLine(0n, PLAYER, 40n)]];
     expect(exitForPlayer(history, PLAYER)).toMatchObject({ kind: "forfeited", loanNumber: 41n });
     expect(exitForPlayer([[forfeitedLine(0n, BOT)]], PLAYER)).toBeUndefined();
+  });
+});
+
+describe("the sentence follows what the Claim account holds now", () => {
+  const sold = () => exitFromLogs([settled(BOT, true)]);
+  it("while something is waiting, it says the share is waiting", () => {
+    expect(exitMessage(sold(), 34_310_000n)).toBe(
+      "The Card was sold after its Deadline for $48.45. Your share of $34.31 is waiting in Collect.",
+    );
+  });
+  it("once the Claim account is empty, it says the share was collected", () => {
+    expect(exitMessage(sold(), 0n)).toBe(
+      "The Card was sold after its Deadline for $48.45. Your share of $34.31 was collected.",
+    );
+    expect(exitMessage(exitFromLogs([settled(PLAYER, true)]), 0n)).toContain(
+      "your share of $34.31 was collected",
+    );
+  });
+  it("before the Claim account has been read, it keeps to what the sale showed", () => {
+    expect(exitMessage(sold(), undefined)).toContain("is waiting in Collect");
+  });
+  it("a share paid straight to the wallet never changes", () => {
+    expect(exitMessage(exitFromLogs([settled(BOT, false)]), 0n)).toContain("was paid to you");
+    expect(exitMessage(exitFromLogs([settled(BOT, false)]), 5_000_000n)).toContain("was paid to you");
+  });
+  it("a sweep from a Card that became ours follows the same truth", () => {
+    expect(exitMessage(exitFromLogs([forfeitedLine(2_000_000n)]), 0n)).toMatch(/\$2 .* was collected/);
+    expect(exitMessage(exitFromLogs([forfeitedLine(2_000_000n)]), 2_000_000n)).toMatch(
+      /\$2 .* is in Collect/,
+    );
+  });
+  it("with shares from two Cards waiting, each Card says its own share and Collect shows the total", () => {
+    // Card one's share is $34.31, Card two's is $20.00: the one Claim account holds $54.31 for this Player.
+    const one = sold();
+    const total = 54_310_000n;
+    expect(exitMessage(one, total)).toContain("Your share of $34.31 is waiting in Collect");
+    expect(claimNote(one, total)).toBe(
+      "Collect takes everything waiting for you, $54.31 in all, including shares from your other Cards.",
+    );
+    // After the one Collect takes all of it, both Cards say collected, and nothing more is claimed.
+    expect(exitMessage(one, 0n)).toContain("was collected");
+    expect(claimNote(one, 0n)).toBeUndefined();
+  });
+  it("says nothing extra when the total is only this Card's share", () => {
+    expect(claimNote(sold(), 34_310_000n)).toBeUndefined();
+    expect(claimNote(undefined, 5_000_000n)).toBeUndefined();
+    expect(claimNote(sold(), undefined)).toBeUndefined();
   });
 });
