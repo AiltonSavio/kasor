@@ -1,5 +1,5 @@
 /** The camera and the one conversion the hand-over needs: the Reveal's slab, in pixels, to the slab's place in the scene. */
-export const CAMERA = { fov: 32, z: 6 } as const;
+export const CAMERA = { fov: 35, z: 5.2 } as const;
 
 export type Viewport = { width: number; height: number };
 export type Rect = { left: number; top: number; width: number; height: number };

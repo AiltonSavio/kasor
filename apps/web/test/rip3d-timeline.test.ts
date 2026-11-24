@@ -1,78 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { DURATION, type Input, initial, step, type TimelineState } from "@/lib/rip3d/timeline";
+import { HOLD_AT_MS, heldElapsed, PHASES, phaseAt, RIP_DURATION_MS } from "@/lib/rip3d/timeline";
 
-const idle: Input = { cardReady: true };
-
-function run(state: TimelineState, ms: number, input: Input, dt = 16): TimelineState {
-  let s = state;
-  for (let t = 0; t < ms; t += dt) s = step(s, dt, input);
-  return s;
-}
-
-describe("the rip's timeline", () => {
-  it("lifts the pack, then waits for the Player to tear it", () => {
-    let s = initial();
-    expect(s.phase).toBe("lift");
-    s = run(s, DURATION.lift + 50, idle);
-    expect(s.phase).toBe("ready");
-    s = run(s, 20_000, idle);
-    expect(s.phase).toBe("ready");
+describe("phaseAt", () => {
+  it("is idle until the pack is ripped", () => {
+    expect(phaseAt(null)).toEqual({ phase: "idle", t: 0, elapsed: 0 });
   });
 
-  it("tears while the Player drags, and opens the mouth when the tear reaches the far corner", () => {
-    let s = run(initial(), DURATION.lift + 50, idle);
-    s = step(s, 16, { ...idle, tear: 0.4 });
-    expect(s.phase).toBe("tear");
-    expect(s.tear).toBeCloseTo(0.4);
-    s = step(s, 16, { ...idle, tear: 1 });
-    expect(s.phase).toBe("open");
+  it("starts with the tear the moment the pack is ripped", () => {
+    expect(phaseAt(0).phase).toBe("torn");
   });
 
-  it("goes back to ready when a short drag mends", () => {
-    let s = run(initial(), DURATION.lift + 50, idle);
-    s = step(s, 16, { ...idle, tear: 0.3 });
-    s = step(s, 16, { ...idle, tear: 0 });
-    expect(s.phase).toBe("ready");
+  it("walks the phases in order, each from 0 to 1", () => {
+    const seen: string[] = [];
+    for (let ms = 0; ms <= RIP_DURATION_MS; ms += 10) {
+      const { phase, t } = phaseAt(ms);
+      expect(t).toBeGreaterThanOrEqual(0);
+      expect(t).toBeLessThanOrEqual(1);
+      if (seen.at(-1) !== phase) seen.push(phase);
+    }
+    expect(seen).toEqual(PHASES.map((p) => p.phase));
   });
 
-  it("holds the pack open with the light pulsing while the Card has not arrived", () => {
-    let s = run(initial(), DURATION.lift + 50, idle);
-    s = step(s, 16, { cardReady: false, tear: 1 });
-    s = run(s, DURATION.open + 3000, { cardReady: false });
-    expect(s.phase).toBe("hold");
+  it("is half way through the tunnel at its midpoint", () => {
+    const tunnel = PHASES.find((p) => p.phase === "tunnel")!;
+    const burst = PHASES.find((p) => p.phase === "burst")!;
+    const mid = (tunnel.startMs + burst.startMs) / 2;
+    expect(phaseAt(mid)).toEqual({ phase: "tunnel", t: 0.5, elapsed: mid - tunnel.startMs });
   });
 
-  it("rises, turns and finishes once the Card is there", () => {
-    let s = run(initial(), DURATION.lift + 50, idle);
-    s = step(s, 16, { cardReady: false, tear: 1 });
-    s = run(s, DURATION.open + 500, { cardReady: false });
-    expect(s.phase).toBe("hold");
-    s = step(s, 16, idle);
-    expect(s.phase).toBe("rise");
-    s = run(s, DURATION.rise + 20, idle);
-    expect(s.phase).toBe("turn");
-    s = run(s, DURATION.turn + 20, idle);
-    expect(s.phase).toBe("done");
+  it("stays done after the end", () => {
+    expect(phaseAt(RIP_DURATION_MS + 60_000).phase).toBe("done");
+    expect(phaseAt(RIP_DURATION_MS + 60_000).t).toBe(1);
   });
 
-  it("goes straight from the open mouth into the rise when the Card is already there", () => {
-    let s = run(initial(), DURATION.lift + 50, idle);
-    s = step(s, 16, { ...idle, tear: 1 });
-    s = run(s, DURATION.open + 20, idle);
-    expect(s.phase).toBe("rise");
+  it("has no facts phases: the Card rises, settles and turns onto the Reveal", () => {
+    expect(PHASES.map((p) => p.phase)).toEqual(["torn", "tunnel", "burst", "rise", "settle", "flip", "done"]);
   });
 
-  it("skips to the end once the Card is there, never before", () => {
-    let s = step(initial(), 16, { cardReady: false, skip: true });
-    expect(s.phase).toBe("hold");
-    s = step(s, 16, { cardReady: true, skip: true });
-    expect(s.phase).toBe("done");
+  it("waits for the real Card at the end of the tunnel, before the burst", () => {
+    expect(phaseAt(heldElapsed(60_000, false)).phase).toBe("tunnel");
+    expect(HOLD_AT_MS).toBeLessThan(PHASES.find((p) => p.phase === "burst")!.startMs);
+    expect(phaseAt(heldElapsed(60_000, true)).phase).toBe("done");
   });
 
-  it("never runs backwards: done stays done", () => {
-    let s = step(initial(), 16, { cardReady: true, skip: true });
-    expect(s.phase).toBe("done");
-    s = run(s, 1000, { cardReady: true, tear: 0.2 });
-    expect(s.phase).toBe("done");
+  it("does not slow down before the hold, with or without the Card", () => {
+    expect(heldElapsed(1200, false)).toBe(1200);
+    expect(heldElapsed(1200, true)).toBe(1200);
   });
 });

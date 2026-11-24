@@ -6,9 +6,8 @@
 import { notFound, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RevealScreen } from "@/components/RevealScreen";
-import { type FrameStats, preloadRip3D, Rip3D, type RipCard, restPlace } from "@/components/rip3d/Rip3D";
+import { type FrameStats, preloadRip3D, Rip3D, type RipCard } from "@/components/rip3d/Rip3D";
 import type { Reveal } from "@/lib/flow";
-import { packArtFor } from "@/lib/packArt";
 import { accentFor } from "@/lib/packs";
 
 const PRICES = [25, 50, 100, 250, 1000];
@@ -66,16 +65,7 @@ function Dev() {
     return () => clearTimeout(t);
   }, [run, delay, imageUrl]);
 
-  const [place, setPlace] = useState(restPlace(390, 844));
-  useEffect(() => {
-    const at = () => setPlace(restPlace(window.innerWidth, window.innerHeight));
-    at();
-    window.addEventListener("resize", at);
-    return () => window.removeEventListener("resize", at);
-  }, []);
   const accent = accentFor(price);
-  const art = packArtFor(price);
-  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(accent.slice(i, i + 2), 16));
 
   const done = () => {
     setFinished(true);
@@ -120,35 +110,9 @@ function Dev() {
 
       {run === 0 || finished ? (
         <div className="rip3d-dev-rest">
-          <div
-            className="rip3d-glow"
-            style={{
-              background: `radial-gradient(closest-side at 50% 46%, rgba(${r},${g},${b},0.5), rgba(${r},${g},${b},0.16) 55%, rgba(${r},${g},${b},0) 100%)`,
-              left: place.x - place.width * 1.9,
-              top: place.y - place.width * 1.9,
-              width: place.width * 3.8,
-              height: place.width * 3.8,
-              display: run === 0 ? "block" : "none",
-            }}
-          />
-          {run === 0 && art ? (
-            // biome-ignore lint/performance/noImgElement: static pack art
-            <img
-              className="rip3d-flat"
-              src={art}
-              alt=""
-              style={{
-                left: place.x - place.width / 2,
-                top: place.y - place.width * (1000 / 600) * 0.5,
-                width: place.width,
-              }}
-            />
-          ) : null}
-          {run === 0 ? (
-            <button type="button" className="btn primary rip" onClick={start}>
-              Rip · ${price}
-            </button>
-          ) : null}
+          <button type="button" className="btn primary rip" onClick={start}>
+            {finished ? "Rip again" : `Rip · $${price}`}
+          </button>
         </div>
       ) : null}
 

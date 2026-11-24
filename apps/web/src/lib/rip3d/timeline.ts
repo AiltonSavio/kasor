@@ -1,60 +1,41 @@
-/** The rip's phases and what moves them on. The scene reads the state; nothing here knows about drawing. */
-export type Phase = "lift" | "ready" | "tear" | "open" | "hold" | "rise" | "turn" | "done";
+export type Phase = "idle" | "torn" | "tunnel" | "burst" | "rise" | "settle" | "flip" | "done";
 
-/** How long each timed phase runs, in ms. `ready`, `tear` and `hold` last as long as the Player or the Card takes. */
-export const DURATION = { lift: 650, open: 520, rise: 1050, turn: 950 } as const;
+/** When each phase of the Rip begins, in ms after the pack is torn. */
+export const PHASES: readonly { phase: Exclude<Phase, "idle">; startMs: number }[] = [
+  { phase: "torn", startMs: 0 },
+  { phase: "tunnel", startMs: 950 },
+  { phase: "burst", startMs: 3050 },
+  { phase: "rise", startMs: 3800 },
+  { phase: "settle", startMs: 4800 },
+  { phase: "flip", startMs: 5300 },
+  { phase: "done", startMs: 6300 },
+];
 
-export type TimelineState = {
+export const RIP_DURATION_MS = PHASES.at(-1)!.startMs;
+
+export interface PhaseClock {
   phase: Phase;
-  /** Milliseconds into the phase. */
+  /** 0 at the start of the phase, 1 at its end. */
   t: number;
-  /** How much of the seal is torn, 0 to 1. */
-  tear: number;
-  /** The Player pressed Skip: every remaining phase is passed as soon as the Card is there. */
-  skipped: boolean;
-};
-
-export type Input = {
-  /** The real Card has arrived and its face is ready to draw. */
-  cardReady: boolean;
-  /** Where the tear is now, when the Player's finger or the automatic tear is moving it. */
-  tear?: number;
-  skip?: boolean;
-};
-
-export const initial = (): TimelineState => ({ phase: "lift", t: 0, tear: 0, skipped: false });
-
-const to = (s: TimelineState, phase: Phase): TimelineState => ({ ...s, phase, t: 0 });
-
-/** Advance by `dt` ms. Never goes back from `done`, and never leaves `hold` before the Card is ready. */
-export function step(state: TimelineState, dt: number, input: Input): TimelineState {
-  let s = state;
-  if (s.phase === "done") return s;
-  if (input.skip && !s.skipped) s = { ...s, skipped: true };
-  if (s.skipped) {
-    if (input.cardReady) return { ...s, phase: "done", t: 0, tear: 1 };
-    return s.phase === "hold" ? s : { ...s, phase: "hold", t: 0, tear: 1 };
-  }
-  const t = s.t + dt;
-  switch (s.phase) {
-    case "lift":
-      return t >= DURATION.lift ? to(s, "ready") : { ...s, t };
-    case "ready":
-    case "tear": {
-      const tear = input.tear ?? s.tear;
-      if (tear >= 1) return { ...to(s, "open"), tear: 1 };
-      return { ...s, t, tear, phase: tear > 0 ? "tear" : "ready" };
-    }
-    case "open":
-      if (t < DURATION.open) return { ...s, t };
-      return input.cardReady ? to(s, "rise") : to(s, "hold");
-    case "hold":
-      return input.cardReady ? to(s, "rise") : { ...s, t };
-    case "rise":
-      return t >= DURATION.rise ? to(s, "turn") : { ...s, t };
-    case "turn":
-      return t >= DURATION.turn ? to(s, "done") : { ...s, t };
-    case "done":
-      return s;
-  }
+  /** ms since the phase began. */
+  elapsed: number;
 }
+
+/** The phase playing `msSinceRip` after the tear; `null` means the pack is still whole. */
+export function phaseAt(msSinceRip: number | null): PhaseClock {
+  if (msSinceRip === null) return { phase: "idle", t: 0, elapsed: 0 };
+  let index = 0;
+  while (index + 1 < PHASES.length && msSinceRip >= PHASES[index + 1]!.startMs) index++;
+  const current = PHASES[index]!;
+  const next = PHASES[index + 1];
+  const elapsed = msSinceRip - current.startMs;
+  if (!next) return { phase: current.phase, t: 1, elapsed };
+  return { phase: current.phase, t: elapsed / (next.startMs - current.startMs), elapsed };
+}
+
+/** The tunnel's last moment: the clock waits here, pack held and light pulsing, until the real Card has arrived. */
+export const HOLD_AT_MS = PHASES.find((p) => p.phase === "burst")!.startMs - 1;
+
+/** The time the sequence plays at: the real time since the tear, but never past the hold while there is no Card. */
+export const heldElapsed = (elapsedMs: number, cardReady: boolean): number =>
+  cardReady ? elapsedMs : Math.min(elapsedMs, HOLD_AT_MS);
