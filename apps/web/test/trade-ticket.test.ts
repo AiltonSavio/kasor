@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { clampAmount, parseAmount, quickAmount } from "../src/lib/amount";
+import {
+  amountAtStep,
+  clampAmount,
+  parseAmount,
+  quickAmount,
+  sliderSteps,
+  stepOfAmount,
+} from "../src/lib/amount";
 import { changeText, parseStats, type Stats, statsChange } from "../src/lib/marketStats";
 import { RANGE_SECONDS, rangeStart } from "../src/lib/priceHistory";
 
@@ -61,5 +68,41 @@ describe("the chart's ranges", () => {
     expect(RANGE_SECONDS["1D"]).toBe(86_400);
     expect(RANGE_SECONDS["1W"]).toBe(604_800);
     expect(rangeStart("1D", 1_000_000)).toBe(1_000_000 - 86_400);
+  });
+});
+
+describe("the amount slider", () => {
+  const range = { min: 5_000_000n, max: 169_500_000n };
+
+  it("has one position per cent on a narrow range and at most a thousand on a wide one", () => {
+    expect(sliderSteps(range)).toBe(1000);
+    expect(sliderSteps({ min: 5_000_000n, max: 5_250_000n })).toBe(25);
+    expect(sliderSteps({ min: 5_000_000n, max: 5_000_000n })).toBe(1);
+  });
+
+  it("starts at the smallest Loan and ends at the most, whatever the step", () => {
+    expect(amountAtStep(range, 0)).toBe(range.min);
+    expect(amountAtStep(range, 1000)).toBe(range.max);
+    expect(amountAtStep(range, -5)).toBe(range.min);
+    expect(amountAtStep(range, 5000)).toBe(range.max);
+  });
+
+  it("gives whole cents inside the range at every position", () => {
+    for (let step = 0; step <= 1000; step += 37) {
+      const amount = amountAtStep(range, step);
+      expect(amount % 10_000n).toBe(0n);
+      expect(amount >= range.min && amount <= range.max).toBe(true);
+    }
+  });
+
+  it("moves back to the position it came from", () => {
+    for (const step of [0, 1, 250, 500, 999, 1000]) {
+      expect(stepOfAmount(range, amountAtStep(range, step))).toBe(step);
+    }
+  });
+
+  it("puts an amount outside the range at the nearest end", () => {
+    expect(stepOfAmount(range, 1_000_000n)).toBe(0);
+    expect(stepOfAmount(range, 999_000_000n)).toBe(1000);
   });
 });

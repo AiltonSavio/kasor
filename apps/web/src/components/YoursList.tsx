@@ -6,6 +6,7 @@ import { pnlText, positionState, positionWord } from "@/lib/position";
 import { cardPath } from "@/lib/routes";
 import { type BetRow, buildSections, type OwnedRow, type PerpRow, type YoursRow } from "@/lib/yoursSections";
 import { GlowSlab } from "./GlowSlab";
+import { MarketLogo } from "./MarketLogo";
 import { Pill } from "./Pill";
 
 function Frame({
@@ -55,7 +56,7 @@ function Perp({ row, now }: { row: PerpRow; now: bigint }) {
       glow={positionState(row.pnl)}
       sub={
         <>
-          {row.market} · Owed {formatUsdc(row.owed)}
+          <MarketLogo market={row.market} size={20} /> {row.market} · Owed {formatUsdc(row.owed)}
           {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
         </>
       }

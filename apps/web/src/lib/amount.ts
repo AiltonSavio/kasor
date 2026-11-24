@@ -23,3 +23,29 @@ export function quickAmount(range: AmountRange, share: number): bigint {
   const raw = (range.max * BigInt(Math.round(share * basis))) / BigInt(basis);
   return clampAmount((raw / CENT) * CENT, range);
 }
+
+/** The slider has this many positions at most; a narrower range has one per cent. */
+export const SLIDER_STEPS = 1000;
+
+/** The number of slider positions for a range: one per cent when the range is narrow, otherwise SLIDER_STEPS. */
+export function sliderSteps(range: AmountRange): number {
+  const cents = Number((range.max - range.min) / CENT);
+  return Math.max(1, Math.min(SLIDER_STEPS, cents));
+}
+
+/** The amount at a slider position (0 is the smallest Loan, the last is the most), to the cent and inside the range. */
+export function amountAtStep(range: AmountRange, step: number): bigint {
+  const steps = BigInt(sliderSteps(range));
+  const at = BigInt(Math.max(0, Math.min(Number(steps), Math.round(step))));
+  if (at === steps) return range.max;
+  return clampAmount(range.min + (((range.max - range.min) * at) / steps / CENT) * CENT, range);
+}
+
+/** The slider position nearest an amount; an amount outside the range sits at the nearest end. */
+export function stepOfAmount(range: AmountRange, amount: bigint): number {
+  const steps = sliderSteps(range);
+  const span = range.max - range.min;
+  if (span <= 0n) return 0;
+  const clamped = clampAmount(amount, range);
+  return Math.round((Number(clamped - range.min) / Number(span)) * steps);
+}

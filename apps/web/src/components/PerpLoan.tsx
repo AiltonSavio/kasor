@@ -4,7 +4,6 @@ import { titleSize } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
 import type { OpenLoan } from "@/lib/loans";
-import { MARKETS } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionWord } from "@/lib/position";
 import { CARDS } from "@/lib/routes";
@@ -12,6 +11,7 @@ import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
 import { GlowSlab } from "./GlowSlab";
+import { MarketLogo } from "./MarketLogo";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { PriceChart } from "./PriceChart";
@@ -75,9 +75,7 @@ export function PerpLoan(p: Props) {
 
           {trade ? (
             <div className="perp-tags">
-              <span className="coin" aria-hidden="true">
-                {MARKETS[trade.market].glyph}
-              </span>
+              <MarketLogo market={trade.market} size={28} />
               <Pill tone={trade.side === "long" ? "profit" : "loss"}>
                 {positionWord(trade.side, trade.leverage)}
               </Pill>

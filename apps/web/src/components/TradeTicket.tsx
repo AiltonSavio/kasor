@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { clampAmount, parseAmount, quickAmount } from "@/lib/amount";
+import { amountAtStep, clampAmount, parseAmount, quickAmount, sliderSteps, stepOfAmount } from "@/lib/amount";
 import {
   drawRange,
   formatDeadline,
@@ -24,6 +24,7 @@ import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { termsAvailable } from "@/lib/termsText";
 import { fetchMarketPrice, tradeQuote } from "@/lib/trade";
 import { GlowSlab } from "./GlowSlab";
+import { MarketLogo } from "./MarketLogo";
 import { PinnedBar } from "./PinnedBar";
 import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
@@ -193,7 +194,10 @@ export function TradeTicket({
                   disabled={busy}
                   onClick={() => setMarket(m)}
                 >
-                  <span className="market-name">{m}</span>
+                  <span className="market-name">
+                    <MarketLogo market={m} size={22} />
+                    {m}
+                  </span>
                   <span className="market-price">
                     {prices[m] !== undefined ? formatUsdc(prices[m] as bigint) : "…"}
                   </span>
@@ -243,7 +247,12 @@ export function TradeTicket({
                 <button
                   key={label}
                   type="button"
-                  className="quick-pick"
+                  aria-pressed={range !== undefined && principal === quickAmount(range, share) && inRange}
+                  className={
+                    range !== undefined && principal === quickAmount(range, share) && inRange
+                      ? "quick-pick on"
+                      : "quick-pick"
+                  }
                   disabled={busy || !range}
                   onClick={() =>
                     range && setAmountText(dollars(quickAmount(range, share)).replace(/\.00$/, ""))
@@ -254,6 +263,24 @@ export function TradeTicket({
               ))}
             </div>
           </div>
+          {range ? (
+            <input
+              type="range"
+              className="amount-slider"
+              aria-label="Amount to borrow"
+              min={0}
+              max={sliderSteps(range)}
+              step={1}
+              value={principal !== undefined ? stepOfAmount(range, principal) : 0}
+              disabled={busy}
+              style={{
+                ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
+              }}
+              onChange={(e) =>
+                setAmountText(dollars(amountAtStep(range, Number(e.target.value))).replace(/\.00$/, ""))
+              }
+            />
+          ) : null}
           {!range ? (
             <p className="error">
               This Card is too small to borrow against: the smallest amount to borrow is{" "}
@@ -308,9 +335,6 @@ export function TradeTicket({
               </Link>
             ) : null}
           </p>
-          {NETWORK === "devnet" ? (
-            <p className="muted ticket-note">Simulated on devnet: no order is placed.</p>
-          ) : null}
           <PinnedBar className="ticket-bar">
             {progress ? (
               <p className="progress" aria-live="polite">

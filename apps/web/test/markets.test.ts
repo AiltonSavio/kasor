@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildIncreaseRequest } from "../src/lib/jupiter";
 import { DEFAULT_MARKET, MARKET_KEYS, MARKETS, marketOf } from "../src/lib/markets";
@@ -5,13 +6,14 @@ import { candlesUrl } from "../src/lib/priceHistory";
 import { markTrade, openSimulatedTrade, parseStoredTrade, spotUrl } from "../src/lib/trade";
 
 describe("the one table of perp markets", () => {
-  it("has SOL, BTC and ETH, each with a Coinbase product, a glyph and a Jupiter asset and market", () => {
+  it("has SOL, BTC and ETH, each with a Coinbase product, a logo and a Jupiter asset and market", () => {
     expect(MARKET_KEYS).toEqual(["SOL", "BTC", "ETH"]);
     for (const key of MARKET_KEYS) {
       const m = MARKETS[key];
       expect(m.key).toBe(key);
       expect(m.coinbaseProduct).toBe(`${key}-USD`);
-      expect(m.glyph.length).toBeGreaterThan(0);
+      expect(m.logo).toMatch(/^\/assets\/[a-z]+\.svg$/);
+      expect(existsSync(new URL(`../public${m.logo}`, import.meta.url))).toBe(true);
       expect(m.jupiterAsset).toBe(key);
       expect(m.jupiterMarketMint).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
     }
