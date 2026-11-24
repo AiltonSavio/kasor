@@ -57,29 +57,49 @@ export async function signAndSendDraw(
   return sendAndConfirm(signed, lastValidBlockHeight);
 }
 
-export type PreflightAnswer = { refused: false } | { refused: true; reason: string; message: string };
+export type PreflightAnswer =
+  | { refused: false }
+  | { refused: true; reason: string; message: string }
+  /** The server did not clearly say the borrow can go ahead, so the Deposit must not be signed. */
+  | { refused: true; unavailable: true; reason: "preflight-unavailable"; message: string };
+
+const NOT_CLEAR: PreflightAnswer = {
+  refused: true,
+  unavailable: true,
+  reason: "preflight-unavailable",
+  message: "",
+};
+
+/** How long the server has to answer before the Player is told to try again. */
+const PREFLIGHT_TIMEOUT_MS = 8_000;
 
 /**
- * `POST /api/attest/preflight`: would this Player be refused a Draw of this size? Asked before the Deposit, so a refusal the
- * server already knows costs the Player nothing. A courtesy and never a gate: a missing route, a network error, a busy (429, 503)
- * or unreadable answer all read as "not refused", because the real path still refuses on its own. The one "unavailable"
- * answer that is a refusal is `attestor-not-configured`: borrowing is not switched on at all.
+ * `POST /api/attest/preflight`: would this Player be refused a Draw of this size? Asked before the Deposit, because after
+ * it the Card is in its Custody and the Player has paid. The rule: the Deposit is signed only when the server has just said
+ * the borrow can go ahead. `{ ok: true }` goes on, and so does a 404 for the route itself (an older server that has no
+ * preflight). Everything else stops: a refusal, any other status, a network error, a timeout, a 429, a 500, a 503 or a body
+ * that cannot be read.
  */
 export async function askPreflight(
   input: { player: string; principal: bigint; price?: bigint },
   fetchFn: typeof fetch = fetch,
 ): Promise<PreflightAnswer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PREFLIGHT_TIMEOUT_MS);
   try {
     const res = await fetchFn("/api/attest/preflight", {
       method: "POST",
       headers: { "content-type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
         player: input.player,
         principal: input.principal.toString(),
         ...(input.price !== undefined ? { price: input.price.toString() } : {}),
       }),
     });
+    if (res.status === 404) return { refused: false };
     const body = (await res.json()) as { ok?: unknown; kind?: unknown; reason?: unknown; message?: unknown };
+    if (res.ok && body.ok === true) return { refused: false };
     if (
       body.ok === false &&
       typeof body.reason === "string" &&
@@ -91,8 +111,10 @@ export async function askPreflight(
         message: typeof body.message === "string" ? body.message : "",
       };
     }
-    return { refused: false };
+    return NOT_CLEAR;
   } catch {
-    return { refused: false };
+    return NOT_CLEAR;
+  } finally {
+    clearTimeout(timer);
   }
 }

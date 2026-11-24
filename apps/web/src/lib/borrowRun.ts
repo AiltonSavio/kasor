@@ -29,6 +29,10 @@ async function defaultWindowEnd(card: string): Promise<Date | undefined> {
   }
 }
 
+/** Shown when the server cannot be asked or does not clearly say the borrow can go ahead. */
+export const BORROWING_UNAVAILABLE =
+  "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.";
+
 type Preflight =
   | { ok: true; deps: DrawCheckDeps; windowEnd: bigint }
   | { ok: false; message: string; cannotBorrow?: boolean };
@@ -80,13 +84,17 @@ export async function preflight(input: {
     };
   }
   // The server's own refusals (the test list, paused, the pool's cap, Collector Crypt's allowance) are asked for before the
-  // Deposit. Only a clear refusal stops here; a missing route or a network error does not block, because the real path
-  // still refuses on its own.
+  // Deposit, and the Deposit is signed only when the server has just said the borrow can go ahead. A refusal, an answer that
+  // is not clear (an error status, a timeout, a network error) and an unreadable body all stop here; only `{ ok: true }` and
+  // a 404 for the route itself (an older server) go on.
   const answer = await (input.ask ?? askPreflight)({
     player: input.player,
     principal: choice.principal,
     price: reveal.buyback,
   });
+  if (answer.refused && "unavailable" in answer) {
+    return { ok: false, message: BORROWING_UNAVAILABLE };
+  }
   if (answer.refused && answer.reason === "attestor-not-configured") {
     return {
       ok: false,

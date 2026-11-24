@@ -14,6 +14,7 @@ import {
   type Side,
   summarise,
 } from "@/lib/borrow";
+import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
@@ -63,7 +64,7 @@ export function TradeTicket({
   busy,
   progress,
   error,
-  cannotBorrow,
+  cannotBorrow: refused,
   onBorrow,
   onBack,
 }: {
@@ -85,7 +86,7 @@ export function TradeTicket({
     range ? dollars(quickAmount(range, 0.5)).replace(/\.00$/, "") : "",
   );
   const [emailText, setEmailText] = useState("");
-  const [capabilities, setCapabilities] = useState<Capabilities>({ email: false });
+  const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
   useEffect(() => {
     let cancelled = false;
     fetchCapabilities().then((c) => !cancelled && setCapabilities(c));
@@ -156,6 +157,8 @@ export function TradeTicket({
     principal === undefined ? undefined : tradeQuote({ side: "long", leverage, principal, price });
   const quoteShort =
     principal === undefined ? undefined : tradeQuote({ side: "short", leverage, principal, price });
+  // The server says borrowing is off: the sentence replaces the amount and Long and Short stay disabled, before any amount.
+  const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
   const emailEntry = capabilities.email ? readEmail(emailText) : ({ kind: "none" } as const);
   const canAct =
     !busy &&

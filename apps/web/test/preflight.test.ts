@@ -144,22 +144,29 @@ describe("what can be known is settled before the Deposit is signed", () => {
 
 describe("the email field follows the server's capabilities", () => {
   it("is on only for a clear yes", () => {
-    expect(parseCapabilities({ email: true })).toEqual({ email: true });
+    expect(parseCapabilities({ email: true })).toEqual({ email: true, borrowing: true });
     for (const body of [{ email: false }, { email: "true" }, {}, null, "x", 1]) {
-      expect(parseCapabilities(body)).toEqual({ email: false });
+      expect(parseCapabilities(body)).toEqual({ email: false, borrowing: true });
     }
   });
 
   it("is off when the route fails, is missing or cannot be reached", async () => {
     const json = (status: number, body: unknown) =>
       (async () => new Response(JSON.stringify(body), { status })) as never;
-    expect(await fetchCapabilities(json(200, { email: true }))).toEqual({ email: true });
-    expect(await fetchCapabilities(json(404, { email: true }))).toEqual({ email: false });
+    expect(await fetchCapabilities(json(200, { email: true }))).toEqual({ email: true, borrowing: true });
+    expect(await fetchCapabilities(json(404, { email: true }))).toEqual({ email: false, borrowing: true });
     expect(
       await fetchCapabilities((async () => {
         throw new Error("offline");
       }) as never),
-    ).toEqual({ email: false });
+    ).toEqual({ email: false, borrowing: true });
+  });
+
+  it("reads borrowing as off only when the server says so", () => {
+    expect(parseCapabilities({ email: false, borrowing: false })).toEqual({ email: false, borrowing: false });
+    for (const body of [{ borrowing: true }, {}, { borrowing: "false" }, null]) {
+      expect(parseCapabilities(body).borrowing).toBe(true);
+    }
   });
 });
 
@@ -231,17 +238,23 @@ describe("the server's own refusals are asked for before the Deposit", () => {
     expect(seen).toEqual([{ player: PLAYER, principal: 30_000_000n, price: 51_000_000n }]);
   });
 
-  describe("a missing route or a network error does not block borrowing (the real path still refuses)", () => {
+  describe("the Deposit is signed only when the server has just said the borrow can go ahead", () => {
     const answer = (fetchFn: unknown) => askPreflight({ player: PLAYER, principal: 1n }, fetchFn as never);
-    it("reads as not refused", async () => {
-      expect(
-        await answer(async () => {
-          throw new Error("offline");
-        }),
-      ).toEqual({ refused: false });
+    const NOT_CLEAR = { refused: true, unavailable: true, reason: "preflight-unavailable", message: "" };
+
+    it("goes on for { ok: true } and for a 404 on the route itself (an older server)", async () => {
+      expect(await answer(async () => Response.json({ ok: true }))).toEqual({ refused: false });
       expect(await answer(async () => new Response("not found", { status: 404 }))).toEqual({
         refused: false,
       });
+    });
+
+    it("stops for every other status, a network error, a timeout and a body that cannot be read", async () => {
+      for (const status of [400, 401, 403, 429, 500, 502, 503, 504]) {
+        expect(await answer(async () => new Response("{}", { status })), `status ${status}`).toEqual(
+          NOT_CLEAR,
+        );
+      }
       expect(
         await answer(async () =>
           Response.json(
@@ -249,9 +262,67 @@ describe("the server's own refusals are asked for before the Deposit", () => {
             { status: 503 },
           ),
         ),
-      ).toEqual({ refused: false });
-      expect(await answer(async () => Response.json({ ok: true }))).toEqual({ refused: false });
+      ).toEqual(NOT_CLEAR);
+      expect(
+        await answer(async () => {
+          throw new Error("offline");
+        }),
+      ).toEqual(NOT_CLEAR);
+      expect(await answer(async () => new Response("<html>oops</html>", { status: 200 }))).toEqual(NOT_CLEAR);
+      expect(await answer(async () => Response.json({ fine: true }))).toEqual(NOT_CLEAR);
     });
+
+    it("stops when the server does not answer in time", async () => {
+      vi.useFakeTimers();
+      const never = (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      const pending = answer(never);
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(await pending).toEqual(NOT_CLEAR);
+      vi.useRealTimers();
+    });
+
+    it("never signs the Deposit after any of those, and says so in the Player's words", async () => {
+      const wallet = { name: "W", address: PLAYER } as never;
+      const cases: [string, () => Promise<Response>][] = [
+        ["429", async () => new Response("{}", { status: 429 })],
+        ["500", async () => new Response("{}", { status: 500 })],
+        [
+          "503",
+          async () =>
+            Response.json({ ok: false, kind: "unavailable", reason: "x", message: "m" }, { status: 503 }),
+        ],
+        [
+          "network",
+          async () => {
+            throw new Error("offline");
+          },
+        ],
+        ["unreadable", async () => new Response("<html>", { status: 200 })],
+      ];
+      for (const [name, make] of cases) {
+        deposit.mockReset();
+        const outcome = await runBorrow({
+          wallet,
+          limits,
+          reveal,
+          resume: false,
+          choice: choice(),
+          onProgress: () => undefined,
+          loadDeps: deps,
+          ask: (input) => askPreflight(input, make as never),
+        });
+        expect(outcome, name).toMatchObject({
+          ok: false,
+          deposited: false,
+          message: "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.",
+        });
+        expect(deposit, name).not.toHaveBeenCalled();
+      }
+    });
+
     it("reads a refusal as one", async () => {
       expect(
         await answer(async () =>
@@ -320,25 +391,5 @@ describe("borrowing switched off on the server is a refusal, not a pass", () => 
       cannotBorrow: true,
       message: "Borrowing is not available right now. Keep and Sell still work.",
     });
-  });
-
-  it("lets a 429, a 503 or a missing route through", async () => {
-    for (const make of [
-      async () =>
-        Response.json(
-          { ok: false, kind: "unavailable", reason: "rate-limited", message: "m" },
-          { status: 429 },
-        ),
-      async () =>
-        Response.json(
-          { ok: false, kind: "unavailable", reason: "chain-unreachable", message: "m" },
-          { status: 503 },
-        ),
-      async () => new Response("no", { status: 404 }),
-    ]) {
-      expect(await askPreflight({ player: PLAYER, principal: 1n }, make as never)).toEqual({
-        refused: false,
-      });
-    }
   });
 });
