@@ -21,7 +21,7 @@ export function scheduleFor(detailCount: number): Mark[] {
     { phase: "rise", startMs: SETTLE_MS },
   ];
   if (detailCount) marks.push({ phase: "details", startMs: hoverStarts });
-  marks.push({ phase: "flip", startMs: flip }, { phase: "done", startMs: flip + 1100 });
+  marks.push({ phase: "flip", startMs: flip }, { phase: "done", startMs: flip + 1300 });
   return marks;
 }
 

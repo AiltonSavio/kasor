@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { burstAt } from "@/lib/rip3d/burst";
+import { flipMotion } from "@/lib/rip3d/flip";
 import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
 import {
   buildGrid,
@@ -517,7 +518,10 @@ export class RipScene {
     );
     this.emblem.position.set(0, (0.5 - 0.53) * ch, -ART_Z - 0.006);
     this.emblem.renderOrder = 5;
-    this.card.add(front, back, body, this.backSheet, this.emblem);
+    const frontSheet = new THREE.Mesh(face(false), this.sheen);
+    frontSheet.position.z = ART_Z + 0.004;
+    frontSheet.renderOrder = 4;
+    this.card.add(front, back, body, this.backSheet, frontSheet, this.emblem);
     this.cardBuilt = true;
   }
 
@@ -789,7 +793,8 @@ export class RipScene {
     if (!this.impact && phase === "burst") {
       this.impact = { position: this.pack.position.clone(), scale: this.pack.scale.x };
     }
-    const restPos = new THREE.Vector3(0, -0.6, 0.2);
+    // Raised a little so the tape's lowest level has air beneath it, on tall and short phones alike.
+    const restPos = new THREE.Vector3(0, -0.42, 0.2);
     const restScale = 0.91;
     const ch = 1 / this.cardAspect;
     const rect = this.getSlabRect() ?? {
@@ -803,6 +808,8 @@ export class RipScene {
     const targetScaleY = target.height / ch;
     let glass = 1;
     let detailBeat = 0;
+    let flipShine = 0;
+    let flipSweep = 0;
     // The slab is the thing that came out of the pack: it leaves the burst back first, turning as it comes toward the viewer,
     // is nearest as the glow fills the frame, and settles into its hover while the glow falls back onto it.
     const nearest = new THREE.Vector3(0, -0.2, 0.5);
@@ -846,19 +853,28 @@ export class RipScene {
       card.scale.set(w, w, w);
       detailBeat = beat;
     } else if (phase === "flip") {
-      const turn = easeInOut(t);
+      // Gather, turn through a sweep of reflection, overshoot, settle: see flip.ts. Ends exactly on the Reveal's slab.
+      const m = flipMotion(t);
+      const p = clamp01(m.turn);
       card.position.set(
-        lerp(restPos.x, target.x, turn),
-        lerp(restPos.y, target.y, turn),
-        lerp(restPos.z, targetZ, turn) + Math.sin(turn * Math.PI) * 0.6,
+        lerp(restPos.x, target.x, p),
+        lerp(restPos.y, target.y, p) - 0.02 * Math.max(0, -m.turn) * 8,
+        lerp(restPos.z, targetZ, p) + 0.55 * m.lunge,
       );
-      card.rotation.set(Math.sin(turn * Math.PI) * -0.18, Math.PI * (1 + turn), 0);
+      card.rotation.set(
+        -0.16 * m.lunge,
+        Math.PI * (1 + m.turn),
+        0.04 * Math.sin(Math.PI * 2 * Math.min(1, m.sweep)) * (1 - p),
+      );
+      const grow = 1 + 0.015 * Math.max(0, m.turn - 1) * 6;
       card.scale.set(
-        lerp(restScale, target.width, turn),
-        lerp(restScale, targetScaleY, turn),
-        lerp(restScale, target.width, turn),
+        lerp(restScale, target.width, p) * grow,
+        lerp(restScale, targetScaleY, p) * grow,
+        lerp(restScale, target.width, p) * grow,
       );
-      glass = 1 - smooth(0.72, 1, turn);
+      glass = m.glass;
+      flipShine = m.shine;
+      flipSweep = m.sweep;
     } else {
       card.position.set(target.x, target.y, targetZ);
       card.rotation.set(0, 0, 0);
@@ -873,8 +889,9 @@ export class RipScene {
     // The sheen sweeps the glass while it hovers; the emblem ring breathes and flares on each beat.
     const hovering = phase === "details" || phase === "rise";
     if (this.sheen) {
-      this.sheen.uniforms.sweep!.value = ((s * 0.32) % 2.4) - 0.5;
-      this.sheen.uniforms.strength!.value = hovering ? 0.55 : 0;
+      // While hovering a slow band crosses the glass; through the turn one bright band crosses it once.
+      this.sheen.uniforms.sweep!.value = phase === "flip" ? -0.3 + 1.7 * flipSweep : ((s * 0.32) % 2.4) - 0.5;
+      this.sheen.uniforms.strength!.value = phase === "flip" ? 0.95 * flipShine : hovering ? 0.55 : 0;
     }
     if (this.emblem) {
       const mat = this.emblem.material as THREE.MeshBasicMaterial;

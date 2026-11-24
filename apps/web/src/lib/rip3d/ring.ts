@@ -1,3 +1,4 @@
+import { flipMotion } from "./flip";
 import { DETAIL_MS, FIRST_DETAIL_MS, type Phase } from "./timeline";
 
 /**
@@ -22,7 +23,7 @@ export const RING = {
 
 /** Where the tape circles the slab, as a fraction of its height down from the top, at each detail: round the base, then up, then
  * above the art under the label; at the turn it climbs to the crown. It never sits across the emblem (the middle fifth). */
-export const LEVELS = [0.96, 0.8, 0.12] as const;
+export const LEVELS = [0.92, 0.8, 0.12] as const;
 
 const ease = (value: number) => {
   const k = Math.max(0, Math.min(1, value));
@@ -48,7 +49,8 @@ export function slabOrbit(
     const local = e - firstDetail - index * detailMs;
     centreY = index === 0 ? levelAt(0) : lerpTo(levelAt(index - 1), levelAt(index), ease(local / CLIMB_MS));
   }
-  const lift = phase === "done" ? 1 : phase === "flip" ? ease((t - 0.5) / 0.5) : 0;
+  // The crown rides up with the turn, overshoots the top a little and drops onto it, ending exactly on the Reveal's ring.
+  const lift = phase === "done" ? 1 : phase === "flip" ? flipMotion(t).crown : 0;
   return { sweep, centreY: centreY + (RING.centreY - centreY) * lift, span: 0 };
 }
 const lerpTo = (a: number, b: number, k: number) => a + (b - a) * k;
