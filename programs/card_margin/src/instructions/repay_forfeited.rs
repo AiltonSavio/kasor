@@ -23,10 +23,20 @@ pub struct RepayForfeited<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// The admin pays USDC into the Pool for forfeited principal: the money moves first, then the forfeited total falls by
-/// the same amount. `funded` is unchanged, because this replaces lent principal and is not new funding.
-pub fn repay_forfeited_handler(ctx: Context<RepayForfeited>, amount: u64) -> Result<()> {
+/// The admin pays USDC into the Pool for forfeited principal, naming the forfeited total they expect: refused unless the
+/// Config holds exactly that now. The money moves first, then the forfeited total falls by the same amount. `funded` is unchanged, because this replaces lent principal and is not new funding.
+pub fn repay_forfeited_handler(
+    ctx: Context<RepayForfeited>,
+    amount: u64,
+    expected_unpaid: u64,
+) -> Result<()> {
     require!(amount > 0, CardMarginError::ZeroAmount);
+    // The admin names the total they believe is still unpaid. A second payment built from the same intent, after the first
+    // landed, finds a lower total and fails, whatever the client did or did not remember.
+    require!(
+        ctx.accounts.config.forfeited_unpaid == expected_unpaid,
+        CardMarginError::ForfeitedTotalChanged
+    );
     require!(
         amount <= ctx.accounts.config.forfeited_unpaid,
         CardMarginError::AboveForfeitedUnpaid

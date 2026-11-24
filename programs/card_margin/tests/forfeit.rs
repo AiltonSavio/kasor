@@ -870,33 +870,38 @@ fn another_account_named_as_the_player_is_refused() {
     assert_eq!(f.s.w.h.card_owner_of(&f.s.card), f.s.custody);
 }
 
-/// The compute units of a forfeiture that sweeps a funded receipt account (the dearest path).
+/// The compute units of the three receipt paths of `forfeit`, with a fixed Player key: the address searches cost by their
+/// bump, so the figures are the same in every run (the README quotes them).
 #[test]
-fn a_forfeiture_that_sweeps_a_funded_receipt_stays_within_the_compute_budget() {
-    let mut f = fx();
-    open_at(&mut f, 0);
-    let token = receipt(&mut f, 7);
-    let logs = forfeit(&mut f, 1).unwrap();
-    let e = event_data(&logs, "Forfeited").unwrap();
-    assert_eq!(
-        u64_at(&e, 160),
-        7,
-        "the measured transaction swept the balance"
-    );
-    assert!(is_closed(&f.s, &token), "and closed the receipt account");
-    for line in logs
-        .iter()
-        .filter(|l| l.contains("DApmD") && l.contains("consumed"))
-    {
-        println!("CU forfeit with a funded receipt swept: {line}");
+fn a_forfeiture_stays_within_the_compute_budget_on_every_receipt_path() {
+    for (path, receipt_amount, swept) in [
+        ("no receipt account", None, 0),
+        ("an empty receipt account", Some(0), 0),
+        ("a funded receipt account swept", Some(7), 7),
+    ] {
+        let mut f = fx_from(drawn_with_player(
+            solana_sdk::signer::keypair::keypair_from_seed(&[7u8; 32]).unwrap(),
+        ));
+        open_at(&mut f, 0);
+        let token = receipt_amount.map(|amount| receipt(&mut f, amount));
+        let logs = forfeit(&mut f, 1).unwrap();
+        let e = event_data(&logs, "Forfeited").unwrap();
+        assert_eq!(u64_at(&e, 160), swept, "{path}: swept");
+        if let Some(token) = token {
+            assert!(
+                is_closed(&f.s, &token),
+                "{path}: the receipt account is closed"
+            );
+        }
+        let used: u64 = logs
+            .iter()
+            .filter(|l| l.contains("DApmD") && l.contains("consumed"))
+            .filter_map(|l| l.split("consumed ").nth(1)?.split(' ').next()?.parse().ok())
+            .next_back()
+            .unwrap();
+        println!("CU forfeit, {path}: {used}");
+        assert!(used < 100_000, "{path}: {used}");
     }
-    let used: u64 = logs
-        .iter()
-        .filter(|l| l.contains("DApmD") && l.contains("consumed"))
-        .filter_map(|l| l.split("consumed ").nth(1)?.split(' ').next()?.parse().ok())
-        .next_back()
-        .unwrap();
-    assert!(used < 100_000, "{used}");
 }
 
 /// A token account at the canonical receipt address that is not a USDC account of the Custody is refused, whichever way
@@ -931,9 +936,18 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     let (account_before, claim) = (f.s.w.h.svm.get_account(&token), claim_balance(&f.s));
     let before = snapshot(&f);
     let error = forfeit(&mut f, 1).expect_err("frozen Card");
+    let lines: Vec<&str> = error.lines().collect();
+    let closed_at = lines
+        .iter()
+        .position(|l| l.ends_with("Instruction: CloseAccount"))
+        .expect("the receipt account was closed before the Card moved");
+    let failed_at = lines
+        .iter()
+        .position(|l| l.starts_with(&format!("Program {CORE_PROGRAM} failed")))
+        .expect("Metaplex Core's transfer failed");
     assert!(
-        error.contains(CORE_PROGRAM) && error.contains("failed"),
-        "the Card transfer failed: {error}"
+        failed_at > closed_at,
+        "the Core failure came after the sweep: {error}"
     );
     assert_eq!(f.s.w.h.svm.get_account(&token), account_before);
     assert_eq!(

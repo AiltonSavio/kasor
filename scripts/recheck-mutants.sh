@@ -6,6 +6,10 @@
 # a failing test; a build fails for any reason but the version assertion; the final rebuild fails; or the sources differ
 # from what they were at the start. The sources are restored on exit, interruption included.
 # `CHECK_ONLY=1 ./scripts/recheck-mutants.sh` only checks that every pattern matches exactly once.
+# A mutant is killed only when cargo prints `test result: FAILED` and names a test under `failures:`. The run stops at
+# once if a backup, a restore or a snapshot fails, and compares every restored file with its starting hash. A full run
+# needs EXPECTED_SOURCE_HASH, the output of ./scripts/source-hash.sh taken on the machine the commit lives on, and fails
+# when this copy hashes differently.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
@@ -15,9 +19,15 @@ status=0
 touched=()
 in_git() { git rev-parse --git-dir >/dev/null 2>&1; }
 snapshot() { find programs -type f -not -path '*/target/*' | sort | xargs sha256sum | sha256sum; }
+declare -A start_hash
+stop() { echo "STOPPING: $*"; status=1; trap - EXIT; exit 1; }
 restore() {
   for f in "${touched[@]+"${touched[@]}"}"; do
-    if [ -f "$f.orig" ]; then mv "$f.orig" "$f"; touch "$f"; fi
+    if [ -f "$f.orig" ]; then
+      mv "$f.orig" "$f" || stop "restoring $f failed"
+      touch "$f"
+      [ "$(sha256sum "$f" | cut -d' ' -f1)" = "${start_hash[$f]}" ] || stop "$f differs from its starting hash after the restore"
+    fi
   done
   touched=()
 }
@@ -33,7 +43,7 @@ open(p,'w').write(s.replace(a,b,1))" "$@"; }
 run_mutant() {
   local name=$1 expect=$2; shift 2
   local ok=1
-  if [ -n "${CHECK_ONLY:-}" ]; then
+  if [ "${CHECK_ONLY:-}" = 1 ]; then
     while [ $# -gt 0 ]; do
       n=$(occurrences "$1" "$2")
       if [ "$n" != 1 ]; then echo "$name: PATTERN MATCHES $n TIMES in $1: $2"; status=1; fi
@@ -42,7 +52,11 @@ run_mutant() {
     return
   fi
   while [ $# -gt 0 ]; do
-    if [ ! -f "$1.orig" ]; then cp "$1" "$1.orig"; touched+=("$1"); fi
+    if [ ! -f "$1.orig" ]; then
+      start_hash[$1]=$(sha256sum "$1" | cut -d' ' -f1) || stop "hashing $1 failed"
+      cp "$1" "$1.orig" || stop "backing up $1 failed"
+      touched+=("$1")
+    fi
     apply "$1" "$2" "$3" || { echo "$name: PATTERN DOES NOT MATCH EXACTLY ONCE in $1: $2"; ok=0; status=1; }
     shift 3
   done
@@ -52,9 +66,11 @@ run_mutant() {
       else
         cargo test -q -p card_margin --no-fail-fast >"$LOG-$name-test.log" 2>&1
         rc=$?
-        failed=$(grep -hE '^    [a-z_0-9]+$' "$LOG-$name-test.log" | sort -u | tr -d ' ' | tr '\n' ' ')
+        # A name counts only when it is listed under a `failures:` heading, after cargo printed `test result: FAILED`.
+        failed=$(awk '/^failures:$/{in_list=1; next} /^$/{in_list=0} in_list && /^    [a-z_0-9]+$/{gsub(/ /,""); print}' "$LOG-$name-test.log" | sort -u | tr '\n' ' ')
         if [ $rc -eq 0 ]; then echo "$name: MISSED"; status=1
-        elif [ -z "$failed" ]; then echo "$name: UNNAMED FAILURE (exit $rc, no test name; see $LOG-$name-test.log)"; status=1
+        elif ! grep -q '^test result: FAILED' "$LOG-$name-test.log" || [ -z "$failed" ]; then
+          echo "$name: UNNAMED FAILURE (exit $rc, no 'test result: FAILED' with a failing name; see $LOG-$name-test.log)"; status=1
         else echo "$name: CAUGHT by: $failed" | cut -c1-600; fi
       fi
     else
@@ -70,7 +86,11 @@ run_mutant() {
   restore
 }
 
-if [ -z "${CHECK_ONLY:-}" ]; then
+if [ "${CHECK_ONLY:-}" != 1 ]; then
+  [ -n "${EXPECTED_SOURCE_HASH:-}" ] || { echo "EXPECTED_SOURCE_HASH is required for a full run (./scripts/source-hash.sh on the laptop)"; exit 1; }
+  here_hash=$(./scripts/source-hash.sh) || { echo "hashing the sources failed"; exit 1; }
+  echo "source hash here: $here_hash"
+  [ "$here_hash" = "$EXPECTED_SOURCE_HASH" ] || { echo "this copy is not the commit: source hash differs from EXPECTED_SOURCE_HASH"; exit 1; }
   if find programs -name '*.orig' | grep -q .; then echo "A .orig file is left over from a killed run; refusing to start"; exit 1; fi
   if in_git && [ -n "$(git status --porcelain -- programs/)" ]; then echo "programs/ has uncommitted changes; refusing to start"; exit 1; fi
   start_snapshot=$(snapshot)
@@ -132,8 +152,9 @@ run_mutant repaid-event-removed test $S/instructions/repay_forfeited.rs "emit!(F
         amount,
         remaining: config.forfeited_unpaid,
     });" ""
+run_mutant repay-expected-total-ignored test $S/instructions/repay_forfeited.rs "ctx.accounts.config.forfeited_unpaid == expected_unpaid," "true,"
 
-if [ -n "${CHECK_ONLY:-}" ]; then
+if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"
   exit $status
 fi

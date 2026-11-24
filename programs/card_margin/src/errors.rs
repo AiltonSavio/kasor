@@ -136,4 +136,6 @@ pub enum CardMarginError {
     NotAdmin,
     #[msg("The amount is above the forfeited principal not yet paid back")]
     AboveForfeitedUnpaid,
+    #[msg("The forfeited total is not the one the admin expected")]
+    ForfeitedTotalChanged,
 }

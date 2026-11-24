@@ -117,7 +117,12 @@ pub fn migrate_config_ix(admin: &Pubkey) -> Instruction {
     }
 }
 
-pub fn repay_forfeited_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> Instruction {
+pub fn repay_forfeited_ix(
+    admin: &Pubkey,
+    admin_token: &Pubkey,
+    amount: u64,
+    expected_unpaid: u64,
+) -> Instruction {
     Instruction {
         program_id: card_margin::ID,
         accounts: accounts::RepayForfeited {
@@ -129,8 +134,22 @@ pub fn repay_forfeited_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> 
             token_program: anchor_spl::token::ID,
         }
         .to_account_metas(None),
-        data: instruction::RepayForfeited { amount }.data(),
+        data: instruction::RepayForfeited {
+            amount,
+            expected_unpaid,
+        }
+        .data(),
     }
+}
+
+/// A repayment that expects exactly the forfeited total the Config holds now.
+pub fn repay_forfeited_now_ix(w: &World, amount: u64) -> Instruction {
+    repay_forfeited_ix(
+        &w.admin.pubkey(),
+        &w.admin_token,
+        amount,
+        config(w).forfeited_unpaid,
+    )
 }
 
 pub fn fund_pool_ix(admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> Instruction {
