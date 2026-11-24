@@ -146,3 +146,38 @@ describe("the full name", () => {
     expect(detailsFromRecords({}, undefined, "devnet").fullName).toBeUndefined();
   });
 });
+
+describe("a record that contradicts the Card itself (Collector Crypt's devnet data, real records)", () => {
+  const luffy = fixture("dev-cc-mismatch-luffy.json");
+  const slowking = fixture("dev-cc-mismatch-slowking.json");
+
+  it("drops the set, the year and the population of another card, and keeps the Card's own facts", () => {
+    for (const record of [luffy, slowking]) {
+      const facts = factsFromRecords(record, undefined, "devnet");
+      expect(byLabel(facts, "Set")).toBeUndefined();
+      expect(byLabel(facts, "Year")).toBeUndefined();
+      expect(byLabel(facts, "PSA population")).toBeUndefined();
+      expect(byLabel(facts, "Grade")?.value).toMatch(/^PSA /);
+      expect(byLabel(facts, "Cert number")?.value).toBeTruthy();
+      expect(byLabel(facts, "Insured value")?.value).toMatch(/^\$/);
+      expect(detailsFromRecords(record, undefined, "devnet").population).toBeUndefined();
+    }
+  });
+
+  it("shows nothing of the Joe Montana set for the Luffy slab", () => {
+    const text = JSON.stringify(factsFromRecords(luffy, undefined, "devnet"));
+    expect(text).not.toMatch(/Kaboom|2021|Montana/);
+  });
+});
+
+describe("a record that agrees with the Card (a real mainnet pull)", () => {
+  const record = fixture("main-cc-consistent-bulbasaur.json");
+
+  it("keeps the set, the year and the population", () => {
+    const facts = factsFromRecords(record, undefined, "mainnet");
+    expect(byLabel(facts, "Year")?.value).toBe("2026");
+    expect(byLabel(facts, "Set")?.value).toBe("Pokemon Mep EN-Me Black Star Promo");
+    expect(byLabel(facts, "PSA population")).toBeDefined();
+    expect(detailsFromRecords(record, undefined, "mainnet").population).toBeDefined();
+  });
+});

@@ -28,6 +28,25 @@ const day = (iso: string) =>
     timeZone: "UTC",
   });
 
+const gradeNumber = (v: unknown) => /(\d+(?:\.\d+)?)\s*$/.exec(text(v))?.[1];
+
+/**
+ * Collector Crypt's devnet records can carry the set, year and population of another card (a Luffy slab with a 2021
+ * football set and a grade 9 population). A field is trusted only when it agrees with the Card itself: the year when
+ * it appears in the item name, the set when the year passed, the population when its grade is the Card's own grade.
+ * The grade, cert number and insured value are the Card's own and are always kept.
+ */
+export function trustedParts(record: unknown): { yearAndSet: boolean; population: boolean } {
+  const r = rec(record);
+  const year = text(r.year);
+  const pop = rec(r.population);
+  const popGrade = gradeNumber(pop.grade);
+  return {
+    yearAndSet: year !== "" && text(r.itemName).includes(year),
+    population: popGrade !== undefined && popGrade === gradeNumber(r.grade),
+  };
+}
+
 /** The facts a record and its market state hold, in reading order; every one named with its source. */
 export function factsFromRecords(record: unknown, market: unknown, network: Network): CardFact[] {
   const r = rec(record);
@@ -36,8 +55,9 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
     if (value) facts.push(href ? { label, value, source, href } : { label, value, source });
   };
 
-  add("Set", text(r.set), CC);
-  add("Year", text(r.year), CC);
+  const trust = trustedParts(record);
+  add("Set", trust.yearAndSet ? text(r.set) : "", CC);
+  add("Year", trust.yearAndSet ? text(r.year) : "", CC);
   const parallel = text(r.parallel);
   add("Parallel", parallel === "Base" ? "" : parallel, CC);
   const grader = text(r.gradingCompany);
@@ -54,7 +74,13 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
   const pop = rec(r.population);
   const gradePop = Number(pop.gradePopulation);
   const totalPop = Number(pop.totalPopulation);
-  if (Number.isFinite(gradePop) && Number.isFinite(totalPop) && totalPop > 0 && gradePop >= 0) {
+  if (
+    trust.population &&
+    Number.isFinite(gradePop) &&
+    Number.isFinite(totalPop) &&
+    totalPop > 0 &&
+    gradePop >= 0
+  ) {
     const gradeName = text(pop.grade).replace(/^g/i, "");
     const updated = text(pop.lastUpdated);
     const when = updated && !Number.isNaN(Date.parse(updated)) ? `, updated ${day(updated)}` : "";
@@ -101,7 +127,11 @@ export function detailsFromRecords(record: unknown, market: unknown, network: Ne
     insuredValue: positive(r.insuredValue),
     askPrice: positive(rec(rec(market).listing).price),
     population:
-      Number.isFinite(atGrade) && Number.isFinite(total) && total > 0 && atGrade >= 0
+      trustedParts(record).population &&
+      Number.isFinite(atGrade) &&
+      Number.isFinite(total) &&
+      total > 0 &&
+      atGrade >= 0
         ? { atGrade, total, updated: updated || undefined }
         : undefined,
   };
