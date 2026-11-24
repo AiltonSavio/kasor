@@ -74,7 +74,7 @@ export function foilPanels(): FoilPanel[] {
   });
 }
 
-export const FLIGHT_MS = 1700;
+export const FLIGHT_MS = 1500;
 
 export function burstAt(ms: number) {
   const progress = Math.min(1, Math.max(0, (ms - impactMs) / FLIGHT_MS));
@@ -104,7 +104,7 @@ export type Flight = {
   flutter: number;
 };
 
-const GRAVITY = 3.6;
+const GRAVITY = 5.2;
 const DRAG = 1.9;
 
 /**
@@ -126,7 +126,7 @@ export function fragmentFlight(panel: FoilPanel, i: number, t: number): Flight {
   return {
     x: (dx / length) * speed * out + 0.25 * (unit(i, 6) - 0.5) * s,
     y: (dy / length) * speed * out - 0.5 * GRAVITY * gravityIn * s * s,
-    z: (0.5 + 1.6 * unit(i, 2)) * out - 0.3 * s * s,
+    z: (0.4 + 1.1 * unit(i, 2)) * out - 0.6 * s * s,
     pitch: spin(3) * s * (0.4 + 0.6 * flutter) + wobble,
     yaw: spin(4) * s * (0.4 + 0.6 * flutter),
     roll: spin(7) * s * 0.5 - wobble * 0.6,

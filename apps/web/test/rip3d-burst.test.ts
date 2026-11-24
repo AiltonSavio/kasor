@@ -48,7 +48,7 @@ it("behaves like foil: flung out, slowed by drag, pulled down by gravity until e
   for (const [i, p] of panels.entries()) {
     const early = fragmentFlight(p, i, 0.08);
     const later = fragmentFlight(p, i, 0.16);
-    const step1 = Math.hypot(early.x, early.y + 0.5 * 3.6 * (0.136 * 1.7) ** 2);
+    const step1 = Math.hypot(early.x, early.y + 0.5 * 5.2 * (0.136 * 1.5) ** 2);
     expect(step1).toBeGreaterThan(0.05);
     // gravity wins: by the end every piece is far below where it started
     expect(fragmentFlight(p, i, 1).y).toBeLessThan(-2.4);
