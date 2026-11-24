@@ -211,6 +211,24 @@ const SCREENS_ALL = [
   ["rip", "/dev/rip"],
   ["owned Card", "/dev/screens/owned"],
   ["trade ticket", "/dev/screens/ticket"],
+  ["Predictions: list", "/dev/screens/predict-list"],
+  ["Predictions: event", "/dev/screens/predict-event"],
+  ["Predictions: strikes", "/dev/screens/predict-strikes"],
+  ["Predictions: loading", "/dev/screens/predict-loading"],
+  ["Predictions: no market fits", "/dev/screens/predict-none"],
+  ["Predictions: moved price", "/dev/screens/predict-moved"],
+  ["Predictions: quoted figures", "/dev/screens/predict-quote"],
+  ["Predictions: no quote", "/dev/screens/predict-noquote"],
+  ["bet Card: placing", "/dev/predict/placing"],
+  ["bet Card: unfilled", "/dev/predict/unfilled"],
+  ["bet Card: open", "/dev/predict/open"],
+  ["bet Card: loss", "/dev/predict/loss"],
+  ["bet Card: waiting", "/dev/predict/waiting"],
+  ["bet Card: won, claim", "/dev/predict/won"],
+  ["bet Card: paid", "/dev/predict/paid"],
+  ["bet Card: lost", "/dev/predict/lost"],
+  ["bet Card: cancelled", "/dev/predict/cancelled"],
+  ["bet Card: not placed", "/dev/predict/failed"],
   ["live Card, long", "/dev/forfeit/live"],
   ["live Card, short", "/dev/forfeit/short"],
   ["live Card, overdue", "/dev/forfeit/overdue"],
@@ -253,6 +271,31 @@ for (const [mode, scale] of MODES) {
       const issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
       report(issues.length === 0, `${w}x${h}, ${mode}: ${name}`, issues.slice(0, 4).join("; "));
       if (issues.length && SHOTS) await shot(`layout-${name.replace(/[^a-z]+/gi, "-")}-${w}x${h}-${scale}.png`);
+    }
+  }
+}
+
+// On a wide window the event panel holds everything needed to decide and act, in view without scrolling: the outcomes, what it buys,
+// the fee, the two tiles, the rule sentence and the button.
+if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictions"))) {
+  for (const [w, h] of [[1440, 900], [1280, 800]]) {
+    for (const page of ["predict-event", "predict-quote"]) {
+      await open(`/dev/screens/${page}`, w, h, "100%");
+      const found = JSON.parse(await js(`(() => {
+        const panel = document.querySelector(".predict-detail");
+        if (!panel) return JSON.stringify({ missing: "event panel" });
+        const need = [".outcome-btns", ".predict-buys, .predict-note", ".stat-row", ".ticket-line-text", ".btn-place"];
+        const out = [];
+        for (const sel of need) {
+          const el = panel.querySelector(sel);
+          if (!el) { out.push(sel + " missing"); continue; }
+          const r = el.getBoundingClientRect();
+          if (r.top < 0 || r.bottom > innerHeight) out.push(sel + " out of view (" + Math.round(r.top) + " to " + Math.round(r.bottom) + " of " + innerHeight + ")");
+        }
+        return JSON.stringify(out);
+      })()`));
+      const issues = Array.isArray(found) ? found : [found.missing];
+      report(issues.length === 0, `${w}x${h}: ${page} panel is wholly in view`, issues.join("; "));
     }
   }
 }

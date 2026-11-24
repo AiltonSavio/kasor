@@ -1,0 +1,105 @@
+[
+ {
+  "eventId": "POLY-1448769",
+  "isActive": true,
+  "isLive": true,
+  "category": "crypto",
+  "subcategory": "btc",
+  "tags": [
+   "crypto",
+   "5m"
+  ],
+  "metadata": {
+   "slug": "btc-updown-5m-1795543500",
+   "title": "Bitcoin Up or Down - November 24, 1:05PM-1:10PM ET",
+   "isLive": false,
+   "series": "polymarket",
+   "eventId": "POLY-1448769",
+   "imageUrl": "https://polymarket-upload.s3.us-east-2.amazonaws.com/BTC+fullsize.png",
+   "subtitle": "",
+   "closeTime": "2026-11-24T18:10:00Z"
+  },
+  "volumeUsd": "153000000",
+  "volume24hr": "153000000",
+  "beginAt": "1795543500",
+  "closeCondition": "This market will close and expire after a winner is declared.",
+  "rulesPdf": "",
+  "markets": [
+   {
+    "provider": "polymarket",
+    "marketId": "POLY-7289471-0",
+    "status": "open",
+    "result": null,
+    "marketResultPubkey": null,
+    "title": "Up",
+    "openTime": 1795457122,
+    "closeTime": 1795543800,
+    "isTeamMarket": true,
+    "resolveAt": null,
+    "pricing": {
+     "buyYesPriceUsd": 70000,
+     "sellYesPriceUsd": 60000,
+     "sellNoPriceUsd": 0,
+     "buyNoPriceUsd": 0,
+     "volume": 153
+    },
+    "team": null,
+    "outcomes": [
+     "Up",
+     "Down"
+    ],
+    "conditionId": "0x01ade1bad2f820c4c74364a8860faf87a2000000000000000000000000000000",
+    "comboStatus": "disabled",
+    "marketOptions": [
+     {
+      "label": "Up",
+      "buyYes": true
+     }
+    ],
+    "sportsMarketType": null,
+    "sportsLine": null,
+    "periodType": null,
+    "periodNumber": null,
+    "gameNumber": null
+   },
+   {
+    "provider": "polymarket",
+    "marketId": "POLY-7289471-1",
+    "status": "open",
+    "result": null,
+    "marketResultPubkey": null,
+    "title": "Down",
+    "openTime": 1795457122,
+    "closeTime": 1795543800,
+    "isTeamMarket": true,
+    "resolveAt": null,
+    "pricing": {
+     "buyYesPriceUsd": 940000,
+     "sellYesPriceUsd": 930000,
+     "sellNoPriceUsd": 0,
+     "buyNoPriceUsd": 0,
+     "volume": 153
+    },
+    "team": null,
+    "outcomes": [
+     "Up",
+     "Down"
+    ],
+    "conditionId": "0x01ade1bad2f820c4c74364a8860faf87a2000000000000000000000000000000",
+    "comboStatus": "disabled",
+    "marketOptions": [
+     {
+      "label": "Down",
+      "buyYes": true
+     }
+    ],
+    "sportsMarketType": null,
+    "sportsLine": null,
+    "periodType": null,
+    "periodNumber": null,
+    "gameNumber": null
+   }
+  ],
+  "sportsMarketGroups": []
+ }
+]

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
+import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
@@ -14,6 +15,11 @@ import { reclaimOutcome, settleOutcome } from "@/lib/live";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { DEFAULT_MARKET } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
+import { getPositions } from "@/lib/predict/api";
+import { recoverBet } from "@/lib/predict/recover";
+import { type StoredBet, saveBet, takenPositions } from "@/lib/predict/store";
+import { describeBet } from "@/lib/predict/words";
+import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import {
   closeTrade,
@@ -31,6 +37,7 @@ import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
 import { PerpLoan } from "./PerpLoan";
+import { PredictionLoan } from "./PredictionLoan";
 import { Stage } from "./Stage";
 import { useWallet } from "./WalletContext";
 
@@ -66,6 +73,27 @@ function TradeSteps({ trade }: { trade: SimulatedTrade }) {
   );
 }
 
+/** Until the first read of a bet comes back, the Card says it is being placed. */
+const PLACING_READ: BetRead = {
+  state: { kind: "placing" },
+  canClaim: false,
+  announcedContractsMicro: null,
+  figures: { entryPriceUsd: null, markPriceUsd: null, valueUsd: null, pnlUsd: null, paysIfRightUsd: null },
+};
+
+/** Where the bet stands, in the Player's words, on the screens after an exit. */
+function BetSteps({ bet, read }: { bet: StoredBet; read: BetRead | undefined }) {
+  if (!read) return null;
+  const words = describeBet(read.state, read.figures.pnlUsd);
+  return (
+    <div className="steps-trade">
+      <p className="bet-state">
+        <strong>Your bet: {words.label}.</strong> {bet.kind === "failed" ? bet.message : words.line}
+      </p>
+    </div>
+  );
+}
+
 /**
  * The Loan for one Card, read from the chain: the live Card while it is drawn, the result of an exit, or what a Player
  * finds when someone else settled while they were away.
@@ -79,7 +107,11 @@ export function LoanView({ card }: { card: string }) {
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [failed, setFailed] = useState(false);
   const [claimable, setClaimable] = useState<bigint>(0n);
-  const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | undefined>();
+  /** What the Player just collected, kept to say so once the button has gone. */
+  const [collected, setCollected] = useState<bigint>();
+  const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | "claim" | undefined>();
+  const [bet, setBet] = useState<StoredBet>();
+  const [betRead, setBetRead] = useState<BetRead>();
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<Result>();
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -92,6 +124,7 @@ export function LoanView({ card }: { card: string }) {
     setLoan(l ?? null);
     setInfo(c);
     setTrade(loadTrade(card));
+    setBet(loadBet(card));
   }, [card]);
 
   useEffect(() => {
@@ -99,6 +132,58 @@ export function LoanView({ card }: { card: string }) {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);
     return () => clearInterval(id);
   }, [load]);
+
+  // A Loan this browser remembers no bet for: on mainnet the bet is looked for among the Player's positions at Jupiter, so a real bet is
+  // never lost from view when storage was cleared or the Card is opened on another device. Elsewhere, or when none is found, the Card
+  // shows the Loan alone.
+  const loanDrawnAt = loan?.drawnAt;
+  const loanPrincipal = loan?.principal;
+  useEffect(() => {
+    if (NETWORK !== "mainnet" || !wallet || loanDrawnAt === undefined || loanPrincipal === undefined) return;
+    if (loadBet(card) || loadTrade(card)) return;
+    let cancelled = false;
+    getPositions(wallet.address)
+      .then((positions) => {
+        if (cancelled || loadBet(card)) return;
+        const found = recoverBet({
+          card,
+          owner: wallet.address,
+          drawnAt: loanDrawnAt,
+          principal: loanPrincipal,
+          positions,
+          taken: takenPositions(),
+        });
+        if (!found) return;
+        saveBet(found);
+        setBet(found);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [card, wallet, loanDrawnAt, loanPrincipal]);
+
+  // The bet, if the Player placed one: read now and again as often as its state needs, until nothing more can change.
+  const hasBet = bet !== undefined;
+  useEffect(() => {
+    if (!hasBet) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      const stored = loadBet(card);
+      if (!stored) return;
+      const read = await readBetState(stored);
+      if (cancelled) return;
+      setBetRead(read);
+      const wait = nextPollDelayMs(read.state);
+      if (wait !== null) timer = setTimeout(tick, wait);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [hasBet, card]);
 
   // The market's price since the position's entry, from Coinbase's candles; read again each minute while the trade is open.
   const filledAt = trade?.filledAt;
@@ -250,12 +335,25 @@ export function LoanView({ card }: { card: string }) {
     }
   };
 
+  const claimWinnings = async () => {
+    if (!wallet || !bet || !betRead) return;
+    setBusy("claim");
+    setError(undefined);
+    const out = await runClaim({ wallet, stored: bet, state: betRead.state, onProgress: () => undefined });
+    if (!out.ok) setError(out.message);
+    const stored = loadBet(card);
+    if (stored) setBetRead(await readBetState(stored));
+    setBusy(undefined);
+  };
+
   const collect = async () => {
     if (!wallet) return;
     setBusy("collect");
     setError(undefined);
     try {
+      const amount = claimable;
       await collectClaim(wallet);
+      setCollected(amount);
       await refreshClaim();
     } catch (e) {
       setError(describeError(e));
@@ -300,7 +398,7 @@ export function LoanView({ card }: { card: string }) {
         <div className="below center">
           <h1 className="title">{result.headline}</h1>
           <p className="subtitle">{result.line}</p>
-          {trade ? <TradeSteps trade={trade} /> : null}
+          {trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : null}
         </div>
         <div className="actions">
           <Link className="btn primary" href="/">
@@ -318,12 +416,13 @@ export function LoanView({ card }: { card: string }) {
         name={info.name}
         imageUrl={info.imageUrl}
         mine={wallet !== undefined && info.owner === wallet.address}
-        hadTrade={trade !== undefined}
+        hadTrade={trade !== undefined || bet !== undefined}
         exit={exit}
         exitRead={exitRead}
-        steps={trade ? <TradeSteps trade={trade} /> : undefined}
+        steps={trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : undefined}
         error={error}
         claimable={claimable}
+        collected={collected}
         busy={busy !== undefined}
         onCollect={collect}
       />
@@ -358,6 +457,25 @@ export function LoanView({ card }: { card: string }) {
           { time: Math.floor(Date.now() / 1000), price: price ?? trade.entryPrice },
         )
       : [];
+  if (bet && !trade) {
+    return (
+      <PredictionLoan
+        name={info.name}
+        imageUrl={info.imageUrl}
+        loan={loan}
+        bet={bet}
+        read={betRead ?? PLACING_READ}
+        now={now}
+        isPlayer={isPlayer}
+        busy={busy}
+        error={error}
+        facts={<CardData card={card} />}
+        onClaim={claimWinnings}
+        onReclaim={reclaim}
+        onGiveUp={giveUp}
+      />
+    );
+  }
   return (
     <PerpLoan
       name={info.name}
