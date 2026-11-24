@@ -949,6 +949,17 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
         failed_at > closed_at,
         "the Core failure came after the sweep: {error}"
     );
+    assert_eq!(
+        lines[failed_at],
+        format!("Program {CORE_PROGRAM} failed: custom program error: 0x9"),
+        "Core refused the transfer with the error it gives a frozen Card"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("permanent_freeze_delegate.rs") && l.ends_with("Reject")),
+        "because the permanent freeze delegate rejected it: {error}"
+    );
     assert_eq!(f.s.w.h.svm.get_account(&token), account_before);
     assert_eq!(
         claim_balance(&f.s),

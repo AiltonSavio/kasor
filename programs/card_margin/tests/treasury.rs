@@ -486,3 +486,28 @@ fn two_payments_built_against_the_same_total_pay_once() {
     );
     assert_eq!(config(&s.w).forfeited_unpaid, 60 * USDC);
 }
+
+/// The one case the expected total does not stop: a repayment is retried after forfeitures, in between, have brought the
+/// total back to the very figure the admin expected. The program cannot tell the retry from a new payment, so it pays
+/// again, and what it pays is real forfeited principal. The README says to read the Config before any retry.
+#[test]
+fn a_retry_pays_again_when_forfeitures_bring_the_total_back_to_the_expected_figure() {
+    let mut s = setup();
+    set_config(&mut s.w, |c| c.forfeited_unpaid = 100 * USDC);
+    let admin = s.w.admin.pubkey();
+    let intent = |s: &Setup| repay_forfeited_ix(&admin, &s.w.admin_token, 40 * USDC, 100 * USDC);
+    let pool = s.w.h.token_balance(&pool_token());
+    s.w.h.send(&s.w.admin, &[], &[intent(&s)]).unwrap();
+    assert_eq!(config(&s.w).forfeited_unpaid, 60 * USDC);
+    // Forfeitures since then add 40 of principal (written into the Config here, instead of five real forfeitures).
+    set_config(&mut s.w, |c| c.forfeited_unpaid += 40 * USDC);
+    s.w.h
+        .send(&s.w.admin, &[], &[intent(&s)])
+        .expect("the retry matches the total again");
+    assert_eq!(config(&s.w).forfeited_unpaid, 60 * USDC);
+    assert_eq!(
+        s.w.h.token_balance(&pool_token()),
+        pool + 80 * USDC,
+        "paid twice, both times against real forfeited principal"
+    );
+}
