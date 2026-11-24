@@ -402,7 +402,8 @@
         {
           "name": "caller",
           "docs": [
-            "Anyone. Pays nothing and never receives the Card."
+            "Anyone, the Treasury and the Player included. Pays the transaction fee and no USDC, receives the receipt account's",
+            "rent, and cannot choose the Card's recipient: the Card goes to the Config's Treasury."
           ],
           "writable": true,
           "signer": true
@@ -918,6 +919,10 @@
       "args": [
         {
           "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "expected_unpaid",
           "type": "u64"
         }
       ]
@@ -1781,6 +1786,11 @@
       "code": 6066,
       "name": "AboveForfeitedUnpaid",
       "msg": "The amount is above the forfeited principal not yet paid back"
+    },
+    {
+      "code": 6067,
+      "name": "ForfeitedTotalChanged",
+      "msg": "The forfeited total is not the one the admin expected"
     }
   ],
   "types": [

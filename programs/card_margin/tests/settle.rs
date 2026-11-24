@@ -1125,19 +1125,34 @@ fn a_stranger_settles_after_the_deadline_when_the_players_account_has_become_exe
     s.w.h.svm.set_account(key, account).unwrap();
     s.w.h.set_time(deadline(&s));
     let sale = Sale::by_stranger(&mut s, FLOOR);
+    let flags = s.w.h.svm.get_account(&key).unwrap();
+    assert!(
+        flags.executable,
+        "the Player's account is executable just before the Settle"
+    );
+    assert_eq!(flags.owner, solana_sdk::bpf_loader_upgradeable::id());
     let loan_rent =
         s.w.h
             .svm
             .get_account(&loan_address(&s.card))
             .unwrap()
             .lamports;
-    let player_before = s.w.h.svm.get_account(&key).unwrap().lamports;
+    let caller = sale.caller.pubkey();
+    let (player_before, caller_before) = (
+        flags.lamports,
+        s.w.h.svm.get_account(&caller).unwrap().lamports,
+    );
     settle(&mut s, &sale).unwrap();
     assert!(loan(&s.w, &s.card).is_none());
     assert_eq!(
         s.w.h.svm.get_account(&key).unwrap().lamports,
         player_before + loan_rent,
         "the executable Player's balance rose by exactly the Loan's rent"
+    );
+    let caller_after = s.w.h.svm.get_account(&caller).unwrap().lamports;
+    println!(
+        "caller delta {}",
+        caller_after as i64 - caller_before as i64
     );
 }
 

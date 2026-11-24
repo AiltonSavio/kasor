@@ -96,6 +96,6 @@ describe("a Deposited Loan's Reclaim on a Config nobody has migrated", () => {
       collection,
       expectedLoanNumber: 1n,
     });
-    await expect(send(svm, player, [withConfig])).rejects.toThrow(/AccountDidNotDeserialize|3003/);
+    await expect(send(svm, player, [withConfig])).rejects.toThrow(/AccountDidNotDeserialize/);
   });
 });
