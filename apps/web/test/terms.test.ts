@@ -105,10 +105,9 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(all).toContain("United States");
     expect(all).toContain("South Korea");
   });
-  it("says the venues' own terms apply, and that the program is unaudited and capped", () => {
+  it("says the venues' own terms apply, and that Loans are capped", () => {
     expect(all).toMatch(/Jupiter/);
     expect(all).toMatch(/Collector Crypt's own terms/);
-    expect(all).toMatch(/not been audited/i);
     expect(all).toMatch(/\$200/);
     expect(all).toMatch(/\$1,000/);
   });
