@@ -14,6 +14,7 @@ import {
   TEAR_Y,
   writeSheet,
 } from "@/lib/rip3d/pouch";
+import { RING, ringAngle, slabOrbit } from "@/lib/rip3d/ring";
 import {
   beginDrag,
   dragTo,
@@ -27,6 +28,7 @@ import {
 import { advanceAfterTear, HOLD_AT_MS, type Phase, phaseAt } from "@/lib/rip3d/timeline";
 import { FoilBurst } from "./foil-burst";
 import { foilMaterial } from "./pack-mesh";
+import { RibbonMesh } from "./ribbon-mesh";
 
 export interface RipTextures {
   packFront: THREE.Texture;
@@ -43,6 +45,8 @@ export interface RipSceneOptions {
   accent: string;
   /** Where the Reveal draws its slab, in pixels; read every frame. The slab turns onto exactly that place. */
   getSlabRect?: () => Rect | undefined;
+  getTickerText?: () => string;
+  font?: string;
   onPhase?: (phase: Phase) => void;
 }
 
@@ -117,7 +121,7 @@ function sheetMesh(grid: Grid, material: THREE.Material): { mesh: THREE.Mesh; po
 }
 
 /**
- * The torn pack flies back and bursts. The slab rises back first. Reveal owns the ticker crown.
+ * The torn pack flies back and bursts. The slab rises back first. The ticker circles the slab and finishes above its face.
  */
 export class RipScene {
   private readonly renderer: THREE.WebGLRenderer;
@@ -125,6 +129,8 @@ export class RipScene {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly onPhase: (phase: Phase) => void;
   private readonly getSlabRect: () => Rect | undefined;
+  private readonly ribbon: RibbonMesh;
+  private readonly getTickerText: () => string;
   private readonly fragments: FoilBurst;
   private readonly impactGlow: THREE.Sprite;
   private readonly accent: THREE.Color;
@@ -326,6 +332,9 @@ export class RipScene {
     this.motes.frustumCulled = false;
     this.scene.add(this.motes);
 
+    this.ribbon = new RibbonMesh(options.font ?? "system-ui, sans-serif");
+    this.getTickerText = options.getTickerText ?? (() => "");
+    this.scene.add(this.ribbon.group);
     this.fragments = new FoilBurst(frontMaterial, this.environment);
     this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
     this.impactGlow.position.z = -0.25;
@@ -569,6 +578,7 @@ export class RipScene {
     this.drawPouch(clock.phase, e, dt, since ?? 0);
     this.drawStage(e);
     this.drawCard(clock.phase, clock.t, e);
+    this.drawRibbon(clock.phase, clock.t);
 
     // The studio turns slowly and leans with the finger, so highlights travel over the foil.
     for (const m of [...this.packMaterials, this.stripMaterial]) {
@@ -753,6 +763,26 @@ export class RipScene {
     this.glass.envMapIntensity = 2.4 * glass;
     this.glass.visible = glass > 0.001;
     void t;
+  }
+
+  private drawRibbon(phase: Phase, t: number) {
+    const orbit = slabOrbit(phase, t);
+    const ribbon = this.ribbon;
+    ribbon.group.visible = this.card.visible && orbit.sweep > 0;
+    if (!ribbon.group.visible) return;
+    const { position, scale } = this.card;
+    ribbon.group.position.set(
+      position.x,
+      position.y + ((0.5 - orbit.centreY) * scale.y) / this.cardAspect,
+      position.z + ART_Z * scale.x,
+    );
+    ribbon.setText(this.getTickerText());
+    ribbon.update(
+      RING.radius * scale.x,
+      (orbit.span * scale.y) / this.cardAspect,
+      orbit.sweep,
+      ringAngle(Number(document.timeline.currentTime ?? performance.now())),
+    );
   }
 
   /** Frees everything the scene made or was given. The host frees the renderer. */

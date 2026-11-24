@@ -73,7 +73,7 @@ export function TickerRing() {
   } as CSSProperties;
 
   return (
-    <div ref={host} className="ring" style={style} aria-hidden="true">
+    <div ref={host} className="ring" data-ticker={text} style={style} aria-hidden="true">
       {tape && width > 0 ? (
         <div className="ring-orbit">
           <div className="ring-spin">

@@ -1,3 +1,5 @@
+import type { Phase } from "./timeline";
+
 /**
  * The ticker ring: the product's band of prices as a real ring that circles the card, slightly tilted, passing behind it and
  * in front of it on the face-up Reveal.
@@ -17,6 +19,18 @@ export const RING = {
   tapePx: 64,
   segments: 36,
 } as const;
+
+/** The live tape winds once around the rising slab. Its ends meet as the card turns face up. */
+export function slabOrbit(phase: Phase, t: number) {
+  const ease = (value: number) => {
+    const k = Math.max(0, Math.min(1, value));
+    return k * k * (3 - 2 * k);
+  };
+  const visible = phase === "rise" || phase === "settle" || phase === "flip" || phase === "done";
+  const sweep = phase === "rise" ? ease((t - 0.42) / 0.58) : Number(visible);
+  const lift = phase === "done" ? 1 : phase === "flip" ? ease(t) : 0;
+  return { sweep, centreY: RING.centreY + (0.43 - RING.centreY) * (1 - lift), span: 0.28 * (1 - lift) };
+}
 
 /** The orbit angle at a moment of a shared clock, so the rip and the Reveal turn together. */
 export const ringAngle = (ms: number): number => ((ms / 1000) * RING.speed) % (Math.PI * 2);

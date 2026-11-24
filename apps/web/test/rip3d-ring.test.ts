@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandHeight, RING, RING_PERIOD_S, ringAngle } from "@/lib/rip3d/ring";
+import { bandHeight, RING, RING_PERIOD_S, ringAngle, slabOrbit } from "@/lib/rip3d/ring";
 
 describe("the ticker ring", () => {
   it("is a crown round the top of the slab: a slight tilt, centred above the top edge", () => {
@@ -33,4 +33,15 @@ describe("the ticker ring", () => {
     expect(ringAngle(1000)).toBeCloseTo(RING.speed);
     expect(ringAngle(RING_PERIOD_S * 1000 + 40)).toBeCloseTo(ringAngle(40), 6);
   });
+});
+
+it("circles the rising slab and reaches the crown only at the face-up handover", () => {
+  expect(slabOrbit("burst", 1).sweep).toBe(0);
+  expect(slabOrbit("rise", 0).sweep).toBe(0);
+  expect(slabOrbit("rise", 0.8).sweep).toBeGreaterThan(0.25);
+  expect(slabOrbit("settle", 0.8).sweep).toBe(1);
+  expect(slabOrbit("settle", 0.8).centreY).toBeGreaterThan(0.2);
+  expect(slabOrbit("flip", 0.5).centreY).toBeGreaterThan(RING.centreY);
+  expect(slabOrbit("flip", 1)).toMatchObject({ sweep: 1, centreY: RING.centreY, span: 0 });
+  expect(slabOrbit("done", 1)).toEqual(slabOrbit("flip", 1));
 });

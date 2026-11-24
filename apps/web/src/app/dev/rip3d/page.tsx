@@ -126,6 +126,7 @@ function Dev() {
           forceNoWebgl={q.get("webgl") === "off"}
           stats={stats.current}
           manual={q.get("manual") === "1"}
+          getTickerText={() => document.querySelector<HTMLElement>(".stage .ring")?.dataset.ticker ?? ""}
           getSlabRect={() =>
             document.querySelector(".stage-slab .slab")?.getBoundingClientRect() ?? undefined
           }
