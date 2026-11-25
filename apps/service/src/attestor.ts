@@ -489,7 +489,15 @@ export async function preflightDraw(
     try {
       const account = await deps.chain.getAccount(card);
       if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
-        const refusal = await pnftRefusal(deps, { card, player });
+        // After the Deposit the Card is in its Custody and the Player's own account is empty, so a borrow that is resumed
+        // (the Draw failed, the page was closed) is judged by the Custody's holding, as the real Draw is. Before it, by the
+        // Player's own. The chain decides which: a Deposited Loan of this Player.
+        const [loanAddress] = await findCardMarginPda("loan", card);
+        const loan = await deps.chain.getLoan(loanAddress);
+        const resumed =
+          loan?.standard === STANDARD_PNFT && loan.state === LoanState.Deposited && loan.player === player;
+        const [custody] = await findCardMarginPda("custody", card);
+        const refusal = await pnftRefusal(deps, resumed ? { card, custody } : { card, player });
         if (refusal) return result(refusal);
       } else if (account?.owner !== CORE_PROGRAM) {
         return result(

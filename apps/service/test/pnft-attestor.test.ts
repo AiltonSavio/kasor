@@ -11,6 +11,7 @@ import {
 import {
   type Address,
   address,
+  generateKeyPairSigner,
   getAddressEncoder,
   getBase64Encoder,
   getTransactionDecoder,
@@ -446,12 +447,12 @@ describe("the preflight for a pNFT, through the same checks", () => {
     return mine;
   }
   const ask = async (t: Awaited<ReturnType<typeof setup>>, card: string | undefined = PNFT_MINT) => {
-    if (!t.state.accounts.has((await custodyHolds(t.player.address)).token.address)) await holding(t);
     return preflightDraw({ player: t.player.address, principal: (20n * USDC).toString(), card }, t.deps);
   };
 
   it("refuses a Card the Player's own associated account does not hold, or whose record is locked or delegated, before a Deposit that would fail", async () => {
     const away = await setup();
+    away.state.loans.clear(); // before the Deposit: no Loan yet
     // held somewhere else: the associated account of the Player is empty
     const refusedAway = await preflightDraw(
       { player: away.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
@@ -480,6 +481,7 @@ describe("the preflight for a pNFT, through the same checks", () => {
     ];
     for (const spoil of spoilers) {
       const t = await setup();
+      t.state.loans.clear();
       spoil(await holding(t), t);
       expect(
         await preflightDraw(
@@ -488,6 +490,39 @@ describe("the preflight for a pNFT, through the same checks", () => {
         ),
       ).toMatchObject({ ok: false, reason: "card-encumbered" });
     }
+  });
+
+  it("resumes a borrow after the Deposit: with this Player's Deposited Loan it checks the Custody's holding, not the Player's account, which is empty by then", async () => {
+    const t = await setup();
+    expect(
+      await preflightDraw(
+        { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        t.deps,
+      ),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("still judges the Custody's record and token account on a resume, and ignores another Player's Loan", async () => {
+    const spoiled = await setup();
+    spoiled.state.accounts.set(
+      spoiled.held.record.address,
+      patched(spoiled.held.record, (d) => (d[2] = 1)),
+    );
+    expect(
+      await preflightDraw(
+        { player: spoiled.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        spoiled.deps,
+      ),
+    ).toMatchObject({ ok: false, reason: "card-encumbered" });
+    // someone else's Deposited Loan is no reason to look at the Custody: this Player's own account is what must hold it
+    const other = await setup();
+    const stranger = await generateKeyPairSigner();
+    expect(
+      await preflightDraw(
+        { player: stranger.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        other.deps,
+      ),
+    ).toMatchObject({ ok: false, reason: "card-not-held" });
   });
 
   it("passes a clean pNFT, and checks nothing about the Card when none is named", async () => {
@@ -523,8 +558,10 @@ describe("the preflight for a pNFT, through the same checks", () => {
     expect(revision.alerts).toHaveLength(1);
   });
 
-  it("does not look at the Custody, since the Card is still in the Player's wallet", async () => {
+  it("does not look at the Custody before a Deposit, since the Card is still in the Player's wallet", async () => {
     const t = await setup();
+    t.state.loans.clear();
+    await holding(t);
     t.state.accounts.delete(t.held.token.address);
     t.state.accounts.delete(t.held.record.address);
     expect(await ask(t)).toMatchObject({ ok: true });
