@@ -6,7 +6,7 @@ import { payingLine } from "@/lib/approval";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
-import { collectClaim, readClaimBalance } from "@/lib/claim";
+import { readClaimBalance } from "@/lib/claim";
 import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/flow";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
@@ -14,11 +14,11 @@ import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
 import { saveReceipt } from "@/lib/receipts";
 import { cardPath, packPath } from "@/lib/routes";
-import { Collect } from "./Collect";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
 import { useRip } from "./RipProvider";
+import { ShareNotice } from "./ShareNotice";
 import { useWallet } from "./WalletContext";
 
 const STAGES: Record<RipStage, string> = {
@@ -40,8 +40,6 @@ export function App({
   const guide = useGuide();
   const ripper = useRip();
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [collectSignature, setCollectSignature] = useState<string>();
   const [leaving, setLeaving] = useState(false);
   const [claimable, setClaimable] = useState<bigint>(0n);
   const [packs, setPacks] = useState<Pack[]>();
@@ -65,22 +63,6 @@ export function App({
   useEffect(() => {
     void refreshClaim();
   }, [refreshClaim]);
-
-  const collect = async () => {
-    if (!wallet) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const signature = await collectClaim(wallet);
-      saveReceipt(wallet.address, "collect", signature);
-      setCollectSignature(signature);
-      await refreshClaim();
-    } catch (e) {
-      setError(describeError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const loadPacks = useCallback(async () => {
     setPacksError(false);
@@ -171,7 +153,7 @@ export function App({
         ? `Need ${formatUsdc(needMore)} more`
         : `Rip · $${pack.price}`
       : "Rip",
-    disabled: busy || leaving || (wallet !== undefined && !afford),
+    disabled: leaving || (wallet !== undefined && !afford),
     onRip: ripPackNow,
     hint:
       wallet && needMore !== undefined ? (
@@ -198,7 +180,7 @@ export function App({
       index={index}
       onIndex={setIndex}
       onOpen={(opened) => router.push(packPath(opened.code))}
-      collect={<Collect amount={claimable} busy={busy} onCollect={collect} signature={collectSignature} />}
+      collect={<ShareNotice amount={claimable} />}
       rip={rip}
       error={error}
       leaving={leaving}
