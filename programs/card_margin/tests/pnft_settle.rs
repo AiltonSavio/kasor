@@ -177,6 +177,22 @@ fn the_player_settles_and_every_lamport_is_accounted_for() {
     );
 }
 
+/// Token Metadata's own reader, in the real binary, moves a Card whose Custody record is in the older 47-byte form.
+#[test]
+fn a_card_whose_custody_record_has_47_bytes_is_settled_through_token_metadata() {
+    let mut s = pnft_drawn();
+    let record = s.k.custody_record;
+    s.w.h.patch(&record, |d| d.truncate(47));
+    assert_eq!(s.w.h.svm.get_account(&record).unwrap().data.len(), 47);
+    let sale = s.sale_by_player(FLOOR);
+    s.settle(&sale).expect("a 47-byte Custody record settles");
+    assert!(s.loan().is_none());
+    assert_eq!(
+        s.w.h.token_balance(&ata(&pk(DESTINATION_OWNER), &s.k.mint)),
+        1
+    );
+}
+
 #[test]
 fn another_wallet_may_pay_for_the_players_own_settle() {
     let mut s = pnft_drawn();
@@ -231,15 +247,62 @@ fn a_stranger_settles_after_the_deadline_and_the_players_share_goes_to_the_claim
 
 #[test]
 fn an_executable_player_is_credited_only_the_loans_rent_at_a_strangers_settle() {
+    for receipt_exists in [false, true] {
+        let mut s = pnft_drawn();
+        let (player, k) = (s.player.pubkey(), s.k.clone());
+        let loan_rent = s.lamports(&loan_address(&k.mint));
+        let receipt = custody_token_address(&k.mint);
+        if receipt_exists {
+            set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &k.custody, 0);
+        }
+        let sale = s.sale_by_stranger(FLOOR);
+        let stranger = sale.caller.pubkey();
+        s.make_executable(&player);
+        let (before, stranger_before) = (s.lamports(&player), s.lamports(&stranger));
+        s.settle(&sale)
+            .expect("an executable Player does not stop a stranger's Settle");
+        assert_eq!(
+            s.lamports(&player),
+            before + loan_rent,
+            "the Player is credited the Loan's rent only (receipt exists: {receipt_exists})"
+        );
+        // The stranger pays the fee and the destination's token account; the record refund and the new record cancel, and
+        // an existing receipt account's rent comes back to the stranger when it closes.
+        let receipt_rent = if receipt_exists {
+            TOKEN_ACCOUNT_RENT
+        } else {
+            0
+        };
+        assert_eq!(
+            s.lamports(&stranger),
+            stranger_before - 2 * SIGNATURE_FEE - TOKEN_ACCOUNT_RENT + receipt_rent,
+            "the stranger's lamports, exactly (receipt exists: {receipt_exists})"
+        );
+        assert_eq!(
+            s.w.h.token_balance(&claim_token_address(&player)),
+            FLOOR - DEBT,
+            "the Player's share is in the Claim account (receipt exists: {receipt_exists})"
+        );
+    }
+}
+
+/// A stranger's Settle is paid by the stranger: another wallet's signature cannot be put to work for the receipt account
+/// and the destination's accounts of a Settle the Player never asked for.
+#[test]
+fn a_strangers_settle_must_be_paid_by_the_stranger() {
     let mut s = pnft_drawn();
-    let (player, k) = (s.player.pubkey(), s.k.clone());
-    let loan_rent = s.lamports(&loan_address(&k.mint));
-    let sale = s.sale_by_stranger(FLOOR);
-    s.make_executable(&player);
-    let before = s.lamports(&player);
-    s.settle(&sale)
-        .expect("an executable Player does not stop a stranger's Settle");
-    assert_eq!(s.lamports(&player), before + loan_rent);
+    let mut sale = s.sale_by_stranger(FLOOR);
+    let other = s.funded(5_000_000_000);
+    sale.payer = Keypair::from_bytes(&other.to_bytes()).unwrap();
+    refused(
+        &mut s,
+        &sale,
+        "PayerNotCaller",
+        "a stranger's Settle with another payer",
+    );
+    let mut sale = s.sale_by_stranger(FLOOR);
+    sale.payer = Keypair::from_bytes(&sale.caller.to_bytes()).unwrap();
+    s.settle(&sale).expect("the stranger pays for it");
 }
 
 #[test]
@@ -449,10 +512,7 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
 #[test]
 fn the_settle_passes_none_or_refuses_another_account() {
     let other = Pubkey::new_unique();
-    let mut s = pnft_drawn();
-    let metadata = s.k.metadata;
     // The Metadata names the Foundation rule set, another account is passed.
-    let _ = &mut s;
     let mut s = pnft_drawn();
     s.k.rule_set = Some(other);
     let sale = s.sale_by_player(FLOOR);
@@ -465,6 +525,7 @@ fn the_settle_passes_none_or_refuses_another_account() {
 
     // Repointed to none: allowed, passed as absent, and the Settle completes.
     let mut s = pnft_drawn();
+    let metadata = s.k.metadata;
     s.w.h.patch(&metadata, |d| {
         let at = rule_set_tag_offset(d);
         d[at] = 0;
@@ -630,33 +691,40 @@ fn an_executable_player_can_settle_when_a_sponsor_pays() {
     );
 }
 
+/// A payer that carries data is refused whoever owns it: an account of this program, and a System-owned one (a nonce
+/// account has 80 bytes), which passes the owner test alone.
 #[test]
 fn the_payer_must_be_a_plain_wallet() {
-    let mut s = pnft_drawn();
-    let sale = s.sale_by_player(FLOOR);
-    let payer = s.funded(5_000_000_000);
-    // The payer signs but the account is owned by a program and carries data.
-    s.w.h
-        .svm
-        .set_account(
-            payer.pubkey(),
-            solana_sdk::account::Account {
-                lamports: 5_000_000_000,
-                data: vec![1, 2, 3],
-                owner: card_margin::ID,
-                executable: false,
-                rent_epoch: 0,
-            },
-        )
-        .unwrap();
-    let mut sale = sale;
-    sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
-    refused(
-        &mut s,
-        &sale,
-        "PayerNotPlainWallet",
-        "a payer that carries data",
-    );
+    for (owner, what) in [
+        (
+            card_margin::ID,
+            "a payer owned by the program that carries data",
+        ),
+        (
+            solana_sdk::system_program::ID,
+            "a System-owned payer that carries 80 bytes",
+        ),
+    ] {
+        let mut s = pnft_drawn();
+        let mut sale = s.sale_by_player(FLOOR);
+        let payer = s.funded(5_000_000_000);
+        // The payer signs but the account carries data.
+        s.w.h
+            .svm
+            .set_account(
+                payer.pubkey(),
+                solana_sdk::account::Account {
+                    lamports: 5_000_000_000,
+                    data: vec![1; 80],
+                    owner,
+                    executable: false,
+                    rent_epoch: 0,
+                },
+            )
+            .unwrap();
+        sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
+        refused(&mut s, &sale, "PayerNotPlainWallet", what);
+    }
 }
 
 /// The longest memo `settle_pnft` accepts is 100 bytes (Collector Crypt's buyback memos are about 50), so a Settle with a
@@ -703,6 +771,13 @@ fn a_destination_record_that_is_locked_or_delegated_is_refused() {
             }) as Box<dyn Fn(&mut Vec<u8>)>,
         ),
         ("a locked record", Box::new(|d: &mut Vec<u8>| d[2] = 1)),
+        (
+            "a Sale delegate role on its own",
+            Box::new(|d: &mut Vec<u8>| {
+                d[5] = 1;
+                d[6] = 0;
+            }),
+        ),
     ] {
         let mut s = pnft_drawn();
         let destination = pk(DESTINATION_OWNER);

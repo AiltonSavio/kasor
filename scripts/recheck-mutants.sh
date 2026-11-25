@@ -6,6 +6,14 @@
 # a failing test; a build fails for any reason but the version assertion; the final rebuild fails; or the sources differ
 # from what they were at the start. The sources are restored on exit, interruption included.
 # `CHECK_ONLY=1 ./scripts/recheck-mutants.sh` only checks that every pattern matches exactly once.
+# Every run prints how many mutants it selected and how many it completed (reached a verdict for), and exits non-zero
+# when it selected none (an `ONLY` filter that matches nothing must not look like a pass) or completed fewer than it
+# selected.
+# Stale build output: cargo rebuilds a crate only when a source file is newer than its last build, and a tree copied with
+# preserved modification times (rsync -a, git checkout) can carry sources older than the `target/` directory of an earlier
+# commit, so a build could reuse a binary that does not contain the sources under test. Before the clean run every source
+# under programs/ gets a fresh modification time and target/deploy and target/idl are removed, so the clean run and the
+# first mutant build from the files on disk. Each mutant file is touched when it is changed and when it is restored.
 # A mutant is killed only when cargo prints `test result: FAILED` and names a test under `failures:`. The run stops at
 # once if a backup, a restore or a snapshot fails, and compares every restored file with its starting hash. A full run
 # needs EXPECTED_SOURCE_HASH, the output of ./scripts/source-hash.sh taken on the machine the commit lives on, and fails
@@ -16,6 +24,8 @@ export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/b
 S=programs/card_margin/src
 LOG=${TMPDIR:-/tmp}/recheck
 status=0
+selected=0
+completed=0
 touched=()
 in_git() { git rev-parse --git-dir >/dev/null 2>&1; }
 snapshot() { find programs -type f -not -path '*/target/*' | sort | xargs sha256sum | sha256sum; }
@@ -45,6 +55,7 @@ run_mutant() {
   local name=$1 expect=$2; shift 2
   # ONLY=<regex> runs just the mutants whose name matches, for checking new ones; the full run never sets it.
   if [ -n "${ONLY:-}" ] && ! [[ $name =~ $ONLY ]]; then return; fi
+  selected=$((selected + 1))
   local ok=1
   if [ "${CHECK_ONLY:-}" = 1 ]; then
     while [ $# -gt 0 ]; do
@@ -52,6 +63,7 @@ run_mutant() {
       if [ "$n" != 1 ]; then echo "$name: PATTERN MATCHES $n TIMES in $1: $2"; status=1; fi
       shift 3
     done
+    completed=$((completed + 1))
     return
   fi
   while [ $# -gt 0 ]; do
@@ -61,6 +73,7 @@ run_mutant() {
       touched+=("$1")
     fi
     apply "$1" "$2" "$3" || { echo "$name: PATTERN DOES NOT MATCH EXACTLY ONCE in $1: $2"; ok=0; status=1; }
+    touch "$1"
     shift 3
   done
   if [ $ok = 1 ]; then
@@ -86,6 +99,7 @@ run_mutant() {
       fi
     fi
   fi
+  [ $ok = 1 ] && completed=$((completed + 1))
   restore
 }
 
@@ -97,6 +111,8 @@ if [ "${CHECK_ONLY:-}" != 1 ]; then
   if find programs -name '*.orig' | grep -q .; then echo "A .orig file is left over from a killed run; refusing to start"; exit 1; fi
   if in_git && [ -n "$(git status --porcelain -- programs/)" ]; then echo "programs/ has uncommitted changes; refusing to start"; exit 1; fi
   start_snapshot=$(snapshot) || stop "taking the starting snapshot failed"
+  find programs -type f -not -path '*/target/*' -exec touch {} + || { echo "touching the sources failed"; exit 1; }
+  rm -rf target/deploy target/idl
   echo "clean run first: ./scripts/test.sh"
   if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
   echo "clean run passes"
@@ -237,12 +253,8 @@ run_mutant pnft-amount-unchecked test $S/pnft_asset.rs "facts.mint == *mint && f
 run_mutant pnft-holder-delegate-unchecked test $S/pnft_asset.rs "!facts.has_delegate && !facts.has_close_authority,
         CardMarginError::PnftEncumbered" "true,
         CardMarginError::PnftEncumbered"
-run_mutant pnft-record-state-unchecked test $S/pnft_asset.rs "require!(
-        facts.state == TOKEN_STATE_UNLOCKED
-            && facts.delegate.is_none()
-            && facts.locked_transfer.is_none()," "require!(
-        facts.delegate.is_none()
-            && facts.locked_transfer.is_none(),"
+run_mutant pnft-record-state-unchecked test $S/pnft_asset.rs "    facts.state == TOKEN_STATE_UNLOCKED
+        && facts.delegate.is_none()" "    facts.delegate.is_none()"
 run_mutant pnft-destination-delegate-unchecked test $S/pnft_asset.rs "            && !facts.has_delegate
             && !facts.has_close_authority,
         wrong," "            && !facts.has_close_authority,
@@ -382,20 +394,28 @@ run_mutant pnft-record-owner-unchecked test $S/pnft_asset.rs "    require_keys_e
         CardMarginError::WrongPnftAccount
     );
     let facts = decode_token_record" "    let facts = decode_token_record"
-run_mutant pnft-record-locked-transfer-unchecked test $S/pnft_asset.rs "            && facts.delegate.is_none()
-            && facts.locked_transfer.is_none(),
-        CardMarginError::PnftEncumbered" "            && facts.delegate.is_none(),
-        CardMarginError::PnftEncumbered"
+run_mutant pnft-record-locked-transfer-unchecked test $S/pnft_asset.rs "        && facts.delegate_role.is_none()
+        && facts.locked_transfer.is_none()
+}" "        && facts.delegate_role.is_none()
+}"
 run_mutant pnft-record-47-refused test $S/pnft_asset.rs "    if data.len() != TOKEN_RECORD_LEN && data.len() != TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER {" "    if data.len() != TOKEN_RECORD_LEN {"
 run_mutant pnft-held-associated-address-unchecked test $S/pnft_asset.rs "        token.key(),
         get_associated_token_address(owner, mint),
         CardMarginError::WrongPnftAccount" "        token.key(),
         token.key(),
         CardMarginError::WrongPnftAccount"
-run_mutant pnft-destination-record-state-unchecked test $S/pnft_asset.rs "            record_facts.state == TOKEN_STATE_UNLOCKED
-                && record_facts.delegate.is_none()" "            record_facts.delegate.is_none()"
-run_mutant pnft-destination-record-delegate-unchecked test $S/pnft_asset.rs "                && record_facts.delegate.is_none()
-                && record_facts.locked_transfer.is_none()," "                && record_facts.locked_transfer.is_none(),"
+run_mutant pnft-destination-record-state-unchecked test $S/pnft_asset.rs "        ensure(is_clean_record(&record_facts), wrong)?;" "        ensure(
+            record_facts.delegate.is_none()
+                && record_facts.delegate_role.is_none()
+                && record_facts.locked_transfer.is_none(),
+            wrong,
+        )?;"
+run_mutant pnft-destination-record-delegate-unchecked test $S/pnft_asset.rs "        ensure(is_clean_record(&record_facts), wrong)?;" "        ensure(
+            record_facts.state == TOKEN_STATE_UNLOCKED
+                && record_facts.delegate_role.is_none()
+                && record_facts.locked_transfer.is_none(),
+            wrong,
+        )?;"
 run_mutant pnft-settle-close-removed test $S/instructions/settle_pnft.rs "    close_custody_token(
         &a.token_program,
         &a.custody_token,
@@ -418,11 +438,82 @@ run_mutant pnft-forfeit-close-removed test $S/instructions/forfeit_pnft.rs "    
         seeds,
     )?;" ""
 run_mutant pnft-deposit-payer-is-the-custody test $S/instructions/deposit_pnft.rs "        payer: &player," "        payer: &custody,"
+run_mutant pnft-clean-record-ignores-the-delegate-role test $S/pnft_asset.rs "        && facts.delegate_role.is_none()
+" ""
+run_mutant pnft-player-record-ignores-the-delegate-role test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+        facts.state == TOKEN_STATE_UNLOCKED
+            && facts.delegate.is_none()
+            && facts.locked_transfer.is_none(),
+        CardMarginError::PnftEncumbered
+    );"
+run_mutant pnft-destination-record-ignores-the-delegate-role test $S/pnft_asset.rs "        ensure(is_clean_record(&record_facts), wrong)?;" "        ensure(
+            record_facts.state == TOKEN_STATE_UNLOCKED
+                && record_facts.delegate.is_none()
+                && record_facts.locked_transfer.is_none(),
+            wrong,
+        )?;"
+run_mutant pnft-settle-stranger-payer-unchecked test $S/instructions/settle_pnft.rs "    if a.caller.key() != a.loan.player {
+        require_keys_eq!(
+            a.payer.key(),
+            a.caller.key(),
+            CardMarginError::PayerNotCaller
+        );
+    }
+" ""
+run_mutant pnft-draw-claim-payer-unchecked test $S/instructions/draw_pnft.rs "    if a.claim_token.data_is_empty() {
+        require_plain_wallet(&a.player)?;
+    }
+" ""
+run_mutant pnft-draw-memo-bound-removed test $S/instructions/draw_pnft.rs "    require!(
+        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
+        CardMarginError::MemoTooLong
+    );
+" ""
+run_mutant pnft-plain-wallet-data-unchecked test $S/pnft_asset.rs "        && !account.executable
+        && account.data_is_empty()
+}" "        && !account.executable
+}"
+run_mutant pnft-exit-token-standard-width-assumed test $S/pnft_asset.rs "    if r.some()? && r.u8()? > MAX_TOKEN_STANDARD {
+        return None;
+    }
+" "    if r.some()? {
+        r.u8()?;
+    }
+"
+run_mutant pnft-exit-use-method-width-assumed test $S/pnft_asset.rs "        if r.u8()? > MAX_USE_METHOD {
+            return None;
+        }
+        r.take(16)?; // remaining and total
+    }
+    if r.some()? {
+        let variant = r.u8()?;
+        if variant > 1 {
+            return None;
+        }
+        r.take(8)?;
+    }
+    if !r.some()? {" "        r.take(17)?; // use method, remaining and total
+    }
+    if r.some()? {
+        let variant = r.u8()?;
+        if variant > 1 {
+            return None;
+        }
+        r.take(8)?;
+    }
+    if !r.some()? {"
 
+summary() {
+  echo "mutants selected: $selected, completed: $completed"
+  if [ "$selected" = 0 ]; then echo "NO MUTANT WAS SELECTED (does ONLY='${ONLY:-}' match a name?)"; status=1; fi
+  if [ "$completed" != "$selected" ]; then echo "only $completed of $selected selected mutants completed"; status=1; fi
+}
 if [ "${CHECK_ONLY:-}" = 1 ]; then
+  summary
   [ $status = 0 ] && echo "every pattern matches exactly once"
   exit $status
 fi
+summary
 echo "final rebuild of the restored sources"
 restore
 if ! ./scripts/build.sh >"$LOG-final-build.log" 2>&1; then echo "FINAL REBUILD FAILED"; status=1; fi

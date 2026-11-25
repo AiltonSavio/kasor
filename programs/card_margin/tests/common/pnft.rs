@@ -739,6 +739,8 @@ pub struct PnftDraw {
     pub window_end: i64,
     pub loan_number: Option<u64>,
     pub signed_asset: Option<Pubkey>,
+    /// Pads the Quote's memo to this many bytes.
+    pub memo_len: Option<usize>,
 }
 
 impl PnftDraw {
@@ -751,12 +753,16 @@ impl PnftDraw {
             window_end: NOW + 72 * HOUR,
             loan_number: None,
             signed_asset: None,
+            memo_len: None,
         }
     }
 
     pub fn quote(&self) -> card_margin::quote::QuoteArgs {
         let mut quote = quote_args(self.price);
         quote.quote_id = self.quote_id;
+        if let Some(len) = self.memo_len {
+            quote.memo.push_str(&"x".repeat(len - quote.memo.len()));
+        }
         quote
     }
 }

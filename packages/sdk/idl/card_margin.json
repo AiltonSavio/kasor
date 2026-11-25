@@ -1917,7 +1917,8 @@
         {
           "name": "caller",
           "docs": [
-            "The Player, or anyone after the Deadline; creates the receipt account and receives its rent when it closes."
+            "The Player, or anyone after the Deadline. Pays nothing and receives nothing here unless it is also the `payer`,",
+            "which a stranger's Settle requires."
           ],
           "writable": true,
           "signer": true
@@ -1925,8 +1926,9 @@
         {
           "name": "payer",
           "docs": [
-            "A plain wallet that signs the transfer, pays for what it creates (the destination's token account and TokenRecord)",
-            "and receives the Custody's TokenRecord refund. The caller may be the payer."
+            "A plain wallet that signs the transfer, pays for what it creates (the receipt account, the destination's token",
+            "account and TokenRecord) and receives what closes (the receipt account's rent, the Custody's TokenRecord refund).",
+            "The caller may be the payer; a Player's own Settle may name another wallet, a stranger's must not."
           ],
           "writable": true,
           "signer": true
@@ -2781,6 +2783,11 @@
       "code": 6082,
       "name": "PayerNotPlainWallet",
       "msg": "The payer must be a signing wallet owned by the System program, with no data"
+    },
+    {
+      "code": 6083,
+      "name": "PayerNotCaller",
+      "msg": "A stranger's Settle must be paid by its caller"
     }
   ],
   "types": [

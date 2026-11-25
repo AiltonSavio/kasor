@@ -16,11 +16,13 @@ const MEMO_PROGRAM: Pubkey = pubkey!("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcH
 
 #[derive(Accounts)]
 pub struct SettlePnft<'info> {
-    /// The Player, or anyone after the Deadline; creates the receipt account and receives its rent when it closes.
+    /// The Player, or anyone after the Deadline. Pays nothing and receives nothing here unless it is also the `payer`,
+    /// which a stranger's Settle requires.
     #[account(mut)]
     pub caller: Signer<'info>,
-    /// A plain wallet that signs the transfer, pays for what it creates (the destination's token account and TokenRecord)
-    /// and receives the Custody's TokenRecord refund. The caller may be the payer.
+    /// A plain wallet that signs the transfer, pays for what it creates (the receipt account, the destination's token
+    /// account and TokenRecord) and receives what closes (the receipt account's rent, the Custody's TokenRecord refund).
+    /// The caller may be the payer; a Player's own Settle may name another wallet, a stranger's must not.
     #[account(mut)]
     pub payer: Signer<'info>,
     #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
@@ -131,6 +133,13 @@ pub fn settle_pnft_handler(
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
     require_plain_wallet(&a.payer)?;
+    if a.caller.key() != a.loan.player {
+        require_keys_eq!(
+            a.payer.key(),
+            a.caller.key(),
+            CardMarginError::PayerNotCaller
+        );
+    }
     require!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
         CardMarginError::MemoTooLong
