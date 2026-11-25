@@ -1,6 +1,7 @@
 "use client";
 
 import type { PredictChoice } from "@/lib/predict/markets";
+import { gapWords } from "@/lib/predict/switches";
 import { closesIn, eventMode, formatCents, leadPrices, type Outcome, outcomesOf } from "@/lib/predict/view";
 
 export type FeedState = "loading" | "error" | "ready";
@@ -36,6 +37,7 @@ export function PredictionList({
   onSelect,
   onRetry,
   onBackToPerps,
+  gapSeconds,
 }: {
   state: FeedState;
   choices: PredictChoice[];
@@ -45,6 +47,8 @@ export function PredictionList({
   onSelect: (eventId: string) => void;
   onRetry: () => void;
   onBackToPerps: () => void;
+  /** How long before the Deadline a market must close on this network; the sentence below reads the same constant the rule does. */
+  gapSeconds: bigint;
 }) {
   if (state === "loading") {
     return (
@@ -82,10 +86,10 @@ export function PredictionList({
   if (choices.length === 0) {
     return (
       <div className="predict-list">
-        <h2 className="predict-heading">No market fits this Card's time left</h2>
+        <h2 className="predict-heading">No market closes early enough for this Card's Deadline</h2>
         <p className="muted">
-          A bet has to be decided at least a day before you repay by, so the result is in before the Deadline.
-          Perps work for any Card.
+          A market has to close at least {gapWords(gapSeconds)} before you repay by, so its result is in
+          first. You can still borrow on Perps.
         </p>
         <div className="predict-actions">
           <button type="button" className="btn small" onClick={onBackToPerps}>

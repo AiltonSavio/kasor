@@ -73,3 +73,31 @@ export function describeBet(state: BetState, pnl: bigint | null): BetWords {
       };
   }
 }
+
+/**
+ * What a receipt says about a bet, as its own line, in what is known and nothing more: a result that is not in yet is never turned
+ * into a cost. `payout` is what a won bet pays, when the state has one.
+ */
+export function receiptBetLine(state: BetState, formatUsd: (micro: bigint) => string): string {
+  switch (state.kind) {
+    case "placing":
+    case "unfilled":
+    case "partly-filled":
+    case "open":
+      return "Your bet is still open. Its result is not in yet.";
+    case "awaiting-result":
+      return "Your bet is waiting for the result.";
+    case "won":
+      return state.claim === "claimed"
+        ? `Your bet won ${formatUsd(state.payoutMicro)}, paid to your wallet.`
+        : state.claim === "claim-needed"
+          ? `Your bet won ${formatUsd(state.payoutMicro)}. Your winnings are ready to claim.`
+          : `Your bet won ${formatUsd(state.payoutMicro)}. Your winnings can be claimed soon.`;
+    case "lost":
+      return "Your bet lost, so there is no payout.";
+    case "cancelled":
+      return "The market was cancelled and your stake is returned.";
+    case "failed":
+      return "The bet was not placed.";
+  }
+}

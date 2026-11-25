@@ -20,7 +20,20 @@ export type ReclaimOutcome = { headline: string; line: string; net: bigint };
  * What the Player ends with after Reclaim: the Card back, and the simulated trade's profit or loss less the fee.
  * The walk-through: a $6.00 gain and a $0.30 fee leave "You keep Glimmer Otter and $5.70".
  */
-export function reclaimOutcome(input: { cardName: string; pnl: bigint; fee: bigint }): ReclaimOutcome {
+export function reclaimOutcome(input: {
+  cardName: string;
+  pnl: bigint;
+  fee: bigint;
+  /** The Loan carried a bet, whose result is its own line on the receipt: only the borrow fee is known here, so it is never folded into a cost. */
+  bet?: boolean;
+}): ReclaimOutcome {
+  if (input.bet) {
+    return {
+      headline: "Card returned",
+      net: -input.fee,
+      line: `You keep ${input.cardName}. The borrow fee was ${formatUsdc(input.fee)}.`,
+    };
+  }
   const net = input.pnl - input.fee;
   return {
     headline: "Card returned",
