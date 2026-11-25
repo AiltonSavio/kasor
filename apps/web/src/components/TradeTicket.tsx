@@ -37,7 +37,7 @@ import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { placeSimulatedBet } from "@/lib/predict/sim";
-import { SANDBOX_GAP_SECONDS } from "@/lib/predict/switches";
+import { gapSecondsFor } from "@/lib/predict/switches";
 import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
@@ -247,7 +247,7 @@ export function TradeTicket({
         : selectChoices(feed.events, {
             now,
             deadline: loanDeadline.ok ? loanDeadline.deadline : 0n,
-            ...(NETWORK === "mainnet" ? {} : { gap: SANDBOX_GAP_SECONDS }),
+            gap: gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
           }),
     [preview, feed.events, now, loanDeadline],
   );
@@ -564,6 +564,7 @@ export function TradeTicket({
           {tab === "predictions" ? (
             <div className={selected ? "predict-split has-event" : "predict-split"}>
               <PredictionList
+                gapSeconds={gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet")}
                 state={preview ? preview.feed : feed.state}
                 choices={choices}
                 now={now}
@@ -736,9 +737,9 @@ export function TradeTicket({
               </div>
             ) : selected && !wide ? (
               <div className="ticket-actions single">{betButton}</div>
-            ) : selected ? null : (
+            ) : selected ? null : choices.length > 0 ? (
               <p className="predict-note predict-choose">Choose an event</p>
-            )}
+            ) : null}
           </PinnedBar>
         </div>
       </div>

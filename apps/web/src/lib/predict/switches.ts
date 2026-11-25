@@ -1,3 +1,5 @@
+import { MIN_GAP_SECONDS } from "./rule";
+
 /**
  * Whether the 5- and 15-minute BTC rounds are offered. Off in this version: Jupiter could not build an order for any live round
  * on 2026-11-24 (`bisonfi_transaction_build_failed`; the Swap API answered "Failed to get quotes"). A round is bought through
@@ -13,3 +15,16 @@ export const ROUNDS_ENABLED = false;
  * crypto windows that resolve within minutes. Mainnet always uses the real gap.
  */
 export const SANDBOX_GAP_SECONDS = 120n;
+
+/** The gap a market must leave before the Deadline on this network: 24 hours on mainnet, the sandbox's short one elsewhere. The rule and the words about it both read this. */
+export function gapSecondsFor(network: "mainnet" | "devnet"): bigint {
+  return network === "mainnet" ? MIN_GAP_SECONDS : SANDBOX_GAP_SECONDS;
+}
+
+/** A gap in plain words: "24 hours", "2 minutes", "1 hour". */
+export function gapWords(seconds: bigint): string {
+  const unit = (n: bigint, word: string) => `${n} ${word}${n === 1n ? "" : "s"}`;
+  if (seconds % 3600n === 0n) return unit(seconds / 3600n, "hour");
+  if (seconds % 60n === 0n) return unit(seconds / 60n, "minute");
+  return unit(seconds, "second");
+}

@@ -18,7 +18,7 @@ import { formatUsdc } from "@/lib/money";
 import { getPositions } from "@/lib/predict/api";
 import { recoverBet } from "@/lib/predict/recover";
 import { type StoredBet, saveBet, takenPositions } from "@/lib/predict/store";
-import { describeBet } from "@/lib/predict/words";
+import { receiptBetLine } from "@/lib/predict/words";
 import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import {
@@ -84,11 +84,10 @@ const PLACING_READ: BetRead = {
 /** Where the bet stands, in the Player's words, on the screens after an exit. */
 function BetSteps({ bet, read }: { bet: StoredBet; read: BetRead | undefined }) {
   if (!read) return null;
-  const words = describeBet(read.state, read.figures.pnlUsd);
   return (
     <div className="steps-trade">
       <p className="bet-state">
-        <strong>Your bet: {words.label}.</strong> {bet.kind === "failed" ? bet.message : words.line}
+        {bet.kind === "failed" ? bet.message : receiptBetLine(read.state, formatUsdc)}
       </p>
     </div>
   );
@@ -307,7 +306,12 @@ export function LoanView({ card }: { card: string }) {
       closeSimulated();
       setResult({
         kind: "returned",
-        ...reclaimOutcome({ cardName: info?.name ?? "your Card", pnl, fee: loan.fee }),
+        ...reclaimOutcome({
+          cardName: info?.name ?? "your Card",
+          pnl,
+          fee: loan.fee,
+          bet: bet !== undefined && trade === undefined,
+        }),
       });
       setLoan(null);
     } catch (e) {
