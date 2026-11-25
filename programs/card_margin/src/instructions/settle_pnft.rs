@@ -1,8 +1,8 @@
 use crate::engine::{self, SettleParts};
 use crate::errors::CardMarginError;
 use crate::pnft_asset::{
-    close_custody_token, require_allowed_rule_set, require_held_by, require_rule_set_passed,
-    require_usable_destination, verify_pnft_metadata, TransferV1, AUTH_RULES, TOKEN_METADATA,
+    close_custody_token, read_named_rule_set, require_exit_rule_set, require_held_by,
+    require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
 };
 use crate::quote::{policy_rent_destination, QuoteArgs};
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_PNFT};
@@ -138,10 +138,9 @@ pub fn settle_pnft_handler(
         &quote,
     )?;
     let mint = a.card.key();
-    let facts = verify_pnft_metadata(&a.card, &a.metadata)?;
+    let named = read_named_rule_set(&a.card, &a.metadata)?;
     let rule_set = a.rule_set.as_ref().map(|r| r.to_account_info());
-    require_allowed_rule_set(&facts)?;
-    require_rule_set_passed(&facts, rule_set.as_ref())?;
+    require_exit_rule_set(named, rule_set.as_ref())?;
     require_held_by(
         &a.custody_token,
         &mint,

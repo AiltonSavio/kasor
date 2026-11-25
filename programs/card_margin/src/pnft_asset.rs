@@ -335,6 +335,101 @@ pub fn verify_pnft_metadata(mint: &AccountInfo, metadata: &AccountInfo) -> Resul
     Ok(facts)
 }
 
+/// What the Metadata names as the rule set, read leniently for the exits.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum NamedRuleSet {
+    /// A programmable configuration that names no rule set, or none at all.
+    None,
+    Some(Pubkey),
+    /// The bytes do not have a shape this program knows (a new configuration variant, a new tag): the exit passes the
+    /// account it was given and Token Metadata, which reads the Metadata itself, decides.
+    Unknown,
+}
+
+/// Walks the Metadata's fields only as far as the rule set, tolerating every value the strict decoder refuses (string
+/// lengths, token standards, use methods) and anything that follows. `Unknown` whenever a tag or a length does not fit.
+pub fn decode_named_rule_set(data: &[u8]) -> NamedRuleSet {
+    named_rule_set_inner(data).unwrap_or(NamedRuleSet::Unknown)
+}
+
+fn named_rule_set_inner(data: &[u8]) -> Option<NamedRuleSet> {
+    let mut r = Reader::new(data);
+    if r.u8()? != KEY_METADATA_V1 {
+        return None;
+    }
+    r.take(64)?; // update authority and mint
+    for _ in 0..3 {
+        let len = r.u32()? as usize;
+        r.take(len)?;
+    }
+    r.take(2)?;
+    if r.some()? {
+        let count = r.u32()? as usize;
+        r.take(count.checked_mul(CREATOR_LEN)?)?;
+    }
+    r.take(2)?; // primary sale happened, is mutable
+    if r.some()? {
+        r.take(1)?;
+    }
+    if r.some()? {
+        r.take(1)?;
+    }
+    if r.some()? {
+        r.take(33)?; // verified flag and collection key
+    }
+    if r.some()? {
+        r.take(17)?; // use method, remaining and total
+    }
+    if r.some()? {
+        let variant = r.u8()?;
+        if variant > 1 {
+            return None;
+        }
+        r.take(8)?;
+    }
+    if !r.some()? {
+        return Some(NamedRuleSet::None);
+    }
+    if r.u8()? != 0 {
+        return None;
+    }
+    Some(if r.some()? {
+        NamedRuleSet::Some(r.pubkey()?)
+    } else {
+        NamedRuleSet::None
+    })
+}
+
+/// What an exit reads of the Metadata: its canonical address, its owner and key, and the rule set it names. Everything else
+/// is Token Metadata's to judge when it runs the transfer.
+pub fn read_named_rule_set(mint: &AccountInfo, metadata: &AccountInfo) -> Result<NamedRuleSet> {
+    require_keys_eq!(
+        metadata.key(),
+        metadata_address(&mint.key()),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *metadata.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    Ok(decode_named_rule_set(&metadata.try_borrow_data()?))
+}
+
+/// At an exit the rule-set account must be exactly the one the Metadata names now, or absent when it names none; whether
+/// the rule lets the transfer through is Token Metadata's and Auth Rules' to decide. An unknown shape passes the given
+/// account on.
+pub fn require_exit_rule_set(named: NamedRuleSet, passed: Option<&AccountInfo>) -> Result<()> {
+    let passed = passed.map(|account| account.key());
+    let ok = match named {
+        NamedRuleSet::None => passed.is_none(),
+        NamedRuleSet::Some(key) => passed == Some(key),
+        NamedRuleSet::Unknown => true,
+    };
+    require!(ok, CardMarginError::RuleSetMismatch);
+    Ok(())
+}
+
 /// A Deposit takes only Collector Crypt's pNFTs: the Metadata's collection must be theirs and verified.
 pub fn require_collector_crypt_collection(facts: &MetadataFacts) -> Result<()> {
     require!(

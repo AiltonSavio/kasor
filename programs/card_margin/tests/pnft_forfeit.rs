@@ -267,27 +267,13 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
 }
 
 #[test]
-fn the_rule_set_is_read_from_the_metadata_at_the_forfeiture_too() {
+fn the_forfeiture_passes_none_or_refuses_another_account() {
     let other = Pubkey::new_unique();
     let metadata_of = |s: &PnftSetup| s.k.metadata;
-    // Repointed to a rule set that is not allowed: refused, and the pNFT stays in the Custody.
     let mut s = pnft_drawn();
-    let caller = at_opening(&mut s);
     let metadata = metadata_of(&s);
-    s.w.h.patch(&metadata, |d| {
-        let at = rule_set_tag_offset(d);
-        d[at + 1..at + 33].copy_from_slice(other.as_ref());
-    });
-    s.k.rule_set = Some(other);
-    refused(
-        &mut s,
-        &caller,
-        1,
-        "RuleSetNotAllowed",
-        "a repointed rule set",
-    );
-
     // Another account passed as the rule set.
+    let _ = &mut s;
     let mut s = pnft_drawn();
     let caller = at_opening(&mut s);
     s.k.rule_set = Some(other);
@@ -325,4 +311,48 @@ fn the_treasurys_token_account_must_be_its_own_associated_account() {
         "a token account that is not the associated one",
     );
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+}
+
+#[test]
+fn a_card_repointed_to_a_rule_set_that_permits_the_transfer_is_still_forfeited() {
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    repoint_to_clone(&mut s);
+    s.forfeit(&caller, 1)
+        .expect("the forfeiture under a permissive rule set");
+    assert_eq!(s.w.h.token_balance(&treasury_token(&s)), 1);
+}
+
+#[test]
+fn a_card_repointed_to_a_rule_set_that_denies_the_transfer_fails_inside_token_metadata_and_nothing_changes(
+) {
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    repoint_to_clone(&mut s);
+    let record = s.k.custody_record;
+    pin_revision(&mut s.w.h, &record, 0);
+    let code = old_revision_outcome(0).expect("revision 0 denies");
+    let error = s.forfeit(&caller, 1).expect_err("a denying rule set");
+    assert!(
+        error.contains(&format!("custom program error: {code}")),
+        "{error}"
+    );
+    assert!(!error.contains("RuleSetNotAllowed"), "{error}");
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+    assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
+}
+
+#[test]
+fn a_real_rule_set_account_other_than_the_named_one_is_refused() {
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    repoint_to_clone(&mut s);
+    s.k.rule_set = Some(pk(FOUNDATION_RULE_SET));
+    refused(
+        &mut s,
+        &caller,
+        1,
+        "RuleSetMismatch",
+        "the Foundation account while the Metadata names a clone",
+    );
 }

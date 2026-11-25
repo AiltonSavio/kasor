@@ -3,7 +3,9 @@
 mod common;
 
 use anchor_lang::AnchorSerialize;
-use card_margin::pnft_asset::{decode_metadata, decode_token_record};
+use card_margin::pnft_asset::{
+    decode_metadata, decode_named_rule_set, decode_token_record, NamedRuleSet,
+};
 use common::*;
 use mpl_token_metadata::{
     accounts::{Metadata, TokenRecord},
@@ -365,4 +367,91 @@ fn the_token_record_decoder_refuses_what_metaplex_refuses() {
         );
     }
     assert!(decode_token_record(&with_role(7)).is_none(), "role 7");
+}
+
+/// What the exits read: the rule set the Metadata names, tolerating what the strict decoder refuses.
+#[test]
+fn the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_know() {
+    let base = fixture_metadata();
+    let offsets = metadata_offsets(&base);
+    let tag = rule_set_tag_offset(&base);
+    let foundation = NamedRuleSet::Some(pk(FOUNDATION_RULE_SET));
+    assert_eq!(decode_named_rule_set(&base), foundation);
+    assert_eq!(
+        decode_metadata(&base).and_then(|m| m.rule_set),
+        Some(pk(FOUNDATION_RULE_SET)),
+        "the strict decoder agrees on the real Metadata"
+    );
+
+    // Values only the strict decoder refuses: the lenient reader still finds the rule set.
+    let mut d = base.clone();
+    d[offsets.token_standard + 1] = 9;
+    assert!(
+        decode_metadata(&d).is_none(),
+        "the strict decoder refuses a token standard of 9"
+    );
+    assert_eq!(decode_named_rule_set(&d), foundation);
+    let mut d = base.clone();
+    d[offsets.collection + 1] = 0;
+    assert_eq!(
+        decode_named_rule_set(&d),
+        foundation,
+        "an unverified collection"
+    );
+    let mut d = base.clone();
+    d.extend_from_slice(&[0xAB; 40]);
+    assert_eq!(
+        decode_named_rule_set(&d),
+        foundation,
+        "bytes after the configuration"
+    );
+    let mut d = base.clone();
+    d.truncate(tag + 33);
+    assert_eq!(
+        decode_named_rule_set(&d),
+        foundation,
+        "nothing after the configuration"
+    );
+
+    // None, and shapes it does not know.
+    let mut d = base.clone();
+    d[tag] = 0;
+    assert_eq!(
+        decode_named_rule_set(&d),
+        NamedRuleSet::None,
+        "a configuration naming no rule set"
+    );
+    let mut d = base.clone();
+    d[offsets.programmable_config] = 0;
+    assert_eq!(
+        decode_named_rule_set(&d),
+        NamedRuleSet::None,
+        "no configuration"
+    );
+    let mut d = base.clone();
+    d[offsets.programmable_config + 1] = 1;
+    assert_eq!(
+        decode_named_rule_set(&d),
+        NamedRuleSet::Unknown,
+        "a configuration variant it does not know"
+    );
+    let mut d = base.clone();
+    d[tag] = 2;
+    assert_eq!(
+        decode_named_rule_set(&d),
+        NamedRuleSet::Unknown,
+        "a tag that is not 0 or 1"
+    );
+    assert_eq!(
+        decode_named_rule_set(&base[..tag]),
+        NamedRuleSet::Unknown,
+        "cut before the rule set"
+    );
+    let mut d = base.clone();
+    d[0] = 5;
+    assert_eq!(
+        decode_named_rule_set(&d),
+        NamedRuleSet::Unknown,
+        "not a Metadata key"
+    );
 }

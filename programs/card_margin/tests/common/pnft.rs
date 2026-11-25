@@ -849,3 +849,18 @@ pub fn revisions_published() -> u64 {
         3
     }
 }
+
+/// Copies the Foundation rule set account to a new address (a real account with the same revisions), points the Metadata at
+/// it and makes the instructions pass it. Token Metadata and Auth Rules judge the transfer by that account.
+pub fn repoint_to_clone(s: &mut PnftSetup) -> Pubkey {
+    let clone = Pubkey::new_unique();
+    let account = s.w.h.svm.get_account(&pk(FOUNDATION_RULE_SET)).unwrap();
+    s.w.h.svm.set_account(clone, account).unwrap();
+    let metadata = s.k.metadata;
+    s.w.h.patch(&metadata, |d| {
+        let at = rule_set_tag_offset(d);
+        d[at + 1..at + 33].copy_from_slice(clone.as_ref());
+    });
+    s.k.rule_set = Some(clone);
+    clone
+}

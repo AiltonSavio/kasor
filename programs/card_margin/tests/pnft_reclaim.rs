@@ -190,22 +190,8 @@ fn only_the_loans_player_may_reclaim_and_the_payer_must_sign() {
 }
 
 #[test]
-fn the_rule_set_the_metadata_names_now_is_the_one_passed_and_an_unallowed_one_is_refused() {
-    let mut s = pnft_deposited();
-    let payer = s.funded(1_000_000_000);
-    let metadata = s.k.metadata;
-    s.w.h.patch(&metadata, |d| {
-        let at = rule_set_tag_offset(d);
-        d[at + 1..at + 33].copy_from_slice(solana_sdk::pubkey::Pubkey::new_unique().as_ref());
-    });
-    unchanged_after_refusal(
-        &mut s,
-        &payer,
-        1,
-        "RuleSetNotAllowed",
-        "a repointed rule set",
-    );
-
+fn the_exit_passes_none_when_the_metadata_names_none_and_refuses_another_account() {
+    let metadata = pnft_setup().k.metadata;
     // Repointed to none: allowed, and the exit still works.
     let mut s = pnft_deposited();
     let payer = s.funded(1_000_000_000);
@@ -318,5 +304,127 @@ fn the_players_token_account_must_be_their_own_clean_associated_account() {
         1,
         "WrongDestinationToken",
         "an SPL delegate on the Player's token account",
+    );
+}
+
+/// Each exit passes the rule set the Metadata names now and lets Token Metadata decide: a Card Collector Crypt repoints to
+/// a rule set that still permits the transfer is not stranded.
+#[test]
+fn a_card_repointed_to_a_rule_set_that_permits_the_transfer_still_exits() {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    repoint_to_clone(&mut s);
+    s.reclaim(&payer, 1)
+        .expect("the exit under a permissive rule set");
+    assert!(pnft_is_with(&s, &s.k.player_token.clone()));
+}
+
+#[test]
+fn a_card_repointed_to_a_rule_set_that_denies_the_transfer_fails_inside_token_metadata_and_changes_nothing(
+) {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    repoint_to_clone(&mut s);
+    // The clone's revision 0 is the old allow-list: Auth Rules refuses the Custody's transfer.
+    let record = s.k.custody_record;
+    pin_revision(&mut s.w.h, &record, 0);
+    let code = old_revision_outcome(0).expect("revision 0 denies");
+    let config_before = config_bytes(&s.w);
+    let error = s.reclaim(&payer, 1).expect_err("a denying rule set");
+    assert!(
+        error.contains(&format!("custom program error: {code}")),
+        "{error}"
+    );
+    assert!(
+        !error.contains("RuleSetNotAllowed"),
+        "the refusal is Token Metadata's: {error}"
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
+    assert!(pnft_is_with(&s, &s.k.custody_token.clone()));
+    assert_eq!(config_bytes(&s.w), config_before);
+}
+
+#[test]
+fn a_rule_set_account_other_than_the_one_the_metadata_names_is_refused_even_when_it_is_real() {
+    // The Metadata names the Foundation rule set; a real clone is passed instead.
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    let clone = repoint_to_clone(&mut s);
+    s.k.rule_set = Some(pk(FOUNDATION_RULE_SET));
+    unchanged_after_refusal(
+        &mut s,
+        &payer,
+        1,
+        "RuleSetMismatch",
+        "the Foundation account while the Metadata names the clone",
+    );
+    // The Metadata names the clone and the instruction passes none.
+    s.k.rule_set = None;
+    unchanged_after_refusal(
+        &mut s,
+        &payer,
+        1,
+        "RuleSetMismatch",
+        "no account while the Metadata names one",
+    );
+    let _ = clone;
+}
+
+/// A Metadata whose shape this program does not know is left to Token Metadata: the exit passes the account it was given and
+/// does not refuse it as a mismatch.
+#[test]
+fn a_metadata_shape_the_program_does_not_know_is_left_to_token_metadata() {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    let metadata = s.k.metadata;
+    s.w.h.patch(&metadata, |d| {
+        let at = metadata_offsets(d).programmable_config;
+        d[at + 1] = 1; // a configuration variant that does not exist yet
+    });
+    if let Err(error) = s.reclaim(&payer, 1) {
+        assert!(
+            !error.contains("RuleSetMismatch") && !error.contains("WrongPnftAccount"),
+            "{error}"
+        );
+        assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
+    }
+}
+
+/// A Metadata naming no rule set takes no rule-set account.
+#[test]
+fn an_account_passed_when_the_metadata_names_none_is_refused() {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    let metadata = s.k.metadata;
+    s.w.h.patch(&metadata, |d| {
+        let at = rule_set_tag_offset(d);
+        d[at] = 0;
+        d[at + 1..at + 33].fill(0);
+    });
+    s.k.rule_set = Some(pk(FOUNDATION_RULE_SET));
+    unchanged_after_refusal(
+        &mut s,
+        &payer,
+        1,
+        "RuleSetMismatch",
+        "an account while the Metadata names none",
+    );
+}
+
+/// An exit reads the rule set only from the mint's canonical Metadata account.
+#[test]
+fn the_metadata_at_an_exit_must_be_the_mints_canonical_one() {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    let copy = solana_sdk::pubkey::Pubkey::new_unique();
+    let account = s.w.h.svm.get_account(&s.k.metadata).unwrap();
+    s.w.h.svm.set_account(copy, account).unwrap();
+    s.k.metadata = copy;
+    unchanged_after_refusal(
+        &mut s,
+        &payer,
+        1,
+        "WrongPnftAccount",
+        "a Metadata copy at another address",
     );
 }

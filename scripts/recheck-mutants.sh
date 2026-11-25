@@ -43,6 +43,8 @@ open(p,'w').write(s.replace(a,b,1))" "$@"; }
 # `build` means the build must fail with only the version assertion's error; `test` means a test must fail.
 run_mutant() {
   local name=$1 expect=$2; shift 2
+  # ONLY=<regex> runs just the mutants whose name matches, for checking new ones; the full run never sets it.
+  if [ -n "${ONLY:-}" ] && ! [[ $name =~ $ONLY ]]; then return; fi
   local ok=1
   if [ "${CHECK_ONLY:-}" = 1 ]; then
     while [ $# -gt 0 ]; do
@@ -211,8 +213,24 @@ run_mutant pnft-rule-set-passed-unchecked test $S/pnft_asset.rs "passed.map(|acc
 run_mutant pnft-token-standard-unchecked test $S/pnft_asset.rs "facts.token_standard == Some(TOKEN_STANDARD_PROGRAMMABLE_NFT)," "true,"
 run_mutant pnft-metadata-mint-unchecked test $S/pnft_asset.rs "require_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongPnftAccount);" ""
 run_mutant pnft-metadata-address-unchecked test $S/pnft_asset.rs "        metadata.key(),
-        metadata_address(&mint.key())," "        metadata.key(),
-        metadata.key(),"
+        metadata_address(&mint.key()),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *metadata.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    let facts" "        metadata.key(),
+        metadata.key(),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *metadata.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    let facts"
 run_mutant pnft-freeze-authority-unchecked test $S/pnft_asset.rs "if coption(&data, 46).flatten() != Some(edition.key()) {" "if false {"
 run_mutant pnft-supply-unchecked test $S/pnft_asset.rs "if supply != 1 || data[44] != 0 {" "if false {"
 run_mutant pnft-amount-unchecked test $S/pnft_asset.rs "facts.mint == *mint && facts.owner == *owner && facts.amount == 1," "facts.mint == *mint && facts.owner == *owner,"
@@ -298,14 +316,33 @@ run_mutant pnft-settle-destination-unchecked test $S/instructions/settle_pnft.rs
         &a.destination_owner.key(),
         CardMarginError::WrongDestinationToken,
     )?;" ""
-run_mutant pnft-settle-rule-set-passed-removed test $S/instructions/settle_pnft.rs "    require_rule_set_passed(&facts, rule_set.as_ref())?;" ""
-run_mutant pnft-forfeit-rule-set-passed-removed test $S/instructions/forfeit_pnft.rs "    require_rule_set_passed(&facts, rule_set.as_ref())?;" ""
-run_mutant pnft-reclaim-rule-set-passed-removed test $S/instructions/reclaim_pnft.rs "        require_rule_set_passed(&facts, rule_set.as_ref())?;" ""
+run_mutant pnft-settle-rule-set-passed-removed test $S/instructions/settle_pnft.rs "    require_exit_rule_set(named, rule_set.as_ref())?;" ""
+run_mutant pnft-forfeit-rule-set-passed-removed test $S/instructions/forfeit_pnft.rs "    require_exit_rule_set(named, rule_set.as_ref())?;" ""
+run_mutant pnft-reclaim-rule-set-passed-removed test $S/instructions/reclaim_pnft.rs "        require_exit_rule_set(named, rule_set.as_ref())?;" ""
 run_mutant pnft-draw-rule-set-allow-removed test $S/instructions/draw_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
-run_mutant pnft-settle-rule-set-allow-removed test $S/instructions/settle_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
-run_mutant pnft-forfeit-rule-set-allow-removed test $S/instructions/forfeit_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
-run_mutant pnft-reclaim-rule-set-allow-removed test $S/instructions/reclaim_pnft.rs "        require_allowed_rule_set(&facts)?;" ""
 run_mutant pnft-deposit-rule-set-allow-removed test $S/instructions/deposit_pnft.rs "    require_allowed_rule_set(&facts)?;" ""
+run_mutant pnft-exit-none-accepts-an-account test $S/pnft_asset.rs "NamedRuleSet::None => passed.is_none()," "NamedRuleSet::None => true,"
+run_mutant pnft-exit-named-account-unchecked test $S/pnft_asset.rs "NamedRuleSet::Some(key) => passed == Some(key)," "NamedRuleSet::Some(_) => true,"
+run_mutant pnft-exit-unknown-shape-refused test $S/pnft_asset.rs "NamedRuleSet::Unknown => true," "NamedRuleSet::Unknown => false,"
+run_mutant pnft-exit-metadata-address-unchecked test $S/pnft_asset.rs "        metadata.key(),
+        metadata_address(&mint.key()),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *metadata.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    Ok(decode_named_rule_set" "        metadata.key(),
+        metadata.key(),
+        CardMarginError::WrongPnftAccount
+    );
+    require_keys_eq!(
+        *metadata.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    Ok(decode_named_rule_set"
 
 if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"

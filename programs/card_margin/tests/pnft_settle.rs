@@ -392,20 +392,12 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
 }
 
 #[test]
-fn the_rule_set_is_read_from_the_metadata_at_the_settle_too() {
+fn the_settle_passes_none_or_refuses_another_account() {
     let other = Pubkey::new_unique();
-    // Repointed to a rule set that is not allowed (and passed as such): refused by name.
     let mut s = pnft_drawn();
     let metadata = s.k.metadata;
-    s.w.h.patch(&metadata, |d| {
-        let at = rule_set_tag_offset(d);
-        d[at + 1..at + 33].copy_from_slice(other.as_ref());
-    });
-    s.k.rule_set = Some(other);
-    let sale = s.sale_by_player(FLOOR);
-    refused(&mut s, &sale, "RuleSetNotAllowed", "a repointed rule set");
-
     // The Metadata names the Foundation rule set, another account is passed.
+    let _ = &mut s;
     let mut s = pnft_drawn();
     s.k.rule_set = Some(other);
     let sale = s.sale_by_player(FLOOR);
@@ -461,4 +453,47 @@ fn the_destination_token_account_must_be_the_destination_owners_own() {
         let sale = s.sale_by_player(FLOOR);
         refused(&mut s, &sale, "WrongDestinationToken", what);
     }
+}
+
+#[test]
+fn a_card_repointed_to_a_rule_set_that_permits_the_transfer_is_still_settled() {
+    let mut s = pnft_drawn();
+    repoint_to_clone(&mut s);
+    let sale = s.sale_by_player(FLOOR);
+    s.settle(&sale)
+        .expect("the Settle under a permissive rule set");
+    assert!(s.loan().is_none());
+}
+
+#[test]
+fn a_card_repointed_to_a_rule_set_that_denies_the_transfer_fails_inside_token_metadata_and_nothing_changes(
+) {
+    let mut s = pnft_drawn();
+    repoint_to_clone(&mut s);
+    let record = s.k.custody_record;
+    pin_revision(&mut s.w.h, &record, 0);
+    let code = old_revision_outcome(0).expect("revision 0 denies");
+    let sale = s.sale_by_player(FLOOR);
+    let error = s.settle(&sale).expect_err("a denying rule set");
+    assert!(
+        error.contains(&format!("custom program error: {code}")),
+        "{error}"
+    );
+    assert!(!error.contains("RuleSetNotAllowed"), "{error}");
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+    assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
+}
+
+#[test]
+fn a_real_rule_set_account_other_than_the_named_one_is_refused() {
+    let mut s = pnft_drawn();
+    repoint_to_clone(&mut s);
+    s.k.rule_set = Some(pk(FOUNDATION_RULE_SET));
+    let sale = s.sale_by_player(FLOOR);
+    refused(
+        &mut s,
+        &sale,
+        "RuleSetMismatch",
+        "the Foundation account while the Metadata names a clone",
+    );
 }
