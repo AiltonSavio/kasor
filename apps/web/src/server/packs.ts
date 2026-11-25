@@ -100,37 +100,40 @@ export async function evaluatePacks(
   const shares = new Map<string, number>();
   let complete = true;
   const rippable = new Set<string>();
-  for (const group of groups) {
-    for (const pack of group) {
-      // A pull we cannot hold is a pack where Borrow and trade never appears: such a machine is skipped before it is probed.
-      const verdict = await verdictOf(pack);
-      if (verdict === undefined || verdict.shown === undefined) {
-        complete = false;
-        continue;
-      }
-      if (!verdict.shown) continue;
-      if (verdict.share !== undefined) shares.set(pack.code, verdict.share);
-      if (!policy.probe) {
-        // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
-        const reported = cache.get(pack.code);
-        if (reported && !reported.rippable && fresh(reported, now)) continue;
-        rippable.add(pack.code);
-        break;
-      }
-      let known = cache.get(pack.code);
-      if (!fresh(known, now)) {
-        const answer = await probeMachine(pack.code, fetchFn);
-        if (answer !== undefined) {
-          known = { rippable: answer, at: now };
-          cache.set(pack.code, known);
+  // Each price is decided on its own, so the prices are checked side by side; within one price the candidates go in order.
+  await Promise.all(
+    groups.map(async (group) => {
+      for (const pack of group) {
+        // A pull we cannot hold is a pack where Borrow and trade never appears: such a machine is skipped before it is probed.
+        const verdict = await verdictOf(pack);
+        if (verdict === undefined || verdict.shown === undefined) {
+          complete = false;
+          continue;
+        }
+        if (!verdict.shown) continue;
+        if (verdict.share !== undefined) shares.set(pack.code, verdict.share);
+        if (!policy.probe) {
+          // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
+          const reported = cache.get(pack.code);
+          if (reported && !reported.rippable && fresh(reported, now)) continue;
+          rippable.add(pack.code);
+          break;
+        }
+        let known = cache.get(pack.code);
+        if (!fresh(known, now)) {
+          const answer = await probeMachine(pack.code, fetchFn);
+          if (answer !== undefined) {
+            known = { rippable: answer, at: now };
+            cache.set(pack.code, known);
+          }
+        }
+        if (known?.rippable) {
+          rippable.add(pack.code);
+          break; // one pack per price: no need to probe the rest of this price
         }
       }
-      if (known?.rippable) {
-        rippable.add(pack.code);
-        break; // one pack per price: no need to probe the rest of this price
-      }
-    }
-  }
+    }),
+  );
   const chosen = choosePacks(groups, rippable).map((p) => {
     const coreShare = shares.get(p.code);
     return coreShare === undefined ? p : { ...p, coreShare };

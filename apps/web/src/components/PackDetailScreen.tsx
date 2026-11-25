@@ -8,6 +8,7 @@ import { CoreNote } from "./CoreNote";
 import { PackArt } from "./PackArt";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
+import { preloadRip3D } from "./rip3d/Rip3D";
 import { SiteHeader } from "./SiteHeader";
 
 export type PackDetailProps = {
@@ -28,6 +29,11 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
     watcher.observe(hero);
     return () => watcher.disconnect();
   }, [hero]);
+  // A rip is likely from here: fetch the 3D code now so the rip does not wait for it (it stays out of every other screen's bundle).
+  useEffect(() => {
+    if (!pack || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    preloadRip3D().catch(() => undefined);
+  }, [pack]);
   const ripControl = pack ? (
     <>
       {error ? (
