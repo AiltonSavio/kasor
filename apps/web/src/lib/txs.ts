@@ -20,6 +20,17 @@ import { readRuleSet } from "./pnftCards";
 import { depositInstructions, reclaimInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
 
+/** The largest transaction the network carries, in bytes. */
+export const MAX_TRANSACTION_BYTES = 1_232;
+
+/** A transaction that does not fit is refused here, before a wallet is asked to sign what could never be sent. */
+export function assertFits(bytes: Uint8Array): Uint8Array {
+  if (bytes.length > MAX_TRANSACTION_BYTES) {
+    throw new Error("This transaction is too large to send, so nothing was signed. Try again in a moment.");
+  }
+  return bytes;
+}
+
 export async function unsignedTransaction(
   payer: Address,
   instructions: Instruction[],
@@ -33,7 +44,7 @@ export async function unsignedTransaction(
     (m) => appendTransactionMessageInstructions(instructions, m),
     (m) => (lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, lookupTables) : m),
   );
-  return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
+  return assertFits(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
 }
 
 /** First approval: the Deposit moves the Card into its Custody and opens the Loan with nothing owed. */
