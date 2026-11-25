@@ -159,3 +159,19 @@ export async function fetchOwnedPnfts(
   }
   return cards;
 }
+
+/**
+ * The rule set a pNFT's Metadata names right now, read for an exit: whatever the Card is today, the exit passes the rule
+ * set the Metadata names at that moment (null when it names none) and Token Metadata decides. Throws when the Metadata
+ * cannot be read, so no transaction is built against a guess.
+ */
+export async function readRuleSet(
+  mint: Address,
+  readers: PnftReaders = chainReaders,
+): Promise<Address | null> {
+  const [data] = await readers.readMetadata([mint]);
+  const decoded = data ? decodePnftMetadata(data) : null;
+  if (!decoded || decoded.mint !== mint)
+    throw new Error("We could not read this Card's details from the Solana network. Try again in a moment.");
+  return decoded.ruleSet;
+}

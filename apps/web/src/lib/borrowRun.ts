@@ -15,6 +15,7 @@ import { type BetFigures, runBet, saveBet } from "./predictRun";
 import { saveReceipt } from "./receipts";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
+import { type CardInfo, fetchCardInfo } from "./useYours";
 import type { AppWallet } from "./wallet/types";
 
 export type BorrowOutcome =
@@ -37,7 +38,7 @@ export const BORROWING_UNAVAILABLE =
   "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.";
 
 type Preflight =
-  | { ok: true; deps: DrawCheckDeps; windowEnd: bigint }
+  | { ok: true; deps: DrawCheckDeps; windowEnd: bigint; standard: "core" | "pnft"; ruleSet: Address | null }
   | { ok: false; message: string; cannotBorrow?: boolean };
 
 /**
@@ -51,10 +52,12 @@ export async function preflight(input: {
   reveal: Reveal;
   choice: TicketChoice;
   now?: bigint;
-  loadDeps?: (card: Address) => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address, standard: "core" | "pnft") => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   /** The end of the Card's Buyback Window, fetched when the Reveal in hand does not carry it. */
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
+  /** What the Card is on chain: its standard decides the Deposit, the Draw check and the exits. */
+  readCard?: (card: Address) => Promise<CardInfo>;
 }): Promise<Preflight> {
   const { limits, reveal, choice } = input;
   const range = drawRange(reveal.buyback, limits.limits);
@@ -63,6 +66,24 @@ export async function preflight(input: {
   }
   if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
     return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
+  }
+  // What the Card is decides how it is deposited: a Card of a kind the program cannot hold, or a pNFT under a rule set it does
+  // not accept, stops here, before anything is signed.
+  let card: CardInfo;
+  try {
+    card = await (input.readCard ?? fetchCardInfo)(address(reveal.card.address));
+  } catch {
+    return {
+      ok: false,
+      message: "We could not read this Card from the Solana network. Try again in a moment.",
+    };
+  }
+  if (card.standard === "unsupported" || !card.borrowable) {
+    return {
+      ok: false,
+      message: "This Card cannot be borrowed against. You can still sell it back.",
+      cannotBorrow: true,
+    };
   }
   // The check of the Draw needs the end of the window the page showed, so a Reveal without one gets it fetched now, or the
   // borrow stops here with a sentence: the check is never run without it.
@@ -118,8 +139,10 @@ export async function preflight(input: {
   try {
     return {
       ok: true,
-      deps: await (input.loadDeps ?? loadDrawCheckDeps)(address(reveal.card.address)),
+      deps: await (input.loadDeps ?? loadDrawCheckDeps)(address(reveal.card.address), card.standard),
       windowEnd,
+      standard: card.standard,
+      ruleSet: card.ruleSet ?? null,
     };
   } catch {
     return {
@@ -140,9 +163,10 @@ export async function runBorrow(input: {
   resume: boolean;
   choice: TicketChoice;
   onProgress: (line: string) => void;
-  loadDeps?: (card: Address) => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address, standard: "core" | "pnft") => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
+  readCard?: (card: Address) => Promise<CardInfo>;
   /** Asked when a prediction's own figures differ from the ones shown; no stops the bet before anything is signed. */
   confirmBet?: (figures: BetFigures) => Promise<boolean>;
 }): Promise<BorrowOutcome> {
@@ -160,11 +184,12 @@ export async function runBorrow(input: {
       loadDeps: input.loadDeps,
       ask: input.ask,
       fetchWindowEnd: input.fetchWindowEnd,
+      readCard: input.readCard,
     });
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
     if (!resume) {
       onProgress(approvalLine(wallet.name, true));
-      await deposit(wallet, card);
+      await deposit(wallet, card, { standard: early.standard, ruleSet: early.ruleSet });
       deposited = true;
     }
     onProgress("Getting your loan ready");

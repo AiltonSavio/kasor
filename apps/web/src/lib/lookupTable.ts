@@ -22,3 +22,20 @@ export async function loadSettleLookupTable(): Promise<Record<Address, Address[]
   if (!value) throw new Error("The Settle lookup table is missing on this network");
   return { [SETTLE_LOOKUP_TABLE]: parseLookupTable(fromBase64(value.data[0])) };
 }
+
+/**
+ * Our own lookup table for the pNFT transactions (Collector Crypt's entries copied beside ours, so a table of theirs that is
+ * deactivated cannot stop us). Set at build time once it exists on the cluster.
+ */
+export const PNFT_LOOKUP_TABLE: Address | undefined = process.env.NEXT_PUBLIC_PNFT_LOOKUP_TABLE
+  ? address(process.env.NEXT_PUBLIC_PNFT_LOOKUP_TABLE)
+  : undefined;
+
+export async function loadPnftLookupTable(): Promise<Record<Address, Address[]>> {
+  if (!PNFT_LOOKUP_TABLE) throw new Error("This Card cannot be borrowed against on this network yet.");
+  const { value } = await rpc
+    .getAccountInfo(PNFT_LOOKUP_TABLE, { commitment: "confirmed", encoding: "base64" })
+    .send();
+  if (!value) throw new Error("The lookup table for these Cards is missing on this network");
+  return { [PNFT_LOOKUP_TABLE]: parseLookupTable(fromBase64(value.data[0])) };
+}

@@ -27,6 +27,8 @@ export type CardInfo = {
   name: string;
   imageUrl: string | undefined;
   owner: string | undefined;
+  /** The rule set a pNFT's Metadata names (null for none); undefined for any other Card. */
+  ruleSet?: Address | null;
 };
 export type LoanItem = { loan: OpenLoan; card: CardInfo; buyback: BulkBuyback | undefined };
 
@@ -111,7 +113,15 @@ export async function readCardInfo(
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
     const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), readers.holder(card)]);
-    return { standard: "pnft", borrowable: pnft.borrowable, address: card, name: pnft.name, imageUrl, owner };
+    return {
+      standard: "pnft",
+      borrowable: pnft.borrowable,
+      address: card,
+      name: pnft.name,
+      imageUrl,
+      owner,
+      ruleSet: pnft.ruleSet,
+    };
   }
   return unsupported;
 }

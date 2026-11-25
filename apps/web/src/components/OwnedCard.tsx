@@ -37,7 +37,7 @@ export function OwnedCard({
 }: {
   reveal: Reveal;
   resume: boolean;
-  /** False for a Card that is not a Metaplex Core asset: it can be sold back but not borrowed against. */
+  /** False for a Card the program cannot hold: it can be sold back but not borrowed against. */
   borrowable: boolean;
   onChanged: () => void;
 }) {
@@ -221,11 +221,7 @@ export function OwnedCard({
       onKeep={() => router.push(CARDS)}
       justRipped={justRipped}
       onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
-      note={
-        borrowable
-          ? undefined
-          : "This Card is not a Metaplex Core asset, so it cannot be borrowed against. You can still sell it back."
-      }
+      note={borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back."}
     />
   );
 }

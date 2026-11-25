@@ -77,7 +77,7 @@ log("pack payment", reveal.paymentSignature);
 log("card", `${reveal.card.name} (${reveal.card.address}), Buyback Price ${formatUsdc(reveal.buyback)}`);
 const card = address(reveal.card.address);
 
-log("deposit", await deposit(wallet, card));
+log("deposit", await deposit(wallet, card, { standard: "core", ruleSet: null }));
 const loanAfterDeposit = await fetchLoanForCard(card);
 check("Loan is Deposited", loanAfterDeposit?.state === "deposited", `loan number ${loanAfterDeposit?.loanNumber}`);
 

@@ -11,6 +11,18 @@ vi.mock("../src/lib/draw", async (importActual) => ({
   signAndSendDraw: vi.fn(),
 }));
 
+vi.mock("../src/lib/useYours", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/useYours")>()),
+  fetchCardInfo: vi.fn(async () => ({
+    standard: "core",
+    borrowable: true,
+    address: "x",
+    name: "Card",
+    imageUrl: undefined,
+    owner: undefined,
+  })),
+}));
+
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { preflight, runBorrow } from "../src/lib/borrowRun";
 import { fetchCapabilities, parseCapabilities } from "../src/lib/capabilities";
@@ -391,5 +403,52 @@ describe("borrowing switched off on the server is a refusal, not a pass", () => 
       cannotBorrow: true,
       message: "Borrowing is not available right now. Keep and Sell still work.",
     });
+  });
+});
+
+describe("the Deposit follows what the Card is", () => {
+  const wallet = { name: "W", address: "11111111111111111111111111111111" } as never;
+  const run = (card: object) =>
+    runBorrow({
+      wallet,
+      limits,
+      reveal,
+      resume: false,
+      choice: choice(),
+      onProgress: () => undefined,
+      loadDeps: deps,
+      ask: allowed,
+      readCard: async () =>
+        ({ address: "x", name: "Card", imageUrl: undefined, owner: undefined, ...card }) as never,
+    });
+
+  it("a pNFT is deposited as a pNFT, with the rule set its Metadata names", async () => {
+    const outcome = await run({
+      standard: "pnft",
+      borrowable: true,
+      ruleSet: "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9",
+    });
+    expect(deposit).toHaveBeenCalledWith(wallet, "So11111111111111111111111111111111111111112", {
+      standard: "pnft",
+      ruleSet: "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9",
+    });
+    expect(outcome).toMatchObject({ ok: false, deposited: true });
+  });
+
+  it("a Card the program cannot hold, or a pNFT under another rule set, is stopped before anything is signed", async () => {
+    for (const card of [
+      { standard: "unsupported", borrowable: false },
+      { standard: "pnft", borrowable: false, ruleSet: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq" },
+    ]) {
+      deposit.mockReset();
+      const outcome = await run(card);
+      expect(outcome).toMatchObject({
+        ok: false,
+        deposited: false,
+        cannotBorrow: true,
+        message: expect.stringMatching(/cannot be borrowed against/),
+      });
+      expect(deposit).not.toHaveBeenCalled();
+    }
   });
 });

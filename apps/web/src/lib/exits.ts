@@ -1,42 +1,51 @@
-import {
-  type CollectorCryptSettleQuote,
-  getReclaimWithDebtInstruction,
-  getSettleInstructions,
-} from "@card-margin/sdk";
+import type { CollectorCryptSettleQuote } from "@card-margin/sdk";
+import { policyRentDestination } from "@card-margin/sdk";
 import { type Address, address, createNoopSigner } from "@solana/kit";
 import {
   findAssociatedTokenPda,
   getCreateAssociatedTokenIdempotentInstructionAsync,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
-import { sendAndConfirm } from "./chain";
-import { COLLECTION, USDC_MINT } from "./config";
+import { fromBase64, rpc, sendAndConfirm } from "./chain";
+import { USDC_MINT } from "./config";
 import { requestCustodyQuote } from "./draw";
 import type { OpenLoan } from "./loans";
-import { loadSettleLookupTable } from "./lookupTable";
+import { loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
+import { readRuleSet } from "./pnftCards";
+import { reclaimInstructions, settleInstructions } from "./standardTx";
 import { unsignedTransaction } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
 /** Collector Crypt's policy account on devnet and mainnet. */
 const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 
+/** The rule set an exit passes: the one a pNFT's Metadata names right now; nothing for a Core Card. */
+const ruleSetFor = (loan: OpenLoan) =>
+  loan.standard === "pnft" ? readRuleSet(loan.card) : Promise.resolve(null);
+
 /** Reclaim: the Player's USDC pays principal plus fee into the Pool and the exact Card comes back. */
 export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promise<string> {
-  const instruction = await getReclaimWithDebtInstruction({
-    player: createNoopSigner(wallet.address),
-    card: loan.card,
-    collection: COLLECTION,
-    usdcMint: USDC_MINT,
-    expectedLoanNumber: loan.loanNumber,
+  const instructions = await reclaimInstructions({
+    loan,
+    player: address(wallet.address),
+    ruleSet: await ruleSetFor(loan),
   });
   return sendAndConfirm(
-    await wallet.signTransaction(await unsignedTransaction(wallet.address, [instruction])),
+    await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions)),
   );
+}
+
+/** Where Collector Crypt's policy says the closed token account's rent goes, read as the policy stands now. */
+async function currentRentDestination(): Promise<Address> {
+  const { value } = await rpc.getAccountInfo(POLICY, { commitment: "confirmed", encoding: "base64" }).send();
+  if (!value) throw new Error("Collector Crypt's price policy could not be read. Try again in a moment.");
+  return policyRentDestination(fromBase64(value.data[0]));
 }
 
 /**
  * Give up the Card: the Player's own Settle. A fresh Quote naming the Custody is fetched, the Player's USDC account is
- * created if missing, and the Player's share is paid straight to it. Returns the signature and the Quote's price.
+ * created if missing, and the Player's share is paid straight to it. The Player is the caller and, for a pNFT, the payer.
+ * Returns the signature and the Quote's price.
  */
 export async function playerSettle(
   wallet: AppWallet,
@@ -54,18 +63,17 @@ export async function playerSettle(
     owner: wallet.address,
     mint: USDC_MINT,
   });
-  const settle = await getSettleInstructions({
-    caller: player,
-    player: wallet.address,
-    card: loan.card,
-    collection: COLLECTION,
-    ccPolicy: POLICY,
-    usdcMint: USDC_MINT,
-    expectedLoanNumber: loan.loanNumber,
+  const pnft = loan.standard === "pnft";
+  const settle = await settleInstructions({
+    loan,
+    player: address(wallet.address),
+    ruleSet: await ruleSetFor(loan),
+    policy: POLICY,
+    rentDestination: pnft ? await currentRentDestination() : undefined,
     playerDestination: destination as Address,
     quote,
   });
-  const tables = await loadSettleLookupTable();
+  const tables = pnft ? await loadPnftLookupTable() : await loadSettleLookupTable();
   const bytes = await unsignedTransaction(wallet.address, [createAccount, ...settle], tables);
   const signature = await sendAndConfirm(await wallet.signTransaction(bytes));
   return { signature, price: BigInt(quote.price) };

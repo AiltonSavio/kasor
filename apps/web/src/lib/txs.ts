@@ -1,10 +1,7 @@
-import {
-  findCustodyPda,
-  getDepositCardInstructionAsync,
-  getReclaimUndrawnInstruction,
-} from "@card-margin/sdk";
+import { findCustodyPda, getReclaimUndrawnInstruction } from "@card-margin/sdk";
 import {
   type Address,
+  address,
   appendTransactionMessageInstructions,
   compileTransaction,
   compressTransactionMessageUsingAddressLookupTables,
@@ -19,6 +16,8 @@ import {
 import { rpc, sendAndConfirm } from "./chain";
 import { COLLECTION } from "./config";
 import { fetchLoanForCard } from "./loans";
+import { readRuleSet } from "./pnftCards";
+import { depositInstructions, reclaimInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
 
 export async function unsignedTransaction(
@@ -37,14 +36,14 @@ export async function unsignedTransaction(
   return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }
 
-/** First approval: `deposit_card` moves the Card into its Custody and opens the Loan with nothing owed. */
-export async function deposit(wallet: AppWallet, card: Address): Promise<string> {
-  const instruction = await getDepositCardInstructionAsync({
-    player: createNoopSigner(wallet.address),
-    card,
-    collection: COLLECTION,
-  });
-  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, [instruction]));
+/** First approval: the Deposit moves the Card into its Custody and opens the Loan with nothing owed. */
+export async function deposit(
+  wallet: AppWallet,
+  card: Address,
+  target: { standard: "core" | "pnft" | "unsupported"; ruleSet: Address | null },
+): Promise<string> {
+  const instructions = await depositInstructions({ ...target, player: address(wallet.address), card });
+  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions));
   return sendAndConfirm(signed);
 }
 
@@ -61,12 +60,13 @@ export function undrawnReclaimInstruction(player: Address, card: Address, expect
   });
 }
 
-/** `reclaim` for a Loan that was never drawn: the Card comes back and nothing is paid. */
+/** Take back a Card that was never drawn against: the Card returns and nothing is paid. */
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");
-  const instruction = await undrawnReclaimInstruction(wallet.address, card, loan.loanNumber);
-  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, [instruction]));
+  const ruleSet = loan.standard === "pnft" ? await readRuleSet(card) : null;
+  const instructions = await reclaimInstructions({ loan, player: address(wallet.address), ruleSet });
+  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions));
   return sendAndConfirm(signed);
 }
 
