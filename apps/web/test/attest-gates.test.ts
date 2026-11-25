@@ -178,22 +178,6 @@ describe("GET /api/attest/capabilities", () => {
     expect(await (await GET()).json()).toEqual({ email: false, borrowing: false, pnft: false });
   });
 
-  it("says pnft only when the reviewed rule set revision is set, and never without borrowing", async () => {
-    process.env.ALLOWED_PLAYERS = "*";
-    process.env.CC_ALLOWANCE_CHECK = "off";
-    process.env.ATTESTOR_KEY_FILE = "/not/read.json";
-    process.env.PNFT_REVIEWED_RULE_SET_REVISION = "2";
-    process.env.PNFT_LOOKUP_TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8";
-    try {
-      expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: true });
-      delete process.env.ATTESTOR_KEY_FILE;
-      expect(await (await GET()).json()).toEqual({ email: false, borrowing: false, pnft: false });
-    } finally {
-      delete process.env.PNFT_REVIEWED_RULE_SET_REVISION;
-      delete process.env.PNFT_LOOKUP_TABLE;
-    }
-  });
-
   it("answers 200 with borrowing false when the gate settings are absent, malformed, or the key file is not set", async () => {
     process.env.CC_ALLOWANCE_CHECK = "off";
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
@@ -212,6 +196,16 @@ describe("GET /api/attest/capabilities", () => {
     process.env.ALLOWED_PLAYERS = "*";
     delete process.env.ATTESTOR_KEY_FILE;
     expect(await (await GET()).json()).toEqual({ email: false, borrowing: false, pnft: false });
+  });
+
+  it("says pnft only when the gate for programmable NFTs is on, so a pack of them is not offered as borrowable while Draws are refused", async () => {
+    process.env.ALLOWED_PLAYERS = "*";
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    process.env.ATTESTOR_KEY_FILE = "/not/read.json";
+    expect((await (await GET()).json()).pnft).toBe(false);
+    process.env.PNFT_REVIEWED_RULE_SET_REVISION = "2";
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: true });
+    delete process.env.PNFT_REVIEWED_RULE_SET_REVISION;
   });
 });
 

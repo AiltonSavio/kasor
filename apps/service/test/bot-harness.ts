@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type CollectorCryptSettleQuote,
   findCardMarginPda,
@@ -8,6 +9,7 @@ import {
 } from "@card-margin/sdk";
 import {
   type Address,
+  address,
   generateKeyPair,
   generateKeyPairSigner,
   getAddressEncoder,
@@ -19,12 +21,13 @@ import {
 } from "@solana/kit";
 import { type Alert, type BotSettings, SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
-import type { BotChain, LoanExit, RawAccount, SendResult } from "../src/chain";
+import type { BotChain, LoanExit, RawAccount, SendResult, SimulateResult } from "../src/chain";
 import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
+import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
-import { PNFT_METADATA, PNFT_MINT } from "./pnft-fixtures";
+import { FOUNDATION_RULE_SET_ADDRESS, PNFT_METADATA, PNFT_MINT, PNFT_RULE_SET } from "./pnft-fixtures";
 import {
   CARD,
   CC_PROGRAM,
@@ -69,6 +72,11 @@ export class Harness {
       treasury: REAL_QUOTE.treasury,
     } as unknown as CollectorCryptSettleQuote,
   });
+  /** Every transaction the Bot asked to simulate, and what the cluster says about each. */
+  simulated: { feePayer: unknown; instructions: Instruction[] }[] = [];
+  simulateResult: (input: { instructions: Instruction[] }, n: number) => SimulateResult = () => ({
+    ok: true,
+  });
   sendResult: (n: number) => SendResult = () => ({ ok: true, signature: "SIG" });
   /** Called when a send succeeds: closes the Loan as the program would. */
   discoveryFails = false;
@@ -94,6 +102,12 @@ export class Harness {
   accounts = new Map<Address, RawAccount>();
   /** The key at bytes 1676 of the policy: where `settle_pnft` closes the emptied token account to. */
   rentDestination: Address = "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR" as Address;
+  /** The reviewed revision the Bot is told to watch for (`undefined`: it watches nothing), and what it told a person. */
+  watchedRevision: number | undefined;
+  notices: { event: string; text: string }[] = [];
+  /** The hash of cc_buyback the Bot was tested against; set with `installCcBuyback`. */
+  expectedCcHash: string | undefined;
+  noticeFails = false;
   /** Whether the Bot was given our own lookup table for programmable NFTs. */
   pnftTable = true;
   mailerFails: () => boolean = () => false;
@@ -192,8 +206,13 @@ export class Harness {
    * A Bot with a pNFT Loan: the real devnet pNFT's Metadata is served, and the Loan is of the programmable standard. Its
    * Quotes say `pnft`, as Collector Crypt's do for such a Card.
    */
-  static async createPnft(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
+  static async createPnft(
+    loanOverrides: Partial<Loan> = {},
+    settings: Partial<BotSettings> = {},
+    watchedRevision?: number,
+  ) {
     const h = new Harness();
+    h.watchedRevision = watchedRevision;
     h.quoteKey = await generateKeyPair();
     h.signer = await generateKeyPairSigner();
     h.loanAddr = await loanAddress(PNFT_MINT);
@@ -204,6 +223,7 @@ export class Harness {
     );
     h.cards.set(PNFT_MINT, h.loanAddr);
     h.accounts.set(await findPnftMetadataAddress(PNFT_MINT), PNFT_METADATA);
+    h.accounts.set(FOUNDATION_RULE_SET_ADDRESS, PNFT_RULE_SET);
     h.quote = () => ({
       kind: "quote",
       quote: {
@@ -214,6 +234,21 @@ export class Harness {
     });
     h.bot = h.build(settings);
     return h;
+  }
+
+  /** Deploys `elf` as cc_buyback on the chain the Bot reads and tells the Bot that this is the program it was tested against. */
+  installCcBuyback(elf: Uint8Array, tested: Uint8Array = elf, settings: Partial<BotSettings> = {}) {
+    const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const program = new Uint8Array(36);
+    program[0] = 2;
+    program.set(getAddressEncoder().encode(data), 4);
+    const programData = new Uint8Array(45 + elf.length + 16);
+    programData[0] = 3;
+    programData.set(elf, 45);
+    this.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
+    this.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
+    this.expectedCcHash = createHash("sha256").update(tested).digest("hex");
+    this.bot = this.build(settings);
   }
 
   /** The Loan `create` made. */
@@ -262,6 +297,10 @@ export class Harness {
       getBalance: async () => this.balance,
       signatureStatus: async (signature) => this.statuses.get(signature) ?? "unknown",
       findAttestedDraw: async (_loan, attestorSignature) => this.landed.has(attestorSignature),
+      simulate: async (input) => {
+        this.simulated.push(input);
+        return this.simulateResult(input, this.simulated.length);
+      },
       send: async (input) => {
         this.sent.push(input);
         const pending = { signature: `BROADCAST${this.sent.length}`, lastValidBlockHeight: 5n };
@@ -307,6 +346,28 @@ export class Harness {
       emails: this.emails,
       settleState: this.settleState,
       pnftLookupTable: this.pnftTable,
+      ...(this.expectedCcHash === undefined
+        ? {}
+        : {
+            ccBuybackWatch: {
+              expectedHash: this.expectedCcHash,
+              notify: async (notice: { event: string; text: string }) => {
+                if (this.noticeFails) throw new Error("webhook answered 500");
+                this.notices.push(notice);
+              },
+            },
+          }),
+      ...(this.watchedRevision === undefined
+        ? {}
+        : {
+            ruleSetWatch: {
+              reviewedRevision: this.watchedRevision,
+              notify: async (notice: { event: string; text: string }) => {
+                if (this.noticeFails) throw new Error("webhook answered 500");
+                this.notices.push(notice);
+              },
+            },
+          }),
       mailer: {
         name: this.mailerDelivers ? "test sender" : "logging (no email is sent)",
         send: async (message) => {

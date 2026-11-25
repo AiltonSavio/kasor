@@ -1,4 +1,8 @@
 import {
+  CARD_MARGIN_PROGRAM_ADDRESS,
+  findConfigPda,
+  findPoolAuthorityPda,
+  findPoolTokenAddress,
   getCreateLookupTableInstructions,
   getPnftLookupTableAddresses,
   type LookupTables,
@@ -80,3 +84,30 @@ export async function createFrozenPnftLookupTable(input: {
 export const asLookupTables = (table: Address, addresses: Address[]): LookupTables => ({
   [table]: addresses,
 });
+
+/**
+ * What the Attestor and the Bot check about the table they were told to use, before they use it: it exists, has no authority
+ * (so nobody can change or deactivate it, as Collector Crypt's own table can be), is not deactivated, and holds what the
+ * program's accounts need from it. A table that lacks Collector Crypt's entries is not refused here: a transaction that then
+ * does not fit is measured and refused before it is signed or sent.
+ */
+export async function checkPnftTable(state: TableState | null, input: { usdcMint: Address }): Promise<void> {
+  if (!state) throw new TableError("PNFT_LOOKUP_TABLE does not exist on this cluster");
+  if (state.authority !== null)
+    throw new TableError(
+      `PNFT_LOOKUP_TABLE has an authority (${state.authority}): it can be changed or deactivated, so it is not ours alone. Make a frozen one with create-pnft-lookup-table`,
+    );
+  if (state.deactivationSlot !== U64_MAX) throw new TableError("PNFT_LOOKUP_TABLE is deactivated");
+  const [[config], [poolAuthority]] = await Promise.all([findConfigPda(), findPoolAuthorityPda()]);
+  const needed = [
+    CARD_MARGIN_PROGRAM_ADDRESS,
+    config,
+    poolAuthority,
+    await findPoolTokenAddress(input.usdcMint),
+  ];
+  const missing = needed.filter((a) => !state.addresses.includes(a));
+  if (missing.length > 0)
+    throw new TableError(
+      `PNFT_LOOKUP_TABLE does not hold the program's own accounts (${missing.join(", ")})`,
+    );
+}

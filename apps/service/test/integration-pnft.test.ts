@@ -145,6 +145,18 @@ function svmChain(
     async getBalance(a) {
       return svm.getBalance(a) ?? 0n;
     },
+    async simulate({ feePayer, instructions }) {
+      const transaction = await buildSignedTransaction({
+        feePayer,
+        instructions,
+        blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
+        lookupTables,
+      });
+      const result = svm.simulateTransaction(transaction);
+      return result instanceof FailedTransactionMetadata
+        ? { ok: false, error: `${result.err()}` }
+        : { ok: true };
+    },
     async send({ feePayer, instructions }): Promise<SendResult> {
       const transaction = await buildSignedTransaction({
         feePayer,

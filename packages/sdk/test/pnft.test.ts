@@ -19,6 +19,7 @@ import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   decodeConfig,
   decodeLoan,
+  decodeNamedRuleSet,
   decodePnftMetadata,
   FOUNDATION_RULE_SET_ADDRESS,
   findConfigPda,
@@ -141,6 +142,47 @@ describe("the pNFT addresses and decoders", () => {
     expect(decodePnftMetadata(none)?.ruleSet).toBeNull();
   });
 
+  // One file of cases, read by this test and by the program's Rust test, so a change on either side fails the other.
+  it("lenient exit reader: gives the answers in lenient-rule-set-vectors.json", () => {
+    const base = bytes("pnft_metadata.devnet");
+    const at = metadataOffsets(base);
+    const anchors: Record<string, number> = {
+      start: 0,
+      tokenStandard: at.tokenStandard,
+      collection: at.collection,
+      programmableConfig: at.programmableConfig,
+      ruleSetTag: ruleSetTagOffset(base),
+      end: base.length,
+    };
+    const vectors = JSON.parse(readFileSync(here("./fixtures/lenient-rule-set-vectors.json"), "utf8")) as {
+      vectors: {
+        name: string;
+        mutations: {
+          set?: [string, number, number];
+          truncate?: [string, number];
+          append?: [number, number];
+        }[];
+        expected: "foundation" | "none" | "unknown";
+        strictDecodes: boolean;
+      }[];
+    };
+    expect(vectors.vectors.length).toBeGreaterThanOrEqual(11);
+    for (const vector of vectors.vectors) {
+      let d = new Uint8Array(base);
+      for (const m of vector.mutations) {
+        if (m.set) d[anchors[m.set[0]] + m.set[1]] = m.set[2];
+        else if (m.truncate) d = d.slice(0, anchors[m.truncate[0]] + m.truncate[1]);
+        else if (m.append) d = Uint8Array.from([...d, ...new Array(m.append[0]).fill(m.append[1])]);
+      }
+      const expected =
+        vector.expected === "foundation"
+          ? { kind: "some", key: FOUNDATION_RULE_SET_ADDRESS }
+          : { kind: vector.expected };
+      expect(decodeNamedRuleSet(d), vector.name).toEqual(expected);
+      expect(decodePnftMetadata(d) !== null, `${vector.name}: strict decoder`).toBe(vector.strictDecodes);
+    }
+  });
+
   it("refuse invalid UTF-8 and an invalid creator flag, as Metaplex does", () => {
     const good = bytes("pnft_metadata.devnet");
     for (const at of [69, 69 + 32 + 4, 69 + 32 + 4 + 10 + 4]) {
@@ -190,8 +232,8 @@ describe("the pNFT addresses and decoders", () => {
   });
 });
 
-function ruleSetTagOffset(data: Uint8Array): number {
-  // Walk the fields as the program does: the rule set option tag follows the configuration's tag and variant byte.
+function metadataOffsets(data: Uint8Array) {
+  // Walk the fields as the program does.
   const view = new DataView(data.buffer, data.byteOffset);
   let o = 1 + 32 + 32;
   for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
@@ -199,11 +241,18 @@ function ruleSetTagOffset(data: Uint8Array): number {
   o += data[o] === 1 ? 1 + 4 + view.getUint32(o + 1, true) * 34 : 1;
   o += 2;
   o += data[o] === 1 ? 2 : 1;
+  const tokenStandard = o;
   o += data[o] === 1 ? 2 : 1;
+  const collection = o;
   o += data[o] === 1 ? 34 : 1;
   o += data[o] === 1 ? 18 : 1;
   o += data[o] === 1 ? 10 : 1;
-  return o + 2;
+  return { tokenStandard, collection, programmableConfig: o };
+}
+
+/** The rule set option tag follows the configuration's tag and variant byte. */
+function ruleSetTagOffset(data: Uint8Array): number {
+  return metadataOffsets(data).programmableConfig + 2;
 }
 
 const LIMITS = {

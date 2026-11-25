@@ -166,6 +166,9 @@ function svmBotChain(
     async getBalance(a) {
       return svm.getBalance(a) ?? 0n;
     },
+    async simulate() {
+      return { ok: true };
+    },
     async send({ feePayer, instructions }): Promise<SendResult> {
       const transaction = await buildSignedTransaction({
         feePayer,

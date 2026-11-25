@@ -12,6 +12,7 @@
     "devnet-deposit": "tsx scripts/devnet-deposit.ts",
     "devnet-attest": "tsx scripts/devnet-attest.ts",
     "read-allowance": "tsx scripts/read-allowance.ts",
+    "read-program-hash": "tsx scripts/read-program-hash.ts",
     "create-pnft-lookup-table": "tsx scripts/create-pnft-lookup-table.ts"
   },
   "dependencies": {

@@ -85,6 +85,11 @@ export interface AttestDeps {
    */
   lookupTables?: Record<Address, Address[]>;
   /**
+   * Our own lookup table for programmable NFTs. A pNFT Draw is compressed with this table alone and a Core Draw with
+   * `lookupTables` alone, so the table the server used is the one the browser, which loads only the Card's own, can read.
+   */
+  pnftLookupTables?: Record<Address, Address[]>;
+  /**
    * Collector Crypt's USDC treasury account, the one `cc_buyback` pays a Settle from as a delegate. When set, the Attestor
    * reads its delegate and delegated amount before co-signing and refuses a Draw the allowance could not pay. Leave it
    * out to switch the check off.
@@ -109,7 +114,7 @@ export interface AttestDeps {
 
 /** An event the Attestor raises for a person, besides refusing the Draw it came with. */
 export interface AttestorAlert {
-  event: "rule-set-revision-unreviewed";
+  event: "rule-set-revision-unreviewed" | "cc-buyback-changed";
   text: string;
 }
 
@@ -148,6 +153,7 @@ export type RefusalReason =
   | "card-not-a-pnft"
   | "card-not-collector-crypts"
   | "card-encumbered"
+  | "card-not-held"
   | "rule-set-not-allowed"
   | "rule-set-revision-unreviewed";
 
@@ -481,7 +487,7 @@ export async function preflightDraw(
     try {
       const account = await deps.chain.getAccount(card);
       if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
-        const refusal = await pnftRefusal(deps, { card });
+        const refusal = await pnftRefusal(deps, { card, player });
         if (refusal) return result(refusal);
       } else if (account?.owner !== CORE_PROGRAM) {
         return result(
@@ -545,7 +551,7 @@ type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert">;
  */
 async function pnftRefusal(
   deps: PnftDeps,
-  input: { card: Address; custody?: Address },
+  input: { card: Address; custody?: Address; player?: Address },
 ): Promise<Extract<AttestOutcome, { ok: false }> | null> {
   if (deps.pnft === "off") return PNFT_OFF;
   const { chain } = deps;
@@ -557,6 +563,16 @@ async function pnftRefusal(
         .then(() => deps.alert?.({ event: "rule-set-revision-unreviewed", text }))
         .catch(() => undefined);
     }
+    if (input.player && problem === "not-in-custody")
+      return refuse(
+        "card-not-held",
+        "The Card is not in your wallet's own token account, so it cannot be deposited from here.",
+      );
+    if (input.player && problem === "encumbered")
+      return refuse(
+        "card-encumbered",
+        "The Card is locked or has a delegate in your wallet, for example while it is listed for sale. Take it off the listing first.",
+      );
     const refusal = PNFT_REFUSALS[problem];
     return refuse(refusal.reason, refusal.message);
   };
@@ -565,13 +581,14 @@ async function pnftRefusal(
   const ruleSet = metadata.ruleSet === null ? null : await chain.getAccount(metadata.ruleSet);
   const revision = checkRuleSetRevision(metadata.ruleSet, ruleSet, deps.pnft.reviewedRuleSetRevision);
   if (!revision.ok) return decide(revision.problem, revision.detail);
-  if (input.custody) {
-    const holding = await custodyHolding(input.custody, input.card);
+  const holder = input.custody ?? input.player;
+  if (holder) {
+    const holding = await custodyHolding(holder, input.card);
     const [token, record] = await Promise.all([
       chain.getAccount(holding.token),
       chain.getAccount(holding.record),
     ]);
-    const held = await readCustodyHolding({ card: input.card, custody: input.custody, token, record });
+    const held = await readCustodyHolding({ card: input.card, custody: holder, token, record });
     if (!held.ok) return decide(held.problem, held.detail);
   }
   return null;
@@ -677,12 +694,6 @@ async function attest(
     );
   }
 
-  // Collector Crypt says which kind of Card a Quote is for; one for the other kind is not an offer for this Card. A pNFT
-  // Quote must say so, a Core one may leave it out.
-  if (pnft ? quote.standard !== "pnft" : quote.standard !== undefined && quote.standard !== "core") {
-    return refuse("quote-does-not-match", "The Quote is for another kind of Card than this one.");
-  }
-
   if (deps.allowance !== "off") {
     const refusal = await checkAllowance(deps, { policy: config.ccPolicy, quote });
     if (refusal) return refusal;
@@ -739,14 +750,14 @@ async function attest(
         collection: (held as NonNullable<typeof held>).collection,
         poolToken: await findPoolTokenAddress(config.usdcMint),
       });
+  const tables = pnft ? deps.pnftLookupTables : deps.lookupTables;
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayerSigner(playerSigner, m),
       (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
       (m) => appendTransactionMessageInstructions(instructions, m),
-      (m) =>
-        deps.lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, deps.lookupTables) : m,
+      (m) => (tables ? compressTransactionMessageUsingAddressLookupTables(m, tables) : m),
     ),
   );
   try {
@@ -772,7 +783,7 @@ async function attest(
     minDeadline,
     windowEnd,
     quote: expectedQuote(quote),
-    lookupTables: deps.lookupTables ?? {},
+    lookupTables: tables ?? {},
   });
   if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
 

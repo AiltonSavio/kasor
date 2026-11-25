@@ -117,7 +117,12 @@ export type PnftProblem =
 
 export type PnftRead =
   | { ok: true; ruleSet: Address | null }
-  | { ok: false; problem: PnftProblem; detail: string };
+  | {
+      ok: false;
+      problem: PnftProblem;
+      detail: string /** For a revision that is not the reviewed one: the number found. */;
+      latest?: number;
+    };
 
 const problem = (kind: PnftProblem, detail: string): PnftRead => ({ ok: false, problem: kind, detail });
 
@@ -170,10 +175,13 @@ export function checkRuleSetRevision(
     );
   }
   if (latest !== reviewed)
-    return problem(
-      "rule-set-revision-unreviewed",
-      `the rule set's latest revision is ${latest}, the one reviewed is ${reviewed}`,
-    );
+    return {
+      ...problem(
+        "rule-set-revision-unreviewed",
+        `the rule set's latest revision is ${latest}, the one reviewed is ${reviewed}`,
+      ),
+      latest,
+    } as PnftRead;
   return { ok: true, ruleSet };
 }
 

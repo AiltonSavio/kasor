@@ -72,6 +72,14 @@ async function pnftTable() {
   return { [TABLE]: addresses } as Record<Address, Address[]>;
 }
 
+const CORE_TABLE = address("9xQeWvG8dTXLtwLMsmCgUdZQCaZtTAHQq5oZVSGeMGKk");
+
+/** The Core table: the same kind of entries under another address, so a test can tell which table a Draw used. */
+async function coreTable() {
+  const [core] = Object.values(await lookupTableFor());
+  return { [CORE_TABLE]: core } as Record<Address, Address[]>;
+}
+
 async function setup(
   options: {
     pnft?: AttestDeps["pnft"];
@@ -111,7 +119,9 @@ async function setup(
     now: () => NOW,
     ...OPEN_GATES,
     pnft: options.pnft ?? { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION },
-    ...(options.table === false ? {} : { lookupTables: await pnftTable() }),
+    // Distinct addresses, holding many of the same accounts: a pNFT Draw must name ours and only ours.
+    lookupTables: await coreTable(),
+    ...(options.table === false ? {} : { pnftLookupTables: await pnftTable() }),
     alert: (alert) => {
       alerts.push(alert);
     },
@@ -188,12 +198,40 @@ describe("a pNFT Draw through the Attestor", () => {
     expect(t.signs()).toBe(1);
   });
 
-  it("still fits in one packet when the Core table is given beside ours, as the running Attestor has both", async () => {
+  it("compresses a pNFT Draw with our table alone even when the Core table, at another address, holds the same accounts", async () => {
     const t = await setup();
-    const both = { ...(await lookupTableFor()), ...(await pnftTable()) };
-    const outcome = await attestDraw(t.request, { ...t.deps, lookupTables: both });
+    const overlap = Object.values(await pnftTable())[0].filter((a) =>
+      Object.values(t.deps.lookupTables ?? {})[0].includes(a),
+    );
+    expect(overlap.length, "the two tables share accounts, so the choice matters").toBeGreaterThan(0);
+    const outcome = await attestDraw(t.request, t.deps);
     if (!outcome.ok) throw new Error(`refused: ${outcome.reason}`);
-    expect(new Uint8Array(getBase64Encoder().encode(outcome.transaction)).length).toBeLessThanOrEqual(1_232);
+    const bytes = new Uint8Array(getBase64Encoder().encode(outcome.transaction));
+    expect(bytes.length).toBeLessThanOrEqual(1_232);
+    const message = decodeV0Message(getTransactionDecoder().decode(bytes).messageBytes);
+    expect(message.addressTableLookups?.map((l) => l.lookupTableAddress)).toEqual([TABLE]);
+    // the browser knows only the pNFT table: it accepts what the server built
+    const parsed = parseQuote(t.quote);
+    if ("error" in parsed) throw new Error(parsed.error);
+    const config = t.state.config;
+    expect(
+      await verifyDrawTransaction(getTransactionDecoder().decode(bytes) as never, {
+        standard: STANDARD_PNFT,
+        player: t.player.address,
+        attestor: t.attestor.address,
+        card: PNFT_MINT,
+        ccPolicy: config.ccPolicy,
+        usdcMint: config.usdcMint,
+        principal: 20n * USDC,
+        expectedLoanNumber: 2n,
+        termsVersion: 3,
+        maxFee: 200_000n,
+        minDeadline: NOW + 900n,
+        windowEnd: REAL_WINDOW_END,
+        quote: expectedQuote(parsed.quote),
+        lookupTables: await pnftTable(),
+      }),
+    ).toEqual({ ok: true });
   });
 
   it("refuses every pNFT plainly while pNFTs are off, whether or not a Loan exists, and signs nothing", async () => {
@@ -327,11 +365,16 @@ describe("a pNFT Draw through the Attestor", () => {
     refused(await attestDraw(t.request, deps), "rule-set-revision-unreviewed");
   });
 
-  it("refuses a Quote for the other kind of Card, and a pNFT Quote that does not say which kind it is", async () => {
-    for (const standard of ["core", undefined, "nft"]) {
+  it("takes the Card's standard from the Loan on chain, never from the Quote the client sent: whatever the Quote says, the Draw is a draw_pnft", async () => {
+    for (const standard of ["core", undefined, "nft", "pnft"]) {
       const t = await setup({ quoteStandard: standard });
-      refused(await attestDraw(t.request, t.deps), "quote-does-not-match");
-      expect(t.signs()).toBe(0);
+      const outcome = await attestDraw(t.request, t.deps);
+      if (!outcome.ok) throw new Error(`refused for ${String(standard)}: ${outcome.reason}`);
+      const tx = getTransactionDecoder().decode(
+        new Uint8Array(getBase64Encoder().encode(outcome.transaction)),
+      );
+      const draw = decodeV0Message(tx.messageBytes).instructions[2];
+      expect(Array.from(draw?.data?.slice(0, 8) ?? [])).toEqual(Array.from(DRAW_PNFT_DISCRIMINATOR));
     }
   });
 
@@ -368,8 +411,57 @@ describe("a pNFT Draw through the Attestor", () => {
 });
 
 describe("the preflight for a pNFT, through the same checks", () => {
-  const ask = (t: Awaited<ReturnType<typeof setup>>, card: string | undefined = PNFT_MINT) =>
-    preflightDraw({ player: t.player.address, principal: (20n * USDC).toString(), card }, t.deps);
+  /** The Player's own wallet holds the Card, as it does before the Deposit; `change` spoils it. */
+  async function holding(t: Awaited<ReturnType<typeof setup>>) {
+    const mine = await custodyHolds(t.player.address);
+    t.state.accounts.set(mine.token.address, mine.token);
+    t.state.accounts.set(mine.record.address, mine.record);
+    return mine;
+  }
+  const ask = async (t: Awaited<ReturnType<typeof setup>>, card: string | undefined = PNFT_MINT) => {
+    if (!t.state.accounts.has((await custodyHolds(t.player.address)).token.address)) await holding(t);
+    return preflightDraw({ player: t.player.address, principal: (20n * USDC).toString(), card }, t.deps);
+  };
+
+  it("refuses a Card the Player's own associated account does not hold, or whose record is locked or delegated, before a Deposit that would fail", async () => {
+    const away = await setup();
+    // held somewhere else: the associated account of the Player is empty
+    const refusedAway = await preflightDraw(
+      { player: away.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      away.deps,
+    );
+    expect(refusedAway).toMatchObject({ ok: false, reason: "card-not-held" });
+    const spoilers: ((mine: Awaited<ReturnType<typeof holding>>, t: typeof away) => void)[] = [
+      (mine, t) =>
+        t.state.accounts.set(
+          mine.record.address,
+          patched(mine.record, (d) => (d[2] = 1)),
+        ),
+      (mine, t) =>
+        t.state.accounts.set(
+          mine.record.address,
+          patched(mine.record, (d) => {
+            d[4] = 1;
+            d.set(key(STRANGER), 5);
+          }),
+        ),
+      (mine, t) =>
+        t.state.accounts.set(
+          mine.token.address,
+          patched(mine.token, (d) => (d[72] = 1)),
+        ),
+    ];
+    for (const spoil of spoilers) {
+      const t = await setup();
+      spoil(await holding(t), t);
+      expect(
+        await preflightDraw(
+          { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+          t.deps,
+        ),
+      ).toMatchObject({ ok: false, reason: "card-encumbered" });
+    }
+  });
 
   it("passes a clean pNFT, and checks nothing about the Card when none is named", async () => {
     const t = await setup();

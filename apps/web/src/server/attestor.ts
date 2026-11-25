@@ -151,7 +151,7 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** What the sheet may offer: `pnft` is whether Cards held under a transfer rule can be borrowed against now; the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
+/** What the sheet may offer: `pnft` is whether the Attestor will lend against programmable NFTs at all; the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
 export function attestorCapabilities(): { email: boolean; borrowing: boolean; pnft: boolean } {
   try {
     const gate = attestorGateFromEnv(process.env);
