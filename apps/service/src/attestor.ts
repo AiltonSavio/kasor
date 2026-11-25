@@ -563,8 +563,17 @@ const PNFT_OFF = refuse(
 type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert" | "hashClock">;
 
 const HASH_KEPT_SECS = 300;
-/** What was read of `cc_buyback`, kept per setting for a few minutes so a Draw does not read the program each time. */
-const programHashes = new WeakMap<object, { at: number; hash: string | null }>();
+/**
+ * What was read of a deployed `cc_buyback`, kept for a few minutes so a Draw or a preflight does not read the whole program
+ * each time. Keyed by what does not change between requests (the program and the hash it is compared with), because the web
+ * builds its gate object per request. Only a successful read is kept: a failed one is tried again at the next call.
+ */
+const programHashes = new Map<string, { at: number; hash: string }>();
+
+/** Forgets what was read of `cc_buyback`; only the tests need it. */
+export function resetProgramHashCacheForTests() {
+  programHashes.clear();
+}
 
 /**
  * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against. The Bot sells nothing for a pNFT while
@@ -574,22 +583,22 @@ async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<bo
   const setting = deps.pnft;
   if (setting === "off" || setting.ccBuybackHash === undefined) return true;
   const now = deps.hashClock?.() ?? Date.now() / 1_000;
-  let kept = programHashes.get(setting);
-  if (!kept || now - kept.at > HASH_KEPT_SECS) {
-    let hash: string | null = null;
+  const cacheKey = `${ccProgram}:${setting.ccBuybackHash}`;
+  let kept: { at: number; hash: string } | undefined = programHashes.get(cacheKey);
+  if (kept && !(now - kept.at >= 0 && now - kept.at <= HASH_KEPT_SECS)) kept = undefined;
+  if (!kept) {
     try {
-      hash = await readProgramHash((a) => deps.chain.getAccount(a), ccProgram);
+      kept = { at: now, hash: await readProgramHash((a) => deps.chain.getAccount(a), ccProgram) };
+      programHashes.set(cacheKey, kept);
     } catch {
-      hash = null;
+      kept = undefined;
     }
-    kept = { at: now, hash };
-    programHashes.set(setting, kept);
   }
-  if (kept.hash === setting.ccBuybackHash) return true;
+  if (kept?.hash === setting.ccBuybackHash) return true;
   const text =
-    kept.hash === null
+    kept === undefined
       ? "Card Margin: the deployed cc_buyback program could not be read, so no pNFT Draw is signed: the Bot would not be known to sell it."
-      : `Card Margin: the deployed cc_buyback program (SHA-256 ${kept.hash}) is not the one the pNFT Settle was tested against (${setting.ccBuybackHash}). No new pNFT Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+      : `Card Margin: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the pNFT Settle was tested against (${setting.ccBuybackHash}). No new pNFT Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
   Promise.resolve()
     .then(() => deps.alert?.({ event: "cc-buyback-changed", text }))
     .catch(() => undefined);
