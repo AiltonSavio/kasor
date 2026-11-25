@@ -217,6 +217,7 @@ describe("the two decoders", () => {
       state: 0,
       delegate: null,
       lockedTransfer: null,
+      delegateRole: null,
     });
     expect(decodeTokenRecord(record.data.slice(0, 60))).toBeNull();
   });
@@ -228,7 +229,12 @@ describe("the two decoders", () => {
     new DataView(data.buffer).setBigUint64(4, 7n, true);
     data[12] = 1; // a delegate present
     data.set(key(STRANGER), 13);
-    expect(decodeTokenRecord(data)).toEqual({ state: 0, delegate: STRANGER, lockedTransfer: null });
+    expect(decodeTokenRecord(data)).toEqual({
+      state: 0,
+      delegate: STRANGER,
+      lockedTransfer: null,
+      delegateRole: null,
+    });
     expect(record.data.length).toBe(80);
   });
 

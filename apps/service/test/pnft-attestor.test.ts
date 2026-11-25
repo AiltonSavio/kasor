@@ -264,6 +264,21 @@ describe("a pNFT Draw through the Attestor", () => {
     expect(t.signs() + core.signs()).toBe(0);
   });
 
+  it("refuses a record with a delegate role and no delegate address, whatever the role, as the program does", async () => {
+    for (let role = 0; role <= 6; role++) {
+      const t = await setup();
+      t.state.accounts.set(
+        t.held.record.address,
+        patched(t.held.record, (d) => {
+          d[5] = 1;
+          d[6] = role;
+        }),
+      );
+      refused(await attestDraw(t.request, t.deps), "card-encumbered");
+      expect(t.signs()).toBe(0);
+    }
+  });
+
   it("refuses a locked, listed or delegated record, a delegate on the token account, and a locked transfer", async () => {
     const changes: ((t: Awaited<ReturnType<typeof setup>>) => void)[] = [
       (t) =>
