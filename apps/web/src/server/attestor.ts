@@ -19,6 +19,7 @@ import { address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
+import { definiteCache } from "./definiteCache";
 
 export type AttestInput = {
   /** The Card's address; the Attestor reads its `buybackExpiresAt` itself. */
@@ -127,34 +128,35 @@ function notConfigured(error: ConfigError | TableError): {
 
 /** How long a check of our pNFT lookup table is kept: the table is frozen, so it changes only when the setting does. */
 const TABLE_CHECK_MS = 5 * 60_000;
-let tableCheck: { at: number; problem: string | undefined } | undefined;
+const tableChecks = definiteCache<string | undefined>(TABLE_CHECK_MS);
 
 /**
- * Whether the pNFT lookup table this server names is the table it must be (ours, frozen, active). The preflight asks before
- * the Deposit: a bad table is otherwise found only when the Draw is built, after the Player has paid for the Deposit.
+ * Whether the pNFT lookup table this server names is the table it must be (ours, frozen, active): undefined when it is, the
+ * problem when it is not. The preflight asks before the Deposit: a bad table is otherwise found only when the Draw is built,
+ * after the Player has paid for the Deposit. Throws when the chain could not be read, and that is not kept.
  */
 async function pnftTableProblem(
   chain: { getConfig(): Promise<{ usdcMint: import("@solana/kit").Address }> },
   rpcUrl: string,
 ): Promise<string | undefined> {
-  if (tableCheck && Date.now() - tableCheck.at < TABLE_CHECK_MS) return tableCheck.problem;
-  let problem: string | undefined;
-  try {
-    const table = process.env.PNFT_LOOKUP_TABLE;
-    if (!table) problem = "PNFT_LOOKUP_TABLE is not set";
-    else await loadOurPnftTable(rpcUrl, address(table), (await chain.getConfig()).usdcMint);
-  } catch (error) {
-    problem = error instanceof Error ? error.message : String(error);
-  }
-  tableCheck = { at: Date.now(), problem };
-  return problem;
+  const table = process.env.PNFT_LOOKUP_TABLE;
+  if (!table) return "PNFT_LOOKUP_TABLE is not set";
+  return tableChecks.get(table, async () => {
+    try {
+      await loadOurPnftTable(rpcUrl, address(table), (await chain.getConfig()).usdcMint);
+      return undefined;
+    } catch (error) {
+      if (error instanceof TableError) return error.message;
+      throw error;
+    }
+  });
 }
 
 /** Forgets the dependencies built from the environment; only the tests need it. */
 export function resetAttestorDepsForTests() {
   deps = undefined;
-  tableCheck = undefined;
-  lendable = undefined;
+  tableChecks.clear();
+  lendings.clear();
   lastReportedProblem = undefined;
 }
 
@@ -184,31 +186,35 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** How long the answer about pNFT lending is kept: it reads the chain, and a sheet asks often. */
+/** How long a yes about pNFT lending is kept: it reads the chain, and a sheet asks often. */
 const LENDABLE_KEPT_MS = 30_000;
-let lendable: { at: number; value: boolean } | undefined;
+const lendings = definiteCache<true>(LENDABLE_KEPT_MS);
 
 /**
  * Whether pNFT Draws would be signed right now: the gate is on, the Attestor's dependencies build (our lookup table is ours,
  * the webhook is set), the rule set is at the reviewed revision and the deployed `cc_buyback` is the tested one. False when
  * any of that cannot be read. The service decides the last three; this only asks it, through the same dependencies the
- * Draw uses.
+ * Draw uses. Only a yes is kept: the service answers no both for a refusal and for a read that failed, and a failed read must
+ * not close lending for the time a no would be kept.
  */
 async function pnftLending(keyFile: string): Promise<boolean> {
-  if (lendable && Date.now() - lendable.at < LENDABLE_KEPT_MS) return lendable.value;
-  let value = false;
   try {
-    value = await pnftLendable(await getDeps(keyFile));
+    await lendings.get("lending", async () => {
+      if (!(await pnftLendable(await getDeps(keyFile)))) throw new NotLendable();
+      return true;
+    });
+    return true;
   } catch (error) {
-    if (!isConfigError(error)) {
+    if (!(error instanceof NotLendable) && !isConfigError(error)) {
       jsonLogger().error("pnft-lending-unavailable", {
         problem: error instanceof Error ? error.message : String(error),
       });
     }
+    return false;
   }
-  lendable = { at: Date.now(), value };
-  return value;
 }
+
+class NotLendable extends Error {}
 
 /**
  * The address of our pNFT lookup table when it is set and is the table it must be (ours, frozen, active), whether or not new
@@ -218,7 +224,13 @@ async function usablePnftTable(): Promise<string | undefined> {
   const table = process.env.PNFT_LOOKUP_TABLE;
   if (!table) return undefined;
   const rpcUrl = process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com";
-  return (await pnftTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined ? table : undefined;
+  try {
+    return (await pnftTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined ? table : undefined;
+  } catch {
+    // The chain could not be read just now. The address is named all the same: the browser reads the table itself and the
+    // Draw check compares what it finds, so a table that is not ours still fails there, and an exit is not stopped by a blip.
+    return table;
+  }
 }
 
 /**
@@ -348,10 +360,24 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
   if (gate.pnft !== "off" && input.card) {
     const account = await deps.chain.getAccount(address(input.card)).catch(() => null);
     if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
-      const problem = await pnftTableProblem(
-        deps.chain,
-        process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
-      );
+      let problem: string | undefined;
+      try {
+        problem = await pnftTableProblem(
+          deps.chain,
+          process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+        );
+      } catch (error) {
+        // The chain could not be read: that is not a verdict on the table, so nothing is kept and the Player is told to try again.
+        jsonLogger().warn("pnft-table-unread", {
+          problem: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          ok: false,
+          kind: "unavailable",
+          reason: "chain-unreachable",
+          message: "We could not reach the Solana network. Try again in a moment.",
+        };
+      }
       if (problem) {
         jsonLogger().error("pnft-table-unusable", { problem });
         return {

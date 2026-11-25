@@ -15,6 +15,8 @@ const TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8";
 const hoisted = vi.hoisted(() => ({
   world: undefined as unknown,
   failNextRead: false,
+  tableReads: 0,
+  tableReadFails: 0,
   sent: [] as Uint8Array[],
   tableData: new Uint8Array(),
   metadata: new Uint8Array(),
@@ -27,7 +29,14 @@ vi.mock("@card-margin/service", async (importOriginal) => {
     ...original,
     loadSigner: async () => ({ signer: (hoisted.world as { attestor: unknown }).attestor, looseMode: false }),
     loadLookupTable: async () => ({}),
-    loadOurPnftTable: async () => ({}),
+    loadOurPnftTable: async () => {
+      hoisted.tableReads++;
+      if (hoisted.tableReadFails > 0) {
+        hoisted.tableReadFails--;
+        throw new Error("rpc down");
+      }
+      return {};
+    },
     createChain: () => {
       const chain = support.fakeChain((hoisted.world as { state: never }).state);
       return {
@@ -35,6 +44,8 @@ vi.mock("@card-margin/service", async (importOriginal) => {
         getAccount: async (a: Address) => {
           if (hoisted.failNextRead) {
             hoisted.failNextRead = false;
+            hoisted.tableReads = 0;
+            hoisted.tableReadFails = 0;
             throw new Error("rpc down");
           }
           return chain.getAccount(a);
@@ -224,4 +235,23 @@ describe("an exit on a pNFT Loan with new pNFT lending closed", () => {
       });
     });
   }
+});
+
+describe("a failed read of our lookup table is not a verdict", () => {
+  it("Give up works when the server's read of the table fails once, and the next answer reads again", async () => {
+    hoisted.tableReadFails = 1;
+    const { playerSettle } = await import("../src/lib/exits");
+    await expect(playerSettle(wallet, LOAN("drawn"))).resolves.toMatchObject({ signature: "sig" });
+    const first = await attestorCapabilities();
+    expect(first.pnftTable).toBe(TABLE);
+    expect(hoisted.tableReads).toBeGreaterThanOrEqual(2);
+  });
+
+  it("is read again by the next ask instead of being kept for minutes", async () => {
+    hoisted.tableReadFails = 1;
+    await attestorCapabilities();
+    const afterFailure = hoisted.tableReads;
+    await attestorCapabilities();
+    expect(hoisted.tableReads).toBe(afterFailure + 1);
+  });
 });

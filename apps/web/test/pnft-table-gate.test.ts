@@ -7,7 +7,11 @@ import { CORE_PROGRAM } from "../../service/src/core";
 import { NOW, world } from "../../service/test/support";
 import { deployCcBuyback, ELF, hashOf } from "./helpers/cc-buyback";
 
-const hoisted = vi.hoisted(() => ({ state: undefined as unknown, problem: undefined as string | undefined }));
+const hoisted = vi.hoisted(() => ({
+  state: undefined as unknown,
+  problem: undefined as string | undefined,
+  rpcFails: 0,
+}));
 
 vi.mock("@card-margin/service", async (importOriginal) => {
   const original = await importOriginal<typeof import("@card-margin/service")>();
@@ -17,6 +21,10 @@ vi.mock("@card-margin/service", async (importOriginal) => {
     loadSigner: async () => ({ signer: (hoisted.state as { attestor: unknown }).attestor, looseMode: false }),
     loadLookupTable: async () => ({}),
     loadOurPnftTable: async () => {
+      if (hoisted.rpcFails > 0) {
+        hoisted.rpcFails--;
+        throw new Error("rpc down");
+      }
       if (hoisted.problem) throw new original.TableError(hoisted.problem);
       return {};
     },
@@ -49,6 +57,7 @@ beforeEach(async () => {
   hoisted.state = w;
   deployCcBuyback(w.state);
   hoisted.problem = PROBLEM;
+  hoisted.rpcFails = 0;
   player = w.player.address;
   w.state.accounts.set(PNFT_CARD, {
     address: PNFT_CARD,
@@ -92,6 +101,17 @@ describe("a bad pNFT lookup table", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("is not a verdict when the chain could not be read: the Player is told to try again, and the next ask reads again", async () => {
+    hoisted.problem = undefined;
+    hoisted.rpcFails = 1;
+    const first = await ask(PNFT_CARD);
+    expect(first.status).toBe(503);
+    expect(await first.json()).toMatchObject({ ok: false, kind: "unavailable", reason: "chain-unreachable" });
+    const second = (await (await ask(PNFT_CARD)).json()) as { reason?: string };
+    expect(second.reason).not.toBe("pnft-not-enabled");
+    expect(second.reason).not.toBe("chain-unreachable");
   });
 
   it("does not touch a Core Card", async () => {
