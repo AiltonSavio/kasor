@@ -23,6 +23,7 @@ import { type StoredBet, saveBet, takenPositions } from "@/lib/predict/store";
 import { receiptBetLine } from "@/lib/predict/words";
 import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
+import { saveReceipt } from "@/lib/receipts";
 import {
   closeTrade,
   fetchMarketPrice,
@@ -38,6 +39,7 @@ import { Badge } from "./Badge";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
+import { ExplorerLink } from "./ExplorerLink";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
 import { Stage } from "./Stage";
@@ -45,8 +47,8 @@ import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
 type Result =
-  | { kind: "returned"; headline: string; line: string }
-  | { kind: "sold"; headline: string; line: string; price: bigint };
+  | { kind: "returned"; headline: string; line: string; signature?: string }
+  | { kind: "sold"; headline: string; line: string; price: bigint; signature?: string };
 
 const STEPS = [
   { key: "requested", label: "Order sent" },
@@ -113,6 +115,7 @@ export function LoanView({ card }: { card: string }) {
   const claimable = claimRead ?? 0n;
   /** What the Player just collected, kept to say so once the button has gone. */
   const [collected, setCollected] = useState<bigint>();
+  const [collectSignature, setCollectSignature] = useState<string>();
   const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | "claim" | undefined>();
   const [bet, setBet] = useState<StoredBet>();
   const [betRead, setBetRead] = useState<BetRead>();
@@ -356,10 +359,12 @@ export function LoanView({ card }: { card: string }) {
         throw new Error(`You need ${formatUsdc(owed)} of USDC in this wallet to take the Card back.`);
       }
       const pnl = mark?.pnl ?? 0n;
-      await reclaimWithDebt(wallet, loan);
+      const signature = await reclaimWithDebt(wallet, loan);
+      saveReceipt(card, "repay", signature);
       closeSimulated();
       setResult({
         kind: "returned",
+        signature,
         ...reclaimOutcome({
           cardName: info?.name ?? "your Card",
           pnl,
@@ -380,7 +385,8 @@ export function LoanView({ card }: { card: string }) {
     setBusy("settle");
     setError(undefined);
     try {
-      const { price: sold } = await playerSettle(wallet, loan);
+      const { price: sold, signature } = await playerSettle(wallet, loan);
+      saveReceipt(card, "giveup", signature);
       // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received.
       const owedNow = loan.principal + loan.fee;
       recordSold(browserStore(), wallet.address, {
@@ -390,10 +396,12 @@ export function LoanView({ card }: { card: string }) {
         refund: (sold > owedNow ? sold - owedNow : 0n).toString(),
         price: sold.toString(),
         at: Date.now(),
+        signature,
       });
       closeSimulated();
       setResult({
         kind: "sold",
+        signature,
         price: sold,
         ...settleOutcome({ price: sold, owed: loan.principal + loan.fee }),
       });
@@ -422,7 +430,9 @@ export function LoanView({ card }: { card: string }) {
     setError(undefined);
     try {
       const amount = claimable;
-      await collectClaim(wallet);
+      const signature = await collectClaim(wallet);
+      saveReceipt(wallet.address, "collect", signature);
+      setCollectSignature(signature);
       setCollected(amount);
       await refreshClaim();
     } catch (e) {
@@ -469,6 +479,11 @@ export function LoanView({ card }: { card: string }) {
           <h1 className="title">{result.headline}</h1>
           <p className="subtitle">{result.line}</p>
           {trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : null}
+          <ExplorerLink
+            signature={result.signature}
+            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+            what={result.kind === "sold" ? "sale" : "repayment"}
+          />
         </div>
         <div className="actions">
           <Link className="btn primary" href="/">
@@ -494,6 +509,7 @@ export function LoanView({ card }: { card: string }) {
         claimable={claimable}
         claimLeft={claimRead}
         collected={collected}
+        collectSignature={collectSignature}
         busy={busy !== undefined}
         onCollect={collect}
       />

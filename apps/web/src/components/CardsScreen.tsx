@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
+import { NETWORK } from "@/lib/config";
 import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
@@ -13,6 +14,7 @@ import { formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
 import { betSummary } from "@/lib/predict/store";
 import { loadBet, readBetState } from "@/lib/predictRun";
+import { saveReceipt } from "@/lib/receipts";
 import { cardPath, HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
@@ -20,6 +22,7 @@ import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { Collect } from "./Collect";
+import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
 import { SiteHeader } from "./SiteHeader";
@@ -36,6 +39,7 @@ export function CardsScreen() {
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
+  const [collectSignature, setCollectSignature] = useState<string>();
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
   // Each prediction bet's profit or loss, read again every minute.
@@ -63,7 +67,9 @@ export function CardsScreen() {
     setBusy(true);
     setCollectError(undefined);
     try {
-      await collectClaim(wallet);
+      const signature = await collectClaim(wallet);
+      saveReceipt(wallet.address, "collect", signature);
+      setCollectSignature(signature);
       await refreshClaim();
     } catch (e) {
       setCollectError(describeError(e));
@@ -221,6 +227,7 @@ export function CardsScreen() {
           refund: sale.received.toString(),
           price: sale.price.toString(),
           at: sale.at,
+          signature: sale.signature,
         });
         changed = true;
       }
@@ -246,7 +253,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen">
         <h1 className="terms-title">Your Cards</h1>
-        <Collect amount={claimable} busy={busy} onCollect={collect} />
+        <Collect amount={claimable} busy={busy} onCollect={collect} signature={collectSignature} />
         {collectError ? (
           <p className="error" role="alert">
             {collectError}
@@ -320,6 +327,11 @@ export function CardsScreen() {
                           <span className="yours-pnl tone-flat">{formatUsdc(BigInt(r.refund))}</span>
                         </span>
                       </Link>
+                      <ExplorerLink
+                        signature={r.signature}
+                        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+                        what="sale"
+                      />
                     </li>
                   ))}
                 </ul>

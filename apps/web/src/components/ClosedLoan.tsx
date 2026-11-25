@@ -1,9 +1,18 @@
 import Link from "next/link";
 import { niceName } from "@/lib/cardName";
+import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
 import { formatUsdc } from "@/lib/money";
 import { CardImage } from "./CardImage";
+import { ExplorerLink } from "./ExplorerLink";
 import { Stage } from "./Stage";
+
+/** What the transaction that closed the Loan is, in the words of its link. */
+function exitWhat(exit: LoanExit | undefined): string {
+  if (exit?.kind === "settled") return "sale";
+  if (exit?.kind === "reclaimed") return "repayment";
+  return "closing of the Loan";
+}
 
 /**
  * A Card with no open Loan: how its last Loan ended, from the chain's own event (a sale after the Deadline or the Player's
@@ -25,6 +34,8 @@ export function ClosedLoan(p: {
   claimLeft?: bigint;
   /** What the Player has just collected, acknowledged where the button was. */
   collected?: bigint;
+  /** The Collect just made from this screen. */
+  collectSignature?: string;
   busy: boolean;
   onCollect: () => void;
 }) {
@@ -54,6 +65,20 @@ export function ClosedLoan(p: {
         </p>
         {p.steps}
         {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
+        <div className="explorer-links">
+          <ExplorerLink
+            signature={p.exit?.signature}
+            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+            what={exitWhat(p.exit)}
+            showWhat={p.collectSignature !== undefined}
+          />
+          <ExplorerLink
+            signature={p.collectSignature}
+            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+            what="collection"
+            showWhat
+          />
+        </div>
         {p.collected !== undefined && p.claimable === 0n ? (
           <p className="collected" role="status">
             Collected {formatUsdc(p.collected)}. It is in your wallet.

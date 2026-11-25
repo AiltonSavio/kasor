@@ -11,6 +11,8 @@ export type SoldRecord = {
   refund: string;
   price?: string;
   at: number;
+  /** The sale's transaction, when known: a link to it is shown on the row. */
+  signature?: string;
 };
 
 type Store = Pick<Storage, "getItem" | "setItem">;

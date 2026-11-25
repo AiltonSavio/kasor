@@ -1,16 +1,29 @@
+import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
+import { ExplorerLink } from "./ExplorerLink";
 
 /** Shown when a stranger's Settle credited the Player's Claim account: one compact band with the amount and a Collect button. */
 export function Collect({
   amount,
   busy,
   onCollect,
+  signature,
 }: {
   amount: bigint;
   busy: boolean;
   onCollect: () => void;
+  /** The Collect just made from this screen: once nothing is left to collect, a link to it takes the band's place. */
+  signature?: string;
 }) {
-  if (amount <= 0n) return null;
+  if (amount <= 0n) {
+    return signature ? (
+      <ExplorerLink
+        signature={signature}
+        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+        what="collection"
+      />
+    ) : null;
+  }
   return (
     <section id="collect" className="collect-band" aria-label="Your share is ready">
       <p className="collect-text">

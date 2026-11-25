@@ -41,6 +41,7 @@ export function App({
   const ripper = useRip();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [collectSignature, setCollectSignature] = useState<string>();
   const [leaving, setLeaving] = useState(false);
   const [claimable, setClaimable] = useState<bigint>(0n);
   const [packs, setPacks] = useState<Pack[]>();
@@ -70,7 +71,9 @@ export function App({
     setBusy(true);
     setError(undefined);
     try {
-      await collectClaim(wallet);
+      const signature = await collectClaim(wallet);
+      saveReceipt(wallet.address, "collect", signature);
+      setCollectSignature(signature);
       await refreshClaim();
     } catch (e) {
       setError(describeError(e));
@@ -195,7 +198,7 @@ export function App({
       index={index}
       onIndex={setIndex}
       onOpen={(opened) => router.push(packPath(opened.code))}
-      collect={<Collect amount={claimable} busy={busy} onCollect={collect} />}
+      collect={<Collect amount={claimable} busy={busy} onCollect={collect} signature={collectSignature} />}
       rip={rip}
       error={error}
       leaving={leaving}

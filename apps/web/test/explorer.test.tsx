@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ClosedLoan } from "../src/components/ClosedLoan";
+import { Collect } from "../src/components/Collect";
 import { ExplorerLink } from "../src/components/ExplorerLink";
 import { OwnedScreen } from "../src/components/OwnedScreen";
 import { PerpLoan } from "../src/components/PerpLoan";
@@ -8,6 +10,8 @@ import { SoldView } from "../src/components/SoldView";
 import { explorerTxUrl } from "../src/lib/explorer";
 import { loadReceipt, saveReceipt } from "../src/lib/receipts";
 
+const COLLECT_SIG =
+  "3v4E8L51TvbzmQsbCQRGL8Q8UXr9Jf4ceK2jvi9uuq3RJCbCXMuK6xGEhKpTr21xtdFAF7u1Tb29aA63SqnM2fp8";
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
 function memory() {
@@ -216,5 +220,74 @@ describe("each screen shows the link with the right signature and network", () =
     expect(out).toContain("View the bet on explorer");
     expect(out).toContain(`tx/${BET_SIG}`);
     expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
+  });
+});
+
+describe("the closed screens and Collect", () => {
+  const closed = (exit: unknown, extra: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(
+      <ClosedLoan
+        name="Card"
+        mine={false}
+        hadTrade
+        exit={exit as never}
+        exitRead
+        claimable={0n}
+        busy={false}
+        onCollect={() => {}}
+        {...extra}
+      />,
+    );
+  const sold = {
+    kind: "settled",
+    loanNumber: 1n,
+    card: "C",
+    player: "P",
+    caller: "BOT",
+    price: 25_000_000n,
+    toPlayer: 10_000_000n,
+    toClaim: true,
+    signature: SIG,
+  };
+  const repaid = { kind: "reclaimed", loanNumber: 1n, player: "P", paid: 10_000_000n, signature: SIG };
+  const ours = {
+    kind: "forfeited",
+    loanNumber: 1n,
+    player: "P",
+    principal: 1n,
+    fee: 1n,
+    receiptSwept: 0n,
+    signature: SIG,
+  };
+
+  it("sold, repaid, ours and taken back each link to the transaction that closed the Loan", () => {
+    expect(closed(sold)).toContain("View the sale on Solana Explorer");
+    expect(closed(repaid, { mine: true })).toContain("View the repayment on Solana Explorer");
+    expect(closed({ ...repaid, paid: 0n }, { mine: true })).toContain(
+      `https://explorer.solana.com/tx/${SIG}?cluster=devnet`,
+    );
+    expect(closed(ours)).toContain("View the closing of the Loan on Solana Explorer");
+    for (const exit of [sold, repaid, ours])
+      expect(closed(exit).match(/explorer\.solana\.com/g)).toHaveLength(1);
+  });
+  it("shows none when the exit carries no signature or nothing could be read", () => {
+    expect(closed({ ...sold, signature: undefined })).not.toContain("explorer.solana.com");
+    expect(closed(undefined)).not.toContain("explorer.solana.com");
+  });
+  it("after Collect the screen has two links, each named by what it is", () => {
+    const out = closed(sold, { collectSignature: COLLECT_SIG, collected: 10_000_000n });
+    expect(out).toContain("View the sale on explorer");
+    expect(out).toContain("View the collection on explorer");
+    expect(out).toContain(`tx/${COLLECT_SIG}`);
+    expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
+  });
+  it("the Collect band links to the Collect just made once nothing is left, and none before", () => {
+    const band = (props: Record<string, unknown>) =>
+      renderToStaticMarkup(<Collect amount={0n} busy={false} onCollect={() => {}} {...props} />);
+    expect(band({ signature: COLLECT_SIG })).toContain(
+      `https://explorer.solana.com/tx/${COLLECT_SIG}?cluster=devnet`,
+    );
+    expect(band({})).toBe("");
+    expect(band({ amount: 5_000_000n, signature: COLLECT_SIG })).not.toContain("explorer.solana.com");
   });
 });
