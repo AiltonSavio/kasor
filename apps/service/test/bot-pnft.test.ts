@@ -1,19 +1,22 @@
 // The Settle Bot for a programmable NFT: the same rules as for a Core Card (Settle first, a Quote must be valid to count as
 // under the debt, nothing is forfeited while a Settle's outcome is unknown), with the pNFT instructions and their accounts.
 import {
+  AUTH_RULES_PROGRAM_ADDRESS,
+  CARD_MARGIN_PROGRAM_ADDRESS,
   decodeNamedRuleSet,
   decodePnftMetadata,
   FORFEIT_PNFT_DISCRIMINATOR,
   FOUNDATION_RULE_SET_ADDRESS,
   forfeitStart,
   SETTLE_PNFT_DISCRIMINATOR,
+  TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@card-margin/sdk";
 import { type Address, address, getAddressEncoder, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";
 import { Harness, T0 } from "./bot-harness";
 import { PNFT_METADATA, PNFT_MINT, patched } from "./pnft-fixtures";
-import { REAL_QUOTE, TREASURY_WALLET } from "./support";
+import { CC_PROGRAM, REAL_QUOTE, TREASURY_WALLET } from "./support";
 
 const BIG = { discoveryIntervalSecs: 100_000_000 };
 const STRANGER = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
@@ -123,7 +126,7 @@ describe("a pNFT Loan at its Deadline", () => {
       addresses(instructions.at(-1)).includes(FOUNDATION_RULE_SET_ADDRESS);
     const refusesFoundation = (input: { instructions: Instruction[] }) =>
       foundationIn(input.instructions)
-        ? { ok: false as const, error: "RuleSetMismatch" }
+        ? { ok: false as const, error: "RuleSetMismatch", failedProgram: TOKEN_METADATA_PROGRAM_ADDRESS }
         : { ok: true as const };
 
     it("alerts once, simulates with the Foundation rule set and sends it when that simulates cleanly", async () => {
@@ -150,7 +153,7 @@ describe("a pNFT Loan at its Deadline", () => {
 
     it("sends nothing and alerts that the Card cannot be moved when neither simulates cleanly, once however often it looks again", async () => {
       const h = await unreadable();
-      h.simulateResult = () => ({ ok: false, error: "no", programError: "RuleSetMismatch" });
+      h.simulateResult = () => ({ ok: false, error: "no", failedProgram: AUTH_RULES_PROGRAM_ADDRESS });
       h.quote = () => noCover;
       h.at(603);
       await h.bot.tick();
@@ -166,11 +169,24 @@ describe("a pNFT Loan at its Deadline", () => {
 
     it("sends no Settle either when neither simulates cleanly, and does not forfeit for that", async () => {
       const h = await unreadable();
-      h.simulateResult = () => ({ ok: false, error: "no" });
+      h.simulateResult = () => ({ ok: false, error: "no", failedProgram: TOKEN_METADATA_PROGRAM_ADDRESS });
       h.at(603);
       await h.bot.tick();
       expect(h.sent).toEqual([]);
       expect(raised(h)).toEqual(["rule-set-unreadable", "card-cannot-be-moved"]);
+    });
+
+    it("sends what it built for the Foundation rule set, through the normal handling, when the simulation fails for another reason", async () => {
+      for (const failedProgram of [CC_PROGRAM, CARD_MARGIN_PROGRAM_ADDRESS, undefined]) {
+        const h = await unreadable();
+        h.simulateResult = () => ({ ok: false, error: "refused", failedProgram, programError: "Whatever" });
+        h.at(603);
+        await h.bot.tick();
+        expect(h.simulated, "one simulation, no second guess at the rule set").toHaveLength(1);
+        expect(h.sent).toHaveLength(1);
+        expect(foundationIn(h.sent[0]?.instructions ?? [])).toBe(true);
+        expect(raised(h)).toEqual(["rule-set-unreadable"]);
+      }
     });
 
     it("applies the same choice to a forfeiture", async () => {
@@ -191,7 +207,7 @@ describe("a pNFT Loan at its Deadline", () => {
 
     it("sends nothing for a forfeiture when neither simulates cleanly", async () => {
       const h = await unreadable();
-      h.simulateResult = () => ({ ok: false, error: "no" });
+      h.simulateResult = () => ({ ok: false, error: "no", failedProgram: TOKEN_METADATA_PROGRAM_ADDRESS });
       h.quote = () => noCover;
       h.at(603);
       await h.bot.tick();

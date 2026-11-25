@@ -1,4 +1,5 @@
 import {
+  AUTH_RULES_PROGRAM_ADDRESS,
   CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
   decodeNamedRuleSet,
@@ -130,6 +131,9 @@ export interface BotDeps {
 type CardTarget =
   | { standard: typeof STANDARD_CORE; collection: Address }
   | { standard: typeof STANDARD_PNFT; ruleSet: Address | null | typeof RULE_SET_UNKNOWN };
+
+/** The programs whose refusal of a transfer says something about the rule set passed to it. */
+const RULE_SET_JUDGES = new Set<Address>([TOKEN_METADATA_PROGRAM_ADDRESS, AUTH_RULES_PROGRAM_ADDRESS]);
 
 /** The Metadata's shape is not one this service can read: the rule set to pass is found by simulating. */
 const RULE_SET_UNKNOWN = "unknown" as const;
@@ -785,12 +789,24 @@ export class SettleBot {
       `Card Margin: the Metadata of Card ${entry.loan.card} (Loan ${entry.address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
     );
     const failures: string[] = [];
+    let foundation: Instruction[] | null = null;
     for (const ruleSet of [FOUNDATION_RULE_SET_ADDRESS, null]) {
       const instructions = await build(ruleSet);
+      foundation ??= instructions;
       const result = await chain.simulate({ feePayer: this.deps.bot, instructions, standard: STANDARD_PNFT });
       if (result.ok) {
         logger.info("rule-set-found-by-simulation", { ...fields, ruleSet });
         return instructions;
+      }
+      // Only Token Metadata or Auth Rules refusing says something about the rule set. Anything else (Collector Crypt's
+      // program, our own, the RPC) is an ordinary failure, handled where a send of these instructions fails.
+      if (!result.failedProgram || !RULE_SET_JUDGES.has(result.failedProgram)) {
+        logger.warn("simulation-failed-elsewhere", {
+          ...fields,
+          error: result.error,
+          failedProgram: result.failedProgram,
+        });
+        return foundation;
       }
       failures.push(`${ruleSet ?? "no rule set"}: ${result.programError ?? result.error}`);
     }

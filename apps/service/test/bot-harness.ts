@@ -19,7 +19,7 @@ import {
 } from "@solana/kit";
 import { type Alert, type BotSettings, SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
-import type { BotChain, LoanExit, RawAccount, SendResult } from "../src/chain";
+import type { BotChain, LoanExit, RawAccount, SendResult, SimulateResult } from "../src/chain";
 import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
 import { quoteDigest } from "../src/quote";
@@ -71,10 +71,9 @@ export class Harness {
   });
   /** Every transaction the Bot asked to simulate, and what the cluster says about each. */
   simulated: { feePayer: unknown; instructions: Instruction[] }[] = [];
-  simulateResult: (
-    input: { instructions: Instruction[] },
-    n: number,
-  ) => { ok: true } | { ok: false; error: string; programError?: string } = () => ({ ok: true });
+  simulateResult: (input: { instructions: Instruction[] }, n: number) => SimulateResult = () => ({
+    ok: true,
+  });
   sendResult: (n: number) => SendResult = () => ({ ok: true, signature: "SIG" });
   /** Called when a send succeeds: closes the Loan as the program would. */
   discoveryFails = false;

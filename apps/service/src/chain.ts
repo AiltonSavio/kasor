@@ -121,7 +121,19 @@ export interface BotChain extends Chain {
   }): Promise<SendResult>;
 }
 
-export type SimulateResult = { ok: true } | { ok: false; error: string; programError?: string };
+/** `failedProgram` is the program whose log line says it failed first, which is the innermost one: the cause, not its callers. */
+export type SimulateResult =
+  | { ok: true }
+  | { ok: false; error: string; programError?: string; failedProgram?: Address };
+
+/** The innermost program that failed in a transaction's logs: the first `Program <id> failed` line. */
+export function failedProgramFromLogs(logs: readonly string[]): Address | undefined {
+  for (const line of logs) {
+    const m = /^Program (\w{32,44}) failed/.exec(line);
+    if (m?.[1]) return m[1] as Address;
+  }
+  return undefined;
+}
 
 /** The most a transaction can be on the wire. */
 export const PACKET_LIMIT = 1_232;
@@ -370,6 +382,7 @@ export function createChain(options: {
           ok: false,
           error: `simulation failed ${JSON.stringify(value.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
           programError: programErrorName({ logs: value.logs ?? [] }),
+          failedProgram: failedProgramFromLogs(value.logs ?? []),
         };
       } catch (error) {
         return {
