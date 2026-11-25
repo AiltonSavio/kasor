@@ -18,7 +18,8 @@ export function parseCoreAsset(data: Uint8Array): { holder: Address; collection:
 /** The Card's own collection, from its account on the chain; throws when it is not a Core asset with a collection. */
 export async function readCardCollection(card: Address): Promise<Address> {
   const { value } = await rpc.getAccountInfo(card, { commitment: "confirmed", encoding: "base64" }).send();
-  if (!value || value.owner !== CORE_PROGRAM) throw new Error("This Card cannot be read as a Collector Crypt Card on this network");
+  if (!value || value.owner !== CORE_PROGRAM)
+    throw new Error("This Card cannot be read as a Collector Crypt Card on this network");
   const parsed = parseCoreAsset(Uint8Array.from(atob(value.data[0]), (c) => c.charCodeAt(0)));
   if (!parsed) throw new Error("The Card has no collection");
   return parsed.collection;
