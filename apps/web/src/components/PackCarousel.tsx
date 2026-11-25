@@ -10,10 +10,12 @@ import {
   useState,
 } from "react";
 import {
+  beamLevel,
   classifyPointer,
   dragPosition,
   isSettled,
   lightAt,
+  nearness,
   type SpringState,
   settleTarget,
   slotFor,
@@ -36,8 +38,9 @@ function usePrefersReducedMotion() {
 }
 
 /**
- * The pack carousel: the centre pack large, neighbours turned away and peeking in from the sides, a light behind it
- * that takes the colour of the pack, an idle float. Works by touch and mouse drag (the pack follows the finger and a
+ * The pack carousel: every pack stands in its own glass case, the centre one large under the spotlight, neighbours turned
+ * away in fainter, dimmer cases peeking in from the sides, a faint bloom on the floor that takes the pack's colour.
+ * The spotlight and the case settle as a pack comes to the front (`--beam` and each case's `--near`). Works by touch and mouse drag (the pack follows the finger and a
  * flick carries on), by arrow keys and by tapping a neighbour. The position is a spring that keeps its velocity when
  * interrupted. Only transforms and opacity move; with reduced motion the packs switch at once.
  */
@@ -89,10 +92,12 @@ export function PackCarousel({
       el.style.opacity = String(s.opacity);
       el.style.zIndex = String(s.z);
       el.style.visibility = s.opacity === 0 ? "hidden" : "visible";
+      el.style.setProperty("--near", nearness(i - pos).toFixed(3));
     });
     if (light.current) {
       const [r, g, b] = lightAt(pos, accents);
-      light.current.style.background = `radial-gradient(closest-side at 50% 46%, rgba(${r},${g},${b},0.5), rgba(${r},${g},${b},0.16) 55%, rgba(${r},${g},${b},0) 100%)`;
+      light.current.style.background = `radial-gradient(closest-side at 50% 78%, rgba(${r},${g},${b},0.16), rgba(${r},${g},${b},0.05) 60%, rgba(${r},${g},${b},0) 100%)`;
+      light.current.parentElement?.style.setProperty("--beam", beamLevel(pos).toFixed(3));
     }
   }, [packs, step, accents]);
 
@@ -124,8 +129,8 @@ export function PackCarousel({
     const el = viewport.current;
     if (!el) return;
     const measure = () => {
-      const packWidth = el.querySelector<HTMLElement>(".carousel-item")?.offsetWidth ?? 200;
-      setStep(Math.max(130, Math.min(el.clientWidth * 0.5, packWidth * 1.2)));
+      const caseWidth = el.querySelector<HTMLElement>(".carousel-item")?.offsetWidth ?? 200;
+      setStep(Math.max(130, Math.min(el.clientWidth * 0.5, caseWidth * 1.5)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -229,6 +234,7 @@ export function PackCarousel({
 
   return (
     <div className={leaving ? "carousel leaving" : "carousel"}>
+      <div className="vault-beam" aria-hidden="true" />
       <div className="carousel-light" ref={light} aria-hidden="true" />
       <div
         className="carousel-viewport"
@@ -257,8 +263,12 @@ export function PackCarousel({
             aria-hidden={i !== index}
           >
             <div className={i === index ? "pack-lift selected" : "pack-lift"}>
-              <div className="pack-float">
-                <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
+              <div className="vault-case">
+                <div className="vault-pack">
+                  <div className="pack-float">
+                    <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
+                  </div>
+                </div>
               </div>
             </div>
           </div>

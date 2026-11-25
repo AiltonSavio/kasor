@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  beamLevel,
   classifyPointer,
   dragPosition,
   hexToRgb,
   isSettled,
   lightAt,
+  nearness,
   settleTarget,
   slotFor,
   springStep,
@@ -108,5 +110,21 @@ describe("tap versus drag", () => {
     expect(tapAction("tap", 2, 2)).toEqual({ kind: "open", index: 2 });
     expect(tapAction("tap", 3, 2)).toEqual({ kind: "select", index: 3 });
     expect(tapAction("tap", undefined, 2)).toEqual({ kind: "none" });
+  });
+});
+
+describe("the spotlight", () => {
+  it("lights a pack fully under it and not at all a pack away", () => {
+    expect(nearness(0)).toBe(1);
+    expect(nearness(-0.25)).toBe(0.75);
+    expect(nearness(1)).toBe(0);
+    expect(nearness(2.5)).toBe(0);
+  });
+
+  it("is full on a pack and dips between two", () => {
+    expect(beamLevel(0)).toBe(1);
+    expect(beamLevel(3)).toBe(1);
+    expect(beamLevel(1.5)).toBeCloseTo(0.55);
+    expect(beamLevel(0.9)).toBeGreaterThan(0.9);
   });
 });

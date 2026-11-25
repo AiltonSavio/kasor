@@ -54,6 +54,12 @@ export function springStep(
 export const isSettled = (s: SpringState, target: number) =>
   Math.abs(s.pos - target) < 0.0008 && Math.abs(s.vel) < 0.004;
 
+/** How much a pack at distance `d` from the centre is lit by the spotlight: 1 under it, 0 a pack away. */
+export const nearness = (d: number): number => Math.max(0, 1 - Math.abs(d));
+
+/** The beam's strength at a position: full on a pack, dipping to about half between two, so it settles with the case. */
+export const beamLevel = (pos: number): number => 1 - 0.9 * Math.abs(pos - Math.round(pos));
+
 export type Rgb = [number, number, number];
 
 export function hexToRgb(hex: string): Rgb {

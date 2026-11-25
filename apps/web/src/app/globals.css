@@ -1,13 +1,21 @@
 /* Tokens: change the look here. */
 :root {
-  --ground: #0d0d0f;
-  --ink: #fbf7f2;
-  --muted: #c4bfb9;
-  --amber: #fdb52a;
+  /* The Vault: near-black ground, glass, steel, ice and brass. */
+  --ground: #07090c;
+  --glass: #11161c;
+  --steel: #9db1c6;
+  --ice: #e8f1fa;
+  --ivory: #f4efe4;
+  --brass: #c9a55c;
+  --brass-pale: #e6c98a;
+  --hairline: rgb(157 177 198 / 0.18);
+  --ink: var(--ice);
+  --muted: #a9bbcd;
+  --amber: var(--brass);
   --coral: #ff6b4a;
-  --on-accent: #1c1c1c;
-  --grid: #4a4a4a;
-  --line: #6a6a6a;
+  --on-accent: #1a1409;
+  --grid: #3a4552;
+  --line: #4b5967;
   --error: #ffb4a3;
   /* One green and one red, for position state only: profit and loss, never decoration. */
   --profit: #3ddc84;
@@ -15,9 +23,10 @@
   /* the two actions of a trade, and the rounded tiles of direction C */
   --long: #3fae5a;
   --short: #e5545e;
-  --tile: #1a1a1d;
-  --tile-line: #26262b;
+  --tile: var(--glass);
+  --tile-line: #1e2630;
   --font: var(--font-sans), system-ui, sans-serif;
+  --font-display: var(--font-serif), "Times New Roman", serif;
   --radius-pill: 999px;
   --radius-tile: 16px;
   --gutter: 20px;
@@ -86,8 +95,8 @@ ul {
 }
 
 .btn.primary {
-  background: var(--coral);
-  border-color: var(--coral);
+  background: linear-gradient(180deg, var(--brass-pale), var(--brass));
+  border-color: var(--brass);
   color: var(--on-accent);
   min-height: 64px;
   font-size: 22px;
@@ -335,7 +344,7 @@ a:focus-visible {
 }
 
 .wordmark {
-  font-weight: 800;
+  font-weight: 600;
   font-size: 22px;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -703,6 +712,7 @@ a.btn {
 }
 
 .packs-screen {
+  position: relative;
   max-width: 1200px;
   min-height: 100svh;
   margin: 0 auto;
@@ -712,6 +722,8 @@ a.btn {
 }
 
 .topbar.site-header {
+  position: relative;
+  z-index: 2;
   padding: 16px 0 4px;
   flex-wrap: nowrap;
   gap: 12px;
@@ -765,8 +777,37 @@ a.btn {
   width: 100vw;
   flex-shrink: 0;
   height: var(--carousel-h);
-  --carousel-h: clamp(320px, calc(100svh - 340px), 680px);
-  --pack-w: min(54vw, calc(var(--carousel-h) * 0.55), 340px);
+  --carousel-h: clamp(300px, calc(100svh - 390px), 640px);
+  /* One glass case holds one pack; its picture is 800 x 1159. */
+  --case-w: min(calc((var(--carousel-h) - 44px) * 0.69), 74vw, 440px);
+  --beam: 1;
+}
+
+/* the polished floor under the cases, and the cool spotlight from above */
+.carousel::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -36px;
+  width: min(1300px, 130vw);
+  height: calc(var(--carousel-h) * 0.4);
+  opacity: 0.85;
+  transform: translateX(-50%);
+  background: url("/vault/ground.webp") center / 100% 100% no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  pointer-events: none;
+}
+
+.vault-beam {
+  position: absolute;
+  left: 50%;
+  top: -96px;
+  height: calc(var(--carousel-h) + 96px);
+  aspect-ratio: 2 / 3;
+  transform: translateX(-50%);
+  background: url("/vault/spot.webp") center / 100% 100% no-repeat;
+  opacity: calc(0.5 + 0.5 * var(--beam));
+  pointer-events: none;
 }
 
 .carousel-light {
@@ -790,33 +831,88 @@ a.btn {
   cursor: grabbing;
 }
 
-.carousel-viewport:focus-visible .pack-lift.selected {
-  filter: drop-shadow(0 0 2px var(--amber)) drop-shadow(0 0 2px var(--amber))
-    drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
-}
-
 .carousel-item {
+  --near: 0;
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: var(--pack-w);
-  margin-left: calc(var(--pack-w) / -2);
-  margin-top: calc(var(--pack-w) * -0.82);
+  top: calc(var(--carousel-h) - 34px - var(--case-w) / 0.69);
+  width: var(--case-w);
+  margin-left: calc(var(--case-w) / -2);
+  transform-origin: 50% 92%;
   will-change: transform, opacity;
 }
 
 .pack-lift {
   transition: transform 240ms var(--ease-out);
-  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
 }
 
 .carousel.leaving .pack-lift.selected {
-  transform: scale(1.1) translateY(-6px);
+  transform: scale(1.06) translateY(-6px);
 }
 
 .carousel.leaving .carousel-item[aria-hidden="true"] .pack-lift {
   opacity: 0;
   transition: opacity 200ms var(--ease-out);
+}
+
+/* the case: glass, brass corners and a plinth, with the pack standing on the glass floor inside it */
+.vault-case {
+  position: relative;
+  aspect-ratio: 800 / 1159;
+}
+
+.vault-case::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/vault/case.webp") center / 100% 100% no-repeat;
+  opacity: calc(0.36 + 0.64 * var(--near));
+}
+
+/* the pool of light the spot throws into the case; it brightens as the pack arrives */
+.vault-case::after {
+  content: "";
+  position: absolute;
+  inset: 4% 14% 12%;
+  background: radial-gradient(
+    ellipse 70% 62% at 50% 0%,
+    rgb(232 241 250 / 0.3),
+    rgb(232 241 250 / 0.07) 55%,
+    transparent 78%
+  );
+  opacity: calc(var(--near) * var(--beam));
+  pointer-events: none;
+}
+
+.carousel-viewport:focus-visible .pack-lift.selected .vault-case {
+  outline: 2px solid var(--brass);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.vault-pack {
+  position: absolute;
+  left: 22%;
+  width: 56%;
+  bottom: 13.5%;
+  z-index: 1;
+}
+
+.pack-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+.vault-pack .pack-img {
+  --dim: 0.6;
+  filter: brightness(var(--dim)) drop-shadow(0 10px 12px rgb(0 0 0 / 0.55));
+  transition: filter 320ms var(--ease-out);
+}
+
+.selected .vault-pack .pack-img {
+  --dim: 1;
 }
 
 .pack-float {
@@ -829,10 +925,10 @@ a.btn {
 
 @keyframes float {
   from {
-    transform: translateY(5px);
+    transform: translateY(2px);
   }
   to {
-    transform: translateY(-7px);
+    transform: translateY(-4px);
   }
 }
 
@@ -898,13 +994,6 @@ a.btn {
   opacity: 0.8;
 }
 
-.pack-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  pointer-events: none;
-}
-
 .dots {
   position: absolute;
   left: 0;
@@ -921,7 +1010,7 @@ a.btn {
   padding: 0;
   border-radius: 50%;
   border: 0;
-  background: #666;
+  background: rgb(157 177 198 / 0.34);
   cursor: pointer;
   transition:
     background-color 200ms var(--ease-out),
@@ -929,7 +1018,7 @@ a.btn {
 }
 
 .dot.on {
-  background: var(--ink);
+  background: var(--ivory);
   transform: scale(1.25);
 }
 
@@ -957,13 +1046,17 @@ a.btn {
 }
 
 .pack-title {
-  font-weight: 800;
-  font-size: 30px;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(40px, 11vw, 64px);
+  line-height: 1;
+  letter-spacing: -0.015em;
+  color: var(--ivory);
 }
 
 .pack-facts {
-  color: var(--muted);
+  color: var(--ice);
+  opacity: 0.88;
   font-size: 16px;
   line-height: 1.35;
 }
@@ -971,6 +1064,15 @@ a.btn {
 .btn.rip {
   width: 100%;
   margin-top: 6px;
+  border: 1px solid rgb(255 236 190 / 0.45);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(110 70 0 / 0.22)),
+    url("/vault/brass.webp") center / cover no-repeat;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 -2px 0 rgb(80 55 10 / 0.35),
+    0 8px 22px rgb(0 0 0 / 0.55);
 }
 
 .btn:active:not(:disabled),
@@ -985,7 +1087,7 @@ a.btn {
 
 .packs-main .pack-info,
 .packs-main .packs-empty {
-  max-width: 420px;
+  max-width: 520px;
 }
 
 .packs-screen.leaving .pack-info {
@@ -1514,6 +1616,11 @@ html.dialog-open {
     animation: none;
   }
 
+  .pack-lift,
+  .vault-pack .pack-img {
+    transition: none;
+  }
+
   .pack-info {
     animation: none;
   }
@@ -1600,6 +1707,7 @@ html.dialog-open {
   max-width: 1200px;
   margin: 0 auto;
   padding: 20px var(--gutter) 28px;
+  color: var(--steel);
   text-align: center;
   font-size: 13px;
 }
@@ -1915,7 +2023,7 @@ body:has(.pinned-bar) {
 .tabs {
   display: flex;
   gap: 22px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .tab {
@@ -1926,7 +2034,7 @@ body:has(.pinned-bar) {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-weight: 800;
+  font-weight: 600;
   font-size: 16px;
   cursor: pointer;
 }
