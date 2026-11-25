@@ -8,7 +8,7 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { releaseCloses, sheetOffset } from "@/lib/sheetDrag";
+import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
 
 /**
  * The one dialog of the app: a real `<dialog>` opened with `showModal()`, so the page behind is inert (focus cannot
@@ -93,6 +93,10 @@ export function Dialog({
       const now = performance.now();
       last = { dy, t: now, velocity: (dy - last.dy) / Math.max(now - last.t, 1) };
       dialog.style.transform = `translateY(${dy}px)`;
+      dialog.style.setProperty(
+        "--drag",
+        String(1 - backdropLevel(dy, dialog.getBoundingClientRect().height || 1)),
+      );
     };
     const end = (u: globalThis.PointerEvent) => {
       if (u.pointerId !== id) return;
@@ -100,8 +104,11 @@ export function Dialog({
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       dialog.style.transition = "";
-      const closes = releaseCloses(last.dy, last.velocity, dialog.getBoundingClientRect().height);
+      // a finger that rested before lifting has no flick left in it
+      const velocity = performance.now() - last.t > 80 ? 0 : last.velocity;
+      const closes = releaseCloses(last.dy, velocity, dialog.getBoundingClientRect().height);
       dialog.style.transform = "";
+      dialog.style.removeProperty("--drag");
       if (closes) onClose();
     };
     window.addEventListener("pointermove", move);

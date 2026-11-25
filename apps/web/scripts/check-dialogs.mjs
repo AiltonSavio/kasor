@@ -183,7 +183,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
       await js(`(${opener}).click()`);
       await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
       await sleep(700);
-      const movedFar = await drag(260);
+      const movedFar = await drag(320);
       check(`${tag}: a long drag down closes the sheet`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 4000), movedFar);
       await sleep(300);
     }
@@ -394,19 +394,18 @@ if (process.env.WITH_WALLET) {
   ok("wallet: the menu holds Your Cards, Copy address, Balance and funds and Disconnect", m.items.join("|") === "Your Cards|Copy address|Balance and funds|Disconnect", JSON.stringify(m));
   await shot(`account-menu-wallet.png`);
   await key("Escape", 27);
-  await sleep(200);
+  await waitFor(`!document.querySelector('[role="menu"]')`, 3000);
   m = await menu();
   ok("wallet: Escape closes the menu and gives focus back to the button", !m.open && m.expanded === "false" && m.pillFocused, JSON.stringify(m));
   await js(`${pill}.click()`);
   await sleep(200);
   await click(10, 700);
-  await sleep(200);
-  ok("wallet: a tap outside closes the menu", !(await menu()).open);
+  ok("wallet: a tap outside closes the menu", await waitFor(`!document.querySelector('[role="menu"]')`, 3000));
   await js(`${pill}.click()`);
   await sleep(200);
   await js(`[...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === "Balance and funds").click()`);
   const funds = await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
-  ok("wallet: Balance and funds opens the account dialog and closes the menu", funds && !(await menu()).open);
+  ok("wallet: Balance and funds opens the account dialog and closes the menu", funds && (await waitFor(`!document.querySelector('[role="menu"]')`, 3000)));
   if (funds) {
     await key("Escape", 27);
     ok("wallet: Escape closes the account dialog", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 5000));
@@ -450,12 +449,12 @@ if (process.env.WITH_WALLET) {
           predictions: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => b.textContent === "Predictions" && !b.disabled && b.getAttribute("aria-pressed") === "false"),
           markets: document.querySelectorAll(".ticket .market-chip").length,
           leverage: [...document.querySelectorAll('.ticket fieldset[aria-label="Leverage"] .seg-c[aria-pressed="true"]')].map((b) => b.textContent).join(),
-          labels: [...document.querySelectorAll(".ticket .stat-label")].map((l) => l.textContent),
+          labels: [...document.querySelectorAll(".ticket .stat-label")].map((l) => l.firstChild?.textContent ?? ""),
           chart: !!document.querySelector(".ticket .ticket-chart svg"),
           actions: [...document.querySelectorAll(".ticket .ticket-actions button")].map((b) => b.textContent),
           barBottom: Math.round(document.querySelector(".ticket-bar").getBoundingClientRect().bottom),
           vh: innerHeight,
-          caps: !!document.querySelector(".ticket .ticket-line-text")
+          caps: !!document.querySelector(".ticket .stat-label .info-btn")
         })`));
         ok(`${label} trade ticket: Perps chosen by default and Predictions offered, not marked Soon`, t.perps && t.predictions);
         ok(`${label} trade ticket: three markets with live prices, a chart and the order's numbers`, live && t.markets === 3 && t.chart && ["Size", "Entry price", "Liquidation price", "Fee", "Repay by"].every((l) => t.labels.includes(l)), t.labels.join(", "));
