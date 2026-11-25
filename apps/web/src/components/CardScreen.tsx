@@ -57,10 +57,10 @@ export function CardScreen({ card }: { card: string }) {
       const info = await fetchCardInfo(cardAddress);
       const stashed = stashedReveal(card);
       const buyback = await fetchBuyback(card);
-      // A Card that is not a Core asset has no owner we can read here: the Reveal kept after the rip says it is the Player's.
+      // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
       const mine = loan
         ? loan.player === viewer
-        : info.core
+        : info.standard !== "unsupported"
           ? info.owner === viewer
           : stashed !== undefined && viewer !== undefined;
       if (!mine || !buyback?.available) {
@@ -78,7 +78,7 @@ export function CardScreen({ card }: { card: string }) {
       setLoaded({
         kind: "owned",
         resume: loan?.state === "deposited",
-        borrowable: info.core,
+        borrowable: info.borrowable,
         reveal: {
           packType: packOf(card) ?? "",
           buyback: buyback.price,

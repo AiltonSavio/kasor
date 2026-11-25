@@ -2,10 +2,10 @@
 
 import type { Address } from "@solana/kit";
 import { address } from "@solana/kit";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { useCallback, useEffect, useState } from "react";
 import {
   type BulkBuyback,
-  type CoreAsset,
   fetchCardImage,
   fetchOwnedCards,
   parseBulkAvailable,
@@ -16,10 +16,13 @@ import { fromBase64, rpc } from "./chain";
 import { CORE_PROGRAM } from "./config";
 import type { Reveal } from "./flow";
 import { fetchPlayerLoans, type OpenLoan } from "./loans";
+import { chainReaders, readPnftCard, readTokenHolding } from "./pnftCards";
 
 export type CardInfo = {
-  /** False when the Card is not a Metaplex Core asset, so it can be sold back but not borrowed against. */
-  core: boolean;
+  /** What the Card is on chain: a Core asset, a Collector Crypt pNFT, or something the program cannot hold. */
+  standard: "core" | "pnft" | "unsupported";
+  /** The Card can be borrowed against: a Core asset, or a pNFT under a rule set the program accepts. */
+  borrowable: boolean;
   address: string;
   name: string;
   imageUrl: string | undefined;
@@ -39,21 +42,81 @@ async function postBulk(addresses: string[]): Promise<Map<string, BulkBuyback>> 
   return parseBulkAvailable(res.status, await res.json().catch(() => ({})));
 }
 
-/** A Card's name and image from its Core account and metadata; works for a Card the Custody holds. */
-export async function fetchCardInfo(card: Address): Promise<CardInfo> {
-  const { value } = await rpc.getAccountInfo(card, { commitment: "confirmed", encoding: "base64" }).send();
-  // A Card minted another way (a token mint, for example) is not a Core asset: the program cannot hold it.
-  const isCore = value?.owner === CORE_PROGRAM;
-  const asset: CoreAsset | undefined =
-    value && isCore ? parseCoreAsset(card, fromBase64(value.data[0])) : undefined;
-  return {
+export type CardInfoReaders = {
+  account: (a: Address) => Promise<{ owner: Address; data: Uint8Array } | null>;
+  /** The Token Metadata account of a mint; null when it has none. */
+  metadata: (mint: Address) => Promise<Uint8Array | null>;
+  /** Who holds a mint's one token: the wallet that owns it, or the Custody. */
+  holder: (mint: Address) => Promise<Address | undefined>;
+  image: (uri: string) => Promise<string | undefined>;
+};
+
+const chainCardReaders: CardInfoReaders = {
+  async account(a) {
+    const { value } = await rpc.getAccountInfo(a, { commitment: "confirmed", encoding: "base64" }).send();
+    return value ? { owner: value.owner, data: fromBase64(value.data[0]) } : null;
+  },
+  async metadata(mint) {
+    const [data] = await chainReaders.readMetadata([mint]);
+    return data ?? null;
+  },
+  async holder(mint) {
+    const { value: largest } = await rpc.getTokenLargestAccounts(mint, { commitment: "confirmed" }).send();
+    const top = largest.find((l) => l.amount === "1");
+    if (!top) return undefined;
+    const { value } = await rpc
+      .getAccountInfo(top.address, {
+        commitment: "confirmed",
+        encoding: "base64",
+        dataSlice: { offset: 0, length: 72 },
+      })
+      .send();
+    return value ? readTokenHolding(fromBase64(value.data[0]))?.owner : undefined;
+  },
+  image: fetchCardImage,
+};
+
+/**
+ * A Card's name, image, holder and standard, from the account its address names: a Core asset, or the mint of a Collector
+ * Crypt pNFT (its Metadata names it, the token account says who holds it). Works for a Card the Custody holds.
+ */
+export async function readCardInfo(
+  card: Address,
+  readers: CardInfoReaders = chainCardReaders,
+): Promise<CardInfo> {
+  const found = await readers.account(card);
+  const unsupported: CardInfo = {
+    standard: "unsupported",
+    borrowable: false,
     address: card,
-    core: isCore,
-    name: asset?.name ?? card,
-    imageUrl: asset ? await fetchCardImage(asset.uri) : undefined,
-    owner: asset?.owner,
+    name: card,
+    imageUrl: undefined,
+    owner: undefined,
   };
+  if (!found) return unsupported;
+  if (found.owner === CORE_PROGRAM) {
+    const asset = parseCoreAsset(card, found.data);
+    if (!asset) return unsupported;
+    return {
+      standard: "core",
+      borrowable: true,
+      address: card,
+      name: asset.name,
+      imageUrl: await readers.image(asset.uri),
+      owner: asset.owner,
+    };
+  }
+  if (found.owner === TOKEN_PROGRAM_ADDRESS) {
+    const metadata = await readers.metadata(card);
+    const pnft = metadata ? readPnftCard(metadata) : undefined;
+    if (!pnft || pnft.mint !== card) return unsupported;
+    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), readers.holder(card)]);
+    return { standard: "pnft", borrowable: pnft.borrowable, address: card, name: pnft.name, imageUrl, owner };
+  }
+  return unsupported;
 }
+
+export const fetchCardInfo = (card: Address) => readCardInfo(card);
 
 /** The Player's Loans, and the Cards still in their wallet that have a buyback available. Read from the chain. */
 export async function loadYours(player: Address): Promise<Yours> {

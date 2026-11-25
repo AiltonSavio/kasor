@@ -2,6 +2,7 @@ import { type Address, address, getAddressDecoder } from "@solana/kit";
 import { CcError, checkBody } from "./cc";
 import { fromBase64, rpc } from "./chain";
 import { COLLECTION, CORE_PROGRAM } from "./config";
+import { fetchOwnedPnfts, type OwnedPnft } from "./pnftCards";
 
 /** The part of a Metaplex Core asset account the app reads: its owner, collection, name and metadata URI. */
 export type CoreAsset = {
@@ -37,8 +38,45 @@ export function parseCoreAsset(assetAddress: Address, data: Uint8Array): CoreAss
   return { address: assetAddress, owner, collection, name: name.value, uri: uri.value };
 }
 
+/** A Card a wallet holds, of any standard the app can show. */
+export type OwnedCard = {
+  address: Address;
+  owner: Address;
+  name: string;
+  uri: string;
+  standard: "core" | "pnft";
+  /** False for a Card that can be kept and sold back but not borrowed against. */
+  borrowable: boolean;
+};
+
+export type OwnedCardReaders = {
+  core: (owner: Address) => Promise<CoreAsset[]>;
+  pnft: (owner: Address) => Promise<OwnedPnft[]>;
+};
+
+/** Every Collector Crypt Card a wallet holds: Core assets and programmable NFTs, read together. */
+export async function fetchOwnedCards(
+  owner: Address,
+  readers: OwnedCardReaders = { core: fetchOwnedCoreAssets, pnft: (o) => fetchOwnedPnfts(o) },
+): Promise<OwnedCard[]> {
+  const [core, pnft] = await Promise.all([readers.core(owner), readers.pnft(owner)]);
+  return [
+    ...core.map(
+      (a): OwnedCard => ({
+        address: a.address,
+        owner: a.owner,
+        name: a.name,
+        uri: a.uri,
+        standard: "core",
+        borrowable: true,
+      }),
+    ),
+    ...pnft,
+  ];
+}
+
 /** The Core assets a wallet owns that belong to Collector Crypt's collection. */
-export async function fetchOwnedCards(owner: Address): Promise<CoreAsset[]> {
+export async function fetchOwnedCoreAssets(owner: Address): Promise<CoreAsset[]> {
   const accounts = await rpc
     .getProgramAccounts(CORE_PROGRAM, {
       commitment: "confirmed",
@@ -99,11 +137,11 @@ export function parseBulkAvailable(status: number, body: unknown): Map<string, B
  * Cards in the wallet that still need a decision: a buyback is available and no Loan exists for them. A Card that
  * was sold back, is past its Buyback Window or sits in a Loan is left out.
  */
-export function selectHeld(
-  owned: CoreAsset[],
+export function selectHeld<T extends { address: Address }>(
+  owned: T[],
   loanCards: ReadonlySet<string>,
   buybacks: ReadonlyMap<string, BulkBuyback>,
-): { asset: CoreAsset; price: bigint; expiresAt: Date | undefined }[] {
+): { asset: T; price: bigint; expiresAt: Date | undefined }[] {
   return owned.flatMap((asset) => {
     const b = buybacks.get(asset.address);
     if (!b?.available || loanCards.has(asset.address)) return [];
