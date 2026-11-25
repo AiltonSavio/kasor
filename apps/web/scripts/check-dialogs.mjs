@@ -347,23 +347,47 @@ if (process.env.WITH_WALLET) {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Page.navigate", { url: BASE });
   ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
+  ok("wallet: before connecting, the header has no Your Cards", await js(`!/Your Cards/.test(document.querySelector(".site-header").innerText)`));
   // a throwaway demo wallet, created in this profile's storage by the app itself, with its starter funds
   await js(`document.querySelector(".site-header .pill").click()`);
   await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   ok("wallet: the demo wallet gets starter funds", await waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90000));
-  // the connected wallet's button opens the account menu, not the Connect list
-  await js(`document.querySelector(".site-header .pill").click()`);
-  const menuOpen = await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
-  ok("wallet: its button opens the account menu", menuOpen);
-  if (menuOpen) {
-    await sleep(700);
-    await shot(`account-menu-wallet.png`);
-  const m = JSON.parse(await js(`JSON.stringify({ title: document.querySelector("dialog[open] .dialog-title")?.textContent, connectList: !!document.querySelector("dialog[open] .wallet-rows"), address: document.querySelector("dialog[open] .account-address")?.textContent.length > 30, copy: !![...document.querySelectorAll("dialog[open] button")].find((b) => /Copy address/.test(b.textContent)), balance: /USDC balance/.test(document.querySelector("dialog[open]").innerText), cards: !!document.querySelector('dialog[open] a[href="/cards"]'), disconnect: !![...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Disconnect") })`));
-    ok("wallet: the account menu shows the address, copy, balance, Your Cards and Disconnect, not the Connect list", m.title === "Account" && !m.connectList && m.address && m.copy && m.balance && m.cards && m.disconnect, JSON.stringify(m));
+  // the connected wallet's button opens a small menu under it (not a dialog): Your Cards, Copy address, Balance and funds, Disconnect
+  const pill = `document.querySelector(".site-header .pill")`;
+  const menuState = `JSON.stringify({ open: !!document.querySelector('[role="menu"]'), dialog: document.querySelectorAll("dialog[open]").length, items: [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent), expanded: ${pill}.getAttribute("aria-expanded"), pillFocused: document.activeElement === ${pill}, navVisible: !!document.querySelector(".site-header nav.links")?.offsetParent })`;
+  const menu = async () => JSON.parse(await js(menuState));
+  let m = await menu();
+  ok("wallet: on a phone the navbar has no Your Cards, even when connected", !m.navVisible, JSON.stringify(m));
+  await js(`${pill}.click()`);
+  await sleep(300);
+  m = await menu();
+  ok("wallet: its button opens a menu under it, not a dialog", m.open && m.dialog === 0 && m.expanded === "true", JSON.stringify(m));
+  ok("wallet: the menu holds Your Cards, Copy address, Balance and funds and Disconnect", m.items.join("|") === "Your Cards|Copy address|Balance and funds|Disconnect", JSON.stringify(m));
+  await shot(`account-menu-wallet.png`);
+  await key("Escape", 27);
+  await sleep(200);
+  m = await menu();
+  ok("wallet: Escape closes the menu and gives focus back to the button", !m.open && m.expanded === "false" && m.pillFocused, JSON.stringify(m));
+  await js(`${pill}.click()`);
+  await sleep(200);
+  await click(10, 700);
+  await sleep(200);
+  ok("wallet: a tap outside closes the menu", !(await menu()).open);
+  await js(`${pill}.click()`);
+  await sleep(200);
+  await js(`[...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === "Balance and funds").click()`);
+  const funds = await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
+  ok("wallet: Balance and funds opens the account dialog and closes the menu", funds && !(await menu()).open);
+  if (funds) {
     await key("Escape", 27);
-    ok("wallet: Escape closes the account menu", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 5000));
+    ok("wallet: Escape closes the account dialog", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 5000));
   }
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
+  ok("wallet: on a wide screen the navbar shows Your Cards", (await menu()).navVisible);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
   await js(`localStorage.removeItem("card-margin:guide-seen")`);
   await js(`document.querySelector(".carousel-viewport").focus()`);
   await js(`document.querySelector(".btn.rip").click()`);
