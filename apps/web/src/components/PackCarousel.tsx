@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   beamLevel,
@@ -23,7 +24,19 @@ import {
   tapAction,
 } from "@/lib/carousel";
 import { accentFor, type Pack } from "@/lib/packs";
+import { packsVariant } from "@/lib/packsVariant";
 import { PackArt } from "./PackArt";
+
+const subscribeNothing = () => () => {};
+
+/** `?packs=case` or the default; the server and the first client render both say the default. */
+function usePacksVariant() {
+  return useSyncExternalStore(
+    subscribeNothing,
+    () => packsVariant(window.location.search),
+    () => packsVariant(""),
+  );
+}
 
 function usePrefersReducedMotion() {
   const [reduce, setReduce] = useState(false);
@@ -60,6 +73,7 @@ export function PackCarousel({
   leaving: boolean;
 }) {
   const reduce = usePrefersReducedMotion();
+  const variant = usePacksVariant();
   const viewport = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLDivElement | null)[]>([]);
   const light = useRef<HTMLDivElement>(null);
@@ -96,7 +110,7 @@ export function PackCarousel({
     });
     if (light.current) {
       const [r, g, b] = lightAt(pos, accents);
-      light.current.style.background = `radial-gradient(closest-side at 50% 78%, rgba(${r},${g},${b},0.16), rgba(${r},${g},${b},0.05) 60%, rgba(${r},${g},${b},0) 100%)`;
+      light.current.style.background = `radial-gradient(closest-side at 50% var(--glow-y), rgba(${r},${g},${b},0.5), rgba(${r},${g},${b},0.16) 55%, rgba(${r},${g},${b},0) 100%)`;
       light.current.parentElement?.style.setProperty("--beam", beamLevel(pos).toFixed(3));
     }
   }, [packs, step, accents]);
@@ -233,7 +247,7 @@ export function PackCarousel({
   };
 
   return (
-    <div className={leaving ? "carousel leaving" : "carousel"}>
+    <div className={`carousel packs-${variant}${leaving ? " leaving" : ""}`}>
       <div className="vault-beam" aria-hidden="true" />
       <div className="carousel-light" ref={light} aria-hidden="true" />
       <div

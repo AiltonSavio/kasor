@@ -811,8 +811,10 @@ a.btn {
 }
 
 .carousel-light {
+  --glow-y: 78%;
   position: absolute;
   inset: -8% -10%;
+  opacity: 0.32;
   pointer-events: none;
 }
 
@@ -930,6 +932,37 @@ a.btn {
   to {
     transform: translateY(-4px);
   }
+}
+
+/* ---- packs=free (the default): no case; each pack floats under the spotlight in a glow of its own colour ---- */
+.packs-free .carousel-light {
+  --glow-y: 56%;
+  opacity: 0.95;
+}
+
+.packs-free .vault-case::before,
+.packs-free .vault-case::after {
+  content: none;
+}
+
+.packs-free .vault-pack {
+  left: 17%;
+  width: 66%;
+  bottom: 15%;
+}
+
+.packs-free .pack-float {
+  -webkit-box-reflect: below 6px linear-gradient(transparent 80%, rgb(0 0 0 / 0.35));
+}
+
+.packs-free .vault-pack .pack-img {
+  filter: brightness(var(--dim)) drop-shadow(0 14px 16px rgb(0 0 0 / 0.5));
+}
+
+.packs-free .carousel-viewport:focus-visible .pack-lift.selected .vault-pack {
+  outline: 2px solid var(--brass);
+  outline-offset: 6px;
+  border-radius: 6px;
 }
 
 .pack {
