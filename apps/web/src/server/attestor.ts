@@ -186,26 +186,28 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** How long a yes about pNFT lending is kept: it reads the chain, and a sheet asks often. */
+/** How long a yes or a no about pNFT lending is kept: it reads the chain, and a sheet asks often. */
 const LENDABLE_KEPT_MS = 30_000;
-const lendings = definiteCache<true>(LENDABLE_KEPT_MS);
+const lendings = definiteCache<"yes" | "no">(LENDABLE_KEPT_MS);
+
+class Unread extends Error {}
 
 /**
  * Whether pNFT Draws would be signed right now: the gate is on, the Attestor's dependencies build (our lookup table is ours,
- * the webhook is set), the rule set is at the reviewed revision and the deployed `cc_buyback` is the tested one. False when
- * any of that cannot be read. The service decides the last three; this only asks it, through the same dependencies the
- * Draw uses. Only a yes is kept: the service answers no both for a refusal and for a read that failed, and a failed read must
- * not close lending for the time a no would be kept.
+ * the webhook is set), the rule set is at the reviewed revision and the deployed `cc_buyback` is the tested one. The service
+ * answers yes, no (a definite refusal) or unknown (a read that failed); yes and no are kept for a short time, unknown never,
+ * and unknown reads as false for now.
  */
 async function pnftLending(keyFile: string): Promise<boolean> {
   try {
-    await lendings.get("lending", async () => {
-      if (!(await pnftLendable(await getDeps(keyFile)))) throw new NotLendable();
-      return true;
+    const answer = await lendings.get("lending", async () => {
+      const result = await pnftLendable(await getDeps(keyFile));
+      if (result === "unknown") throw new Unread();
+      return result;
     });
-    return true;
+    return answer === "yes";
   } catch (error) {
-    if (!(error instanceof NotLendable) && !isConfigError(error)) {
+    if (!(error instanceof Unread) && !isConfigError(error)) {
       jsonLogger().error("pnft-lending-unavailable", {
         problem: error instanceof Error ? error.message : String(error),
       });
@@ -213,8 +215,6 @@ async function pnftLending(keyFile: string): Promise<boolean> {
     return false;
   }
 }
-
-class NotLendable extends Error {}
 
 /**
  * The address of our pNFT lookup table when it is set and is the table it must be (ours, frozen, active), whether or not new

@@ -10,6 +10,8 @@ import { deployCcBuyback, ELF, hashOf } from "./helpers/cc-buyback";
 const hoisted = vi.hoisted(() => ({
   world: undefined as unknown,
   tableProblem: undefined as string | undefined,
+  ruleSetReads: 0,
+  ruleSetFails: 0,
 }));
 
 vi.mock("@card-margin/service", async (importOriginal) => {
@@ -23,7 +25,22 @@ vi.mock("@card-margin/service", async (importOriginal) => {
       if (hoisted.tableProblem) throw new original.TableError(hoisted.tableProblem);
       return {};
     },
-    createChain: () => support.fakeChain((hoisted.world as { state: never }).state),
+    createChain: () => {
+      const chain = support.fakeChain((hoisted.world as { state: never }).state);
+      return {
+        ...chain,
+        getAccount: async (a: string) => {
+          if (a === FOUNDATION_RULE_SET_ADDRESS) {
+            hoisted.ruleSetReads++;
+            if (hoisted.ruleSetFails > 0) {
+              hoisted.ruleSetFails--;
+              throw new Error("rpc down");
+            }
+          }
+          return chain.getAccount(a as never);
+        },
+      };
+    },
   };
 });
 
@@ -52,6 +69,8 @@ beforeEach(async () => {
   w.state.accounts.set(FOUNDATION_RULE_SET_ADDRESS, PNFT_RULE_SET);
   hoisted.world = w;
   hoisted.tableProblem = undefined;
+  hoisted.ruleSetReads = 0;
+  hoisted.ruleSetFails = 0;
   resetAttestorDepsForTests();
   forgetPackList();
   forgetPackPages();
@@ -89,6 +108,24 @@ describe("capabilities pnft", () => {
       pnft: false,
       pnftTable: TABLE,
     });
+  });
+
+  it("keeps a definite no for its lifetime: a moved revision is not read again on the next ask", async () => {
+    use({ PNFT_REVIEWED_RULE_SET_REVISION: "3" });
+    expect((await attestorCapabilities()).pnft).toBe(false);
+    const afterFirst = hoisted.ruleSetReads;
+    expect(afterFirst).toBeGreaterThan(0);
+    expect((await attestorCapabilities()).pnft).toBe(false);
+    expect(hoisted.ruleSetReads).toBe(afterFirst);
+  });
+
+  it("never keeps an unknown: a failed read answers false now and is read again at once", async () => {
+    use();
+    hoisted.ruleSetFails = 1;
+    expect((await attestorCapabilities()).pnft).toBe(false);
+    const afterFailure = hoisted.ruleSetReads;
+    expect((await attestorCapabilities()).pnft).toBe(true);
+    expect(hoisted.ruleSetReads).toBeGreaterThan(afterFailure);
   });
 
   it("is false while the deployed cc_buyback differs from the tested one", async () => {
