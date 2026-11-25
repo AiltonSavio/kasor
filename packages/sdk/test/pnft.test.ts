@@ -48,6 +48,7 @@ import {
   TERMS_VERSION,
   TOKEN_METADATA_PROGRAM_ADDRESS,
   TOKEN_STANDARD_PROGRAMMABLE_NFT,
+  TransactionTooLargeError,
   transactionSize,
 } from "../src";
 import {
@@ -504,6 +505,43 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     // The opt-out for tests that measure an oversize transaction on purpose still signs it.
     await expect(
       buildSignedTransaction({ feePayer: caller, instructions: longest, blockhash, skipSizeCheck: true }),
+    ).resolves.toBeDefined();
+  });
+
+  it("a Card repointed to a rule set missing from the table makes the longest sponsored Settle too large, and extending the table fixes it", async () => {
+    const w = await pnftWorld();
+    const { svm, player, ruleSet, lookupTables } = w;
+    const { a, now } = await depositAndDraw(w);
+    const payer = await generateKeyPairSigner();
+    const settle = async () =>
+      getSettlePnftInstructions({
+        caller: player,
+        payer,
+        player: player.address,
+        card: MINT,
+        ruleSet,
+        ccPolicy: POLICY,
+        rentDestination: w.rentDestination,
+        usdcMint: USDC_MINT,
+        expectedLoanNumber: 1n,
+        playerDestination: w.playerUsdc,
+        quote: await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, now + 600n, 4246n, 100),
+      });
+    const blockhash = { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n };
+    const [table, entries] = Object.entries(lookupTables)[0] as [Address, Address[]];
+    expect(entries).toContain(ruleSet);
+    const missing = { [table]: entries.filter((entry) => entry !== ruleSet) };
+    const error = await buildSignedTransaction({
+      feePayer: player,
+      instructions: await settle(),
+      blockhash,
+      lookupTables: missing,
+    }).catch((e) => e);
+    expect(error).toBeInstanceOf(TransactionTooLargeError);
+    console.log(`pNFT Settle, 100-byte memo, sponsor, rule set missing from the table: ${error.size} bytes`);
+    // The operator adds the rule set back (extends the table): the same Settle fits again.
+    await expect(
+      buildSignedTransaction({ feePayer: player, instructions: await settle(), blockhash, lookupTables }),
     ).resolves.toBeDefined();
   });
 
