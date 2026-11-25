@@ -152,6 +152,7 @@ describe("the pNFT addresses and decoders", () => {
       start: 0,
       tokenStandard: at.tokenStandard,
       collection: at.collection,
+      uses: at.uses,
       programmableConfig: at.programmableConfig,
       ruleSetTag: ruleSetTagOffset(base),
       end: base.length,
@@ -172,8 +173,13 @@ describe("the pNFT addresses and decoders", () => {
     for (const vector of vectors.vectors) {
       let d = new Uint8Array(base);
       for (const m of vector.mutations) {
-        if (m.set) d[anchors[m.set[0]] + m.set[1]] = m.set[2];
-        else if (m.truncate) d = d.slice(0, anchors[m.truncate[0]] + m.truncate[1]);
+        const anchor = (name: string) => {
+          const at = anchors[name];
+          if (at === undefined) throw new Error(`${vector.name}: no anchor named ${name}`);
+          return at;
+        };
+        if (m.set) d[anchor(m.set[0]) + m.set[1]] = m.set[2];
+        else if (m.truncate) d = d.slice(0, anchor(m.truncate[0]) + m.truncate[1]);
         else if (m.append) d = Uint8Array.from([...d, ...new Array(m.append[0]).fill(m.append[1])]);
       }
       const expected =
@@ -247,9 +253,10 @@ function metadataOffsets(data: Uint8Array) {
   o += data[o] === 1 ? 2 : 1;
   const collection = o;
   o += data[o] === 1 ? 34 : 1;
+  const uses = o;
   o += data[o] === 1 ? 18 : 1;
   o += data[o] === 1 ? 10 : 1;
-  return { tokenStandard, collection, programmableConfig: o };
+  return { tokenStandard, collection, uses, programmableConfig: o };
 }
 
 /** The rule set option tag follows the configuration's tag and variant byte. */
@@ -654,5 +661,28 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     await send(svm, payer, reclaim);
     expect(tokenBalance(svm, a.playerToken)).toBe(1n);
     expect(svm.getAccount(a.loan).exists).toBe(false);
+  });
+});
+
+describe("the lenient reader and a use method", () => {
+  it("skips a Uses whose method is defined (0 to 2) and gives unknown above 2, even where the bytes after it would line up", () => {
+    const base = bytes("pnft_metadata.devnet");
+    const at = metadataOffsets(base);
+    const withUses = (method: number) => {
+      const d = new Uint8Array(base.length + 17);
+      d.set(base.subarray(0, at.uses), 0);
+      d[at.uses] = 1;
+      d[at.uses + 1] = method;
+      d.set(base.subarray(at.uses + 1), at.uses + 18);
+      return d;
+    };
+    for (const method of [0, 1, 2]) {
+      expect(decodeNamedRuleSet(withUses(method)), `method ${method}`).toEqual({
+        kind: "some",
+        key: FOUNDATION_RULE_SET_ADDRESS,
+      });
+    }
+    expect(decodeNamedRuleSet(withUses(3)), "method 3").toEqual({ kind: "unknown" });
+    expect(decodeNamedRuleSet(withUses(255)), "method 255").toEqual({ kind: "unknown" });
   });
 });
