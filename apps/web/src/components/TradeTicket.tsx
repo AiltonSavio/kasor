@@ -175,6 +175,8 @@ export function TradeTicket({
   const [now, setNow] = useState(() => preview?.now ?? BigInt(Math.floor(Date.now() / 1000)));
   const { prices, stats } = useMarketPrices();
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
+  // After the first switch between Perps and Predictions, the panel that arrives fades in (see `.panel-anim`).
+  const [switched, setSwitched] = useState(false);
   const marketsRef = useRef<HTMLFieldSetElement>(null);
   const marketRing = useIndicator(marketsRef, ".market-chip.on", [market, tab]);
 
@@ -435,11 +437,12 @@ export function TradeTicket({
           </div>
         </div>
 
-        <div className="ticket-controls">
+        <div className={switched ? "ticket-controls panel-anim" : "ticket-controls"}>
           <Segmented
             label="Kind of market"
             value={tab}
             onChange={(t) => {
+              setSwitched(true);
               setTab(t);
               setEventId(undefined);
               setOutcomeKey(undefined);

@@ -32,3 +32,18 @@ describe("the motion tokens", () => {
     expect(css).toMatch(/\.btn,\s*\.pill \{[^}]*transition:[^}]*opacity 160ms/);
   });
 });
+
+describe("panels and steps that arrive", () => {
+  it("fade in and rise 8 px, only after a switch, and never delay an error", () => {
+    expect(css).toMatch(
+      /\.panel-anim > :not\(:first-child, \.error, \.amount-note\) \{\s*animation: panel-in var\(--dur-quick\)/,
+    );
+    expect(css).toMatch(/@keyframes panel-in \{\s*from \{\s*opacity: 0;\s*transform: translateY\(8px\)/);
+    const ticket = readFileSync(new URL("../src/components/TradeTicket.tsx", import.meta.url), "utf8");
+    expect(ticket).toContain('switched ? "ticket-controls panel-anim" : "ticket-controls"');
+  });
+
+  it("under reduced motion they fade without moving", () => {
+    expect(css).toMatch(/animation-name: content-in;\s*animation-duration: 120ms/);
+  });
+});

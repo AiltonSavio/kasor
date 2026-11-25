@@ -134,9 +134,11 @@ export function GuideProvider({ children }: { children: ReactNode }) {
             <p className="guide-counter" aria-live="polite">
               <Pill>{s.counter}</Pill>
             </p>
-            <h3 className="guide-heading">{step.heading}</h3>
-            <p className="guide-line">{step.line}</p>
-            <Figure figure={step.figure} />
+            <div className="step-in" key={s.index}>
+              <h3 className="guide-heading">{step.heading}</h3>
+              <p className="guide-line">{step.line}</p>
+              <Figure figure={step.figure} />
+            </div>
             <div className="guide-actions">
               <button
                 type="button"

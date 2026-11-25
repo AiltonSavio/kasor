@@ -5282,3 +5282,29 @@ body:has(.pinned-bar) {
     transition: none;
   }
 }
+
+/* ---- a panel or a step that arrives fades in and rises 8 px; what was already there stays put ---- */
+.panel-anim > :not(:first-child, .error, .amount-note) {
+  animation: panel-in var(--dur-quick) var(--ease-out);
+}
+
+.step-in {
+  display: grid;
+  gap: inherit;
+  animation: panel-in var(--dur-quick) var(--ease-out);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-anim > :not(:first-child, .error, .amount-note),
+  .step-in {
+    animation-name: content-in;
+    animation-duration: 120ms;
+  }
+}
