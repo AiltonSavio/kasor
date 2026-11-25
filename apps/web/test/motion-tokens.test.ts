@@ -102,3 +102,23 @@ describe("lists and changed figures", () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.num-flash \{\s*animation: none/);
   });
 });
+
+describe("pending, success and error", () => {
+  it("a pending label keeps its size and pulses three dots in turn over 1.2 s; the check draws in 200 ms", () => {
+    expect(css).toMatch(/animation: pending-pulse 1200ms/);
+    expect(css).toMatch(/\.check-path \{[^}]*animation: check-draw var\(--dur-quick\)/);
+  });
+
+  it("a failed action's primary button gets a red edge and one 240 ms shake, only colour under reduced motion", () => {
+    expect(css).toMatch(
+      /:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*border-color: var\(--error\);\s*animation: shake 240ms/,
+    );
+    expect(css).toMatch(
+      /prefers-reduced-motion: reduce\) \{[\s\S]*?:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*animation: none/,
+    );
+  });
+
+  it("the ticker ring stops while hidden or off screen", () => {
+    expect(css).toMatch(/\.ring-paused \.ring-spin \{\s*animation-play-state: paused/);
+  });
+});

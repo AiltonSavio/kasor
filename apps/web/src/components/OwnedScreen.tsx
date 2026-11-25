@@ -18,6 +18,7 @@ import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { Meter } from "./Meter";
+import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
@@ -257,7 +258,7 @@ export function OwnedScreen({
                 disabled={selling || !canAct || kept}
                 onClick={onSell}
               >
-                {selling ? "Selling your Card" : `Sell for ${price}`}
+                {selling ? <Pending>Selling your Card</Pending> : `Sell for ${price}`}
               </button>
             </div>
           </PinnedBar>

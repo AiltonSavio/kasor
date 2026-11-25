@@ -8,6 +8,7 @@ import { formatUsdc, maxDraw } from "@/lib/money";
 import type { AppWallet } from "@/lib/wallet/types";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
+import { Pending } from "./Pending";
 import { Stage } from "./Stage";
 
 export function RevealScreen({
@@ -67,7 +68,7 @@ export function RevealScreen({
             </button>
           ) : null}
           <button type="button" className="btn secondary" onClick={onSell} disabled={selling || !wallet}>
-            {selling ? "Selling your Card" : `Sell for ${price}`}
+            {selling ? <Pending>Selling your Card</Pending> : `Sell for ${price}`}
           </button>
         </div>
         {note ? <p className="muted">{note}</p> : null}

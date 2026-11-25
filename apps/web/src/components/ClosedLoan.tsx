@@ -5,6 +5,7 @@ import { claimNote, exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
 import { formatUsdc } from "@/lib/money";
 import { CardImage } from "./CardImage";
 import { ExplorerLink } from "./ExplorerLink";
+import { Check } from "./Pending";
 import { Stage } from "./Stage";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
@@ -72,7 +73,7 @@ export function ClosedLoan(p: {
         {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
         {p.collected !== undefined && p.claimable === 0n ? (
           <p className="collected" role="status">
-            Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
+            <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
             <ExplorerLink
               signature={p.collectSignature}
               network={NETWORK === "mainnet" ? "mainnet" : "devnet"}

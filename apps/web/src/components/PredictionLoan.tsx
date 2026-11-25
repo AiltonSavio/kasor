@@ -18,6 +18,7 @@ import { BigNumber } from "./BigNumber";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
+import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
@@ -186,7 +187,7 @@ export function PredictionLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
-              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatUsdc(owed)}`}
+              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatUsdc(owed)}`}
             </button>
             <button
               type="button"
@@ -194,7 +195,7 @@ export function PredictionLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onGiveUp}
             >
-              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
+              {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
             </button>
           </PinnedBar>
         </div>

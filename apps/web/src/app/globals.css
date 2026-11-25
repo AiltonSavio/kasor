@@ -5629,3 +5629,99 @@ html[data-vt="back"]::view-transition-new(root) {
     animation: content-in 120ms linear both;
   }
 }
+
+/* ---- pending, success, error ---- */
+.pending-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.pending-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pending-pulse 1200ms var(--ease-out) infinite;
+}
+
+@keyframes pending-pulse {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+/* the brass check draws itself in 240 ms, and the receipt line it belongs to rises in */
+.check-mark {
+  display: inline-block;
+  vertical-align: -2px;
+  color: var(--brass);
+}
+
+.check-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: check-draw var(--dur-quick) var(--ease-out) backwards;
+}
+
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+.collected {
+  animation: panel-in var(--dur-base) var(--ease-out);
+}
+
+/* a failed action: its primary button turns red-edged and shakes once (4 px, two cycles, 240 ms) */
+:has(> .error[role="alert"]) > .btn.primary {
+  border-color: var(--error);
+  animation: shake 240ms var(--ease-out);
+}
+
+@keyframes shake {
+  25% {
+    transform: translateX(-4px);
+  }
+
+  50% {
+    transform: translateX(4px);
+  }
+
+  75% {
+    transform: translateX(-4px);
+  }
+}
+
+/* the ticker ring stops while it cannot be seen */
+.ring-paused .ring-spin {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending-dot {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .check-path {
+    animation: none;
+  }
+
+  .collected {
+    animation-name: content-in;
+    animation-duration: 120ms;
+  }
+
+  :has(> .error[role="alert"]) > .btn.primary {
+    animation: none;
+  }
+}

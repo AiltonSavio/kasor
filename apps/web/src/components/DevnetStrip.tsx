@@ -1,13 +1,14 @@
 "use client";
 
 import { formatUsdc } from "@/lib/money";
-import { MAINNET, useFunds } from "./useFunds";
-import { useWallet } from "./WalletContext";
-
 /**
  * The sandbox line at the foot of every screen: the Devnet tag, the wallet's USDC balance, a button for starter funds
  * or devnet USDC, and a note on the demo wallet. Absent without a wallet.
  */
+import { Pending } from "./Pending";
+import { MAINNET, useFunds } from "./useFunds";
+import { useWallet } from "./WalletContext";
+
 export function DevnetStrip() {
   const { wallet, chooseWallet } = useWallet();
   const { balance, busy, error, starter, faucet, fundingAction, faucetAmount } = useFunds();
@@ -25,7 +26,7 @@ export function DevnetStrip() {
       <span>{balance !== undefined ? `Balance ${formatUsdc(balance)}` : "Reading balance"}</span>
       {fundingAction === "starter" ? (
         <button type="button" className="btn secondary small" onClick={starter} disabled={busy}>
-          {busy ? "Getting starter funds" : "Get starter funds"}
+          {busy ? <Pending>Getting starter funds</Pending> : "Get starter funds"}
         </button>
       ) : fundingAction === "faucet" ? (
         <button type="button" className="btn secondary small" onClick={faucet} disabled={busy}>

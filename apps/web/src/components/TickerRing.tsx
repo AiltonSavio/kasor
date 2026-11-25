@@ -49,6 +49,29 @@ export function TickerRing() {
     };
   }, []);
 
+  // The ring turns only while it can be seen: it stops when the tab is hidden or the slab has scrolled out of view.
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let visible = true;
+    let shown = true;
+    const apply = () => el.classList.toggle("ring-paused", !(visible && shown));
+    const watcher = new IntersectionObserver((entries) => {
+      visible = entries.some((e) => e.isIntersecting);
+      apply();
+    });
+    watcher.observe(el);
+    const onVisibility = () => {
+      shown = document.visibilityState === "visible";
+      apply();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      watcher.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   const n = RING.segments;
   const radius = RING.radius * width;
   const panelW = ((2 * Math.PI * radius) / n) * 1.03;

@@ -1,6 +1,7 @@
 import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
 import { ExplorerLink } from "./ExplorerLink";
+import { Check, Pending } from "./Pending";
 
 /** Shown on Your Cards when a stranger's Settle credited the Player's Claim account: one compact band with the amount and a Collect button. */
 export function Collect({
@@ -18,7 +19,7 @@ export function Collect({
   if (amount <= 0n) {
     return collected ? (
       <p className="collected" role="status">
-        Collected {formatUsdc(collected.amount)}{" "}
+        <Check /> Collected {formatUsdc(collected.amount)}{" "}
         <ExplorerLink
           signature={collected.signature}
           network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
@@ -33,7 +34,7 @@ export function Collect({
         Your share is ready <span className="collect-amount">{formatUsdc(amount)}</span>
       </p>
       <button type="button" className="btn primary small" disabled={busy} onClick={onCollect}>
-        {busy ? "Collecting" : "Collect"}
+        {busy ? <Pending>Collecting</Pending> : "Collect"}
       </button>
     </section>
   );

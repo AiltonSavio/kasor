@@ -18,6 +18,7 @@ import { Dialog } from "./Dialog";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
+import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { PriceChart } from "./PriceChart";
@@ -170,7 +171,7 @@ export function PerpLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
-              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatUsdc(owed)}`}
+              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatUsdc(owed)}`}
             </button>
             <button
               type="button"
@@ -178,7 +179,7 @@ export function PerpLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={() => setConfirming(true)}
             >
-              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
+              {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
             </button>
           </PinnedBar>
         </div>
