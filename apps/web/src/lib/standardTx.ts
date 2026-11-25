@@ -14,6 +14,10 @@ import { COLLECTION, USDC_MINT } from "./config";
 import type { OpenLoan } from "./loans";
 
 /** What the app cannot do with a Card of a standard it does not handle. */
+/** What a Player reads when the price policy that decides where a closed account's rent goes cannot be read. */
+export const POLICY_UNREADABLE =
+  "We could not read what we need from Collector Crypt to give up this Card. Try again in a moment.";
+
 const UNSUPPORTED = "This Card cannot be borrowed against. You can still sell it back.";
 
 /**
@@ -114,8 +118,7 @@ export async function settleInstructions(input: {
     });
   }
   if (loan.standard === "pnft") {
-    if (!input.rentDestination)
-      throw new Error("The policy's rent destination is needed to give up this Card.");
+    if (!input.rentDestination) throw new Error(POLICY_UNREADABLE);
     return getSettlePnftInstructions({
       caller,
       payer: caller,

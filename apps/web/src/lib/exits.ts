@@ -12,7 +12,7 @@ import { requestCustodyQuote } from "./draw";
 import type { OpenLoan } from "./loans";
 import { loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
 import { readRuleSet } from "./pnftCards";
-import { reclaimInstructions, settleInstructions } from "./standardTx";
+import { POLICY_UNREADABLE, reclaimInstructions, settleInstructions } from "./standardTx";
 import { unsignedTransaction } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
@@ -36,10 +36,14 @@ export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promis
 }
 
 /** Where Collector Crypt's policy says the closed token account's rent goes, read as the policy stands now. */
-async function currentRentDestination(): Promise<Address> {
+export async function currentRentDestination(): Promise<Address> {
   const { value } = await rpc.getAccountInfo(POLICY, { commitment: "confirmed", encoding: "base64" }).send();
-  if (!value) throw new Error("Collector Crypt's price policy could not be read. Try again in a moment.");
-  return policyRentDestination(fromBase64(value.data[0]));
+  if (!value) throw new Error(POLICY_UNREADABLE);
+  try {
+    return policyRentDestination(fromBase64(value.data[0]));
+  } catch {
+    throw new Error(POLICY_UNREADABLE);
+  }
 }
 
 /**
