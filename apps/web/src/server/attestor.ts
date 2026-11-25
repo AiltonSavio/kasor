@@ -141,6 +141,7 @@ function getDeps(keyFile: string): Promise<Deps> {
       ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
       gate,
       ...(process.env.PNFT_LOOKUP_TABLE ? { pnftLookupTable: address(process.env.PNFT_LOOKUP_TABLE) } : {}),
+      alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
     });
     jsonLogger().info("attestor-gate", describeGate(gate));
     return built;
@@ -248,10 +249,17 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
     if (!isConfigError(error)) throw error;
     return notConfigured(error);
   }
-  const deps = createPreflightDeps({
-    rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
-    gate,
-  });
+  let deps: ReturnType<typeof createPreflightDeps>;
+  try {
+    deps = createPreflightDeps({
+      rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+      gate,
+      alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
+    });
+  } catch (error) {
+    if (!isConfigError(error)) throw error;
+    return notConfigured(error);
+  }
   const outcome: PreflightOutcome = await preflightDraw(input, deps);
   if (!outcome.ok) {
     // Below the attest route's level so a probing client cannot flood the log.

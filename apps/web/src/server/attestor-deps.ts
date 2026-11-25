@@ -1,5 +1,6 @@
 import {
   ConfigError,
+  createAttestorAlerts,
   createChain,
   createCollectorCrypt,
   type GateDeps,
@@ -9,6 +10,26 @@ import {
 } from "@card-margin/service";
 import type { Address } from "@solana/kit";
 import { SETTLE_LOOKUP_TABLE } from "../lib/lookupTable";
+
+const NEEDS_WEBHOOK =
+  "ALERT_WEBHOOK_URL is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a rule set that changes under Cards already held must reach a person, and a log line does not";
+
+type AttestorAlertSink = ReturnType<typeof createAttestorAlerts>;
+const sinks = new Map<string, AttestorAlertSink>();
+
+/**
+ * The alert sink for a webhook: the log line and one POST an hour for each kind of alert. One sink per webhook for the whole
+ * server, so the Attestor's route and the preflight's share one hourly limit instead of each posting its own.
+ */
+function alertsFor(webhookUrl: string | undefined, fetchFn?: typeof fetch): AttestorAlertSink {
+  const key = webhookUrl ?? "";
+  let sink = sinks.get(key);
+  if (!sink) {
+    sink = createAttestorAlerts({ logger: jsonLogger(), webhookUrl, ...(fetchFn ? { fetch: fetchFn } : {}) });
+    sinks.set(key, sink);
+  }
+  return sink;
+}
 
 type Service = typeof import("@card-margin/service");
 type Deps = Parameters<Service["attestDraw"]>[1];
@@ -28,6 +49,10 @@ export async function createAttestorDeps(input: {
    * pNFT Draw does not fit in a packet without it.
    */
   pnftLookupTable?: Address;
+  /** Where an alert about a rule set that changed is posted (`ALERT_WEBHOOK_URL`); required when the gate switches pNFTs on. */
+  alertWebhookUrl?: string;
+  /** Replaceable in tests. */
+  alertFetch?: typeof fetch;
   /** Replaceable in tests. */
   loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
   /** Loads our pNFT table after checking it is frozen, active and ours; replaceable in tests. */
@@ -39,6 +64,7 @@ export async function createAttestorDeps(input: {
       "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a pNFT transaction does not fit in a packet without our own table",
     ]);
   }
+  if (input.gate.pnft !== "off" && !input.alertWebhookUrl) throw new ConfigError([NEEDS_WEBHOOK]);
   const chain = createChain({ rpcUrl: input.rpcUrl });
   return {
     attestor: input.signer,
@@ -54,9 +80,7 @@ export async function createAttestorDeps(input: {
           )(input.rpcUrl, input.pnftLookupTable),
         }
       : {}),
-    alert: (alert) => {
-      jsonLogger().error("attestor-alert", { event: alert.event, text: alert.text });
-    },
+    alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
     ...input.gate,
   };
 }
@@ -64,14 +88,18 @@ export async function createAttestorDeps(input: {
 /**
  * What the preflight needs: the chain and the same gates, and no signer, so a dry run never reads the Attestor's key.
  */
-export function createPreflightDeps(input: { rpcUrl: string; gate: GateDeps }) {
+export function createPreflightDeps(input: {
+  rpcUrl: string;
+  gate: GateDeps;
+  alertWebhookUrl?: string;
+  alertFetch?: typeof fetch;
+}) {
+  if (input.gate.pnft !== "off" && !input.alertWebhookUrl) throw new ConfigError([NEEDS_WEBHOOK]);
   return {
     chain: createChain({ rpcUrl: input.rpcUrl }),
     allowedPlayers: input.gate.allowedPlayers,
     allowance: input.gate.allowance,
     pnft: input.gate.pnft,
-    alert: (alert: { event: string; text: string }) => {
-      jsonLogger().error("attestor-alert", { event: alert.event, text: alert.text });
-    },
+    alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
   };
 }
