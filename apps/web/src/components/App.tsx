@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { payingLine } from "@/lib/approval";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/flow";
+import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
@@ -126,18 +128,23 @@ export function App({
     if (!wallet) return openConnect();
     setError(undefined);
     // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
-    await guide.beforePurchase(async () => undefined);
+    // Closing the guide without a step that says so (the X, Escape, a tap beside it, Back) cancels the purchase: nothing is spent.
+    if ((await guide.beforePurchase()) === "cancel") return;
     // The chosen pack lifts and the others fade (a moment), then the rip screen takes over with the same pack.
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
     // The 3D rip takes the window: the Player tears the pack while the payment goes through.
     const rip = ripper.begin(chosen);
-    rip.setStatus(STAGES.paying);
+    rip.setStatus(payingLine(wallet.name));
     setLeaving(false);
     try {
-      const reveal = await ripPack(wallet, [chosen.code], (stage) => rip.setStatus(STAGES[stage]));
+      const reveal = await ripPack(wallet, [chosen.code], (stage) =>
+        rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+      );
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
+      // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
+      markJustRipped(sessionStorage, reveal.card.address);
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
     } catch (e) {
       rip.fail();

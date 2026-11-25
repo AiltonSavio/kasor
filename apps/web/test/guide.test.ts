@@ -23,7 +23,10 @@ describe("the first-time guide on the first purchase", () => {
     const guide = createGuide(memory());
     let shown = 0;
     let bought = 0;
-    const show = async () => void shown++;
+    const show = async () => {
+      shown++;
+      return "finished";
+    };
     const buy = async () => void bought++;
     await runWithGuide(guide, show, buy);
     await runWithGuide(guide, show, buy);
@@ -35,43 +38,78 @@ describe("the first-time guide on the first purchase", () => {
     const store = memory();
     await runWithGuide(
       createGuide(store),
-      async () => undefined,
+      async () => "finished",
       async () => undefined,
     );
     expect(createGuide(store).shouldShow()).toBe(false);
   });
 
-  it("counts a skip as seen, and the purchase goes ahead", async () => {
+  it("goes ahead after the last step and after Skip and continue, and counts either as seen", async () => {
+    for (const how of ["finished", "skipped"]) {
+      const guide = createGuide(memory());
+      let bought = 0;
+      const result = await runWithGuide(
+        guide,
+        async () => how,
+        async () => ++bought,
+      );
+      expect(result).toEqual({ proceeded: true, value: 1 });
+      expect(guide.shouldShow()).toBe(false);
+    }
+  });
+
+  it("closing it without a step that says so (the X, Escape, a tap beside it, Back) buys nothing", async () => {
     const guide = createGuide(memory());
     let bought = 0;
-    await runWithGuide(
+    const result = await runWithGuide(
       guide,
-      async () => "skipped",
+      async () => "cancelled",
       async () => void bought++,
     );
-    expect(guide.shouldShow()).toBe(false);
-    expect(bought).toBe(1);
+    expect(result).toEqual({ proceeded: false });
+    expect(bought).toBe(0);
+  });
+
+  it("does not count a cancelled guide as seen, so the next purchase offers it again", async () => {
+    const store = memory();
+    const guide = createGuide(store);
+    await runWithGuide(
+      guide,
+      async () => "cancelled",
+      async () => undefined,
+    );
+    expect(guide.shouldShow()).toBe(true);
+    expect(createGuide(store).shouldShow()).toBe(true);
+  });
+
+  it("buys nothing for an answer it does not know, so no unexpected ending can spend money", async () => {
+    let bought = 0;
+    for (const how of [undefined, "", "closed", 1]) {
+      const result = await runWithGuide(
+        createGuide(memory()),
+        async () => how,
+        async () => void bought++,
+      );
+      expect(result).toEqual({ proceeded: false });
+    }
+    expect(bought).toBe(0);
   });
 
   it("lets the purchase go ahead when storage is unavailable, and does not ask again in the same session", async () => {
     const guide = createGuide(broken);
     let shown = 0;
     let bought = 0;
-    await runWithGuide(
-      guide,
-      async () => void shown++,
-      async () => void bought++,
-    );
-    await runWithGuide(
-      guide,
-      async () => void shown++,
-      async () => void bought++,
-    );
+    const show = async () => {
+      shown++;
+      return "finished";
+    };
+    await runWithGuide(guide, show, async () => void bought++);
+    await runWithGuide(guide, show, async () => void bought++);
     expect(bought).toBe(2);
     expect(shown).toBe(1);
   });
 
-  it("lets the purchase go ahead even if showing the guide fails", async () => {
+  it("lets the purchase go ahead if the guide cannot be shown at all (the Player did press Rip)", async () => {
     let bought = 0;
     await runWithGuide(
       createGuide(memory()),
@@ -87,10 +125,10 @@ describe("the first-time guide on the first purchase", () => {
     expect(
       await runWithGuide(
         createGuide(memory()),
-        async () => undefined,
+        async () => "skipped",
         async () => "card",
       ),
-    ).toBe("card");
+    ).toEqual({ proceeded: true, value: "card" });
   });
 });
 

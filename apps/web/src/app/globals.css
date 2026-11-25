@@ -4513,3 +4513,36 @@ body:has(.pinned-bar) {
   flex-wrap: wrap;
   gap: 4px 16px;
 }
+
+.giveup-confirm {
+  display: grid;
+  gap: 16px;
+}
+
+.giveup-text {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.giveup-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.owned-quiet-row {
+  display: grid;
+  gap: 8px;
+}
+
+.owned-quiet-row.two {
+  grid-template-columns: 1fr 1fr;
+}
+
+.quick-pick .quick-min {
+  display: block;
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--muted);
+}

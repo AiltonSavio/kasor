@@ -1,19 +1,23 @@
 "use client";
 
+import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { withBetMark } from "@/lib/betMarks";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
-import { browserStore, readSold } from "@/lib/history";
+import { showsNoCards } from "@/lib/giveUp";
+import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import type { MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
 import { betSummary } from "@/lib/predict/store";
 import { loadBet, readBetState } from "@/lib/predictRun";
 import { cardPath, HOME } from "@/lib/routes";
+import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
-import { useYours } from "@/lib/useYours";
+import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { Collect } from "./Collect";
 import { GlowSlab } from "./GlowSlab";
@@ -105,6 +109,9 @@ export function CardsScreen() {
     .map((l) => l.card.address)
     .sort()
     .join(",");
+  // The bets' marks are read when the list opens, every minute, and again whenever the Player comes back to it (the tab shows
+  // again, the window is focused), so the list and the Card the Player opens from it read the same marks. A read that finds no
+  // figure removes the old one: nothing is shown rather than a stale number.
   useEffect(() => {
     if (!betCards) return;
     let cancelled = false;
@@ -113,17 +120,23 @@ export function CardsScreen() {
         const stored = loadBet(card);
         if (!stored) continue;
         const r = await readBetState(stored);
-        if (!cancelled && r.figures.pnlUsd !== null) {
-          const pnl = r.figures.pnlUsd;
-          setBetPnl((c) => ({ ...c, [card]: pnl }));
-        }
+        if (cancelled) return;
+        const pnl = r.figures.pnlUsd;
+        setBetPnl((c) => withBetMark(c, card, pnl));
       }
+    };
+    const again = () => {
+      if (document.visibilityState === "visible") void read();
     };
     void read();
     const id = setInterval(read, 60_000);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
     return () => {
       cancelled = true;
       clearInterval(id);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
     };
   }, [betCards]);
 
@@ -140,7 +153,7 @@ export function CardsScreen() {
         out.push({
           ...base,
           kind: "bet",
-          pnl: betPnl[item.card.address] ?? 0n,
+          pnl: betPnl[item.card.address],
           owed: item.loan.principal + item.loan.fee,
           question: sum.title,
           outcome: sum.isYes ? "yes" : "no",
@@ -181,6 +194,43 @@ export function CardsScreen() {
     return out;
   }, [yours, prices, betPnl]);
 
+  // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
+  // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
+  const [, setSoldTick] = useState(0);
+  useEffect(() => {
+    if (!wallet) return;
+    let cancelled = false;
+    (async () => {
+      const store = browserStore();
+      let changed = false;
+      for (const sale of await fetchSalesOnChain(address(wallet.address))) {
+        if (soldRecord(store, wallet.address, sale.card)) continue;
+        let name = "Your Card";
+        let imageUrl: string | undefined;
+        try {
+          const info = await fetchCardInfo(address(sale.card));
+          name = info.name;
+          imageUrl = info.imageUrl;
+        } catch {
+          // the Card's details could not be read: the sale is still listed, under a plain name
+        }
+        recordSold(store, wallet.address, {
+          card: sale.card,
+          name,
+          imageUrl,
+          refund: sale.received.toString(),
+          price: sale.price.toString(),
+          at: sale.at,
+        });
+        changed = true;
+      }
+      if (changed && !cancelled) setSoldTick((n) => n + 1);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [wallet]);
+
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
   const { totals } = buildSections(rows);
@@ -213,7 +263,7 @@ export function CardsScreen() {
           <p className="muted" aria-live="polite">
             {error ?? "Reading your Cards"}
           </p>
-        ) : rows.length === 0 && sold.length === 0 ? (
+        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">
             <div className="empty-packs" aria-hidden="true">
               {[25, 50, 100].map((price) => (
@@ -256,6 +306,11 @@ export function CardsScreen() {
                         <span className="yours-text">
                           <span className="yours-name" title={r.name}>
                             {r.name}
+                          </span>
+                          <span className="muted yours-sub">
+                            {r.price !== undefined
+                              ? `Sold for ${formatUsdc(BigInt(r.price))}, you received ${formatUsdc(BigInt(r.refund))}`
+                              : `Sold for ${formatUsdc(BigInt(r.refund))}`}
                           </span>
                         </span>
                         <span className="yours-tag">

@@ -70,7 +70,7 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
   return (
     <Frame
       row={row}
-      glow={positionState(row.pnl)}
+      glow={row.pnl === undefined ? undefined : positionState(row.pnl)}
       sub={
         <>
           {row.question} · Owed {formatUsdc(row.owed)}
@@ -80,7 +80,15 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
       tag={
         <Pill tone={row.outcome === "yes" ? "profit" : "loss"}>{row.outcome === "yes" ? "Yes" : "No"}</Pill>
       }
-      result={<PnlText pnl={row.pnl} />}
+      result={
+        row.pnl === undefined ? (
+          <span className="yours-pnl tone-flat">
+            <span className="visually-hidden">Reading the marks of the bet </span>…
+          </span>
+        ) : (
+          <PnlText pnl={row.pnl} />
+        )
+      }
     />
   );
 }

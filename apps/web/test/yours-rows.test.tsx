@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { YoursList } from "../src/components/YoursList";
+import { withBetMark } from "../src/lib/betMarks";
+import { buildSections } from "../src/lib/yoursSections";
 import { betRow, longRow, owned, shortRow } from "./fixtures/yours-rows";
 
 const NOW = 1_795_448_000n;
@@ -63,5 +65,25 @@ describe("Your Cards, drawn", () => {
   });
   it("links each row to its Card", () => {
     expect(html([longRow])).toContain(`href="/cards/${longRow.card}"`);
+  });
+});
+
+describe("a bet whose marks have not been read yet", () => {
+  it("shows no figure: neither a profit nor a loss, and the total does not count it", () => {
+    const unread = { ...betRow, pnl: undefined };
+    const out = html([unread]);
+    expect(out).not.toMatch(/\$0\.00|yours-pnl tone-(profit|loss)/);
+    expect(out).toContain("Reading the marks of the bet");
+    expect(buildSections([unread]).totals.positions).toBe(0n);
+  });
+});
+
+describe("the marks of a bet follow the latest read", () => {
+  it("a new figure replaces the old one, and a read that finds none removes it", () => {
+    const first = withBetMark({}, "A", 10_060_000n);
+    expect(first).toEqual({ A: 10_060_000n });
+    expect(withBetMark(first, "A", -190_000n)).toEqual({ A: -190_000n });
+    expect(withBetMark(first, "A", null)).toEqual({});
+    expect(first).toEqual({ A: 10_060_000n });
   });
 });

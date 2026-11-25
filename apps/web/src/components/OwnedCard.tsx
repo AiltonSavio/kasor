@@ -8,11 +8,12 @@ import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { describeError, type Reveal, sellCard } from "@/lib/flow";
 import { browserStore, recordSold } from "@/lib/history";
+import { takeJustRipped } from "@/lib/justRipped";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
 import type { BetFigures } from "@/lib/predictRun";
 import { loadReceipt, type Receipt, saveReceipt } from "@/lib/receipts";
-import { cardPath } from "@/lib/routes";
+import { CARDS, cardPath } from "@/lib/routes";
 import { reclaimUndrawn } from "@/lib/txs";
 import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
@@ -46,6 +47,12 @@ export function OwnedCard({
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cannotBorrow, setCannotBorrow] = useState<string>();
+  // Set once when this Card's screen opens straight after its rip (the purchase leaves a one-time flag); it holds while the
+  // ticket opens and closes, so the three choices are still there when the Player comes back.
+  const [justRipped, setJustRipped] = useState(false);
+  useEffect(() => {
+    if (takeJustRipped(sessionStorage, reveal.card.address)) setJustRipped(true);
+  }, [reveal.card.address]);
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
@@ -210,6 +217,8 @@ export function OwnedCard({
       error={error}
       canAct={wallet !== undefined}
       onSell={sell}
+      onKeep={() => router.push(CARDS)}
+      justRipped={justRipped}
       onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
       note={
         borrowable

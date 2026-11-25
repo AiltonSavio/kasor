@@ -1,6 +1,16 @@
 "use client";
 
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { browserStorage, createGuide, type GuideEnd, guideStepper, runWithGuide } from "@/lib/guideState";
 import { GUIDE_STEPS } from "@/lib/guideSteps";
 import { Dialog } from "./Dialog";
@@ -11,15 +21,16 @@ type GuideApi = {
   /** Shows the guide now (from "How it works"); resolves when it is finished or skipped. */
   openGuide: () => Promise<GuideEnd>;
   /**
-   * Runs a purchase after the first-time guide: shows it when it has not been seen, then always carries on. Call it
-   * before any wallet approval.
+   * Before a purchase: shows the first-time guide when it has not been seen. "go" only after a step that says so (the last
+   * step or "Skip and continue"); "cancel" when the Player closed it any other way, and nothing may be spent. Call it before
+   * any wallet approval.
    */
-  beforePurchase: <T>(purchase: () => Promise<T>) => Promise<T>;
+  beforePurchase: () => Promise<"go" | "cancel">;
 };
 
 const GuideContext = createContext<GuideApi>({
   openGuide: async () => "skipped",
-  beforePurchase: (purchase) => purchase(),
+  beforePurchase: async () => "go",
 });
 
 export const useGuide = () => useContext(GuideContext);
@@ -74,7 +85,8 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const end = (how: GuideEnd) => {
-    guide.current.markSeen();
+    // Only a step the Player took counts as seen; closing the purchase guide without one cancels the purchase.
+    if (how !== "cancelled") guide.current.markSeen();
     setOpen(false);
     finish.current?.(how);
     finish.current = undefined;
@@ -83,10 +95,31 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   const api = useMemo<GuideApi>(
     () => ({
       openGuide: () => show(false),
-      beforePurchase: (run) => runWithGuide(guide.current, () => show(true), run),
+      beforePurchase: async () =>
+        (
+          await runWithGuide(
+            guide.current,
+            () => show(true),
+            async () => "go" as const,
+          )
+        ).proceeded
+          ? "go"
+          : "cancel",
     }),
     [show],
   );
+
+  // The browser's Back (or any move to another page) while the guide is open for a purchase cancels it.
+  const pathname = usePathname();
+  const openedAt = useRef(pathname);
+  useEffect(() => {
+    if (!open) {
+      openedAt.current = pathname;
+      return;
+    }
+    if (purchase && pathname !== openedAt.current) end("cancelled");
+    // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of page matters
+  }, [pathname, purchase, open, end]);
 
   const s = stepper.current;
   const step = GUIDE_STEPS[s.index] ?? GUIDE_STEPS[0];
@@ -95,7 +128,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   return (
     <GuideContext.Provider value={api}>
       {children}
-      <Dialog open={open} title="How it works" onClose={() => end("skipped")}>
+      <Dialog open={open} title="How it works" onClose={() => end(purchase ? "cancelled" : "skipped")}>
         {step ? (
           <div className="guide">
             <p className="guide-counter" aria-live="polite">
