@@ -19,7 +19,6 @@ import {
 import {
   type Address,
   type Blockhash,
-  createSolanaRpc,
   fetchEncodedAccount,
   getBase58Decoder,
   getBase64EncodedWireTransaction,
@@ -32,6 +31,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
+import { createRetryingRpc } from "./rpc-retry";
 
 export interface RawAccount {
   address: Address;
@@ -130,7 +130,9 @@ export function programErrorName(error: unknown): string | undefined {
 
 /** The addresses a lookup table holds, to compress the Settle transaction with. */
 export async function loadLookupTable(rpcUrl: string, table: Address): Promise<Record<Address, Address[]>> {
-  const account = await fetchAddressLookupTable(createSolanaRpc(rpcUrl), table, { commitment: "confirmed" });
+  const account = await fetchAddressLookupTable(createRetryingRpc(rpcUrl), table, {
+    commitment: "confirmed",
+  });
   return { [table]: [...account.data.addresses] };
 }
 
@@ -190,8 +192,10 @@ export function createChain(options: {
   confirmTimeoutMs?: number;
   /** Simulate each transaction instead of sending it; `send` then reports a failure that says what the simulation found. */
   dryRun?: boolean;
+  /** Called before each wait after an HTTP 429 from the RPC endpoint (logged, never alerted). */
+  onRpcRetry?: (info: { attempt: number; waitMs: number }) => void;
 }): BotChain {
-  const rpc = createSolanaRpc(options.rpcUrl);
+  const rpc = createRetryingRpc(options.rpcUrl, { onRetry: options.onRpcRetry });
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
   const base58 = getBase58Decoder();
 

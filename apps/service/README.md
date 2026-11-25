@@ -21,7 +21,7 @@ Both read their configuration from environment variables, check it at start and 
 
 | Variable | Used by | Meaning |
 |---|---|---|
-| `RPC_URL` | both | Solana RPC endpoint (http or https). Required. |
+| `RPC_URL` | both | Solana RPC endpoint (http or https). Required, and the only place the endpoint is set: every read, the lookup table load and every send go through it. Put a provider's key in this URL in the environment, never in the repo. Solana's public devnet endpoint answers HTTP 429 under load; see "When the RPC endpoint answers 429". |
 | `PROGRAM_ID` | both | The Card Margin program id. Required. It must equal the id this build of the SDK targets, because the SDK derives every address from it. |
 | `CC_API_BASE` | both | Collector Crypt's API, for example `https://dev-gacha.collectorcrypt.com` (devnet) or `https://gacha.collectorcrypt.com`. Required. |
 | `CC_MIN_REQUEST_GAP_MS` | both | Least time between two requests to Collector Crypt from one process. Default 1000, least 250. |
@@ -148,3 +148,7 @@ Anyone may Settle after the Deadline, so a second Bot, or a person, can run besi
 `test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot's decisions under a fake clock) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. The program binary is built on the VPS; copy `target/deploy/card_margin.so` to the repo root's `target/deploy/` to run the integration test, which is skipped without it.
 
 `scripts/` has the devnet runs: `devnet-deposit.ts` and `devnet-attest.ts` (see the headers).
+
+## When the RPC endpoint answers 429
+
+Every RPC request goes through one client (`src/rpc-retry.ts`). An HTTP 429 is retried up to 5 times, waiting 0.5 s, 1 s, 2 s, 4 s and 8 s (each with 20% jitter); a `Retry-After` header is used instead when the server sends one, capped at 15 s. Other errors are not retried here. A retry sends the same bytes, so a retried `sendTransaction` cannot send a second transaction. Each wait is logged as `rpc-rate-limited` at warn level and raises no alert. Only when all 5 retries also get a 429 does the request fail; that failure is then handled like any other RPC error: the Loan's pass is retried after `RETRY_BASE_SECS`, doubling up to `RETRY_MAX_SECS`, and the `loan-job-failed` alert goes out once for that Loan, not once per attempt. If the log shows `rpc-rate-limited` often, point `RPC_URL` at an endpoint with a higher limit.
