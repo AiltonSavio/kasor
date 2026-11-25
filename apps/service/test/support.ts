@@ -204,4 +204,9 @@ export async function lookupTableFor(collection: Address = COLLECTION): Promise<
 }
 
 /** The gates left wide open on purpose, as a test that is not about them says so. */
-export const OPEN_GATES = { allowedPlayers: "everyone", allowance: "off", emails: "off" } as const;
+export const OPEN_GATES = {
+  allowedPlayers: "everyone",
+  allowance: "off",
+  emails: "off",
+  pnft: "off",
+} as const;

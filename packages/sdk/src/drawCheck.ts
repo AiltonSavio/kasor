@@ -11,9 +11,13 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
   DRAW_DISCRIMINATOR,
+  DRAW_PNFT_DISCRIMINATOR,
   getDrawInstructionAsync,
   getDrawInstructionDataDecoder,
+  getDrawPnftInstructionAsync,
+  getDrawPnftInstructionDataDecoder,
 } from "./generated";
+import { findPnftAddresses, type STANDARD_CORE, STANDARD_PNFT } from "./pnft";
 import { findClaimTokenAddress, findPoolTokenAddress } from "./pool";
 
 const COMPUTE_BUDGET_PROGRAM = address("ComputeBudget111111111111111111111111111111");
@@ -21,14 +25,23 @@ const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");
 /** `ComputeBudgetInstruction::SetComputeUnitLimit`: one byte of discriminator and a u32. A unit price is 3. */
 const SET_COMPUTE_UNIT_LIMIT = 2;
 
-/** What the Player was shown and the accounts the page derives itself; the Draw must say exactly this. */
-export type ExpectedDraw = {
+/**
+ * What the Player was shown and the accounts the page derives itself; the Draw must say exactly this. The Card's standard
+ * decides which instruction it must be: a Core Card (`standard` 0 or left out) is drawn with `draw` and its `collection`, a
+ * pNFT (`standard` 1) with `draw_pnft`, whose Card-specific accounts are all derived from the mint.
+ */
+export type ExpectedDraw = ExpectedDrawCommon &
+  (
+    | { standard?: typeof STANDARD_CORE; collection: Address }
+    | { standard: typeof STANDARD_PNFT; collection?: undefined }
+  );
+
+type ExpectedDrawCommon = {
   /** The Player's wallet: fee payer and first signer. */
   player: Address;
   /** The Config's Attestor: the one other signer. */
   attestor: Address;
   card: Address;
-  collection: Address;
   ccPolicy: Address;
   usdcMint: Address;
   principal: bigint;
@@ -163,10 +176,13 @@ export async function verifyDrawTransaction(
   }
 
   const data = draw.data ?? new Uint8Array();
-  if (!startsWith(data, DRAW_DISCRIMINATOR)) return no("instructions", "the last instruction is not a draw");
+  const pnft = expected.standard === STANDARD_PNFT;
+  if (!startsWith(data, pnft ? DRAW_PNFT_DISCRIMINATOR : DRAW_DISCRIMINATOR)) {
+    return no("instructions", `the last instruction is not a ${pnft ? "draw_pnft" : "draw"}`);
+  }
   let args: ReturnType<ReturnType<typeof getDrawInstructionDataDecoder>["decode"]>;
   try {
-    args = getDrawInstructionDataDecoder().decode(data);
+    args = (pnft ? getDrawPnftInstructionDataDecoder() : getDrawInstructionDataDecoder()).decode(data);
   } catch {
     return no("instructions", "the draw's data could not be read");
   }
@@ -215,11 +231,10 @@ export async function verifyDrawTransaction(
     findPoolTokenAddress(expected.usdcMint),
     findClaimTokenAddress(expected.player, expected.usdcMint),
   ]);
-  const derived = await getDrawInstructionAsync({
+  const common = {
     player: createNoopSigner(expected.player),
     attestor: createNoopSigner(expected.attestor),
     card: expected.card,
-    collection: expected.collection,
     ccPolicy: expected.ccPolicy,
     usdcMint: expected.usdcMint,
     poolToken,
@@ -239,7 +254,19 @@ export async function verifyDrawTransaction(
     },
     windowEnd: expected.windowEnd,
     ed25519IxIndex: args.ed25519IxIndex,
-  });
+  };
+  let derived: { accounts: readonly { address: Address }[] };
+  if (expected.standard === STANDARD_PNFT) {
+    const a = await findPnftAddresses({ card: expected.card, player: expected.player });
+    derived = await getDrawPnftInstructionAsync({
+      ...common,
+      metadata: a.metadata,
+      custodyToken: a.custodyToken,
+      custodyRecord: a.custodyRecord,
+    });
+  } else {
+    derived = await getDrawInstructionAsync({ ...common, collection: expected.collection });
+  }
   const wanted = derived.accounts.map((meta) => meta.address);
   const actual = (draw.accountIndices ?? []).map((i) => accounts[i] as Address);
   if (!sameList(actual, wanted)) {

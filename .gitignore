@@ -8,3 +8,4 @@ test-ledger/
 AGENTS.md
 CLAUDE.md
 **/*-keypair.json
+apps/service/.vitest/

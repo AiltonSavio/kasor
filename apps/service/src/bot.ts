@@ -1,17 +1,25 @@
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
+  decodePnftMetadata,
   findCardMarginPda,
+  findPnftMetadataAddress,
   forfeitStart,
   getForfeitLoanInstruction,
+  getForfeitPnftInstructions,
   getSettleInstructions,
+  getSettlePnftInstructions,
   type Loan,
   LoanState,
+  policyRentDestination,
+  STANDARD_CORE,
+  STANDARD_PNFT,
+  TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@card-margin/sdk";
 import type { Address, Instruction, TransactionSigner } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import type { CollectorCrypt, QuoteFailure } from "./cc";
-import type { BotChain } from "./chain";
+import { type BotChain, TRANSACTION_TOO_LARGE } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
 import type { Logger } from "./log";
@@ -69,7 +77,10 @@ export type AlertEvent =
   | "loan-job-failed"
   | "email-send-unresolved"
   | "settle-state-unreadable"
-  | "quote-invalid";
+  | "quote-invalid"
+  | "unsupported-standard"
+  | "pnft-not-configured"
+  | "transaction-too-large";
 
 /** Sent to the webhook, and logged, for a Loan that needs a person's eyes. */
 export interface Alert {
@@ -104,7 +115,20 @@ export interface BotDeps {
   mailer?: Mailer;
   /** Where a Settle that was sent is written down before it is broadcast, so its outcome is never lost. */
   settleState: SettleStateStore;
+  /**
+   * Whether the chain this Bot sends to was given our own lookup table for programmable NFTs. Without it a pNFT Loan is
+   * alerted, not settled and not forfeited: neither transaction fits in a packet without the table.
+   */
+  pnftLookupTable: boolean;
 }
+
+/** What the Bot needs from a Card, by its standard: a Core asset's collection, a pNFT's rule set as its Metadata names it now. */
+type CardTarget =
+  | { standard: typeof STANDARD_CORE; collection: Address }
+  | { standard: typeof STANDARD_PNFT; ruleSet: Address | null };
+
+/** The kind of Card Collector Crypt names in a Quote; a Quote that does not say is read as Core only where that was always so. */
+const QUOTE_STANDARD: Record<number, string> = { [STANDARD_CORE]: "core", [STANDARD_PNFT]: "pnft" };
 
 interface Tracked {
   address: Address;
@@ -276,6 +300,7 @@ export class SettleBot {
         loan: address,
         card: loan.card,
         loanNumber: loan.loanNumber,
+        standard: loan.standard,
         deadline: Number(loan.deadline),
         windowEnd: Number(loan.windowEnd),
         secondsToDeadline: Number(loan.deadline) - now,
@@ -431,15 +456,31 @@ export class SettleBot {
     }
 
     if (entry.stateUnreadable) await this.rereadSettleState(entry);
-    const [config, cardAccount] = await Promise.all([chain.getConfig(), chain.getAccount(loan.card)]);
-    const asset = cardAccount?.owner === CORE_PROGRAM ? parseCoreAsset(cardAccount.data) : null;
     const fields = { loan: entry.address, card: loan.card, attempt: entry.attempts + 1 };
+    if (loan.standard !== STANDARD_CORE && loan.standard !== STANDARD_PNFT) {
+      logger.error("unsupported-standard", { ...fields, standard: loan.standard });
+      return this.cannotAct(
+        entry,
+        "unsupported-standard",
+        `Card Margin: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
+      );
+    }
+    if (loan.standard === STANDARD_PNFT && !this.deps.pnftLookupTable) {
+      logger.error("pnft-not-configured", fields);
+      return this.cannotAct(
+        entry,
+        "pnft-not-configured",
+        `Card Margin: Loan ${entry.address} is a programmable NFT and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Nothing is sent for it, not even a forfeiture, until it has.`,
+      );
+    }
+    const config = await chain.getConfig();
+    const target = await this.readTarget(loan);
     let outcome: SettleOutcome;
-    if (!asset) {
+    if (!target) {
       logger.warn("card-unreadable", fields);
       outcome = { kind: "failed", reason: "card-unreadable" };
     } else {
-      outcome = await this.trySettle(entry, config, asset.collection, fields);
+      outcome = await this.trySettle(entry, config, target, fields);
     }
     if (outcome.kind === "settled") return;
 
@@ -452,13 +493,13 @@ export class SettleBot {
     // The run of unknown answers, which the operator's switch counts: any valid Quote that is not under the debt ends it.
     if (outcome.kind === "unknown-quote") entry.unknownSince ??= now;
     else entry.unknownSince = undefined;
-    if (now >= this.forfeitSendAt(loan) && asset) {
+    if (now >= this.forfeitSendAt(loan) && target) {
       if (entry.stateUnreadable) {
         logger.warn("forfeit-held-settle-state", fields);
         this.retryLater(entry, "settle-state-unreadable");
         return;
       }
-      if (outcome.kind === "no-covering-quote") return this.forfeit(entry, config, asset.collection);
+      if (outcome.kind === "no-covering-quote") return this.forfeit(entry, config, target);
       if (outcome.kind === "failed") {
         await this.raise(
           entry,
@@ -474,7 +515,7 @@ export class SettleBot {
           !outcome.reason.startsWith("quote-invalid") &&
           entry.unknownSince !== undefined &&
           now - entry.unknownSince >= after;
-        if (forced) return this.forfeit(entry, config, asset.collection);
+        if (forced) return this.forfeit(entry, config, target);
         logger.warn("forfeit-held-unknown-quote", { ...fields, cause: outcome.reason });
         await this.raise(
           entry,
@@ -494,7 +535,7 @@ export class SettleBot {
   private async trySettle(
     entry: Tracked,
     config: Awaited<ReturnType<BotChain["getConfig"]>>,
-    collection: Address,
+    target: CardTarget,
     fields: { loan: Address; card: Address; attempt: number },
   ): Promise<SettleOutcome> {
     const { chain, cc, logger } = this.deps;
@@ -515,6 +556,20 @@ export class SettleBot {
       return { kind: "unknown-quote", reason: outcome.cause };
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
+    // Collector Crypt says which kind of Card a Quote is for. One for the other kind cannot be settled on, and says nothing
+    // about whether it will buy this Card, so it is unknown, never a refusal: no transaction, no forfeit, a person is told.
+    const said = (quote as { standard?: unknown }).standard;
+    const wanted = QUOTE_STANDARD[loan.standard];
+    if (loan.standard === STANDARD_PNFT ? said !== wanted : said !== undefined && said !== wanted) {
+      logger.warn("quote-standard-mismatch", { ...fields, loanStandard: wanted, quoteStandard: said });
+      entry.lastReason = "quote-invalid:standard-mismatch";
+      await this.raise(
+        entry,
+        "quote-invalid",
+        `Card Margin: Collector Crypt's Quote for Loan ${entry.address} is for another kind of Card (${String(said)}) than the Loan's (${wanted}). Nothing is sent for it; it is not forfeited, and a person should look.`,
+      );
+      return { kind: "unknown-quote", reason: "quote-invalid:standard-mismatch" };
+    }
     // Only a Quote that could have been settled on says anything: it names this Custody and Card, is signed by the policy's
     // quote signer, has not expired and has a price. Anything else is not an answer, so it never leads to a forfeit.
     let policyData: Uint8Array | null = null;
@@ -563,16 +618,46 @@ export class SettleBot {
       }
     }
 
-    const instructions = await getSettleInstructions({
-      caller: this.deps.bot,
-      player: loan.player,
-      card: loan.card,
-      collection,
-      ccPolicy: config.ccPolicy,
-      usdcMint: config.usdcMint,
-      expectedLoanNumber: entry.loanNumber,
-      quote,
-    });
+    let instructions: Instruction[];
+    if (target.standard === STANDARD_PNFT) {
+      // The key `cc_buyback` wants the emptied token account's rent sent to is read from the policy at every sale.
+      let rentDestination: Address;
+      try {
+        if (!policyData) throw new Error("the policy account could not be read");
+        rentDestination = policyRentDestination(policyData);
+      } catch (error) {
+        logger.warn("policy-unreadable", { ...fields, error: describe(error) });
+        await this.raise(
+          entry,
+          "settle-failed",
+          `Card Margin: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's policy account cannot be read for the rent destination (${describe(error)}). It is not forfeited for that; it needs a look.`,
+        );
+        return { kind: "failed", reason: "policy-unreadable" };
+      }
+      instructions = await getSettlePnftInstructions({
+        caller: this.deps.bot,
+        payer: this.deps.bot,
+        player: loan.player,
+        card: loan.card,
+        ruleSet: target.ruleSet,
+        ccPolicy: config.ccPolicy,
+        rentDestination,
+        usdcMint: config.usdcMint,
+        expectedLoanNumber: entry.loanNumber,
+        quote,
+      });
+    } else {
+      instructions = await getSettleInstructions({
+        caller: this.deps.bot,
+        player: loan.player,
+        card: loan.card,
+        collection: target.collection,
+        ccPolicy: config.ccPolicy,
+        usdcMint: config.usdcMint,
+        expectedLoanNumber: entry.loanNumber,
+        quote,
+      });
+    }
     const result = await this.sendSettle(entry, instructions);
     if (result.ok) {
       this.tracked.delete(entry.address);
@@ -608,10 +693,13 @@ export class SettleBot {
     logger.warn("settle-failed", { ...fields, error: result.error, programError: result.programError });
     await this.checkBalance("after-failed-send");
     const reason = `settle-failed${result.programError ? `:${result.programError}` : ""}`;
+    const tooLarge = result.programError === TRANSACTION_TOO_LARGE;
     await this.raise(
       entry,
-      "settle-failed",
-      `Card Margin: the Settle of Loan ${entry.address} failed with a covering Quote (${reason}). It is not forfeited for that; it needs a look.`,
+      tooLarge ? "transaction-too-large" : "settle-failed",
+      tooLarge
+        ? `Card Margin: the Settle of Loan ${entry.address} does not fit in one transaction (${result.error}) and was not sent. It is not forfeited for that; it needs a look.`
+        : `Card Margin: the Settle of Loan ${entry.address} failed with a covering Quote (${reason}). It is not forfeited for that; it needs a look.`,
     );
     return { kind: "failed", reason };
   }
@@ -638,6 +726,33 @@ export class SettleBot {
       }
       throw error;
     }
+  }
+
+  /**
+   * What the exit instructions need from the Card, by its standard: a Core asset's collection, or the rule set a pNFT's
+   * Metadata names right now. Whatever the Metadata names is passed, so Token Metadata decides whether the transfer is
+   * allowed; the allow-list is the Attestor's, at the Draw. `null` when the account cannot be read.
+   */
+  private async readTarget(loan: Loan): Promise<CardTarget | null> {
+    const { chain } = this.deps;
+    if (loan.standard === STANDARD_PNFT) {
+      const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
+      const facts =
+        metadata && metadata.owner === TOKEN_METADATA_PROGRAM_ADDRESS
+          ? decodePnftMetadata(metadata.data)
+          : null;
+      return facts && facts.mint === loan.card ? { standard: STANDARD_PNFT, ruleSet: facts.ruleSet } : null;
+    }
+    const card = await chain.getAccount(loan.card);
+    const asset = card?.owner === CORE_PROGRAM ? parseCoreAsset(card.data) : null;
+    return asset ? { standard: STANDARD_CORE, collection: asset.collection } : null;
+  }
+
+  /** A Loan the Bot cannot act on at all: one alert, a look again in an hour, nothing sent. */
+  private async cannotAct(entry: Tracked, event: AlertEvent, text: string): Promise<void> {
+    entry.lastReason = event;
+    await this.raise(entry, event, text);
+    entry.nextAt = this.deps.now() + Math.min(this.deps.settings.graceRetrySecs, 3_600);
   }
 
   private async clearSettleState(entry: Tracked): Promise<void> {
@@ -672,7 +787,7 @@ export class SettleBot {
   private async forfeit(
     entry: Tracked,
     config: Awaited<ReturnType<BotChain["getConfig"]>>,
-    collection: Address,
+    target: CardTarget,
   ) {
     const { chain, logger, settings } = this.deps;
     const loan = entry.loan;
@@ -689,24 +804,37 @@ export class SettleBot {
       logger.error("forfeit-failed", { ...fields, error, programError });
       await this.raise(
         entry,
-        "forfeit-failed",
-        `Card Margin: forfeiting Loan ${entry.address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
+        programError === TRANSACTION_TOO_LARGE ? "transaction-too-large" : "forfeit-failed",
+        programError === TRANSACTION_TOO_LARGE
+          ? `Card Margin: the forfeiture of Loan ${entry.address} (Card ${loan.card}) does not fit in one transaction (${error}) and was not sent. It is tried again later.`
+          : `Card Margin: forfeiting Loan ${entry.address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
       );
       entry.nextAt = retryAt;
     };
     if (config.treasury === UNSET_TREASURY) return fail("the Config names no Treasury", "TreasuryNotSet");
-    const instructions: Instruction[] = [
-      getSetComputeUnitLimitInstruction({ units: FORFEIT_COMPUTE_UNIT_LIMIT }),
-      await getForfeitLoanInstruction({
-        caller: this.deps.bot,
-        player: loan.player,
-        card: loan.card,
-        collection,
-        treasury: config.treasury,
-        usdcMint: config.usdcMint,
-        expectedLoanNumber: entry.loanNumber,
-      }),
-    ];
+    const instructions: Instruction[] =
+      target.standard === STANDARD_PNFT
+        ? await getForfeitPnftInstructions({
+            caller: this.deps.bot,
+            player: loan.player,
+            card: loan.card,
+            treasury: config.treasury,
+            ruleSet: target.ruleSet,
+            usdcMint: config.usdcMint,
+            expectedLoanNumber: entry.loanNumber,
+          })
+        : [
+            getSetComputeUnitLimitInstruction({ units: FORFEIT_COMPUTE_UNIT_LIMIT }),
+            await getForfeitLoanInstruction({
+              caller: this.deps.bot,
+              player: loan.player,
+              card: loan.card,
+              collection: target.collection,
+              treasury: config.treasury,
+              usdcMint: config.usdcMint,
+              expectedLoanNumber: entry.loanNumber,
+            }),
+          ];
     const result = await chain.send({ feePayer: this.deps.bot, instructions });
     if (result.ok) {
       this.tracked.delete(entry.address);

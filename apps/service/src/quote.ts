@@ -70,7 +70,7 @@ export function ed25519Message(data: Uint8Array): Uint8Array | null {
  */
 export function parseQuote(
   raw: unknown,
-): { quote: CollectorCryptQuote & { treasury?: string } } | { error: string } {
+): { quote: CollectorCryptQuote & { treasury?: string; standard?: string } } | { error: string } {
   let candidate = raw as Record<string, unknown> | null;
   if (candidate && typeof candidate === "object" && "quote" in candidate && !("price" in candidate)) {
     candidate = candidate.quote as Record<string, unknown> | null;
@@ -110,6 +110,7 @@ export function parseQuote(
       memo,
       ed25519Instruction: { programId: ED25519_PROGRAM, data: instruction.data },
       ...(typeof candidate.treasury === "string" ? { treasury: candidate.treasury } : {}),
+      ...(typeof candidate.standard === "string" ? { standard: candidate.standard } : {}),
     },
   };
 }

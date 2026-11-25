@@ -386,6 +386,7 @@ maybe("the service against the real program in LiteSVM", () => {
       cc,
       bot,
       logger,
+      pnftLookupTable: false,
       settings: {
         discoveryIntervalSecs: 100_000_000,
         retryBaseSecs: 15,
@@ -449,6 +450,7 @@ maybe("the service against the real program in LiteSVM", () => {
       cc,
       bot,
       logger,
+      pnftLookupTable: false,
       settings: {
         discoveryIntervalSecs: 100_000_000,
         retryBaseSecs: 15,

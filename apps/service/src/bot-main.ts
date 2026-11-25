@@ -16,7 +16,10 @@ try {
   const config = loadBotConfig(process.env);
   const { signer, looseMode } = await loadSigner(config.botKeyFile);
   if (looseMode) logger.warn("key-file-readable-by-others", { path: config.botKeyFile });
-  const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
+  const lookupTables = {
+    ...(await loadLookupTable(config.rpcUrl, config.lookupTable)),
+    ...(config.pnftLookupTable ? await loadLookupTable(config.rpcUrl, config.pnftLookupTable) : {}),
+  };
   if (config.emailStoreDir) {
     const agreement = checkStoreAgreement(config.emailStoreDir, "bot");
     if (!agreement.peerSeen)
@@ -52,6 +55,7 @@ try {
     now: () => Date.now() / 1_000,
     random: Math.random,
     settleState: fileSettleState(config.stateDir),
+    pnftLookupTable: config.pnftLookupTable !== undefined,
     ...(config.emailStoreDir
       ? { emails: fileEmailStore(config.emailStoreDir), mailer: loggingMailer(logger) }
       : {}),
@@ -66,6 +70,7 @@ try {
     bot: signer.address,
     rpcHost: new URL(config.rpcUrl).host,
     lookupTable: config.lookupTable,
+    pnftLookupTable: config.pnftLookupTable ?? "off",
     dryRun: config.dryRun,
     stateDir: config.stateDir,
     graceRetrySecs: config.graceRetrySecs,

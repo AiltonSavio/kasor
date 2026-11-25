@@ -178,6 +178,38 @@ describe("the Bot's state directory and sender", () => {
   });
 });
 
+describe("programmable NFT settings", () => {
+  const PNFT_TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8";
+
+  it("are off unless the reviewed revision is set, and the Attestor then needs our own table", () => {
+    expect(loadAttestorConfig(attestorEnv)).toMatchObject({
+      pnftRuleSetRevision: undefined,
+      pnftLookupTable: undefined,
+    });
+    expect(
+      loadAttestorConfig({
+        ...attestorEnv,
+        PNFT_REVIEWED_RULE_SET_REVISION: "2",
+        PNFT_LOOKUP_TABLE: PNFT_TABLE,
+      }),
+    ).toMatchObject({ pnftRuleSetRevision: 2, pnftLookupTable: PNFT_TABLE });
+    expect(
+      problems(() => loadAttestorConfig({ ...attestorEnv, PNFT_REVIEWED_RULE_SET_REVISION: "2" })).join(),
+    ).toContain("PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set");
+    expect(
+      problems(() => loadAttestorConfig({ ...attestorEnv, PNFT_LOOKUP_TABLE: "nope" })).join(),
+    ).toContain("PNFT_LOOKUP_TABLE must be a Solana address");
+  });
+
+  it("give the Bot an optional table of its own", () => {
+    expect(loadBotConfig(botEnv).pnftLookupTable).toBeUndefined();
+    expect(loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE }).pnftLookupTable).toBe(PNFT_TABLE);
+    expect(problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: "nope" })).join()).toContain(
+      "PNFT_LOOKUP_TABLE must be a Solana address",
+    );
+  });
+});
+
 describe("Settle Bot configuration", () => {
   it("reads a valid environment and fills the defaults", () => {
     expect(loadBotConfig(botEnv)).toMatchObject({

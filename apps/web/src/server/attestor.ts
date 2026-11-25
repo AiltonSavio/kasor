@@ -11,6 +11,7 @@ import {
   preflightDraw,
   attestDraw as serviceAttestDraw,
 } from "@card-margin/service";
+import { address } from "@solana/kit";
 import type { CustodyQuote } from "@/lib/cc";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 
@@ -139,6 +140,7 @@ function getDeps(keyFile: string): Promise<Deps> {
       rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
       ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
       gate,
+      ...(process.env.PNFT_LOOKUP_TABLE ? { pnftLookupTable: address(process.env.PNFT_LOOKUP_TABLE) } : {}),
     });
     jsonLogger().info("attestor-gate", describeGate(gate));
     return built;
@@ -227,7 +229,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
 }
 
 /** What the browser asks before the Deposit. `price` is the Card's Buyback Price in USDC base units, when the page knows it. */
-export type PreflightInput = { player: string; principal: string; price?: string };
+export type PreflightInput = { player: string; principal: string; price?: string; card?: string };
 
 export type PreflightResult =
   | { ok: true; totals: { outstandingPrincipal: string; forfeitedUnpaid: string; maxOutstanding: string } }
