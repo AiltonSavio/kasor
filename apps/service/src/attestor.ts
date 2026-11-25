@@ -153,6 +153,7 @@ export type RefusalReason =
   | "card-not-a-pnft"
   | "card-not-collector-crypts"
   | "card-encumbered"
+  | "card-not-held"
   | "rule-set-not-allowed"
   | "rule-set-revision-unreviewed";
 
@@ -486,7 +487,7 @@ export async function preflightDraw(
     try {
       const account = await deps.chain.getAccount(card);
       if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
-        const refusal = await pnftRefusal(deps, { card });
+        const refusal = await pnftRefusal(deps, { card, player });
         if (refusal) return result(refusal);
       } else if (account?.owner !== CORE_PROGRAM) {
         return result(
@@ -550,7 +551,7 @@ type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert">;
  */
 async function pnftRefusal(
   deps: PnftDeps,
-  input: { card: Address; custody?: Address },
+  input: { card: Address; custody?: Address; player?: Address },
 ): Promise<Extract<AttestOutcome, { ok: false }> | null> {
   if (deps.pnft === "off") return PNFT_OFF;
   const { chain } = deps;
@@ -562,6 +563,16 @@ async function pnftRefusal(
         .then(() => deps.alert?.({ event: "rule-set-revision-unreviewed", text }))
         .catch(() => undefined);
     }
+    if (input.player && problem === "not-in-custody")
+      return refuse(
+        "card-not-held",
+        "The Card is not in your wallet's own token account, so it cannot be deposited from here.",
+      );
+    if (input.player && problem === "encumbered")
+      return refuse(
+        "card-encumbered",
+        "The Card is locked or has a delegate in your wallet, for example while it is listed for sale. Take it off the listing first.",
+      );
     const refusal = PNFT_REFUSALS[problem];
     return refuse(refusal.reason, refusal.message);
   };
@@ -570,13 +581,14 @@ async function pnftRefusal(
   const ruleSet = metadata.ruleSet === null ? null : await chain.getAccount(metadata.ruleSet);
   const revision = checkRuleSetRevision(metadata.ruleSet, ruleSet, deps.pnft.reviewedRuleSetRevision);
   if (!revision.ok) return decide(revision.problem, revision.detail);
-  if (input.custody) {
-    const holding = await custodyHolding(input.custody, input.card);
+  const holder = input.custody ?? input.player;
+  if (holder) {
+    const holding = await custodyHolding(holder, input.card);
     const [token, record] = await Promise.all([
       chain.getAccount(holding.token),
       chain.getAccount(holding.record),
     ]);
-    const held = await readCustodyHolding({ card: input.card, custody: input.custody, token, record });
+    const held = await readCustodyHolding({ card: input.card, custody: holder, token, record });
     if (!held.ok) return decide(held.problem, held.detail);
   }
   return null;

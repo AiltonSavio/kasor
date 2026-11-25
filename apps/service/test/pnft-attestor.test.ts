@@ -411,8 +411,57 @@ describe("a pNFT Draw through the Attestor", () => {
 });
 
 describe("the preflight for a pNFT, through the same checks", () => {
-  const ask = (t: Awaited<ReturnType<typeof setup>>, card: string | undefined = PNFT_MINT) =>
-    preflightDraw({ player: t.player.address, principal: (20n * USDC).toString(), card }, t.deps);
+  /** The Player's own wallet holds the Card, as it does before the Deposit; `change` spoils it. */
+  async function holding(t: Awaited<ReturnType<typeof setup>>) {
+    const mine = await custodyHolds(t.player.address);
+    t.state.accounts.set(mine.token.address, mine.token);
+    t.state.accounts.set(mine.record.address, mine.record);
+    return mine;
+  }
+  const ask = async (t: Awaited<ReturnType<typeof setup>>, card: string | undefined = PNFT_MINT) => {
+    if (!t.state.accounts.has((await custodyHolds(t.player.address)).token.address)) await holding(t);
+    return preflightDraw({ player: t.player.address, principal: (20n * USDC).toString(), card }, t.deps);
+  };
+
+  it("refuses a Card the Player's own associated account does not hold, or whose record is locked or delegated, before a Deposit that would fail", async () => {
+    const away = await setup();
+    // held somewhere else: the associated account of the Player is empty
+    const refusedAway = await preflightDraw(
+      { player: away.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      away.deps,
+    );
+    expect(refusedAway).toMatchObject({ ok: false, reason: "card-not-held" });
+    const spoilers: ((mine: Awaited<ReturnType<typeof holding>>, t: typeof away) => void)[] = [
+      (mine, t) =>
+        t.state.accounts.set(
+          mine.record.address,
+          patched(mine.record, (d) => (d[2] = 1)),
+        ),
+      (mine, t) =>
+        t.state.accounts.set(
+          mine.record.address,
+          patched(mine.record, (d) => {
+            d[4] = 1;
+            d.set(key(STRANGER), 5);
+          }),
+        ),
+      (mine, t) =>
+        t.state.accounts.set(
+          mine.token.address,
+          patched(mine.token, (d) => (d[72] = 1)),
+        ),
+    ];
+    for (const spoil of spoilers) {
+      const t = await setup();
+      spoil(await holding(t), t);
+      expect(
+        await preflightDraw(
+          { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+          t.deps,
+        ),
+      ).toMatchObject({ ok: false, reason: "card-encumbered" });
+    }
+  });
 
   it("passes a clean pNFT, and checks nothing about the Card when none is named", async () => {
     const t = await setup();
