@@ -495,3 +495,70 @@ describe("watching the rule set's revision for Cards already held", () => {
     expect(h.notices).toEqual([]);
   });
 });
+
+describe("the cc_buyback program it was tested against", () => {
+  const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
+  const CHANGED = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 9, 9, 9, 9]);
+
+  it("sends the pNFT Settle as usual while the deployed program is the tested one, and says nothing", async () => {
+    const h = await Harness.createPnft({}, BIG);
+    h.installCcBuyback(ELF, ELF, BIG);
+    await h.bot.tick();
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.notices).toEqual([]);
+  });
+
+  it("stops the pNFT work when it differs: nothing sent, not even a forfeiture, a person told once for the program and once for the Loan", async () => {
+    const h = await Harness.createPnft({}, BIG);
+    h.installCcBuyback(CHANGED, ELF, BIG);
+    await h.bot.tick();
+    h.at(603);
+    await h.bot.tick();
+    h.quote = () => quoteAt("1000");
+    h.now = SEND + 10;
+    await h.bot.tick();
+    h.now = SEND + 4_000;
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.notices.map((n) => n.event)).toEqual(["cc-buyback-changed"]);
+    expect(h.alerts.filter((a) => a.event === "cc-buyback-changed")).toHaveLength(1);
+    expect(h.alerts.filter((a) => a.event === "forfeit-sent")).toEqual([]);
+  });
+
+  it("keeps settling a Core Loan, whose accounts the hash was not about", async () => {
+    const h = await Harness.create({}, BIG);
+    h.installCcBuyback(CHANGED, ELF, BIG);
+    await h.bot.tick();
+    h.quote = () => quoteAt("28050000", null);
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it("starts again when the program is back to the tested one", async () => {
+    const h = await Harness.createPnft({}, { discoveryIntervalSecs: 10 });
+    h.installCcBuyback(CHANGED, ELF, { discoveryIntervalSecs: 10 });
+    await h.bot.tick();
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    h.installCcBuyback(ELF, ELF, { discoveryIntervalSecs: 10 });
+    h.now += 1_000;
+    await h.bot.tick();
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it("holds the pNFT work until the program has been read once, and tells a person when it cannot be", async () => {
+    const h = await Harness.createPnft({}, BIG);
+    h.installCcBuyback(ELF, ELF, BIG);
+    h.accounts.delete(CC_PROGRAM);
+    await h.bot.tick();
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.notices.map((n) => n.event)).toEqual(["cc-buyback-changed"]);
+  });
+});

@@ -26,6 +26,7 @@ import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
 import type { Logger } from "./log";
 import { checkRuleSetRevision } from "./pnft-asset";
+import { readProgramHash } from "./program-hash";
 import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
@@ -86,6 +87,7 @@ export type AlertEvent =
   | "pnft-not-configured"
   | "transaction-too-large"
   | "card-unreadable"
+  | "cc-buyback-changed"
   | "rule-set-unreadable"
   | "card-cannot-be-moved";
 
@@ -135,6 +137,16 @@ export interface BotDeps {
   ruleSetWatch?: {
     reviewedRevision: number;
     notify: (notice: { event: "rule-set-revision-unreviewed"; text: string }) => Promise<void>;
+  };
+  /**
+   * The SHA-256 of the `cc_buyback` program the pNFT Settle was tested against. The Bot reads the rent destination from
+   * the policy at a fixed place, and an upgrade can change what those bytes mean without changing the account's size: while
+   * the deployed program's hash differs (or has not been read yet), nothing is sent for a pNFT Loan, not even a
+   * forfeiture, and a person is told. Core Loans are not affected. Absent: not checked.
+   */
+  ccBuybackWatch?: {
+    expectedHash: string;
+    notify: (notice: { event: "cc-buyback-changed"; text: string }) => Promise<void>;
   };
 }
 
@@ -311,7 +323,44 @@ export class SettleBot {
     }
   }
 
+  /** Whether the deployed `cc_buyback` is the one the pNFT Settle was tested against; undefined until it has been read. */
+  private ccBuybackAsTested: boolean | undefined;
+  private ccBuybackTold: string | undefined;
+
+  private async watchCcBuyback(): Promise<void> {
+    const watch = this.deps.ccBuybackWatch;
+    if (!watch) return;
+    const { chain, logger } = this.deps;
+    let found: string;
+    try {
+      found = await readProgramHash((a) => chain.getAccount(a), (await chain.getConfig()).ccProgram);
+    } catch (error) {
+      logger.warn("cc-buyback-unreadable", { error: describe(error) });
+      // Held until it has been read once; a read that fails later keeps the last answer.
+      if (this.ccBuybackAsTested !== undefined) return;
+      found = "unreadable";
+    }
+    this.ccBuybackAsTested = found === watch.expectedHash;
+    if (this.ccBuybackAsTested) {
+      this.ccBuybackTold = undefined;
+      return;
+    }
+    if (this.ccBuybackTold === found) return;
+    this.ccBuybackTold = found;
+    logger.error("cc-buyback-changed", { expected: watch.expectedHash, found });
+    const text =
+      found === "unreadable"
+        ? "Card Margin: the deployed cc_buyback program could not be read, so the Bot cannot tell whether it is the one the pNFT Settle was tested against. No pNFT Loan is settled or forfeited until it can."
+        : `Card Margin: the deployed cc_buyback program (SHA-256 ${found}) is not the one the pNFT Settle was tested against (${watch.expectedHash}). Its policy layout may have changed. No pNFT Loan is settled or forfeited until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+    try {
+      await watch.notify({ event: "cc-buyback-changed", text });
+    } catch (error) {
+      logger.warn("alert-not-sent", { event: "cc-buyback-changed", error: describe(error) });
+    }
+  }
+
   private async discover(): Promise<void> {
+    await this.watchCcBuyback();
     await this.watchRuleSet();
     const { chain, logger, settings } = this.deps;
     const now = this.deps.now();
@@ -527,6 +576,14 @@ export class SettleBot {
         entry,
         "pnft-not-configured",
         `Card Margin: Loan ${entry.address} is a programmable NFT and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Nothing is sent for it, not even a forfeiture, until it has.`,
+      );
+    }
+    if (loan.standard === STANDARD_PNFT && this.deps.ccBuybackWatch && !this.ccBuybackAsTested) {
+      logger.error("cc-buyback-not-as-tested", fields);
+      return this.cannotAct(
+        entry,
+        "cc-buyback-changed",
+        `Card Margin: Loan ${entry.address} is a programmable NFT and the deployed cc_buyback is not (or not yet known to be) the program the pNFT Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.`,
       );
     }
     const config = await chain.getConfig();

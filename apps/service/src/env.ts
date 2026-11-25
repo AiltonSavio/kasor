@@ -57,6 +57,17 @@ class Reader {
     }
   }
 
+  /** A SHA-256 as 64 hexadecimal digits, returned in lower case; undefined when the variable is absent. */
+  optionalHash(name: string): string | undefined {
+    const value = this.raw(name);
+    if (value === undefined) return undefined;
+    if (!/^[0-9a-fA-F]{64}$/.test(value)) {
+      this.problems.push(`${name} must be 64 hexadecimal digits`);
+      return undefined;
+    }
+    return value.toLowerCase();
+  }
+
   /** A whole number in range, or undefined when the variable is absent. */
   optionalInt(name: string, min: number, max: number): number | undefined {
     if (this.raw(name) === undefined) return undefined;
@@ -240,6 +251,8 @@ export interface BotConfig extends CommonConfig {
   pnftLookupTable: Address | undefined;
   /** The revision of the Foundation rule set that was reviewed (`PNFT_REVIEWED_RULE_SET_REVISION`): the Bot alerts when the latest differs. */
   pnftRuleSetRevision: number | undefined;
+  /** SHA-256 of the `cc_buyback` program the pNFT Settle was tested against (`CC_BUYBACK_PROGRAM_HASH`), lower case hex. */
+  ccBuybackHash: string | undefined;
   discoveryIntervalSecs: number;
   retryBaseSecs: number;
   retryMaxSecs: number;
@@ -285,6 +298,7 @@ export function loadBotConfig(env: Env): BotConfig {
     lookupTable,
     pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
     pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
+    ccBuybackHash: r.optionalHash("CC_BUYBACK_PROGRAM_HASH"),
     discoveryIntervalSecs,
     retryBaseSecs,
     retryMaxSecs,
@@ -301,6 +315,10 @@ export function loadBotConfig(env: Env): BotConfig {
   if (config.pnftLookupTable && config.pnftRuleSetRevision === undefined)
     r.problems.push(
       "PNFT_REVIEWED_RULE_SET_REVISION is required when PNFT_LOOKUP_TABLE is set: the Bot alerts when the rule set's latest revision is not the reviewed one",
+    );
+  if (config.pnftLookupTable && config.ccBuybackHash === undefined)
+    r.problems.push(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_LOOKUP_TABLE is set: the Bot stops sending pNFT transactions when the deployed cc_buyback is not the program they were tested against (see the README for how to read it)",
     );
   if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable)
     r.problems.push(

@@ -226,8 +226,12 @@ describe("programmable NFT settings", () => {
   it("make the Bot watch the rule set's revision: the reviewed number is required with a table, and is optional without", () => {
     expect(loadBotConfig(botEnv).pnftRuleSetRevision).toBeUndefined();
     expect(
-      loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE, PNFT_REVIEWED_RULE_SET_REVISION: "2" })
-        .pnftRuleSetRevision,
+      loadBotConfig({
+        ...botEnv,
+        PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        PNFT_REVIEWED_RULE_SET_REVISION: "2",
+        CC_BUYBACK_PROGRAM_HASH: "ab".repeat(32),
+      }).pnftRuleSetRevision,
     ).toBe(2);
     expect(problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE })).join()).toContain(
       "PNFT_REVIEWED_RULE_SET_REVISION is required when PNFT_LOOKUP_TABLE is set",
@@ -237,11 +241,32 @@ describe("programmable NFT settings", () => {
     ).toContain("PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set");
   });
 
+  it("make the Bot check the cc_buyback it was tested against: a 64-digit hash, required with a table", () => {
+    const hash = "ab".repeat(32);
+    const on = { ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE, PNFT_REVIEWED_RULE_SET_REVISION: "2" };
+    expect(loadBotConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: hash }).ccBuybackHash).toBe(hash);
+    expect(loadBotConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: hash.toUpperCase() }).ccBuybackHash).toBe(hash);
+    expect(problems(() => loadBotConfig(on)).join()).toContain(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_LOOKUP_TABLE is set",
+    );
+    for (const wrong of ["abc", "zz".repeat(32), `0x${hash}`, "ab".repeat(31)]) {
+      expect(
+        problems(() => loadBotConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: wrong })).join(),
+        wrong,
+      ).toContain("CC_BUYBACK_PROGRAM_HASH must be 64 hexadecimal digits");
+    }
+    expect(loadBotConfig(botEnv).ccBuybackHash).toBeUndefined();
+  });
+
   it("give the Bot an optional table of its own", () => {
     expect(loadBotConfig(botEnv).pnftLookupTable).toBeUndefined();
     expect(
-      loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE, PNFT_REVIEWED_RULE_SET_REVISION: "2" })
-        .pnftLookupTable,
+      loadBotConfig({
+        ...botEnv,
+        PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        PNFT_REVIEWED_RULE_SET_REVISION: "2",
+        CC_BUYBACK_PROGRAM_HASH: "ab".repeat(32),
+      }).pnftLookupTable,
     ).toBe(PNFT_TABLE);
     expect(problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: "nope" })).join()).toContain(
       "PNFT_LOOKUP_TABLE must be a Solana address",

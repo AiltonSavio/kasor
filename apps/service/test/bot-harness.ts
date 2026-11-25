@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type CollectorCryptSettleQuote,
   findCardMarginPda,
@@ -8,6 +9,7 @@ import {
 } from "@card-margin/sdk";
 import {
   type Address,
+  address,
   generateKeyPair,
   generateKeyPairSigner,
   getAddressEncoder,
@@ -22,6 +24,7 @@ import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
 import type { BotChain, LoanExit, RawAccount, SendResult, SimulateResult } from "../src/chain";
 import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
+import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
 import { FOUNDATION_RULE_SET_ADDRESS, PNFT_METADATA, PNFT_MINT, PNFT_RULE_SET } from "./pnft-fixtures";
@@ -102,6 +105,8 @@ export class Harness {
   /** The reviewed revision the Bot is told to watch for (`undefined`: it watches nothing), and what it told a person. */
   watchedRevision: number | undefined;
   notices: { event: string; text: string }[] = [];
+  /** The hash of cc_buyback the Bot was tested against; set with `installCcBuyback`. */
+  expectedCcHash: string | undefined;
   noticeFails = false;
   /** Whether the Bot was given our own lookup table for programmable NFTs. */
   pnftTable = true;
@@ -231,6 +236,21 @@ export class Harness {
     return h;
   }
 
+  /** Deploys `elf` as cc_buyback on the chain the Bot reads and tells the Bot that this is the program it was tested against. */
+  installCcBuyback(elf: Uint8Array, tested: Uint8Array = elf, settings: Partial<BotSettings> = {}) {
+    const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const program = new Uint8Array(36);
+    program[0] = 2;
+    program.set(getAddressEncoder().encode(data), 4);
+    const programData = new Uint8Array(45 + elf.length + 16);
+    programData[0] = 3;
+    programData.set(elf, 45);
+    this.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
+    this.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
+    this.expectedCcHash = createHash("sha256").update(tested).digest("hex");
+    this.bot = this.build(settings);
+  }
+
   /** The Loan `create` made. */
   loanOf(): Loan {
     const loan = this.loans.get(this.loanAddr);
@@ -326,6 +346,17 @@ export class Harness {
       emails: this.emails,
       settleState: this.settleState,
       pnftLookupTable: this.pnftTable,
+      ...(this.expectedCcHash === undefined
+        ? {}
+        : {
+            ccBuybackWatch: {
+              expectedHash: this.expectedCcHash,
+              notify: async (notice: { event: string; text: string }) => {
+                if (this.noticeFails) throw new Error("webhook answered 500");
+                this.notices.push(notice);
+              },
+            },
+          }),
       ...(this.watchedRevision === undefined
         ? {}
         : {

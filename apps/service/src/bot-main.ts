@@ -63,6 +63,14 @@ try {
     random: Math.random,
     settleState: fileSettleState(config.stateDir),
     pnftLookupTable: config.pnftLookupTable !== undefined,
+    ...(config.ccBuybackHash === undefined
+      ? {}
+      : {
+          ccBuybackWatch: {
+            expectedHash: config.ccBuybackHash,
+            notify: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
+          },
+        }),
     ...(config.pnftRuleSetRevision === undefined
       ? {}
       : {

@@ -114,7 +114,7 @@ export interface AttestDeps {
 
 /** An event the Attestor raises for a person, besides refusing the Draw it came with. */
 export interface AttestorAlert {
-  event: "rule-set-revision-unreviewed";
+  event: "rule-set-revision-unreviewed" | "cc-buyback-changed";
   text: string;
 }
 
