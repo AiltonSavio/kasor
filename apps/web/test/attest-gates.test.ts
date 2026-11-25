@@ -170,12 +170,12 @@ describe("GET /api/attest/capabilities", () => {
     process.env.ALLOWED_PLAYERS = "*";
     process.env.CC_ALLOWANCE_CHECK = "off";
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
-    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true });
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: false });
     const dir = mkdtempSync(join(tmpdir(), "cm-web-email-"));
     dirs.push(dir);
     process.env.EMAIL_STORE_DIR = dir;
     // the gates do not parse with a store set, so no Draw is signed: no email field, and no borrowing
-    expect(await (await GET()).json()).toEqual({ email: false, borrowing: false });
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: false, pnft: false });
   });
 
   it("answers 200 with borrowing false when the gate settings are absent, malformed, or the key file is not set", async () => {
@@ -184,18 +184,28 @@ describe("GET /api/attest/capabilities", () => {
     // absent
     let response = await GET();
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ email: false, borrowing: false });
+    expect(await response.json()).toEqual({ email: false, borrowing: false, pnft: false });
     // malformed
     for (const wrong of ["everyone", "all", "**", "nonsense,,"]) {
       process.env.ALLOWED_PLAYERS = wrong;
       response = await GET();
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ email: false, borrowing: false });
+      expect(await response.json()).toEqual({ email: false, borrowing: false, pnft: false });
     }
     // well formed, but no key to sign with
     process.env.ALLOWED_PLAYERS = "*";
     delete process.env.ATTESTOR_KEY_FILE;
-    expect(await (await GET()).json()).toEqual({ email: false, borrowing: false });
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: false, pnft: false });
+  });
+
+  it("says pnft only when the gate for programmable NFTs is on, so a pack of them is not offered as borrowable while Draws are refused", async () => {
+    process.env.ALLOWED_PLAYERS = "*";
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    process.env.ATTESTOR_KEY_FILE = "/not/read.json";
+    expect((await (await GET()).json()).pnft).toBe(false);
+    process.env.PNFT_REVIEWED_RULE_SET_REVISION = "2";
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: true });
+    delete process.env.PNFT_REVIEWED_RULE_SET_REVISION;
   });
 });
 

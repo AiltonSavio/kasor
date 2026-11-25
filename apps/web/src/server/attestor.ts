@@ -151,11 +151,12 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** What the sheet may offer: the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
-export function attestorCapabilities(): { email: boolean; borrowing: boolean } {
+/** What the sheet may offer: `pnft` is whether the Attestor will lend against programmable NFTs at all; the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
+export function attestorCapabilities(): { email: boolean; borrowing: boolean; pnft: boolean } {
   try {
     const gate = attestorGateFromEnv(process.env);
-    return { email: gate.emails !== "off", borrowing: Boolean(process.env.ATTESTOR_KEY_FILE) };
+    const borrowing = Boolean(process.env.ATTESTOR_KEY_FILE);
+    return { email: gate.emails !== "off", borrowing, pnft: borrowing && gate.pnft !== "off" };
   } catch (error) {
     // Absent or malformed settings: the sheet is told plainly that borrowing is not on, and the cause is logged once.
     if (isConfigError(error)) notConfigured(error);
@@ -163,7 +164,7 @@ export function attestorCapabilities(): { email: boolean; borrowing: boolean } {
       console.error(
         JSON.stringify({ level: "error", event: "attestor-capabilities-failed", problem: String(error) }),
       );
-    return { email: false, borrowing: false };
+    return { email: false, borrowing: false, pnft: false };
   }
 }
 
