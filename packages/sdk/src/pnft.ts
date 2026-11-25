@@ -131,7 +131,6 @@ const NAME_MAX = 32;
 const SYMBOL_MAX = 10;
 const URI_MAX = 200;
 const CREATORS_MAX = 5;
-const CREATOR_LEN = 34;
 export const TOKEN_STANDARD_PROGRAMMABLE_NFT = 4;
 
 class Reader {
@@ -168,9 +167,18 @@ class Reader {
     return b ? getAddressDecoder().decode(b) : null;
   }
 
+  /** A length-prefixed string of at most `max` bytes that is valid UTF-8, as Borsh requires of a `String`. */
   skipString(max: number): boolean {
     const len = this.u32();
-    return len !== null && len <= max && this.take(len) !== null;
+    if (len === null || len > max) return false;
+    const bytes = this.take(len);
+    if (bytes === null) return false;
+    try {
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -190,7 +198,11 @@ export function decodePnftMetadata(data: Uint8Array): PnftMetadata | null {
   if (creators === null) return null;
   if (creators) {
     const count = r.u32();
-    if (count === null || count > CREATORS_MAX || !r.take(count * CREATOR_LEN)) return null;
+    if (count === null || count > CREATORS_MAX) return null;
+    for (let i = 0; i < count; i++) {
+      // The creator's address, the verified flag (a Borsh bool) and the share.
+      if (!r.take(32) || r.flag() === null || r.u8() === null) return null;
+    }
   }
   if (r.flag() === null || r.flag() === null) return null;
   const nonce = r.flag();

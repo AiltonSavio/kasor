@@ -83,13 +83,13 @@ impl<'a> Reader<'a> {
         self.flag()
     }
 
-    /// A length-prefixed string of at most `max` bytes, skipped.
+    /// A length-prefixed string of at most `max` bytes that is valid UTF-8, as Borsh requires of a `String`.
     fn skip_string(&mut self, max: usize) -> Option<()> {
         let len = self.u32()? as usize;
         if len > max {
             return None;
         }
-        self.take(len).map(|_| ())
+        std::str::from_utf8(self.take(len)?).ok().map(|_| ())
     }
 }
 
@@ -123,7 +123,11 @@ pub fn decode_metadata(data: &[u8]) -> Option<MetadataFacts> {
         if count > MAX_CREATORS {
             return None;
         }
-        r.take(count * CREATOR_LEN)?;
+        for _ in 0..count {
+            r.take(32)?; // the creator's address
+            r.flag()?; // verified
+            r.u8()?; // share
+        }
     }
     r.flag()?; // primary sale happened
     r.flag()?; // is mutable

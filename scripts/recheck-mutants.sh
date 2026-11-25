@@ -350,6 +350,8 @@ run_mutant pnft-settle-receipt-payer-is-the-caller test $S/instructions/settle_p
 run_mutant pnft-settle-receipt-refund-is-the-caller test $S/instructions/settle_pnft.rs "        receipt_refund: a.payer.to_account_info()," "        receipt_refund: a.caller.to_account_info(),"
 run_mutant pnft-draw-custody-record-unchecked test $S/instructions/draw_pnft.rs "    require_clean_record(&a.custody_record, &a.card.key(), &a.custody_token.key())?;" ""
 run_mutant pnft-deposit-custody-record-unchecked test $S/instructions/deposit_pnft.rs "    require_clean_record(&a.custody_record, &mint, &a.custody_token.key())?;" ""
+run_mutant pnft-metadata-utf8-unchecked test $S/pnft_asset.rs "        std::str::from_utf8(self.take(len)?).ok().map(|_| ())" "        self.take(len).map(|_| ())"
+run_mutant pnft-creator-flag-unchecked test $S/pnft_asset.rs "            r.flag()?; // verified" "            r.u8()?; // verified"
 
 if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"
