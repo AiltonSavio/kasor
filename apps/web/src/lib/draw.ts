@@ -81,7 +81,7 @@ const PREFLIGHT_TIMEOUT_MS = 8_000;
  * that cannot be read.
  */
 export async function askPreflight(
-  input: { player: string; principal: bigint; price?: bigint },
+  input: { player: string; principal: bigint; price?: bigint; card?: string },
   fetchFn: typeof fetch = fetch,
 ): Promise<PreflightAnswer> {
   const controller = new AbortController();
@@ -95,6 +95,7 @@ export async function askPreflight(
         player: input.player,
         principal: input.principal.toString(),
         ...(input.price !== undefined ? { price: input.price.toString() } : {}),
+        ...(input.card !== undefined ? { card: input.card } : {}),
       }),
     });
     if (res.status === 404) return { refused: false };

@@ -247,7 +247,26 @@ describe("the server's own refusals are asked for before the Deposit", () => {
         return { refused: false };
       },
     });
-    expect(seen).toEqual([{ player: PLAYER, principal: 30_000_000n, price: 51_000_000n }]);
+    expect(seen).toEqual([
+      {
+        player: PLAYER,
+        principal: 30_000_000n,
+        price: 51_000_000n,
+        card: "So11111111111111111111111111111111111111112",
+      },
+    ]);
+  });
+
+  it("sends the Card's address in the request body, so the server can refuse a pNFT whose rules it has not reviewed", async () => {
+    let body: Record<string, unknown> = {};
+    await askPreflight({ player: PLAYER, principal: 1n, card: "Card1111" }, (async (
+      _url: unknown,
+      init: RequestInit,
+    ) => {
+      body = JSON.parse(String(init.body));
+      return Response.json({ ok: true });
+    }) as never);
+    expect(body.card).toBe("Card1111");
   });
 
   describe("the Deposit is signed only when the server has just said the borrow can go ahead", () => {
@@ -431,6 +450,33 @@ describe("the Deposit follows what the Card is", () => {
     expect(deposit).toHaveBeenCalledWith(wallet, "So11111111111111111111111111111111111111112", {
       standard: "pnft",
       ruleSet: "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9",
+    });
+    expect(outcome).toMatchObject({ ok: false, deposited: true });
+  });
+
+  it("a Predictions borrow on a pNFT takes the same path: deposited as a pNFT, with the rule set its Metadata names", async () => {
+    const RULE_SET = "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9";
+    const outcome = await runBorrow({
+      wallet,
+      limits,
+      reveal,
+      resume: false,
+      choice: choice({
+        market: undefined,
+        side: undefined,
+        leverage: undefined,
+        pick: "yes",
+        title: "Will it rain?",
+      }),
+      onProgress: () => undefined,
+      loadDeps: deps,
+      ask: allowed,
+      readCard: async () =>
+        ({ address: "x", name: "Card", standard: "pnft", borrowable: true, ruleSet: RULE_SET }) as never,
+    });
+    expect(deposit).toHaveBeenCalledWith(wallet, "So11111111111111111111111111111111111111112", {
+      standard: "pnft",
+      ruleSet: RULE_SET,
     });
     expect(outcome).toMatchObject({ ok: false, deposited: true });
   });

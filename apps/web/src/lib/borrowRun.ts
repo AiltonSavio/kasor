@@ -115,6 +115,7 @@ export async function preflight(input: {
     player: input.player,
     principal: choice.principal,
     price: reveal.buyback,
+    card: reveal.card.address,
   });
   if (answer.refused && "unavailable" in answer) {
     return { ok: false, message: BORROWING_UNAVAILABLE };

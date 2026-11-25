@@ -1,4 +1,4 @@
-import { type DrawCheckField, TERMS_VERSION, verifyDrawTransaction } from "@card-margin/sdk";
+import { type DrawCheckField, STANDARD_PNFT, TERMS_VERSION, verifyDrawTransaction } from "@card-margin/sdk";
 import { type Address, address, getTransactionDecoder } from "@solana/kit";
 import { formatDeadline } from "./borrow";
 import type { CustodyQuote } from "./cc";
@@ -88,7 +88,7 @@ export async function checkDrawTransaction(
     player: shown.player,
     attestor: deps.config.attestor,
     card: shown.card,
-    collection: deps.collection,
+    ...(deps.standard === "pnft" ? { standard: STANDARD_PNFT } : { collection: deps.collection }),
     ccPolicy: deps.config.ccPolicy,
     usdcMint: deps.config.usdcMint,
     principal: shown.principal,

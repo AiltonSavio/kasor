@@ -1,4 +1,4 @@
-import { findPoolTokenAddress, getDrawInstructions } from "@card-margin/sdk";
+import { findPoolTokenAddress, getDrawInstructions, getDrawPnftInstructions } from "@card-margin/sdk";
 import {
   type Address,
   address,
@@ -196,6 +196,57 @@ describe("the Draw is checked against what the ticket showed, before the wallet 
     expect(await checkDrawTransaction("AAAA", shown, deps)).toMatchObject({
       ok: false,
       field: "transaction",
+    });
+  });
+});
+
+describe("a pNFT Card's Draw is checked by the same function, as a draw_pnft", () => {
+  async function pnftTransaction() {
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: PLAYER,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC,
+    });
+    const instructions = await getDrawPnftInstructions({
+      player: createNoopSigner(PLAYER),
+      attestor: createNoopSigner(ATTESTOR),
+      card: CARD,
+      ccPolicy: POLICY,
+      usdcMint: USDC,
+      playerToken,
+      expectedLoanNumber: shown.loanNumber,
+      termsVersion: shown.termsVersion,
+      maxFee: shown.maxFee,
+      minDeadline: shown.minDeadline,
+      principal: shown.principal,
+      quote,
+      windowEnd: WINDOW_END,
+    });
+    const tx = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 0 }),
+        (m) => setTransactionMessageFeePayerSigner(createNoopSigner(PLAYER), m),
+        (m) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            { blockhash: "4NCYB3kRT8sCNodPNuCZo8VUh4xqpxM4iPDvpnZhYfPw" as never, lastValidBlockHeight: 1n },
+            m,
+          ),
+        (m) => appendTransactionMessageInstructions(instructions, m),
+      ),
+    );
+    return Buffer.from(getTransactionEncoder().encode(tx)).toString("base64");
+  }
+
+  it("accepts a draw_pnft for a pNFT Card, and refuses it when the Card is read as Core", async () => {
+    const pnft = await pnftTransaction();
+    expect(await checkDrawTransaction(pnft, shown, { ...deps, standard: "pnft" })).toEqual({ ok: true });
+    expect(await checkDrawTransaction(pnft, shown, deps)).toMatchObject({ ok: false, field: "instructions" });
+  });
+
+  it("refuses a plain draw for a pNFT Card", async () => {
+    expect(await checkDrawTransaction(ok, shown, { ...deps, standard: "pnft" })).toMatchObject({
+      ok: false,
+      field: "instructions",
     });
   });
 });
