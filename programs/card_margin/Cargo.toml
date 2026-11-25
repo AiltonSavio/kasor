@@ -1,6 +1,7 @@
 [package]
 name = "card_margin"
 version = "0.1.0"
+license-file = "../LICENSE"
 description = "Lends USDC against a freshly pulled Collector Crypt card, repaid by the card's buyback"
 edition = "2021"
 
