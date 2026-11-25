@@ -2,6 +2,9 @@
 // (scripts/check-layout.mjs) and design checks.
 "use client";
 
+const DEV_SIGNATURE =
+  "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
+
 import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
@@ -51,7 +54,16 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
   if (name === "owned") {
-    return <OwnedScreen reveal={reveal} pack={pack} canAct onSell={() => {}} onBorrow={() => {}} />;
+    return (
+      <OwnedScreen
+        reveal={reveal}
+        receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
+        pack={pack}
+        canAct
+        onSell={() => {}}
+        onBorrow={() => {}}
+      />
+    );
   }
   if (name === "ticket") {
     return (

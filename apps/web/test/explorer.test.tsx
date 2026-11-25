@@ -1,0 +1,220 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ExplorerLink } from "../src/components/ExplorerLink";
+import { OwnedScreen } from "../src/components/OwnedScreen";
+import { PerpLoan } from "../src/components/PerpLoan";
+import { PredictionLoan } from "../src/components/PredictionLoan";
+import { SoldView } from "../src/components/SoldView";
+import { explorerTxUrl } from "../src/lib/explorer";
+import { loadReceipt, saveReceipt } from "../src/lib/receipts";
+
+const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
+
+function memory() {
+  const items = new Map<string, string>();
+  return {
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+  };
+}
+
+describe("the explorer address of a transaction", () => {
+  it("names the devnet cluster on devnet", () => {
+    expect(explorerTxUrl(SIG, "devnet")).toBe(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
+  });
+  it("names nothing on mainnet", () => {
+    expect(explorerTxUrl(SIG, "mainnet")).toBe(`https://explorer.solana.com/tx/${SIG}`);
+  });
+  it("refuses anything that is not a signature, so a link never carries stray text into the address", () => {
+    expect(explorerTxUrl("../etc?x=1", "devnet")).toBeUndefined();
+    expect(explorerTxUrl("", "mainnet")).toBeUndefined();
+    expect(explorerTxUrl("abc", "mainnet")).toBeUndefined();
+  });
+});
+
+describe("the link on a result screen", () => {
+  const html = (props: Parameters<typeof ExplorerLink>[0]) =>
+    renderToStaticMarkup(<ExplorerLink {...props} />);
+  it("is a quiet link in a new tab, named by what it opens", () => {
+    const out = html({ signature: SIG, network: "devnet", what: "purchase" });
+    expect(out).toContain(`href="https://explorer.solana.com/tx/${SIG}?cluster=devnet"`);
+    expect(out).toContain('target="_blank"');
+    expect(out).toContain("noopener");
+    expect(out).toContain("View on explorer");
+    expect(out).toContain('aria-label="View the purchase on Solana Explorer (opens in a new tab)"');
+  });
+  it("carries the right network in its address", () => {
+    expect(html({ signature: SIG, network: "mainnet", what: "sale" })).toContain(
+      `href="https://explorer.solana.com/tx/${SIG}"`,
+    );
+    expect(html({ signature: SIG, network: "devnet", what: "sale" })).toContain("?cluster=devnet");
+  });
+  it("shows the word for what it is when a screen has two", () => {
+    expect(html({ signature: SIG, network: "devnet", what: "borrow", showWhat: true })).toContain(
+      "View the borrow on explorer",
+    );
+  });
+  it("shows nothing when there is no signature", () => {
+    expect(html({ signature: undefined, network: "devnet", what: "sale" })).toBe("");
+    expect(html({ signature: "not a signature", network: "devnet", what: "sale" })).toBe("");
+  });
+});
+
+describe("the signatures the app keeps for its screens", () => {
+  it("keeps a signature per Card and kind, with the network it was sent on", () => {
+    const store = memory();
+    saveReceipt("CARD1", "purchase", SIG, "devnet", store);
+    expect(loadReceipt("CARD1", "purchase", store)).toEqual({ signature: SIG, network: "devnet" });
+    expect(loadReceipt("CARD1", "sale", store)).toBeUndefined();
+    expect(loadReceipt("CARD2", "purchase", store)).toBeUndefined();
+  });
+  it("keeps nothing for a value that is not a signature, and survives unreadable storage", () => {
+    const store = memory();
+    saveReceipt("CARD1", "borrow", "nope", "devnet", store);
+    expect(loadReceipt("CARD1", "borrow", store)).toBeUndefined();
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(() => saveReceipt("C", "sale", SIG, "devnet", broken)).not.toThrow();
+    expect(loadReceipt("C", "sale", broken)).toBeUndefined();
+  });
+});
+
+describe("each screen shows the link with the right signature and network", () => {
+  const loan = {
+    address: "L",
+    state: "drawn",
+    card: "CARD",
+    player: "PLAYER",
+    loanNumber: 1n,
+    principal: 10_000_000n,
+    fee: 100_000n,
+    floor: 25_000_000n,
+    windowEnd: 1_800_000_000n,
+    deadline: 1_790_000_000n,
+    depositedAt: 1_789_000_000n,
+    drawnAt: 1_789_000_100n,
+    recoveryAt: 1_799_000_000n,
+  } as never;
+  const standIn = {
+    kind: "stand-in",
+    card: "CARD",
+    owner: "PLAYER",
+    title: "A vs B",
+    label: "A",
+    amount: 10_000_000n,
+    bet: {
+      simulated: true,
+      marketId: "m",
+      isYes: true,
+      placedAt: 1n,
+      fillsAt: 2n,
+      closeTime: 3n,
+      priceUsd: 500_000n,
+      contractsMicro: 1n,
+      costMicro: 1n,
+      feeMicro: 1n,
+      claimedAt: null,
+    },
+    resolvedAt: null,
+    result: null,
+  } as never;
+  const BET_SIG = SIG.replace("5UJF", "6VKG");
+  const order = {
+    kind: "order",
+    card: "CARD",
+    owner: "PLAYER",
+    marketId: "m",
+    title: "A vs B",
+    label: "A",
+    isYes: true,
+    amount: 10_000_000n,
+    closeTime: 3n,
+    placedAt: 1n,
+    orderPubkey: null,
+    positionPubkey: null,
+    contractsMicro: null,
+    feeUsd: null,
+    signature: BET_SIG,
+  } as never;
+  const read = {
+    state: { kind: "open", contractsMicro: 1n },
+    canClaim: false,
+    announcedContractsMicro: null,
+    figures: { entryPriceUsd: null, markPriceUsd: null, valueUsd: null, pnlUsd: null, paysIfRightUsd: null },
+  } as never;
+  const noop = () => {};
+
+  it("the sale receipt", () => {
+    const out = renderToStaticMarkup(
+      <SoldView name="Card" refund={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
+    );
+    expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
+    expect(out).toContain("View the sale on Solana Explorer");
+    expect(renderToStaticMarkup(<SoldView name="Card" refund={5_000_000n} />)).not.toContain("explorer");
+  });
+  it("the Card after a rip shows the purchase", () => {
+    const reveal = {
+      card: { address: "CARD", name: "Card", imageUrl: undefined, insuredValue: 1, rarity: undefined },
+      buyback: 1n,
+      buybackEndsAt: undefined,
+      packType: "",
+    };
+    const props = { reveal, canAct: true, onSell: noop };
+    const out = renderToStaticMarkup(
+      <OwnedScreen {...props} receipt={{ signature: SIG, network: "mainnet" }} />,
+    );
+    expect(out).toContain(`href="https://explorer.solana.com/tx/${SIG}"`);
+    expect(out).toContain("View the purchase on Solana Explorer");
+    expect(renderToStaticMarkup(<OwnedScreen {...props} />)).not.toContain("explorer.solana.com");
+  });
+  it("the live Card of a perp shows the borrow, and none without it", () => {
+    const props = {
+      name: "Card",
+      loan,
+      now: 1_789_000_200n,
+      points: [],
+      isPlayer: true,
+      onReclaim: noop,
+      onGiveUp: noop,
+    };
+    const out = renderToStaticMarkup(<PerpLoan {...props} receipt={{ signature: SIG, network: "devnet" }} />);
+    expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
+    expect(out).toContain("View the borrow on Solana Explorer");
+    expect(renderToStaticMarkup(<PerpLoan {...props} />)).not.toContain("explorer.solana.com");
+  });
+  const betProps = {
+    name: "Card",
+    loan,
+    read,
+    now: 1_789_000_200n,
+    isPlayer: true,
+    onClaim: noop,
+    onReclaim: noop,
+    onGiveUp: noop,
+  };
+  it("a sandbox stand-in bet has no transaction of its own: only the borrow shows, and nothing without it", () => {
+    const out = renderToStaticMarkup(
+      <PredictionLoan {...betProps} bet={standIn} receipt={{ signature: SIG, network: "devnet" }} />,
+    );
+    expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
+    expect(out.match(/explorer\.solana\.com/g)).toHaveLength(1);
+    expect(renderToStaticMarkup(<PredictionLoan {...betProps} bet={standIn} />)).not.toContain(
+      "explorer.solana.com",
+    );
+  });
+  it("a bet placed through the API shows two links, each named by what it is", () => {
+    const out = renderToStaticMarkup(
+      <PredictionLoan {...betProps} bet={order} receipt={{ signature: SIG, network: "devnet" }} />,
+    );
+    expect(out).toContain("View the borrow on explorer");
+    expect(out).toContain("View the bet on explorer");
+    expect(out).toContain(`tx/${BET_SIG}`);
+    expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
+  });
+});
