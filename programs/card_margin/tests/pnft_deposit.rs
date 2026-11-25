@@ -86,6 +86,28 @@ fn a_clean_pnft_deposits_into_the_custody_and_opens_a_loan() {
     );
 }
 
+/// Token Metadata's own reader, in the real binary, moves a Card whose source record is in the older 47-byte form: the
+/// same Deposit as the 80-byte one, and the Custody's record that results is the new 80-byte form.
+#[test]
+fn a_card_whose_source_record_has_47_bytes_deposits_through_token_metadata() {
+    let mut s = pnft_setup();
+    let record = s.k.player_record;
+    s.w.h.patch(&record, |d| d.truncate(47));
+    assert_eq!(s.w.h.svm.get_account(&record).unwrap().data.len(), 47);
+    s.deposit().expect("a 47-byte source record deposits");
+    assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
+    assert_eq!(s.w.h.token_balance(&s.k.player_token), 0);
+    assert_eq!(
+        s.w.h
+            .svm
+            .get_account(&s.k.custody_record)
+            .unwrap()
+            .data
+            .len(),
+        80
+    );
+}
+
 #[test]
 fn a_pnft_whose_metadata_names_no_rule_set_deposits_too() {
     let mut s = pnft_setup();
@@ -236,6 +258,21 @@ fn the_players_token_record_must_be_unlocked_with_no_delegate() {
     let record = s.k.player_record;
     s.w.h.patch(&record, |d| d[2] = 1);
     refused(&mut s, "PnftEncumbered", "a locked TokenRecord");
+    // A delegate role on its own, with no delegate address and no locked transfer: Metaplex treats a `Sale` delegate as
+    // blocking a holder's transfer, so the record is not clean.
+    for role in [0u8, 1] {
+        let mut s = pnft_setup();
+        let record = s.k.player_record;
+        s.w.h.patch(&record, |d| {
+            d[5] = 1;
+            d[6] = role;
+        });
+        refused(
+            &mut s,
+            "PnftEncumbered",
+            &format!("a delegate role {role} on the TokenRecord"),
+        );
+    }
 }
 
 #[test]
@@ -280,11 +317,9 @@ fn the_metadata_edition_and_mint_must_be_the_canonical_ones_of_this_mint() {
 
     // A mint that is not the one the Metadata names.
     let mut s = pnft_setup();
-    let mint = s.k.mint;
     s.w.h.patch(&s.k.metadata.clone(), |d| {
         d[33..65].copy_from_slice(Pubkey::new_unique().as_ref())
     });
-    let _ = mint;
     refused(
         &mut s,
         "WrongPnftAccount",
@@ -422,7 +457,7 @@ fn a_custody_token_account_that_is_not_the_associated_one_is_refused() {
 
 /// A TokenRecord that already sits at the Custody's record address when the transfer runs: Token Metadata's own checks decide
 /// which of these it accepts, and after the transfer the program requires the record to be clean whatever Token Metadata did.
-/// The cases print the outcome of Token Metadata alone (the program's check is the second line of defence).
+/// The cases print the outcome; a locked record is refused by Token Metadata, the others by the program's own check.
 #[test]
 fn a_custody_record_that_was_there_already_is_never_left_unclean() {
     type Change = Box<dyn Fn(&mut Vec<u8>)>;
@@ -443,6 +478,13 @@ fn a_custody_record_that_was_there_already_is_never_left_unclean() {
                 d[7..39].copy_from_slice(Pubkey::new_unique().as_ref());
             }),
         ),
+        (
+            "a Sale delegate role on its own",
+            Box::new(|d| {
+                d[5] = 1;
+                d[6] = 0;
+            }),
+        ),
     ];
     for (what, change) in cases {
         let mut s = pnft_setup();
@@ -460,9 +502,14 @@ fn a_custody_record_that_was_there_already_is_never_left_unclean() {
                 .to_string())
         );
         match result {
-            Err(_) => {
+            Err(error) => {
                 assert!(s.loan().is_none(), "{what}");
                 assert_eq!(s.w.h.token_balance(&s.k.player_token), 1, "{what}");
+                // Token Metadata refuses a locked record itself; it leaves every other kind in place, and then the
+                // program's own check of the Custody's record refuses by name.
+                if what != "locked" {
+                    assert!(error.contains("PnftEncumbered"), "{what}: {error}");
+                }
             }
             Ok(_) => panic!("{what}: the Deposit left an unclean record in place"),
         }
@@ -489,7 +536,13 @@ fn the_player_must_be_a_plain_wallet() {
     let fee_payer = s.funded(1_000_000_000);
     let ix = deposit_pnft_ix(&s.k);
     let result = s.w.h.send_logs(&fee_payer, &[&player], &[budget(), ix]);
-    result.expect_err("a Player that carries data cannot pay for the Loan");
+    // The Loan's creation is paid by the Player inside the account constraints, before any handler code can run, so the
+    // System program's own refusal is the first and only check: the transaction fails there and nothing is kept.
+    assert_refused(
+        result,
+        "`from` must not carry data",
+        "a Player that carries data cannot pay for the Loan",
+    );
     assert!(s.loan().is_none());
 }
 

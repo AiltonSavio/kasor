@@ -25,6 +25,9 @@ const KEY_MASTER_EDITION_V2: u8 = 6;
 const KEY_TOKEN_RECORD: u8 = 11;
 const TOKEN_STANDARD_PROGRAMMABLE_NFT: u8 = 4;
 const TOKEN_STATE_UNLOCKED: u8 = 0;
+/// The last token standard and use method Metaplex defines.
+const MAX_TOKEN_STANDARD: u8 = 5;
+const MAX_USE_METHOD: u8 = 2;
 const MAX_NAME_LEN: usize = 32;
 const MAX_SYMBOL_LEN: usize = 10;
 const MAX_URI_LEN: usize = 200;
@@ -136,7 +139,7 @@ pub fn decode_metadata(data: &[u8]) -> Option<MetadataFacts> {
     }
     let token_standard = if r.some()? {
         let value = r.u8()?;
-        if value > 5 {
+        if value > MAX_TOKEN_STANDARD {
             return None;
         }
         Some(value)
@@ -151,7 +154,7 @@ pub fn decode_metadata(data: &[u8]) -> Option<MetadataFacts> {
     };
     if r.some()? {
         let use_method = r.u8()?;
-        if use_method > 2 {
+        if use_method > MAX_USE_METHOD {
             return None;
         }
         r.take(16)?; // remaining and total
@@ -373,16 +376,21 @@ fn named_rule_set_inner(data: &[u8]) -> Option<NamedRuleSet> {
     }
     r.take(2)?; // primary sale happened, is mutable
     if r.some()? {
-        r.take(1)?;
+        r.take(1)?; // edition nonce
     }
-    if r.some()? {
-        r.take(1)?;
+    // Every tag that decides how many bytes follow is checked before any width is assumed: a value this program does
+    // not know could belong to a future variant of another width.
+    if r.some()? && r.u8()? > MAX_TOKEN_STANDARD {
+        return None;
     }
     if r.some()? {
         r.take(33)?; // verified flag and collection key
     }
     if r.some()? {
-        r.take(17)?; // use method, remaining and total
+        if r.u8()? > MAX_USE_METHOD {
+            return None;
+        }
+        r.take(16)?; // remaining and total
     }
     if r.some()? {
         let variant = r.u8()?;
@@ -466,12 +474,17 @@ pub fn require_rule_set_passed(facts: &MetadataFacts, passed: Option<&AccountInf
 /// Token Metadata's transfer refuses any other payer (`from must not carry data`) after the program has done other work.
 pub fn require_plain_wallet(account: &AccountInfo) -> Result<()> {
     ensure(
-        account.is_signer
-            && *account.owner == anchor_lang::system_program::ID
-            && !account.executable
-            && account.data_is_empty(),
+        is_plain_wallet(account),
         CardMarginError::PayerNotPlainWallet,
     )
+}
+
+/// A signer owned by the System program, not executable, with no data.
+pub fn is_plain_wallet(account: &AccountInfo) -> bool {
+    account.is_signer
+        && *account.owner == anchor_lang::system_program::ID
+        && !account.executable
+        && account.data_is_empty()
 }
 
 fn ensure(condition: bool, error: CardMarginError) -> Result<()> {
@@ -533,7 +546,7 @@ pub fn require_held_by(
     Ok(())
 }
 
-/// The Player's TokenRecord before a Deposit: the canonical one, unlocked, with no delegate and no locked transfer.
+/// The Player's TokenRecord before a Deposit: the canonical one, and clean (see `is_clean_record`).
 pub fn require_clean_record(record: &AccountInfo, mint: &Pubkey, token: &Pubkey) -> Result<()> {
     require_keys_eq!(
         record.key(),
@@ -547,13 +560,17 @@ pub fn require_clean_record(record: &AccountInfo, mint: &Pubkey, token: &Pubkey)
     );
     let facts = decode_token_record(&record.try_borrow_data()?)
         .ok_or_else(|| error!(CardMarginError::WrongPnftAccount))?;
-    require!(
-        facts.state == TOKEN_STATE_UNLOCKED
-            && facts.delegate.is_none()
-            && facts.locked_transfer.is_none(),
-        CardMarginError::PnftEncumbered
-    );
+    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);
     Ok(())
+}
+
+/// Unlocked, with no delegate address, no delegate role (Metaplex lets a `Sale` delegate role block a holder's transfer
+/// even with no delegate address) and no locked transfer.
+fn is_clean_record(facts: &RecordFacts) -> bool {
+    facts.state == TOKEN_STATE_UNLOCKED
+        && facts.delegate.is_none()
+        && facts.delegate_role.is_none()
+        && facts.locked_transfer.is_none()
 }
 
 /// The account a pNFT is about to be sent to: its owner's associated token account of this mint. It may be absent (the
@@ -595,12 +612,7 @@ pub fn require_usable_destination(
         require_keys_eq!(*record.owner, TOKEN_METADATA, wrong);
         let record_facts =
             decode_token_record(&record.try_borrow_data()?).ok_or_else(|| error!(wrong))?;
-        ensure(
-            record_facts.state == TOKEN_STATE_UNLOCKED
-                && record_facts.delegate.is_none()
-                && record_facts.locked_transfer.is_none(),
-            wrong,
-        )?;
+        ensure(is_clean_record(&record_facts), wrong)?;
     }
     Ok(())
 }

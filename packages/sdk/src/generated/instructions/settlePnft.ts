@@ -36,11 +36,15 @@ export function getSettlePnftInstructionDataCodec(): Codec<SettlePnftInstruction
 }
 
 export type SettlePnftAsyncInput<TAccountCaller extends InstructionSignerInput = InstructionSignerInput, TAccountPayer extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountLoan extends InstructionAccountInput = InstructionAccountInput, TAccountPlayer extends InstructionAccountInput = InstructionAccountInput, TAccountCustody extends InstructionAccountInput = InstructionAccountInput, TAccountCard extends InstructionAccountInput = InstructionAccountInput, TAccountMetadata extends InstructionAccountInput = InstructionAccountInput, TAccountEdition extends InstructionAccountInput = InstructionAccountInput, TAccountCustodyToken extends InstructionAccountInput = InstructionAccountInput, TAccountCustodyRecord extends InstructionAccountInput = InstructionAccountInput, TAccountDestinationOwner extends InstructionAccountInput = InstructionAccountInput, TAccountDestinationToken extends InstructionAccountInput = InstructionAccountInput, TAccountDestinationRecord extends InstructionAccountInput = InstructionAccountInput, TAccountRuleSet extends InstructionAccountInput = InstructionAccountInput, TAccountRentDestination extends InstructionAccountInput = InstructionAccountInput, TAccountReceipt extends InstructionAccountInput = InstructionAccountInput, TAccountPoolToken extends InstructionAccountInput = InstructionAccountInput, TAccountPlayerDestination extends InstructionAccountInput = InstructionAccountInput, TAccountClaimToken extends InstructionAccountInput = InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput, TAccountCcPolicy extends InstructionAccountInput = InstructionAccountInput, TAccountTreasuryToken extends InstructionAccountInput = InstructionAccountInput, TAccountQuoteMarker extends InstructionAccountInput = InstructionAccountInput, TAccountRentVault extends InstructionAccountInput = InstructionAccountInput, TAccountInstructions extends InstructionAccountInput = InstructionAccountInput, TAccountMemoProgram extends InstructionAccountInput = InstructionAccountInput, TAccountCcProgram extends InstructionAccountInput = InstructionAccountInput, TAccountTokenMetadataProgram extends InstructionAccountInput = InstructionAccountInput, TAccountAuthRulesProgram extends InstructionAccountInput = InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSysvarInstructions extends InstructionAccountInput = InstructionAccountInput> =  {
-  /** The Player, or anyone after the Deadline; creates the receipt account and receives its rent when it closes. */
+  /**
+ * The Player, or anyone after the Deadline. Pays nothing and receives nothing here unless it is also the `payer`,
+ * which a stranger's Settle requires.
+ */
 caller: TAccountCaller;
 /**
- * A plain wallet that signs the transfer, pays for what it creates (the destination's token account and TokenRecord)
- * and receives the Custody's TokenRecord refund. The caller may be the payer.
+ * A plain wallet that signs the transfer, pays for what it creates (the receipt account, the destination's token
+ * account and TokenRecord) and receives what closes (the receipt account's rent, the Custody's TokenRecord refund).
+ * The caller may be the payer; a Player's own Settle may name another wallet, a stranger's must not.
  */
 payer: TAccountPayer;
 config?: TAccountConfig;
@@ -135,11 +139,15 @@ return Object.freeze({ accounts: [getAccountMeta("caller", accounts.caller), get
 }
 
 export type SettlePnftInput<TAccountCaller extends InstructionSignerInput = InstructionSignerInput, TAccountPayer extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountLoan extends InstructionAccountInput = InstructionAccountInput, TAccountPlayer extends InstructionAccountInput = InstructionAccountInput, TAccountCustody extends InstructionAccountInput = InstructionAccountInput, TAccountCard extends InstructionAccountInput = InstructionAccountInput, TAccountMetadata extends InstructionAccountInput = InstructionAccountInput, TAccountEdition extends InstructionAccountInput = InstructionAccountInput, TAccountCustodyToken extends InstructionAccountInput = InstructionAccountInput, TAccountCustodyRecord extends InstructionAccountInput = InstructionAccountInput, TAccountDestinationOwner extends InstructionAccountInput = InstructionAccountInput, TAccountDestinationToken extends InstructionAccountInput = InstructionAccountInput, TAccountDestinationRecord extends InstructionAccountInput = InstructionAccountInput, TAccountRuleSet extends InstructionAccountInput = InstructionAccountInput, TAccountRentDestination extends InstructionAccountInput = InstructionAccountInput, TAccountReceipt extends InstructionAccountInput = InstructionAccountInput, TAccountPoolToken extends InstructionAccountInput = InstructionAccountInput, TAccountPlayerDestination extends InstructionAccountInput = InstructionAccountInput, TAccountClaimToken extends InstructionAccountInput = InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput, TAccountCcPolicy extends InstructionAccountInput = InstructionAccountInput, TAccountTreasuryToken extends InstructionAccountInput = InstructionAccountInput, TAccountQuoteMarker extends InstructionAccountInput = InstructionAccountInput, TAccountRentVault extends InstructionAccountInput = InstructionAccountInput, TAccountInstructions extends InstructionAccountInput = InstructionAccountInput, TAccountMemoProgram extends InstructionAccountInput = InstructionAccountInput, TAccountCcProgram extends InstructionAccountInput = InstructionAccountInput, TAccountTokenMetadataProgram extends InstructionAccountInput = InstructionAccountInput, TAccountAuthRulesProgram extends InstructionAccountInput = InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSysvarInstructions extends InstructionAccountInput = InstructionAccountInput> =  {
-  /** The Player, or anyone after the Deadline; creates the receipt account and receives its rent when it closes. */
+  /**
+ * The Player, or anyone after the Deadline. Pays nothing and receives nothing here unless it is also the `payer`,
+ * which a stranger's Settle requires.
+ */
 caller: TAccountCaller;
 /**
- * A plain wallet that signs the transfer, pays for what it creates (the destination's token account and TokenRecord)
- * and receives the Custody's TokenRecord refund. The caller may be the payer.
+ * A plain wallet that signs the transfer, pays for what it creates (the receipt account, the destination's token
+ * account and TokenRecord) and receives what closes (the receipt account's rent, the Custody's TokenRecord refund).
+ * The caller may be the payer; a Player's own Settle may name another wallet, a stranger's must not.
  */
 payer: TAccountPayer;
 config: TAccountConfig;
@@ -226,11 +234,15 @@ return Object.freeze({ accounts: [getAccountMeta("caller", accounts.caller), get
 
 export type ParsedSettlePnftInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
 accounts: {
-/** The Player, or anyone after the Deadline; creates the receipt account and receives its rent when it closes. */
+/**
+ * The Player, or anyone after the Deadline. Pays nothing and receives nothing here unless it is also the `payer`,
+ * which a stranger's Settle requires.
+ */
 caller: TAccountMetas[0];
 /**
- * A plain wallet that signs the transfer, pays for what it creates (the destination's token account and TokenRecord)
- * and receives the Custody's TokenRecord refund. The caller may be the payer.
+ * A plain wallet that signs the transfer, pays for what it creates (the receipt account, the destination's token
+ * account and TokenRecord) and receives what closes (the receipt account's rent, the Custody's TokenRecord refund).
+ * The caller may be the payer; a Player's own Settle may name another wallet, a stranger's must not.
  */
 payer: TAccountMetas[1];
 config: TAccountMetas[2];

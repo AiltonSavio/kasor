@@ -64,6 +64,12 @@ fn assert_same_metadata(data: &[u8], what: &str) {
                 rule_set,
                 "{what}: rule set"
             );
+            // Wherever both strict decoders accept, the lenient exit reader names the same rule set.
+            assert_eq!(
+                decode_named_rule_set(data),
+                o.rule_set.map_or(NamedRuleSet::None, NamedRuleSet::Some),
+                "{what}: the lenient reader"
+            );
         }
         (None, None) => {}
         (ours, theirs) => panic!(
@@ -117,6 +123,26 @@ fn the_metadata_decoder_agrees_with_metaplexs_on_variations() {
         let n = d.len();
         d[at + 1 + tail.len()..n].fill(0);
     });
+    vary("no edition nonce", &|d| {
+        let at = offsets.edition_nonce;
+        assert_eq!(d[at], 1, "the fixture has an edition nonce");
+        let tail = d[at + 2..].to_vec();
+        d[at] = 0;
+        d[at + 1..at + 1 + tail.len()].copy_from_slice(&tail);
+        let n = d.len();
+        d[at + 1 + tail.len()..n].fill(0);
+    });
+    for method in 0..=3u8 {
+        vary(&format!("uses with method {method}"), &|d| {
+            let at = offsets.uses;
+            let tail = d[at + 1..].to_vec();
+            d[at] = 1;
+            d[at + 1] = method;
+            d[at + 2..at + 18].fill(3);
+            let room = d.len() - (at + 18);
+            d[at + 18..].copy_from_slice(&tail[..room]);
+        });
+    }
     vary("no token standard", &|d| {
         let at = offsets.token_standard;
         let tail = d[at + 2..].to_vec();
@@ -197,11 +223,6 @@ fn the_metadata_decoder_bounds_what_token_metadata_itself_bounds() {
     );
 }
 
-fn pubkey_of(byte: u8) -> mpl_token_metadata::types::Key {
-    let _ = byte;
-    Key::TokenRecord
-}
-
 fn record_bytes(r: &TokenRecord, len: usize) -> Vec<u8> {
     let mut v = Vec::new();
     r.serialize(&mut v).unwrap();
@@ -222,7 +243,6 @@ fn record(
     role: Option<TokenDelegateRole>,
     locked: Option<[u8; 32]>,
 ) -> TokenRecord {
-    let _ = pubkey_of(0);
     TokenRecord {
         key: Key::TokenRecord,
         bump: 254,
@@ -369,90 +389,84 @@ fn the_token_record_decoder_refuses_what_metaplex_refuses() {
     assert!(decode_token_record(&with_role(7)).is_none(), "role 7");
 }
 
-/// What the exits read: the rule set the Metadata names, tolerating what the strict decoder refuses.
+/// What the exits read: the rule set the Metadata names, tolerating what the strict decoder refuses. The cases are the
+/// file the service's TypeScript reader reads too (`packages/sdk/test/fixtures/lenient-rule-set-vectors.json`), so the two
+/// readers cannot disagree on any of them.
 #[test]
 fn the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_know() {
     let base = fixture_metadata();
     let offsets = metadata_offsets(&base);
     let tag = rule_set_tag_offset(&base);
-    let foundation = NamedRuleSet::Some(pk(FOUNDATION_RULE_SET));
-    assert_eq!(decode_named_rule_set(&base), foundation);
+    let anchor = |name: &str| match name {
+        "start" => 0,
+        "tokenStandard" => offsets.token_standard,
+        "collection" => offsets.collection,
+        "programmableConfig" => offsets.programmable_config,
+        "ruleSetTag" => tag,
+        "end" => base.len(),
+        other => panic!("the vectors name an anchor this test does not know: {other}"),
+    };
+    let file = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/sdk/test/fixtures/lenient-rule-set-vectors.json"
+    ))
+    .expect("the shared vectors file");
+    let file: serde_json::Value = serde_json::from_str(&file).unwrap();
+    let vectors = file["vectors"].as_array().expect("a list of vectors");
+    assert!(vectors.len() >= 11, "every shared case is read");
+    for vector in vectors {
+        let name = vector["name"].as_str().unwrap();
+        let mut d = base.clone();
+        for m in vector["mutations"].as_array().unwrap() {
+            if let Some(set) = m.get("set") {
+                let at = anchor(set[0].as_str().unwrap()) + set[1].as_u64().unwrap() as usize;
+                d[at] = set[2].as_u64().unwrap() as u8;
+            } else if let Some(cut) = m.get("truncate") {
+                d.truncate(anchor(cut[0].as_str().unwrap()) + cut[1].as_u64().unwrap() as usize);
+            } else if let Some(append) = m.get("append") {
+                let (count, value) = (append[0].as_u64().unwrap(), append[1].as_u64().unwrap());
+                d.extend(std::iter::repeat_n(value as u8, count as usize));
+            } else {
+                panic!("{name}: a mutation this test does not know: {m}");
+            }
+        }
+        let expected = match vector["expected"].as_str().unwrap() {
+            "foundation" => NamedRuleSet::Some(pk(FOUNDATION_RULE_SET)),
+            "none" => NamedRuleSet::None,
+            "unknown" => NamedRuleSet::Unknown,
+            other => panic!("{name}: an expectation this test does not know: {other}"),
+        };
+        assert_eq!(decode_named_rule_set(&d), expected, "{name}");
+        assert_eq!(
+            decode_metadata(&d).is_some(),
+            vector["strictDecodes"].as_bool().unwrap(),
+            "{name}: whether the strict decoder reads it"
+        );
+    }
     assert_eq!(
         decode_metadata(&base).and_then(|m| m.rule_set),
         Some(pk(FOUNDATION_RULE_SET)),
         "the strict decoder agrees on the real Metadata"
     );
 
-    // Values only the strict decoder refuses: the lenient reader still finds the rule set.
-    let mut d = base.clone();
-    d[offsets.token_standard + 1] = 9;
-    assert!(
-        decode_metadata(&d).is_none(),
-        "the strict decoder refuses a token standard of 9"
-    );
-    assert_eq!(decode_named_rule_set(&d), foundation);
-    let mut d = base.clone();
-    d[offsets.collection + 1] = 0;
+    // A `Uses` payload: a use method it knows is skipped by its width; one it does not know is "unknown" before any
+    // width is assumed.
+    let with_uses = |method: u8| {
+        let mut d = base[..offsets.uses].to_vec();
+        d.extend_from_slice(&[1, method]);
+        d.extend_from_slice(&[0; 16]);
+        d.extend_from_slice(&base[offsets.uses + 1..]);
+        d
+    };
     assert_eq!(
-        decode_named_rule_set(&d),
-        foundation,
-        "an unverified collection"
+        decode_named_rule_set(&with_uses(2)),
+        NamedRuleSet::Some(pk(FOUNDATION_RULE_SET)),
+        "a use method of 2"
     );
-    let mut d = base.clone();
-    d.extend_from_slice(&[0xAB; 40]);
     assert_eq!(
-        decode_named_rule_set(&d),
-        foundation,
-        "bytes after the configuration"
-    );
-    let mut d = base.clone();
-    d.truncate(tag + 33);
-    assert_eq!(
-        decode_named_rule_set(&d),
-        foundation,
-        "nothing after the configuration"
-    );
-
-    // None, and shapes it does not know.
-    let mut d = base.clone();
-    d[tag] = 0;
-    assert_eq!(
-        decode_named_rule_set(&d),
-        NamedRuleSet::None,
-        "a configuration naming no rule set"
-    );
-    let mut d = base.clone();
-    d[offsets.programmable_config] = 0;
-    assert_eq!(
-        decode_named_rule_set(&d),
-        NamedRuleSet::None,
-        "no configuration"
-    );
-    let mut d = base.clone();
-    d[offsets.programmable_config + 1] = 1;
-    assert_eq!(
-        decode_named_rule_set(&d),
+        decode_named_rule_set(&with_uses(3)),
         NamedRuleSet::Unknown,
-        "a configuration variant it does not know"
-    );
-    let mut d = base.clone();
-    d[tag] = 2;
-    assert_eq!(
-        decode_named_rule_set(&d),
-        NamedRuleSet::Unknown,
-        "a tag that is not 0 or 1"
-    );
-    assert_eq!(
-        decode_named_rule_set(&base[..tag]),
-        NamedRuleSet::Unknown,
-        "cut before the rule set"
-    );
-    let mut d = base.clone();
-    d[0] = 5;
-    assert_eq!(
-        decode_named_rule_set(&d),
-        NamedRuleSet::Unknown,
-        "not a Metadata key"
+        "a use method of 3"
     );
 }
 

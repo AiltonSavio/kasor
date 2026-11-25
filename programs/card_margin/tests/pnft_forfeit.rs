@@ -269,11 +269,7 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
 #[test]
 fn the_forfeiture_passes_none_or_refuses_another_account() {
     let other = Pubkey::new_unique();
-    let metadata_of = |s: &PnftSetup| s.k.metadata;
-    let mut s = pnft_drawn();
-    let metadata = metadata_of(&s);
     // Another account passed as the rule set.
-    let _ = &mut s;
     let mut s = pnft_drawn();
     let caller = at_opening(&mut s);
     s.k.rule_set = Some(other);
@@ -288,6 +284,7 @@ fn the_forfeiture_passes_none_or_refuses_another_account() {
     // None: allowed and passed as absent.
     let mut s = pnft_drawn();
     let caller = at_opening(&mut s);
+    let metadata = s.k.metadata;
     s.w.h.patch(&metadata, |d| {
         let at = rule_set_tag_offset(d);
         d[at] = 0;
@@ -357,28 +354,41 @@ fn a_real_rule_set_account_other_than_the_named_one_is_refused() {
     );
 }
 
+/// A caller that carries data is refused whoever owns it: an account of this program, and a System-owned one (a nonce
+/// account has 80 bytes), which passes the owner test alone.
 #[test]
 fn the_caller_who_pays_must_be_a_plain_wallet() {
-    let mut s = pnft_drawn();
-    let fee_payer = at_opening(&mut s);
-    let caller = Keypair::new();
-    s.w.h
-        .svm
-        .set_account(
-            caller.pubkey(),
-            solana_sdk::account::Account {
-                lamports: 5_000_000_000,
-                data: vec![1, 2, 3],
-                owner: card_margin::ID,
-                executable: false,
-                rent_epoch: 0,
-            },
-        )
-        .unwrap();
-    let ix = forfeit_pnft_ix(&s.k, &caller.pubkey(), &s.w.treasury.pubkey(), 1);
-    let result = s.w.h.send_logs(&fee_payer, &[&caller], &[budget(), ix]);
-    assert_refused(result, "PayerNotPlainWallet", "a caller that carries data");
-    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+    for (owner, what) in [
+        (
+            card_margin::ID,
+            "a caller owned by the program that carries data",
+        ),
+        (
+            solana_sdk::system_program::ID,
+            "a System-owned caller that carries 80 bytes",
+        ),
+    ] {
+        let mut s = pnft_drawn();
+        let fee_payer = at_opening(&mut s);
+        let caller = Keypair::new();
+        s.w.h
+            .svm
+            .set_account(
+                caller.pubkey(),
+                solana_sdk::account::Account {
+                    lamports: 5_000_000_000,
+                    data: vec![1; 80],
+                    owner,
+                    executable: false,
+                    rent_epoch: 0,
+                },
+            )
+            .unwrap();
+        let ix = forfeit_pnft_ix(&s.k, &caller.pubkey(), &s.w.treasury.pubkey(), 1);
+        let result = s.w.h.send_logs(&fee_payer, &[&caller], &[budget(), ix]);
+        assert_refused(result, "PayerNotPlainWallet", what);
+        assert_eq!(s.loan().unwrap().state, LoanState::Drawn, "{what}");
+    }
 }
 
 #[test]

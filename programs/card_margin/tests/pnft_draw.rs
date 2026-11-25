@@ -254,6 +254,20 @@ fn a_custody_record_that_is_locked_delegated_or_transfer_locked_blocks_the_draw(
                 d[7..39].copy_from_slice(Pubkey::new_unique().as_ref());
             }),
         ),
+        (
+            "a Sale delegate role on its own",
+            Box::new(|d| {
+                d[5] = 1;
+                d[6] = 0;
+            }),
+        ),
+        (
+            "a Transfer delegate role on its own",
+            Box::new(|d| {
+                d[5] = 1;
+                d[6] = 1;
+            }),
+        ),
     ];
     for (what, change) in cases {
         let mut s = pnft_deposited();
@@ -313,4 +327,45 @@ fn a_47_byte_custody_record_is_read_as_the_clean_record_it_is() {
         "PnftEncumbered",
         "a locked 47-byte record",
     );
+}
+
+/// A pNFT Draw refuses a Quote whose memo the pNFT Settle would refuse, so nothing is lent against a sale price that
+/// cannot be used.
+#[test]
+fn a_quote_memo_the_pnft_settle_would_refuse_is_refused_at_the_draw() {
+    let mut s = pnft_deposited();
+    let mut d = PnftDraw::valid();
+    d.memo_len = Some(101);
+    refused(&mut s, &d, "MemoTooLong", "a memo of 101 bytes");
+    let mut d = PnftDraw::valid();
+    d.memo_len = Some(100);
+    s.draw(&d).expect("a memo of 100 bytes");
+}
+
+/// The Player pays for the Claim account when it is missing: a Player that is not a plain wallet is refused by name
+/// before anything moves, not by the System program late in the transaction.
+#[test]
+fn a_player_that_is_not_a_plain_wallet_cannot_pay_for_the_claim_account() {
+    let mut s = pnft_deposited();
+    let player = s.player_key();
+    s.w.h
+        .svm
+        .set_account(
+            player.pubkey(),
+            solana_sdk::account::Account {
+                lamports: 5_000_000_000,
+                data: vec![1, 2, 3],
+                owner: card_margin::ID,
+                executable: false,
+                rent_epoch: 0,
+            },
+        )
+        .unwrap();
+    let fee_payer = s.funded(1_000_000_000);
+    let attestor =
+        solana_sdk::signature::Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
+    let ixs = s.draw_ixs(&PnftDraw::valid());
+    let result = s.w.h.send_logs(&fee_payer, &[&player, &attestor], &ixs);
+    assert_refused(result, "PayerNotPlainWallet", "a Player that carries data");
+    assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
 }

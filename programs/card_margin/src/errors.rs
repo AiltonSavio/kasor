@@ -170,4 +170,6 @@ pub enum CardMarginError {
     WrongAuthRulesProgram,
     #[msg("The payer must be a signing wallet owned by the System program, with no data")]
     PayerNotPlainWallet,
+    #[msg("A stranger's Settle must be paid by its caller")]
+    PayerNotCaller,
 }
