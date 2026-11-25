@@ -411,6 +411,31 @@ fn an_account_passed_when_the_metadata_names_none_is_refused() {
     );
 }
 
+#[test]
+fn the_payer_must_be_a_plain_wallet() {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    s.w.h
+        .svm
+        .set_account(
+            payer.pubkey(),
+            solana_sdk::account::Account {
+                lamports: 1_000_000_000,
+                data: vec![1, 2, 3],
+                owner: card_margin::ID,
+                executable: false,
+                rent_epoch: 0,
+            },
+        )
+        .unwrap();
+    // The Player pays the transaction fee; the payer only signs.
+    let ix = reclaim_pnft_ix(&s.k, &payer.pubkey(), 1, None);
+    let player = s.player_key();
+    let result = s.w.h.send_logs(&player, &[&payer], &[budget(), ix]);
+    assert_refused(result, "PayerNotPlainWallet", "a payer that carries data");
+    assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
+}
+
 /// An exit reads the rule set only from the mint's canonical Metadata account.
 #[test]
 fn the_metadata_at_an_exit_must_be_the_mints_canonical_one() {

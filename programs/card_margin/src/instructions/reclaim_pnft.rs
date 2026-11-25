@@ -3,7 +3,7 @@ use crate::errors::CardMarginError;
 use crate::events::Reclaimed;
 use crate::pnft_asset::{
     close_custody_token, read_named_rule_set, require_exit_rule_set, require_held_by,
-    require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
+    require_plain_wallet, require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
 };
 use crate::state::{
     require_known_version, Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED,
@@ -79,6 +79,7 @@ pub struct ReclaimPnft<'info> {
 
 pub fn reclaim_pnft_handler(ctx: Context<ReclaimPnft>, expected_loan_number: u64) -> Result<()> {
     engine::require_standard(&ctx.accounts.loan, STANDARD_PNFT)?;
+    require_plain_wallet(&ctx.accounts.payer)?;
     require_known_version(ctx.accounts.loan.version)?;
     require!(
         ctx.accounts.loan.loan_number == expected_loan_number,

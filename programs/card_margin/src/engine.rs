@@ -391,6 +391,10 @@ pub fn check_settle(
 /// The accounts a Settle's payment and payout run through.
 pub struct SettleParts<'info> {
     pub caller: AccountInfo<'info>,
+    /// Pays for the receipt account when it has to be created.
+    pub receipt_payer: AccountInfo<'info>,
+    /// Receives the receipt account's rent when it is closed.
+    pub receipt_refund: AccountInfo<'info>,
     pub custody: AccountInfo<'info>,
     pub custody_token: AccountInfo<'info>,
     pub pool_token: AccountInfo<'info>,
@@ -423,7 +427,7 @@ pub fn prepare_receipt(p: &SettleParts) -> Result<u64> {
     associated_token::create_idempotent(CpiContext::new(
         p.associated_token_program.clone(),
         Create {
-            payer: p.caller.clone(),
+            payer: p.receipt_payer.clone(),
             associated_token: p.custody_token.clone(),
             authority: p.custody.clone(),
             mint: p.usdc_mint.clone(),
@@ -460,7 +464,7 @@ pub fn finish_settle(
         p.token_program.clone(),
         CloseAccount {
             account: p.custody_token.clone(),
-            destination: p.caller.clone(),
+            destination: p.receipt_refund.clone(),
             authority: p.custody.clone(),
         },
         &[seeds],

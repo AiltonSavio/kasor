@@ -168,4 +168,6 @@ pub enum CardMarginError {
     WrongTokenMetadataProgram,
     #[msg("The account is not the Auth Rules program")]
     WrongAuthRulesProgram,
+    #[msg("The payer must be a signing wallet owned by the System program, with no data")]
+    PayerNotPlainWallet,
 }

@@ -356,3 +356,27 @@ fn a_real_rule_set_account_other_than_the_named_one_is_refused() {
         "the Foundation account while the Metadata names a clone",
     );
 }
+
+#[test]
+fn the_caller_who_pays_must_be_a_plain_wallet() {
+    let mut s = pnft_drawn();
+    let fee_payer = at_opening(&mut s);
+    let caller = Keypair::new();
+    s.w.h
+        .svm
+        .set_account(
+            caller.pubkey(),
+            solana_sdk::account::Account {
+                lamports: 5_000_000_000,
+                data: vec![1, 2, 3],
+                owner: card_margin::ID,
+                executable: false,
+                rent_epoch: 0,
+            },
+        )
+        .unwrap();
+    let ix = forfeit_pnft_ix(&s.k, &caller.pubkey(), &s.w.treasury.pubkey(), 1);
+    let result = s.w.h.send_logs(&fee_payer, &[&caller], &[budget(), ix]);
+    assert_refused(result, "PayerNotPlainWallet", "a caller that carries data");
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+}

@@ -458,6 +458,18 @@ pub fn require_rule_set_passed(facts: &MetadataFacts, passed: Option<&AccountInf
     Ok(())
 }
 
+/// A payer of a pNFT transfer must be a plain wallet: a signer owned by the System program, not executable, with no data.
+/// Token Metadata's transfer refuses any other payer (`from must not carry data`) after the program has done other work.
+pub fn require_plain_wallet(account: &AccountInfo) -> Result<()> {
+    ensure(
+        account.is_signer
+            && *account.owner == anchor_lang::system_program::ID
+            && !account.executable
+            && account.data_is_empty(),
+        CardMarginError::PayerNotPlainWallet,
+    )
+}
+
 fn ensure(condition: bool, error: CardMarginError) -> Result<()> {
     if condition {
         Ok(())

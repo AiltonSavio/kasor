@@ -110,6 +110,8 @@ pub fn settle_handler(
     )?;
     let parts = SettleParts {
         caller: a.caller.to_account_info(),
+        receipt_payer: a.caller.to_account_info(),
+        receipt_refund: a.caller.to_account_info(),
         custody: a.custody.to_account_info(),
         custody_token: a.custody_token.to_account_info(),
         pool_token: a.pool_token.to_account_info(),

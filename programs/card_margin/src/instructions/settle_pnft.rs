@@ -2,7 +2,7 @@ use crate::engine::{self, SettleParts};
 use crate::errors::CardMarginError;
 use crate::pnft_asset::{
     close_custody_token, read_named_rule_set, require_exit_rule_set, require_held_by,
-    require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
+    require_plain_wallet, require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
 };
 use crate::quote::{policy_rent_destination, QuoteArgs};
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_PNFT};
@@ -130,6 +130,7 @@ pub fn settle_pnft_handler(
 ) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
+    require_plain_wallet(&a.payer)?;
     let check = engine::check_settle(
         &a.loan,
         expected_loan_number,
@@ -164,6 +165,8 @@ pub fn settle_pnft_handler(
 
     let parts = SettleParts {
         caller: a.caller.to_account_info(),
+        receipt_payer: a.payer.to_account_info(),
+        receipt_refund: a.payer.to_account_info(),
         custody: a.custody.to_account_info(),
         custody_token: a.receipt.to_account_info(),
         pool_token: a.pool_token.to_account_info(),

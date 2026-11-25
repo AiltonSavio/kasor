@@ -497,3 +497,109 @@ fn a_real_rule_set_account_other_than_the_named_one_is_refused() {
         "the Foundation account while the Metadata names a clone",
     );
 }
+
+/// A Player's own Settle with someone else paying: the receipt account's rent is the payer's too, both ways, so a Player
+/// with little SOL (or a wallet that is an executable account) can settle when a sponsor pays everything.
+#[test]
+fn a_sponsor_pays_for_the_receipt_account_of_the_players_own_settle() {
+    for receipt_exists in [false, true] {
+        let mut s = pnft_drawn();
+        let (player, k) = (s.player.pubkey(), s.k.clone());
+        let payer = s.funded(5_000_000_000);
+        let receipt = custody_token_address(&k.mint);
+        if receipt_exists {
+            set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &k.custody, 0);
+        }
+        // The Player holds less than the receipt account costs.
+        s.w.h
+            .svm
+            .set_account(
+                player,
+                solana_sdk::account::Account {
+                    lamports: 1_000_000,
+                    ..s.w.h.svm.get_account(&player).unwrap()
+                },
+            )
+            .unwrap();
+        let loan_rent = s.lamports(&loan_address(&k.mint));
+        let payer_before = s.lamports(&payer.pubkey());
+        let mut sale = s.sale_by_player(FLOOR);
+        sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
+        sale.payer_pays_fee = true;
+        s.settle(&sale).unwrap_or_else(|e| {
+            panic!("a sponsored Settle (receipt exists: {receipt_exists}): {e}")
+        });
+        assert_eq!(
+            s.lamports(&player),
+            1_000_000 + loan_rent,
+            "the Player is credited the Loan's rent and nothing else (receipt exists: {receipt_exists})"
+        );
+        // The payer is the fee payer (two signatures and the Ed25519 check), receives the Custody's record and pays for the
+        // destination's token account and record; the receipt account is created and closed to the payer: nothing, or
+        // its rent when it already existed.
+        let receipt_rent = if receipt_exists {
+            TOKEN_ACCOUNT_RENT
+        } else {
+            0
+        };
+        assert_eq!(
+            s.lamports(&payer.pubkey()),
+            payer_before - 3 * SIGNATURE_FEE + NEW_RECORD_RENT
+                - TOKEN_ACCOUNT_RENT
+                - NEW_RECORD_RENT
+                + receipt_rent,
+            "the payer's lamports, exactly (receipt exists: {receipt_exists})"
+        );
+    }
+}
+
+#[test]
+fn an_executable_player_can_settle_when_a_sponsor_pays() {
+    let mut s = pnft_drawn();
+    let (player, k) = (s.player.pubkey(), s.k.clone());
+    let payer = s.funded(5_000_000_000);
+    let receipt = custody_token_address(&k.mint);
+    set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &k.custody, 0);
+    s.make_executable(&player);
+    let loan_rent = s.lamports(&loan_address(&k.mint));
+    let before = s.lamports(&player);
+    let mut sale = s.sale_by_player(FLOOR);
+    sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
+    sale.payer_pays_fee = true;
+    s.settle(&sale)
+        .expect("an executable Player's own Settle with a sponsor");
+    assert_eq!(
+        s.lamports(&player),
+        before + loan_rent,
+        "only the Loan's rent reaches the Player"
+    );
+}
+
+#[test]
+fn the_payer_must_be_a_plain_wallet() {
+    let mut s = pnft_drawn();
+    let sale = s.sale_by_player(FLOOR);
+    let payer = s.funded(5_000_000_000);
+    // The payer signs but the account is owned by a program and carries data.
+    s.w.h
+        .svm
+        .set_account(
+            payer.pubkey(),
+            solana_sdk::account::Account {
+                lamports: 5_000_000_000,
+                data: vec![1, 2, 3],
+                owner: card_margin::ID,
+                executable: false,
+                rent_epoch: 0,
+            },
+        )
+        .unwrap();
+    let mut sale = sale;
+    sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
+    refused(
+        &mut s,
+        &sale,
+        "PayerNotPlainWallet",
+        "a payer that carries data",
+    );
+}

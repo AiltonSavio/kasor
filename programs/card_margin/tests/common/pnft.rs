@@ -642,6 +642,8 @@ impl PnftSetup {
         let payer = Keypair::from_bytes(&sale.payer.to_bytes()).unwrap();
         if caller.pubkey() == payer.pubkey() {
             self.w.h.send_logs(&caller, &[], &ixs)
+        } else if sale.payer_pays_fee {
+            self.w.h.send_logs(&payer, &[&caller], &ixs)
         } else {
             self.w.h.send_logs(&caller, &[&payer], &ixs)
         }
@@ -763,6 +765,8 @@ pub struct PnftSale {
     pub signed_price: Option<u64>,
     pub signed_asset: Option<Pubkey>,
     pub player_destination: Option<Option<Pubkey>>,
+    /// The payer is the transaction's fee payer, so the caller pays no fee (the caller then only signs).
+    pub payer_pays_fee: bool,
 }
 
 impl PnftSale {
@@ -777,6 +781,7 @@ impl PnftSale {
             signed_price: None,
             signed_asset: None,
             player_destination: None,
+            payer_pays_fee: false,
         }
     }
 

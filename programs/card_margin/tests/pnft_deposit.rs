@@ -404,3 +404,27 @@ fn a_custody_token_account_that_is_not_the_associated_one_is_refused() {
         "the pNFT stays with the Player"
     );
 }
+
+#[test]
+fn the_player_must_be_a_plain_wallet() {
+    let mut s = pnft_setup();
+    let player = s.player_key();
+    s.w.h
+        .svm
+        .set_account(
+            player.pubkey(),
+            solana_sdk::account::Account {
+                lamports: 5_000_000_000,
+                data: vec![1, 2, 3],
+                owner: card_margin::ID,
+                executable: false,
+                rent_epoch: 0,
+            },
+        )
+        .unwrap();
+    let fee_payer = s.funded(1_000_000_000);
+    let ix = deposit_pnft_ix(&s.k);
+    let result = s.w.h.send_logs(&fee_payer, &[&player], &[budget(), ix]);
+    result.expect_err("a Player that carries data cannot pay for the Loan");
+    assert!(s.loan().is_none());
+}

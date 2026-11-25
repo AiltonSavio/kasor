@@ -2,7 +2,7 @@ use crate::engine::{self, SweepParts};
 use crate::errors::CardMarginError;
 use crate::pnft_asset::{
     close_custody_token, read_named_rule_set, require_exit_rule_set, require_held_by,
-    require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
+    require_plain_wallet, require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
 };
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_PNFT};
 use crate::tokens::claim_authority;
@@ -93,6 +93,7 @@ pub struct ForfeitPnft<'info> {
 pub fn forfeit_pnft_handler(ctx: Context<ForfeitPnft>, expected_loan_number: u64) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
+    require_plain_wallet(&a.caller)?;
     engine::check_forfeit(&a.config, &a.loan, expected_loan_number)?;
 
     let mint = a.card.key();
