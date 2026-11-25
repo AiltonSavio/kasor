@@ -11,7 +11,7 @@ export interface GateDeps {
   allowance: { treasury: Address } | "off";
   emails: EmailStore | "off";
   /** Programmable NFTs: `off`, or the reviewed revision of the Foundation rule set. */
-  pnft: { reviewedRuleSetRevision: number } | "off";
+  pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
 }
 
 export function gateDepsFrom(gate: AttestorGate): GateDeps {
@@ -20,7 +20,12 @@ export function gateDepsFrom(gate: AttestorGate): GateDeps {
     allowance: gate.allowanceTreasury ? { treasury: gate.allowanceTreasury } : "off",
     emails: gate.emailStoreDir ? fileEmailStore(gate.emailStoreDir) : "off",
     pnft:
-      gate.pnftRuleSetRevision === undefined ? "off" : { reviewedRuleSetRevision: gate.pnftRuleSetRevision },
+      gate.pnftRuleSetRevision === undefined
+        ? "off"
+        : {
+            reviewedRuleSetRevision: gate.pnftRuleSetRevision,
+            ...(gate.ccBuybackHash === undefined ? {} : { ccBuybackHash: gate.ccBuybackHash }),
+          },
   };
 }
 

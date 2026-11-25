@@ -1,5 +1,7 @@
 // The Attestor and the preflight for a programmable NFT, against the real devnet pNFT's accounts, rule set and
 // Collector Crypt's real lookup table.
+
+import { createHash } from "node:crypto";
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   DRAW_PNFT_DISCRIMINATOR,
@@ -11,6 +13,7 @@ import {
 import {
   type Address,
   address,
+  generateKeyPairSigner,
   getAddressEncoder,
   getBase64Encoder,
   getTransactionDecoder,
@@ -23,8 +26,10 @@ import {
   type AttestorAlert,
   type AttestRequest,
   attestDraw,
+  pnftLendable,
   preflightDraw,
 } from "../src/attestor";
+import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { expectedQuote, parseQuote } from "../src/quote";
 import { decodeV0Message, resolveAccounts } from "../src/transaction";
 import {
@@ -446,12 +451,12 @@ describe("the preflight for a pNFT, through the same checks", () => {
     return mine;
   }
   const ask = async (t: Awaited<ReturnType<typeof setup>>, card: string | undefined = PNFT_MINT) => {
-    if (!t.state.accounts.has((await custodyHolds(t.player.address)).token.address)) await holding(t);
     return preflightDraw({ player: t.player.address, principal: (20n * USDC).toString(), card }, t.deps);
   };
 
   it("refuses a Card the Player's own associated account does not hold, or whose record is locked or delegated, before a Deposit that would fail", async () => {
     const away = await setup();
+    away.state.loans.clear(); // before the Deposit: no Loan yet
     // held somewhere else: the associated account of the Player is empty
     const refusedAway = await preflightDraw(
       { player: away.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
@@ -480,6 +485,7 @@ describe("the preflight for a pNFT, through the same checks", () => {
     ];
     for (const spoil of spoilers) {
       const t = await setup();
+      t.state.loans.clear();
       spoil(await holding(t), t);
       expect(
         await preflightDraw(
@@ -488,6 +494,39 @@ describe("the preflight for a pNFT, through the same checks", () => {
         ),
       ).toMatchObject({ ok: false, reason: "card-encumbered" });
     }
+  });
+
+  it("resumes a borrow after the Deposit: with this Player's Deposited Loan it checks the Custody's holding, not the Player's account, which is empty by then", async () => {
+    const t = await setup();
+    expect(
+      await preflightDraw(
+        { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        t.deps,
+      ),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("still judges the Custody's record and token account on a resume, and ignores another Player's Loan", async () => {
+    const spoiled = await setup();
+    spoiled.state.accounts.set(
+      spoiled.held.record.address,
+      patched(spoiled.held.record, (d) => (d[2] = 1)),
+    );
+    expect(
+      await preflightDraw(
+        { player: spoiled.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        spoiled.deps,
+      ),
+    ).toMatchObject({ ok: false, reason: "card-encumbered" });
+    // someone else's Deposited Loan is no reason to look at the Custody: this Player's own account is what must hold it
+    const other = await setup();
+    const stranger = await generateKeyPairSigner();
+    expect(
+      await preflightDraw(
+        { player: stranger.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        other.deps,
+      ),
+    ).toMatchObject({ ok: false, reason: "card-not-held" });
   });
 
   it("passes a clean pNFT, and checks nothing about the Card when none is named", async () => {
@@ -523,8 +562,10 @@ describe("the preflight for a pNFT, through the same checks", () => {
     expect(revision.alerts).toHaveLength(1);
   });
 
-  it("does not look at the Custody, since the Card is still in the Player's wallet", async () => {
+  it("does not look at the Custody before a Deposit, since the Card is still in the Player's wallet", async () => {
     const t = await setup();
+    t.state.loans.clear();
+    await holding(t);
     t.state.accounts.delete(t.held.token.address);
     t.state.accounts.delete(t.held.record.address);
     expect(await ask(t)).toMatchObject({ ok: true });
@@ -539,5 +580,129 @@ describe("the preflight for a pNFT, through the same checks", () => {
     );
     expect(await ask(t, "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h")).toMatchObject({ ok: true });
     expect(await ask(t, STRANGER)).toMatchObject({ ok: false, reason: "unsupported-standard" });
+  });
+});
+
+describe("the cc_buyback the Bot was tested against, at a Draw", () => {
+  const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
+  const hashOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+  function deploy(t: Awaited<ReturnType<typeof setup>>, elf: Uint8Array) {
+    const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const program = new Uint8Array(36);
+    program[0] = 2;
+    program.set(key(data), 4);
+    const programData = new Uint8Array(45 + elf.length + 8);
+    programData[0] = 3;
+    programData.set(elf, 45);
+    t.state.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
+    t.state.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
+  }
+  const withHash = (t: Awaited<ReturnType<typeof setup>>, hash: string): AttestDeps => ({
+    ...t.deps,
+    pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: hash },
+  });
+
+  it("signs while the deployed program is the tested one", async () => {
+    const t = await setup();
+    deploy(t, ELF);
+    expect((await attestDraw(t.request, withHash(t, hashOf(ELF)))).ok).toBe(true);
+    expect(t.alerts).toEqual([]);
+  });
+
+  it("refuses plainly, in the Draw and in the preflight, and raises an alert, while the deployed program differs", async () => {
+    const t = await setup();
+    deploy(t, new Uint8Array([...ELF, 9]));
+    const deps = withHash(t, hashOf(ELF));
+    refused(await attestDraw(t.request, deps), "pnft-not-enabled");
+    expect(
+      await preflightDraw(
+        { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        deps,
+      ),
+    ).toMatchObject({ ok: false, reason: "pnft-not-enabled" });
+    expect(t.signs()).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(t.alerts.map((a) => a.event)).toContain("cc-buyback-changed");
+  });
+
+  it("refuses while the program cannot be read, and signs nothing", async () => {
+    const t = await setup();
+    refused(await attestDraw(t.request, withHash(t, hashOf(ELF))), "pnft-not-enabled");
+    expect(t.signs()).toBe(0);
+  });
+
+  it("reads the program once for the minutes it keeps the answer, and again after them", async () => {
+    const t = await setup();
+    deploy(t, ELF);
+    const base = withHash(t, hashOf(ELF));
+    let programReads = 0;
+    let clock = 1_000;
+    const deps = {
+      ...base,
+      chain: {
+        ...base.chain,
+        getAccount: async (a: Address) => {
+          if (a === CC_PROGRAM) programReads++;
+          return base.chain.getAccount(a);
+        },
+      },
+      hashClock: () => clock,
+    } as AttestDeps;
+    await preflightDraw(
+      { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      deps,
+    );
+    await preflightDraw(
+      { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      deps,
+    );
+    expect(programReads).toBe(1);
+    clock += 301;
+    await preflightDraw(
+      { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      deps,
+    );
+    expect(programReads).toBe(2);
+  });
+});
+
+describe("whether pNFTs can be lent against right now, for the capabilities answer", () => {
+  const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
+
+  it("is true while the rule set is at the reviewed revision and the program is the tested one", async () => {
+    const t = await setup();
+    expect(await pnftLendable(t.deps)).toBe(true);
+  });
+
+  it("is false when pNFTs are off, when the latest revision is not the reviewed one, and when the chain cannot be read", async () => {
+    expect(await pnftLendable((await setup({ pnft: "off" })).deps)).toBe(false);
+    const moved = await setup({ pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION + 1 } });
+    expect(await pnftLendable(moved.deps)).toBe(false);
+    const down = await setup();
+    down.state.failWith = new Error("rpc down");
+    expect(await pnftLendable(down.deps)).toBe(false);
+    const gone = await setup();
+    gone.state.accounts.delete(FOUNDATION_RULE_SET_ADDRESS);
+    expect(await pnftLendable(gone.deps)).toBe(false);
+  });
+
+  it("is false while the deployed cc_buyback is not the tested one, and true when it is", async () => {
+    const t = await setup();
+    const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const program = new Uint8Array(36);
+    program[0] = 2;
+    program.set(key(data), 4);
+    const programData = new Uint8Array(45 + ELF.length);
+    programData[0] = 3;
+    programData.set(ELF, 45);
+    t.state.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
+    t.state.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
+    const gate = (hash: string): AttestDeps => ({
+      ...t.deps,
+      pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: hash },
+    });
+    expect(await pnftLendable(gate(createHash("sha256").update(ELF).digest("hex")))).toBe(true);
+    expect(await pnftLendable(gate("00".repeat(32)))).toBe(false);
   });
 });

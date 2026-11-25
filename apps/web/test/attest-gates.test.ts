@@ -224,8 +224,10 @@ describe("GET /api/attest/capabilities", () => {
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
     expect((await (await GET()).json()).pnft).toBe(false);
     process.env.PNFT_REVIEWED_RULE_SET_REVISION = "2";
+    process.env.CC_BUYBACK_PROGRAM_HASH = "cd".repeat(32);
     expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: true });
     delete process.env.PNFT_REVIEWED_RULE_SET_REVISION;
+    delete process.env.CC_BUYBACK_PROGRAM_HASH;
   });
 });
 

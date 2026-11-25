@@ -1,6 +1,7 @@
 import {
   type CollectorCryptQuote,
   type Config,
+  FOUNDATION_RULE_SET_ADDRESS,
   findCardMarginPda,
   findPnftMetadataAddress,
   findPoolTokenAddress,
@@ -43,6 +44,7 @@ import {
   readCustodyHolding,
   readPnftMetadata,
 } from "./pnft-asset";
+import { readProgramHash } from "./program-hash";
 import { expectedQuote, parseQuote, quoteIsForCustody } from "./quote";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
@@ -108,7 +110,9 @@ export interface AttestDeps {
    * this cluster: a Card is lent against only while the rule set's latest revision is that number, because a new revision
    * could make a Card in our Custody impossible to move.
    */
-  pnft: { reviewedRuleSetRevision: number } | "off";
+  pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
+  /** Unix seconds for the minutes the `cc_buyback` hash is kept; the wall clock when absent. For tests. */
+  hashClock?: () => number;
   /** Told when something needs a person: a rule set whose latest revision is not the reviewed one. Never awaited by a Draw. */
   alert?: (alert: AttestorAlert) => void | Promise<void>;
 }
@@ -450,7 +454,7 @@ export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<Atte
  */
 export async function preflightDraw(
   request: PreflightRequest,
-  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance" | "pnft" | "alert">,
+  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance" | "pnft" | "alert" | "hashClock">,
 ): Promise<PreflightOutcome> {
   let player: Address;
   try {
@@ -489,7 +493,20 @@ export async function preflightDraw(
     try {
       const account = await deps.chain.getAccount(card);
       if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
-        const refusal = await pnftRefusal(deps, { card, player });
+        // After the Deposit the Card is in its Custody and the Player's own account is empty, so a borrow that is resumed
+        // (the Draw failed, the page was closed) is judged by the Custody's holding, as the real Draw is. Before it, by the
+        // Player's own. The chain decides which: a Deposited Loan of this Player.
+        const [loanAddress] = await findCardMarginPda("loan", card);
+        const loan = await deps.chain.getLoan(loanAddress);
+        const resumed =
+          loan?.standard === STANDARD_PNFT && loan.state === LoanState.Deposited && loan.player === player;
+        const [custody] = await findCardMarginPda("custody", card);
+        const refusal = await pnftRefusal(
+          deps,
+          resumed
+            ? { card, custody, ccProgram: config.ccProgram }
+            : { card, player, ccProgram: config.ccProgram },
+        );
         if (refusal) return result(refusal);
       } else if (account?.owner !== CORE_PROGRAM) {
         return result(
@@ -543,7 +560,41 @@ const PNFT_OFF = refuse(
   "This service does not lend against programmable NFTs on this network yet.",
 );
 
-type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert">;
+type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert" | "hashClock">;
+
+const HASH_KEPT_SECS = 300;
+/** What was read of `cc_buyback`, kept per setting for a few minutes so a Draw does not read the program each time. */
+const programHashes = new WeakMap<object, { at: number; hash: string | null }>();
+
+/**
+ * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against. The Bot sells nothing for a pNFT while
+ * it is not, so no new pNFT is lent against meanwhile. Not set, or unreadable: unreadable counts as different.
+ */
+async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<boolean> {
+  const setting = deps.pnft;
+  if (setting === "off" || setting.ccBuybackHash === undefined) return true;
+  const now = deps.hashClock?.() ?? Date.now() / 1_000;
+  let kept = programHashes.get(setting);
+  if (!kept || now - kept.at > HASH_KEPT_SECS) {
+    let hash: string | null = null;
+    try {
+      hash = await readProgramHash((a) => deps.chain.getAccount(a), ccProgram);
+    } catch {
+      hash = null;
+    }
+    kept = { at: now, hash };
+    programHashes.set(setting, kept);
+  }
+  if (kept.hash === setting.ccBuybackHash) return true;
+  const text =
+    kept.hash === null
+      ? "Card Margin: the deployed cc_buyback program could not be read, so no pNFT Draw is signed: the Bot would not be known to sell it."
+      : `Card Margin: the deployed cc_buyback program (SHA-256 ${kept.hash}) is not the one the pNFT Settle was tested against (${setting.ccBuybackHash}). No new pNFT Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+  Promise.resolve()
+    .then(() => deps.alert?.({ event: "cc-buyback-changed", text }))
+    .catch(() => undefined);
+  return false;
+}
 
 /**
  * Every check on a programmable NFT that needs no Loan and no Quote, in one place for the Draw and for the preflight: the
@@ -553,9 +604,10 @@ type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert">;
  */
 async function pnftRefusal(
   deps: PnftDeps,
-  input: { card: Address; custody?: Address; player?: Address },
+  input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
 ): Promise<Extract<AttestOutcome, { ok: false }> | null> {
   if (deps.pnft === "off") return PNFT_OFF;
+  if (!(await ccBuybackAsTested(deps, input.ccProgram))) return PNFT_OFF;
   const { chain } = deps;
   const metadataAddress = await findPnftMetadataAddress(input.card);
   const decide = (problem: PnftProblem, detail: string) => {
@@ -662,7 +714,7 @@ async function attest(
   if (pnft) {
     let refusal: Extract<AttestOutcome, { ok: false }> | null;
     try {
-      refusal = await pnftRefusal(deps, { card, custody });
+      refusal = await pnftRefusal(deps, { card, custody, ccProgram: config.ccProgram });
     } catch (error) {
       return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
     }
@@ -840,4 +892,21 @@ async function attest(
       deadline,
     },
   };
+}
+
+/**
+ * Whether a new pNFT Draw could be signed right now, for what the page offers: pNFTs are on, the Foundation rule set's latest
+ * revision is the reviewed one, and the deployed `cc_buyback` is the tested one. False when any of that cannot be read.
+ * It raises no alert; the Draw and the Bot do.
+ */
+export async function pnftLendable(deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">): Promise<boolean> {
+  if (deps.pnft === "off") return false;
+  try {
+    const config = await deps.chain.getConfig();
+    if (!(await ccBuybackAsTested(deps, config.ccProgram))) return false;
+    const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
+    return checkRuleSetRevision(FOUNDATION_RULE_SET_ADDRESS, account, deps.pnft.reviewedRuleSetRevision).ok;
+  } catch {
+    return false;
+  }
 }
