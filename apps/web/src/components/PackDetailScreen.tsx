@@ -9,6 +9,7 @@ import { PackArt } from "./PackArt";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
 import { SiteHeader } from "./SiteHeader";
+import { PacksSkeleton } from "./Skeletons";
 
 export type PackDetailProps = {
   pack: Pack | undefined;
@@ -89,13 +90,15 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
         </main>
       ) : (
         <main className="pack-page-main">
-          <p className="packs-empty" aria-live="polite">
-            {loading ? "Finding the pack" : "This pack is not available right now."}
-          </p>
-          {loading ? null : (
-            <Link href={HOME} className="btn secondary">
-              Back to the packs
-            </Link>
+          {loading ? (
+            <PacksSkeleton />
+          ) : (
+            <>
+              <p className="packs-empty">This pack is not available right now.</p>
+              <Link href={HOME} className="btn secondary">
+                Back to the packs
+              </Link>
+            </>
           )}
         </main>
       )}

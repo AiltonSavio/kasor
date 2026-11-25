@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Skeleton } from "./Skeletons";
 
 /** A rounded tile: a small label over a large value, and a chip on the right when there is one. */
 export function Tile({
@@ -8,6 +9,7 @@ export function Tile({
   wide,
   tone,
   info,
+  loading,
 }: {
   label: string;
   value: ReactNode;
@@ -17,6 +19,8 @@ export function Tile({
   tone?: "profit" | "loss";
   /** An info button beside the label, for the sentence that explains this figure. */
   info?: ReactNode;
+  /** The figure is still being read: a shimmer of its size instead of the value. */
+  loading?: boolean;
 }) {
   return (
     <div className={`${wide ? "stat-tile wide" : "stat-tile"}${tone ? ` tone-${tone}` : ""}`}>
@@ -24,7 +28,7 @@ export function Tile({
         {label}
         {info}
       </span>
-      <span className="stat-value">{value}</span>
+      <span className="stat-value">{loading ? <Skeleton className="sk-value" /> : value}</span>
       {chip ? <span className="stat-chip">{chip}</span> : null}
     </div>
   );

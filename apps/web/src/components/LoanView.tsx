@@ -42,6 +42,7 @@ import { ClosedLoan } from "./ClosedLoan";
 import { ExplorerLink } from "./ExplorerLink";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
+import { CardScreenSkeleton } from "./Skeletons";
 import { Stage } from "./Stage";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
@@ -451,14 +452,7 @@ export function LoanView({ card }: { card: string }) {
     );
   }
   if (loan === undefined || !info) {
-    return (
-      <main className="screen">
-        <h1 className="title">Loan</h1>
-        <p className="subtitle" aria-live="polite">
-          Opening your Card
-        </p>
-      </main>
-    );
+    return <CardScreenSkeleton label="Opening your Card" />;
   }
 
   const art = (badge: React.ReactNode, dim = false) => (

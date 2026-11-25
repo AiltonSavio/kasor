@@ -235,6 +235,7 @@ const SCREENS_ALL = [
   ["closed: repaid", "/dev/forfeit/repaid"],
   ["closed: ours", "/dev/forfeit/ours"],
   ["Your Cards", "/dev/screens/yours"],
+  ["loading skeletons", "/dev/screens/skeletons"],
   ["Terms", "/terms"],
   ["Reveal", "/dev/reveal"],
 ];

@@ -26,6 +26,7 @@ import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
 import { SiteHeader } from "./SiteHeader";
+import { YoursSkeleton } from "./Skeletons";
 import { Tile } from "./Tile";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
@@ -267,9 +268,13 @@ export function CardsScreen() {
             </button>
           </div>
         ) : !yours ? (
-          <p className="muted" aria-live="polite">
-            {error ?? "Reading your Cards"}
-          </p>
+          error ? (
+            <p className="muted" aria-live="polite">
+              {error}
+            </p>
+          ) : (
+            <YoursSkeleton />
+          )
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">
             <div className="empty-packs" aria-hidden="true">

@@ -6,6 +6,7 @@ import { CoreNote } from "./CoreNote";
 import { PackCarousel } from "./PackCarousel";
 import { PackTabs } from "./PackTabs";
 import { SiteHeader } from "./SiteHeader";
+import { PacksSkeleton } from "./Skeletons";
 
 export type PackScreenProps = {
   packs: Pack[] | undefined;
@@ -33,11 +34,7 @@ export function PackScreen(p: PackScreenProps) {
       {p.collect}
 
       <main className="packs-main">
-        {p.packs === undefined && !p.packsError ? (
-          <p className="packs-empty" aria-live="polite">
-            Finding packs
-          </p>
-        ) : null}
+        {p.packs === undefined && !p.packsError ? <PacksSkeleton /> : null}
         {p.packsError || (p.packs && p.packs.length === 0) ? (
           <div className="packs-empty">
             <p>No pack can be ripped right now. Try again in a moment.</p>

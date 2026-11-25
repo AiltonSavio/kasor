@@ -630,9 +630,10 @@ export function TradeTicket({
                       <Tile
                         label="Fee"
                         wide
+                        loading={quoting}
                         value={
                           quoting
-                            ? "…"
+                            ? ""
                             : figures?.fee != null
                               ? formatUsdc(figures.fee)
                               : "Shown before you approve"
@@ -679,9 +680,14 @@ export function TradeTicket({
 
               <div className="stat-row">
                 <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
-                <Tile label="Entry price" value={price !== undefined ? formatUsdc(price) : "…"} />
+                <Tile
+                  label="Entry price"
+                  loading={price === undefined}
+                  value={price !== undefined ? formatUsdc(price) : ""}
+                />
                 <Tile
                   label="Liquidation price"
+                  loading={!(quote && quoteShort)}
                   value={
                     quote && quoteShort ? (
                       <span className="liq-pair">

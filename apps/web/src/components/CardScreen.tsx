@@ -13,6 +13,7 @@ import { CardData } from "./CardData";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
+import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
 
@@ -114,12 +115,7 @@ export function CardScreen({ card }: { card: string }) {
           </div>
         </main>
       ) : !loaded ? (
-        <main className="screen">
-          <h1 className="title">Card</h1>
-          <p className="subtitle" aria-live="polite">
-            Opening your Card
-          </p>
-        </main>
+        <CardScreenSkeleton label="Opening your Card" />
       ) : loaded.kind === "owned" ? (
         <OwnedCard
           reveal={loaded.reveal}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { niceName } from "@/lib/cardName";
 import { mergeByKey } from "@/lib/mergePages";
 import { timeAgo } from "@/lib/timeAgo";
+import { GridSkeleton } from "./Skeletons";
 
 type Item = {
   address: string;
@@ -94,6 +95,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
       </p>
     );
   }
+  if (state === "loading" && items.length === 0) return <GridSkeleton />;
   if (state === "done" && items.length === 0) return <p className="muted grid-empty">Nothing to show yet.</p>;
 
   const now = new Date();
@@ -124,7 +126,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
         ))}
       </ul>
       <div ref={end} className="grid-end">
-        {state === "loading" ? <span className="muted">Loading</span> : null}
+        {state === "loading" && items.length > 0 ? <span className="muted">Loading</span> : null}
         {state === "failed" ? (
           <button type="button" className="btn secondary small" onClick={() => void load(cursor)}>
             Try again

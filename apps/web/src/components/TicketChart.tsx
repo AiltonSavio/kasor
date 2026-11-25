@@ -1,4 +1,5 @@
 import type { ChartLoad } from "@/lib/chartLoad";
+import { ChartSkeleton } from "./Skeletons";
 
 const W = 440;
 const H = 120;
@@ -6,14 +7,14 @@ const H = 120;
 /** A market's price over the chosen range as an area line, green when it ended higher than it began and red when lower. */
 export function TicketChart({ chart, label }: { chart: ChartLoad; label: string }) {
   if (chart.status === "loading") {
-    return (
-      <p className="muted ticket-chart-empty" aria-live="polite">
-        Loading the price history
-      </p>
-    );
+    return <ChartSkeleton />;
   }
   if (chart.status === "failed") {
-    return <p className="muted ticket-chart-empty">The price history could not be read.</p>;
+    return (
+      <div className="ticket-chart sk-chart">
+        <p className="muted ticket-chart-empty">The price history could not be read.</p>
+      </div>
+    );
   }
   const points = chart.points;
   const prices = points.map((p) => Number(p.price));

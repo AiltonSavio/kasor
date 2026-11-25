@@ -10,6 +10,13 @@ import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { SiteHeader } from "@/components/SiteHeader";
+import {
+  CardScreenSkeleton,
+  ChartSkeleton,
+  GridSkeleton,
+  PacksSkeleton,
+  YoursSkeleton,
+} from "@/components/Skeletons";
 import { Tile } from "@/components/Tile";
 import { TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
@@ -142,6 +149,21 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     }
     const preview = previews[view];
     if (preview) return <TradeTicket {...common} preview={preview} />;
+  }
+  if (name === "skeletons") {
+    // Every loading state, one under the other: for the layout check and for looking at the shapes.
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <PacksSkeleton />
+          <ChartSkeleton />
+          <GridSkeleton />
+          <YoursSkeleton />
+          <CardScreenSkeleton label="Opening your Card" />
+        </main>
+      </div>
+    );
   }
   if (name === "yours") {
     const now = new Date();
