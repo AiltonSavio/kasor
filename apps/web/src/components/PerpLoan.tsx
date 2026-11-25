@@ -3,7 +3,6 @@ import { useState } from "react";
 import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
 import { titleSize } from "@/lib/cardName";
-import { NETWORK } from "@/lib/config";
 import { giveUpSentence } from "@/lib/giveUp";
 import { formatCountdown } from "@/lib/live";
 import type { OpenLoan } from "@/lib/loans";
@@ -14,6 +13,7 @@ import { CARDS } from "@/lib/routes";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { DeadlineInfo } from "./DeadlineInfo";
 import { Dialog } from "./Dialog";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
@@ -117,7 +117,19 @@ export function PerpLoan(p: Props) {
 
           <div className="stat-row">
             <Tile label="Owed" value={formatUsdc(owed)} />
-            <Tile label="Repay by" value={formatDeadline(loan.deadline)} chip={formatCountdown(left)} />
+            <Tile
+              label="Repay by"
+              value={formatDeadline(loan.deadline)}
+              chip={formatCountdown(left)}
+              info={
+                <DeadlineInfo
+                  floor={loan.floor}
+                  owed={owed}
+                  oursOn={formatDay(oursAt)}
+                  overdue={left <= 0n}
+                />
+              }
+            />
           </div>
 
           {left <= 0n ? (
@@ -130,24 +142,12 @@ export function PerpLoan(p: Props) {
                 what Collector Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
               </p>
             </section>
-          ) : (
-            <p className="deadline-note">
-              At the Deadline the Card is sold back to Collector Crypt for {formatUsdc(loan.floor)} and you
-              receive what is left after {formatUsdc(owed)}. If Collector Crypt does not buy it and you do not
-              repay, the Card becomes ours on {formatDay(oursAt)}.
-            </p>
-          )}
+          ) : null}
           <ExplorerLink
             signature={p.receipt?.signature}
             network={p.receipt?.network ?? "devnet"}
             what="borrow"
           />
-          {NETWORK === "devnet" ? (
-            <p className="muted">
-              The sandbox uses a short Deadline so you can watch the automatic sale; on mainnet it is hours
-              before the buyback window ends.
-            </p>
-          ) : null}
           {p.steps}
           {p.facts}
           {!p.isPlayer ? (

@@ -7,6 +7,7 @@ export function Tile({
   chip,
   wide,
   tone,
+  info,
 }: {
   label: string;
   value: ReactNode;
@@ -14,10 +15,15 @@ export function Tile({
   /** Spans the whole row instead of half of it. */
   wide?: boolean;
   tone?: "profit" | "loss";
+  /** An info button beside the label, for the sentence that explains this figure. */
+  info?: ReactNode;
 }) {
   return (
     <div className={`${wide ? "stat-tile wide" : "stat-tile"}${tone ? ` tone-${tone}` : ""}`}>
-      <span className="stat-label">{label}</span>
+      <span className="stat-label">
+        {label}
+        {info}
+      </span>
       <span className="stat-value">{value}</span>
       {chip ? <span className="stat-chip">{chip}</span> : null}
     </div>

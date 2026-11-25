@@ -15,6 +15,7 @@ import type { Receipt } from "@/lib/receipts";
 import { CARDS } from "@/lib/routes";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
@@ -110,7 +111,19 @@ export function PredictionLoan(p: Props) {
                 chip={summary.closeTime > p.now ? formatCountdown(summary.closeTime - p.now) : undefined}
               />
             ) : null}
-            <Tile label="Repay by" value={formatDeadline(loan.deadline)} chip={formatCountdown(left)} />
+            <Tile
+              label="Repay by"
+              value={formatDeadline(loan.deadline)}
+              chip={formatCountdown(left)}
+              info={
+                <DeadlineInfo
+                  floor={loan.floor}
+                  owed={owed}
+                  oursOn={formatDay(oursAt)}
+                  overdue={left <= 0n}
+                />
+              }
+            />
             <Tile label="Owed" wide value={formatUsdc(owed)} />
           </div>
 
@@ -124,13 +137,7 @@ export function PredictionLoan(p: Props) {
                 what Collector Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
               </p>
             </section>
-          ) : (
-            <p className="deadline-note">
-              At the Deadline the Card is sold back to Collector Crypt for {formatUsdc(loan.floor)} and you
-              receive what is left after {formatUsdc(owed)}. If Collector Crypt does not buy it and you do not
-              repay, the Card becomes ours on {formatDay(oursAt)}.
-            </p>
-          )}
+          ) : null}
           <div className="explorer-links">
             <ExplorerLink
               signature={p.receipt?.signature}
@@ -145,12 +152,6 @@ export function PredictionLoan(p: Props) {
               showWhat
             />
           </div>
-          {NETWORK === "devnet" ? (
-            <p className="muted">
-              The sandbox uses a short Deadline so you can watch the automatic sale; on mainnet it is hours
-              before the buyback window ends.
-            </p>
-          ) : null}
           {p.steps}
           {p.facts}
           {!p.isPlayer ? (

@@ -16,6 +16,7 @@ import { CARDS } from "@/lib/routes";
 import type { CardDetails } from "@/server/cardData";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
+import { Info } from "./Info";
 import { Meter } from "./Meter";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
@@ -158,7 +159,12 @@ export function OwnedScreen({
 
           {standing && pack ? (
             <section className="owned-section">
-              <h2 className="block-title">Where this pull sits in its pack</h2>
+              <h2 className="block-title">
+                Where this pull sits in its pack
+                <Info label="where this pull sits">
+                  From the pack's published odds and tier value ranges.
+                </Info>
+              </h2>
               <div className="tier-tiles">
                 {[...pack.tiers]
                   .sort((a, b) => a.from - b.from)
@@ -184,7 +190,6 @@ export function OwnedScreen({
                 {" · "}
                 {standing.timesPackPrice.toFixed(1)}x the pack price
               </p>
-              <p className="muted source">From the pack's published odds and tier value ranges.</p>
             </section>
           ) : null}
 

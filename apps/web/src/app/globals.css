@@ -1088,8 +1088,7 @@ a.btn {
 }
 
 .pack-facts {
-  color: var(--ice);
-  opacity: 0.88;
+  color: #d2dbe4;
   font-size: 16px;
   line-height: 1.35;
 }
@@ -2917,9 +2916,8 @@ body:has(.pinned-bar) {
 }
 
 .stat-label {
-  color: var(--muted);
+  color: rgb(169 187 205 / 0.8);
   font-size: 13px;
-  opacity: 0.8;
 }
 
 .stat-value {
@@ -4750,4 +4748,93 @@ body:has(.pinned-bar) {
   .site-header nav.links {
     display: none;
   }
+}
+
+/* ---- the info button and its popover ---- */
+.info {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.info-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--steel);
+  cursor: pointer;
+}
+
+/* a 44px target around the 24px icon */
+.info-btn::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+.info-btn:hover,
+.info-btn[aria-expanded="true"] {
+  color: var(--ice);
+}
+
+.info-btn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.info-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 50;
+  width: min(300px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.6);
+  color: var(--ice);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.info-pop[hidden] {
+  display: none;
+}
+
+.info-pop.above {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.info-pop a {
+  color: var(--brass-pale);
+}
+
+.info-pop > * + * {
+  display: block;
+  margin-top: 8px;
+}
+
+.email-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stat-label .info,
+.block-title .info,
+.pack-facts .info,
+.inside-line .info,
+.ticket-line-text .info {
+  margin-left: 4px;
 }

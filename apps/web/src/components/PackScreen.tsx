@@ -62,8 +62,8 @@ export function PackScreen(p: PackScreenProps) {
                 A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
                 <span aria-hidden="true"> · </span>
                 <span className="nowrap">Epic {formatOdds(epicOdds(pack))}</span>
+                <CoreNote share={pack.coreShare} />
               </p>
-              <CoreNote share={pack.coreShare} />
               {p.error ? (
                 <p className="error" role="alert">
                   {p.error}

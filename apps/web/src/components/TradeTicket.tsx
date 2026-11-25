@@ -47,6 +47,7 @@ import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import { GlowSlab } from "./GlowSlab";
+import { Info } from "./Info";
 import { MarketLogo } from "./MarketLogo";
 import { PinnedBar } from "./PinnedBar";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
@@ -377,18 +378,23 @@ export function TradeTicket({
 
   const ruleLine = (
     <p className="ticket-line-text">
-      {windowEnd > 0n
-        ? ruleSentence({
-            sellsFor: formatUsdc(reveal.buyback),
-            receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
-            becomesOurs: becomesOursAt(windowEnd, now),
-          })
-        : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
-      {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
-        <Link href="/terms" target="_blank">
-          Terms
-        </Link>
-      ) : null}
+      At the Deadline
+      <Info label="the Deadline">
+        <span>
+          {windowEnd > 0n
+            ? ruleSentence({
+                sellsFor: formatUsdc(reveal.buyback),
+                receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
+                becomesOurs: becomesOursAt(windowEnd, now),
+              })
+            : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}
+        </span>
+        {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
+          <Link href="/terms" target="_blank">
+            Terms
+          </Link>
+        ) : null}
+      </Info>
     </p>
   );
   const betButton = (
@@ -702,9 +708,14 @@ export function TradeTicket({
           {tab === "perps" || (selected && !wide) ? ruleLine : null}
           {capabilities.email ? (
             <div className="email-field">
-              <label className="email-label" htmlFor="ticket-email">
-                Email (optional)
-              </label>
+              <div className="email-head">
+                <label className="email-label" htmlFor="ticket-email">
+                  Email (optional)
+                </label>
+                <Info label="the email" id="ticket-email-note">
+                  Used for one message if the automatic sale fails, and deleted when the Loan closes.
+                </Info>
+              </div>
               <input
                 id="ticket-email"
                 className="email-input"
@@ -719,9 +730,6 @@ export function TradeTicket({
                 aria-describedby="ticket-email-note"
                 onChange={(e) => setEmailText(e.target.value)}
               />
-              <p id="ticket-email-note" className="muted email-note">
-                Used for one message if the automatic sale fails, and deleted when the Loan closes.
-              </p>
             </div>
           ) : null}
           <PinnedBar className="ticket-bar">
