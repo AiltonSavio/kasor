@@ -5,6 +5,7 @@ import {
   type GateDeps,
   jsonLogger,
   loadLookupTable,
+  loadOurPnftTable,
 } from "@card-margin/service";
 import type { Address } from "@solana/kit";
 import { SETTLE_LOOKUP_TABLE } from "../lib/lookupTable";
@@ -29,6 +30,8 @@ export async function createAttestorDeps(input: {
   pnftLookupTable?: Address;
   /** Replaceable in tests. */
   loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
+  /** Loads our pNFT table after checking it is frozen, active and ours; replaceable in tests. */
+  loadPnftTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
 }): Promise<Deps> {
   const load = input.loadTable ?? loadLookupTable;
   if (input.gate.pnft !== "off" && !input.pnftLookupTable) {
@@ -36,12 +39,21 @@ export async function createAttestorDeps(input: {
       "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a pNFT transaction does not fit in a packet without our own table",
     ]);
   }
+  const chain = createChain({ rpcUrl: input.rpcUrl });
   return {
     attestor: input.signer,
-    chain: createChain({ rpcUrl: input.rpcUrl }),
+    chain,
     cc: createCollectorCrypt({ baseUrl: input.ccApiBase }),
     lookupTables: await load(input.rpcUrl, SETTLE_LOOKUP_TABLE),
-    ...(input.pnftLookupTable ? { pnftLookupTables: await load(input.rpcUrl, input.pnftLookupTable) } : {}),
+    ...(input.pnftLookupTable
+      ? {
+          pnftLookupTables: await (
+            input.loadPnftTable ??
+            (async (rpcUrl: string, table: Address) =>
+              loadOurPnftTable(rpcUrl, table, (await chain.getConfig()).usdcMint))
+          )(input.rpcUrl, input.pnftLookupTable),
+        }
+      : {}),
     alert: (alert) => {
       jsonLogger().error("attestor-alert", { event: alert.event, text: alert.text });
     },

@@ -2,11 +2,12 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { SettleBot } from "./bot";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable } from "./chain";
+import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
 import { checkStoreAgreement, fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
+import { TableError } from "./pnft-table";
 import { fileSettleState } from "./settle-state";
 import { postAlert } from "./webhook";
 
@@ -18,7 +19,11 @@ try {
   if (looseMode) logger.warn("key-file-readable-by-others", { path: config.botKeyFile });
   const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
   const pnftLookupTables = config.pnftLookupTable
-    ? await loadLookupTable(config.rpcUrl, config.pnftLookupTable)
+    ? await loadOurPnftTable(
+        config.rpcUrl,
+        config.pnftLookupTable,
+        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
+      )
     : undefined;
   if (config.emailStoreDir) {
     const agreement = checkStoreAgreement(config.emailStoreDir, "bot");
@@ -83,7 +88,7 @@ try {
     delay(seconds * 1_000, undefined, { signal: controller.signal }).catch(() => undefined),
   );
 } catch (error) {
-  if (error instanceof ConfigError || error instanceof KeyFileError) {
+  if (error instanceof ConfigError || error instanceof KeyFileError || error instanceof TableError) {
     logger.error("bot-not-started", { problem: error.message });
     process.exit(2);
   }

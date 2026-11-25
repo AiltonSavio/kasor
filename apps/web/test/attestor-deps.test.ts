@@ -69,6 +69,7 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
       gate,
       pnftLookupTable: PNFT_TABLE,
       loadTable: async (_rpc, table) => ({ [table]: [] }),
+      loadPnftTable: async (_rpc, table) => ({ [table]: [] }),
     });
     expect(Object.keys(deps.lookupTables ?? {})).toEqual([SETTLE_LOOKUP_TABLE]);
     expect(Object.keys(deps.pnftLookupTables ?? {})).toEqual([PNFT_TABLE]);

@@ -1,6 +1,7 @@
-import { generateKeyPairSigner, type Instruction } from "@solana/kit";
+import { type Address, generateKeyPairSigner, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import {
+  checkPnftTable,
   createFrozenPnftLookupTable,
   planPnftTable,
   type TableCluster,
@@ -97,6 +98,40 @@ describe("making our own lookup table", () => {
       await expect(
         createFrozenPnftLookupTable({ ...input, cluster: fakeCluster(read).cluster }),
       ).rejects.toThrow(message);
+    }
+  });
+});
+
+describe("checking our table when the Attestor and the Bot start", () => {
+  async function ours() {
+    return planPnftTable({
+      collectorCryptEntries: collectorCryptTableEntries(),
+      usdcMint: USDC_MINT,
+      rentVault: RENT_VAULT,
+    });
+  }
+  const frozen = (addresses: Address[]): TableState => ({
+    addresses,
+    authority: null,
+    deactivationSlot: 2n ** 64n - 1n,
+  });
+
+  it("accepts a frozen, active table that holds what the program needs from it", async () => {
+    await expect(checkPnftTable(frozen(await ours()), { usdcMint: USDC_MINT })).resolves.toBeUndefined();
+  });
+
+  it("refuses a table with an authority (as Collector Crypt's is), a deactivation, a missing table, or missing entries", async () => {
+    const plan = await ours();
+    const key = (await generateKeyPairSigner()).address;
+    const cases: [TableState | null, RegExp][] = [
+      [{ ...frozen(plan), authority: key }, /has an authority/],
+      [{ ...frozen(plan), deactivationSlot: 7n }, /deactivated/],
+      [null, /does not exist/],
+      [frozen(plan.slice(0, 3)), /does not hold/],
+    ];
+    for (const [state, message] of cases) {
+      await expect(checkPnftTable(state, { usdcMint: USDC_MINT })).rejects.toThrow(TableError);
+      await expect(checkPnftTable(state, { usdcMint: USDC_MINT })).rejects.toThrow(message);
     }
   });
 });
