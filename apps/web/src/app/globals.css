@@ -77,8 +77,11 @@ ul {
   justify-content: center;
   text-decoration: none;
   transition:
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    transform var(--dur-quick) var(--ease-out),
+    opacity 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
 }
 
 .pill {
@@ -696,6 +699,13 @@ a.btn {
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* on-screen moves: an indicator sliding, an object travelling */
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  /* durations: press and hover, quick answers, base transitions, travelling objects. Exits take 0.6x of these. */
+  --dur-press: 120ms;
+  --dur-quick: 200ms;
+  --dur-base: 320ms;
+  --dur-travel: 480ms;
 }
 
 .visually-hidden {
@@ -1105,12 +1115,6 @@ a.btn {
     inset 0 1px 0 rgb(255 255 255 / 0.5),
     inset 0 -2px 0 rgb(80 55 10 / 0.35),
     0 8px 22px rgb(0 0 0 / 0.55);
-}
-
-.btn:active:not(:disabled),
-.pill:active,
-.link-btn:active {
-  transform: scale(0.97);
 }
 
 .pack-hint {
@@ -3042,7 +3046,10 @@ body:has(.pinned-bar) {
   font-weight: 700;
   font-size: 16px;
   cursor: pointer;
-  transition: background-color 140ms var(--ease-out);
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
 }
 
 .seg-c.on {
@@ -3223,6 +3230,12 @@ body:has(.pinned-bar) {
   font-family: var(--font);
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out),
+    opacity var(--dur-quick) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
 }
 
 .market-chip.on {
@@ -3359,6 +3372,12 @@ body:has(.pinned-bar) {
   font-weight: 700;
   font-size: 16px;
   cursor: pointer;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    opacity 160ms var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
 }
 
 .quick-pick:disabled {
@@ -5089,4 +5108,57 @@ body:has(.pinned-bar) {
 .yours-stretch:focus-visible::after {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
+}
+
+/* ---- press and hover feedback, one rule for every pressable thing ---- */
+:is(
+  .btn,
+  .pill,
+  .link-btn,
+  .btn-quiet,
+  .seg-c,
+  .quick-pick,
+  .market-chip,
+  .tab,
+  .yours-row,
+  .menu-item,
+  .info-btn
+):active:not(:disabled) {
+  transform: scale(0.97);
+  filter: brightness(0.94);
+  transition-duration: var(--dur-press);
+}
+
+@media (hover: hover) {
+  .seg-c:not(.on, :disabled):hover,
+  .quick-pick:not(.on, :disabled):hover,
+  .market-chip:not(.on):hover {
+    background-color: rgb(157 177 198 / 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .btn,
+    .pill,
+    .link-btn,
+    .btn-quiet,
+    .seg-c,
+    .quick-pick,
+    .market-chip,
+    .tab,
+    .yours-row,
+    .menu-item,
+    .info-btn
+  ):active:not(:disabled) {
+    transform: none;
+  }
+
+  .btn,
+  .pill,
+  .seg-c,
+  .quick-pick,
+  .market-chip {
+    transition-duration: var(--dur-press);
+  }
 }
