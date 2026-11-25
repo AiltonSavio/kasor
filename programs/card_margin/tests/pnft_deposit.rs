@@ -269,7 +269,8 @@ fn the_metadata_edition_and_mint_must_be_the_canonical_ones_of_this_mint() {
     let edition = s.w.h.svm.get_account(&s.k.edition).unwrap();
     s.w.h.svm.set_account(fake, edition).unwrap();
     let mint = s.k.mint;
-    s.w.h.patch(&mint, |d| d[50..82].copy_from_slice(fake.as_ref()));
+    s.w.h
+        .patch(&mint, |d| d[50..82].copy_from_slice(fake.as_ref()));
     s.k.edition = fake;
     refused(
         &mut s,
