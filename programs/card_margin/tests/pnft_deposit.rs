@@ -405,6 +405,55 @@ fn a_custody_token_account_that_is_not_the_associated_one_is_refused() {
     );
 }
 
+/// A TokenRecord that already sits at the Custody's record address when the transfer runs: Token Metadata's own checks decide
+/// which of these it accepts, and after the transfer the program requires the record to be clean whatever Token Metadata did.
+/// The cases print the outcome of Token Metadata alone (the program's check is the second line of defence).
+#[test]
+fn a_custody_record_that_was_there_already_is_never_left_unclean() {
+    type Change = Box<dyn Fn(&mut Vec<u8>)>;
+    let cases: Vec<(&str, Change)> = vec![
+        ("locked", Box::new(|d| d[2] = 1)),
+        ("listed", Box::new(|d| d[2] = 2)),
+        (
+            "a delegate",
+            Box::new(|d| {
+                d[4] = 1;
+                d[5..37].copy_from_slice(Pubkey::new_unique().as_ref());
+            }),
+        ),
+        (
+            "a locked transfer",
+            Box::new(|d| {
+                d[6] = 1;
+                d[7..39].copy_from_slice(Pubkey::new_unique().as_ref());
+            }),
+        ),
+    ];
+    for (what, change) in cases {
+        let mut s = pnft_setup();
+        let mut record = s.w.h.svm.get_account(&s.k.player_record).unwrap();
+        change(&mut record.data);
+        let at = s.k.custody_record;
+        s.w.h.svm.set_account(at, record).unwrap();
+        let result = s.deposit();
+        println!(
+            "a Custody record that is {what}: {:?}",
+            result.as_ref().map(|_| "accepted").map_err(|e| e
+                .lines()
+                .next()
+                .unwrap_or("")
+                .to_string())
+        );
+        match result {
+            Err(_) => {
+                assert!(s.loan().is_none(), "{what}");
+                assert_eq!(s.w.h.token_balance(&s.k.player_token), 1, "{what}");
+            }
+            Ok(_) => panic!("{what}: the Deposit left an unclean record in place"),
+        }
+    }
+}
+
 #[test]
 fn the_player_must_be_a_plain_wallet() {
     let mut s = pnft_setup();

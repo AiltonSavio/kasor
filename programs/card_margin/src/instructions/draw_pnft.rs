@@ -1,6 +1,8 @@
 use crate::engine::{self, DrawRequest, LendParts};
 use crate::errors::CardMarginError;
-use crate::pnft_asset::{require_allowed_rule_set, require_held_by, verify_pnft_metadata};
+use crate::pnft_asset::{
+    require_allowed_rule_set, require_clean_record, require_held_by, verify_pnft_metadata,
+};
 use crate::quote::QuoteArgs;
 use crate::state::{
     Config, Loan, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED, STANDARD_PNFT,
@@ -43,6 +45,8 @@ pub struct DrawPnft<'info> {
     pub metadata: UncheckedAccount<'info>,
     /// CHECK: the Custody's token account of the mint, checked by the handler.
     pub custody_token: UncheckedAccount<'info>,
+    /// CHECK: the Custody's TokenRecord, checked by the handler: a Card whose record is locked or delegated cannot leave.
+    pub custody_record: UncheckedAccount<'info>,
     /// CHECK: owner, length, discriminator and signer are read by `policy_signer`.
     #[account(address = config.cc_policy @ CardMarginError::PolicyAddressMismatch)]
     pub cc_policy: UncheckedAccount<'info>,
@@ -100,6 +104,7 @@ pub fn draw_pnft_handler(
         &a.custody.key(),
         CardMarginError::PnftNotInCustody,
     )?;
+    require_clean_record(&a.custody_record, &a.card.key(), &a.custody_token.key())?;
 
     engine::verify_quote(
         config,

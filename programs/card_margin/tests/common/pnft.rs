@@ -285,6 +285,7 @@ pub fn draw_pnft_ix(
             r(k.mint),
             r(k.metadata),
             r(k.custody_token),
+            r(k.custody_record),
             r(pk(POLICY)),
             r(pk(USDC_MINT)),
             w(*player_usdc),

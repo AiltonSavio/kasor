@@ -101,6 +101,8 @@ pub fn deposit_pnft_handler(ctx: Context<DepositPnft>) -> Result<()> {
         &custody.key(),
         CardMarginError::PnftNotInCustody,
     )?;
+    // Token Metadata leaves a record that already exists at the destination as it is: it must be clean too.
+    require_clean_record(&a.custody_record, &mint, &a.custody_token.key())?;
 
     let config_key = ctx.accounts.config.key();
     engine::open_loan(

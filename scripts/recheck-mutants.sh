@@ -348,6 +348,8 @@ run_mutant pnft-settle-plain-wallet-unchecked test $S/instructions/settle_pnft.r
 run_mutant pnft-forfeit-plain-wallet-unchecked test $S/instructions/forfeit_pnft.rs "    require_plain_wallet(&a.caller)?;" ""
 run_mutant pnft-settle-receipt-payer-is-the-caller test $S/instructions/settle_pnft.rs "        receipt_payer: a.payer.to_account_info()," "        receipt_payer: a.caller.to_account_info(),"
 run_mutant pnft-settle-receipt-refund-is-the-caller test $S/instructions/settle_pnft.rs "        receipt_refund: a.payer.to_account_info()," "        receipt_refund: a.caller.to_account_info(),"
+run_mutant pnft-draw-custody-record-unchecked test $S/instructions/draw_pnft.rs "    require_clean_record(&a.custody_record, &a.card.key(), &a.custody_token.key())?;" ""
+run_mutant pnft-deposit-custody-record-unchecked test $S/instructions/deposit_pnft.rs "    require_clean_record(&a.custody_record, &mint, &a.custody_token.key())?;" ""
 
 if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"

@@ -231,3 +231,49 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_refused(result, "WrongCardStandard", "draw_pnft of a Core Loan");
     assert_eq!(loan(&c.w, &c.card).unwrap().state, LoanState::Deposited);
 }
+
+/// Draw lends only against a Card that can still leave: the Custody's TokenRecord must be the canonical one, unlocked, with
+/// no delegate and no locked transfer. Only the record changes in each case.
+#[test]
+fn a_custody_record_that_is_locked_delegated_or_transfer_locked_blocks_the_draw() {
+    type Change = Box<dyn Fn(&mut Vec<u8>)>;
+    let cases: Vec<(&str, Change)> = vec![
+        ("a locked record", Box::new(|d| d[2] = 1)),
+        ("a listed record", Box::new(|d| d[2] = 2)),
+        (
+            "a delegate",
+            Box::new(|d| {
+                d[4] = 1;
+                d[5..37].copy_from_slice(Pubkey::new_unique().as_ref());
+            }),
+        ),
+        (
+            "a locked transfer on its own",
+            Box::new(|d| {
+                d[6] = 1;
+                d[7..39].copy_from_slice(Pubkey::new_unique().as_ref());
+            }),
+        ),
+    ];
+    for (what, change) in cases {
+        let mut s = pnft_deposited();
+        let record = s.k.custody_record;
+        s.w.h.patch(&record, |d| change(d));
+        refused(&mut s, &PnftDraw::valid(), "PnftEncumbered", what);
+    }
+}
+
+#[test]
+fn the_custody_record_passed_to_the_draw_must_be_the_canonical_one() {
+    let mut s = pnft_deposited();
+    let copy = Pubkey::new_unique();
+    let account = s.w.h.svm.get_account(&s.k.custody_record).unwrap();
+    s.w.h.svm.set_account(copy, account).unwrap();
+    s.k.custody_record = copy;
+    refused(
+        &mut s,
+        &PnftDraw::valid(),
+        "WrongPnftAccount",
+        "a record copy at another address",
+    );
+}

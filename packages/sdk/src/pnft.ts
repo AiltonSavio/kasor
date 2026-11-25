@@ -336,6 +336,7 @@ export async function getDrawPnftInstructions(input: {
     card: input.card,
     metadata: a.metadata,
     custodyToken: a.custodyToken,
+    custodyRecord: a.custodyRecord,
     ccPolicy: input.ccPolicy,
     usdcMint: input.usdcMint,
     poolToken: await findPoolTokenAddress(input.usdcMint),

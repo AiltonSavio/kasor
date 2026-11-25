@@ -642,6 +642,9 @@
           "name": "custody_token"
         },
         {
+          "name": "custody_record"
+        },
+        {
           "name": "cc_policy"
         },
         {
