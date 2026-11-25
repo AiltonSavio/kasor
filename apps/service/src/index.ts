@@ -8,6 +8,7 @@ export {
   type DrawSummary,
   type PreflightOutcome,
   type PreflightRequest,
+  pnftLendable,
   preflightDraw,
   type RefusalReason,
 } from "./attestor";

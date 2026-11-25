@@ -1,6 +1,7 @@
 import {
   type CollectorCryptQuote,
   type Config,
+  FOUNDATION_RULE_SET_ADDRESS,
   findCardMarginPda,
   findPnftMetadataAddress,
   findPoolTokenAddress,
@@ -891,4 +892,21 @@ async function attest(
       deadline,
     },
   };
+}
+
+/**
+ * Whether a new pNFT Draw could be signed right now, for what the page offers: pNFTs are on, the Foundation rule set's latest
+ * revision is the reviewed one, and the deployed `cc_buyback` is the tested one. False when any of that cannot be read.
+ * It raises no alert; the Draw and the Bot do.
+ */
+export async function pnftLendable(deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">): Promise<boolean> {
+  if (deps.pnft === "off") return false;
+  try {
+    const config = await deps.chain.getConfig();
+    if (!(await ccBuybackAsTested(deps, config.ccProgram))) return false;
+    const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
+    return checkRuleSetRevision(FOUNDATION_RULE_SET_ADDRESS, account, deps.pnft.reviewedRuleSetRevision).ok;
+  } catch {
+    return false;
+  }
 }

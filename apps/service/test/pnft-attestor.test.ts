@@ -26,6 +26,7 @@ import {
   type AttestorAlert,
   type AttestRequest,
   attestDraw,
+  pnftLendable,
   preflightDraw,
 } from "../src/attestor";
 import { UPGRADEABLE_LOADER } from "../src/program-hash";
@@ -663,5 +664,45 @@ describe("the cc_buyback the Bot was tested against, at a Draw", () => {
       deps,
     );
     expect(programReads).toBe(2);
+  });
+});
+
+describe("whether pNFTs can be lent against right now, for the capabilities answer", () => {
+  const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
+
+  it("is true while the rule set is at the reviewed revision and the program is the tested one", async () => {
+    const t = await setup();
+    expect(await pnftLendable(t.deps)).toBe(true);
+  });
+
+  it("is false when pNFTs are off, when the latest revision is not the reviewed one, and when the chain cannot be read", async () => {
+    expect(await pnftLendable((await setup({ pnft: "off" })).deps)).toBe(false);
+    const moved = await setup({ pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION + 1 } });
+    expect(await pnftLendable(moved.deps)).toBe(false);
+    const down = await setup();
+    down.state.failWith = new Error("rpc down");
+    expect(await pnftLendable(down.deps)).toBe(false);
+    const gone = await setup();
+    gone.state.accounts.delete(FOUNDATION_RULE_SET_ADDRESS);
+    expect(await pnftLendable(gone.deps)).toBe(false);
+  });
+
+  it("is false while the deployed cc_buyback is not the tested one, and true when it is", async () => {
+    const t = await setup();
+    const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const program = new Uint8Array(36);
+    program[0] = 2;
+    program.set(key(data), 4);
+    const programData = new Uint8Array(45 + ELF.length);
+    programData[0] = 3;
+    programData.set(ELF, 45);
+    t.state.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
+    t.state.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
+    const gate = (hash: string): AttestDeps => ({
+      ...t.deps,
+      pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: hash },
+    });
+    expect(await pnftLendable(gate(createHash("sha256").update(ELF).digest("hex")))).toBe(true);
+    expect(await pnftLendable(gate("00".repeat(32)))).toBe(false);
   });
 });
