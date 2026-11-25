@@ -52,6 +52,7 @@ import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
+import { Num } from "./Num";
 import { PinnedBar } from "./PinnedBar";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
 import { Segmented } from "./Segmented";
@@ -488,7 +489,11 @@ export function TradeTicket({
                         {m}
                       </span>
                       <span className="market-price">
-                        {prices[m] !== undefined ? formatUsdc(prices[m] as bigint) : "…"}
+                        {prices[m] !== undefined ? (
+                          <Num mode="fade" value={formatUsdc(prices[m] as bigint)} />
+                        ) : (
+                          "…"
+                        )}
                       </span>
                       {change !== undefined ? (
                         <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>

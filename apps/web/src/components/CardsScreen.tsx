@@ -21,6 +21,7 @@ import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { Collect } from "./Collect";
+import { Num } from "./Num";
 import { SiteHeader } from "./SiteHeader";
 import { YoursSkeleton } from "./Skeletons";
 import { SoldRow } from "./SoldRow";
@@ -293,8 +294,8 @@ export function CardsScreen() {
         ) : (
           <>
             <div className="stat-row totals3">
-              <Tile label="Cards" value={formatUsdc(totals.cards)} />
-              <Tile label="Owed" value={formatUsdc(totals.owed)} />
+              <Tile label="Cards" value={<Num value={formatUsdc(totals.cards)} />} />
+              <Tile label="Owed" value={<Num value={formatUsdc(totals.owed)} />} />
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}

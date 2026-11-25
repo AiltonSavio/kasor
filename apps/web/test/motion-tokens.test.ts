@@ -47,3 +47,14 @@ describe("panels and steps that arrive", () => {
     expect(css).toMatch(/animation-name: content-in;\s*animation-duration: 120ms/);
   });
 });
+
+describe("the amount slider", () => {
+  it("swells its thumb while held, not under reduced motion", () => {
+    expect(css).toMatch(
+      /\.amount-slider:active:not\(:disabled\)::-webkit-slider-thumb \{\s*transform: scale\(1\.15\)/,
+    );
+    expect(css).toMatch(
+      /prefers-reduced-motion: reduce\) \{\s*\.amount-slider:active:not\(:disabled\)::-webkit-slider-thumb,\s*\.amount-slider:active:not\(:disabled\)::-moz-range-thumb \{\s*transform: none/,
+    );
+  });
+});

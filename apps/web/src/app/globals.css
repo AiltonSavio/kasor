@@ -3911,6 +3911,7 @@ body:has(.pinned-bar) {
   border-radius: 50%;
   background: #fbf3e6;
   appearance: none;
+  transition: transform var(--dur-press) var(--ease-out);
 }
 
 .amount-slider::-moz-range-thumb {
@@ -3919,6 +3920,23 @@ body:has(.pinned-bar) {
   border: 3px solid var(--ground);
   border-radius: 50%;
   background: #fbf3e6;
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+/* the thumb swells a little while it is held */
+.amount-slider:active:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.amount-slider:active:not(:disabled)::-moz-range-thumb {
+  transform: scale(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amount-slider:active:not(:disabled)::-webkit-slider-thumb,
+  .amount-slider:active:not(:disabled)::-moz-range-thumb {
+    transform: none;
+  }
 }
 
 .amount-slider:focus-visible {
@@ -5306,5 +5324,56 @@ body:has(.pinned-bar) {
   .step-in {
     animation-name: content-in;
     animation-duration: 120ms;
+  }
+}
+
+/* ---- figures that change in place ---- */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-cell {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  line-height: 1.15;
+}
+
+.roll-in {
+  display: inline-block;
+  animation: roll-in var(--dur-quick) var(--ease-out);
+}
+
+.roll-out {
+  position: absolute;
+  top: 0;
+  left: 0;
+  animation: roll-out var(--dur-quick) var(--ease-out) forwards;
+}
+
+@keyframes roll-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes roll-out {
+  to {
+    transform: translateY(-100%);
+  }
+}
+
+.num-fade {
+  animation: content-in 120ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-in {
+    animation: content-in 120ms var(--ease-out);
+  }
+
+  .roll-out {
+    display: none;
   }
 }
