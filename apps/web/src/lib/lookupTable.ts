@@ -1,4 +1,5 @@
 import { type Address, address, getAddressDecoder } from "@solana/kit";
+import { fetchCapabilities } from "./capabilities";
 import { fromBase64, rpc } from "./chain";
 
 /** The lookup table that makes a Settle fit in one packet; created by ticket 06 and used by the Settle Bot. */
@@ -29,17 +30,16 @@ export async function loadSettleLookupTable(): Promise<Record<Address, Address[]
 
 /**
  * Our own lookup table for the pNFT transactions (Collector Crypt's entries copied beside ours, so a table of theirs that is
- * deactivated cannot stop us). Set at build time once it exists on the cluster.
+ * deactivated cannot stop us). Its address is a setting of the server alone: the browser reads it from the capabilities
+ * answer, so the table it checks a Draw against and builds an exit with is the one the Attestor compressed the Draw with.
  */
-export const PNFT_LOOKUP_TABLE: Address | undefined = process.env.NEXT_PUBLIC_PNFT_LOOKUP_TABLE
-  ? address(process.env.NEXT_PUBLIC_PNFT_LOOKUP_TABLE)
-  : undefined;
-
-export async function loadPnftLookupTable(): Promise<Record<Address, Address[]>> {
-  if (!PNFT_LOOKUP_TABLE) throw new Error("This Card cannot be borrowed against on this network yet.");
-  const { value } = await rpc
-    .getAccountInfo(PNFT_LOOKUP_TABLE, { commitment: "confirmed", encoding: "base64" })
-    .send();
+export async function loadPnftLookupTable(
+  fetchFn: typeof fetch = fetch,
+): Promise<Record<Address, Address[]>> {
+  const { pnftTable } = await fetchCapabilities(fetchFn);
+  if (!pnftTable) throw new Error("This Card cannot be borrowed against on this network yet.");
+  const table = address(pnftTable);
+  const { value } = await rpc.getAccountInfo(table, { commitment: "confirmed", encoding: "base64" }).send();
   if (!value) throw new Error(TABLE_UNREADABLE);
-  return { [PNFT_LOOKUP_TABLE]: parseLookupTable(fromBase64(value.data[0])) };
+  return { [table]: parseLookupTable(fromBase64(value.data[0])) };
 }
