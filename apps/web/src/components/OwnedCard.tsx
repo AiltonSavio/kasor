@@ -90,6 +90,7 @@ export function OwnedCard({
         imageUrl: reveal.card.imageUrl,
         refund: refund.toString(),
         at: Date.now(),
+        signature,
       });
       setSold(refund);
     } catch (e) {
@@ -141,7 +142,7 @@ export function OwnedCard({
     setBusy(true);
     setError(undefined);
     try {
-      await reclaimUndrawn(wallet, address(card));
+      saveReceipt(card, "takeback", await reclaimUndrawn(wallet, address(card)));
       onChanged();
     } catch (e) {
       setError(describeError(e));

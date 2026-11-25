@@ -143,7 +143,10 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
         imageUrl={IMAGE}
         mine={state === "repaid"}
         hadTrade
-        exit={exitFromLogs(events[state])}
+        exit={(() => {
+          const exit = exitFromLogs(events[state]);
+          return exit ? { ...exit, signature: DEV_SIGNATURE } : undefined;
+        })()}
         exitRead
         claimable={state === "ours" ? 2_000_000n : state === "sold" ? 20_700_000n : 0n}
         busy={false}

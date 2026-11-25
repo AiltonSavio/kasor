@@ -53,6 +53,20 @@ describe("Your Cards lists every Card that left by a sale", () => {
     ]);
   });
 
+  it("keeps the transaction a sale was read from, so its row can link to it", async () => {
+    const sales = await fetchSalesOnChain(PLAYER as never, {
+      listSignatures: async () => [{ signature: "SIG-A", err: null, blockTime: 1_795_000_000 }],
+      readLogs: async () => [settled(CARD_A, PLAYER, 51_000_000n, 26_890_000n)],
+    });
+    expect(sales[0].signature).toBe("SIG-A");
+    expect(
+      salesFromLogs(
+        [{ logs: [settled(CARD_A, PLAYER, 1n, 1n)], blockTime: 1, signature: "SIG-B" }],
+        PLAYER,
+      )[0].signature,
+    ).toBe("SIG-B");
+  });
+
   it("does not list a repayment as a sale, and lists a Card once", () => {
     const repaid = line(
       new Uint8Array(
@@ -82,7 +96,14 @@ describe("Your Cards lists every Card that left by a sale", () => {
       setItem: (k: string, v: string) => void data.set(k, v),
     };
     recordSold(store, PLAYER, { card: CARD_A, name: "Luffy", refund: "26890000", price: "51000000", at: 5 });
-    recordSold(store, PLAYER, { card: CARD_B, name: "Pikachu", refund: "107000000", at: 6 });
+    recordSold(store, PLAYER, {
+      card: CARD_B,
+      name: "Pikachu",
+      refund: "107000000",
+      at: 6,
+      signature: "SIG-P",
+    });
+    expect(readSold(store, PLAYER)[0].signature).toBe("SIG-P");
     expect(readSold(store, PLAYER).map((r) => [r.card, r.price, r.refund])).toEqual([
       [CARD_B, undefined, "107000000"],
       [CARD_A, "51000000", "26890000"],

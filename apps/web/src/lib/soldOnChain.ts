@@ -5,11 +5,11 @@ import { USDC_MINT } from "./config";
 import { exitFromLogs } from "./exit";
 
 /** A Card sold for this Player, read from the chain's own Settled event: the Bot's sale after a Deadline, or their give-up. */
-export type SettledSale = { card: string; price: bigint; received: bigint; at: number };
+export type SettledSale = { card: string; price: bigint; received: bigint; at: number; signature?: string };
 
 /** The sales in a list of transactions' logs that belong to `player`, newest first as given; a repeated Card is listed once. */
 export function salesFromLogs(
-  transactions: readonly { logs: readonly string[]; blockTime: number | null }[],
+  transactions: readonly { logs: readonly string[]; blockTime: number | null; signature?: string }[],
   player: string,
 ): SettledSale[] {
   const out: SettledSale[] = [];
@@ -17,7 +17,13 @@ export function salesFromLogs(
     const exit = exitFromLogs(tx.logs);
     if (exit?.kind !== "settled" || exit.player !== player) continue;
     if (out.some((s) => s.card === exit.card)) continue;
-    out.push({ card: exit.card, price: exit.price, received: exit.toPlayer, at: (tx.blockTime ?? 0) * 1000 });
+    out.push({
+      card: exit.card,
+      price: exit.price,
+      received: exit.toPlayer,
+      at: (tx.blockTime ?? 0) * 1000,
+      signature: tx.signature,
+    });
   }
   return out;
 }
@@ -58,12 +64,16 @@ const liveDeps: SalesDeps = {
 };
 
 export async function fetchSalesOnChain(player: Address, deps: SalesDeps = liveDeps): Promise<SettledSale[]> {
-  const transactions: { logs: string[]; blockTime: number | null }[] = [];
+  const transactions: { logs: string[]; blockTime: number | null; signature: string }[] = [];
   try {
     for (const entry of await deps.listSignatures(player)) {
       if (entry.err) continue;
       try {
-        transactions.push({ logs: await deps.readLogs(entry.signature), blockTime: entry.blockTime });
+        transactions.push({
+          logs: await deps.readLogs(entry.signature),
+          blockTime: entry.blockTime,
+          signature: entry.signature,
+        });
       } catch {
         // The RPC refused one read (a rate limit, say): keep what was read so far and stop, rather than list nothing.
         break;

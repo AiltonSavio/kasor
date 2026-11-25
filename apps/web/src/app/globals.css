@@ -4546,3 +4546,7 @@ body:has(.pinned-bar) {
   font-size: 11px;
   color: var(--muted);
 }
+
+.center .explorer-links {
+  justify-content: center;
+}
