@@ -124,6 +124,7 @@ describe("Draw, Settle and Claim transactions", () => {
             instructions: draw,
             blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
             lookupTables,
+            skipSizeCheck: true,
           }),
         );
       const without = await sizeFor();
@@ -218,6 +219,7 @@ describe("Draw, Settle and Claim transactions", () => {
             instructions: settle,
             blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
             lookupTables,
+            skipSizeCheck: true,
           }),
         );
       const settleWithout = await settleSize();

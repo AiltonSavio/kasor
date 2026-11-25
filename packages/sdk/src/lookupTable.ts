@@ -60,17 +60,20 @@ export async function getCreateLookupTableInstructions(input: {
   return { lookupTable, instructions };
 }
 
-/** A signed version 0 transaction whose accounts are looked up in `lookupTables` where they appear. */
 /** The largest transaction the network accepts, in bytes. */
 export const PACKET_LIMIT = 1_232;
 
+/**
+ * A signed version 0 transaction whose accounts are looked up in `lookupTables` where they appear. The serialized size
+ * is measured before any signature is requested, and a transaction over `PACKET_LIMIT` throws instead of being signed.
+ */
 export async function buildSignedTransaction(input: {
   feePayer: TransactionSigner;
   instructions: Instruction[];
   blockhash: { blockhash: Blockhash; lastValidBlockHeight: bigint };
   lookupTables?: LookupTables;
-  /** Measure the serialized transaction before any signature is requested and throw if it is over `PACKET_LIMIT`. */
-  requireFit?: boolean;
+  /** For tests that measure an oversize transaction on purpose: skips the size check. Never set it in production code. */
+  skipSizeCheck?: boolean;
 }) {
   const { feePayer, instructions, blockhash, lookupTables } = input;
   const message = pipe(
@@ -80,7 +83,7 @@ export async function buildSignedTransaction(input: {
     (m) => appendTransactionMessageInstructions(instructions, m),
     (m) => (lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, lookupTables) : m),
   );
-  if (input.requireFit) {
+  if (!input.skipSizeCheck) {
     // Signatures take their 64 bytes each whether or not they are filled in, so the unsigned size is the signed size.
     const size = transactionSize(compileTransaction(message));
     if (size > PACKET_LIMIT) {
