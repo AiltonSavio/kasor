@@ -350,6 +350,74 @@ run_mutant pnft-settle-receipt-payer-is-the-caller test $S/instructions/settle_p
 run_mutant pnft-settle-receipt-refund-is-the-caller test $S/instructions/settle_pnft.rs "        receipt_refund: a.payer.to_account_info()," "        receipt_refund: a.caller.to_account_info(),"
 run_mutant pnft-draw-custody-record-unchecked test $S/instructions/draw_pnft.rs "    require_clean_record(&a.custody_record, &a.card.key(), &a.custody_token.key())?;" ""
 run_mutant pnft-deposit-custody-record-unchecked test $S/instructions/deposit_pnft.rs "    require_clean_record(&a.custody_record, &mint, &a.custody_token.key())?;" ""
+run_mutant pnft-metadata-utf8-unchecked test $S/pnft_asset.rs "        std::str::from_utf8(self.take(len)?).ok().map(|_| ())" "        self.take(len).map(|_| ())"
+run_mutant pnft-creator-flag-unchecked test $S/pnft_asset.rs "            r.flag()?; // verified" "            r.u8()?; // verified"
+run_mutant pnft-settle-memo-bound-removed test $S/instructions/settle_pnft.rs "        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN," "        true,"
+run_mutant pnft-settle-memo-bound-off-by-one test $S/quote.rs "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;" "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 101;"
+run_mutant pnft-transfer-owner-flagged-signer test $S/pnft_asset.rs "            meta(k.token_owner, false, false)," "            meta(k.token_owner, false, true),"
+run_mutant pnft-transfer-payer-not-writable test $S/pnft_asset.rs "            meta(k.payer, true, true)," "            meta(k.payer, false, true),"
+run_mutant pnft-mint-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongPnftAccount);
+    {
+        let data = mint.try_borrow_data()?;" "    {
+        let data = mint.try_borrow_data()?;"
+run_mutant pnft-mint-initialized-unchecked test $S/pnft_asset.rs "if data.len() != MINT_LEN || data[45] != 1 {" "if data.len() != MINT_LEN {"
+run_mutant pnft-mint-decimals-unchecked test $S/pnft_asset.rs "        if supply != 1 || data[44] != 0 {" "        if supply != 1 {"
+run_mutant pnft-mint-length-unchecked test $S/pnft_asset.rs "if data.len() != MINT_LEN || data[45] != 1 {" "if data.len() < MINT_LEN || data[45] != 1 {"
+run_mutant pnft-edition-address-unchecked test $S/pnft_asset.rs "        edition.key(),
+        edition_address(&mint.key())," "        edition.key(),
+        edition.key(),"
+run_mutant pnft-edition-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(
+        *edition.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+" ""
+run_mutant pnft-edition-key-unchecked test $S/pnft_asset.rs "    if edition.try_borrow_data()?.first() != Some(&KEY_MASTER_EDITION_V2) {" "    if false {"
+run_mutant pnft-record-address-unchecked test $S/pnft_asset.rs "        record.key(),
+        token_record_address(mint, token)," "        record.key(),
+        record.key(),"
+run_mutant pnft-record-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(
+        *record.owner,
+        TOKEN_METADATA,
+        CardMarginError::WrongPnftAccount
+    );
+    let facts = decode_token_record" "    let facts = decode_token_record"
+run_mutant pnft-record-locked-transfer-unchecked test $S/pnft_asset.rs "            && facts.delegate.is_none()
+            && facts.locked_transfer.is_none(),
+        CardMarginError::PnftEncumbered" "            && facts.delegate.is_none(),
+        CardMarginError::PnftEncumbered"
+run_mutant pnft-record-47-refused test $S/pnft_asset.rs "    if data.len() != TOKEN_RECORD_LEN && data.len() != TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER {" "    if data.len() != TOKEN_RECORD_LEN {"
+run_mutant pnft-held-associated-address-unchecked test $S/pnft_asset.rs "        token.key(),
+        get_associated_token_address(owner, mint),
+        CardMarginError::WrongPnftAccount" "        token.key(),
+        token.key(),
+        CardMarginError::WrongPnftAccount"
+run_mutant pnft-destination-record-state-unchecked test $S/pnft_asset.rs "            record_facts.state == TOKEN_STATE_UNLOCKED
+                && record_facts.delegate.is_none()" "            record_facts.delegate.is_none()"
+run_mutant pnft-destination-record-delegate-unchecked test $S/pnft_asset.rs "                && record_facts.delegate.is_none()
+                && record_facts.locked_transfer.is_none()," "                && record_facts.locked_transfer.is_none(),"
+run_mutant pnft-settle-close-removed test $S/instructions/settle_pnft.rs "    close_custody_token(
+        &a.token_program,
+        &a.custody_token,
+        &a.rent_destination,
+        &a.custody,
+        seeds,
+    )?;" ""
+run_mutant pnft-reclaim-close-removed test $S/instructions/reclaim_pnft.rs "    close_custody_token(
+        &a.token_program,
+        &a.custody_token,
+        &a.payer,
+        &a.custody,
+        seeds,
+    )?;" ""
+run_mutant pnft-forfeit-close-removed test $S/instructions/forfeit_pnft.rs "    close_custody_token(
+        &a.token_program,
+        &a.custody_token,
+        &a.caller,
+        &a.custody,
+        seeds,
+    )?;" ""
+run_mutant pnft-deposit-payer-is-the-custody test $S/instructions/deposit_pnft.rs "        payer: &player," "        payer: &custody,"
 
 if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"

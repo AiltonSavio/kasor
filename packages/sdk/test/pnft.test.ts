@@ -141,6 +141,33 @@ describe("the pNFT addresses and decoders", () => {
     expect(decodePnftMetadata(none)?.ruleSet).toBeNull();
   });
 
+  it("refuse invalid UTF-8 and an invalid creator flag, as Metaplex does", () => {
+    const good = bytes("pnft_metadata.devnet");
+    for (const at of [69, 69 + 32 + 4, 69 + 32 + 4 + 10 + 4]) {
+      const bad = new Uint8Array(good);
+      bad[at] = 0xff;
+      expect(decodePnftMetadata(bad)).toBeNull();
+    }
+    // Creators: one creator with verified byte 0, 1 and 2 inserted where the fixture has none.
+    const view = new DataView(good.buffer, good.byteOffset);
+    let o = 65;
+    for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
+    o += 2;
+    const withCreator = (verified: number) => {
+      const creator = new Uint8Array(34);
+      creator[32] = verified;
+      creator[33] = 100;
+      const after = good[o] === 1 ? o + 1 + 4 + view.getUint32(o + 1, true) * 34 : o + 1;
+      const count = new Uint8Array(5);
+      count[0] = 1;
+      new DataView(count.buffer).setUint32(1, 1, true);
+      return new Uint8Array([...good.subarray(0, o), ...count, ...creator, ...good.subarray(after)]);
+    };
+    expect(decodePnftMetadata(withCreator(0))).not.toBeNull();
+    expect(decodePnftMetadata(withCreator(1))).not.toBeNull();
+    expect(decodePnftMetadata(withCreator(2))).toBeNull();
+  });
+
   it("read the latest revision of the rule set on both clusters, and refuse a malformed account", () => {
     expect(latestRuleSetRevision(bytes("rule_set.devnet"))).toBe(2);
     expect(latestRuleSetRevision(bytes("rule_set.mainnet"))).toBe(8);
@@ -420,6 +447,54 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     const decoded = decodeConfig(svm.getAccount(config) as never).data;
     expect(decoded.outstandingPrincipal).toBe(0n);
     expect(decoded.forfeitedUnpaid).toBe(30n * USDC);
+  });
+
+  it("fits the packet with the longest memo the program accepts and a separate payer, and refuses a longer one before signing", async () => {
+    const w = await pnftWorld();
+    const { svm, player, lookupTables, ruleSet } = w;
+    const { a, now } = await depositAndDraw(w);
+    const caller = await generateKeyPairSigner();
+    const payer = await generateKeyPairSigner();
+    const instructionsFor = async (memoLength: number) =>
+      getSettlePnftInstructions({
+        caller,
+        payer,
+        player: player.address,
+        card: MINT,
+        ruleSet,
+        ccPolicy: POLICY,
+        rentDestination: w.rentDestination,
+        usdcMint: USDC_MINT,
+        expectedLoanNumber: 1n,
+        quote: await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, now + 600n, 4244n, memoLength),
+      });
+    const blockhash = { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n };
+    const longest = await instructionsFor(100);
+    const size = await sizeOf(svm, caller, longest, lookupTables);
+    console.log(`pNFT Settle with a 100-byte memo and a separate payer: ${size} bytes with ours`);
+    expect(size).toBeLessThanOrEqual(1_232);
+    await expect(
+      buildSignedTransaction({
+        feePayer: caller,
+        instructions: longest,
+        blockhash,
+        lookupTables,
+        requireFit: true,
+      }),
+    ).resolves.toBeDefined();
+    const tooLong = await instructionsFor(256);
+    const oversize = await sizeOf(svm, caller, tooLong, lookupTables);
+    console.log(`pNFT Settle with a 256-byte memo and a separate payer: ${oversize} bytes with ours`);
+    expect(oversize).toBeGreaterThan(1_232);
+    await expect(
+      buildSignedTransaction({
+        feePayer: caller,
+        instructions: tooLong,
+        blockhash,
+        lookupTables,
+        requireFit: true,
+      }),
+    ).rejects.toThrow(/over the 1,232-byte limit/);
   });
 
   it("reclaims a Loan that was never drawn without a Config, another wallet paying", async () => {

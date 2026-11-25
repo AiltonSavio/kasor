@@ -455,3 +455,125 @@ fn the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_kno
         "not a Metadata key"
     );
 }
+
+fn creators_offset(d: &[u8]) -> usize {
+    let mut o = 65;
+    for _ in 0..3 {
+        o += 4 + u32::from_le_bytes(d[o..o + 4].try_into().unwrap()) as usize;
+    }
+    o + 2
+}
+
+/// The fixture with its creators replaced by `creators` (address, verified byte, share), the fields after them kept.
+fn with_creators(base: &[u8], creators: &[([u8; 32], u8, u8)]) -> Vec<u8> {
+    let at = creators_offset(base);
+    let after = if base[at] == 1 {
+        at + 1 + 4 + 34 * u32::from_le_bytes(base[at + 1..at + 5].try_into().unwrap()) as usize
+    } else {
+        at + 1
+    };
+    let mut d = base[..at].to_vec();
+    d.push(1);
+    d.extend_from_slice(&(creators.len() as u32).to_le_bytes());
+    for (key, verified, share) in creators {
+        d.extend_from_slice(key);
+        d.push(*verified);
+        d.push(*share);
+    }
+    d.extend_from_slice(&base[after..]);
+    d
+}
+
+/// Bytes Metaplex's Borsh decoder rejects and a reader that only skips them would accept: a name, symbol or URI that is not
+/// UTF-8, and a creator whose `verified` byte is neither 0 nor 1.
+#[test]
+fn the_metadata_decoder_refuses_invalid_utf8_and_invalid_creator_flags_as_metaplex_does() {
+    let base = fixture_metadata();
+    for (what, at) in [
+        ("name", 69usize),
+        ("symbol", 69 + 32 + 4),
+        ("uri", 69 + 32 + 4 + 10 + 4),
+    ] {
+        let mut d = base.clone();
+        d[at] = 0xFF;
+        assert!(
+            Metadata::from_bytes(&d).is_err(),
+            "Metaplex refuses a {what} that is not UTF-8"
+        );
+        assert!(decode_metadata(&d).is_none(), "so does this decoder");
+        assert_same_metadata(&d, what);
+    }
+    for verified in [0u8, 1] {
+        let d = with_creators(&base, &[([3; 32], verified, 100)]);
+        assert!(
+            Metadata::from_bytes(&d).is_ok(),
+            "creator verified byte {verified}"
+        );
+        assert!(
+            decode_metadata(&d).is_some(),
+            "creator verified byte {verified}"
+        );
+        assert_same_metadata(&d, "valid creators");
+    }
+    let d = with_creators(&base, &[([3; 32], 2, 100)]);
+    assert!(
+        Metadata::from_bytes(&d).is_err(),
+        "Metaplex refuses a creator whose verified byte is 2"
+    );
+    assert!(decode_metadata(&d).is_none(), "so does this decoder");
+    assert_same_metadata(&d, "an invalid creator flag");
+    // The exits' lenient reader does not care.
+    assert_eq!(
+        decode_named_rule_set(&d),
+        NamedRuleSet::Some(pk(FOUNDATION_RULE_SET))
+    );
+    let six = with_creators(&base, &[([3; 32], 1, 10); 6]);
+    assert!(
+        decode_metadata(&six).is_none(),
+        "six creators, above Token Metadata's limit of five"
+    );
+}
+
+/// The 47-byte TokenRecord is read by Metaplex's own reader by treating the missing last field as absent: the same bytes with
+/// the locked-transfer tag appended decode, with Metaplex's client, to the facts this decoder returns for the 47 bytes.
+#[test]
+fn the_47_byte_token_record_agrees_with_metaplexs_reader_for_the_same_record() {
+    let delegate = [9u8; 32];
+    let cases = [
+        record(TokenState::Unlocked, None, None, None, None),
+        record(
+            TokenState::Locked,
+            Some(3),
+            Some(delegate),
+            Some(TokenDelegateRole::Sale),
+            None,
+        ),
+        record(
+            TokenState::Listed,
+            Some(8),
+            Some(delegate),
+            Some(TokenDelegateRole::Migration),
+            None,
+        ),
+    ];
+    for r in cases {
+        let short = record_bytes(&r, 47);
+        let mut padded = short.clone();
+        padded.push(0); // the locked-transfer tag of the 80-byte layout, absent
+        let theirs = TokenRecord::from_bytes(&padded)
+            .expect("Metaplex reads the record with the field absent");
+        let ours = decode_token_record(&short).expect("47 bytes");
+        assert_eq!(ours.state, theirs.state.clone() as u8);
+        assert_eq!(ours.rule_set_revision, theirs.rule_set_revision);
+        assert_eq!(
+            ours.delegate.map(|k| k.to_bytes()),
+            theirs.delegate.map(|k| k.to_bytes())
+        );
+        assert_eq!(
+            ours.delegate_role,
+            theirs.delegate_role.clone().map(|d| d as u8)
+        );
+        assert_eq!(ours.locked_transfer, None);
+        assert_eq!(theirs.locked_transfer, None);
+    }
+}

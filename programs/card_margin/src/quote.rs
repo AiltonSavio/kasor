@@ -4,6 +4,9 @@ use anchor_lang::prelude::*;
 use anchor_lang::solana_program::hash::hashv;
 
 pub const MEMO_MAX_LEN: usize = 256;
+/// The longest Quote memo `settle_pnft` accepts. Collector Crypt's buyback memos are `<prefix>-<uuid>:buyback`, 47 to 53 bytes
+/// on the chain data read; 100 is the most that still fits the 1,232-byte packet with a separate payer and our lookup table.
+pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;
 pub const POLICY_LEN: usize = 1_932;
 pub const POLICY_DISCRIMINATOR: [u8; 8] = [0xde, 0x87, 0x07, 0xa3, 0xeb, 0xb1, 0x21, 0x44];
 pub const POLICY_SIGNER_OFFSET: usize = 72;
