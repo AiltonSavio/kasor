@@ -40,7 +40,7 @@ import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { placeSimulatedBet } from "@/lib/predict/sim";
-import { gapSecondsFor } from "@/lib/predict/switches";
+import { gapSecondsFor, shortSeriesFor } from "@/lib/predict/switches";
 import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
@@ -250,6 +250,7 @@ export function TradeTicket({
             now,
             deadline: loanDeadline.ok ? loanDeadline.deadline : 0n,
             gap: gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
+            shortSeries: shortSeriesFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
           }),
     [preview, feed.events, now, loanDeadline],
   );
