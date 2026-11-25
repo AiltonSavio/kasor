@@ -184,6 +184,19 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     expect(hoisted.simulated).toHaveLength(1);
   });
 
+  it("Give up falls back to none when only that simulates, and sends the attempt the network accepted", async () => {
+    hoisted.acceptCall = 1;
+    const { playerSettle } = await import("../src/lib/exits");
+    await playerSettle(wallet, LOAN("drawn"));
+    expect(hoisted.simulated).toHaveLength(2);
+    expect(
+      Buffer.from(hoisted.sent[0] as Uint8Array).equals(Buffer.from(hoisted.simulated[1] as Uint8Array)),
+    ).toBe(true);
+    expect(
+      Buffer.from(hoisted.simulated[0] as Uint8Array).equals(Buffer.from(hoisted.simulated[1] as Uint8Array)),
+    ).toBe(false);
+  });
+
   it("stops with a plain sentence when the network accepts neither", async () => {
     const { buildForRuleSet, CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
     await expect(
