@@ -1,3 +1,4 @@
+export { createAttestorAlerts } from "./alerts";
 export {
   type AttestDeps,
   type AttestOutcome,
