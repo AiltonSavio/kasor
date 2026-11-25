@@ -375,26 +375,24 @@ export function TradeTicket({
     }
   };
 
-  const ruleLine = (
-    <p className="ticket-line-text">
-      At the Deadline
-      <Info label="the Deadline">
-        <span>
-          {windowEnd > 0n
-            ? ruleSentence({
-                sellsFor: formatUsdc(reveal.buyback),
-                receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
-                becomesOurs: becomesOursAt(windowEnd, now),
-              })
-            : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}
-        </span>
-        {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
-          <Link href="/terms" target="_blank">
-            Terms
-          </Link>
-        ) : null}
-      </Info>
-    </p>
+  // The Deadline rule and the Terms link, behind the info button on the "Repay by" tile it explains.
+  const deadlineInfo = (
+    <Info label="the Deadline">
+      <span>
+        {windowEnd > 0n
+          ? ruleSentence({
+              sellsFor: formatUsdc(reveal.buyback),
+              receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
+              becomesOurs: becomesOursAt(windowEnd, now),
+            })
+          : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}
+      </span>
+      {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
+        <Link href="/terms" target="_blank">
+          Terms
+        </Link>
+      ) : null}
+    </Info>
   );
   const betButton = (
     <button type="button" className="btn-place" disabled={!canBet} onClick={placeBet}>
@@ -641,6 +639,7 @@ export function TradeTicket({
                       />
                       <Tile
                         label="Repay by"
+                        info={deadlineInfo}
                         value={
                           summary?.deadline.ok
                             ? formatDeadline(summary.deadline.deadline)
@@ -651,12 +650,7 @@ export function TradeTicket({
                         }
                       />
                     </div>
-                    {wide ? (
-                      <div className="predict-detail-actions">
-                        {ruleLine}
-                        {betButton}
-                      </div>
-                    ) : null}
+                    {wide ? <div className="predict-detail-actions">{betButton}</div> : null}
                   </>
                 ) : (
                   <p className="predict-note predict-pick">Pick an event to bet on.</p>
@@ -697,6 +691,7 @@ export function TradeTicket({
                 <Tile label="Fee" value={summary ? formatUsdc(summary.fee) : "—"} />
                 <Tile
                   label="Repay by"
+                  info={deadlineInfo}
                   wide
                   value={
                     summary?.deadline.ok ? formatDeadline(summary.deadline.deadline) : "Too little time left"
@@ -706,7 +701,6 @@ export function TradeTicket({
               </div>
             </>
           )}
-          {tab === "perps" || (selected && !wide) ? ruleLine : null}
           {capabilities.email ? (
             <div className="email-field">
               <div className="email-head">
