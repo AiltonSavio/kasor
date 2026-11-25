@@ -445,3 +445,53 @@ function metadataTokenStandardOffset(data: Uint8Array): number {
   o += data[o] === 1 ? 2 : 1;
   return o;
 }
+
+describe("watching the rule set's revision for Cards already held", () => {
+  const DEVNET = 2;
+  const tick = async (h: Harness) => {
+    await h.bot.tick();
+  };
+
+  it("says nothing while the latest revision is the reviewed one", async () => {
+    const h = await Harness.createPnft({}, BIG, DEVNET);
+    await tick(h);
+    expect(h.notices).toEqual([]);
+  });
+
+  it("tells a person once when it is not, at the first discovery and not at each one after, even with no Loan open", async () => {
+    const h = await Harness.createPnft({}, { discoveryIntervalSecs: 10 }, DEVNET + 1);
+    h.loans.clear();
+    await tick(h);
+    expect(h.notices).toHaveLength(1);
+    expect(h.notices[0]?.event).toBe("rule-set-revision-unreviewed");
+    expect(h.notices[0]?.text).toContain(`latest revision is ${DEVNET}`);
+    for (let i = 1; i <= 3; i++) {
+      h.now += 20;
+      await tick(h);
+    }
+    expect(h.notices).toHaveLength(1);
+  });
+
+  it("tells a person when the rule set cannot be read at all", async () => {
+    const h = await Harness.createPnft({}, BIG, DEVNET);
+    h.accounts.delete(FOUNDATION_RULE_SET_ADDRESS);
+    await tick(h);
+    expect(h.notices).toHaveLength(1);
+    expect(h.notices[0]?.text).toContain("could not be read");
+  });
+
+  it("is not stopped by a webhook that is down, and keeps settling", async () => {
+    const h = await Harness.createPnft({}, BIG, DEVNET + 1);
+    h.noticeFails = true;
+    await tick(h);
+    h.at(603);
+    await tick(h);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it("watches nothing when it was not told the reviewed revision", async () => {
+    const h = await Harness.createPnft({}, BIG);
+    await tick(h);
+    expect(h.notices).toEqual([]);
+  });
+});

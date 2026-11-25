@@ -25,6 +25,7 @@ import { type BotChain, TRANSACTION_TOO_LARGE } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
 import type { Logger } from "./log";
+import { checkRuleSetRevision } from "./pnft-asset";
 import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
@@ -126,6 +127,15 @@ export interface BotDeps {
    * alerted, not settled and not forfeited: neither transaction fits in a packet without the table.
    */
   pnftLookupTable: boolean;
+  /**
+   * Watches the Foundation rule set for Cards already in a Custody, which no Draw attempt would reveal: at each discovery the
+   * Bot reads its latest revision and, when it is not `reviewedRevision` (or cannot be read), tells a person through `notify`,
+   * once for each latest revision seen. Absent: nothing is watched.
+   */
+  ruleSetWatch?: {
+    reviewedRevision: number;
+    notify: (notice: { event: "rule-set-revision-unreviewed"; text: string }) => Promise<void>;
+  };
 }
 
 /** What the Bot needs from a Card, by its standard: a Core asset's collection, a pNFT's rule set as its Metadata names it now. */
@@ -268,7 +278,41 @@ export class SettleBot {
     this.deps.logger.info("bot-stopped");
   }
 
+  /** The latest revision (or "unreadable") a person was last told about, so one change is one notice. */
+  private toldRevision: number | "unreadable" | undefined;
+
+  private async watchRuleSet(): Promise<void> {
+    const watch = this.deps.ruleSetWatch;
+    if (!watch) return;
+    const { chain, logger } = this.deps;
+    let latest: number | "unreadable";
+    let detail: string;
+    try {
+      const account = await chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
+      const read = checkRuleSetRevision(FOUNDATION_RULE_SET_ADDRESS, account, watch.reviewedRevision);
+      if (read.ok) {
+        this.toldRevision = undefined;
+        return;
+      }
+      detail = read.detail;
+      latest = read.latest ?? "unreadable";
+    } catch (error) {
+      logger.warn("rule-set-watch-failed", { error: describe(error) });
+      return;
+    }
+    if (this.toldRevision === latest) return;
+    this.toldRevision = latest;
+    const text = `Card Margin: the Metaplex Foundation rule set that governs every pNFT in a Custody is not at the revision we reviewed: ${detail}. Cards already held could become impossible to move; no new pNFT is lent against until it is reviewed again.`;
+    logger.error("rule-set-revision-unreviewed", { reviewed: watch.reviewedRevision, latest });
+    try {
+      await watch.notify({ event: "rule-set-revision-unreviewed", text });
+    } catch (error) {
+      logger.warn("alert-not-sent", { event: "rule-set-revision-unreviewed", error: describe(error) });
+    }
+  }
+
   private async discover(): Promise<void> {
+    await this.watchRuleSet();
     const { chain, logger, settings } = this.deps;
     const now = this.deps.now();
     let open: { address: Address; loan: Loan }[];

@@ -229,9 +229,9 @@ describe("programmable NFT settings", () => {
       loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE, PNFT_REVIEWED_RULE_SET_REVISION: "2" })
         .pnftRuleSetRevision,
     ).toBe(2);
-    expect(
-      problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE })).join(),
-    ).toContain("PNFT_REVIEWED_RULE_SET_REVISION is required when PNFT_LOOKUP_TABLE is set");
+    expect(problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE })).join()).toContain(
+      "PNFT_REVIEWED_RULE_SET_REVISION is required when PNFT_LOOKUP_TABLE is set",
+    );
     expect(
       problems(() => loadBotConfig({ ...botEnv, PNFT_REVIEWED_RULE_SET_REVISION: "2" })).join(),
     ).toContain("PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set");

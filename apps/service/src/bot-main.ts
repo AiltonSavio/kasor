@@ -1,5 +1,6 @@
 // The Settle Bot: `pnpm --filter @card-margin/service bot`. See README.md.
 import { setTimeout as delay } from "node:timers/promises";
+import { createAttestorAlerts } from "./alerts";
 import { SettleBot } from "./bot";
 import { createCollectorCrypt } from "./cc";
 import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
@@ -62,6 +63,14 @@ try {
     random: Math.random,
     settleState: fileSettleState(config.stateDir),
     pnftLookupTable: config.pnftLookupTable !== undefined,
+    ...(config.pnftRuleSetRevision === undefined
+      ? {}
+      : {
+          ruleSetWatch: {
+            reviewedRevision: config.pnftRuleSetRevision,
+            notify: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
+          },
+        }),
     ...(config.emailStoreDir
       ? { emails: fileEmailStore(config.emailStoreDir), mailer: loggingMailer(logger) }
       : {}),
@@ -77,6 +86,7 @@ try {
     rpcHost: new URL(config.rpcUrl).host,
     lookupTable: config.lookupTable,
     pnftLookupTable: config.pnftLookupTable ?? "off",
+    pnftReviewedRuleSetRevision: config.pnftRuleSetRevision ?? "not watched",
     dryRun: config.dryRun,
     stateDir: config.stateDir,
     graceRetrySecs: config.graceRetrySecs,

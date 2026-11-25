@@ -24,7 +24,7 @@ import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
 import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
-import { PNFT_METADATA, PNFT_MINT } from "./pnft-fixtures";
+import { FOUNDATION_RULE_SET_ADDRESS, PNFT_METADATA, PNFT_MINT, PNFT_RULE_SET } from "./pnft-fixtures";
 import {
   CARD,
   CC_PROGRAM,
@@ -99,6 +99,10 @@ export class Harness {
   accounts = new Map<Address, RawAccount>();
   /** The key at bytes 1676 of the policy: where `settle_pnft` closes the emptied token account to. */
   rentDestination: Address = "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR" as Address;
+  /** The reviewed revision the Bot is told to watch for (`undefined`: it watches nothing), and what it told a person. */
+  watchedRevision: number | undefined;
+  notices: { event: string; text: string }[] = [];
+  noticeFails = false;
   /** Whether the Bot was given our own lookup table for programmable NFTs. */
   pnftTable = true;
   mailerFails: () => boolean = () => false;
@@ -197,8 +201,13 @@ export class Harness {
    * A Bot with a pNFT Loan: the real devnet pNFT's Metadata is served, and the Loan is of the programmable standard. Its
    * Quotes say `pnft`, as Collector Crypt's do for such a Card.
    */
-  static async createPnft(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
+  static async createPnft(
+    loanOverrides: Partial<Loan> = {},
+    settings: Partial<BotSettings> = {},
+    watchedRevision?: number,
+  ) {
     const h = new Harness();
+    h.watchedRevision = watchedRevision;
     h.quoteKey = await generateKeyPair();
     h.signer = await generateKeyPairSigner();
     h.loanAddr = await loanAddress(PNFT_MINT);
@@ -209,6 +218,7 @@ export class Harness {
     );
     h.cards.set(PNFT_MINT, h.loanAddr);
     h.accounts.set(await findPnftMetadataAddress(PNFT_MINT), PNFT_METADATA);
+    h.accounts.set(FOUNDATION_RULE_SET_ADDRESS, PNFT_RULE_SET);
     h.quote = () => ({
       kind: "quote",
       quote: {
@@ -316,6 +326,17 @@ export class Harness {
       emails: this.emails,
       settleState: this.settleState,
       pnftLookupTable: this.pnftTable,
+      ...(this.watchedRevision === undefined
+        ? {}
+        : {
+            ruleSetWatch: {
+              reviewedRevision: this.watchedRevision,
+              notify: async (notice: { event: string; text: string }) => {
+                if (this.noticeFails) throw new Error("webhook answered 500");
+                this.notices.push(notice);
+              },
+            },
+          }),
       mailer: {
         name: this.mailerDelivers ? "test sender" : "logging (no email is sent)",
         send: async (message) => {
