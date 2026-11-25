@@ -7,6 +7,7 @@ import {
   getDrawInstructions,
   getDrawPnftInstructions,
   LoanState,
+  PNFT_SETTLE_MEMO_MAX_LEN,
   STANDARD_CORE,
   STANDARD_PNFT,
   TERMS_VERSION,
@@ -154,6 +155,7 @@ export type RefusalReason =
   | "card-not-collector-crypts"
   | "card-encumbered"
   | "card-not-held"
+  | "quote-memo-too-long"
   | "rule-set-not-allowed"
   | "rule-set-revision-unreviewed";
 
@@ -691,6 +693,14 @@ async function attest(
     return refuse(
       "quote-does-not-match",
       "The Quote is not Collector Crypt's offer for this Card's Custody.",
+    );
+  }
+
+  // A pNFT Settle refuses a memo over 100 bytes, so a Card drawn against such a Quote could not be sold or forfeited-for-sale.
+  if (pnft && new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
+    return refuse(
+      "quote-memo-too-long",
+      `The Quote's memo is over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, so this Card could not be sold back: ask Collector Crypt for a new Quote.`,
     );
   }
 

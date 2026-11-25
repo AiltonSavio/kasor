@@ -405,6 +405,8 @@ export function createChain(options: {
           instructions,
           blockhash: lifetime,
           lookupTables: tablesFor(standard),
+          // Measured just below, where an oversize transaction becomes the typed refusal the Bot alerts on.
+          skipSizeCheck: true,
         });
         // Measured before anything is broadcast or written down: a transaction that does not fit would fail at the RPC, and
         // for a Settle that is a failure nobody should have to wait for.
