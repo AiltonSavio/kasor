@@ -110,7 +110,7 @@ class Reader {
     if (dir === undefined) return undefined;
     if (!EMAIL_READY) {
       this.problems.push(
-        "EMAIL_STORE_DIR is set, but the email is not switched on: unset it. It stays off until the open items on ticket 19 (exactly one message, the store's upkeep, when the message goes out) are done and reviewed",
+        "EMAIL_STORE_DIR is set, but the email is not switched on: unset it. It stays off until its open items (exactly one message, the store's upkeep, when the message goes out) are finished",
       );
       return undefined;
     }

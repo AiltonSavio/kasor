@@ -8,7 +8,7 @@ The program holds Players' Cards and lends the Pool's USDC, so anyone must be ab
 
 ## Considered options
 
-- **MIT for everything.** Simplest, and the usual choice for a hackathon entry. Rejected because it hands a competitor the audited program on the day we launch.
+- **MIT for everything.** Simplest, and the usual choice for a hackathon entry. Rejected because it hands a competitor the program on the day we launch.
 - **Keep the program private.** Rejected because a Player lending us a Card should be able to read what holds it, and a verified build needs public source.
 - **BSL for everything.** Rejected because a licence on the SDK or the Settle Bot would discourage exactly the use we want from them.
 
