@@ -477,3 +477,85 @@ fn the_player_must_be_a_plain_wallet() {
     result.expect_err("a Player that carries data cannot pay for the Loan");
     assert!(s.loan().is_none());
 }
+
+type AccountChange = Box<dyn Fn(&mut solana_sdk::account::Account)>;
+
+/// The mint must be a classic SPL mint: initialized, 82 bytes, no decimals, owned by the SPL Token program (not Token-2022).
+#[test]
+fn the_mint_must_be_an_initialized_classic_spl_mint_without_decimals() {
+    let token_2022 = pk("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+    let cases: Vec<(&str, AccountChange)> = vec![
+        ("a Token-2022 mint", Box::new(move |a| a.owner = token_2022)),
+        ("decimals of 1", Box::new(|a| a.data[44] = 1)),
+        (
+            "a mint that is not initialized",
+            Box::new(|a| a.data[45] = 0),
+        ),
+        ("a mint with trailing bytes", Box::new(|a| a.data.push(0))),
+    ];
+    for (what, change) in cases {
+        let mut s = pnft_setup();
+        let mint = s.k.mint;
+        let mut account = s.w.h.svm.get_account(&mint).unwrap();
+        change(&mut account);
+        s.w.h.svm.set_account(mint, account).unwrap();
+        refused(&mut s, "WrongPnftAccount", what);
+    }
+}
+
+/// The MasterEdition must be owned by Token Metadata and carry the MasterEdition key.
+#[test]
+fn the_edition_must_be_owned_by_token_metadata_and_be_a_master_edition() {
+    let cases: Vec<(&str, AccountChange)> = vec![
+        (
+            "an edition owned by another program",
+            Box::new(|a| a.owner = solana_sdk::system_program::id()),
+        ),
+        (
+            "an edition with another key byte",
+            Box::new(|a| a.data[0] = 1),
+        ),
+    ];
+    for (what, change) in cases {
+        let mut s = pnft_setup();
+        let edition = s.k.edition;
+        let mut account = s.w.h.svm.get_account(&edition).unwrap();
+        change(&mut account);
+        s.w.h.svm.set_account(edition, account).unwrap();
+        refused(&mut s, "WrongPnftAccount", what);
+    }
+}
+
+/// The Player's TokenRecord must be the canonical account, owned by Token Metadata, and free of a locked transfer.
+#[test]
+fn the_players_token_record_must_be_canonical_owned_by_token_metadata_and_without_a_locked_transfer(
+) {
+    // Another address.
+    let mut s = pnft_setup();
+    let copy = Pubkey::new_unique();
+    let account = s.w.h.svm.get_account(&s.k.player_record).unwrap();
+    s.w.h.svm.set_account(copy, account).unwrap();
+    s.k.player_record = copy;
+    refused(&mut s, "WrongPnftAccount", "a record at another address");
+
+    // The right address, owned by another program.
+    let mut s = pnft_setup();
+    let record = s.k.player_record;
+    let mut account = s.w.h.svm.get_account(&record).unwrap();
+    account.owner = solana_sdk::system_program::id();
+    s.w.h.svm.set_account(record, account).unwrap();
+    refused(
+        &mut s,
+        "WrongPnftAccount",
+        "a record owned by another program",
+    );
+
+    // A locked transfer on its own: the optional revision, delegate and role are absent, the last field is present.
+    let mut s = pnft_setup();
+    let record = s.k.player_record;
+    s.w.h.patch(&record, |d| {
+        d[6] = 1;
+        d[7..39].copy_from_slice(Pubkey::new_unique().as_ref());
+    });
+    refused(&mut s, "PnftEncumbered", "a locked transfer on its own");
+}

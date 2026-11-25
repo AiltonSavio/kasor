@@ -380,3 +380,57 @@ fn the_caller_who_pays_must_be_a_plain_wallet() {
     assert_refused(result, "PayerNotPlainWallet", "a caller that carries data");
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 }
+
+#[test]
+fn the_exit_reads_the_custodys_associated_token_account_only() {
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    let odd = Pubkey::new_unique();
+    let (mint, custody) = (s.k.mint, s.k.custody);
+    set_token_account(&mut s.w.h.svm, &odd, &mint, &custody, 1);
+    let mut ix = forfeit_pnft_ix(&s.k, &caller.pubkey(), &s.w.treasury.pubkey(), 1);
+    ix.accounts[8].pubkey = odd;
+    let result = s.w.h.send_logs(&caller, &[], &[budget(), ix]);
+    assert_refused(
+        result,
+        "WrongPnftAccount",
+        "a token account that is not the associated one",
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+}
+
+/// A Treasury token account that anyone created through the associated token program, not one placed by the test.
+#[test]
+fn a_treasury_token_account_created_by_a_third_party_is_used() {
+    let mut s = pnft_drawn();
+    let caller = at_opening(&mut s);
+    let third = s.funded(1_000_000_000);
+    let (mint, treasury) = (s.k.mint, s.w.treasury.pubkey());
+    let token = treasury_token(&s);
+    // The associated token program's `CreateIdempotent`: payer, account, owner, mint, system program, token program.
+    let create = solana_sdk::instruction::Instruction {
+        program_id: pk(ATA_PROGRAM),
+        accounts: vec![
+            solana_sdk::instruction::AccountMeta::new(third.pubkey(), true),
+            solana_sdk::instruction::AccountMeta::new(token, false),
+            solana_sdk::instruction::AccountMeta::new_readonly(treasury, false),
+            solana_sdk::instruction::AccountMeta::new_readonly(mint, false),
+            solana_sdk::instruction::AccountMeta::new_readonly(
+                solana_sdk::system_program::id(),
+                false,
+            ),
+            solana_sdk::instruction::AccountMeta::new_readonly(anchor_spl::token::ID, false),
+        ],
+        data: vec![1],
+    };
+    s.w.h
+        .send(&third, &[], &[create])
+        .expect("a third party creates the Treasury's account");
+    let before = s.lamports(&caller.pubkey());
+    s.forfeit(&caller, 1).expect("the forfeiture uses it");
+    assert_eq!(s.w.h.token_balance(&token), 1);
+    assert_eq!(
+        s.lamports(&caller.pubkey()),
+        before - SIGNATURE_FEE + TOKEN_ACCOUNT_RENT
+    );
+}
