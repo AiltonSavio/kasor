@@ -115,7 +115,7 @@ export function MAINNET_RISKS(n: TermsNames): string[] {
     "A trade can lose the whole amount you drew. The Card is then what you have left, and you can keep it only by repaying the Loan.",
     `${n.venue}'s terms prohibit wallets in the United States, so the app is not for US users.`,
     "USDC sent to a Card's custody account is not a repayment: it reduces no debt, and it goes to the Player of whichever Loan next collects it, who may be someone else.",
-    `Some Cards can only be moved under a transfer rule that ${n.vault} and the company that publishes the rule can change. If that rule stopped our program from moving such a Card, you could not get it back by repaying, and the pool's money would stay out until the rule was fixed.`,
+    `Some Cards can only be moved under a transfer rule that ${n.vault}, or the company that publishes the rule, can change at any time. If a change stopped our program from moving your Card, you could not take it back, repay to get it back or give it up until the change was undone, and the dates of your Loan would not wait: once it is undone, a Card whose grace period has ended can become ours at once.`,
     "The USDC issuer can freeze an account. A frozen pool, custody or Claim account blocks the payment that passes through it.",
     `Only ${n.vault}'s signature ties a Card to ${n.vault}. For most Cards the program pins no card collection: it lends only against a buyback price that ${n.vault} signed for that Card. For a Card held under a transfer rule, it also requires the Card to belong to ${n.vault}'s verified collection.`,
     "The admin can raise the Loan caps without an upgrade, up to hard limits of $500 per Loan and $5,000 in total.",
