@@ -53,11 +53,15 @@ export function CardScreen({ card }: { card: string }) {
 
     async function read() {
       const cardAddress = address(card);
+      // The three reads do not depend on each other, so they start together; a Drawn Loan answers without the other two.
+      const infoRead = fetchCardInfo(cardAddress);
+      const buybackRead = fetchBuyback(card);
+      infoRead.catch(() => undefined);
+      buybackRead.catch(() => undefined);
       const loan = await fetchLoanForCard(cardAddress);
       if (loan?.state === "drawn") return setLoaded({ kind: "loan", loan });
-      const info = await fetchCardInfo(cardAddress);
+      const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
-      const buyback = await fetchBuyback(card);
       // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
       const mine = loan
         ? loan.player === viewer

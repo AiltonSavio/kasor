@@ -80,14 +80,20 @@ export function isShortSeries(event: Raw): boolean {
   return /(^|-)updown(-|$)/.test(slug);
 }
 
-function kindOf(event: Raw, market: Raw, now: bigint, rounds: boolean): PredictKind | undefined {
+function kindOf(
+  event: Raw,
+  market: Raw,
+  now: bigint,
+  rounds: boolean,
+  shortSeries: boolean,
+): PredictKind | undefined {
   if (market.status !== "open") return undefined;
   if (market.provider === "bisonfi") {
     if (!rounds) return undefined;
     const openTime = int(market.openTime);
     return market.tradable === true && openTime !== undefined && openTime <= now ? "round" : undefined;
   }
-  if (market.provider !== "polymarket" || isShortSeries(event)) return undefined;
+  if (market.provider !== "polymarket" || (isShortSeries(event) && !shortSeries)) return undefined;
   if (event.category === "sports") return market.sportsMarketType === "moneyline" ? "sports" : undefined;
   if (event.category === "crypto") return market.sportsMarketType ? undefined : "crypto";
   return undefined;
@@ -100,7 +106,7 @@ function kindOf(event: Raw, market: Raw, now: bigint, rounds: boolean): PredictK
  */
 export function selectChoices(
   events: unknown[],
-  input: { now: bigint; deadline: bigint; rounds?: boolean; gap?: bigint },
+  input: { now: bigint; deadline: bigint; rounds?: boolean; gap?: bigint; shortSeries?: boolean },
 ): PredictChoice[] {
   const choices: PredictChoice[] = [];
   for (const raw of events) {
@@ -113,7 +119,13 @@ export function selectChoices(
     for (const m of markets) {
       const market = obj(m);
       if (!market) continue;
-      const kind = kindOf(event, market, input.now, input.rounds ?? ROUNDS_ENABLED);
+      const kind = kindOf(
+        event,
+        market,
+        input.now,
+        input.rounds ?? ROUNDS_ENABLED,
+        input.shortSeries ?? false,
+      );
       if (!kind) continue;
       const option = optionOf(market, kind);
       if (!option) continue;

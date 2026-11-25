@@ -238,3 +238,24 @@ describe("currentPacks: never a partial row", () => {
     expect(after.map((p) => p.code)).not.toContain(victim);
   });
 });
+
+describe("a cold evaluation checks the prices side by side", () => {
+  it("asks about machines at different prices at the same time, not one after another", async () => {
+    forgetPackList();
+    const cc = fakeCc(new Set());
+    let running = 0;
+    let peak = 0;
+    await evaluatePacks({
+      fetchFn: cc.fetchFn,
+      now: () => 13_000_000_000,
+      coreVerdict: async () => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running--;
+        return { shown: true, share: 1, method: "pulls" };
+      },
+    });
+    expect(peak).toBeGreaterThan(1);
+  });
+});

@@ -13,6 +13,7 @@ import {
 } from "./cc";
 import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, PACK_TYPES } from "./config";
+import { warmCardImage } from "./rip3d/cardImage";
 import type { AppWallet } from "./wallet/types";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -96,6 +97,8 @@ export async function ripPack(
     else await sleep(1500);
   }
   if (!card) throw new CcError("Collector Crypt did not open the pack in time", 504);
+  // The price can take a few seconds to appear; the image downloads meanwhile.
+  warmCardImage(card.imageUrl);
 
   onStage("pricing");
   let availability: BuybackAvailability = { available: false };

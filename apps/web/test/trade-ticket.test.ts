@@ -5,12 +5,15 @@ import {
   chipActive,
   chipBelowMinimum,
   clampAmount,
+  formatAmount,
   parseAmount,
   quickAmount,
   sliderSteps,
   stepOfAmount,
 } from "../src/lib/amount";
+import { drawRange } from "../src/lib/borrow";
 import { changeText, parseStats, type Stats, statsChange } from "../src/lib/marketStats";
+import { formatUsdc } from "../src/lib/money";
 import { RANGE_SECONDS, rangeStart } from "../src/lib/priceHistory";
 
 const stats = JSON.parse(
@@ -157,5 +160,37 @@ describe("a chip below the smallest Loan is disabled, with the minimum shown, no
     expect(chipBelowMinimum(wide, 0.25)).toBe(false);
     expect(chipBelowMinimum({ min: 10_000_000n, max: 20_000_000n }, 0.5)).toBe(false);
     expect(chipBelowMinimum({ min: 10_000_000n, max: 19_990_000n }, 0.5)).toBe(true);
+  });
+});
+
+describe("one maximum for the slider, the chips and the typed amount", () => {
+  const limits = {
+    maxDrawBps: 7500,
+    feeBps: 100,
+    minDraw: 10_000_000n,
+    maxLoan: 200_000_000n,
+    maxOutstanding: 1_000_000_000n,
+    windowBufferSecs: 4n * 3600n,
+    minTimeLeftSecs: 2n * 3600n,
+    maxWindowSecs: 72n * 3600n,
+    longestLoanSecs: undefined,
+  };
+
+  it("offers whole cents only: a Card worth $15.30 borrows up to $11.47, not $11.475", () => {
+    expect(drawRange(15_300_000n, limits)?.max).toBe(11_470_000n);
+  });
+
+  it("types the slider's top and the Max chip as the amount the sentence names, never a cent over", () => {
+    for (let buyback = 13_400_000n; buyback < 400_000_000n; buyback += 137_311n) {
+      const range = drawRange(buyback, limits);
+      if (!range) continue;
+      const named = formatUsdc(range.max).replace("$", "");
+      const top = formatAmount(amountAtStep(range, sliderSteps(range)));
+      const chip = formatAmount(quickAmount(range, 1));
+      expect(top, `slider top, Card ${buyback}`).toBe(named);
+      expect(chip, `Max chip, Card ${buyback}`).toBe(named);
+      expect(parseAmount(top)).toBeLessThanOrEqual(range.max);
+      expect(stepOfAmount(range, parseAmount(chip) ?? 0n)).toBe(sliderSteps(range));
+    }
   });
 });

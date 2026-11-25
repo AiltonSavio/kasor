@@ -7,6 +7,7 @@ import {
   chipActive,
   chipBelowMinimum,
   clampAmount,
+  formatAmount,
   parseAmount,
   quickAmount,
   sliderSteps,
@@ -15,7 +16,7 @@ import {
 import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
   deadlineFor,
-  drawRange,
+  drawLimit,
   formatDeadline,
   formatTimeLeft,
   LEVERAGES,
@@ -23,6 +24,7 @@ import {
   type Limits,
   type Side,
   summarise,
+  tooLittleToBorrow,
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
@@ -39,7 +41,7 @@ import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { placeSimulatedBet } from "@/lib/predict/sim";
-import { gapSecondsFor } from "@/lib/predict/switches";
+import { gapSecondsFor, shortSeriesFor } from "@/lib/predict/switches";
 import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
@@ -48,6 +50,7 @@ import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
+import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
 import { PinnedBar } from "./PinnedBar";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
@@ -103,11 +106,6 @@ const contractsText = (micro: bigint) => {
 const DEFAULT_LEVERAGE: Leverage = 3;
 const RANGES: ChartRange[] = ["1H", "1D", "1W"];
 
-const dollars = (units: bigint) => {
-  const cents = (units + 5_000n) / 10_000n;
-  return `${(cents / 100n).toString()}.${(cents % 100n).toString().padStart(2, "0")}`;
-};
-
 /**
  * The trade ticket: the Card small with what can be borrowed, Perps or Predictions, the market with its live price and
  * 24-hour change, its chart, the amount, the leverage, what the order will be, and Long and Short as the two actions.
@@ -145,7 +143,7 @@ export function TradeTicket({
     quote?: Quote | "none";
   };
 }) {
-  const loanRange = drawRange(reveal.buyback, limits);
+  const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   const [tab, setTab] = useState<Tab>(preview?.tab ?? "perps");
   const wide = useWide();
   // On the Predictions tab the amount borrowed is the amount bet, so its lowest is raised to the smallest order.
@@ -161,7 +159,7 @@ export function TradeTicket({
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
   const [amountText, setAmountText] = useState(() =>
-    loanRange ? dollars(quickAmount(loanRange, 0.5)).replace(/\.00$/, "") : "",
+    loanRange ? formatAmount(quickAmount(loanRange, 0.5)) : "",
   );
   const [emailText, setEmailText] = useState("");
   const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
@@ -255,6 +253,7 @@ export function TradeTicket({
             now,
             deadline: loanDeadline.ok ? loanDeadline.deadline : 0n,
             gap: gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
+            shortSeries: shortSeriesFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
           }),
     [preview, feed.events, now, loanDeadline],
   );
@@ -500,21 +499,24 @@ export function TradeTicket({
           ) : (
             <>
               <div className="amount-row">
-                <label className="amount-field">
-                  <span className="visually-hidden">Amount to borrow in dollars</span>
-                  <span className="amount-sign" aria-hidden="true">
-                    $
-                  </span>
-                  <input
-                    className="amount-input"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={amountText}
-                    disabled={busy}
-                    aria-invalid={!inRange}
-                    onChange={(e) => setAmountText(e.target.value)}
-                  />
-                </label>
+                <div className="amount-main">
+                  <label className="amount-field">
+                    <span className="visually-hidden">Amount to borrow in dollars</span>
+                    <span className="amount-sign" aria-hidden="true">
+                      $
+                    </span>
+                    <input
+                      className="amount-input"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={amountText}
+                      disabled={busy}
+                      aria-invalid={!inRange}
+                      onChange={(e) => setAmountText(e.target.value)}
+                    />
+                  </label>
+                  <LimitInfo binding={binding} />
+                </div>
                 <div className="quick-picks">
                   {(
                     [
@@ -533,9 +535,7 @@ export function TradeTicket({
                           : "quick-pick"
                       }
                       disabled={busy || !range || chipBelowMinimum(range, share)}
-                      onClick={() =>
-                        range && setAmountText(dollars(quickAmount(range, share)).replace(/\.00$/, ""))
-                      }
+                      onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
                     >
                       {label}
                       {range && chipBelowMinimum(range, share) ? (
@@ -558,16 +558,11 @@ export function TradeTicket({
                   style={{
                     ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
                   }}
-                  onChange={(e) =>
-                    setAmountText(dollars(amountAtStep(range, Number(e.target.value))).replace(/\.00$/, ""))
-                  }
+                  onChange={(e) => setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))))}
                 />
               ) : null}
               {!range ? (
-                <p className="error">
-                  This Card is too small to borrow against: the smallest amount to borrow is{" "}
-                  {formatUsdc(limits.minDraw)}.
-                </p>
+                <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
               ) : !inRange ? (
                 <p className="muted amount-note" role="status">
                   Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.

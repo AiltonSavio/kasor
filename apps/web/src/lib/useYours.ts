@@ -109,10 +109,13 @@ export async function readCardInfo(
     };
   }
   if (found.owner === TOKEN_PROGRAM_ADDRESS) {
+    // The holder does not depend on the Metadata, so it is asked at the same time instead of after the image.
+    const holder = readers.holder(card);
+    holder.catch(() => undefined);
     const metadata = await readers.metadata(card);
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
-    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), readers.holder(card)]);
+    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), holder]);
     return {
       standard: "pnft",
       borrowable: pnft.borrowable,

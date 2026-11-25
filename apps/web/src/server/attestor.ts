@@ -60,6 +60,7 @@ export type AttestReason =
   | "above-share-limit"
   | "above-loan-cap"
   | "above-total-cap"
+  | "above-pool-funds"
   | "collector-crypt-unreachable"
   | "chain-unreachable"
   | (string & {});

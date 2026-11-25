@@ -38,6 +38,8 @@ export const PLAIN: Record<string, string> = {
   "above-loan-cap": "That amount is above the largest single loan. Go back and choose a smaller amount.",
   "above-total-cap": POOL_FULL,
   "above-total-cap-forfeited-principal": POOL_FULL,
+  "above-pool-funds":
+    "The pool does not have that much to lend right now. Try a smaller amount, or come back later.",
   "buyback-allowance-too-low": ALLOWANCE,
   "buyback-allowance-unavailable": ALLOWANCE,
   "player-not-allowed": TEST_LIST,

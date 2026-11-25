@@ -4999,3 +4999,10 @@ body:has(.pinned-bar) {
     height: 72px;
   }
 }
+
+.amount-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}

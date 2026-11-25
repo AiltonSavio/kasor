@@ -34,6 +34,11 @@ describe("why the Attestor refused, in a Player's words", () => {
     }
   });
 
+  it("says the pool has too little to lend and offers a smaller amount, which can still work", () => {
+    expect(refuse("above-pool-funds")).toMatch(/does not have that much.*smaller amount/);
+    expect(cannotBorrowReason("above-pool-funds")).toBe(false);
+  });
+
   it("never uses the program's words", () => {
     for (const reason of [
       "buyback-allowance-too-low",

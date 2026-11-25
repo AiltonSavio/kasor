@@ -14,6 +14,7 @@ import {
   REAL_PRICE,
   REAL_QUOTE,
   REAL_WINDOW_END,
+  setPoolFunds,
   UNSET_TREASURY,
   USDC,
   world,
@@ -212,5 +213,42 @@ describe("what the preflight does not do", () => {
       kind: "unavailable",
       reason: "chain-unreachable",
     });
+  });
+});
+
+describe("the Pool's own funds limit a Draw, in the preflight and the real path alike", () => {
+  it("refuses a principal above what the Pool holds, and accepts one that fits to the unit", async () => {
+    const t = await setup({});
+    await setPoolFunds(t.w.state, 20n * USDC);
+    const fits = await preflightDraw(
+      { player: t.request.player, principal: (20n * USDC).toString() },
+      t.deps,
+    );
+    expect(fits.ok).toBe(true);
+    await setPoolFunds(t.w.state, 20n * USDC - 1n);
+    const short = await preflightDraw(
+      { player: t.request.player, principal: (20n * USDC).toString() },
+      t.deps,
+    );
+    expect(short).toMatchObject({ ok: false, kind: "refused", reason: "above-pool-funds" });
+    const real = await attestDraw(t.request, t.deps);
+    expect(real).toMatchObject({ ok: false, kind: "refused", reason: "above-pool-funds" });
+    expect(t.signs()).toBe(0);
+  });
+
+  it("leaves a Pool account that is not there to the program, as before", async () => {
+    const t = await setup({});
+    const out = await preflightDraw({ player: t.request.player, principal: (20n * USDC).toString() }, t.deps);
+    expect(out.ok).toBe(true);
+  });
+
+  it("says the chain could not be reached when the Pool's account cannot be read", async () => {
+    const t = await setup({});
+    const chain = { ...t.deps.chain, getAccount: async () => Promise.reject(new Error("rpc down")) };
+    const out = await preflightDraw(
+      { player: t.request.player, principal: (20n * USDC).toString() },
+      { ...t.deps, chain },
+    );
+    expect(out).toMatchObject({ ok: false, kind: "unavailable", reason: "chain-unreachable" });
   });
 });

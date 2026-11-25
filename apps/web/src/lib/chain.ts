@@ -1,4 +1,4 @@
-import { fetchMaybeConfig, findConfigPda } from "@card-margin/sdk";
+import { fetchMaybeConfig, findConfigPda, findPoolTokenAddress } from "@card-margin/sdk";
 import {
   AccountRole,
   type Address,
@@ -69,6 +69,18 @@ export async function readDrawConfig(): Promise<DrawConfig> {
 
 export type LimitsRead = { limits: Limits; source: "chain" | "spec" };
 
+/** What the Pool's USDC token account holds; undefined when it cannot be read, which leaves the Pool's funds out of the limit. */
+async function readPoolFunds(usdcMint: Address): Promise<bigint | undefined> {
+  try {
+    const { value } = await rpc
+      .getTokenAccountBalance(await findPoolTokenAddress(usdcMint), { commitment: "confirmed" })
+      .send();
+    return BigInt(value.amount);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The Config's limits from the chain; the spec's table when the Config cannot be read. */
 export async function readLimits(): Promise<LimitsRead> {
   try {
@@ -76,9 +88,16 @@ export async function readLimits(): Promise<LimitsRead> {
     const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
     if (account.exists) {
       const l = account.data.limits;
+      const poolFunds = await readPoolFunds(account.data.usdcMint);
       return {
         source: "chain",
         limits: {
+          totals: {
+            outstandingPrincipal: account.data.outstandingPrincipal,
+            forfeitedUnpaid: account.data.forfeitedUnpaid,
+            maxOutstanding: l.maxOutstanding,
+          },
+          ...(poolFunds === undefined ? {} : { poolFunds }),
           maxDrawBps: l.maxDrawBps,
           feeBps: l.feeBps,
           minDraw: l.minDraw,

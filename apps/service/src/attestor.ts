@@ -1,6 +1,7 @@
 import {
   type CollectorCryptQuote,
   type Config,
+  drawCeiling,
   FOUNDATION_RULE_SET_ADDRESS,
   findCardMarginPda,
   findPnftMetadataAddress,
@@ -8,10 +9,12 @@ import {
   getDrawInstructions,
   getDrawPnftInstructions,
   LoanState,
+  openAllowance,
   PNFT_SETTLE_MEMO_MAX_LEN,
   STANDARD_CORE,
   STANDARD_PNFT,
   TERMS_VERSION,
+  totalAllowance,
   verifyDrawTransaction,
 } from "@card-margin/sdk";
 import {
@@ -40,6 +43,7 @@ import { type EmailStore, isEmail } from "./email";
 import {
   checkRuleSetRevision,
   custodyHolding,
+  decodeTokenAccount,
   type PnftProblem,
   readCustodyHolding,
   readPnftMetadata,
@@ -143,6 +147,7 @@ export type RefusalReason =
   | "above-share-limit"
   | "above-loan-cap"
   | "above-total-cap"
+  | "above-pool-funds"
   | "treasury-not-set"
   | "above-total-cap-forfeited-principal"
   | "player-not-allowed"
@@ -400,7 +405,12 @@ function configRefusal(config: Config): Refusal | null {
  * Price (only when a price is known), the largest single Loan, and the cap on open principal with, and then counting,
  * forfeited principal not yet paid back.
  */
-function sizeRefusal(config: Config, principal: bigint, price: bigint | undefined): Refusal | null {
+function sizeRefusal(
+  config: Config,
+  principal: bigint,
+  price: bigint | undefined,
+  poolFunds: bigint | undefined,
+): Refusal | null {
   const limits = config.limits;
   if (principal < limits.minDraw)
     return { reason: "below-smallest-draw", message: "The principal is below the smallest Draw." };
@@ -412,17 +422,37 @@ function sizeRefusal(config: Config, principal: bigint, price: bigint | undefine
   }
   if (principal > limits.maxLoan)
     return { reason: "above-loan-cap", message: "The principal is above the largest single Loan." };
-  if (config.outstandingPrincipal + principal > limits.maxOutstanding) {
+  const totals = totalsOf(config);
+  if (principal > openAllowance(totals)) {
     return { reason: "above-total-cap", message: "The Pool's total outstanding would pass its cap." };
   }
-  if (config.outstandingPrincipal + config.forfeitedUnpaid + principal > limits.maxOutstanding) {
+  if (principal > totalAllowance(totals)) {
     return {
       reason: "above-total-cap-forfeited-principal",
       message:
         "Principal of forfeited Loans not yet paid back, with the open Loans, would pass the Pool's cap.",
     };
   }
+  // Every limit above held, so the Pool's funds bind exactly when `drawCeiling` names them and the principal is over what it gives.
+  const ceiling = drawCeiling({
+    cardShare: price === undefined ? principal : (price * BigInt(limits.maxDrawBps)) / BPS,
+    maxLoan: limits.maxLoan,
+    totals: totalsOf(config),
+    poolFunds,
+  });
+  if (ceiling.binding === "pool" && principal > ceiling.max) {
+    return {
+      reason: "above-pool-funds",
+      message: "The Pool does not hold enough USDC to lend this principal.",
+    };
+  }
   return null;
+}
+
+/** What the Pool's USDC token account holds; undefined when the account is not there, which the program itself then refuses. */
+async function readPoolFunds(chain: Chain, config: Config): Promise<bigint | undefined> {
+  const account = await chain.getAccount(await findPoolTokenAddress(config.usdcMint));
+  return account ? (decodeTokenAccount(account.data)?.amount ?? undefined) : undefined;
 }
 
 const totalsOf = (config: Config): AttestTotals => ({
@@ -524,7 +554,13 @@ export async function preflightDraw(
     });
     if (refusal) return result(refusal);
   }
-  const tooBig = sizeRefusal(config, principal, price);
+  let poolFunds: bigint | undefined;
+  try {
+    poolFunds = await readPoolFunds(deps.chain, config);
+  } catch (error) {
+    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+  }
+  const tooBig = sizeRefusal(config, principal, price, poolFunds);
   if (tooBig) return result(refuse(tooBig.reason, tooBig.message));
   return { ok: true, totals };
 }
@@ -802,7 +838,13 @@ async function attest(
   }
 
   const price = BigInt(quote.price);
-  const tooBig = sizeRefusal(config, principal, price);
+  let poolFunds: bigint | undefined;
+  try {
+    poolFunds = await readPoolFunds(deps.chain, config);
+  } catch (error) {
+    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+  }
+  const tooBig = sizeRefusal(config, principal, price, poolFunds);
   if (tooBig) return refuse(tooBig.reason, tooBig.message);
   const fee = (principal * BigInt(limits.feeBps) + BPS - 1n) / BPS;
   if (fee > maxFee) return refuse("fee-above-max", "The fee is higher than the most the Player accepted.");
