@@ -76,7 +76,8 @@ export const PLAIN: Record<string, string> = {
   "card-not-collector-crypts": "This Card is not one we can lend against.",
   "card-encumbered":
     "This Card is locked, or someone else has a permission on it, so we cannot lend against it.",
-  "card-not-held": "This Card is not in your wallet's main account for it, so it cannot be deposited from here.",
+  "card-not-held":
+    "This Card is not in your wallet's main account for it, so it cannot be deposited from here.",
   "rule-set-not-allowed": "This Card's transfer rules are not ones we accept, so we cannot lend against it.",
   "rule-set-revision-unreviewed":
     "The rules for this kind of Card changed and we have not checked them yet, so we cannot lend against it right now.",
