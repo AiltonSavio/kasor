@@ -22,6 +22,13 @@ describe("popoverPlacement", () => {
     expect(b.left + popoverPlacement(b, pop, view).left).toBe(78); // 390 - 12 - 300
   });
 
+  it("grows out of the button: the origin is where the button sits along the popover", () => {
+    const b = { left: 350, width: 24, top: 300, bottom: 324 };
+    const { left, originX } = popoverPlacement(b, pop, view);
+    expect(left).toBe(-272);
+    expect(originX).toBe(284); // the button's centre, 12 + 272 from the popover's left edge
+  });
+
   it("opens above when it does not fit below and there is more room above", () => {
     const b = { left: 175, width: 24, top: 760, bottom: 784 };
     expect(popoverPlacement(b, pop, view).above).toBe(true);

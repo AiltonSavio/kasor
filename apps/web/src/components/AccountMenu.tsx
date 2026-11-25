@@ -4,6 +4,8 @@ import Link from "next/link";
 import { type KeyboardEvent, useEffect, useId, useReducer, useRef } from "react";
 import { accountMenuReducer, initialMenu, menuFocusTarget, shortAddress } from "@/lib/accountMenu";
 import { CARDS } from "@/lib/routes";
+import { usePresence } from "@/lib/usePresence";
+import { useToast } from "./Toasts";
 import { useWallet } from "./WalletContext";
 
 const menuItems = (root: HTMLElement | null) => [
@@ -17,6 +19,7 @@ const menuItems = (root: HTMLElement | null) => [
  */
 export function AccountMenu({ address, defaultOpen = false }: { address: string; defaultOpen?: boolean }) {
   const { chooseWallet, openAccount } = useWallet();
+  const toast = useToast();
   const [menu, dispatch] = useReducer(
     accountMenuReducer,
     defaultOpen ? { ...initialMenu, open: true } : initialMenu,
@@ -24,6 +27,7 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const { present, closing } = usePresence(menu.open, 120);
 
   const close = (refocus: boolean) => {
     dispatch({ type: "close" });
@@ -39,13 +43,6 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [menu.open]);
-
-  // "Copied" shows for a moment, then the menu closes.
-  useEffect(() => {
-    if (!menu.copied) return;
-    const t = setTimeout(() => dispatch({ type: "close" }), 900);
-    return () => clearTimeout(t);
-  }, [menu.copied]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!menu.open) return;
@@ -68,7 +65,8 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(address);
-      dispatch({ type: "copied" });
+      close(true);
+      toast("Address copied");
     } catch {
       close(true); // clipboard blocked: the full address is in the balance dialog to select
     }
@@ -89,13 +87,13 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
       >
         {shortAddress(address)}
       </button>
-      {menu.open ? (
-        <div className="menu" role="menu" id={id} aria-label="Account">
+      {present ? (
+        <div className={closing ? "menu closing" : "menu"} role="menu" id={id} aria-label="Account">
           <Link href={CARDS} role="menuitem" className="menu-item" onClick={() => close(false)}>
             Your Cards
           </Link>
           <button type="button" role="menuitem" className="menu-item" onClick={copy}>
-            {menu.copied ? "Copied" : "Copy address"}
+            Copy address
           </button>
           <button
             type="button"

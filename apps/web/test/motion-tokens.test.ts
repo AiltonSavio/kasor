@@ -58,3 +58,16 @@ describe("the amount slider", () => {
     );
   });
 });
+
+describe("dropdowns, popovers and toasts", () => {
+  it("grow out of their button in 200 ms and leave in 120 ms", () => {
+    expect(css).toMatch(/\.menu \{\s*transform-origin: top right;\s*animation: pop-in var\(--dur-quick\)/);
+    expect(css).toMatch(/\.menu\.closing,\s*\.info-pop\.closing \{\s*animation: pop-out 120ms/);
+  });
+
+  it("toasts rise 12 px in 200 ms and leave in 150 ms, fading only under reduced motion", () => {
+    expect(css).toMatch(/animation: toast-in var\(--dur-quick\) var\(--ease-out\)/);
+    expect(css).toMatch(/\.toast\.leaving \{\s*animation: toast-out 150ms/);
+    expect(css).toMatch(/\.toast \{\s*animation-name: content-in/);
+  });
+});

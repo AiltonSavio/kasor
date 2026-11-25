@@ -1,7 +1,16 @@
 "use client";
 
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { popoverPlacement } from "@/lib/popover";
+import { usePresence } from "@/lib/usePresence";
 
 /**
  * A small "i" button that opens a popover with the explanation, so a screen does not carry paragraphs. A disclosure: the
@@ -20,10 +29,15 @@ export function Info({
   id?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<{ left: number; above: boolean }>({ left: 0, above: false });
+  const [place, setPlace] = useState<{ left: number; above: boolean; originX: number }>({
+    left: 0,
+    above: false,
+    originX: 12,
+  });
   const root = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLSpanElement>(null);
+  const { present, closing } = usePresence(open, 120);
   const own = useId();
   const popId = id ?? own;
 
@@ -79,9 +93,9 @@ export function Info({
       <span
         id={popId}
         ref={pop}
-        className={place.above ? "info-pop above" : "info-pop"}
-        style={{ left: place.left }}
-        hidden={!open}
+        className={`info-pop${place.above ? " above" : ""}${closing ? " closing" : ""}`}
+        style={{ left: place.left, "--ox": `${place.originX}px` } as CSSProperties}
+        hidden={!present}
       >
         {children}
       </span>

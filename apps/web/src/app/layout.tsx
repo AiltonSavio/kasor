@@ -7,6 +7,7 @@ import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
 import { RipProvider } from "@/components/RipProvider";
+import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
@@ -22,25 +23,27 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable}`} data-scroll-behavior="smooth">
       <body>
-        <WalletProvider>
-          <GuideProvider>
-            <RipProvider>
-              {children}
-              <footer className="site-foot">
-                <DevnetStrip />
-                <GuideLink className="link" />
-                {termsAvailable(TERMS_AVAILABLE_NOW) ? (
-                  <>
-                    {" · "}
-                    <Link href="/terms">Terms</Link>
-                  </>
-                ) : null}
-              </footer>
-              <ConnectDialog />
-              <AccountDialog />
-            </RipProvider>
-          </GuideProvider>
-        </WalletProvider>
+        <ToastProvider>
+          <WalletProvider>
+            <GuideProvider>
+              <RipProvider>
+                {children}
+                <footer className="site-foot">
+                  <DevnetStrip />
+                  <GuideLink className="link" />
+                  {termsAvailable(TERMS_AVAILABLE_NOW) ? (
+                    <>
+                      {" · "}
+                      <Link href="/terms">Terms</Link>
+                    </>
+                  ) : null}
+                </footer>
+                <ConnectDialog />
+                <AccountDialog />
+              </RipProvider>
+            </GuideProvider>
+          </WalletProvider>
+        </ToastProvider>
       </body>
     </html>
   );
