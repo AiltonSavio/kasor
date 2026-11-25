@@ -35,3 +35,7 @@ One term per thing.
 | Forfeiture | What happens to a Card whose Loan was not repaid or settled once the Grace Period is over: anyone may call `forfeit`, the Card goes to the Treasury, the debt is cleared and the Player receives nothing above it. The Pool's principal stays counted against the cap as forfeited principal until the admin pays it back. |
 | Treasury | The one wallet named in the Config that receives every forfeited Card, never the caller. |
 | Receipt account | The Custody's own USDC account, where `cc_buyback` pays a Settle and which the same instruction sweeps and closes. USDC sent there from outside a Settle reduces no debt and goes to the Player of whichever Loan next sweeps it. |
+| pNFT | A programmable NFT (Token Metadata `ProgrammableNonFungible`) of Collector Crypt's verified collection, a Card of the second standard. Its Loan has `standard` 1 and its mint is the Loan's Card. |
+| Payer | The plain wallet that signs a pNFT transfer, pays for the accounts it creates and receives the TokenRecord and token account it closes. At a Deposit it is the Player; at the other instructions it is a separate signer. |
+| Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT token account in a Settle. |
+

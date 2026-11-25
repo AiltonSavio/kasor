@@ -1,0 +1,118 @@
+[
+ {
+  "file": "fixtures/mpl_token_metadata.devnet.so",
+  "cluster": "devnet",
+  "slot": 525747991,
+  "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+  "programData": "PwDiXFxQsGra4sFFTT8r1QWRMd4vfumiWC1jfWNfdYT",
+  "deploySlot": "363279440",
+  "sha256": "1fd50aad73e9bda42efc4f87432dd953d693c17d26f7605ae45c4b1033735f83",
+  "bytes": 705640
+ },
+ {
+  "file": "fixtures/mpl_token_auth_rules.devnet.so",
+  "cluster": "devnet",
+  "slot": 525747993,
+  "program": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg",
+  "programData": "BXPrcDXuxa4G7m5qj4hu9Fs48sAPJqsjK5Y5S8qxH44J",
+  "deploySlot": "314176504",
+  "sha256": "ce8fb4259b00835fcbf4effb8a8862ae9fc7ea7699a4cef5596c36fb6e731e0b",
+  "bytes": 719808
+ },
+ {
+  "file": "fixtures/rule_set.devnet.json",
+  "cluster": "devnet",
+  "slot": 525747995,
+  "account": "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9",
+  "owner": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg",
+  "sha256": "2a1f94cc181d273ef1ad8ef812a74205307d316607004947ff71ff5df3cd4938",
+  "bytes": 4837,
+  "lamports": 34556400
+ },
+ {
+  "file": "fixtures/mpl_token_metadata.mainnet.so",
+  "cluster": "mainnet",
+  "slot": 473297344,
+  "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+  "programData": "PwDiXFxQsGra4sFFTT8r1QWRMd4vfumiWC1jfWNfdYT",
+  "deploySlot": "380725176",
+  "sha256": "99ee61a5159e15a359b01298b52c9f9f912eb19e47bdfe83987c16de52a4b1ff",
+  "bytes": 707448
+ },
+ {
+  "file": "fixtures/mpl_token_auth_rules.mainnet.so",
+  "cluster": "mainnet",
+  "slot": 473297347,
+  "program": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg",
+  "programData": "BXPrcDXuxa4G7m5qj4hu9Fs48sAPJqsjK5Y5S8qxH44J",
+  "deploySlot": "208810372",
+  "sha256": "ac8d520928ebc63196250a228200c94a1f4eff48884350d3c545c318b5ca601b",
+  "bytes": 698840
+ },
+ {
+  "file": "fixtures/rule_set.mainnet.json",
+  "cluster": "mainnet",
+  "slot": 473297348,
+  "account": "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9",
+  "owner": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg",
+  "sha256": "4682add7cc1092983fa928d15cc796f868adb536832f5ac125488947ddeca4ad",
+  "bytes": 19001,
+  "lamports": 133137841
+ },
+ {
+  "file": "fixtures/pnft_mint.devnet.json",
+  "cluster": "devnet",
+  "slot": 525748004,
+  "account": "D99iUG9n5xhP35KE6mNDyfPzKXzyidT3D3q64iu4WfZx",
+  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "sha256": "60a69a7dc4640327dbd2c2f300c2f9fdb24de4d9512821aeaa7b81f90c67ca24",
+  "bytes": 82,
+  "lamports": 1461600
+ },
+ {
+  "file": "fixtures/pnft_metadata.devnet.json",
+  "cluster": "devnet",
+  "slot": 525748005,
+  "account": "GFiqxuYKXfHzRUufJPm3rDt3UEcSUFJBGwp4oSCskcD7",
+  "owner": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+  "sha256": "8155c91e55c8aa597e0c15ff927194fae8dcbeb2c30ed6800bd91d40cc71b187",
+  "bytes": 607,
+  "lamports": 15115600
+ },
+ {
+  "file": "fixtures/pnft_master_edition.devnet.json",
+  "cluster": "devnet",
+  "slot": 525748007,
+  "account": "3Buzb5pKEu2YBTo4Hb3TSrMuGsfzNxyspocXhnjtmbgW",
+  "owner": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+  "sha256": "63c7037fcf1fb9b96a042d5f7bb0df4fe71bbe558ae96dbe2d4df4e5f2ad8050",
+  "bytes": 20,
+  "lamports": 1030080
+ },
+ {
+  "file": "fixtures/pnft_token_account.devnet.json",
+  "cluster": "devnet",
+  "slot": 525748008,
+  "account": "AjRQujMhNE38vYva3e3uaJ7B2ZyGK1wTfNtzd5Ltxf72",
+  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "sha256": "ff3e6ee10ff622cd2383866907c7101a562c40dcc0db986c9a1cb4c743e7f056",
+  "bytes": 165,
+  "lamports": 2039280
+ },
+ {
+  "file": "fixtures/pnft_token_record.devnet.json",
+  "cluster": "devnet",
+  "slot": 525748009,
+  "account": "6QacBkFZB1Ht12pcj4Hj9sF3A735zMYPuhc8uanHPc2X",
+  "owner": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+  "sha256": "04d1cf5d9172dd3104c273f6a3171f682aa8012519796517523edac6b4c4e538",
+  "bytes": 80,
+  "lamports": 1447680
+ },
+ {
+  "note": "pNFT used",
+  "mint": "D99iUG9n5xhP35KE6mNDyfPzKXzyidT3D3q64iu4WfZx",
+  "holder": "MidJLFXyuVs6s7kKuc9BtwZ22jzJ9zNz6T32RKHen4u",
+  "tokenAccount": "AjRQujMhNE38vYva3e3uaJ7B2ZyGK1wTfNtzd5Ltxf72"
+ }
+]

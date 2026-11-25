@@ -1019,3 +1019,81 @@ fn an_executable_player_with_an_empty_receipt_account_is_credited_only_the_loans
 fn an_executable_player_with_a_funded_receipt_account_is_credited_only_the_loans_rent() {
     executable_player_with_a_receipt(7);
 }
+
+/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
+/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
+fn only_the_first_error(error: &str, first: &str, second: &str) {
+    assert!(error.contains(first), "expected {first}, got\n{error}");
+    assert!(
+        !error.contains(second),
+        "{second} must come after {first}, got\n{error}"
+    );
+}
+
+#[test]
+fn order_forfeit_checks_the_loan_number_before_the_state_and_the_version() {
+    let mut f = fx_from(setup());
+    f.s.w.h.patch(&loan_address(&f.s.card), |d| d[8] = 9);
+    let error = forfeit(&mut f, 2).expect_err("three faults");
+    only_the_first_error(&error, "LoanNumberMismatch", "LoanNotDrawn");
+    assert!(!error.contains("UnknownLoanVersion"), "{error}");
+}
+
+#[test]
+fn order_forfeit_checks_the_state_before_the_version() {
+    let mut f = fx_from(setup());
+    f.s.w.h.patch(&loan_address(&f.s.card), |d| d[8] = 9);
+    let error = forfeit(&mut f, 1).expect_err("two faults");
+    only_the_first_error(&error, "LoanNotDrawn", "UnknownLoanVersion");
+}
+
+#[test]
+fn order_forfeit_checks_the_version_before_the_treasury_and_the_time() {
+    let mut f = fx();
+    f.s.w.h.patch(&loan_address(&f.s.card), |d| d[8] = 1);
+    set_config(&mut f.s.w, |c| c.treasury = Pubkey::default());
+    let ix = forfeit_ix(
+        &f.caller.pubkey(),
+        &f.s.player.pubkey(),
+        &f.s.card,
+        &f.s.collection,
+        &Pubkey::default(),
+        1,
+    );
+    let caller = Keypair::from_bytes(&f.caller.to_bytes()).unwrap();
+    let error = f.s.w.h.send(&caller, &[], &[ix]).expect_err("three faults");
+    only_the_first_error(&error, "ForfeitNeedsVersion3", "TreasuryNotSet");
+    assert!(!error.contains("ForfeitNotOpen"), "{error}");
+}
+
+#[test]
+fn order_forfeit_checks_the_treasury_before_the_time() {
+    let mut f = fx();
+    set_config(&mut f.s.w, |c| c.treasury = Pubkey::default());
+    let ix = forfeit_ix(
+        &f.caller.pubkey(),
+        &f.s.player.pubkey(),
+        &f.s.card,
+        &f.s.collection,
+        &Pubkey::default(),
+        1,
+    );
+    let caller = Keypair::from_bytes(&f.caller.to_bytes()).unwrap();
+    let error = f.s.w.h.send(&caller, &[], &[ix]).expect_err("two faults");
+    only_the_first_error(&error, "TreasuryNotSet", "ForfeitNotOpen");
+}
+
+/// Core forfeiture refuses a Loan of another standard even past its opening time; the Card stays in the Custody.
+#[test]
+fn a_loan_of_another_standard_is_not_forfeited_by_the_core_instruction() {
+    for standard in [1u8, 2, 255] {
+        let mut f = fx();
+        open_at(&mut f, 0);
+        f.s.w
+            .h
+            .patch(&loan_address(&f.s.card), |d| d[12] = standard);
+        refused(&mut f, 1, "WrongCardStandard");
+        f.s.w.h.patch(&loan_address(&f.s.card), |d| d[12] = 0);
+        forfeit(&mut f, 1).expect("a Core Loan is forfeited");
+    }
+}

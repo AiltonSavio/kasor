@@ -1,0 +1,443 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  type Address,
+  address,
+  generateKeyPair,
+  generateKeyPairSigner,
+  getAddressDecoder,
+  getAddressEncoder,
+  getAddressFromPublicKey,
+  getBase64Encoder,
+  lamports,
+} from "@solana/kit";
+import type { LiteSVM } from "litesvm";
+import { describe, expect, it } from "vitest";
+import {
+  AUTH_RULES_PROGRAM_ADDRESS,
+  buildSignedTransaction,
+  COLLECTOR_CRYPT_PNFT_COLLECTION,
+  decodeConfig,
+  decodeLoan,
+  decodePnftMetadata,
+  FOUNDATION_RULE_SET_ADDRESS,
+  findConfigPda,
+  findPnftAddresses,
+  findPnftEditionAddress,
+  findPnftMetadataAddress,
+  findPnftTokenAddress,
+  findPoolTokenAddress,
+  findProgramDataAddress,
+  findTokenRecordAddress,
+  forfeitStart,
+  getCreateLookupTableInstructions,
+  getDepositPnftInstructions,
+  getDrawPnftInstructions,
+  getForfeitPnftInstructions,
+  getFundPoolInstructionAsync,
+  getInitializeInstructionAsync,
+  getPnftLookupTableAddresses,
+  getReclaimPnftInstructions,
+  getSetTreasuryInstructionAsync,
+  getSettlePnftInstructions,
+  LoanState,
+  latestRuleSetRevision,
+  policyRentDestination,
+  STANDARD_PNFT,
+  TERMS_VERSION,
+  TOKEN_METADATA_PROGRAM_ADDRESS,
+  TOKEN_STANDARD_PROGRAMMABLE_NFT,
+  transactionSize,
+} from "../src";
+import {
+  CC_PROGRAM,
+  newSvm,
+  POLICY,
+  send,
+  setTokenAccount,
+  tokenBalance,
+  USDC,
+  USDC_MINT,
+  usdcAccountOf,
+} from "./litesvm";
+import { testQuote } from "./quote";
+
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const pnftFixtures = here("../../../programs/card_margin/tests/fixtures/pnft/");
+const cluster = process.env.PNFT_CLUSTER ?? "devnet";
+
+interface FlatAccount {
+  pubkey: string;
+  owner: string;
+  lamports: number;
+  data: string;
+}
+
+function flat(file: string): FlatAccount {
+  return JSON.parse(readFileSync(`${pnftFixtures}${file}.json`, "utf8"));
+}
+
+function bytes(file: string): Uint8Array {
+  return new Uint8Array(getBase64Encoder().encode(flat(file).data));
+}
+
+function setFlat(svm: LiteSVM, key: Address, file: string, patch?: (data: Uint8Array) => void) {
+  const account = flat(file);
+  const data = bytes(file);
+  patch?.(data);
+  svm.setAccount({
+    address: key,
+    data,
+    executable: false,
+    lamports: lamports(BigInt(account.lamports)),
+    programAddress: address(account.owner),
+    space: BigInt(data.length),
+  });
+}
+
+const MINT = address(flat("pnft_mint.devnet").pubkey);
+
+describe("the pNFT addresses and decoders", () => {
+  it("derive the fixture pNFT's own accounts", async () => {
+    expect(await findPnftMetadataAddress(MINT)).toBe(flat("pnft_metadata.devnet").pubkey);
+    expect(await findPnftEditionAddress(MINT)).toBe(flat("pnft_master_edition.devnet").pubkey);
+    // The fixture token account's owner is at bytes 32..64.
+    const originalHolder = getAddressDecoder().decode(bytes("pnft_token_account.devnet").subarray(32, 64));
+    const token = await findPnftTokenAddress(originalHolder, MINT);
+    expect(token).toBe(flat("pnft_token_account.devnet").pubkey);
+    expect(await findTokenRecordAddress(MINT, token)).toBe(flat("pnft_token_record.devnet").pubkey);
+  });
+
+  it("decode the real Metadata as the program does", () => {
+    const facts = decodePnftMetadata(bytes("pnft_metadata.devnet"));
+    expect(facts).toEqual({
+      mint: MINT,
+      tokenStandard: TOKEN_STANDARD_PROGRAMMABLE_NFT,
+      collection: { verified: true, key: COLLECTOR_CRYPT_PNFT_COLLECTION },
+      hasProgrammableConfig: true,
+      ruleSet: FOUNDATION_RULE_SET_ADDRESS,
+    });
+  });
+
+  it("refuse what the program refuses", () => {
+    const good = bytes("pnft_metadata.devnet");
+    expect(decodePnftMetadata(good.subarray(0, 200))).toBeNull();
+    const wrongKey = new Uint8Array(good);
+    wrongKey[0] = 5;
+    expect(decodePnftMetadata(wrongKey)).toBeNull();
+    const longName = new Uint8Array(good);
+    new DataView(longName.buffer).setUint32(65, 33, true);
+    expect(decodePnftMetadata(longName)).toBeNull();
+    // The program-side vectors: a rule set option tag of 2 and a configuration variant of 1.
+    const tag = ruleSetTagOffset(good);
+    const badTag = new Uint8Array(good);
+    badTag[tag] = 2;
+    expect(decodePnftMetadata(badTag)).toBeNull();
+    const badVariant = new Uint8Array(good);
+    badVariant[tag - 1] = 1;
+    expect(decodePnftMetadata(badVariant)).toBeNull();
+    const none = new Uint8Array(good);
+    none[tag] = 0;
+    expect(decodePnftMetadata(none)?.ruleSet).toBeNull();
+  });
+
+  it("read the latest revision of the rule set on both clusters, and refuse a malformed account", () => {
+    expect(latestRuleSetRevision(bytes("rule_set.devnet"))).toBe(2);
+    expect(latestRuleSetRevision(bytes("rule_set.mainnet"))).toBe(8);
+    const good = bytes("rule_set.devnet");
+    expect(() => latestRuleSetRevision(good.subarray(0, 8))).toThrow(/not a rule set account/);
+    const wrongKey = new Uint8Array(good);
+    wrongKey[0] = 2;
+    expect(() => latestRuleSetRevision(wrongKey)).toThrow(/not a rule set account/);
+    const wrongCount = new Uint8Array(good);
+    const mapAt = Number(new DataView(good.buffer, good.byteOffset).getBigUint64(1, true));
+    new DataView(wrongCount.buffer).setUint32(mapAt + 1, 4, true);
+    expect(() => latestRuleSetRevision(wrongCount)).toThrow(/does not match its count/);
+  });
+
+  it("read the rent destination from the policy's bytes 1676..1708", () => {
+    const policy = new Uint8Array(1_932);
+    policy.set(new Uint8Array(32).fill(7), 1_676);
+    expect(policyRentDestination(policy)).toBe(getAddressDecoder().decode(new Uint8Array(32).fill(7)));
+    expect(() => policyRentDestination(new Uint8Array(100))).toThrow(/wrong length/);
+  });
+});
+
+function ruleSetTagOffset(data: Uint8Array): number {
+  // Walk the fields as the program does: the rule set option tag follows the configuration's tag and variant byte.
+  const view = new DataView(data.buffer, data.byteOffset);
+  let o = 1 + 32 + 32;
+  for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
+  o += 2;
+  o += data[o] === 1 ? 1 + 4 + view.getUint32(o + 1, true) * 34 : 1;
+  o += 2;
+  o += data[o] === 1 ? 2 : 1;
+  o += data[o] === 1 ? 2 : 1;
+  o += data[o] === 1 ? 34 : 1;
+  o += data[o] === 1 ? 18 : 1;
+  o += data[o] === 1 ? 10 : 1;
+  return o + 2;
+}
+
+const LIMITS = {
+  maxDrawBps: 7_500,
+  feeBps: 100,
+  minDraw: 10n * USDC,
+  maxLoan: 200n * USDC,
+  maxOutstanding: 1_000n * USDC,
+  windowBufferSecs: 4n * 3_600n,
+  minTimeLeftSecs: 2n * 3_600n,
+  maxWindowSecs: 72n * 3_600n,
+  longestLoanSecs: null,
+};
+
+/** A pool, a Treasury, a quote signer and a pNFT held by a fresh Player, on the real Metaplex binaries of one cluster. */
+async function pnftWorld() {
+  const quoteKeys = await generateKeyPair();
+  const admin = await generateKeyPairSigner();
+  const attestor = await generateKeyPairSigner();
+  const player = await generateKeyPairSigner();
+  const treasury = await generateKeyPairSigner();
+  const svm = await newSvm(admin.address, await getAddressFromPublicKey(quoteKeys.publicKey));
+  svm.addProgramFromFile(TOKEN_METADATA_PROGRAM_ADDRESS, `${pnftFixtures}mpl_token_metadata.${cluster}.so`);
+  svm.addProgramFromFile(AUTH_RULES_PROGRAM_ADDRESS, `${pnftFixtures}mpl_token_auth_rules.${cluster}.so`);
+  for (const who of [admin, player, treasury]) svm.airdrop(who.address, lamports(10_000_000_000n));
+  // The policy keeps three different keys at 72 (the quote signer), 104 and 1676 (the rent destination).
+  const rentDestination = (await generateKeyPairSigner()).address;
+  const policy = svm.getAccount(POLICY);
+  if (!policy.exists) throw new Error("no policy");
+  const policyData = new Uint8Array(policy.data);
+  policyData.set(getAddressEncoder().encode((await generateKeyPairSigner()).address), 104);
+  policyData.set(getAddressEncoder().encode(rentDestination), 1_676);
+  svm.setAccount({ ...policy, data: policyData });
+
+  const metadata = await findPnftMetadataAddress(MINT);
+  const edition = await findPnftEditionAddress(MINT);
+  const playerToken = await findPnftTokenAddress(player.address, MINT);
+  setFlat(svm, MINT, "pnft_mint.devnet");
+  setFlat(svm, metadata, "pnft_metadata.devnet");
+  setFlat(svm, edition, "pnft_master_edition.devnet");
+  setFlat(svm, playerToken, "pnft_token_account.devnet", (data) =>
+    data.set(getAddressEncoder().encode(player.address), 32),
+  );
+  setFlat(svm, await findTokenRecordAddress(MINT, playerToken), "pnft_token_record.devnet");
+  setFlat(svm, address(flat(`rule_set.${cluster}`).pubkey), `rule_set.${cluster}`);
+
+  const adminToken = await usdcAccountOf(admin.address);
+  setTokenAccount(svm, adminToken, admin.address, 500n * USDC);
+  const playerUsdc = await usdcAccountOf(player.address);
+  setTokenAccount(svm, playerUsdc, player.address, 0n);
+  const poolToken = await findPoolTokenAddress(USDC_MINT);
+  const initialize = await getInitializeInstructionAsync({
+    admin,
+    programData: await findProgramDataAddress(),
+    usdcMint: USDC_MINT,
+    poolToken,
+    ccProgram: CC_PROGRAM,
+    ccPolicy: POLICY,
+    attestor: attestor.address,
+    limits: LIMITS,
+  });
+  const setTreasury = await getSetTreasuryInstructionAsync({ admin, treasury });
+  await send(svm, admin, [initialize, setTreasury]);
+  const fund = await getFundPoolInstructionAsync({
+    admin,
+    adminToken,
+    poolToken,
+    usdcMint: USDC_MINT,
+    amount: 300n * USDC,
+  });
+  await send(svm, admin, [fund]);
+
+  // Our own lookup table: Collector Crypt's entries plus ours.
+  const cc = bytes("cc_lookup_table.devnet");
+  const entries: Address[] = [];
+  for (let at = 56; at + 32 <= cc.length; at += 32)
+    entries.push(getAddressDecoder().decode(cc.subarray(at, at + 32)));
+  const addresses = await getPnftLookupTableAddresses({
+    collectorCryptEntries: entries,
+    usdcMint: USDC_MINT,
+    rentVault: address("HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"),
+  });
+  const recentSlot = svm.getSlotHashes()[0].slot;
+  const created = await getCreateLookupTableInstructions({
+    authority: admin,
+    payer: admin,
+    recentSlot,
+    addresses,
+  });
+  await send(svm, admin, created.instructions);
+  svm.warpToSlot(recentSlot + 1n);
+  const lookupTables = { [created.lookupTable]: addresses };
+
+  const ruleSet = decodePnftMetadata(bytes("pnft_metadata.devnet"))?.ruleSet ?? null;
+  return {
+    svm,
+    admin,
+    attestor,
+    player,
+    treasury,
+    quoteKeys,
+    playerUsdc,
+    poolToken,
+    rentDestination,
+    lookupTables,
+    ruleSet,
+  };
+}
+
+type World = Awaited<ReturnType<typeof pnftWorld>>;
+
+async function depositAndDraw(w: World) {
+  const { svm, player, attestor, ruleSet, lookupTables } = w;
+  const a = await findPnftAddresses({ card: MINT, player: player.address });
+  await send(svm, player, await getDepositPnftInstructions({ player, card: MINT, ruleSet }));
+  const now = svm.getClock().unixTimestamp;
+  const quote = await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, now + 600n);
+  const draw = await getDrawPnftInstructions({
+    player,
+    attestor,
+    card: MINT,
+    ccPolicy: POLICY,
+    usdcMint: USDC_MINT,
+    playerToken: w.playerUsdc,
+    expectedLoanNumber: 1n,
+    termsVersion: TERMS_VERSION,
+    maxFee: 300_000n,
+    minDeadline: now + 68n * 3_600n,
+    principal: 30n * USDC,
+    quote,
+    windowEnd: now + 72n * 3_600n,
+  });
+  const bare = await sizeOf(svm, player, draw);
+  const sized = await sizeOf(svm, player, draw, lookupTables);
+  console.log(`pNFT Draw: ${bare} bytes without a lookup table, ${sized} with ours`);
+  expect(sized).toBeLessThanOrEqual(1_232);
+  const drawn = await send(svm, player, draw, lookupTables);
+  console.log(`pNFT Draw: ${drawn.result.computeUnitsConsumed()} compute units`);
+  expect(tokenBalance(svm, w.playerUsdc)).toBe(30n * USDC);
+  const loan = decodeLoan(svm.getAccount(a.loan) as never).data;
+  expect(loan.state).toBe(LoanState.Drawn);
+  return { a, now, loan };
+}
+
+async function sizeOf(
+  svm: LiteSVM,
+  feePayer: Parameters<typeof buildSignedTransaction>[0]["feePayer"],
+  instructions: Parameters<typeof buildSignedTransaction>[0]["instructions"],
+  lookupTables?: Parameters<typeof buildSignedTransaction>[0]["lookupTables"],
+) {
+  return transactionSize(
+    await buildSignedTransaction({
+      feePayer,
+      instructions,
+      blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
+      lookupTables,
+    }),
+  );
+}
+
+describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
+  it.each(["the Player", "a stranger"] as const)("deposits, draws and is settled by %s", async (settler) => {
+    const w = await pnftWorld();
+    const { svm, player, poolToken, lookupTables, ruleSet } = w;
+    const { a, now, loan } = await depositAndDraw(w);
+    expect(decodeLoan(svm.getAccount(a.loan) as never).data.standard).toBe(STANDARD_PNFT);
+    expect(tokenBalance(svm, a.custodyToken)).toBe(1n);
+
+    const byPlayer = settler === "the Player";
+    const caller = byPlayer ? player : await generateKeyPairSigner();
+    let settleTime = now;
+    if (!byPlayer) {
+      svm.airdrop(caller.address, lamports(1_000_000_000n));
+      settleTime = loan.deadline;
+      const clock = svm.getClock();
+      clock.unixTimestamp = settleTime;
+      svm.setClock(clock);
+    }
+    const settleQuote = await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, settleTime + 600n, 4243n);
+    const settle = await getSettlePnftInstructions({
+      caller,
+      payer: caller,
+      player: player.address,
+      card: MINT,
+      ruleSet,
+      ccPolicy: POLICY,
+      rentDestination: w.rentDestination,
+      usdcMint: USDC_MINT,
+      expectedLoanNumber: 1n,
+      playerDestination: w.playerUsdc,
+      quote: settleQuote,
+    });
+    const bare = await sizeOf(svm, caller, settle);
+    const sized = await sizeOf(svm, caller, settle, lookupTables);
+    console.log(`pNFT Settle by ${settler}: ${bare} bytes without a lookup table, ${sized} with ours`);
+    expect(sized).toBeLessThanOrEqual(1_232);
+    const custodyTokenAccount = svm.getAccount(a.custodyToken);
+    const custodyTokenRent = custodyTokenAccount.exists ? custodyTokenAccount.lamports : 0n;
+    expect(custodyTokenRent).toBeGreaterThan(0n);
+    const settled = await send(svm, caller, settle, lookupTables);
+    console.log(
+      `pNFT Settle by ${settler}: ${settled.result.computeUnitsConsumed()} compute units (cold destination accounts)`,
+    );
+    expect(svm.getAccount(a.loan).exists).toBe(false);
+    expect(tokenBalance(svm, poolToken)).toBe(300n * USDC + 300_000n);
+    expect(svm.getAccount(a.custodyToken).exists).toBe(false);
+    const rent = svm.getAccount(w.rentDestination);
+    expect(rent.exists && rent.lamports).toBe(custodyTokenRent);
+    expect(
+      tokenBalance(
+        svm,
+        await findPnftTokenAddress(address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z"), MINT),
+      ),
+    ).toBe(1n);
+  });
+
+  it("forfeits to the Treasury after the grace period, a stranger calling", async () => {
+    const w = await pnftWorld();
+    const { svm, player, treasury, lookupTables, ruleSet } = w;
+    const { a, loan } = await depositAndDraw(w);
+    const caller = await generateKeyPairSigner();
+    svm.airdrop(caller.address, lamports(1_000_000_000n));
+    const clock = svm.getClock();
+    clock.unixTimestamp = forfeitStart(loan.windowEnd, loan.drawnAt);
+    svm.setClock(clock);
+    const forfeit = await getForfeitPnftInstructions({
+      caller,
+      player: player.address,
+      card: MINT,
+      treasury: treasury.address,
+      ruleSet,
+      usdcMint: USDC_MINT,
+      expectedLoanNumber: 1n,
+    });
+    console.log(`pNFT forfeiture: ${await sizeOf(svm, caller, forfeit, lookupTables)} bytes with ours`);
+    const forfeited = await send(svm, caller, forfeit, lookupTables);
+    console.log(`pNFT forfeiture: ${forfeited.result.computeUnitsConsumed()} compute units`);
+    expect(svm.getAccount(a.loan).exists).toBe(false);
+    expect(tokenBalance(svm, await findPnftTokenAddress(treasury.address, MINT))).toBe(1n);
+    const [config] = await findConfigPda();
+    const decoded = decodeConfig(svm.getAccount(config) as never).data;
+    expect(decoded.outstandingPrincipal).toBe(0n);
+    expect(decoded.forfeitedUnpaid).toBe(30n * USDC);
+  });
+
+  it("reclaims a Loan that was never drawn without a Config, another wallet paying", async () => {
+    const w = await pnftWorld();
+    const { svm, player, ruleSet } = w;
+    const a = await findPnftAddresses({ card: MINT, player: player.address });
+    await send(svm, player, await getDepositPnftInstructions({ player, card: MINT, ruleSet }));
+    const payer = await generateKeyPairSigner();
+    svm.airdrop(payer.address, lamports(1_000_000_000n));
+    const reclaim = await getReclaimPnftInstructions({
+      player,
+      payer,
+      card: MINT,
+      ruleSet,
+      expectedLoanNumber: 1n,
+    });
+    await send(svm, payer, reclaim);
+    expect(tokenBalance(svm, a.playerToken)).toBe(1n);
+    expect(svm.getAccount(a.loan).exists).toBe(false);
+  });
+});
