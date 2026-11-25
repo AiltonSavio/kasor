@@ -19,7 +19,7 @@ import {
   getTransactionDecoder,
   type KeyPairSigner,
 } from "@solana/kit";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   type AttestDeps,
   type AttestOutcome,
@@ -28,6 +28,7 @@ import {
   attestDraw,
   pnftLendable,
   preflightDraw,
+  resetProgramHashCacheForTests,
 } from "../src/attestor";
 import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { expectedQuote, parseQuote } from "../src/quote";
@@ -584,6 +585,7 @@ describe("the preflight for a pNFT, through the same checks", () => {
 });
 
 describe("the cc_buyback the Bot was tested against, at a Draw", () => {
+  beforeEach(() => resetProgramHashCacheForTests());
   const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
   const hashOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
@@ -632,6 +634,35 @@ describe("the cc_buyback the Bot was tested against, at a Draw", () => {
     expect(t.signs()).toBe(0);
   });
 
+  it("reads the program once for two calls whose gate objects were built fresh, as the web builds one per request", async () => {
+    const t = await setup();
+    deploy(t, ELF);
+    let programReads = 0;
+    const chain = {
+      ...t.deps.chain,
+      getAccount: async (a: Address) => {
+        if (a === CC_PROGRAM) programReads++;
+        return t.deps.chain.getAccount(a);
+      },
+    };
+    const ask = () =>
+      preflightDraw({ player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT }, {
+        ...withHash(t, hashOf(ELF)),
+        chain,
+      } as AttestDeps);
+    await ask();
+    await ask();
+    expect(programReads).toBe(1);
+  });
+
+  it("does not keep a read that failed: the next call reads again and passes once the program can be read", async () => {
+    const t = await setup();
+    const deps = withHash(t, hashOf(ELF));
+    refused(await attestDraw(t.request, deps), "pnft-not-enabled");
+    deploy(t, ELF);
+    expect((await attestDraw(t.request, withHash(t, hashOf(ELF)))).ok).toBe(true);
+  });
+
   it("reads the program once for the minutes it keeps the answer, and again after them", async () => {
     const t = await setup();
     deploy(t, ELF);
@@ -668,6 +699,7 @@ describe("the cc_buyback the Bot was tested against, at a Draw", () => {
 });
 
 describe("whether pNFTs can be lent against right now, for the capabilities answer", () => {
+  beforeEach(() => resetProgramHashCacheForTests());
   const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
 
   it("is true while the rule set is at the reviewed revision and the program is the tested one", async () => {
