@@ -84,6 +84,7 @@ export type AlertEvent =
   | "unsupported-standard"
   | "pnft-not-configured"
   | "transaction-too-large"
+  | "card-unreadable"
   | "rule-set-unreadable"
   | "card-cannot-be-moved";
 
@@ -489,6 +490,12 @@ export class SettleBot {
     let outcome: SettleOutcome;
     if (!target) {
       logger.warn("card-unreadable", fields);
+      entry.lastReason = "card-unreadable";
+      await this.raise(
+        entry,
+        "card-unreadable",
+        `Card Margin: the Card of Loan ${entry.address} (${loan.card}) cannot be read: its account is missing or not the kind this Bot expects. Nothing is sent for it, not even a forfeiture; it needs a look.`,
+      );
       outcome = { kind: "failed", reason: "card-unreadable" };
     } else {
       outcome = await this.trySettle(entry, config, target, fields);

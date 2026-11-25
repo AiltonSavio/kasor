@@ -417,6 +417,20 @@ describe("what the Bot will not guess", () => {
     await h.bot.tick();
     expect(h.sent).toEqual([]);
     expect(h.events("card-unreadable").length).toBeGreaterThan(0);
+    // a person hears of it at the first look, once, instead of at the window's end
+    h.now = SEND + 4_000;
+    await h.bot.tick();
+    expect(h.alerts.filter((a) => a.event === "card-unreadable")).toHaveLength(1);
+  });
+
+  it("alerts a Metadata that is not Token Metadata's the same way", async () => {
+    const h = await discovered();
+    const key = [...h.accounts.keys()][0] as Address;
+    h.accounts.set(key, { ...PNFT_METADATA, owner: STRANGER });
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.alerts.filter((a) => a.event === "card-unreadable")).toHaveLength(1);
   });
 });
 
