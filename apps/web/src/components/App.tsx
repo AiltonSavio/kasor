@@ -12,6 +12,7 @@ import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
+import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
 import { cardPath, packPath } from "@/lib/routes";
 import { useGuide } from "./GuideProvider";
@@ -130,7 +131,7 @@ export function App({
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
       markJustRipped(sessionStorage, reveal.card.address);
-      rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
+      rip.deliver(reveal, () => runPageTransition(() => router.push(cardPath(reveal.card.address))));
     } catch (e) {
       rip.fail();
       if (e instanceof CcError && e.machineEmpty) {
@@ -179,7 +180,14 @@ export function App({
       onRetryPacks={() => void loadPacks()}
       index={index}
       onIndex={setIndex}
-      onOpen={(opened) => router.push(packPath(opened.code))}
+      onOpen={(opened) => {
+        // the pack that was tapped glides to the pack page's picture
+        const el = document.querySelector<HTMLElement>(".carousel-item .pack-lift.selected .pack-img");
+        runPageTransition(
+          () => router.push(packPath(opened.code)),
+          el ? { hero: { el, name: "pack-art" } } : {},
+        );
+      }}
       collect={<ShareNotice amount={claimable} />}
       rip={rip}
       error={error}

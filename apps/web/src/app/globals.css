@@ -39,6 +39,15 @@
   box-sizing: border-box;
 }
 
+/* shared elements of a page change: the picture that was tapped travels to the one with the same name on the next page */
+.pack-page-art {
+  view-transition-name: pack-art;
+}
+
+.stage-slab {
+  view-transition-name: card-hero;
+}
+
 html,
 body {
   margin: 0;
@@ -5593,6 +5602,30 @@ html[data-vt="back"]::view-transition-new(root) {
 
   ::view-transition-new(root),
   html[data-vt="back"]::view-transition-new(root) {
+    animation: content-in 120ms linear both;
+  }
+}
+
+/* ---- shared elements: the picture that was tapped travels to the next page ---- */
+::view-transition-group(pack-art),
+::view-transition-group(card-hero) {
+  animation-duration: var(--dur-travel);
+  animation-timing-function: var(--ease-move);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(pack-art),
+  ::view-transition-group(card-hero) {
+    animation-duration: 1ms;
+  }
+
+  ::view-transition-old(pack-art),
+  ::view-transition-old(card-hero) {
+    animation: fade-out 120ms linear both;
+  }
+
+  ::view-transition-new(pack-art),
+  ::view-transition-new(card-hero) {
     animation: content-in 120ms linear both;
   }
 }
