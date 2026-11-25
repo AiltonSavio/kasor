@@ -95,6 +95,7 @@ export function Rip3D(p: Rip3DProps) {
   const handOver = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
+    root.current?.classList.add("handover");
     latest.current.onHandOver();
   }, []);
 
@@ -317,7 +318,11 @@ export function Rip3D(p: Rip3DProps) {
           });
         }
         // The hand-over: the Reveal shows, the backdrop melts away, then the canvas goes; the slab never moves.
-        if (handPending && handedAt === undefined) handedAt = now;
+        if (handPending && handedAt === undefined) {
+          handedAt = now;
+          // From here the overlay and everything in it take no touches: the Card's screen under it is the Player's.
+          rootEl.classList.add("handover");
+        }
         if (handedAt !== undefined) {
           handOver();
           const k = Math.min(1, (now - handedAt) / BACKDROP_FADE_MS);
@@ -371,7 +376,7 @@ export function Rip3D(p: Rip3DProps) {
     // biome-ignore lint/a11y/useSemanticElements: a full-window region, not a form group
     <div
       ref={root}
-      className={closing ? "rip3d closing" : "rip3d"}
+      className={closing ? "rip3d closing handover" : "rip3d"}
       role="group"
       aria-label="Opening your pack"
       tabIndex={-1}

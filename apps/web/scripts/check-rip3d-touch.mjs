@@ -47,10 +47,20 @@ async function waitForScene(expression, label, timeout = 25000) {
 let visit = 0;
 async function openPack(query) {
   const url = new URL("/dev/rip3d?bar=0&auto=1&" + query, base);
-  url.searchParams.set("visit", String(++visit));
-  await send("Page.navigate", { url: url.href });
-  await waitForScene(`location.href === ${JSON.stringify(url.href)} && Boolean(window.__rip3d?.scene)`,
-    "A fresh pack scene did not start");
+  // A software-GL browser can fail to make a new context straight after a long run: wait a moment and try once more.
+  for (let attempt = 0; ; attempt++) {
+    url.searchParams.set("visit", String(++visit));
+    await send("Page.navigate", { url: url.href });
+    try {
+      await waitForScene(`location.href === ${JSON.stringify(url.href)} && Boolean(window.__rip3d?.scene)`,
+        "A fresh pack scene did not start", attempt ? 25000 : 12000);
+      return;
+    } catch (error) {
+      if (attempt) throw error;
+      await send("Page.navigate", { url: "about:blank" });
+      await sleep(2500);
+    }
+  }
 }
 
 async function drag(label, from, to, steps = 18, stepMs = 16, expectTear = true) {
@@ -207,6 +217,46 @@ async function frameBudget() {
     ok: r.frames > 300 && r.created.length === 0 && r.worstScriptMs < 40 };
 }
 
+/**
+ * After the hand-over the Card's screen belongs to the Player: its buttons must be what is under a finger, 100 ms after the hand-over
+ * begins and after the overlay has gone, and a real tap on Keep must reach it. Before it, the overlay still takes the tear.
+ */
+async function handOverTouches() {
+  await openPack("manual=1&pack=50");
+  await evalJs("window.__rip3d.advance(0)");
+  await waitForScene("window.__rip3d.scene.hasCard", "The card texture did not load");
+  const before = await evalJs(`(() => { const o = document.querySelector(".rip3d"); const r = o.getBoundingClientRect(); const e = document.elementFromPoint(r.width / 2, r.height / 2); return !!e && !!e.closest(".rip3d"); })()`);
+  await evalJs(`(() => {
+    const rip = window.__rip3d;
+    rip.rip();
+    for (let i = 0; i < 80 && rip.scene.rippedAtMs === null; i++) rip.advance(16);
+    let guard = 0;
+    while (document.querySelector(".rip3d")?.dataset.phase !== "done" && guard++ < 1200) rip.advance(16);
+    rip.advance(16);
+    for (let i = 0; i < 5; i++) rip.advance(16);
+  })()`);
+  await sleep(120); // the page's own state catches up, as it would in the next frames
+  const probe = `(() => {
+    const keep = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Keep");
+    if (!keep) return null;
+    const b = keep.getBoundingClientRect();
+    const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    return { keepUnderFinger: e === keep || keep.contains(e), x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  })()`;
+  const early = await evalJs(`(() => { const o = document.querySelector(".rip3d"); return { overlayStillThere: !!o, handover: o?.classList.contains("handover") ?? null, ...${probe} }; })()`);
+  await evalJs("(() => { for (let i = 0; i < 60; i++) window.__rip3d.advance(16); })()");
+  await waitForScene(`!document.querySelector(".rip3d")`, "The overlay was not unmounted after the fade", 5000);
+  const late = await evalJs(`(() => ({ overlayGone: !document.querySelector(".rip3d"), canvases: document.querySelectorAll("canvas").length, ...${probe} }))()`);
+  const r = { early, late, x: late.x, y: late.y };
+  await touch("touchStart", r.x, r.y);
+  await sleep(50);
+  await touch("touchEnd");
+  await sleep(300);
+  const kept = await evalJs("window.__kept ?? 0");
+  return { label: "after the hand-over the Card's buttons are under the finger and a tap on Keep works; before it the overlay takes the touches", before, ...r, kept,
+    ok: before === true && r.early.handover === true && r.early.keepUnderFinger === true && r.late.overlayGone === true && r.late.canvases === 0 && r.late.keepUnderFinger === true && kept === 1 };
+}
+
 const results = [
   await revealCrown(),
   await tracking(),
@@ -217,6 +267,7 @@ const results = [
   await drag("a tap", { x: 195, y: 400 }, { x: 195, y: 400 }, 1),
   await drag("a drag straight down (a scroll or pull to refresh): no tear, no scroll", { x: 195, y: 300 }, { x: 195, y: 700 }, 18, 16, false),
   await frameBudget(),
+  await handOverTouches(),
 ];
 console.log(JSON.stringify(results, null, 1));
 ws.close();

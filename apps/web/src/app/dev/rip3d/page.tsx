@@ -115,7 +115,15 @@ function Dev() {
       ) : null}
 
       <div style={handedOver ? undefined : { visibility: "hidden", height: "100dvh", overflow: "hidden" }}>
-        <RevealScreen key={price} reveal={reveal} onKeep={() => {}} onSell={() => {}} />
+        <RevealScreen
+          key={price}
+          reveal={reveal}
+          onKeep={() => {
+            (window as unknown as { __kept?: number }).__kept =
+              ((window as unknown as { __kept?: number }).__kept ?? 0) + 1;
+          }}
+          onSell={() => {}}
+        />
       </div>
 
       {run === 0 || finished ? (
