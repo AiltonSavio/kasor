@@ -198,36 +198,11 @@ describe("GET /api/attest/capabilities", () => {
     expect(await (await GET()).json()).toEqual({ email: false, borrowing: false, pnft: false });
   });
 
-  it("names the pNFT lookup table for the browser only when pNFT loans are on and the server has one", async () => {
+  it("says pnft false while the gate for programmable NFTs is off, so a pack of them is not offered as borrowable while Draws are refused (the true cases are in pnft-capabilities.test.ts)", async () => {
     process.env.ALLOWED_PLAYERS = "*";
     process.env.CC_ALLOWANCE_CHECK = "off";
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
-    process.env.PNFT_LOOKUP_TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8";
-    try {
-      expect((await (await GET()).json()).pnftTable).toBeUndefined();
-      process.env.PNFT_REVIEWED_RULE_SET_REVISION = "2";
-      expect(await (await GET()).json()).toEqual({
-        email: false,
-        borrowing: true,
-        pnft: true,
-        pnftTable: "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8",
-      });
-    } finally {
-      delete process.env.PNFT_REVIEWED_RULE_SET_REVISION;
-      delete process.env.PNFT_LOOKUP_TABLE;
-    }
-  });
-
-  it("says pnft only when the gate for programmable NFTs is on, so a pack of them is not offered as borrowable while Draws are refused", async () => {
-    process.env.ALLOWED_PLAYERS = "*";
-    process.env.CC_ALLOWANCE_CHECK = "off";
-    process.env.ATTESTOR_KEY_FILE = "/not/read.json";
-    expect((await (await GET()).json()).pnft).toBe(false);
-    process.env.PNFT_REVIEWED_RULE_SET_REVISION = "2";
-    process.env.CC_BUYBACK_PROGRAM_HASH = "cd".repeat(32);
-    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: true });
-    delete process.env.PNFT_REVIEWED_RULE_SET_REVISION;
-    delete process.env.CC_BUYBACK_PROGRAM_HASH;
+    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: false });
   });
 });
 

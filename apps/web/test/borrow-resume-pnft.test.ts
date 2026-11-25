@@ -14,6 +14,7 @@ import {
   PNFT_RULE_SET,
 } from "../../service/test/pnft-fixtures";
 import { ata, loanAddress, loanFor, NOW, world } from "../../service/test/support";
+import { deployCcBuyback, ELF, hashOf } from "./helpers/cc-buyback";
 
 const hoisted = vi.hoisted(() => ({ world: undefined as unknown, deposit: vi.fn(), quoteAsked: vi.fn() }));
 
@@ -47,6 +48,7 @@ const ENV = {
   CC_ALLOWANCE_CHECK: "off",
   PNFT_REVIEWED_RULE_SET_REVISION: String(DEVNET_REVIEWED_REVISION),
   PNFT_LOOKUP_TABLE: "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8",
+  CC_BUYBACK_PROGRAM_HASH: hashOf(ELF),
   ALERT_WEBHOOK_URL: "https://hooks.example.com/resume",
 };
 let saved: Record<string, string | undefined> = {};
@@ -70,6 +72,7 @@ beforeEach(async () => {
     [held.token.address, held.token],
     [held.record.address, held.record],
   ]);
+  deployCcBuyback(w.state);
   hoisted.world = w;
   hoisted.deposit.mockReset();
   hoisted.quoteAsked.mockReset();

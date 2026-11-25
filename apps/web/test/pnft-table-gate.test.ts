@@ -5,6 +5,7 @@ import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CORE_PROGRAM } from "../../service/src/core";
 import { NOW, world } from "../../service/test/support";
+import { deployCcBuyback, ELF, hashOf } from "./helpers/cc-buyback";
 
 const hoisted = vi.hoisted(() => ({ state: undefined as unknown, problem: undefined as string | undefined }));
 
@@ -32,6 +33,7 @@ const ENV = {
   CC_ALLOWANCE_CHECK: "off",
   PNFT_REVIEWED_RULE_SET_REVISION: "2",
   PNFT_LOOKUP_TABLE: "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8",
+  CC_BUYBACK_PROGRAM_HASH: hashOf(ELF),
   ALERT_WEBHOOK_URL: "https://hooks.example.com/table",
 };
 const PNFT_CARD = address("D99iUG9n5xhP35KE6mNDyfPzKXzyidT3D3q64iu4WfZx");
@@ -45,6 +47,7 @@ beforeEach(async () => {
   Object.assign(process.env, ENV);
   const w = await world();
   hoisted.state = w;
+  deployCcBuyback(w.state);
   hoisted.problem = PROBLEM;
   player = w.player.address;
   w.state.accounts.set(PNFT_CARD, {

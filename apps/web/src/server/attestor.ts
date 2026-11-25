@@ -9,6 +9,7 @@ import {
   loadOurPnftTable,
   loadSigner,
   type PreflightOutcome,
+  pnftLendable,
   preflightDraw,
   attestDraw as serviceAttestDraw,
   TableError,
@@ -152,6 +153,7 @@ async function pnftTableProblem(
 export function resetAttestorDepsForTests() {
   deps = undefined;
   tableCheck = undefined;
+  lendable = undefined;
   lastReportedProblem = undefined;
 }
 
@@ -181,17 +183,49 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** What the sheet may offer: `pnft` is whether the Attestor will lend against programmable NFTs at all; the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
-export function attestorCapabilities(): {
+/** How long the answer about pNFT lending is kept: it reads the chain, and a sheet asks often. */
+const LENDABLE_KEPT_MS = 30_000;
+let lendable: { at: number; value: boolean } | undefined;
+
+/**
+ * Whether pNFT Draws would be signed right now: the gate is on, the Attestor's dependencies build (our lookup table is ours,
+ * the webhook is set), the rule set is at the reviewed revision and the deployed `cc_buyback` is the tested one. False when
+ * any of that cannot be read. The service decides the last three; this only asks it, through the same dependencies the
+ * Draw uses.
+ */
+async function pnftLending(keyFile: string): Promise<boolean> {
+  if (lendable && Date.now() - lendable.at < LENDABLE_KEPT_MS) return lendable.value;
+  let value = false;
+  try {
+    value = await pnftLendable(await getDeps(keyFile));
+  } catch (error) {
+    if (!isConfigError(error)) {
+      jsonLogger().error("pnft-lending-unavailable", {
+        problem: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  lendable = { at: Date.now(), value };
+  return value;
+}
+
+/**
+ * What the sheet may offer: `pnft` is whether Cards held under a transfer rule can be borrowed against now, and `pnftTable` is
+ * then the address of the lookup table the server compresses their Draws with (the browser has no setting of its own for it);
+ * the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at
+ * all.
+ */
+export async function attestorCapabilities(): Promise<{
   email: boolean;
   borrowing: boolean;
   pnft: boolean;
   pnftTable?: string;
-} {
+}> {
   try {
     const gate = attestorGateFromEnv(process.env);
-    const borrowing = Boolean(process.env.ATTESTOR_KEY_FILE);
-    const pnft = borrowing && gate.pnft !== "off";
+    const keyFile = process.env.ATTESTOR_KEY_FILE;
+    const borrowing = Boolean(keyFile);
+    const pnft = borrowing && gate.pnft !== "off" && (await pnftLending(keyFile as string));
     const table = process.env.PNFT_LOOKUP_TABLE;
     return {
       email: gate.emails !== "off",
