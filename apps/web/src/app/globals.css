@@ -4660,21 +4660,6 @@ body:has(.pinned-bar) {
   color: var(--profit, #4ade80);
 }
 
-.explorer-link {
-  display: inline-block;
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: var(--muted, #8a8a8a);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.explorer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-
 .giveup-confirm {
   display: grid;
   gap: 16px;
@@ -4705,10 +4690,6 @@ body:has(.pinned-bar) {
   font-weight: 600;
   font-size: 11px;
   color: var(--muted);
-}
-
-.center .explorer-links {
-  justify-content: center;
 }
 
 /* ---- the wallet menu under the header's wallet button ---- */
@@ -5005,4 +4986,107 @@ body:has(.pinned-bar) {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+/* ---- explorer links are small icons beside what they prove ---- */
+.explorer-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  color: var(--steel);
+}
+
+.explorer-icon::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+.explorer-icon:hover {
+  color: var(--ice);
+}
+
+.explorer-icon:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.stat-label .explorer-icon {
+  margin-left: 4px;
+}
+
+/* ---- the notice on the main page that something waits in Your Cards ---- */
+.share-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+  margin: 10px auto 0;
+  padding: 11px 14px 11px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--glass);
+  color: var(--ice);
+  font-size: 15px;
+  text-decoration: none;
+  position: relative;
+  z-index: 3;
+}
+
+.share-amount {
+  font-weight: 700;
+  color: var(--ivory);
+}
+
+.share-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--brass-pale);
+  font-weight: 600;
+}
+
+.share-notice:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+/* a sold row: the name's link covers the row; the explorer icon beside the amount stays above it */
+.yours-sold {
+  position: relative;
+}
+
+.yours-stretch {
+  color: inherit;
+  text-decoration: none;
+}
+
+.yours-stretch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.yours-sold .yours-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.yours-stretch:focus-visible {
+  outline: none;
+}
+
+.yours-stretch:focus-visible::after {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
 }

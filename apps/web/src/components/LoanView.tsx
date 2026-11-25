@@ -471,13 +471,15 @@ export function LoanView({ card }: { card: string }) {
         )}
         <div className="below center">
           <h1 className="title">{result.headline}</h1>
-          <p className="subtitle">{result.line}</p>
+          <p className="subtitle">
+            {result.line}{" "}
+            <ExplorerLink
+              signature={result.signature}
+              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+              what={result.kind === "sold" ? "sale" : "repayment"}
+            />
+          </p>
           {trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : null}
-          <ExplorerLink
-            signature={result.signature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what={result.kind === "sold" ? "sale" : "repayment"}
-          />
         </div>
         <div className="actions">
           <Link className="btn primary" href="/">

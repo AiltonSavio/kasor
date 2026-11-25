@@ -61,27 +61,23 @@ export function ClosedLoan(p: {
                 ? p.exitRead
                   ? exitMessage(p.exit, p.claimLeft)
                   : "Checking what happened to this Loan."
-                : "This Card has no Loan: it was returned or sold."}
-        </p>
-        {p.steps}
-        {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
-        <div className="explorer-links">
+                : "This Card has no Loan: it was returned or sold."}{" "}
           <ExplorerLink
             signature={p.exit?.signature}
             network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
             what={exitWhat(p.exit)}
-            showWhat={p.collectSignature !== undefined}
           />
-          <ExplorerLink
-            signature={p.collectSignature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what="collection"
-            showWhat
-          />
-        </div>
+        </p>
+        {p.steps}
+        {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
         {p.collected !== undefined && p.claimable === 0n ? (
           <p className="collected" role="status">
-            Collected {formatUsdc(p.collected)}. It is in your wallet.
+            Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
+            <ExplorerLink
+              signature={p.collectSignature}
+              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+              what="collection"
+            />
           </p>
         ) : null}
         {p.error ? (

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
-import { NETWORK } from "@/lib/config";
 import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
@@ -15,18 +14,16 @@ import { cents, positionState } from "@/lib/position";
 import { betSummary } from "@/lib/predict/store";
 import { loadBet, readBetState } from "@/lib/predictRun";
 import { saveReceipt } from "@/lib/receipts";
-import { cardPath, HOME } from "@/lib/routes";
+import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { Collect } from "./Collect";
-import { ExplorerLink } from "./ExplorerLink";
-import { GlowSlab } from "./GlowSlab";
-import { Pill } from "./Pill";
 import { SiteHeader } from "./SiteHeader";
 import { YoursSkeleton } from "./Skeletons";
+import { SoldRow } from "./SoldRow";
 import { Tile } from "./Tile";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
@@ -40,7 +37,7 @@ export function CardsScreen() {
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
-  const [collectSignature, setCollectSignature] = useState<string>();
+  const [collected, setCollected] = useState<{ amount: bigint; signature: string }>();
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
   // Each prediction bet's profit or loss, read again every minute.
@@ -70,7 +67,7 @@ export function CardsScreen() {
     try {
       const signature = await collectClaim(wallet);
       saveReceipt(wallet.address, "collect", signature);
-      setCollectSignature(signature);
+      setCollected({ amount: claimable, signature });
       await refreshClaim();
     } catch (e) {
       setCollectError(describeError(e));
@@ -254,7 +251,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen">
         <h1 className="terms-title">Your Cards</h1>
-        <Collect amount={claimable} busy={busy} onCollect={collect} signature={collectSignature} />
+        <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
         {collectError ? (
           <p className="error" role="alert">
             {collectError}
@@ -312,32 +309,7 @@ export function CardsScreen() {
                 </h2>
                 <ul className="yours-card">
                   {sold.map((r) => (
-                    <li key={r.card}>
-                      <Link className="yours-row" href={cardPath(r.card)}>
-                        <GlowSlab url={r.imageUrl} name={r.name} className="yours-thumb" />
-                        <span className="yours-text">
-                          <span className="yours-name" title={r.name}>
-                            {r.name}
-                          </span>
-                          <span className="muted yours-sub">
-                            {r.price !== undefined
-                              ? `Sold for ${formatUsdc(BigInt(r.price))}, you received ${formatUsdc(BigInt(r.refund))}`
-                              : `Sold for ${formatUsdc(BigInt(r.refund))}`}
-                          </span>
-                        </span>
-                        <span className="yours-tag">
-                          <Pill>Sold</Pill>
-                        </span>
-                        <span className="yours-result">
-                          <span className="yours-pnl tone-flat">{formatUsdc(BigInt(r.refund))}</span>
-                        </span>
-                      </Link>
-                      <ExplorerLink
-                        signature={r.signature}
-                        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-                        what="sale"
-                      />
-                    </li>
+                    <SoldRow key={r.card} row={r} />
                   ))}
                 </ul>
               </section>

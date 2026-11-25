@@ -116,7 +116,17 @@ export function PerpLoan(p: Props) {
           ) : null}
 
           <div className="stat-row">
-            <Tile label="Owed" value={formatUsdc(owed)} />
+            <Tile
+              label="Owed"
+              value={formatUsdc(owed)}
+              info={
+                <ExplorerLink
+                  signature={p.receipt?.signature}
+                  network={p.receipt?.network ?? "devnet"}
+                  what="borrow"
+                />
+              }
+            />
             <Tile
               label="Repay by"
               value={formatDeadline(loan.deadline)}
@@ -143,11 +153,6 @@ export function PerpLoan(p: Props) {
               </p>
             </section>
           ) : null}
-          <ExplorerLink
-            signature={p.receipt?.signature}
-            network={p.receipt?.network ?? "devnet"}
-            what="borrow"
-          />
           {p.steps}
           {p.facts}
           {!p.isPlayer ? (

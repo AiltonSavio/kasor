@@ -93,7 +93,17 @@ export function PredictionLoan(p: Props) {
 
           {summary ? (
             <div className="stat-row">
-              <Tile label="Stake" value={formatUsdc(summary.amount)} />
+              <Tile
+                label="Stake"
+                value={formatUsdc(summary.amount)}
+                info={
+                  <ExplorerLink
+                    signature={betSignature}
+                    network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+                    what="bet"
+                  />
+                }
+              />
               <Tile label="Entry price" value={cents(f.entryPriceUsd)} />
               <Tile label="Price now" value={cents(f.markPriceUsd)} />
               <Tile
@@ -124,7 +134,18 @@ export function PredictionLoan(p: Props) {
                 />
               }
             />
-            <Tile label="Owed" wide value={formatUsdc(owed)} />
+            <Tile
+              label="Owed"
+              wide
+              value={formatUsdc(owed)}
+              info={
+                <ExplorerLink
+                  signature={p.receipt?.signature}
+                  network={p.receipt?.network ?? "devnet"}
+                  what="borrow"
+                />
+              }
+            />
           </div>
 
           {left <= 0n ? (
@@ -138,20 +159,6 @@ export function PredictionLoan(p: Props) {
               </p>
             </section>
           ) : null}
-          <div className="explorer-links">
-            <ExplorerLink
-              signature={p.receipt?.signature}
-              network={p.receipt?.network ?? "devnet"}
-              what="borrow"
-              showWhat={betSignature !== undefined}
-            />
-            <ExplorerLink
-              signature={betSignature}
-              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-              what="bet"
-              showWhat
-            />
-          </div>
           {p.steps}
           {p.facts}
           {!p.isPlayer ? (

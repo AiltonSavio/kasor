@@ -9,6 +9,8 @@ import { notFound, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackScreen } from "@/components/PackScreen";
+import { ShareNotice } from "@/components/ShareNotice";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
   CardScreenSkeleton,
@@ -17,6 +19,7 @@ import {
   PacksSkeleton,
   YoursSkeleton,
 } from "@/components/Skeletons";
+import { SoldRow } from "@/components/SoldRow";
 import { Tile } from "@/components/Tile";
 import { TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
@@ -150,6 +153,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     const preview = previews[view];
     if (preview) return <TradeTicket {...common} preview={preview} />;
   }
+  if (name === "packs-share") return <PacksWithShare />;
   if (name === "skeletons") {
     // Every loading state, one under the other: for the layout check and for looking at the shapes.
     return (
@@ -182,9 +186,52 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             now={BigInt(Math.floor(now.getTime() / 1000))}
             nowDate={now}
           />
+          <section className="yours-section" aria-labelledby="sec-sold">
+            <h2 id="sec-sold" className="yours-heading">
+              Sold<span className="yours-count">1</span>
+            </h2>
+            <ul className="yours-card">
+              <SoldRow
+                row={{
+                  card: "SOLDCARD",
+                  name: "2023 #181 Dragonair PSA 10 Mew EN-151",
+                  imageUrl: "/slab-glimmer-otter.webp",
+                  refund: "20700000",
+                  price: "51000000",
+                  at: 0,
+                  signature: DEV_SIGNATURE,
+                }}
+              />
+            </ul>
+          </section>
         </main>
       </div>
     );
   }
   notFound();
+}
+
+/** The main page with the notice that something waits in Your Cards, over the real packs. */
+function PacksWithShare() {
+  const [packs, setPacks] = useState<Pack[]>();
+  const [index, setIndex] = useState(1);
+  useEffect(() => {
+    fetch("/api/packs")
+      .then((r) => r.json())
+      .then((b: { packs?: Pack[] }) => setPacks(b.packs))
+      .catch(() => undefined);
+  }, []);
+  return (
+    <PackScreen
+      packs={packs}
+      packsError={false}
+      onRetryPacks={() => {}}
+      index={index}
+      onIndex={setIndex}
+      onOpen={() => {}}
+      collect={<ShareNotice amount={3_730_000n} />}
+      rip={{ label: "Rip", disabled: false, onRip: () => {} }}
+      leaving={false}
+    />
+  );
 }

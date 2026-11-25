@@ -142,7 +142,19 @@ export function OwnedScreen({
           </div>
 
           <div className="stat-row">
-            {insured !== undefined ? <Tile label="Insured value" value={dollars(insured)} /> : null}
+            {insured !== undefined ? (
+              <Tile
+                label="Insured value"
+                value={dollars(insured)}
+                info={
+                  <ExplorerLink
+                    signature={receipt?.signature}
+                    network={receipt?.network ?? "devnet"}
+                    what="purchase"
+                  />
+                }
+              />
+            ) : null}
             <Tile
               label="Buyback Price"
               value={
@@ -214,11 +226,6 @@ export function OwnedScreen({
           ) : null}
 
           {note ? <p className="muted">{note}</p> : null}
-          <ExplorerLink
-            signature={receipt?.signature}
-            network={receipt?.network ?? "devnet"}
-            what="purchase"
-          />
           <PinnedBar className="action-bar">
             {error ? (
               <p className="error" role="alert">

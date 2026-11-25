@@ -27,8 +27,10 @@ export function SoldView({
       </Stage>
       <div className="below center">
         <h1 className="title">Card sold</h1>
-        <p className="subtitle">You receive {received}</p>
-        <ExplorerLink signature={receipt?.signature} network={receipt?.network ?? "devnet"} what="sale" />
+        <p className="subtitle">
+          You receive {received}{" "}
+          <ExplorerLink signature={receipt?.signature} network={receipt?.network ?? "devnet"} what="sale" />
+        </p>
       </div>
       <div className="actions">
         <Link className="btn primary" href={CARDS}>

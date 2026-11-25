@@ -2,26 +2,29 @@ import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
 import { ExplorerLink } from "./ExplorerLink";
 
-/** Shown when a stranger's Settle credited the Player's Claim account: one compact band with the amount and a Collect button. */
+/** Shown on Your Cards when a stranger's Settle credited the Player's Claim account: one compact band with the amount and a Collect button. */
 export function Collect({
   amount,
   busy,
   onCollect,
-  signature,
+  collected,
 }: {
   amount: bigint;
   busy: boolean;
   onCollect: () => void;
-  /** The Collect just made from this screen: once nothing is left to collect, a link to it takes the band's place. */
-  signature?: string;
+  /** The Collect just made from this screen: once nothing is left to collect, a notice of it takes the band's place. */
+  collected?: { amount: bigint; signature: string };
 }) {
   if (amount <= 0n) {
-    return signature ? (
-      <ExplorerLink
-        signature={signature}
-        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-        what="collection"
-      />
+    return collected ? (
+      <p className="collected" role="status">
+        Collected {formatUsdc(collected.amount)}{" "}
+        <ExplorerLink
+          signature={collected.signature}
+          network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+          what="collection"
+        />
+      </p>
     ) : null;
   }
   return (
