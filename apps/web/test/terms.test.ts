@@ -140,6 +140,13 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
   it("has none of the devnet lines", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
+
+  it("does not say the program pins no collection without saying it does for Cards held under a transfer rule", () => {
+    const line = MAINNET_RISKS(names).find((r) => r.includes("signature ties a Card")) ?? "";
+    expect(line).toContain("held under a transfer rule");
+    expect(line).toContain("Collector Crypt's verified collection");
+    expect(line).not.toMatch(/The program pins no card collection:/);
+  });
 });
 
 describe("the operator in the config file", () => {

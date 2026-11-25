@@ -117,7 +117,7 @@ export function MAINNET_RISKS(n: TermsNames): string[] {
     "USDC sent to a Card's custody account is not a repayment: it reduces no debt, and it goes to the Player of whichever Loan next collects it, who may be someone else.",
     `Some Cards can only be moved under a transfer rule that ${n.vault} and the company that publishes the rule can change. If that rule stopped our program from moving such a Card, you could not get it back by repaying, and the pool's money would stay out until the rule was fixed.`,
     "The USDC issuer can freeze an account. A frozen pool, custody or Claim account blocks the payment that passes through it.",
-    `Only ${n.vault}'s signature ties a Card to ${n.vault}. The program pins no card collection: it lends only against a buyback price that ${n.vault} signed for that Card.`,
+    `Only ${n.vault}'s signature ties a Card to ${n.vault}. For most Cards the program pins no card collection: it lends only against a buyback price that ${n.vault} signed for that Card. For a Card held under a transfer rule, it also requires the Card to belong to ${n.vault}'s verified collection.`,
     "The admin can raise the Loan caps without an upgrade, up to hard limits of $500 per Loan and $5,000 in total.",
     "We trust our own service to state when a Card's buyback window ends.",
     `There is no partnership with ${n.vault}. ${n.product} is operated independently, uses only what ${n.vault} publishes, and is not endorsed by it.`,
