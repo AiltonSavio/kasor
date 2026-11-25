@@ -63,6 +63,19 @@ export async function getCreateLookupTableInstructions(input: {
 /** The largest transaction the network accepts, in bytes. */
 export const PACKET_LIMIT = 1_232;
 
+/** Thrown by `buildSignedTransaction` before any signature is requested when the transaction is over `PACKET_LIMIT`. */
+export class TransactionTooLargeError extends Error {
+  constructor(
+    readonly size: number,
+    readonly limit: number = PACKET_LIMIT,
+  ) {
+    super(
+      `the transaction is ${size} bytes, over the 1,232-byte limit: it will not be accepted; use a lookup table or a shorter Quote memo`,
+    );
+    this.name = "TransactionTooLargeError";
+  }
+}
+
 /**
  * A signed version 0 transaction whose accounts are looked up in `lookupTables` where they appear. The serialized size
  * is measured before any signature is requested, and a transaction over `PACKET_LIMIT` throws instead of being signed.
@@ -87,9 +100,7 @@ export async function buildSignedTransaction(input: {
     // Signatures take their 64 bytes each whether or not they are filled in, so the unsigned size is the signed size.
     const size = transactionSize(compileTransaction(message));
     if (size > PACKET_LIMIT) {
-      throw new Error(
-        `the transaction is ${size} bytes, over the 1,232-byte limit: it will not be accepted; use a lookup table or a shorter Quote memo`,
-      );
+      throw new TransactionTooLargeError(size);
     }
   }
   return signTransactionMessageWithSigners(message);
