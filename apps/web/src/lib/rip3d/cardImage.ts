@@ -26,3 +26,14 @@ export function cardTextureSrc(imageUrl: string): string {
   if (imageUrl.startsWith("/") && !imageUrl.startsWith("//")) return imageUrl;
   return `/api/card-image?url=${encodeURIComponent(imageUrl)}`;
 }
+
+/**
+ * Fetches a Card's image into the browser's cache so the Reveal finds it there. Our route marks it immutable for a day, so the
+ * texture and the plain image that follow read it from the cache instead of waiting on the image host. Never throws.
+ */
+export function warmCardImage(imageUrl: string | undefined): void {
+  if (!imageUrl) return;
+  void fetch(cardTextureSrc(imageUrl))
+    .then((res) => res.arrayBuffer())
+    .catch(() => undefined);
+}
