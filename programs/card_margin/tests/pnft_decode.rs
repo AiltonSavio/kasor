@@ -401,6 +401,7 @@ fn the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_kno
         "start" => 0,
         "tokenStandard" => offsets.token_standard,
         "collection" => offsets.collection,
+        "uses" => offsets.uses,
         "programmableConfig" => offsets.programmable_config,
         "ruleSetTag" => tag,
         "end" => base.len(),
@@ -413,7 +414,7 @@ fn the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_kno
     .expect("the shared vectors file");
     let file: serde_json::Value = serde_json::from_str(&file).unwrap();
     let vectors = file["vectors"].as_array().expect("a list of vectors");
-    assert!(vectors.len() >= 11, "every shared case is read");
+    assert!(vectors.len() >= 12, "every shared case is read");
     for vector in vectors {
         let name = vector["name"].as_str().unwrap();
         let mut d = base.clone();

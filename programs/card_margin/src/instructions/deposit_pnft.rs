@@ -2,7 +2,8 @@ use crate::engine;
 use crate::errors::CardMarginError;
 use crate::pnft_asset::{
     require_allowed_rule_set, require_clean_record, require_collector_crypt_collection,
-    require_held_by, require_rule_set_passed, verify_pnft, TransferV1, AUTH_RULES, TOKEN_METADATA,
+    require_held_by, require_plain_wallet, require_rule_set_passed, verify_pnft, TransferV1,
+    AUTH_RULES, TOKEN_METADATA,
 };
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_PNFT};
 use anchor_lang::prelude::*;
@@ -59,6 +60,7 @@ pub struct DepositPnft<'info> {
 
 pub fn deposit_pnft_handler(ctx: Context<DepositPnft>) -> Result<()> {
     let a = &ctx.accounts;
+    require_plain_wallet(&a.player)?;
     let mint = a.card.key();
     let facts = verify_pnft(&a.card, &a.metadata, &a.edition)?;
     require_collector_crypt_collection(&facts)?;
