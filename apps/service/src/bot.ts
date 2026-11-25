@@ -79,6 +79,7 @@ export type AlertEvent =
   | "email-send-unresolved"
   | "settle-state-unreadable"
   | "quote-invalid"
+  | "quote-standard-unexpected"
   | "unsupported-standard"
   | "pnft-not-configured"
   | "transaction-too-large"
@@ -562,19 +563,18 @@ export class SettleBot {
       return { kind: "unknown-quote", reason: outcome.cause };
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
-    // Collector Crypt says which kind of Card a Quote is for. One for the other kind cannot be settled on, and says nothing
-    // about whether it will buy this Card, so it is unknown, never a refusal: no transaction, no forfeit, a person is told.
+    // The Quote's `standard` is not covered by its signature and no pNFT Quote from Collector Crypt has been recorded: what
+    // the Bot acts on is the Loan's standard and the signed fields below. A Quote that says something else is told to a
+    // person once, under its own alert kind, and is otherwise handled like any other.
     const said = (quote as { standard?: unknown }).standard;
     const wanted = QUOTE_STANDARD[loan.standard];
     if (loan.standard === STANDARD_PNFT ? said !== wanted : said !== undefined && said !== wanted) {
-      logger.warn("quote-standard-mismatch", { ...fields, loanStandard: wanted, quoteStandard: said });
-      entry.lastReason = "quote-invalid:standard-mismatch";
+      logger.warn("quote-standard-unexpected", { ...fields, loanStandard: wanted, quoteStandard: said });
       await this.raise(
         entry,
-        "quote-invalid",
-        `Card Margin: Collector Crypt's Quote for Loan ${entry.address} is for another kind of Card (${String(said)}) than the Loan's (${wanted}). Nothing is sent for it; it is not forfeited, and a person should look.`,
+        "quote-standard-unexpected",
+        `Card Margin: Collector Crypt's Quote for Loan ${entry.address} says it is for "${String(said)}" and the Loan's Card is "${wanted}". The Bot goes by the Loan and the Quote's signed fields; this is the first Quote seen with this difference and needs a look.`,
       );
-      return { kind: "unknown-quote", reason: "quote-invalid:standard-mismatch" };
     }
     // Only a Quote that could have been settled on says anything: it names this Custody and Card, is signed by the policy's
     // quote signer, has not expired and has a price. Anything else is not an answer, so it never leads to a forfeit.

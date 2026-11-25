@@ -682,12 +682,6 @@ async function attest(
     );
   }
 
-  // Collector Crypt says which kind of Card a Quote is for; one for the other kind is not an offer for this Card. A pNFT
-  // Quote must say so, a Core one may leave it out.
-  if (pnft ? quote.standard !== "pnft" : quote.standard !== undefined && quote.standard !== "core") {
-    return refuse("quote-does-not-match", "The Quote is for another kind of Card than this one.");
-  }
-
   if (deps.allowance !== "off") {
     const refusal = await checkAllowance(deps, { policy: config.ccPolicy, quote });
     if (refusal) return refusal;

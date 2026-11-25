@@ -365,11 +365,16 @@ describe("a pNFT Draw through the Attestor", () => {
     refused(await attestDraw(t.request, deps), "rule-set-revision-unreviewed");
   });
 
-  it("refuses a Quote for the other kind of Card, and a pNFT Quote that does not say which kind it is", async () => {
-    for (const standard of ["core", undefined, "nft"]) {
+  it("takes the Card's standard from the Loan on chain, never from the Quote the client sent: whatever the Quote says, the Draw is a draw_pnft", async () => {
+    for (const standard of ["core", undefined, "nft", "pnft"]) {
       const t = await setup({ quoteStandard: standard });
-      refused(await attestDraw(t.request, t.deps), "quote-does-not-match");
-      expect(t.signs()).toBe(0);
+      const outcome = await attestDraw(t.request, t.deps);
+      if (!outcome.ok) throw new Error(`refused for ${String(standard)}: ${outcome.reason}`);
+      const tx = getTransactionDecoder().decode(
+        new Uint8Array(getBase64Encoder().encode(outcome.transaction)),
+      );
+      const draw = decodeV0Message(tx.messageBytes).instructions[2];
+      expect(Array.from(draw?.data?.slice(0, 8) ?? [])).toEqual(Array.from(DRAW_PNFT_DISCRIMINATOR));
     }
   });
 
