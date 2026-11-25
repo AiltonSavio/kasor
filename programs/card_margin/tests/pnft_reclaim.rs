@@ -349,7 +349,7 @@ fn a_rule_set_account_other_than_the_one_the_metadata_names_is_refused_even_when
     // The Metadata names the Foundation rule set; a real clone is passed instead.
     let mut s = pnft_deposited();
     let payer = s.funded(1_000_000_000);
-    let clone = repoint_to_clone(&mut s);
+    repoint_to_clone(&mut s);
     s.k.rule_set = Some(pk(FOUNDATION_RULE_SET));
     unchanged_after_refusal(
         &mut s,
@@ -367,7 +367,6 @@ fn a_rule_set_account_other_than_the_one_the_metadata_names_is_refused_even_when
         "RuleSetMismatch",
         "no account while the Metadata names one",
     );
-    let _ = clone;
 }
 
 /// A Metadata whose shape this program does not know is left to Token Metadata: the exit passes the account it was given and
@@ -381,13 +380,14 @@ fn a_metadata_shape_the_program_does_not_know_is_left_to_token_metadata() {
         let at = metadata_offsets(d).programmable_config;
         d[at + 1] = 1; // a configuration variant that does not exist yet
     });
-    if let Err(error) = s.reclaim(&payer, 1) {
-        assert!(
-            !error.contains("RuleSetMismatch") && !error.contains("WrongPnftAccount"),
-            "{error}"
-        );
-        assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
-    }
+    s.reclaim(&payer, 1)
+        .expect("Token Metadata reads the variant and lets the pNFT go");
+    assert!(s.loan().is_none(), "the Loan is closed");
+    assert!(pnft_is_with(&s, &s.k.player_token.clone()));
+    assert!(
+        !exists(&s.w.h, &s.k.custody_token),
+        "the Custody's token account is closed"
+    );
 }
 
 /// A Metadata naming no rule set takes no rule-set account.
@@ -411,29 +411,42 @@ fn an_account_passed_when_the_metadata_names_none_is_refused() {
     );
 }
 
+/// A payer that carries data is refused whoever owns it: an account of this program, and a System-owned one (a nonce
+/// account has 80 bytes), which passes the owner test alone.
 #[test]
 fn the_payer_must_be_a_plain_wallet() {
-    let mut s = pnft_deposited();
-    let payer = s.funded(1_000_000_000);
-    s.w.h
-        .svm
-        .set_account(
-            payer.pubkey(),
-            solana_sdk::account::Account {
-                lamports: 1_000_000_000,
-                data: vec![1, 2, 3],
-                owner: card_margin::ID,
-                executable: false,
-                rent_epoch: 0,
-            },
-        )
-        .unwrap();
-    // The Player pays the transaction fee; the payer only signs.
-    let ix = reclaim_pnft_ix(&s.k, &payer.pubkey(), 1, None);
-    let player = s.player_key();
-    let result = s.w.h.send_logs(&player, &[&payer], &[budget(), ix]);
-    assert_refused(result, "PayerNotPlainWallet", "a payer that carries data");
-    assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
+    for (owner, what) in [
+        (
+            card_margin::ID,
+            "a payer owned by the program that carries data",
+        ),
+        (
+            solana_sdk::system_program::ID,
+            "a System-owned payer that carries 80 bytes",
+        ),
+    ] {
+        let mut s = pnft_deposited();
+        let payer = s.funded(1_000_000_000);
+        s.w.h
+            .svm
+            .set_account(
+                payer.pubkey(),
+                solana_sdk::account::Account {
+                    lamports: 1_000_000_000,
+                    data: vec![1; 80],
+                    owner,
+                    executable: false,
+                    rent_epoch: 0,
+                },
+            )
+            .unwrap();
+        // The Player pays the transaction fee; the payer only signs.
+        let ix = reclaim_pnft_ix(&s.k, &payer.pubkey(), 1, None);
+        let player = s.player_key();
+        let result = s.w.h.send_logs(&player, &[&payer], &[budget(), ix]);
+        assert_refused(result, "PayerNotPlainWallet", what);
+        assert_eq!(s.loan().unwrap().state, LoanState::Deposited, "{what}");
+    }
 }
 
 /// An exit reads the rule set only from the mint's canonical Metadata account.

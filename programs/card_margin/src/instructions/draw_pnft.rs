@@ -1,9 +1,10 @@
 use crate::engine::{self, DrawRequest, LendParts};
 use crate::errors::CardMarginError;
 use crate::pnft_asset::{
-    require_allowed_rule_set, require_clean_record, require_held_by, verify_pnft_metadata,
+    require_allowed_rule_set, require_clean_record, require_held_by, require_plain_wallet,
+    verify_pnft_metadata,
 };
-use crate::quote::QuoteArgs;
+use crate::quote::{QuoteArgs, PNFT_SETTLE_MEMO_MAX_LEN};
 use crate::state::{
     Config, Loan, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED, STANDARD_PNFT,
 };
@@ -85,6 +86,15 @@ pub fn draw_pnft_handler(
 ) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
+    // The pNFT Settle refuses a longer memo: nothing is lent against a sale price that could not be used.
+    require!(
+        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
+        CardMarginError::MemoTooLong
+    );
+    // The Player pays for the Claim account when it is missing, and a System transfer from a wallet that carries data fails.
+    if a.claim_token.data_is_empty() {
+        require_plain_wallet(&a.player)?;
+    }
     let config = &a.config;
     let request = DrawRequest {
         expected_loan_number,

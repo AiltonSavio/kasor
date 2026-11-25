@@ -439,8 +439,8 @@ pub fn prepare_receipt(p: &SettleParts) -> Result<u64> {
 }
 
 /// After the asset has left: `cc_buyback::authorize_and_pay` with the Custody as the seller, then the payout (the debt
-/// to the Pool, the rest to the Player's side), the close of the Custody's USDC account to the caller, the event and the
-/// open total.
+/// to the Pool, the rest to the Player's side), the close of the Custody's USDC account to `receipt_refund` (the caller
+/// in a Core Settle, the payer in a pNFT Settle), the event and the open total.
 #[allow(clippy::too_many_arguments)]
 pub fn finish_settle(
     p: &SettleParts<'_>,

@@ -16,7 +16,7 @@ import {
   RECLAIMED_EVENT_DISCRIMINATOR,
   SETTLED_EVENT_DISCRIMINATOR,
   STANDARD_PNFT,
-  transactionSize,
+  TransactionTooLargeError,
 } from "@card-margin/sdk";
 import {
   type Address,
@@ -405,19 +405,7 @@ export function createChain(options: {
           instructions,
           blockhash: lifetime,
           lookupTables: tablesFor(standard),
-          // Measured just below, where an oversize transaction becomes the typed refusal the Bot alerts on.
-          skipSizeCheck: true,
         });
-        // Measured before anything is broadcast or written down: a transaction that does not fit would fail at the RPC, and
-        // for a Settle that is a failure nobody should have to wait for.
-        const size = transactionSize(signed);
-        if (size > PACKET_LIMIT) {
-          return {
-            ok: false,
-            error: `the transaction is ${size} bytes, over the ${PACKET_LIMIT} byte limit, and was not sent`,
-            programError: TRANSACTION_TOO_LARGE,
-          };
-        }
         signature = getSignatureFromTransaction(signed);
         wire = getBase64EncodedWireTransaction(signed);
         if (options.dryRun) {
@@ -432,6 +420,15 @@ export function createChain(options: {
           };
         }
       } catch (error) {
+        // Measured by the SDK before anything is signed, broadcast or written down: a transaction that does not fit would
+        // fail at the RPC, and for a Settle that is a failure nobody should have to wait for.
+        if (error instanceof TransactionTooLargeError) {
+          return {
+            ok: false,
+            error: `the transaction is ${error.size} bytes, over the ${error.limit} byte limit, and was not sent`,
+            programError: TRANSACTION_TOO_LARGE,
+          };
+        }
         return {
           ok: false,
           error: error instanceof Error ? error.message : String(error),

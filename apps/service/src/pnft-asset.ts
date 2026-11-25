@@ -28,6 +28,8 @@ export interface TokenRecordFacts {
   state: number;
   delegate: Address | null;
   lockedTransfer: Address | null;
+  /** The delegate's role (0 to 6), present even when no delegate address is: Metaplex lets a `Sale` role block a holder's transfer. */
+  delegateRole: number | null;
 }
 
 /**
@@ -62,9 +64,10 @@ export function decodeTokenRecord(data: Uint8Array): TokenRecordFacts | null {
   }
   const hasRole = flag();
   if (hasRole === null) return null;
+  let delegateRole: number | null = null;
   if (hasRole) {
-    const role = data[at++] as number;
-    if (role > 6) return null;
+    delegateRole = data[at++] as number;
+    if (delegateRole > 6) return null;
   }
   let lockedTransfer: Address | null = null;
   if (data.length === TOKEN_RECORD_LEN) {
@@ -72,7 +75,7 @@ export function decodeTokenRecord(data: Uint8Array): TokenRecordFacts | null {
     if (hasLocked === null) return null;
     if (hasLocked) lockedTransfer = getAddressDecoder().decode(data, at);
   }
-  return { state, delegate, lockedTransfer };
+  return { state, delegate, lockedTransfer, delegateRole };
 }
 
 /** What a classic SPL token account says that matters here. */
@@ -219,8 +222,16 @@ export async function readCustodyHolding(input: {
       ? decodeTokenRecord(input.record.data)
       : null;
   if (!record) return problem("encumbered", "the Custody's TokenRecord could not be read");
-  if (record.state !== 0 || record.delegate !== null || record.lockedTransfer !== null)
-    return problem("encumbered", "the Custody's TokenRecord is locked, delegated or locked for transfer");
+  if (
+    record.state !== 0 ||
+    record.delegate !== null ||
+    record.delegateRole !== null ||
+    record.lockedTransfer !== null
+  )
+    return problem(
+      "encumbered",
+      "the Custody's TokenRecord is locked, delegated, has a delegate role or is locked for transfer",
+    );
   return { ok: true, ruleSet: null };
 }
 
