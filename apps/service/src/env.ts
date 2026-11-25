@@ -182,6 +182,18 @@ export interface AttestorGate {
    * is the setting for a cluster whose program has no pNFT instructions yet.
    */
   pnftRuleSetRevision: number | undefined;
+  /**
+   * `CC_BUYBACK_PROGRAM_HASH`: SHA-256 of the `cc_buyback` program the pNFT Settle was tested against. Required with the
+   * reviewed revision: while the deployed program differs, no new pNFT Draw is signed, because the Bot would not sell it.
+   */
+  ccBuybackHash: string | undefined;
+}
+
+function requireHashWithRevision(r: Reader, gate: AttestorGate) {
+  if (gate.pnftRuleSetRevision !== undefined && gate.ccBuybackHash === undefined)
+    r.problems.push(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_REVIEWED_RULE_SET_REVISION is set: no pNFT Draw is signed while the deployed cc_buyback is not the program the pNFT Settle was tested against (pnpm read-program-hash prints it)",
+    );
 }
 
 function readGate(r: Reader): AttestorGate {
@@ -193,6 +205,7 @@ function readGate(r: Reader): AttestorGate {
     allowanceTreasury: treasury || undefined,
     emailStoreDir: r.emailStoreDir(),
     pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
+    ccBuybackHash: r.optionalHash("CC_BUYBACK_PROGRAM_HASH"),
   };
 }
 
@@ -200,6 +213,7 @@ function readGate(r: Reader): AttestorGate {
 export function loadAttestorGate(env: Env): AttestorGate {
   const r = new Reader(env);
   const gate = readGate(r);
+  requireHashWithRevision(r, gate);
   r.finish();
   return gate;
 }
@@ -222,6 +236,7 @@ export interface AttestorConfig extends CommonConfig, AttestorGate {
 export function loadAttestorConfig(env: Env): AttestorConfig {
   const r = new Reader(env);
   const gate = readGate(r);
+  requireHashWithRevision(r, gate);
   const config = {
     ...common(r),
     ...gate,

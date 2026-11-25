@@ -191,6 +191,7 @@ describe("programmable NFT settings", () => {
         ...attestorEnv,
         PNFT_REVIEWED_RULE_SET_REVISION: "2",
         PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        CC_BUYBACK_PROGRAM_HASH: "cd".repeat(32),
       }),
     ).toMatchObject({ pnftRuleSetRevision: 2, pnftLookupTable: PNFT_TABLE });
     expect(
@@ -199,6 +200,16 @@ describe("programmable NFT settings", () => {
     expect(
       problems(() => loadAttestorConfig({ ...attestorEnv, PNFT_LOOKUP_TABLE: "nope" })).join(),
     ).toContain("PNFT_LOOKUP_TABLE must be a Solana address");
+  });
+
+  it("make the Attestor check the cc_buyback it was tested against too: the hash is required with the reviewed revision", () => {
+    const hash = "cd".repeat(32);
+    const on = { ...attestorEnv, PNFT_REVIEWED_RULE_SET_REVISION: "2", PNFT_LOOKUP_TABLE: PNFT_TABLE };
+    expect(loadAttestorConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: hash }).ccBuybackHash).toBe(hash);
+    expect(problems(() => loadAttestorConfig(on)).join()).toContain(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_REVIEWED_RULE_SET_REVISION is set",
+    );
+    expect(loadAttestorConfig(attestorEnv).ccBuybackHash).toBeUndefined();
   });
 
   it("read whole numbers only: no hex, no exponent, no sign, no fraction", () => {
@@ -219,6 +230,7 @@ describe("programmable NFT settings", () => {
         ...attestorEnv,
         PNFT_REVIEWED_RULE_SET_REVISION: "08",
         PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        CC_BUYBACK_PROGRAM_HASH: "cd".repeat(32),
       }).pnftRuleSetRevision,
     ).toBe(8);
   });

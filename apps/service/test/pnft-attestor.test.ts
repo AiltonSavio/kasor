@@ -1,5 +1,7 @@
 // The Attestor and the preflight for a programmable NFT, against the real devnet pNFT's accounts, rule set and
 // Collector Crypt's real lookup table.
+
+import { createHash } from "node:crypto";
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   DRAW_PNFT_DISCRIMINATOR,
@@ -26,6 +28,7 @@ import {
   attestDraw,
   preflightDraw,
 } from "../src/attestor";
+import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { expectedQuote, parseQuote } from "../src/quote";
 import { decodeV0Message, resolveAccounts } from "../src/transaction";
 import {
@@ -576,5 +579,89 @@ describe("the preflight for a pNFT, through the same checks", () => {
     );
     expect(await ask(t, "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h")).toMatchObject({ ok: true });
     expect(await ask(t, STRANGER)).toMatchObject({ ok: false, reason: "unsupported-standard" });
+  });
+});
+
+describe("the cc_buyback the Bot was tested against, at a Draw", () => {
+  const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
+  const hashOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+  function deploy(t: Awaited<ReturnType<typeof setup>>, elf: Uint8Array) {
+    const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const program = new Uint8Array(36);
+    program[0] = 2;
+    program.set(key(data), 4);
+    const programData = new Uint8Array(45 + elf.length + 8);
+    programData[0] = 3;
+    programData.set(elf, 45);
+    t.state.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
+    t.state.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
+  }
+  const withHash = (t: Awaited<ReturnType<typeof setup>>, hash: string): AttestDeps => ({
+    ...t.deps,
+    pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: hash },
+  });
+
+  it("signs while the deployed program is the tested one", async () => {
+    const t = await setup();
+    deploy(t, ELF);
+    expect((await attestDraw(t.request, withHash(t, hashOf(ELF)))).ok).toBe(true);
+    expect(t.alerts).toEqual([]);
+  });
+
+  it("refuses plainly, in the Draw and in the preflight, and raises an alert, while the deployed program differs", async () => {
+    const t = await setup();
+    deploy(t, new Uint8Array([...ELF, 9]));
+    const deps = withHash(t, hashOf(ELF));
+    refused(await attestDraw(t.request, deps), "pnft-not-enabled");
+    expect(
+      await preflightDraw(
+        { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+        deps,
+      ),
+    ).toMatchObject({ ok: false, reason: "pnft-not-enabled" });
+    expect(t.signs()).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(t.alerts.map((a) => a.event)).toContain("cc-buyback-changed");
+  });
+
+  it("refuses while the program cannot be read, and signs nothing", async () => {
+    const t = await setup();
+    refused(await attestDraw(t.request, withHash(t, hashOf(ELF))), "pnft-not-enabled");
+    expect(t.signs()).toBe(0);
+  });
+
+  it("reads the program once for the minutes it keeps the answer, and again after them", async () => {
+    const t = await setup();
+    deploy(t, ELF);
+    const base = withHash(t, hashOf(ELF));
+    let programReads = 0;
+    let clock = 1_000;
+    const deps = {
+      ...base,
+      chain: {
+        ...base.chain,
+        getAccount: async (a: Address) => {
+          if (a === CC_PROGRAM) programReads++;
+          return base.chain.getAccount(a);
+        },
+      },
+      hashClock: () => clock,
+    } as AttestDeps;
+    await preflightDraw(
+      { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      deps,
+    );
+    await preflightDraw(
+      { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      deps,
+    );
+    expect(programReads).toBe(1);
+    clock += 301;
+    await preflightDraw(
+      { player: t.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
+      deps,
+    );
+    expect(programReads).toBe(2);
   });
 });

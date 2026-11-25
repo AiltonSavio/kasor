@@ -45,13 +45,15 @@ describe("the gates from the environment, for every server that signs Draws", ()
   });
 
   it("switches programmable NFTs on only with the reviewed revision, and refuses a number that is not one", () => {
-    const base = { ALLOWED_PLAYERS: "*", CC_ALLOWANCE_CHECK: "off" };
+    const hash = "cd".repeat(32);
+    const base = { ALLOWED_PLAYERS: "*", CC_ALLOWANCE_CHECK: "off", CC_BUYBACK_PROGRAM_HASH: hash };
     const gate = attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: "2" });
-    expect(gate.pnft).toEqual({ reviewedRuleSetRevision: 2 });
+    expect(gate.pnft).toEqual({ reviewedRuleSetRevision: 2, ccBuybackHash: hash });
     expect(describeGate(gate).pnft).toBe("rule set revision 2 reviewed");
     // revision 0 is a real revision
     expect(attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: "0" }).pnft).toEqual({
       reviewedRuleSetRevision: 0,
+      ccBuybackHash: hash,
     });
     for (const bad of ["-1", "two", "2.5", "1000001"]) {
       expect(() => attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: bad })).toThrow(
