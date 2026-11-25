@@ -164,18 +164,81 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
     ).toMatchObject({ shown: false, share: 0.86 });
   });
 
-  it("counts a pNFT pull as a Card we can hold: 43 Core and 7 pNFT of the last 50 is 100%, so the pack is shown", async () => {
-    const svc = service({ winners: winnersWith(43, 0, 0, 7) });
-    expect(
-      await machineVerdict(
-        { ...pack, code: "m-pnft" },
-        { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => 1 },
-      ),
-    ).toEqual({ shown: true, share: 1, method: "pulls" });
+  describe("a pNFT pull in the winners feed", () => {
+    const mixedOwners: OwnersOf = async (addresses) =>
+      new Map(addresses.map((a) => [a, Number(a.slice(1)) < 10 ? token : CORE_PROGRAM]));
+
+    it("is not a Card we can hold while pNFT loans are off: 43 Core and 7 pNFT of the last 50 is 86%, hidden", async () => {
+      const svc = service({ winners: winnersWith(43, 0, 0, 7) });
+      expect(
+        await machineVerdict(
+          { ...pack, code: "m-pnft-off" },
+          { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => 1 },
+        ),
+      ).toEqual({ shown: false, share: 0.86, method: "pulls" });
+    });
+
+    it("hides a pack whose pulls are all pNFT while pNFT loans are off", async () => {
+      const svc = service({ winners: winnersWith(0, 0, 0, 50) });
+      expect(
+        await machineVerdict(
+          { ...pack, code: "m-pnft-all-off" },
+          { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => 1, pnftEnabled: false },
+        ),
+      ).toMatchObject({ shown: false, share: 0 });
+    });
+
+    it("counts when loans are on and the tier sample found pNFTs of this pack under the accepted rule set", async () => {
+      const svc = service({ winners: winnersWith(43, 0, 0, 7), tier: tierBody(100) });
+      const v = await machineVerdict(
+        { ...pack, code: "m-pnft-on" },
+        {
+          fetchFn: svc.fetchFn,
+          owners: mixedOwners,
+          pnftSupported: async (mints) => new Set(mints),
+          limiter: noLimit,
+          now: () => 1,
+          pnftEnabled: true,
+        },
+      );
+      expect(v).toEqual({ shown: true, share: 1, method: "pulls" });
+      expect(svc.urls.filter((u) => u.includes("rarity="))).toHaveLength(4);
+    });
+
+    it("does not count when loans are on but the tier sample found none under the accepted rule set", async () => {
+      const svc = service({ winners: winnersWith(43, 0, 0, 7), tier: tierBody(100) });
+      const v = await machineVerdict(
+        { ...pack, code: "m-pnft-unconfirmed" },
+        {
+          fetchFn: svc.fetchFn,
+          owners: mixedOwners,
+          pnftSupported: async () => new Set(),
+          limiter: noLimit,
+          now: () => 1,
+          pnftEnabled: true,
+        },
+      );
+      expect(v).toMatchObject({ shown: false, share: 0.86 });
+    });
+
+    it("keeps one verdict per pack and per setting, so switching loans on is not answered from a day-old verdict", async () => {
+      const svc = service({ winners: winnersWith(0, 0, 0, 50), tier: tierBody(100) });
+      const deps = {
+        fetchFn: svc.fetchFn,
+        owners: mixedOwners,
+        pnftSupported: async (mints: string[]) => new Set(mints),
+        limiter: noLimit,
+        now: () => 1,
+      };
+      const off = await machineVerdict({ ...pack, code: "m-pnft-switch" }, { ...deps, pnftEnabled: false });
+      const on = await machineVerdict({ ...pack, code: "m-pnft-switch" }, { ...deps, pnftEnabled: true });
+      expect(off?.shown).toBe(false);
+      expect(on?.shown).toBe(true);
+    });
   });
 
   it("still hides a machine whose pulls are compressed NFTs: 43 supported and 7 cnft-core is 86%", async () => {
-    const svc = service({ winners: winnersWith(40, 7, 0, 3) });
+    const svc = service({ winners: winnersWith(43, 7) });
     expect(
       await machineVerdict(
         { ...pack, code: "m-cnft" },
@@ -200,6 +263,7 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
         },
         limiter: noLimit,
         now: () => 1,
+        pnftEnabled: true,
       },
     );
     expect(none?.share).toBeCloseTo(0.9, 6);
@@ -212,6 +276,7 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
         pnftSupported: async (mints) => new Set(mints),
         limiter: noLimit,
         now: () => 1,
+        pnftEnabled: true,
       },
     );
     expect(accepted?.share).toBeCloseTo(1, 6);
@@ -326,12 +391,17 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
   });
 
   it("counts the standards of the winners feed, ignoring unstated pulls", () => {
-    expect(parsePullCounts(winnersWith(3, 2, 4, 5))).toEqual({ supported: 8, unsupported: 2, unknown: 4 });
+    expect(parsePullCounts(winnersWith(3, 2, 4, 5))).toEqual({
+      supported: 3,
+      pnft: 5,
+      unsupported: 2,
+      unknown: 4,
+    });
     expect(parsePullCounts("not json")).toBeUndefined();
   });
 
   it("reads the real devnet winners response: 20 stated Core, 4 unstated", () => {
-    expect(parsePullCounts(winners)).toEqual({ supported: 20, unsupported: 0, unknown: 4 });
+    expect(parsePullCounts(winners)).toEqual({ supported: 20, pnft: 0, unsupported: 0, unknown: 4 });
   });
 });
 

@@ -14,6 +14,7 @@ import {
   packPolicy,
   parseMachines,
 } from "../lib/packs";
+import { attestorCapabilities } from "./attestor";
 import { machineVerdict } from "./packCards";
 
 type Probe = { rippable: boolean; at: number };
@@ -94,7 +95,7 @@ export async function evaluatePacks(
       : (pack: Pack) =>
           machineVerdict(
             { code: pack.code, odds: Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds])) },
-            { now: () => now, fetchFn },
+            { now: () => now, fetchFn, pnftEnabled: attestorCapabilities().pnft },
           ));
   const shares = new Map<string, number>();
   let complete = true;
