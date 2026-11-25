@@ -6,12 +6,15 @@ import {
   ConfigError,
   describeGate,
   jsonLogger,
+  loadOurPnftTable,
   loadSigner,
   type PreflightOutcome,
   preflightDraw,
   attestDraw as serviceAttestDraw,
+  TableError,
 } from "@card-margin/service";
 import { address } from "@solana/kit";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 
@@ -100,7 +103,7 @@ const isConfigError = (error: unknown): error is ConfigError =>
  * The gate settings did not parse: say why, once at error level (not once per request), and tell the caller plainly that
  * this server is not configured. Never an exception from a route.
  */
-function notConfigured(error: ConfigError): {
+function notConfigured(error: ConfigError | TableError): {
   ok: false;
   kind: "unavailable";
   reason: "attestor-not-configured";
@@ -120,9 +123,35 @@ function notConfigured(error: ConfigError): {
   };
 }
 
+/** How long a check of our pNFT lookup table is kept: the table is frozen, so it changes only when the setting does. */
+const TABLE_CHECK_MS = 5 * 60_000;
+let tableCheck: { at: number; problem: string | undefined } | undefined;
+
+/**
+ * Whether the pNFT lookup table this server names is the table it must be (ours, frozen, active). The preflight asks before
+ * the Deposit: a bad table is otherwise found only when the Draw is built, after the Player has paid for the Deposit.
+ */
+async function pnftTableProblem(
+  chain: { getConfig(): Promise<{ usdcMint: import("@solana/kit").Address }> },
+  rpcUrl: string,
+): Promise<string | undefined> {
+  if (tableCheck && Date.now() - tableCheck.at < TABLE_CHECK_MS) return tableCheck.problem;
+  let problem: string | undefined;
+  try {
+    const table = process.env.PNFT_LOOKUP_TABLE;
+    if (!table) problem = "PNFT_LOOKUP_TABLE is not set";
+    else await loadOurPnftTable(rpcUrl, address(table), (await chain.getConfig()).usdcMint);
+  } catch (error) {
+    problem = error instanceof Error ? error.message : String(error);
+  }
+  tableCheck = { at: Date.now(), problem };
+  return problem;
+}
+
 /** Forgets the dependencies built from the environment; only the tests need it. */
 export function resetAttestorDepsForTests() {
   deps = undefined;
+  tableCheck = undefined;
   lastReportedProblem = undefined;
 }
 
@@ -183,7 +212,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
   try {
     resolved = await getDeps(keyFile);
   } catch (error) {
-    if (isConfigError(error)) return notConfigured(error);
+    if (isConfigError(error) || error instanceof TableError) return notConfigured(error);
     return {
       ok: false,
       kind: "unavailable",
@@ -259,6 +288,26 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
   } catch (error) {
     if (!isConfigError(error)) throw error;
     return notConfigured(error);
+  }
+  // A pNFT cannot be borrowed against with a table that is not ours: say so before the Deposit, name the real problem in the
+  // operator's log, and tell the Player only that this kind of Card is not open yet.
+  if (gate.pnft !== "off" && input.card) {
+    const account = await deps.chain.getAccount(address(input.card)).catch(() => null);
+    if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
+      const problem = await pnftTableProblem(
+        deps.chain,
+        process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+      );
+      if (problem) {
+        jsonLogger().error("pnft-table-unusable", { problem });
+        return {
+          ok: false,
+          kind: "refused",
+          reason: "pnft-not-enabled",
+          message: "Borrowing against this kind of Card is not open yet.",
+        };
+      }
+    }
   }
   const outcome: PreflightOutcome = await preflightDraw(input, deps);
   if (!outcome.ok) {
