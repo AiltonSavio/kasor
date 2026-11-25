@@ -1,8 +1,7 @@
 use crate::core_asset::{read_card, Transfer, CORE_PROGRAM};
+use crate::engine;
 use crate::errors::CardMarginError;
-use crate::state::{
-    Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, LOAN_VERSION, STANDARD_CORE,
-};
+use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_CORE};
 use anchor_lang::prelude::*;
 
 #[derive(Accounts)]
@@ -53,28 +52,16 @@ pub fn deposit_card_handler(ctx: Context<DepositCard>) -> Result<()> {
     }
     .invoke(&[])?;
 
-    let config = &mut ctx.accounts.config;
-    let loan_number = config.next_loan_number;
-    config.next_loan_number = loan_number
-        .checked_add(1)
-        .ok_or(CardMarginError::SettingOutOfBounds)?;
-
-    let loan = &mut ctx.accounts.loan;
-    loan.version = LOAN_VERSION;
-    loan.bump = ctx.bumps.loan;
-    loan.custody_bump = ctx.bumps.custody;
-    loan.state = LoanState::Deposited;
-    loan.standard = STANDARD_CORE;
-    loan.loan_number = loan_number;
-    loan.pool = ctx.accounts.config.key();
-    loan.player = ctx.accounts.player.key();
-    loan.card = ctx.accounts.card.key();
-    loan.principal = 0;
-    loan.fee = 0;
-    loan.floor = 0;
-    loan.window_end = 0;
-    loan.deadline = 0;
-    loan.deposited_at = Clock::get()?.unix_timestamp;
-    loan.drawn_at = 0;
-    Ok(())
+    let config_key = ctx.accounts.config.key();
+    engine::open_loan(
+        &mut ctx.accounts.config,
+        config_key,
+        &mut ctx.accounts.loan,
+        STANDARD_CORE,
+        ctx.bumps.loan,
+        ctx.bumps.custody,
+        ctx.accounts.player.key(),
+        ctx.accounts.card.key(),
+        Clock::get()?.unix_timestamp,
+    )
 }

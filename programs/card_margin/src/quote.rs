@@ -7,6 +7,8 @@ pub const MEMO_MAX_LEN: usize = 256;
 pub const POLICY_LEN: usize = 1_932;
 pub const POLICY_DISCRIMINATOR: [u8; 8] = [0xde, 0x87, 0x07, 0xa3, 0xeb, 0xb1, 0x21, 0x44];
 pub const POLICY_SIGNER_OFFSET: usize = 72;
+/// Where `cc_buyback`'s policy keeps the account that receives the rent of a closed token account.
+pub const POLICY_RENT_DESTINATION_OFFSET: usize = 1_676;
 pub const ED25519_PROGRAM: Pubkey = pubkey!("Ed25519SigVerify111111111111111111111111111");
 
 const MESSAGE_PREFIX: &[u8] = b"cc-buyback-quote-v2";
@@ -114,4 +116,24 @@ pub fn policy_signer(policy: &AccountInfo, cc_program: &Pubkey) -> Result<[u8; P
             .try_into()
             .unwrap(),
     )
+}
+
+/// The rent destination in a `cc_buyback` policy account, after the same checks of owner, length and discriminator.
+pub fn policy_rent_destination(policy: &AccountInfo, cc_program: &Pubkey) -> Result<Pubkey> {
+    require_keys_eq!(
+        *policy.owner,
+        *cc_program,
+        CardMarginError::PolicyNotOwnedByCcBuyback
+    );
+    let data = policy.try_borrow_data()?;
+    require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
+    require!(
+        data[..8] == POLICY_DISCRIMINATOR,
+        CardMarginError::PolicyWrongDiscriminator
+    );
+    Ok(Pubkey::new_from_array(
+        data[POLICY_RENT_DESTINATION_OFFSET..POLICY_RENT_DESTINATION_OFFSET + PUBLIC_KEY_LEN]
+            .try_into()
+            .unwrap(),
+    ))
 }
