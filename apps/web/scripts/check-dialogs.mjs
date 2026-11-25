@@ -395,7 +395,7 @@ if (process.env.WITH_WALLET) {
         await sleep(800);
         const t = JSON.parse(await js(`JSON.stringify({
           perps: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => b.textContent === "Perps" && b.getAttribute("aria-pressed") === "true"),
-          soon: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => /Predictions/.test(b.textContent) && b.disabled && /Soon/.test(b.textContent)),
+          predictions: !![...document.querySelectorAll(".ticket .seg-c")].find((b) => b.textContent === "Predictions" && !b.disabled && b.getAttribute("aria-pressed") === "false"),
           markets: document.querySelectorAll(".ticket .market-chip").length,
           leverage: [...document.querySelectorAll('.ticket fieldset[aria-label="Leverage"] .seg-c[aria-pressed="true"]')].map((b) => b.textContent).join(),
           labels: [...document.querySelectorAll(".ticket .stat-label")].map((l) => l.textContent),
@@ -405,7 +405,7 @@ if (process.env.WITH_WALLET) {
           vh: innerHeight,
           caps: !!document.querySelector(".ticket .ticket-line-text")
         })`));
-        ok(`${label} trade ticket: Perps chosen and Predictions disabled as Soon`, t.perps && t.soon);
+        ok(`${label} trade ticket: Perps chosen by default and Predictions offered, not marked Soon`, t.perps && t.predictions);
         ok(`${label} trade ticket: three markets with live prices, a chart and the order's numbers`, live && t.markets === 3 && t.chart && ["Size", "Entry price", "Liquidation price", "Fee", "Repay by"].every((l) => t.labels.includes(l)), t.labels.join(", "));
         ok(`${label} trade ticket: opens on 3x`, t.leverage === "3x", t.leverage);
         ok(`${label} trade ticket: Long and Short are the two actions, pinned inside the window on a phone and ending the panel on a wide window`, t.actions.join() === "Long,Short" && (t.barBottom <= t.vh || (await js(`getComputedStyle(document.querySelector(".ticket-bar")).position`)) === "static"), `bar bottom ${t.barBottom} of ${t.vh}`);
