@@ -4750,3 +4750,54 @@ body:has(.pinned-bar) {
     display: none;
   }
 }
+
+.amount-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.limit-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.limit-info-button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.limit-info-button:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.limit-reason {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--tile-line);
+  border-radius: 10px;
+  background: var(--glass);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.limit-reason[hidden] {
+  display: none;
+}

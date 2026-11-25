@@ -16,7 +16,7 @@ import {
 import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
   deadlineFor,
-  drawRange,
+  drawLimit,
   formatDeadline,
   formatTimeLeft,
   LEVERAGES,
@@ -24,6 +24,7 @@ import {
   type Limits,
   type Side,
   summarise,
+  tooLittleToBorrow,
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
@@ -48,6 +49,7 @@ import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import { GlowSlab } from "./GlowSlab";
+import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
 import { PinnedBar } from "./PinnedBar";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
@@ -140,7 +142,7 @@ export function TradeTicket({
     quote?: Quote | "none";
   };
 }) {
-  const loanRange = drawRange(reveal.buyback, limits);
+  const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   const [tab, setTab] = useState<Tab>(preview?.tab ?? "perps");
   const wide = useWide();
   // On the Predictions tab the amount borrowed is the amount bet, so its lowest is raised to the smallest order.
@@ -491,21 +493,24 @@ export function TradeTicket({
           ) : (
             <>
               <div className="amount-row">
-                <label className="amount-field">
-                  <span className="visually-hidden">Amount to borrow in dollars</span>
-                  <span className="amount-sign" aria-hidden="true">
-                    $
-                  </span>
-                  <input
-                    className="amount-input"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={amountText}
-                    disabled={busy}
-                    aria-invalid={!inRange}
-                    onChange={(e) => setAmountText(e.target.value)}
-                  />
-                </label>
+                <div className="amount-main">
+                  <label className="amount-field">
+                    <span className="visually-hidden">Amount to borrow in dollars</span>
+                    <span className="amount-sign" aria-hidden="true">
+                      $
+                    </span>
+                    <input
+                      className="amount-input"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={amountText}
+                      disabled={busy}
+                      aria-invalid={!inRange}
+                      onChange={(e) => setAmountText(e.target.value)}
+                    />
+                  </label>
+                  <LimitInfo binding={binding} />
+                </div>
                 <div className="quick-picks">
                   {(
                     [
@@ -551,10 +556,7 @@ export function TradeTicket({
                 />
               ) : null}
               {!range ? (
-                <p className="error">
-                  This Card is too small to borrow against: the smallest amount to borrow is{" "}
-                  {formatUsdc(limits.minDraw)}.
-                </p>
+                <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
               ) : !inRange ? (
                 <p className="muted amount-note" role="status">
                   Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.

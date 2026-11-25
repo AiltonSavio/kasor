@@ -8,10 +8,12 @@ import {
   getDrawInstructions,
   getDrawPnftInstructions,
   LoanState,
+  openAllowance,
   PNFT_SETTLE_MEMO_MAX_LEN,
   STANDARD_CORE,
   STANDARD_PNFT,
   TERMS_VERSION,
+  totalAllowance,
   verifyDrawTransaction,
 } from "@card-margin/sdk";
 import {
@@ -412,10 +414,11 @@ function sizeRefusal(config: Config, principal: bigint, price: bigint | undefine
   }
   if (principal > limits.maxLoan)
     return { reason: "above-loan-cap", message: "The principal is above the largest single Loan." };
-  if (config.outstandingPrincipal + principal > limits.maxOutstanding) {
+  const totals = totalsOf(config);
+  if (principal > openAllowance(totals)) {
     return { reason: "above-total-cap", message: "The Pool's total outstanding would pass its cap." };
   }
-  if (config.outstandingPrincipal + config.forfeitedUnpaid + principal > limits.maxOutstanding) {
+  if (principal > totalAllowance(totals)) {
     return {
       reason: "above-total-cap-forfeited-principal",
       message:
