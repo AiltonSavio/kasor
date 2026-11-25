@@ -14,10 +14,12 @@ describe("the gates from the environment, for every server that signs Draws", ()
     expect(gate.allowedPlayers).toEqual([address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w")]);
     expect(gate.allowance).toEqual({ treasury: TREASURY });
     expect(gate.emails).toBe("off");
+    expect(gate.pnft).toBe("off");
     expect(describeGate(gate)).toEqual({
       allowedPlayers: "list of 1",
       allowanceCheck: TREASURY,
       email: "off",
+      pnft: "off",
     });
   });
 
@@ -33,8 +35,29 @@ describe("the gates from the environment, for every server that signs Draws", ()
 
   it("says off for the allowance and the email only when they are off, and everyone only for a star", () => {
     const gate = attestorGateFromEnv({ ALLOWED_PLAYERS: "*", CC_ALLOWANCE_CHECK: "off" });
-    expect(gate).toEqual({ allowedPlayers: "everyone", allowance: "off", emails: "off" });
-    expect(describeGate(gate)).toEqual({ allowedPlayers: "everyone", allowanceCheck: "off", email: "off" });
+    expect(gate).toEqual({ allowedPlayers: "everyone", allowance: "off", emails: "off", pnft: "off" });
+    expect(describeGate(gate)).toEqual({
+      allowedPlayers: "everyone",
+      allowanceCheck: "off",
+      email: "off",
+      pnft: "off",
+    });
+  });
+
+  it("switches programmable NFTs on only with the reviewed revision, and refuses a number that is not one", () => {
+    const base = { ALLOWED_PLAYERS: "*", CC_ALLOWANCE_CHECK: "off" };
+    const gate = attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: "2" });
+    expect(gate.pnft).toEqual({ reviewedRuleSetRevision: 2 });
+    expect(describeGate(gate).pnft).toBe("rule set revision 2 reviewed");
+    // revision 0 is a real revision
+    expect(attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: "0" }).pnft).toEqual({
+      reviewedRuleSetRevision: 0,
+    });
+    for (const bad of ["-1", "two", "2.5", "1000001"]) {
+      expect(() => attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: bad })).toThrow(
+        /PNFT_REVIEWED_RULE_SET_REVISION/,
+      );
+    }
   });
 
   it("fails closed, with a ConfigError, when the list is missing or the allowance has no treasury", () => {

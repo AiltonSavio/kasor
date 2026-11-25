@@ -166,3 +166,53 @@ describe("only the exit of this Loan number counts", () => {
     });
   });
 });
+
+describe("a transaction that does not fit is not sent", () => {
+  it("is refused with its size, before the broadcast and before the callback that writes its signature down", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain, PACKET_LIMIT, TRANSACTION_TOO_LARGE } = await import("../src/chain");
+    const feePayer = await generateKeyPairSigner();
+    let broadcasts = 0;
+    let written = 0;
+    const rpc = {
+      getLatestBlockhash: () => ({
+        send: async () => ({
+          value: { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k", lastValidBlockHeight: 10n },
+        }),
+      }),
+      sendTransaction: () => ({
+        send: async () => {
+          broadcasts++;
+        },
+      }),
+    };
+    const chain = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpc as never });
+    const memo = (bytes: number) => ({
+      programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+      data: new Uint8Array(bytes),
+    });
+    const refused = await chain.send({
+      feePayer,
+      instructions: [memo(1_300)],
+      beforeBroadcast: async () => {
+        written++;
+      },
+    });
+    expect(refused).toMatchObject({ ok: false, programError: TRANSACTION_TOO_LARGE });
+    expect(refused.ok === false && refused.error).toMatch(new RegExp(`over the ${PACKET_LIMIT} byte limit`));
+    expect(refused.ok === false && refused.uncertain).toBeUndefined();
+    expect(broadcasts).toBe(0);
+    expect(written).toBe(0);
+    // one that fits goes on to the broadcast
+    const fits = await chain.send({
+      feePayer,
+      instructions: [memo(100)],
+      beforeBroadcast: async () => {
+        written++;
+      },
+    });
+    expect(written).toBe(1);
+    expect(broadcasts).toBe(1);
+    expect(fits.ok).toBe(false);
+  });
+});

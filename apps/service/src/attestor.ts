@@ -2,9 +2,13 @@ import {
   type CollectorCryptQuote,
   type Config,
   findCardMarginPda,
+  findPnftMetadataAddress,
   findPoolTokenAddress,
   getDrawInstructions,
+  getDrawPnftInstructions,
   LoanState,
+  STANDARD_CORE,
+  STANDARD_PNFT,
   TERMS_VERSION,
   verifyDrawTransaction,
 } from "@card-margin/sdk";
@@ -31,6 +35,13 @@ import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { type EmailStore, isEmail } from "./email";
+import {
+  checkRuleSetRevision,
+  custodyHolding,
+  type PnftProblem,
+  readCustodyHolding,
+  readPnftMetadata,
+} from "./pnft-asset";
 import { expectedQuote, parseQuote, quoteIsForCustody } from "./quote";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
@@ -85,6 +96,21 @@ export interface AttestDeps {
   emails: EmailStore | "off";
   /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
   quoteMinLifetimeSecs?: bigint;
+  /**
+   * Programmable NFTs, required so it cannot be left out. `off` refuses every pNFT Card plainly: use it on a cluster whose
+   * program has no pNFT instructions yet. Otherwise the revision of the Metaplex Foundation rule set that was reviewed for
+   * this cluster: a Card is lent against only while the rule set's latest revision is that number, because a new revision
+   * could make a Card in our Custody impossible to move.
+   */
+  pnft: { reviewedRuleSetRevision: number } | "off";
+  /** Told when something needs a person: a rule set whose latest revision is not the reviewed one. Never awaited by a Draw. */
+  alert?: (alert: AttestorAlert) => void | Promise<void>;
+}
+
+/** An event the Attestor raises for a person, besides refusing the Draw it came with. */
+export interface AttestorAlert {
+  event: "rule-set-revision-unreviewed";
+  text: string;
 }
 
 /** The reasons the Attestor refuses a Draw, named so a client can tell the Player. */
@@ -116,7 +142,14 @@ export type RefusalReason =
   | "terms-version-unsupported"
   | "fee-above-max"
   | "deadline-below-min"
-  | "draw-too-large";
+  | "draw-too-large"
+  | "unsupported-standard"
+  | "pnft-not-enabled"
+  | "card-not-a-pnft"
+  | "card-not-collector-crypts"
+  | "card-encumbered"
+  | "rule-set-not-allowed"
+  | "rule-set-revision-unreviewed";
 
 /** The Attestor could not check, which is not a refusal: try again. */
 export type UnavailableReason =
@@ -195,7 +228,7 @@ type ParsedRequest = {
   termsVersion: number;
   maxFee: bigint;
   minDeadline: bigint;
-  quote: CollectorCryptQuote & { treasury?: string };
+  quote: CollectorCryptQuote & { treasury?: string; standard?: string };
   email?: string;
 };
 
@@ -392,6 +425,12 @@ export interface PreflightRequest {
   principal: string | bigint;
   /** The Card's Buyback Price, USDC base units. Without it the share limit and the allowance are not checked. */
   price?: string | bigint;
+  /**
+   * The Card the Player means to deposit. Without it nothing about the Card's kind is checked; with a programmable NFT, the
+   * checks of the real path that need no Custody and no Quote run: pNFTs switched on, Collector Crypt's collection, the
+   * rule set and its reviewed revision.
+   */
+  card?: string;
 }
 
 export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<AttestOutcome, { ok: false }>;
@@ -403,7 +442,7 @@ export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<Atte
  */
 export async function preflightDraw(
   request: PreflightRequest,
-  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance">,
+  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance" | "pnft" | "alert">,
 ): Promise<PreflightOutcome> {
   let player: Address;
   try {
@@ -432,6 +471,27 @@ export async function preflightDraw(
   if (offList) return result(refuse(offList.reason, offList.message));
   const closed = configRefusal(config);
   if (closed) return result(refuse(closed.reason, closed.message));
+  if (request.card !== undefined) {
+    let card: Address;
+    try {
+      card = address(String(request.card));
+    } catch {
+      return refuse("invalid-request", "card is not an address");
+    }
+    try {
+      const account = await deps.chain.getAccount(card);
+      if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
+        const refusal = await pnftRefusal(deps, { card });
+        if (refusal) return result(refusal);
+      } else if (account?.owner !== CORE_PROGRAM) {
+        return result(
+          refuse("unsupported-standard", "This Card's kind is not one this service lends against."),
+        );
+      }
+    } catch (error) {
+      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    }
+  }
   if (price !== undefined) {
     const refusal = await checkAllowance(deps, {
       policy: config.ccPolicy,
@@ -442,6 +502,79 @@ export async function preflightDraw(
   const tooBig = sizeRefusal(config, principal, price);
   if (tooBig) return result(refuse(tooBig.reason, tooBig.message));
   return { ok: true, totals };
+}
+
+const PNFT_REFUSALS: Record<PnftProblem, Refusal> = {
+  "metadata-unreadable": {
+    reason: "card-not-a-pnft",
+    message: "The Card's Token Metadata could not be read, so it cannot be lent against.",
+  },
+  "not-a-pnft": { reason: "card-not-a-pnft", message: "The Card is not a programmable NFT." },
+  "not-collector-crypts": {
+    reason: "card-not-collector-crypts",
+    message: "The Card is not in Collector Crypt's verified programmable NFT collection.",
+  },
+  "rule-set-not-allowed": {
+    reason: "rule-set-not-allowed",
+    message: "The Card's transfer rules are not the Metaplex Foundation's, so it cannot be lent against.",
+  },
+  "rule-set-revision-unreviewed": {
+    reason: "rule-set-revision-unreviewed",
+    message:
+      "The rules that govern this Card's transfers changed since we last reviewed them, so no loan is made against Cards of this kind until they are reviewed again.",
+  },
+  "not-in-custody": { reason: "card-not-in-custody", message: "The Card is not held by its Custody." },
+  encumbered: {
+    reason: "card-encumbered",
+    message: "The Card in the Custody is locked or has a delegate, so it could not be sold or returned.",
+  },
+};
+
+const PNFT_OFF = refuse(
+  "pnft-not-enabled",
+  "This service does not lend against programmable NFTs on this network yet.",
+);
+
+type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert">;
+
+/**
+ * Every check on a programmable NFT that needs no Loan and no Quote, in one place for the Draw and for the preflight: the
+ * service is switched on for pNFTs, the Metadata is Collector Crypt's verified pNFT collection with no rule set or the
+ * Foundation one, the rule set's latest revision is the reviewed one, and, when the Card is meant to be in a Custody, that
+ * the Custody holds it cleanly. A rule set at an unreviewed revision also raises an alert. Throws when the chain cannot be read.
+ */
+async function pnftRefusal(
+  deps: PnftDeps,
+  input: { card: Address; custody?: Address },
+): Promise<Extract<AttestOutcome, { ok: false }> | null> {
+  if (deps.pnft === "off") return PNFT_OFF;
+  const { chain } = deps;
+  const metadataAddress = await findPnftMetadataAddress(input.card);
+  const decide = (problem: PnftProblem, detail: string) => {
+    if (problem === "rule-set-revision-unreviewed") {
+      const text = `Card Margin: a pNFT Card (${input.card}) was refused because ${detail}. Cards of this kind are refused until the rule set is reviewed and the reviewed revision is raised.`;
+      Promise.resolve()
+        .then(() => deps.alert?.({ event: "rule-set-revision-unreviewed", text }))
+        .catch(() => undefined);
+    }
+    const refusal = PNFT_REFUSALS[problem];
+    return refuse(refusal.reason, refusal.message);
+  };
+  const metadata = readPnftMetadata(input.card, await chain.getAccount(metadataAddress));
+  if (!metadata.ok) return decide(metadata.problem, metadata.detail);
+  const ruleSet = metadata.ruleSet === null ? null : await chain.getAccount(metadata.ruleSet);
+  const revision = checkRuleSetRevision(metadata.ruleSet, ruleSet, deps.pnft.reviewedRuleSetRevision);
+  if (!revision.ok) return decide(revision.problem, revision.detail);
+  if (input.custody) {
+    const holding = await custodyHolding(input.custody, input.card);
+    const [token, record] = await Promise.all([
+      chain.getAccount(holding.token),
+      chain.getAccount(holding.record),
+    ]);
+    const held = await readCustodyHolding({ card: input.card, custody: input.custody, token, record });
+    if (!held.ok) return decide(held.problem, held.detail);
+  }
+  return null;
 }
 
 async function attest(
@@ -481,7 +614,14 @@ async function attest(
   const offList = playerRefusal(deps.allowedPlayers, player);
   if (offList) return refuse(offList.reason, offList.message);
 
-  if (!loan) return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
+  if (!loan) {
+    // A mint with no Loan on a network whose program has no pNFT instructions: say so plainly instead of "deposit it first".
+    if (deps.pnft === "off" && cardAccount?.owner === TOKEN_PROGRAM_ADDRESS) return PNFT_OFF;
+    return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
+  }
+  if (loan.standard === STANDARD_PNFT && deps.pnft === "off") return PNFT_OFF;
+  if (loan.standard !== STANDARD_CORE && loan.standard !== STANDARD_PNFT)
+    return refuse("unsupported-standard", "This Card's kind is not one this service lends against.");
   if (loan.state !== LoanState.Deposited)
     return refuse("loan-already-drawn", "This Loan has already been drawn.");
   if (loan.player !== player)
@@ -494,9 +634,23 @@ async function attest(
       "This service's key is not the Attestor named in the Config.",
     );
   }
-  const held = cardAccount && cardAccount.owner === CORE_PROGRAM ? parseCoreAsset(cardAccount.data) : null;
-  if (!held || held.holder !== custody)
+  const pnft = loan.standard === STANDARD_PNFT;
+  const held = pnft
+    ? null
+    : cardAccount && cardAccount.owner === CORE_PROGRAM
+      ? parseCoreAsset(cardAccount.data)
+      : null;
+  if (pnft) {
+    let refusal: Extract<AttestOutcome, { ok: false }> | null;
+    try {
+      refusal = await pnftRefusal(deps, { card, custody });
+    } catch (error) {
+      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    }
+    if (refusal) return refusal;
+  } else if (!held || held.holder !== custody) {
     return refuse("card-not-in-custody", "The Card is not held by its Custody.");
+  }
   if (!token.exists)
     return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");
 
@@ -521,6 +675,12 @@ async function attest(
       "quote-does-not-match",
       "The Quote is not Collector Crypt's offer for this Card's Custody.",
     );
+  }
+
+  // Collector Crypt says which kind of Card a Quote is for; one for the other kind is not an offer for this Card. A pNFT
+  // Quote must say so, a Core one may leave it out.
+  if (pnft ? quote.standard !== "pnft" : quote.standard !== undefined && quote.standard !== "core") {
+    return refuse("quote-does-not-match", "The Quote is for another kind of Card than this one.");
   }
 
   if (deps.allowance !== "off") {
@@ -557,14 +717,12 @@ async function attest(
   if (!lifetime) return unavailable("chain-unreachable", "could not get a blockhash");
 
   const playerSigner = createNoopSigner(player);
-  const instructions = await getDrawInstructions({
+  const drawInputs = {
     player: playerSigner,
     attestor: deps.attestor,
     card,
-    collection: held.collection,
     ccPolicy: config.ccPolicy,
     usdcMint: config.usdcMint,
-    poolToken: await findPoolTokenAddress(config.usdcMint),
     playerToken: token.address,
     expectedLoanNumber: loan.loanNumber,
     termsVersion,
@@ -573,7 +731,14 @@ async function attest(
     principal,
     quote,
     windowEnd,
-  });
+  };
+  const instructions = pnft
+    ? await getDrawPnftInstructions(drawInputs)
+    : await getDrawInstructions({
+        ...drawInputs,
+        collection: (held as NonNullable<typeof held>).collection,
+        poolToken: await findPoolTokenAddress(config.usdcMint),
+      });
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
@@ -594,10 +759,10 @@ async function attest(
   }
   // The bytes about to be signed are checked by the one function the browser runs on the same transaction.
   const verdict = await verifyDrawTransaction(unsigned, {
+    ...(pnft ? { standard: STANDARD_PNFT } : { collection: (held as NonNullable<typeof held>).collection }),
     player,
     attestor: deps.attestor.address,
     card,
-    collection: held.collection,
     ccPolicy: config.ccPolicy,
     usdcMint: config.usdcMint,
     principal,

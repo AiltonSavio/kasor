@@ -1,5 +1,6 @@
 // The Attestor as a local HTTP service: `pnpm --filter @card-margin/service attestor`. See README.md.
 
+import { createAttestorAlerts } from "./alerts";
 import { createCollectorCrypt } from "./cc";
 import { createChain, loadLookupTable } from "./chain";
 import { checkStoreAgreement } from "./email";
@@ -29,12 +30,16 @@ try {
       });
   }
   const gate = gateDepsFrom(config);
-  const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
+  const lookupTables = {
+    ...(await loadLookupTable(config.rpcUrl, config.lookupTable)),
+    ...(config.pnftLookupTable ? await loadLookupTable(config.rpcUrl, config.pnftLookupTable) : {}),
+  };
   const server = createAttestorServer(
     {
       attestor: signer,
       lookupTables,
       ...gate,
+      alert: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
       chain: createChain({ rpcUrl: config.rpcUrl }),
       cc: createCollectorCrypt({
         baseUrl: config.ccApiBase,

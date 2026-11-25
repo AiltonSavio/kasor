@@ -15,6 +15,7 @@ import {
   LoanState,
   RECLAIMED_EVENT_DISCRIMINATOR,
   SETTLED_EVENT_DISCRIMINATOR,
+  transactionSize,
 } from "@card-margin/sdk";
 import {
   type Address,
@@ -107,6 +108,11 @@ export interface BotChain extends Chain {
   }): Promise<SendResult>;
 }
 
+/** The most a transaction can be on the wire. */
+export const PACKET_LIMIT = 1_232;
+/** The `programError` of a send that was refused before anything left this process because the transaction does not fit. */
+export const TRANSACTION_TOO_LARGE = "transaction-too-large";
+
 /** Offset of `state` in a Loan account: the discriminator, then `version`, `bump` and `custody_bump`. */
 export const LOAN_STATE_OFFSET = 8 + 3;
 
@@ -185,13 +191,15 @@ export function exitFromHistory(
 
 export function createChain(options: {
   rpcUrl: string;
+  /** Replaces the RPC client built from `rpcUrl`; for tests. */
+  rpc?: ReturnType<typeof createSolanaRpc>;
   /** Address lookup tables (address to its addresses) the Settle transaction is compressed with. */
   lookupTables?: Record<Address, Address[]>;
   confirmTimeoutMs?: number;
   /** Simulate each transaction instead of sending it; `send` then reports a failure that says what the simulation found. */
   dryRun?: boolean;
 }): BotChain {
-  const rpc = createSolanaRpc(options.rpcUrl);
+  const rpc = options.rpc ?? createSolanaRpc(options.rpcUrl);
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
   const base58 = getBase58Decoder();
 
@@ -311,6 +319,16 @@ export function createChain(options: {
           blockhash: lifetime,
           lookupTables: options.lookupTables,
         });
+        // Measured before anything is broadcast or written down: a transaction that does not fit would fail at the RPC, and
+        // for a Settle that is a failure nobody should have to wait for.
+        const size = transactionSize(signed);
+        if (size > PACKET_LIMIT) {
+          return {
+            ok: false,
+            error: `the transaction is ${size} bytes, over the ${PACKET_LIMIT} byte limit, and was not sent`,
+            programError: TRANSACTION_TOO_LARGE,
+          };
+        }
         signature = getSignatureFromTransaction(signed);
         wire = getBase64EncodedWireTransaction(signed);
         if (options.dryRun) {

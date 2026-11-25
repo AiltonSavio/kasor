@@ -1,4 +1,11 @@
-import { createChain, createCollectorCrypt, type GateDeps, loadLookupTable } from "@card-margin/service";
+import {
+  ConfigError,
+  createChain,
+  createCollectorCrypt,
+  type GateDeps,
+  jsonLogger,
+  loadLookupTable,
+} from "@card-margin/service";
 import type { Address } from "@solana/kit";
 import { SETTLE_LOOKUP_TABLE } from "../lib/lookupTable";
 
@@ -15,15 +22,31 @@ export async function createAttestorDeps(input: {
   ccApiBase: string;
   /** Who may borrow, the buyback allowance check and the email store: required, so a caller cannot leave one out. */
   gate: GateDeps;
+  /**
+   * Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`): required when the gate switches pNFTs on, because a
+   * pNFT Draw does not fit in a packet without it.
+   */
+  pnftLookupTable?: Address;
   /** Replaceable in tests. */
   loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
 }): Promise<Deps> {
   const load = input.loadTable ?? loadLookupTable;
+  if (input.gate.pnft !== "off" && !input.pnftLookupTable) {
+    throw new ConfigError([
+      "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a pNFT transaction does not fit in a packet without our own table",
+    ]);
+  }
   return {
     attestor: input.signer,
     chain: createChain({ rpcUrl: input.rpcUrl }),
     cc: createCollectorCrypt({ baseUrl: input.ccApiBase }),
-    lookupTables: await load(input.rpcUrl, SETTLE_LOOKUP_TABLE),
+    lookupTables: {
+      ...(await load(input.rpcUrl, SETTLE_LOOKUP_TABLE)),
+      ...(input.pnftLookupTable ? await load(input.rpcUrl, input.pnftLookupTable) : {}),
+    },
+    alert: (alert) => {
+      jsonLogger().error("attestor-alert", { event: alert.event, text: alert.text });
+    },
     ...input.gate,
   };
 }
@@ -36,5 +59,9 @@ export function createPreflightDeps(input: { rpcUrl: string; gate: GateDeps }) {
     chain: createChain({ rpcUrl: input.rpcUrl }),
     allowedPlayers: input.gate.allowedPlayers,
     allowance: input.gate.allowance,
+    pnft: input.gate.pnft,
+    alert: (alert: { event: string; text: string }) => {
+      jsonLogger().error("attestor-alert", { event: alert.event, text: alert.text });
+    },
   };
 }

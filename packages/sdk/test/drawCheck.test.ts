@@ -24,6 +24,8 @@ import {
   type ExpectedDraw,
   findPoolTokenAddress,
   getDrawInstructions,
+  getDrawPnftInstructions,
+  STANDARD_PNFT,
   TERMS_VERSION,
   verifyDrawTransaction,
 } from "../src";
@@ -235,7 +237,7 @@ describe("a Draw is checked as exactly a Draw, before anything is signed", () =>
     });
   });
 
-  const values: [string, Partial<ExpectedDraw>][] = [
+  const values: [string, Partial<Omit<ExpectedDraw, "standard" | "collection">>][] = [
     ["termsVersion", { termsVersion: 1 }],
     ["maxFee", { maxFee: 900_000n }],
     ["minDeadline", { minDeadline: 1_700_000_000n }],
@@ -318,5 +320,91 @@ describe("the Quote and the window end cannot be left out", () => {
     // @ts-expect-error the same, by leaving the two keys out
     const left: ExpectedDraw = rest;
     expect(left).toBeDefined();
+  });
+});
+
+describe("a pNFT Draw is checked by the same function", () => {
+  let pnftDraw: Instruction[];
+  let pnftExpected: ExpectedDraw;
+
+  beforeAll(async () => {
+    const { collection: _unused, ...rest } = expected;
+    pnftExpected = { ...rest, standard: STANDARD_PNFT };
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: player,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    pnftDraw = await getDrawPnftInstructions({
+      player: createNoopSigner(player),
+      attestor: createNoopSigner(attestor),
+      card,
+      ccPolicy,
+      usdcMint: USDC_MINT,
+      playerToken,
+      expectedLoanNumber: expected.expectedLoanNumber,
+      termsVersion: expected.termsVersion,
+      maxFee: expected.maxFee,
+      minDeadline: expected.minDeadline,
+      principal: expected.principal,
+      quote,
+      windowEnd: 1_800_100_000n,
+    });
+  });
+
+  const swappedPnft = (index: number, to: Address): Instruction => {
+    const last = pnftDraw[2] as Instruction & { accounts: { address: Address }[] };
+    return {
+      ...last,
+      accounts: last.accounts.map((a, i) => (i === index ? { ...a, address: to } : a)),
+    } as Instruction;
+  };
+
+  it("accepts the draw_pnft the SDK builds, and refuses it when a Core Draw was expected", async () => {
+    expect(await verifyDrawTransaction(await build(pnftDraw), pnftExpected)).toEqual({ ok: true });
+    expect(await verifyDrawTransaction(await build(pnftDraw), expected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+      detail: "the last instruction is not a draw",
+    });
+  });
+
+  it("refuses a Core draw when a pNFT Draw was expected", async () => {
+    expect(await verifyDrawTransaction(await build(draw), pnftExpected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+      detail: "the last instruction is not a draw_pnft",
+    });
+  });
+
+  it("refuses the draw_pnft when any one of its accounts is swapped, each in turn", async () => {
+    const last = pnftDraw[2] as Instruction & { accounts: unknown[] };
+    for (let i = 0; i < last.accounts.length; i++) {
+      const bad = await verifyDrawTransaction(
+        await build([pnftDraw[0], pnftDraw[1], swappedPnft(i, stranger)] as Instruction[]),
+        pnftExpected,
+      );
+      expect(bad, `account ${i}`).toMatchObject({ ok: false });
+    }
+  });
+
+  it("refuses a draw_pnft whose terms differ from what was shown, and one for another Card", async () => {
+    expect(
+      await verifyDrawTransaction(await build(pnftDraw), { ...pnftExpected, maxFee: expected.maxFee - 1n }),
+    ).toMatchObject({ ok: false, field: "maxFee" });
+    expect(
+      await verifyDrawTransaction(await build(pnftDraw), { ...pnftExpected, card: stranger }),
+    ).toMatchObject({
+      ok: false,
+      field: "accounts",
+    });
+  });
+
+  it("does not take a collection for a pNFT, and requires one for a Core Card", () => {
+    // @ts-expect-error a Core Draw names its collection
+    const core: ExpectedDraw = { ...expected, collection: undefined };
+    // @ts-expect-error a pNFT Draw has no collection
+    const pnft: ExpectedDraw = { ...pnftExpected, collection };
+    expect([core, pnft]).toHaveLength(2);
   });
 });

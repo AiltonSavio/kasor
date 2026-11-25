@@ -1,4 +1,11 @@
-import { type CollectorCryptSettleQuote, findCardMarginPda, type Loan, LoanState } from "@card-margin/sdk";
+import {
+  type CollectorCryptSettleQuote,
+  findCardMarginPda,
+  findPnftMetadataAddress,
+  type Loan,
+  LoanState,
+  STANDARD_PNFT,
+} from "@card-margin/sdk";
 import {
   type Address,
   generateKeyPair,
@@ -12,11 +19,12 @@ import {
 } from "@solana/kit";
 import { type Alert, type BotSettings, SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
-import type { BotChain, LoanExit, SendResult } from "../src/chain";
+import type { BotChain, LoanExit, RawAccount, SendResult } from "../src/chain";
 import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
 import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
+import { PNFT_METADATA, PNFT_MINT } from "./pnft-fixtures";
 import {
   CARD,
   CC_PROGRAM,
@@ -82,6 +90,12 @@ export class Harness {
   policyMissing = false;
   /** Serve this as the policy account's data instead of one that names the harness's key. */
   policyData?: Uint8Array;
+  /** Accounts the chain serves besides the harness's own, by address: a pNFT's Metadata, say. */
+  accounts = new Map<Address, RawAccount>();
+  /** The key at bytes 1676 of the policy: where `settle_pnft` closes the emptied token account to. */
+  rentDestination: Address = "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR" as Address;
+  /** Whether the Bot was given our own lookup table for programmable NFTs. */
+  pnftTable = true;
   mailerFails: () => boolean = () => false;
   /** Whether the mailer really delivers; false is the logging sender's answer. */
   mailerDelivers = true;
@@ -124,9 +138,17 @@ export class Harness {
     custody?: Address;
     expiresAt?: number;
     key?: CryptoKeyPair;
+    /** What the Quote says it is for; `null` leaves the field out. Unset keeps the recorded Quote's own. */
+    standard?: string | null;
   }): Promise<CollectorCryptSettleQuote> {
     const key = options.key ?? this.quoteKey;
-    const base = { ...REAL_QUOTE, price: String(options.price) } as unknown as CollectorCryptSettleQuote;
+    const { standard: recorded, ...recordedRest } = REAL_QUOTE as typeof REAL_QUOTE & { standard?: string };
+    const standard = options.standard === undefined ? recorded : (options.standard ?? undefined);
+    const base = {
+      ...recordedRest,
+      price: String(options.price),
+      ...(standard === undefined ? {} : { standard }),
+    } as unknown as CollectorCryptSettleQuote;
     const expiresAt = options.expiresAt ?? this.now + 600;
     const full = { ...base, expiresAt };
     const digest = quoteDigest({
@@ -162,7 +184,36 @@ export class Harness {
     if (this.policyData) return { address: POLICY, owner: CC_PROGRAM, data: this.policyData };
     const data = new Uint8Array(1_932);
     data.set(getAddressEncoder().encode(await getAddressFromPublicKey(this.quoteKey.publicKey)), 72);
+    data.set(getAddressEncoder().encode(this.rentDestination), 1_676);
     return { address: POLICY, owner: CC_PROGRAM, data };
+  }
+
+  /**
+   * A Bot with a pNFT Loan: the real devnet pNFT's Metadata is served, and the Loan is of the programmable standard. Its
+   * Quotes say `pnft`, as Collector Crypt's do for such a Card.
+   */
+  static async createPnft(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
+    const h = new Harness();
+    h.quoteKey = await generateKeyPair();
+    h.signer = await generateKeyPairSigner();
+    h.loanAddr = await loanAddress(PNFT_MINT);
+    h.player = (await generateKeyPairSigner()).address;
+    h.loans.set(
+      h.loanAddr,
+      drawnLoan(h.player, { card: PNFT_MINT, standard: STANDARD_PNFT, ...loanOverrides }),
+    );
+    h.cards.set(PNFT_MINT, h.loanAddr);
+    h.accounts.set(await findPnftMetadataAddress(PNFT_MINT), PNFT_METADATA);
+    h.quote = () => ({
+      kind: "quote",
+      quote: {
+        ...REAL_QUOTE,
+        price: "28050000",
+        standard: "pnft",
+      } as unknown as CollectorCryptSettleQuote,
+    });
+    h.bot = h.build(settings);
+    return h;
   }
 
   /** The Loan `create` made. */
@@ -189,8 +240,11 @@ export class Harness {
       },
       getAccount: async (a) => {
         if (this.throwingCards.has(a)) throw new Error("the account could not be read");
+        const served = this.accounts.get(a);
+        if (served) return served;
         if (a === POLICY) return this.policyMissing ? null : this.policyAccount();
-        return this.cards.has(a) ? coreAsset(CUSTODY) : null;
+        const core = this.loans.get(this.cards.get(a) as Address)?.standard === STANDARD_PNFT;
+        return this.cards.has(a) && !core ? coreAsset(CUSTODY) : null;
       },
       getLatestBlockhash: async () => ({ blockhash: "x" as never, lastValidBlockHeight: 1n }),
       listDrawnLoans: async () => {
@@ -237,6 +291,7 @@ export class Harness {
             price: outcome.quote.price,
             card: request.card as Address,
             custody: request.custody as Address,
+            standard: (outcome.quote as { standard?: string }).standard ?? null,
           }),
         };
       },
@@ -251,6 +306,7 @@ export class Harness {
       random: () => 0.5,
       emails: this.emails,
       settleState: this.settleState,
+      pnftLookupTable: this.pnftTable,
       mailer: {
         name: this.mailerDelivers ? "test sender" : "logging (no email is sent)",
         send: async (message) => {

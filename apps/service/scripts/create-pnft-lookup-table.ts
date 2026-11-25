@@ -1,0 +1,96 @@
+// Creates and freezes our own lookup table for programmable NFTs on a cluster, and prints its address for the settings
+// (`PNFT_LOOKUP_TABLE` for the Attestor and the Bot). Without `--send` it prints the plan and changes nothing.
+//   RPC_URL=<cluster> AUTHORITY_KEY=authority.json CC_LOOKUP_TABLE=<Collector Crypt's table> \
+//   CC_RENT_VAULT=<its rent vault> [USDC_MINT=<mint>] pnpm create-pnft-lookup-table [--send]
+// Collector Crypt's table is HKv5pvGE…H9B8 on devnet and HbtcHZ3G…vY6M on mainnet; its rent vault is the `rentVault` of any
+// Quote. The USDC mint is read from the program's Config unless `USDC_MINT` is set. The key pays and is the table's
+// authority until it freezes the table in the last step; a table that fails before that still has the key as authority.
+import { buildSignedTransaction, decodeConfig, findConfigPda } from "@card-margin/sdk";
+import { type Address, address, fetchEncodedAccount } from "@solana/kit";
+import { decodeAddressLookupTable, fetchAddressLookupTable } from "@solana-program/address-lookup-table";
+import { createFrozenPnftLookupTable, planPnftTable, type TableCluster } from "../src/pnft-table";
+import { RPC, rpc, signerFrom } from "./devnet";
+
+const send = process.argv.includes("--send");
+const need = (name: string) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+};
+
+const authority = await signerFrom(need("AUTHORITY_KEY"));
+const ccTable = address(need("CC_LOOKUP_TABLE"));
+const rentVault = address(need("CC_RENT_VAULT"));
+const collectorCryptEntries = [
+  ...(await fetchAddressLookupTable(rpc, ccTable, { commitment: "confirmed" })).data.addresses,
+];
+let usdcMint: Address;
+if (process.env.USDC_MINT) usdcMint = address(process.env.USDC_MINT);
+else {
+  const [config] = await findConfigPda();
+  const account = await fetchEncodedAccount(rpc, config, { commitment: "confirmed" });
+  if (!account.exists) throw new Error(`the Config ${config} does not exist on ${new URL(RPC).host}`);
+  usdcMint = decodeConfig(account).data.usdcMint;
+}
+
+const plan = await planPnftTable({ collectorCryptEntries, usdcMint, rentVault });
+console.log(
+  `${plan.length} addresses (${collectorCryptEntries.length} from Collector Crypt's table ${ccTable}, then ours) on ${new URL(RPC).host}, authority ${authority.address}`,
+);
+if (!send) {
+  console.log("Not sent: add --send to create the table, fill it and freeze it.");
+  process.exit(0);
+}
+
+const cluster: TableCluster = {
+  recentSlot: async () => rpc.getSlot({ commitment: "finalized" }).send(),
+  async send(instructions) {
+    const lifetime = (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
+    const transaction = await buildSignedTransaction({
+      feePayer: authority,
+      instructions,
+      blockhash: lifetime,
+    });
+    const { getBase64EncodedWireTransaction, getSignatureFromTransaction } = await import("@solana/kit");
+    const signature = getSignatureFromTransaction(transaction);
+    await rpc
+      .sendTransaction(getBase64EncodedWireTransaction(transaction), {
+        encoding: "base64",
+        preflightCommitment: "confirmed",
+      })
+      .send();
+    for (let i = 0; i < 90; i++) {
+      const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
+      if (status?.err)
+        throw new Error(
+          `transaction ${signature} failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+        );
+      if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return;
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    throw new Error(`transaction ${signature} was not confirmed`);
+  },
+  async waitPast(slot) {
+    while ((await rpc.getSlot({ commitment: "confirmed" }).send()) <= slot + 1n)
+      await new Promise((resolve) => setTimeout(resolve, 500));
+  },
+  async read(table) {
+    const account = await fetchEncodedAccount(rpc, table, { commitment: "confirmed" });
+    if (!account.exists) return null;
+    const { data } = decodeAddressLookupTable(account);
+    return {
+      addresses: [...data.addresses],
+      authority: data.authority.__option === "Some" ? data.authority.value : null,
+      deactivationSlot: data.deactivationSlot,
+    };
+  },
+};
+
+const { table } = await createFrozenPnftLookupTable({
+  cluster,
+  authority,
+  collectorCryptEntries,
+  usdcMint,
+  rentVault,
+});
+console.log(`Frozen table: ${table}\nSet PNFT_LOOKUP_TABLE=${table} for the Attestor and the Bot.`);

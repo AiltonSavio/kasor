@@ -41,6 +41,12 @@ class Reader {
     }
   }
 
+  /** An address that may be absent; present and malformed is a problem. */
+  optionalAddress(name: string): Address | undefined {
+    if (this.raw(name) === undefined) return undefined;
+    return this.address(name);
+  }
+
   address(name: string): Address {
     const value = this.required(name);
     try {
@@ -159,6 +165,12 @@ export interface AttestorGate {
   allowanceTreasury: Address | undefined;
   /** Directory that keeps the optional email of a Draw (`EMAIL_STORE_DIR`); undefined means no email is accepted. */
   emailStoreDir: string | undefined;
+  /**
+   * `PNFT_REVIEWED_RULE_SET_REVISION`: the revision of the Metaplex Foundation rule set that was reviewed for this cluster
+   * (devnet 2, mainnet 8 at the time of review). Absent means programmable NFTs are off: every pNFT Card is refused, which
+   * is the setting for a cluster whose program has no pNFT instructions yet.
+   */
+  pnftRuleSetRevision: number | undefined;
 }
 
 function readGate(r: Reader): AttestorGate {
@@ -169,6 +181,7 @@ function readGate(r: Reader): AttestorGate {
     allowedPlayers: r.allowedPlayers("ALLOWED_PLAYERS"),
     allowanceTreasury: treasury || undefined,
     emailStoreDir: r.emailStoreDir(),
+    pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
   };
 }
 
@@ -187,8 +200,12 @@ export interface AttestorConfig extends CommonConfig, AttestorGate {
   quoteMinLifetimeSecs: bigint;
   /** The lookup table the Draw is built on. */
   lookupTable: Address;
+  /** Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`): required exactly when they are switched on. */
+  pnftLookupTable: Address | undefined;
   rateLimitPerMinute: number;
   ccMaxQueue: number;
+  /** Where the Attestor tells a person about a rule set that changed (`ALERT_WEBHOOK_URL`); absent means the log only. */
+  alertWebhookUrl: string | undefined;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
@@ -202,9 +219,16 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     port: r.int("ATTESTOR_HTTP_PORT", 8787, 1, 65_535),
     quoteMinLifetimeSecs: BigInt(r.int("QUOTE_MIN_LIFETIME_SECS", 60, 0, 600)),
     lookupTable: r.address("LOOKUP_TABLE"),
+    pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
+    alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
   };
+  if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable) {
+    r.problems.push(
+      "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a pNFT Draw does not fit in a transaction without our own table",
+    );
+  }
   r.finish();
   return config;
 }
@@ -212,6 +236,8 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
 export interface BotConfig extends CommonConfig {
   botKeyFile: string;
   lookupTable: Address;
+  /** Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`); without it a pNFT Loan is alerted, not settled. */
+  pnftLookupTable: Address | undefined;
   discoveryIntervalSecs: number;
   retryBaseSecs: number;
   retryMaxSecs: number;
@@ -255,6 +281,7 @@ export function loadBotConfig(env: Env): BotConfig {
     ...base,
     botKeyFile,
     lookupTable,
+    pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
     discoveryIntervalSecs,
     retryBaseSecs,
     retryMaxSecs,
