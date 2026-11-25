@@ -4136,7 +4136,8 @@ body:has(.pinned-bar) {
   position: relative;
   transform-style: preserve-3d;
   perspective: calc(100dvh * 1.585);
-  perspective-origin: var(--po, 50% 50%);
+  /* a fixed point of the slab: the ring's pose must not depend on where the slab is in the window */
+  perspective-origin: 50% 50%;
 }
 
 .ring {

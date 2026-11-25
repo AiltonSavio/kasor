@@ -36,15 +36,9 @@ export function TickerRing() {
   useEffect(() => {
     const slab = host.current?.parentElement;
     if (!slab) return;
-    // The camera the rip uses looks from the window's centre; the CSS perspective's vanishing point is put there too.
-    const measure = () => {
-      const r = slab.getBoundingClientRect();
-      setWidth(r.width);
-      slab.style.setProperty(
-        "--po",
-        `${window.innerWidth / 2 - r.left}px ${window.innerHeight / 2 - r.top}px`,
-      );
-    };
+    // Only the slab's width is measured: the vanishing point is a fixed point of the slab (see `.has-ring`), never the window's
+    // centre, so the ring keeps one pose however the page is scrolled or the browser's bars move.
+    const measure = () => setWidth(slab.getBoundingClientRect().width);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(slab);
