@@ -470,8 +470,9 @@ pub fn require_rule_set_passed(facts: &MetadataFacts, passed: Option<&AccountInf
     Ok(())
 }
 
-/// A payer of a pNFT transfer must be a plain wallet: a signer owned by the System program, not executable, with no data.
-/// Token Metadata's transfer refuses any other payer (`from must not carry data`) after the program has done other work.
+/// A wallet that pays for an account (a pNFT transfer's payer, the Player at Deposit and at a Draw that creates the Claim
+/// account) must be a plain wallet: a signer owned by the System program, not executable, with no data. Token Metadata
+/// and the System program refuse any other payer, but only when something is debited and only after other work is done.
 pub fn require_plain_wallet(account: &AccountInfo) -> Result<()> {
     ensure(
         is_plain_wallet(account),
@@ -480,7 +481,7 @@ pub fn require_plain_wallet(account: &AccountInfo) -> Result<()> {
 }
 
 /// A signer owned by the System program, not executable, with no data.
-pub fn is_plain_wallet(account: &AccountInfo) -> bool {
+fn is_plain_wallet(account: &AccountInfo) -> bool {
     account.is_signer
         && *account.owner == anchor_lang::system_program::ID
         && !account.executable
@@ -546,7 +547,8 @@ pub fn require_held_by(
     Ok(())
 }
 
-/// The Player's TokenRecord before a Deposit: the canonical one, and clean (see `is_clean_record`).
+/// A TokenRecord that must be clean (the Player's before a Deposit, the Custody's after it and at a Draw): the canonical
+/// one, owned by Token Metadata, and clean (see `is_clean_record`).
 pub fn require_clean_record(record: &AccountInfo, mint: &Pubkey, token: &Pubkey) -> Result<()> {
     require_keys_eq!(
         record.key(),

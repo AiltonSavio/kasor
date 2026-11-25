@@ -64,7 +64,7 @@ pub enum CardMarginError {
     QuoteMessageMismatch,
     #[msg("The Quote has expired")]
     QuoteExpired,
-    #[msg("The Quote's memo is over 256 bytes")]
+    #[msg("The Quote's memo is over the limit for this instruction")]
     MemoTooLong,
     #[msg("The end of the Buyback Window is not in the future or is beyond the configured limit")]
     WindowEndOutOfBounds,
@@ -168,7 +168,7 @@ pub enum CardMarginError {
     WrongTokenMetadataProgram,
     #[msg("The account is not the Auth Rules program")]
     WrongAuthRulesProgram,
-    #[msg("The payer must be a signing wallet owned by the System program, with no data")]
+    #[msg("A wallet that pays must be a signer owned by the System program, not executable, with no data")]
     PayerNotPlainWallet,
     #[msg("A stranger's Settle must be paid by its caller")]
     PayerNotCaller,

@@ -2527,7 +2527,7 @@
     {
       "code": 6031,
       "name": "MemoTooLong",
-      "msg": "The Quote's memo is over 256 bytes"
+      "msg": "The Quote's memo is over the limit for this instruction"
     },
     {
       "code": 6032,
@@ -2782,7 +2782,7 @@
     {
       "code": 6082,
       "name": "PayerNotPlainWallet",
-      "msg": "The payer must be a signing wallet owned by the System program, with no data"
+      "msg": "A wallet that pays must be a signer owned by the System program, not executable, with no data"
     },
     {
       "code": 6083,

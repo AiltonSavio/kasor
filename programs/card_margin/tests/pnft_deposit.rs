@@ -536,14 +536,65 @@ fn the_player_must_be_a_plain_wallet() {
     let fee_payer = s.funded(1_000_000_000);
     let ix = deposit_pnft_ix(&s.k);
     let result = s.w.h.send_logs(&fee_payer, &[&player], &[budget(), ix]);
-    // The Loan's creation is paid by the Player inside the account constraints, before any handler code can run, so the
-    // System program's own refusal is the first and only check: the transaction fails there and nothing is kept.
+    // When the Loan's creation must be paid by the Player, Anchor debits the Player inside the account constraints, before
+    // any handler code runs, and the System program refuses first. The test above covers the case where nothing is debited.
     assert_refused(
         result,
         "`from` must not carry data",
         "a Player that carries data cannot pay for the Loan",
     );
     assert!(s.loan().is_none());
+}
+
+/// The Loan's address, the Custody's token account and its TokenRecord can all be funded by anyone before the Deposit, and
+/// then nothing is debited from the Player inside the account constraints: the program's own check of the Player is the only
+/// one left.
+#[test]
+fn a_player_that_is_not_a_plain_wallet_cannot_deposit_even_when_every_account_to_create_is_funded()
+{
+    let mut s = pnft_setup();
+    let k = s.k.clone();
+    let loan_rent = s.w.h.svm.minimum_balance_for_rent_exemption(
+        8 + <card_margin::state::Loan as anchor_lang::Space>::INIT_SPACE,
+    );
+    let funded = |lamports| solana_sdk::account::Account {
+        lamports,
+        data: vec![],
+        owner: solana_sdk::system_program::ID,
+        executable: false,
+        rent_epoch: 0,
+    };
+    s.w.h
+        .svm
+        .set_account(loan_address(&k.mint), funded(loan_rent))
+        .unwrap();
+    let mint = k.mint;
+    set_token_account(&mut s.w.h.svm, &k.custody_token, &mint, &k.custody, 0);
+    s.w.h
+        .svm
+        .set_account(k.custody_record, funded(NEW_RECORD_RENT))
+        .unwrap();
+    let player = s.player_key();
+    s.w.h
+        .svm
+        .set_account(
+            player.pubkey(),
+            solana_sdk::account::Account {
+                data: vec![1; 80],
+                ..funded(5_000_000_000)
+            },
+        )
+        .unwrap();
+    let fee_payer = s.funded(1_000_000_000);
+    let ix = deposit_pnft_ix(&s.k);
+    let result = s.w.h.send_logs(&fee_payer, &[&player], &[budget(), ix]);
+    assert_refused(
+        result,
+        "PayerNotPlainWallet",
+        "a Player that carries data, with nothing to debit",
+    );
+    assert_eq!(s.w.h.token_balance(&k.player_token), 1);
+    assert_eq!(s.w.h.token_balance(&k.custody_token), 0);
 }
 
 type AccountChange = Box<dyn Fn(&mut solana_sdk::account::Account)>;

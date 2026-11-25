@@ -103,7 +103,15 @@ export async function buildSignedTransaction(input: {
       throw new TransactionTooLargeError(size);
     }
   }
-  return signTransactionMessageWithSigners(message);
+  const signed = await signTransactionMessageWithSigners(message);
+  if (!input.skipSizeCheck) {
+    // A wallet that modifies the transaction while signing can return a longer one: measure what is handed back.
+    const size = transactionSize(signed);
+    if (size > PACKET_LIMIT) {
+      throw new TransactionTooLargeError(size);
+    }
+  }
+  return signed;
 }
 
 /** Size in bytes of a transaction on the wire; the packet limit is 1,232. */

@@ -12,7 +12,8 @@
 # Stale build output: cargo rebuilds a crate only when a source file is newer than its last build, and a tree copied with
 # preserved modification times (rsync -a, git checkout) can carry sources older than the `target/` directory of an earlier
 # commit, so a build could reuse a binary that does not contain the sources under test. Before the clean run every source
-# under programs/ gets a fresh modification time and target/deploy and target/idl are removed, so the clean run and the
+# under programs/ gets a fresh modification time and the built program files (card_margin.so, cc_stub.so and the IDL, by name;
+# never the directory, which may hold a program keypair) are removed, so the clean run and the
 # first mutant build from the files on disk. Each mutant file is touched when it is changed and when it is restored.
 # A mutant is killed only when cargo prints `test result: FAILED` and names a test under `failures:`. The run stops at
 # once if a backup, a restore or a snapshot fails, and compares every restored file with its starting hash. A full run
@@ -112,7 +113,8 @@ if [ "${CHECK_ONLY:-}" != 1 ]; then
   if in_git && [ -n "$(git status --porcelain -- programs/)" ]; then echo "programs/ has uncommitted changes; refusing to start"; exit 1; fi
   start_snapshot=$(snapshot) || stop "taking the starting snapshot failed"
   find programs -type f -not -path '*/target/*' -exec touch {} + || { echo "touching the sources failed"; exit 1; }
-  rm -rf target/deploy target/idl
+  rm -f target/deploy/card_margin.so target/deploy/cc_stub.so target/idl/card_margin.json || { echo "removing the old build output failed"; exit 1; }
+  [ ! -e target/deploy/card_margin.so ] && [ ! -e target/deploy/cc_stub.so ] && [ ! -e target/idl/card_margin.json ] || { echo "old build output is still there"; exit 1; }
   echo "clean run first: ./scripts/test.sh"
   if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
   echo "clean run passes"
@@ -452,6 +454,28 @@ run_mutant pnft-destination-record-ignores-the-delegate-role test $S/pnft_asset.
                 && record_facts.locked_transfer.is_none(),
             wrong,
         )?;"
+run_mutant pnft-clean-record-ignores-the-delegate-address test $S/pnft_asset.rs "        && facts.delegate.is_none()
+        && facts.delegate_role.is_none()" "        && facts.delegate_role.is_none()"
+run_mutant pnft-player-record-state-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+        facts.delegate.is_none()
+            && facts.delegate_role.is_none()
+            && facts.locked_transfer.is_none(),
+        CardMarginError::PnftEncumbered
+    );"
+run_mutant pnft-player-record-delegate-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+        facts.state == TOKEN_STATE_UNLOCKED
+            && facts.delegate_role.is_none()
+            && facts.locked_transfer.is_none(),
+        CardMarginError::PnftEncumbered
+    );"
+run_mutant pnft-player-record-locked-transfer-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+        facts.state == TOKEN_STATE_UNLOCKED
+            && facts.delegate.is_none()
+            && facts.delegate_role.is_none(),
+        CardMarginError::PnftEncumbered
+    );"
+run_mutant pnft-deposit-player-plain-wallet-unchecked test $S/instructions/deposit_pnft.rs "    require_plain_wallet(&a.player)?;
+" ""
 run_mutant pnft-settle-stranger-payer-unchecked test $S/instructions/settle_pnft.rs "    if a.caller.key() != a.loan.player {
         require_keys_eq!(
             a.payer.key(),

@@ -295,9 +295,14 @@ export function decodeNamedRuleSet(data: Uint8Array): NamedRuleSet {
     const value = r.u8();
     if (value === null || value > 5) return unknown;
   }
-  for (const size of [33, 17]) {
-    const some = r.flag();
-    if (some === null || (some && !r.take(size))) return unknown;
+  const collection = r.flag();
+  if (collection === null || (collection && !r.take(33))) return unknown;
+  const uses = r.flag();
+  if (uses === null) return unknown;
+  if (uses) {
+    // The use method is 0 to 2; a value Metaplex does not define may come with another width, so it is not skipped blindly.
+    const method = r.u8();
+    if (method === null || method > 2 || !r.take(16)) return unknown;
   }
   const details = r.flag();
   if (details === null) return unknown;
