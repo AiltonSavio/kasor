@@ -7,6 +7,7 @@ import {
   chipActive,
   chipBelowMinimum,
   clampAmount,
+  formatAmount,
   parseAmount,
   quickAmount,
   sliderSteps,
@@ -102,11 +103,6 @@ const contractsText = (micro: bigint) => {
 const DEFAULT_LEVERAGE: Leverage = 3;
 const RANGES: ChartRange[] = ["1H", "1D", "1W"];
 
-const dollars = (units: bigint) => {
-  const cents = (units + 5_000n) / 10_000n;
-  return `${(cents / 100n).toString()}.${(cents % 100n).toString().padStart(2, "0")}`;
-};
-
 /**
  * The trade ticket: the Card small with what can be borrowed, Perps or Predictions, the market with its live price and
  * 24-hour change, its chart, the amount, the leverage, what the order will be, and Long and Short as the two actions.
@@ -160,7 +156,7 @@ export function TradeTicket({
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
   const [amountText, setAmountText] = useState(() =>
-    loanRange ? dollars(quickAmount(loanRange, 0.5)).replace(/\.00$/, "") : "",
+    loanRange ? formatAmount(quickAmount(loanRange, 0.5)) : "",
   );
   const [emailText, setEmailText] = useState("");
   const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
@@ -527,9 +523,7 @@ export function TradeTicket({
                           : "quick-pick"
                       }
                       disabled={busy || !range || chipBelowMinimum(range, share)}
-                      onClick={() =>
-                        range && setAmountText(dollars(quickAmount(range, share)).replace(/\.00$/, ""))
-                      }
+                      onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
                     >
                       {label}
                       {range && chipBelowMinimum(range, share) ? (
@@ -552,9 +546,7 @@ export function TradeTicket({
                   style={{
                     ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
                   }}
-                  onChange={(e) =>
-                    setAmountText(dollars(amountAtStep(range, Number(e.target.value))).replace(/\.00$/, ""))
-                  }
+                  onChange={(e) => setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))))}
                 />
               ) : null}
               {!range ? (

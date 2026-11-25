@@ -1,5 +1,7 @@
 import { BPS } from "./money";
 
+const CENT = 10_000n;
+
 /** The Config limits the sheet needs, as the program stores them (USDC in base units, times in seconds). */
 export type Limits = {
   maxDrawBps: number;
@@ -30,10 +32,14 @@ export const LEVERAGES = [2, 3, 5, 10] as const;
 export type Leverage = (typeof LEVERAGES)[number];
 export type Side = "long" | "short";
 
-/** The range a Player may draw against a Card, or undefined when the Card is too small to borrow against. */
+/**
+ * The range a Player may draw against a Card, or undefined when the Card is too small to borrow against. The most is whole cents,
+ * rounded down: an amount is typed to the cent, so the sentence, the slider, the chips and the field all name the same top.
+ */
 export function drawRange(buyback: bigint, limits: Limits): { min: bigint; max: bigint } | undefined {
   const share = (buyback * BigInt(limits.maxDrawBps)) / BPS;
-  const max = share < limits.maxLoan ? share : limits.maxLoan;
+  const cap = share < limits.maxLoan ? share : limits.maxLoan;
+  const max = (cap / CENT) * CENT;
   return max >= limits.minDraw ? { min: limits.minDraw, max } : undefined;
 }
 

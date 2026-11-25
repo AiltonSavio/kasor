@@ -50,8 +50,8 @@ describe("the walk-through (Ana, $51 Card, $30 Draw, 5x)", () => {
 });
 
 describe("drawRange", () => {
-  it("is 10 USDC up to 75% of the Buyback Price", () => {
-    expect(drawRange(73_950_000n, DEVNET)).toEqual({ min: 10_000_000n, max: 55_462_500n });
+  it("is 10 USDC up to 75% of the Buyback Price, rounded down to the cent", () => {
+    expect(drawRange(73_950_000n, DEVNET)).toEqual({ min: 10_000_000n, max: 55_460_000n });
   });
   it("is capped by the largest single Loan", () => {
     expect(drawRange(400_000_000n, DEVNET)?.max).toBe(200_000_000n);
