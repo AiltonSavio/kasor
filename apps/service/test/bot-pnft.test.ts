@@ -562,3 +562,39 @@ describe("the cc_buyback program it was tested against", () => {
     expect(h.notices.map((n) => n.event)).toEqual(["cc-buyback-changed"]);
   });
 });
+
+describe("a covering Quote whose memo a pNFT Settle would refuse", () => {
+  const withMemo = (memo: string): QuoteOutcome => {
+    const outcome = quoteAt("28050000");
+    if (outcome.kind !== "quote") throw new Error("no quote");
+    return { kind: "quote", quote: { ...outcome.quote, memo } as never };
+  };
+
+  it("is an alert of its own, sends nothing, and is never a reason to forfeit, counting bytes and not characters", async () => {
+    for (const memo of ["m".repeat(101), "é".repeat(51)]) {
+      const h = await discovered();
+      h.rawQuotes = true;
+      h.quote = () => withMemo(memo);
+      h.at(603);
+      await h.bot.tick();
+      h.now = SEND + 10;
+      await h.bot.tick();
+      h.now = SEND + 4_000;
+      await h.bot.tick();
+      expect(h.sent).toEqual([]);
+      expect(h.alerts.filter((a) => a.event === "settle-failed")).toHaveLength(1);
+      expect(h.alerts.filter((a) => a.event === "settle-failed")[0]?.text).toContain("memo");
+      expect(h.alerts.filter((a) => a.event === "loan-job-failed")).toEqual([]);
+      expect(h.alerts.filter((a) => a.event === "forfeit-sent")).toEqual([]);
+    }
+  });
+
+  it("still settles on a memo of exactly 100 bytes", async () => {
+    const h = await discovered();
+    h.rawQuotes = true;
+    h.quote = () => withMemo("é".repeat(50));
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+  });
+});

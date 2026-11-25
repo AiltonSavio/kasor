@@ -13,6 +13,7 @@ import {
   getSettlePnftInstructions,
   type Loan,
   LoanState,
+  PNFT_SETTLE_MEMO_MAX_LEN,
   policyRentDestination,
   STANDARD_CORE,
   STANDARD_PNFT,
@@ -751,6 +752,17 @@ export class SettleBot {
           `Card Margin: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's policy account cannot be read for the rent destination (${describe(error)}). It is not forfeited for that; it needs a look.`,
         );
         return { kind: "failed", reason: "policy-unreadable" };
+      }
+      // The SDK refuses to build a pNFT Settle whose memo is over the program's bound, and a Settle that cannot be built is
+      // not a reason to forfeit: it needs a look.
+      if (new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
+        logger.warn("quote-memo-too-long", { ...fields, bytes: new TextEncoder().encode(quote.memo).length });
+        await this.raise(
+          entry,
+          "settle-failed",
+          `Card Margin: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
+        );
+        return { kind: "failed", reason: "quote-memo-too-long" };
       }
       const found = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
         getSettlePnftInstructions({
