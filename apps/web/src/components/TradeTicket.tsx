@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   amountAtStep,
   chipActive,
@@ -57,6 +57,7 @@ import { type FeedState, PredictionList, PredictionOutcomes } from "./Prediction
 import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
+import { useIndicator } from "./useIndicator";
 
 type Tab = "perps" | "predictions";
 
@@ -174,6 +175,8 @@ export function TradeTicket({
   const [now, setNow] = useState(() => preview?.now ?? BigInt(Math.floor(Date.now() / 1000)));
   const { prices, stats } = useMarketPrices();
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
+  const marketsRef = useRef<HTMLFieldSetElement>(null);
+  const marketRing = useIndicator(marketsRef, ".market-chip.on", [market, tab]);
 
   const previewNow = preview?.now;
   useEffect(() => {
@@ -450,7 +453,22 @@ export function TradeTicket({
 
           {tab === "perps" ? (
             <>
-              <fieldset className="market-chips" aria-label="Market">
+              <fieldset
+                ref={marketsRef}
+                className={marketRing.box ? "market-chips seg-js" : "market-chips"}
+                aria-label="Market"
+              >
+                {marketRing.box ? (
+                  <span
+                    className={marketRing.animate ? "market-ring slide" : "market-ring"}
+                    style={{
+                      transform: `translate(${marketRing.box.x}px, ${marketRing.box.y}px)`,
+                      width: marketRing.box.w,
+                      height: marketRing.box.h,
+                    }}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 {MARKET_KEYS.map((m) => {
                   const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
                   return (

@@ -5217,3 +5217,68 @@ body:has(.pinned-bar) {
     transition-duration: var(--dur-press);
   }
 }
+
+/* ---- one indicator slides between the choices of a group ---- */
+.segmented-c,
+.market-chips {
+  position: relative;
+}
+
+.seg-indicator,
+.market-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.seg-indicator {
+  border-radius: var(--radius-pill);
+  background: #fbf3e6;
+}
+
+.market-ring {
+  border: 1px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--ink);
+  background: #232328;
+}
+
+.seg-indicator.slide,
+.market-ring.slide {
+  transition:
+    transform var(--dur-quick) var(--ease-move),
+    width var(--dur-quick) var(--ease-move),
+    height var(--dur-quick) var(--ease-move);
+}
+
+.seg-js .seg-c,
+.seg-js .market-chip {
+  position: relative;
+  z-index: 1;
+}
+
+.seg-js .seg-c.on {
+  background: transparent;
+}
+
+.seg-js .market-chip.on {
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+}
+
+.market-chip:not(.on) {
+  opacity: 0.7;
+}
+
+.market-chip:active:not(:disabled) {
+  background-color: rgb(244 239 228 / 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg-indicator.slide,
+  .market-ring.slide {
+    transition: none;
+  }
+}
