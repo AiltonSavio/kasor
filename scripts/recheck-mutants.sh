@@ -354,6 +354,8 @@ run_mutant pnft-metadata-utf8-unchecked test $S/pnft_asset.rs "        std::str:
 run_mutant pnft-creator-flag-unchecked test $S/pnft_asset.rs "            r.flag()?; // verified" "            r.u8()?; // verified"
 run_mutant pnft-settle-memo-bound-removed test $S/instructions/settle_pnft.rs "        quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN," "        true,"
 run_mutant pnft-settle-memo-bound-off-by-one test $S/quote.rs "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;" "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 101;"
+run_mutant pnft-transfer-owner-flagged-signer test $S/pnft_asset.rs "            meta(k.token_owner, false, false)," "            meta(k.token_owner, false, true),"
+run_mutant pnft-transfer-payer-not-writable test $S/pnft_asset.rs "            meta(k.payer, true, true)," "            meta(k.payer, false, true),"
 
 if [ "${CHECK_ONLY:-}" = 1 ]; then
   [ $status = 0 ] && echo "every pattern matches exactly once"
