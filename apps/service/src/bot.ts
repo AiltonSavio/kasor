@@ -668,7 +668,7 @@ export class SettleBot {
         quote,
       });
     }
-    const result = await this.sendSettle(entry, instructions);
+    const result = await this.sendSettle(entry, instructions, target.standard);
     if (result.ok) {
       this.tracked.delete(entry.address);
       await this.forgetEmail(entry);
@@ -719,12 +719,13 @@ export class SettleBot {
    * error while waiting for the confirmation, the outcome is unknown, not lost: the written signature is what is asked
    * about later, and nothing else is sent for the Loan until it is known.
    */
-  private async sendSettle(entry: Tracked, instructions: Instruction[]) {
+  private async sendSettle(entry: Tracked, instructions: Instruction[], standard: number) {
     const { chain, settleState } = this.deps;
     try {
       return await chain.send({
         feePayer: this.deps.bot,
         instructions,
+        standard,
         beforeBroadcast: async (pending) => {
           await settleState.put(entry.loan.card, entry.loanNumber, pending);
           entry.pendingSettle = pending;
@@ -786,7 +787,7 @@ export class SettleBot {
     const failures: string[] = [];
     for (const ruleSet of [FOUNDATION_RULE_SET_ADDRESS, null]) {
       const instructions = await build(ruleSet);
-      const result = await chain.simulate({ feePayer: this.deps.bot, instructions });
+      const result = await chain.simulate({ feePayer: this.deps.bot, instructions, standard: STANDARD_PNFT });
       if (result.ok) {
         logger.info("rule-set-found-by-simulation", { ...fields, ruleSet });
         return instructions;
@@ -898,7 +899,7 @@ export class SettleBot {
       entry.nextAt = retryAt;
       return;
     }
-    const result = await chain.send({ feePayer: this.deps.bot, instructions });
+    const result = await chain.send({ feePayer: this.deps.bot, instructions, standard: target.standard });
     if (result.ok) {
       this.tracked.delete(entry.address);
       await this.forgetEmail(entry);

@@ -5,6 +5,8 @@ import {
   getSettledEventEncoder,
   LOAN_DISCRIMINATOR,
   LoanState,
+  STANDARD_CORE,
+  STANDARD_PNFT,
 } from "@card-margin/sdk";
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
@@ -193,6 +195,7 @@ describe("a transaction that does not fit is not sent", () => {
     });
     const refused = await chain.send({
       feePayer,
+      standard: STANDARD_CORE,
       instructions: [memo(1_300)],
       beforeBroadcast: async () => {
         written++;
@@ -206,6 +209,7 @@ describe("a transaction that does not fit is not sent", () => {
     // one that fits goes on to the broadcast
     const fits = await chain.send({
       feePayer,
+      standard: STANDARD_CORE,
       instructions: [memo(100)],
       beforeBroadcast: async () => {
         written++;
@@ -214,5 +218,59 @@ describe("a transaction that does not fit is not sent", () => {
     expect(written).toBe(1);
     expect(broadcasts).toBe(1);
     expect(fits.ok).toBe(false);
+  });
+});
+
+describe("the lookup table a transaction is compressed with follows the Card's standard", () => {
+  it("names our pNFT table alone for a pNFT exit and the Core table alone for a Core one, for sends and simulations", async () => {
+    const { generateKeyPairSigner, getBase64Encoder, getTransactionDecoder } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const { decodeV0Message } = await import("../src/transaction");
+    const feePayer = await generateKeyPairSigner();
+    const shared = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const CORE = address("9xQeWvG8dTXLtwLMsmCgUdZQCaZtTAHQq5oZVSGeMGKk");
+    const PNFT = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
+    const wires: string[] = [];
+    const rpc = {
+      getLatestBlockhash: () => ({
+        send: async () => ({
+          value: { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k", lastValidBlockHeight: 10n },
+        }),
+      }),
+      sendTransaction: (wire: string) => ({
+        send: async () => {
+          wires.push(wire);
+        },
+      }),
+      simulateTransaction: (wire: string) => ({
+        send: async () => {
+          wires.push(wire);
+          return { value: { err: null, logs: [] } };
+        },
+      }),
+      getSignatureStatuses: () => ({ send: async () => ({ value: [{ confirmationStatus: "confirmed" }] }) }),
+    };
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpc as never,
+      lookupTables: { [CORE]: [shared] },
+      pnftLookupTables: { [PNFT]: [shared] },
+    });
+    const instructions = [
+      {
+        programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+        accounts: [{ address: shared, role: 0 }],
+        data: new Uint8Array(1),
+      },
+    ];
+    const tablesOf = (wire: string) =>
+      decodeV0Message(
+        getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(wire))).messageBytes,
+      ).addressTableLookups?.map((l) => l.lookupTableAddress);
+    await chain.send({ feePayer, instructions, standard: STANDARD_PNFT });
+    await chain.simulate({ feePayer, instructions, standard: STANDARD_PNFT });
+    await chain.send({ feePayer, instructions, standard: STANDARD_CORE });
+    await chain.simulate({ feePayer, instructions, standard: STANDARD_CORE });
+    expect(wires.map(tablesOf)).toEqual([[PNFT], [PNFT], [CORE], [CORE]]);
   });
 });

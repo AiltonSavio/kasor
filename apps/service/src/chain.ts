@@ -15,6 +15,7 @@ import {
   LoanState,
   RECLAIMED_EVENT_DISCRIMINATOR,
   SETTLED_EVENT_DISCRIMINATOR,
+  STANDARD_PNFT,
   transactionSize,
 } from "@card-margin/sdk";
 import {
@@ -104,11 +105,17 @@ export interface BotChain extends Chain {
    * Runs the transaction against the cluster without sending it (signatures are not checked): whether Token Metadata and the
    * programs under it would accept it right now. The Bot uses it only where it has to choose between two accounts to pass.
    */
-  simulate(input: { feePayer: TransactionSigner; instructions: Instruction[] }): Promise<SimulateResult>;
+  simulate(input: {
+    feePayer: TransactionSigner;
+    instructions: Instruction[];
+    standard: number;
+  }): Promise<SimulateResult>;
   /** `beforeBroadcast` runs with the signature just before the transaction is sent; it is where the signature is written down. */
   send(input: {
     feePayer: TransactionSigner;
     instructions: Instruction[];
+    /** The Card's standard: it decides which lookup table the transaction is compressed with. */
+    standard: number;
     beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>;
   }): Promise<SendResult>;
 }
@@ -200,8 +207,10 @@ export function createChain(options: {
   rpcUrl: string;
   /** Replaces the RPC client built from `rpcUrl`; for tests. */
   rpc?: ReturnType<typeof createSolanaRpc>;
-  /** Address lookup tables (address to its addresses) the Settle transaction is compressed with. */
+  /** Address lookup tables (address to its addresses) a Core Card's transaction is compressed with. */
   lookupTables?: Record<Address, Address[]>;
+  /** Our own lookup table for programmable NFTs: a pNFT's transaction is compressed with this alone, never with the Core one. */
+  pnftLookupTables?: Record<Address, Address[]>;
   confirmTimeoutMs?: number;
   /** Simulate each transaction instead of sending it; `send` then reports a failure that says what the simulation found. */
   dryRun?: boolean;
@@ -209,6 +218,8 @@ export function createChain(options: {
   const rpc = options.rpc ?? createSolanaRpc(options.rpcUrl);
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
   const base58 = getBase58Decoder();
+  const tablesFor = (standard: number) =>
+    standard === STANDARD_PNFT ? options.pnftLookupTables : options.lookupTables;
 
   const getAccount = async (address: Address): Promise<RawAccount | null> => {
     const account = await fetchEncodedAccount(rpc, address, { commitment: "confirmed" });
@@ -313,14 +324,14 @@ export function createChain(options: {
       return height > lastValidBlockHeight ? "failed" : "unknown";
     },
 
-    async simulate({ feePayer, instructions }) {
+    async simulate({ feePayer, instructions, standard }) {
       try {
         const lifetime = await this.getLatestBlockhash();
         const signed = await buildSignedTransaction({
           feePayer,
           instructions,
           blockhash: lifetime,
-          lookupTables: options.lookupTables,
+          lookupTables: tablesFor(standard),
         });
         const { value } = await rpc
           .simulateTransaction(getBase64EncodedWireTransaction(signed), {
@@ -344,7 +355,7 @@ export function createChain(options: {
       }
     },
 
-    async send({ feePayer, instructions, beforeBroadcast }) {
+    async send({ feePayer, instructions, standard, beforeBroadcast }) {
       let signature: Signature;
       let lastValidBlockHeight: bigint;
       let wire: ReturnType<typeof getBase64EncodedWireTransaction>;
@@ -355,7 +366,7 @@ export function createChain(options: {
           feePayer,
           instructions,
           blockhash: lifetime,
-          lookupTables: options.lookupTables,
+          lookupTables: tablesFor(standard),
         });
         // Measured before anything is broadcast or written down: a transaction that does not fit would fail at the RPC, and
         // for a Settle that is a failure nobody should have to wait for.

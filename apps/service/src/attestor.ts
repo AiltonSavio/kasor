@@ -85,6 +85,11 @@ export interface AttestDeps {
    */
   lookupTables?: Record<Address, Address[]>;
   /**
+   * Our own lookup table for programmable NFTs. A pNFT Draw is compressed with this table alone and a Core Draw with
+   * `lookupTables` alone, so the table the server used is the one the browser, which loads only the Card's own, can read.
+   */
+  pnftLookupTables?: Record<Address, Address[]>;
+  /**
    * Collector Crypt's USDC treasury account, the one `cc_buyback` pays a Settle from as a delegate. When set, the Attestor
    * reads its delegate and delegated amount before co-signing and refuses a Draw the allowance could not pay. Leave it
    * out to switch the check off.
@@ -739,14 +744,14 @@ async function attest(
         collection: (held as NonNullable<typeof held>).collection,
         poolToken: await findPoolTokenAddress(config.usdcMint),
       });
+  const tables = pnft ? deps.pnftLookupTables : deps.lookupTables;
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayerSigner(playerSigner, m),
       (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
       (m) => appendTransactionMessageInstructions(instructions, m),
-      (m) =>
-        deps.lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, deps.lookupTables) : m,
+      (m) => (tables ? compressTransactionMessageUsingAddressLookupTables(m, tables) : m),
     ),
   );
   try {
@@ -772,7 +777,7 @@ async function attest(
     minDeadline,
     windowEnd,
     quote: expectedQuote(quote),
-    lookupTables: deps.lookupTables ?? {},
+    lookupTables: tables ?? {},
   });
   if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
 

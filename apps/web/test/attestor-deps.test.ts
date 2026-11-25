@@ -63,14 +63,15 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
     );
   });
 
-  it("carry both tables and the reviewed revision when it is given", async () => {
+  it("keep the Core table and ours apart, and carry the reviewed revision when it is given", async () => {
     const deps = await createAttestorDeps({
       ...base,
       gate,
       pnftLookupTable: PNFT_TABLE,
       loadTable: async (_rpc, table) => ({ [table]: [] }),
     });
-    expect(Object.keys(deps.lookupTables ?? {}).sort()).toEqual([SETTLE_LOOKUP_TABLE, PNFT_TABLE].sort());
+    expect(Object.keys(deps.lookupTables ?? {})).toEqual([SETTLE_LOOKUP_TABLE]);
+    expect(Object.keys(deps.pnftLookupTables ?? {})).toEqual([PNFT_TABLE]);
     expect(deps.pnft).toEqual({ reviewedRuleSetRevision: 2 });
     expect(typeof deps.alert).toBe("function");
   });

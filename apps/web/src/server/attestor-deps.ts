@@ -40,10 +40,8 @@ export async function createAttestorDeps(input: {
     attestor: input.signer,
     chain: createChain({ rpcUrl: input.rpcUrl }),
     cc: createCollectorCrypt({ baseUrl: input.ccApiBase }),
-    lookupTables: {
-      ...(await load(input.rpcUrl, SETTLE_LOOKUP_TABLE)),
-      ...(input.pnftLookupTable ? await load(input.rpcUrl, input.pnftLookupTable) : {}),
-    },
+    lookupTables: await load(input.rpcUrl, SETTLE_LOOKUP_TABLE),
+    ...(input.pnftLookupTable ? { pnftLookupTables: await load(input.rpcUrl, input.pnftLookupTable) } : {}),
     alert: (alert) => {
       jsonLogger().error("attestor-alert", { event: alert.event, text: alert.text });
     },

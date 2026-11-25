@@ -30,14 +30,15 @@ try {
       });
   }
   const gate = gateDepsFrom(config);
-  const lookupTables = {
-    ...(await loadLookupTable(config.rpcUrl, config.lookupTable)),
-    ...(config.pnftLookupTable ? await loadLookupTable(config.rpcUrl, config.pnftLookupTable) : {}),
-  };
+  const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
+  const pnftLookupTables = config.pnftLookupTable
+    ? await loadLookupTable(config.rpcUrl, config.pnftLookupTable)
+    : undefined;
   const server = createAttestorServer(
     {
       attestor: signer,
       lookupTables,
+      pnftLookupTables,
       ...gate,
       alert: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
       chain: createChain({ rpcUrl: config.rpcUrl }),

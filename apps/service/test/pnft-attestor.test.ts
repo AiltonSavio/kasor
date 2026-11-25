@@ -72,6 +72,14 @@ async function pnftTable() {
   return { [TABLE]: addresses } as Record<Address, Address[]>;
 }
 
+const CORE_TABLE = address("9xQeWvG8dTXLtwLMsmCgUdZQCaZtTAHQq5oZVSGeMGKk");
+
+/** The Core table: the same kind of entries under another address, so a test can tell which table a Draw used. */
+async function coreTable() {
+  const [core] = Object.values(await lookupTableFor());
+  return { [CORE_TABLE]: core } as Record<Address, Address[]>;
+}
+
 async function setup(
   options: {
     pnft?: AttestDeps["pnft"];
@@ -111,7 +119,9 @@ async function setup(
     now: () => NOW,
     ...OPEN_GATES,
     pnft: options.pnft ?? { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION },
-    ...(options.table === false ? {} : { lookupTables: await pnftTable() }),
+    // Distinct addresses, holding many of the same accounts: a pNFT Draw must name ours and only ours.
+    lookupTables: await coreTable(),
+    ...(options.table === false ? {} : { pnftLookupTables: await pnftTable() }),
     alert: (alert) => {
       alerts.push(alert);
     },
@@ -188,12 +198,40 @@ describe("a pNFT Draw through the Attestor", () => {
     expect(t.signs()).toBe(1);
   });
 
-  it("still fits in one packet when the Core table is given beside ours, as the running Attestor has both", async () => {
+  it("compresses a pNFT Draw with our table alone even when the Core table, at another address, holds the same accounts", async () => {
     const t = await setup();
-    const both = { ...(await lookupTableFor()), ...(await pnftTable()) };
-    const outcome = await attestDraw(t.request, { ...t.deps, lookupTables: both });
+    const overlap = Object.values(await pnftTable())[0].filter((a) =>
+      Object.values(t.deps.lookupTables ?? {})[0].includes(a),
+    );
+    expect(overlap.length, "the two tables share accounts, so the choice matters").toBeGreaterThan(0);
+    const outcome = await attestDraw(t.request, t.deps);
     if (!outcome.ok) throw new Error(`refused: ${outcome.reason}`);
-    expect(new Uint8Array(getBase64Encoder().encode(outcome.transaction)).length).toBeLessThanOrEqual(1_232);
+    const bytes = new Uint8Array(getBase64Encoder().encode(outcome.transaction));
+    expect(bytes.length).toBeLessThanOrEqual(1_232);
+    const message = decodeV0Message(getTransactionDecoder().decode(bytes).messageBytes);
+    expect(message.addressTableLookups?.map((l) => l.lookupTableAddress)).toEqual([TABLE]);
+    // the browser knows only the pNFT table: it accepts what the server built
+    const parsed = parseQuote(t.quote);
+    if ("error" in parsed) throw new Error(parsed.error);
+    const config = t.state.config;
+    expect(
+      await verifyDrawTransaction(getTransactionDecoder().decode(bytes) as never, {
+        standard: STANDARD_PNFT,
+        player: t.player.address,
+        attestor: t.attestor.address,
+        card: PNFT_MINT,
+        ccPolicy: config.ccPolicy,
+        usdcMint: config.usdcMint,
+        principal: 20n * USDC,
+        expectedLoanNumber: 2n,
+        termsVersion: 3,
+        maxFee: 200_000n,
+        minDeadline: NOW + 900n,
+        windowEnd: REAL_WINDOW_END,
+        quote: expectedQuote(parsed.quote),
+        lookupTables: await pnftTable(),
+      }),
+    ).toEqual({ ok: true });
   });
 
   it("refuses every pNFT plainly while pNFTs are off, whether or not a Loan exists, and signs nothing", async () => {
