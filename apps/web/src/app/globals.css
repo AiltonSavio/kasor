@@ -3865,6 +3865,11 @@ body:has(.pinned-bar) {
   }
 }
 
+.rip3d.handover {
+  /* inherited by the canvas, the Skip button and everything else inside */
+  pointer-events: none;
+}
+
 .rip3d.closing .rip3d-glow,
 .rip3d.closing .rip3d-flat {
   opacity: 0;
@@ -3954,9 +3959,11 @@ body:has(.pinned-bar) {
 .rip3d-dev-rest {
   position: fixed;
   inset: 0;
+  pointer-events: none;
 }
 
 .rip3d-dev-rest .btn {
+  pointer-events: auto;
   position: absolute;
   left: 50%;
   bottom: 36px;
