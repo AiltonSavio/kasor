@@ -310,7 +310,7 @@ export function CardsScreen() {
                 <h2 id="sec-sold" className="yours-heading">
                   Sold<span className="yours-count">{sold.length}</span>
                 </h2>
-                <ul className="yours-card">
+                <ul className="yours-card stagger">
                   {sold.map((r) => (
                     <SoldRow key={r.card} row={r} />
                   ))}

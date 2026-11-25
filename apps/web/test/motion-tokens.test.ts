@@ -71,3 +71,34 @@ describe("dropdowns, popovers and toasts", () => {
     expect(css).toMatch(/\.toast \{\s*animation-name: content-in/);
   });
 });
+
+describe("lists and changed figures", () => {
+  it("rows of a list rise in 40 ms apart, the first six, all at once under reduced motion", () => {
+    expect(css).toMatch(
+      /\.stagger > \* \{\s*animation: panel-in var\(--dur-base\) var\(--ease-out\) backwards/,
+    );
+    for (const [n, ms] of [
+      [2, 40],
+      [3, 80],
+      [4, 120],
+      [5, 160],
+    ])
+      expect(css).toMatch(new RegExp(`\\.stagger > :nth-child\\(${n}\\) \\{\\s*animation-delay: ${ms}ms`));
+    expect(css).toMatch(/\.stagger > :nth-child\(n \+ 6\) \{\s*animation-delay: 200ms/);
+    expect(css).toMatch(
+      /\.stagger > \* \{\s*animation-name: content-in;\s*animation-duration: 120ms;\s*animation-delay: 0ms/,
+    );
+  });
+
+  it("the lists that stagger are Your Cards, its Sold rows and the prediction events", () => {
+    const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+    expect(read("../src/components/YoursList.tsx")).toContain("yours-card stagger");
+    expect(read("../src/components/CardsScreen.tsx")).toContain("yours-card stagger");
+    expect(read("../src/components/PredictionPanel.tsx")).toContain("predict-rows stagger");
+  });
+
+  it("a rolled figure flashes a brass wash for 600 ms, and not under reduced motion", () => {
+    expect(css).toMatch(/\.num-flash \{\s*border-radius: 4px;\s*animation: num-flash 600ms/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.num-flash \{\s*animation: none/);
+  });
+});

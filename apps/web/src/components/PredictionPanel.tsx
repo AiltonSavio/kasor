@@ -102,7 +102,7 @@ export function PredictionList({
   return (
     <div className="predict-list">
       <h2 className="predict-heading">Choose an event</h2>
-      <ul className="predict-rows">
+      <ul className="predict-rows stagger">
         {choices.map((c) => (
           <li key={c.eventId}>
             <button

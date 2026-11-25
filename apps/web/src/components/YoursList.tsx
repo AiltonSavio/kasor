@@ -116,7 +116,7 @@ export function YoursList({ rows, now, nowDate }: { rows: YoursRow[]; now: bigin
             {section.title}
             <span className="yours-count">{section.rows.length}</span>
           </h2>
-          <ul className="yours-card">
+          <ul className="yours-card stagger">
             {section.rows.map((row) =>
               row.kind === "perp" ? (
                 <Perp key={row.card} row={row} now={now} />
