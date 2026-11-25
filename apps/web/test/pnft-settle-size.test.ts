@@ -4,6 +4,8 @@ import {
   type CollectorCryptSettleQuote,
   FOUNDATION_RULE_SET_ADDRESS,
   getPnftLookupTableAddresses,
+  PACKET_LIMIT,
+  PNFT_SETTLE_MEMO_MAX_LEN,
 } from "@card-margin/sdk";
 import {
   address,
@@ -121,10 +123,17 @@ describe("the Player's own pNFT Settle, as the app sends it", () => {
     expect(await size("0123456789012345678901")).toBeLessThanOrEqual(LIMIT);
   });
 
-  it("does not fit with a 256-byte memo, the longest the program accepts (1,264 bytes with the account creation), so the app refuses it before the wallet is asked", async () => {
-    const bytes = await size("m".repeat(256));
-    expect(bytes).toBeGreaterThan(LIMIT);
-    expect(() => assertFits(new Uint8Array(bytes))).toThrow(/too large to send/);
+  it("fits one packet with the longest memo the program's pNFT Settle accepts, 100 bytes", async () => {
+    expect(await size("m".repeat(PNFT_SETTLE_MEMO_MAX_LEN))).toBeLessThanOrEqual(LIMIT);
+  });
+
+  it("is refused by the SDK before it is built when the memo is over 100 bytes, so a 256-byte memo (1,264 bytes) never reaches the wallet", async () => {
+    await expect(size("m".repeat(PNFT_SETTLE_MEMO_MAX_LEN + 1))).rejects.toThrow(/over the 100-byte limit/);
+  });
+
+  it("the app's own packet check refuses anything over 1,232 bytes and agrees with the SDK's limit", () => {
+    expect(LIMIT).toBe(PACKET_LIMIT);
+    expect(() => assertFits(new Uint8Array(LIMIT + 1))).toThrow(/too large to send/);
     expect(() => assertFits(new Uint8Array(LIMIT))).not.toThrow();
   });
 });

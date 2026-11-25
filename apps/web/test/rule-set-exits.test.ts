@@ -13,6 +13,7 @@ const hoisted = vi.hoisted(() => ({
   simulated: [] as Uint8Array[],
   sent: [] as Uint8Array[],
   acceptCall: 0,
+  memo: "m",
   policyReadable: true,
 }));
 
@@ -83,7 +84,7 @@ vi.mock("../src/lib/draw", () => ({
     expiresAt: 1_795_364_000,
     quoteId: "123456789",
     destinationOwner: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
-    memo: "m",
+    memo: hoisted.memo,
     ed25519Instruction: {
       programId: "Ed25519SigVerify111111111111111111111111111",
       data: Buffer.alloc(176).toString("base64"),
@@ -147,6 +148,7 @@ beforeEach(() => {
   hoisted.simulated = [];
   hoisted.sent = [];
   hoisted.acceptCall = 0;
+  hoisted.memo = "m";
 });
 
 describe("the fixture is one the strict reader refuses", () => {
@@ -195,6 +197,18 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     expect(
       Buffer.from(hoisted.simulated[0] as Uint8Array).equals(Buffer.from(hoisted.simulated[1] as Uint8Array)),
     ).toBe(false);
+  });
+
+  it("Give up refuses a Quote memo over 100 bytes with a plain sentence, before anything is signed or simulated", async () => {
+    hoisted.memo = "x".repeat(101);
+    const { playerSettle } = await import("../src/lib/exits");
+    const error = await playerSettle(wallet, LOAN("drawn")).catch((e: Error) => e);
+    expect((error as Error).message).toMatch(/cannot be given up right now/);
+    expect((error as Error).message).not.toMatch(/pNFT|Settle|bytes/);
+    expect(hoisted.simulated).toHaveLength(0);
+    expect(hoisted.sent).toHaveLength(0);
+    hoisted.memo = "x".repeat(100);
+    await expect(playerSettle(wallet, LOAN("drawn"))).resolves.toMatchObject({ signature: "sig" });
   });
 
   it("stops with a plain sentence when the network accepts neither", async () => {

@@ -1,5 +1,5 @@
 import type { CollectorCryptSettleQuote } from "@card-margin/sdk";
-import { policyRentDestination } from "@card-margin/sdk";
+import { PNFT_SETTLE_MEMO_MAX_LEN, policyRentDestination } from "@card-margin/sdk";
 import { type Address, address, createNoopSigner } from "@solana/kit";
 import {
   findAssociatedTokenPda,
@@ -15,6 +15,10 @@ import { buildForRuleSet } from "./ruleSet";
 import { POLICY_UNREADABLE, reclaimInstructions, settleInstructions } from "./standardTx";
 import { unsignedTransaction } from "./txs";
 import type { AppWallet } from "./wallet/types";
+
+/** What a Player reads when Collector Crypt's price offer for the Card carries a note the sale cannot use. */
+export const MEMO_TOO_LONG =
+  "Collector Crypt's price offer for this Card cannot be used, so it cannot be given up right now. Nothing was signed. Try again later.";
 
 /** Collector Crypt's policy account on devnet and mainnet. */
 const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
@@ -60,6 +64,11 @@ export async function playerSettle(
   loan: OpenLoan,
 ): Promise<{ signature: string; price: bigint }> {
   const quote = (await requestCustodyQuote(loan.card)) as unknown as CollectorCryptSettleQuote;
+  // A pNFT Settle accepts a note of at most 100 bytes on the price offer; the SDK refuses a longer one before anything is signed,
+  // and this says so in words a Player can read, before any account is read or created.
+  if (loan.standard === "pnft" && new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
+    throw new Error(MEMO_TOO_LONG);
+  }
   const player = createNoopSigner(wallet.address);
   const [destination] = await findAssociatedTokenPda({
     owner: wallet.address,
