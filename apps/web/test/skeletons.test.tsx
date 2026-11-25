@@ -40,6 +40,33 @@ describe("loading skeletons", () => {
 
   it("the shimmer stands still under reduced motion", () => {
     const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.sk \{\s*animation: none;/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.sk::after \{\s*animation: none;/);
+  });
+});
+
+describe("a chart that is replaced by a new range", () => {
+  it("keeps the old line on screen under the shimmer, then draws the new one in", async () => {
+    const { chartLoadingFrom, CHART_LOADING } = await import("../src/lib/chartLoad");
+    const points = [
+      { time: 1, price: 1n },
+      { time: 2, price: 2n },
+    ];
+    const loading = chartLoadingFrom({ status: "ready", points });
+    expect(loading).toEqual({ status: "loading", previous: points });
+    expect(chartLoadingFrom(loading)).toBe(loading);
+    expect(chartLoadingFrom(CHART_LOADING)).toBe(CHART_LOADING);
+    const html = renderToStaticMarkup(<TicketChart chart={loading} label="SOL price, 1W" />);
+    expect(html).toContain("<svg");
+    expect(html).toContain("sk-overlay");
+    expect(html).not.toContain("chart-reveal");
+    expect(renderToStaticMarkup(<TicketChart chart={{ status: "ready", points }} label="x" />)).toContain(
+      "chart-reveal",
+    );
+  });
+
+  it("the sweep runs six passes and then rests; loaded content fades in", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/animation: sk-sweep 1\.4s linear 6;/);
+    expect(css).toMatch(/\.content-in \{\s*animation: content-in var\(--dur-quick\)/);
   });
 });

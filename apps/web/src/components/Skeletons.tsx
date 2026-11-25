@@ -87,9 +87,9 @@ export function GridSkeleton() {
 }
 
 /** The chart area while a range or a market is read: the chart's own height, so it never collapses to nothing. */
-export function ChartSkeleton() {
+export function ChartSkeleton({ overlay }: { overlay?: boolean } = {}) {
   return (
-    <div className="ticket-chart sk-chart" aria-busy="true">
+    <div className={overlay ? "ticket-chart sk-chart sk-overlay" : "ticket-chart sk-chart"} aria-busy="true">
       <Status>Loading the price history</Status>
       <Skeleton className="sk-chart-box" />
     </div>

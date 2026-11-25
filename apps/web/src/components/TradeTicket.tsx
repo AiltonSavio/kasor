@@ -29,7 +29,7 @@ import {
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
 import { niceName } from "@/lib/cardName";
-import { CHART_LOADING, type ChartLoad, chartAfterRead } from "@/lib/chartLoad";
+import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
@@ -197,7 +197,7 @@ export function TradeTicket({
   // The chosen market's chart for the chosen range, read again each minute.
   useEffect(() => {
     // A new market or range starts loading: "could not be read" is for a read that finished without a chart.
-    setChart(CHART_LOADING);
+    setChart(chartLoadingFrom);
     let cancelled = false;
     const read = async () => {
       const to = Math.floor(Date.now() / 1000);

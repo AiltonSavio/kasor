@@ -301,7 +301,9 @@ export function CardsScreen() {
                 value={`${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`}
               />
             </div>
-            <YoursList rows={named} now={nowSeconds} nowDate={now} />
+            <div className="content-in">
+              <YoursList rows={named} now={nowSeconds} nowDate={now} />
+            </div>
             {sold.length > 0 ? (
               <section className="yours-section" aria-labelledby="sec-sold">
                 <h2 id="sec-sold" className="yours-heading">

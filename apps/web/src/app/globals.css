@@ -4854,32 +4854,83 @@ body:has(.pinned-bar) {
 
 /* ---- loading skeletons: the shape of what is coming, with a shimmer ---- */
 .sk {
+  position: relative;
   display: block;
+  overflow: hidden;
   border-radius: 8px;
-  background:
-    linear-gradient(
-      100deg,
-      rgb(157 177 198 / 0.07) 30%,
-      rgb(157 177 198 / 0.17) 50%,
-      rgb(157 177 198 / 0.07) 70%
-    )
-    0 0 / 250% 100%;
-  animation: sk-shimmer 1.5s linear infinite;
+  background: rgb(157 177 198 / 0.07);
 }
 
-@keyframes sk-shimmer {
-  from {
-    background-position: 100% 0;
-  }
+/* the sweep is a transform on a pseudo-element, six passes (about 8 s), then the block rests */
+.sk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(157 177 198 / 0.13) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: sk-sweep 1.4s linear 6;
+}
 
+@keyframes sk-sweep {
   to {
-    background-position: -100% 0;
+    transform: translateX(100%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk {
+  .sk::after {
     animation: none;
+  }
+}
+
+/* loaded content fades in over the skeleton's box */
+.content-in {
+  animation: content-in var(--dur-quick) var(--ease-out);
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-in {
+    animation-duration: 120ms;
+  }
+}
+
+/* a new chart: the old one dimmed under the shimmer, then the new line drawn in from the left */
+.sk-stale {
+  position: relative;
+}
+
+.sk-stale .ticket-chart:not(.sk-overlay) {
+  opacity: 0.4;
+}
+
+.sk-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.chart-reveal svg {
+  animation: chart-draw var(--dur-base) var(--ease-out);
+}
+
+@keyframes chart-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-reveal svg {
+    animation: content-in 120ms var(--ease-out);
   }
 }
 
@@ -4979,6 +5030,10 @@ body:has(.pinned-bar) {
   .sk-chart-box {
     height: 72px;
   }
+}
+
+.sk-overlay .sk-chart-box {
+  background: transparent;
 }
 
 .sk-value {

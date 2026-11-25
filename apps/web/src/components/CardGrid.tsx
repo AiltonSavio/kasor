@@ -101,7 +101,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
   const now = new Date();
   return (
     <>
-      <ul className="card-grid">
+      <ul className="card-grid content-in">
         {items.map((item) => (
           <li
             key={view === "pulls" ? pullKey(item) : item.address}
