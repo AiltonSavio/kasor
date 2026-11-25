@@ -455,7 +455,7 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     const { a, now } = await depositAndDraw(w);
     const caller = await generateKeyPairSigner();
     const payer = await generateKeyPairSigner();
-    const instructionsFor = async (memoLength: number) =>
+    const instructionsFor = async (memoLength: number, expiresAt = now + 600n) =>
       getSettlePnftInstructions({
         caller,
         payer,
@@ -466,7 +466,7 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
         rentDestination: w.rentDestination,
         usdcMint: USDC_MINT,
         expectedLoanNumber: 1n,
-        quote: await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, now + 600n, 4244n, memoLength),
+        quote: await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, expiresAt, 4244n, memoLength),
       });
     const blockhash = { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n };
     const longest = await instructionsFor(100);
@@ -482,6 +482,17 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
         requireFit: true,
       }),
     ).resolves.toBeDefined();
+    // The longest Settle lands too, with a stranger calling and another wallet paying: its compute units are recorded.
+    for (const who of [caller, payer]) svm.airdrop(who.address, lamports(2_000_000_000n));
+    const { deadline } = decodeLoan(svm.getAccount(a.loan) as never).data;
+    const clock = svm.getClock();
+    clock.unixTimestamp = deadline;
+    svm.setClock(clock);
+    const landed = await send(svm, caller, await instructionsFor(100, deadline + 600n), lookupTables);
+    console.log(
+      `pNFT Settle with a 100-byte memo and a separate payer: ${landed.result.computeUnitsConsumed()} compute units`,
+    );
+    expect(svm.getAccount(a.loan).exists).toBe(false);
     const tooLong = await instructionsFor(256);
     const oversize = await sizeOf(svm, caller, tooLong, lookupTables);
     console.log(`pNFT Settle with a 256-byte memo and a separate payer: ${oversize} bytes with ours`);
