@@ -10,9 +10,10 @@ import {
   getAddressFromPublicKey,
   getBase64Encoder,
   lamports,
+  type TransactionSigner,
 } from "@solana/kit";
 import type { LiteSVM } from "litesvm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   AUTH_RULES_PROGRAM_ADDRESS,
   buildSignedTransaction,
@@ -409,6 +410,7 @@ async function sizeOf(
       instructions,
       blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
       lookupTables,
+      skipSizeCheck: true,
     }),
   );
 }
@@ -502,11 +504,16 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     const w = await pnftWorld();
     const { svm, player, lookupTables, ruleSet } = w;
     const { a, now } = await depositAndDraw(w);
-    const caller = await generateKeyPairSigner();
+    // The Player's own Settle with a sponsor paying: a stranger's Settle must be paid by the stranger.
+    const caller = player;
     const payer = await generateKeyPairSigner();
-    const instructionsFor = async (memoLength: number, expiresAt = now + 600n) =>
+    const instructionsFor = async (
+      memoLength: number,
+      expiresAt = now + 600n,
+      signer: TransactionSigner = caller,
+    ) =>
       getSettlePnftInstructions({
-        caller,
+        caller: signer,
         payer,
         player: player.address,
         card: MINT,
@@ -515,6 +522,7 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
         rentDestination: w.rentDestination,
         usdcMint: USDC_MINT,
         expectedLoanNumber: 1n,
+        playerDestination: w.playerUsdc,
         quote: await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, expiresAt, 4244n, memoLength),
       });
     const blockhash = { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n };
@@ -523,38 +531,72 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     console.log(`pNFT Settle with a 100-byte memo and a separate payer: ${size} bytes with ours`);
     expect(size).toBeLessThanOrEqual(1_232);
     await expect(
-      buildSignedTransaction({
-        feePayer: caller,
-        instructions: longest,
-        blockhash,
-        lookupTables,
-        requireFit: true,
-      }),
+      buildSignedTransaction({ feePayer: caller, instructions: longest, blockhash, lookupTables }),
     ).resolves.toBeDefined();
-    // The longest Settle lands too, with a stranger calling and another wallet paying: its compute units are recorded.
-    for (const who of [caller, payer]) svm.airdrop(who.address, lamports(2_000_000_000n));
-    const { deadline } = decodeLoan(svm.getAccount(a.loan) as never).data;
-    const clock = svm.getClock();
-    clock.unixTimestamp = deadline;
-    svm.setClock(clock);
-    const landed = await send(svm, caller, await instructionsFor(100, deadline + 600n), lookupTables);
+    // The longest Settle lands too, with the Player calling and another wallet paying: its compute units are recorded.
+    svm.airdrop(payer.address, lamports(2_000_000_000n));
+    const landed = await send(svm, caller, await instructionsFor(100, now + 600n), lookupTables);
     console.log(
       `pNFT Settle with a 100-byte memo and a separate payer: ${landed.result.computeUnitsConsumed()} compute units`,
     );
     expect(svm.getAccount(a.loan).exists).toBe(false);
-    const tooLong = await instructionsFor(256);
-    const oversize = await sizeOf(svm, caller, tooLong, lookupTables);
-    console.log(`pNFT Settle with a 256-byte memo and a separate payer: ${oversize} bytes with ours`);
-    expect(oversize).toBeGreaterThan(1_232);
+    // Without our lookup table the same Settle is over the packet limit: refused before any signature is requested.
+    const signing = vi.fn((transactions: Parameters<typeof caller.signTransactions>[0]) =>
+      caller.signTransactions(transactions),
+    );
+    const watched = { address: caller.address, signTransactions: signing } as TransactionSigner;
+    const watchedSettle = await instructionsFor(100, now + 600n, watched);
     await expect(
-      buildSignedTransaction({
-        feePayer: caller,
-        instructions: tooLong,
-        blockhash,
-        lookupTables,
-        requireFit: true,
-      }),
+      buildSignedTransaction({ feePayer: watched, instructions: watchedSettle, blockhash }),
     ).rejects.toThrow(/over the 1,232-byte limit/);
+    expect(signing).not.toHaveBeenCalled();
+    // The opt-out for tests that measure an oversize transaction on purpose still signs it.
+    await expect(
+      buildSignedTransaction({ feePayer: caller, instructions: longest, blockhash, skipSizeCheck: true }),
+    ).resolves.toBeDefined();
+  });
+
+  it("refuses a Quote memo the program's pNFT Settle would refuse, before anything is signed", async () => {
+    const w = await pnftWorld();
+    const { player, ruleSet } = w;
+    const { a, now } = await depositAndDraw(w);
+    const caller = await generateKeyPairSigner();
+    const quote = (memoLength: number) =>
+      testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, now + 600n, 4245n, memoLength);
+    const settle = async (memoLength: number) =>
+      getSettlePnftInstructions({
+        caller,
+        payer: caller,
+        player: player.address,
+        card: MINT,
+        ruleSet,
+        ccPolicy: POLICY,
+        rentDestination: w.rentDestination,
+        usdcMint: USDC_MINT,
+        expectedLoanNumber: 1n,
+        quote: await quote(memoLength),
+      });
+    await expect(settle(100)).resolves.toBeDefined();
+    await expect(settle(101)).rejects.toThrow(/101 bytes, over the 100-byte limit of a pNFT Settle/);
+    await expect(settle(256)).rejects.toThrow(/over the 100-byte limit/);
+    const draw = async (memoLength: number) =>
+      getDrawPnftInstructions({
+        player,
+        attestor: w.attestor,
+        card: MINT,
+        ccPolicy: POLICY,
+        usdcMint: USDC_MINT,
+        playerToken: w.playerUsdc,
+        expectedLoanNumber: 2n,
+        termsVersion: TERMS_VERSION,
+        maxFee: 300_000n,
+        minDeadline: now + 68n * 3_600n,
+        principal: 30n * USDC,
+        quote: await quote(memoLength),
+        windowEnd: now + 72n * 3_600n,
+      });
+    await expect(draw(100)).resolves.toBeDefined();
+    await expect(draw(101)).rejects.toThrow(/over the 100-byte limit of a pNFT Settle/);
   });
 
   it("reclaims a Loan that was never drawn without a Config, another wallet paying", async () => {

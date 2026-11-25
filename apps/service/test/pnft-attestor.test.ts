@@ -86,6 +86,7 @@ async function setup(
     standard?: number;
     table?: boolean;
     quoteStandard?: string | undefined;
+    memo?: string;
   } = {},
 ) {
   const w = await world();
@@ -129,7 +130,7 @@ async function setup(
   const quote = quoteFor({
     card: PNFT_MINT,
     custody,
-    base: REAL_QUOTE as never,
+    base: (options.memo === undefined ? REAL_QUOTE : { ...REAL_QUOTE, memo: options.memo }) as never,
     ccProgram: CC_PROGRAM,
     usdcMint: USDC_MINT,
     standard: "quoteStandard" in options ? options.quoteStandard : "pnft",
@@ -376,6 +377,17 @@ describe("a pNFT Draw through the Attestor", () => {
       const draw = decodeV0Message(tx.messageBytes).instructions[2];
       expect(Array.from(draw?.data?.slice(0, 8) ?? [])).toEqual(Array.from(DRAW_PNFT_DISCRIMINATOR));
     }
+  });
+
+  it("refuses a Quote whose memo is over the 100 bytes a pNFT Settle accepts, counting bytes and not characters, and signs nothing", async () => {
+    expect(new TextEncoder().encode(REAL_QUOTE.memo).length).toBeLessThanOrEqual(100);
+    for (const memo of ["m".repeat(101), "é".repeat(51)]) {
+      const t = await setup({ memo });
+      refused(await attestDraw(t.request, t.deps), "quote-memo-too-long");
+      expect(t.signs()).toBe(0);
+    }
+    const exact = await setup({ memo: "é".repeat(50) });
+    expect((await attestDraw(exact.request, exact.deps)).ok).toBe(true);
   });
 
   it("refuses a pNFT Draw that cannot fit in one packet without a lookup table of ours", async () => {

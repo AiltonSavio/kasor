@@ -21,6 +21,7 @@ const CANNOT_BORROW = new Set([
   "card-not-collector-crypts",
   "card-encumbered",
   "card-not-held",
+  "quote-memo-too-long",
   "rule-set-not-allowed",
   "rule-set-revision-unreviewed",
 ]);
@@ -78,6 +79,8 @@ export const PLAIN: Record<string, string> = {
     "This Card is locked, or someone else has a permission on it, so we cannot lend against it.",
   "card-not-held":
     "This Card is not in your wallet's main account for it, so it cannot be deposited from here.",
+  "quote-memo-too-long":
+    "Collector Crypt's offer for this Card cannot be used right now. Try again in a moment.",
   "rule-set-not-allowed": "This Card's transfer rules are not ones we accept, so we cannot lend against it.",
   "rule-set-revision-unreviewed":
     "The rules for this kind of Card changed and we have not checked them yet, so we cannot lend against it right now.",
@@ -107,6 +110,7 @@ export const CARD_TAIL_REASONS = new Set([
   "card-not-collector-crypts",
   "card-encumbered",
   "card-not-held",
+  "quote-memo-too-long",
   "rule-set-not-allowed",
   "rule-set-revision-unreviewed",
 ]);

@@ -46,6 +46,19 @@ export const PNFT_RECLAIM_COMPUTE_UNIT_LIMIT = 400_000;
 export const PNFT_SETTLE_COMPUTE_UNIT_LIMIT = 600_000;
 export const PNFT_FORFEIT_COMPUTE_UNIT_LIMIT = 400_000;
 
+/** The longest Quote memo, in bytes, that `settle_pnft` accepts; the program's `PNFT_SETTLE_MEMO_MAX_LEN`. */
+export const PNFT_SETTLE_MEMO_MAX_LEN = 100;
+
+/** Throws before anything is signed when the memo is one the program's pNFT Settle would refuse. */
+function assertPnftSettleMemo(memo: string): void {
+  const length = new TextEncoder().encode(memo).length;
+  if (length > PNFT_SETTLE_MEMO_MAX_LEN) {
+    throw new Error(
+      `the Quote's memo is ${length} bytes, over the ${PNFT_SETTLE_MEMO_MAX_LEN}-byte limit of a pNFT Settle: the Card could not be sold`,
+    );
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ addresses
 
 type Seeds = Parameters<typeof getProgramDerivedAddress>[0]["seeds"];
@@ -396,6 +409,7 @@ export async function getDrawPnftInstructions(input: {
     );
   }
   const { quote } = input;
+  assertPnftSettleMemo(quote.memo);
   const a = await findPnftAddresses({ card: input.card, player: input.player.address });
   const draw = await getDrawPnftInstructionAsync({
     player: input.player,
@@ -492,8 +506,10 @@ export async function getReclaimPnftInstructions(input: {
 /**
  * `settle_pnft`: compute budget, Collector Crypt's Ed25519 verification of the Quote, and the Settle, which makes the three
  * direct children `TransferV1`, SPL `CloseAccount` (to `rentDestination`, the key at bytes 1676..1708 of the policy) and
- * `authorize_and_pay`. `caller` signs; `payer` signs and pays for the destination's token account and TokenRecord and
- * receives the Custody's TokenRecord (the caller may be the payer).
+ * `authorize_and_pay`. `caller` signs; `payer` signs, pays for the receipt account, the destination's token account and
+ * TokenRecord, and receives what closes (the receipt account's rent, the Custody's TokenRecord). `payer` must be the
+ * `caller` unless the caller is the Loan's own Player. The Quote's memo is at most `PNFT_SETTLE_MEMO_MAX_LEN` bytes: a
+ * longer one throws here, before anything is signed.
  */
 export async function getSettlePnftInstructions(input: {
   caller: TransactionSigner;
@@ -512,6 +528,7 @@ export async function getSettlePnftInstructions(input: {
   computeUnitLimit?: number;
 }): Promise<Instruction[]> {
   const { quote } = input;
+  assertPnftSettleMemo(quote.memo);
   const a = await findPnftAddresses({ card: input.card, player: input.player });
   const destinationOwner = address(quote.destinationOwner);
   const destination = await holding(destinationOwner, input.card);
