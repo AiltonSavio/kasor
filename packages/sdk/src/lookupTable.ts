@@ -3,6 +3,7 @@ import {
   address,
   appendTransactionMessageInstructions,
   type Blockhash,
+  compileTransaction,
   compressTransactionMessageUsingAddressLookupTables,
   createTransactionMessage,
   getTransactionEncoder,
@@ -60,11 +61,16 @@ export async function getCreateLookupTableInstructions(input: {
 }
 
 /** A signed version 0 transaction whose accounts are looked up in `lookupTables` where they appear. */
+/** The largest transaction the network accepts, in bytes. */
+export const PACKET_LIMIT = 1_232;
+
 export async function buildSignedTransaction(input: {
   feePayer: TransactionSigner;
   instructions: Instruction[];
   blockhash: { blockhash: Blockhash; lastValidBlockHeight: bigint };
   lookupTables?: LookupTables;
+  /** Measure the serialized transaction before any signature is requested and throw if it is over `PACKET_LIMIT`. */
+  requireFit?: boolean;
 }) {
   const { feePayer, instructions, blockhash, lookupTables } = input;
   const message = pipe(
@@ -74,6 +80,15 @@ export async function buildSignedTransaction(input: {
     (m) => appendTransactionMessageInstructions(instructions, m),
     (m) => (lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, lookupTables) : m),
   );
+  if (input.requireFit) {
+    // Signatures take their 64 bytes each whether or not they are filled in, so the unsigned size is the signed size.
+    const size = transactionSize(compileTransaction(message));
+    if (size > PACKET_LIMIT) {
+      throw new Error(
+        `the transaction is ${size} bytes, over the 1,232-byte limit: it will not be accepted; use a lookup table or a shorter Quote memo`,
+      );
+    }
+  }
   return signTransactionMessageWithSigners(message);
 }
 

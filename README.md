@@ -46,6 +46,24 @@ Programmable NFTs have their own instructions (`deposit_pnft`, `draw_pnft`, `rec
 - an empty receipt account (one extra close call): 63,913;
 - a funded receipt account swept to the Claim account: 73,659.
 
+### What the shared engine cost the Core instructions
+
+Compute units of the Core instructions at one fixed Player key, before and after the refactor into `engine.rs` (commits `3568010` and `8ad7d64`), from the tests with `--nocapture`:
+
+| Instruction | Before | After | Change |
+|---|---|---|---|
+| `deposit_card` | 40,848 | 40,908 | +0.15% |
+| `draw` | 72,644 | 73,241 | +0.82% |
+| `reclaim`, never drawn | 28,918 | 28,918 | 0.00% |
+| `reclaim`, drawn | 57,771 | 57,905 | +0.23% |
+| `settle` by the Player | 203,351 | 204,406 | +0.52% |
+| `settle` by a stranger | 205,086 | 206,092 | +0.49% |
+| `forfeit`, no receipt account | 57,572 | 57,996 | +0.74% |
+| `forfeit`, an empty receipt account | 63,913 | 64,327 | +0.65% |
+| `forfeit`, a funded receipt account swept | 73,659 | 74,055 | +0.54% |
+
+So the forfeiture figures in the list above (57,572; 63,913; 73,659) are the ones before the refactor; the current ones are 57,996, 64,327 and 74,055.
+
 ### pNFT instructions
 
 Measured with the real Token Metadata, Auth Rules and `cc_buyback` binaries of each cluster in LiteSVM (the test files `pnft_*.rs`, run with `PNFT_CLUSTER=mainnet` for the mainnet pair), a fixed Player key, destination accounts that do not exist yet. The pNFT's own transfer is 74,000 to 114,000 of each figure, so set the compute budget: the SDK's builders do (deposit 400,000, draw 200,000, reclaim 400,000, settle 600,000, forfeiture 400,000).

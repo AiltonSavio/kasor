@@ -41,13 +41,59 @@ fn state_of(s: &PnftSetup) -> Vec<u64> {
     v
 }
 
+/// A refused Settle costs its signers the fee and nothing else: the transaction's fee payer pays one signature for each
+/// signer and one for the Ed25519 verification, and the other signer's balance does not move at all.
+fn assert_only_the_fee_was_paid(
+    s: &PnftSetup,
+    sale: &PnftSale,
+    caller_before: u64,
+    payer_before: u64,
+    what: &str,
+) {
+    let (caller, payer) = (sale.caller.pubkey(), sale.payer.pubkey());
+    let signers = if caller == payer { 1 } else { 2 };
+    let fee = (signers + 1) * SIGNATURE_FEE;
+    if caller == payer {
+        assert_eq!(
+            s.lamports(&caller),
+            caller_before - fee,
+            "{what}: the caller-payer paid only the fee"
+        );
+    } else if sale.payer_pays_fee {
+        assert_eq!(
+            s.lamports(&payer),
+            payer_before - fee,
+            "{what}: the payer paid only the fee"
+        );
+        assert_eq!(
+            s.lamports(&caller),
+            caller_before,
+            "{what}: the caller paid nothing"
+        );
+    } else {
+        assert_eq!(
+            s.lamports(&caller),
+            caller_before - fee,
+            "{what}: the caller paid only the fee"
+        );
+        assert_eq!(
+            s.lamports(&payer),
+            payer_before,
+            "{what}: the payer paid nothing"
+        );
+    }
+}
+
 fn refused(s: &mut PnftSetup, sale: &PnftSale, reason: &str, what: &str) {
     let before = state_of(s);
-    let payer_before = s.lamports(&sale.payer.pubkey());
+    let (caller_before, payer_before) = (
+        s.lamports(&sale.caller.pubkey()),
+        s.lamports(&sale.payer.pubkey()),
+    );
     let result = s.settle(sale);
     assert_refused(result, reason, what);
     let after = state_of(s);
-    // The caller's and payer's lamports are only reduced by the fee, which is not in `state_of` unless they are watched.
+    assert_only_the_fee_was_paid(s, sale, caller_before, payer_before, what);
     assert_eq!(before.len(), after.len());
     let watched_names = watched(s);
     for (i, (b, a)) in before.iter().zip(after.iter()).enumerate() {
@@ -57,7 +103,6 @@ fn refused(s: &mut PnftSetup, sale: &PnftSale, reason: &str, what: &str) {
         }
         assert_eq!(b, a, "{what}: {name} is unchanged");
     }
-    let _ = payer_before;
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn, "{what}");
     assert_eq!(
         s.w.h.token_balance(&s.k.custody_token),
@@ -307,8 +352,13 @@ fn a_refused_buyback_rolls_the_whole_settle_back() {
     let mut sale = s.sale_by_player(FLOOR);
     sale.signed_price = Some(FLOOR + 1);
     let before = state_of(&s);
+    let (caller_before, payer_before) = (
+        s.lamports(&sale.caller.pubkey()),
+        s.lamports(&sale.payer.pubkey()),
+    );
     let result = s.settle(&sale);
     let error = result.expect_err("a Quote signed for another price");
+    assert_only_the_fee_was_paid(&s, &sale, caller_before, payer_before, "a refused buyback");
     assert!(
         error.contains("Custom(6017)"),
         "cc_buyback refuses it: {error}"
@@ -318,7 +368,7 @@ fn a_refused_buyback_rolls_the_whole_settle_back() {
     for (i, (b, a)) in before.iter().zip(after.iter()).enumerate() {
         let name: &str = names.get(i).map_or("other state", |(n, _)| *n);
         if name == "player" {
-            continue;
+            continue; // the Player is the caller here: the fee is asserted above
         }
         assert_eq!(b, a, "{name} is unchanged after the rollback");
     }
@@ -332,7 +382,12 @@ fn a_quote_for_another_asset_is_refused() {
     let mut sale = s.sale_by_player(FLOOR);
     sale.signed_asset = Some(Pubkey::new_unique());
     let result = s.settle(&sale);
-    result.expect_err("a Quote signed for another mint");
+    let error = result.expect_err("a Quote signed for another mint");
+    println!("wrong asset: {}", error.lines().next().unwrap_or(""));
+    assert!(
+        error.contains("Custom(6017)"),
+        "cc_buyback refuses a Quote signed for another asset: {error}"
+    );
     assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 }
@@ -602,4 +657,65 @@ fn the_payer_must_be_a_plain_wallet() {
         "PayerNotPlainWallet",
         "a payer that carries data",
     );
+}
+
+/// The longest memo `settle_pnft` accepts is 100 bytes (Collector Crypt's buyback memos are about 50), so a Settle with a
+/// separate payer and our lookup table always fits the packet; a longer one is refused by name before anything moves.
+#[test]
+fn the_settles_memo_is_bounded_by_what_fits_the_packet() {
+    let mut s = pnft_drawn();
+    let mut sale = s.sale_by_player(FLOOR);
+    sale.memo_len = Some(101);
+    refused(&mut s, &sale, "MemoTooLong", "a memo of 101 bytes");
+    let mut sale = s.sale_by_player(FLOOR);
+    sale.memo_len = Some(100);
+    s.settle(&sale).expect("a memo of 100 bytes");
+}
+
+#[test]
+fn the_exit_reads_the_custodys_associated_token_account_only() {
+    let mut s = pnft_drawn();
+    let odd = Pubkey::new_unique();
+    let (mint, custody) = (s.k.mint, s.k.custody);
+    set_token_account(&mut s.w.h.svm, &odd, &mint, &custody, 1);
+    let sale = s.sale_by_player(FLOOR);
+    let mut ixs = s.settle_ixs(&sale);
+    ixs[2].accounts[9].pubkey = odd;
+    let caller = s.player_key();
+    let result = s.w.h.send_logs(&caller, &[], &ixs);
+    assert_refused(
+        result,
+        "WrongPnftAccount",
+        "a token account that is not the associated one",
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+}
+
+/// A TokenRecord already at the destination is read and must be clean (Token Metadata leaves it as it is).
+#[test]
+fn a_destination_record_that_is_locked_or_delegated_is_refused() {
+    for (what, change) in [
+        (
+            "a delegate",
+            Box::new(|d: &mut Vec<u8>| {
+                d[4] = 1;
+                d[5..37].copy_from_slice(Pubkey::new_unique().as_ref());
+            }) as Box<dyn Fn(&mut Vec<u8>)>,
+        ),
+        ("a locked record", Box::new(|d: &mut Vec<u8>| d[2] = 1)),
+    ] {
+        let mut s = pnft_drawn();
+        let destination = pk(DESTINATION_OWNER);
+        let token = ata(&destination, &s.k.mint);
+        let mint = s.k.mint;
+        set_token_account(&mut s.w.h.svm, &token, &mint, &destination, 0);
+        let mut record = pnft_account("pnft_token_record.devnet").1;
+        change(&mut record.data);
+        s.w.h
+            .svm
+            .set_account(token_record(&mint, &token), record)
+            .unwrap();
+        let sale = s.sale_by_player(FLOOR);
+        refused(&mut s, &sale, "WrongDestinationToken", what);
+    }
 }

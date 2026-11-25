@@ -456,6 +456,12 @@ pub fn pnft_setup_with_player(player: Keypair) -> PnftSetup {
     let admin = w.admin.pubkey();
     let ix = fund_pool_ix(&admin, &w.admin_token, 300 * USDC);
     w.h.send(&w.admin, &[], &[ix]).unwrap();
+    pnft_on(w, player)
+}
+
+/// A pNFT held by `player` in an existing World (a Config, a funded Pool, a Treasury): the Metaplex programs and the pNFT's
+/// accounts are added, and the policy gets its three different keys.
+pub fn pnft_on(mut w: World, player: Keypair) -> PnftSetup {
     w.h.svm.add_program(tm(), &so("mpl_token_metadata"));
     w.h.svm
         .add_program(pk(AUTH_RULES), &so("mpl_token_auth_rules"));
@@ -768,6 +774,8 @@ pub struct PnftSale {
     pub player_destination: Option<Option<Pubkey>>,
     /// The payer is the transaction's fee payer, so the caller pays no fee (the caller then only signs).
     pub payer_pays_fee: bool,
+    /// Pads the Quote's memo to this many bytes.
+    pub memo_len: Option<usize>,
 }
 
 impl PnftSale {
@@ -783,6 +791,7 @@ impl PnftSale {
             signed_asset: None,
             player_destination: None,
             payer_pays_fee: false,
+            memo_len: None,
         }
     }
 
@@ -792,7 +801,13 @@ impl PnftSale {
             expires_at: NOW + 600 + 40 * 86_400,
             quote_id: self.quote_id,
             destination_owner: pk(DESTINATION_OWNER),
-            memo: format!("settle-{}:buyback", self.quote_id),
+            memo: {
+                let mut memo = format!("settle-{}:buyback", self.quote_id);
+                if let Some(len) = self.memo_len {
+                    memo.push_str(&"x".repeat(len - memo.len()));
+                }
+                memo
+            },
         }
     }
 }

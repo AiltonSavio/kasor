@@ -83,13 +83,13 @@ impl<'a> Reader<'a> {
         self.flag()
     }
 
-    /// A length-prefixed string of at most `max` bytes, skipped.
+    /// A length-prefixed string of at most `max` bytes that is valid UTF-8, as Borsh requires of a `String`.
     fn skip_string(&mut self, max: usize) -> Option<()> {
         let len = self.u32()? as usize;
         if len > max {
             return None;
         }
-        self.take(len).map(|_| ())
+        std::str::from_utf8(self.take(len)?).ok().map(|_| ())
     }
 }
 
@@ -123,7 +123,11 @@ pub fn decode_metadata(data: &[u8]) -> Option<MetadataFacts> {
         if count > MAX_CREATORS {
             return None;
         }
-        r.take(count * CREATOR_LEN)?;
+        for _ in 0..count {
+            r.take(32)?; // the creator's address
+            r.flag()?; // verified
+            r.u8()?; // share
+        }
     }
     r.flag()?; // primary sale happened
     r.flag()?; // is mutable
@@ -625,60 +629,119 @@ pub struct TransferV1<'a, 'info> {
     pub rule_set: Option<&'a AccountInfo<'info>>,
 }
 
+/// The addresses of one `TransferV1`; `rule_set` is `None` when the Metadata names none.
+pub struct TransferV1Keys {
+    pub token: Pubkey,
+    pub token_owner: Pubkey,
+    pub destination_token: Pubkey,
+    pub destination_owner: Pubkey,
+    pub mint: Pubkey,
+    pub metadata: Pubkey,
+    pub edition: Pubkey,
+    pub owner_record: Pubkey,
+    pub destination_record: Pubkey,
+    pub authority: Pubkey,
+    pub payer: Pubkey,
+    pub system_program: Pubkey,
+    pub sysvar_instructions: Pubkey,
+    pub token_program: Pubkey,
+    pub associated_token_program: Pubkey,
+    pub auth_rules_program: Pubkey,
+    pub rule_set: Option<Pubkey>,
+}
+
+/// Token Metadata's `TransferV1` of one token, as Metaplex's published builder writes it: 17 accounts in its order, the
+/// data `49, 0`, the amount as a little-endian `u64`, then `0` for no authorization data. Only the authority and the payer
+/// sign. An absent rule set is passed as Token Metadata's own address, in both the rule set and Auth Rules slots.
+pub fn transfer_v1_instruction(k: &TransferV1Keys) -> Instruction {
+    let (rules_program, rules) = match k.rule_set {
+        Some(rule_set) => (k.auth_rules_program, rule_set),
+        None => (TOKEN_METADATA, TOKEN_METADATA),
+    };
+    let meta = |pubkey: Pubkey, writable: bool, signer: bool| AccountMeta {
+        pubkey,
+        is_signer: signer,
+        is_writable: writable,
+    };
+    let mut data = vec![49u8, 0];
+    data.extend_from_slice(&1u64.to_le_bytes());
+    data.push(0);
+    Instruction {
+        program_id: TOKEN_METADATA,
+        accounts: vec![
+            meta(k.token, true, false),
+            meta(k.token_owner, false, false),
+            meta(k.destination_token, true, false),
+            meta(k.destination_owner, false, false),
+            meta(k.mint, false, false),
+            meta(k.metadata, true, false),
+            meta(k.edition, false, false),
+            meta(k.owner_record, true, false),
+            meta(k.destination_record, true, false),
+            meta(k.authority, false, true),
+            meta(k.payer, true, true),
+            meta(k.system_program, false, false),
+            meta(k.sysvar_instructions, false, false),
+            meta(k.token_program, false, false),
+            meta(k.associated_token_program, false, false),
+            meta(rules_program, false, false),
+            meta(rules, false, false),
+        ],
+        data,
+    }
+}
+
 impl<'a, 'info> TransferV1<'a, 'info> {
-    /// `TransferV1` of one token: the data is `49, 0`, the amount as a little-endian `u64`, then `0` for no authorization
-    /// data. An absent rule set is passed as Token Metadata's own address, in both the rule set and Auth Rules slots.
+    /// The call, signed by `signer_seeds` where the authority is the Custody.
     pub fn invoke(&self, signer_seeds: &[&[&[u8]]]) -> Result<()> {
         let absent = self.token_metadata_program;
         let (rules_program, rules) = match self.rule_set {
             Some(rule_set) => (self.auth_rules_program, rule_set),
             None => (absent, absent),
         };
-        let signs = |info: &AccountInfo| info.key == self.authority.key;
-        let accounts = [
-            (self.token, true, false),
-            (self.token_owner, false, signs(self.token_owner)),
-            (self.destination_token, true, false),
-            (self.destination_owner, false, false),
-            (self.mint, false, false),
-            (self.metadata, true, false),
-            (self.edition, false, false),
-            (self.owner_record, true, false),
-            (self.destination_record, true, false),
-            (self.authority, false, true),
-            (self.payer, true, true),
-            (self.system_program, false, false),
-            (self.sysvar_instructions, false, false),
-            (self.token_program, false, false),
-            (self.associated_token_program, false, false),
-            (rules_program, false, false),
-            (rules, false, false),
-        ];
-        let metas = accounts
-            .iter()
-            .map(|(info, writable, signer)| AccountMeta {
-                pubkey: info.key(),
-                is_signer: *signer,
-                is_writable: *writable,
-            })
-            .collect();
-        let mut data = vec![49u8, 0];
-        data.extend_from_slice(&1u64.to_le_bytes());
-        data.push(0);
-        let mut infos: Vec<AccountInfo<'info>> = accounts
-            .iter()
-            .map(|(info, _, _)| (*info).clone())
-            .collect();
-        infos.push(self.token_metadata_program.clone());
-        invoke_signed(
-            &Instruction {
-                program_id: TOKEN_METADATA,
-                accounts: metas,
-                data,
-            },
-            &infos,
-            signer_seeds,
-        )?;
+        let instruction = transfer_v1_instruction(&TransferV1Keys {
+            token: self.token.key(),
+            token_owner: self.token_owner.key(),
+            destination_token: self.destination_token.key(),
+            destination_owner: self.destination_owner.key(),
+            mint: self.mint.key(),
+            metadata: self.metadata.key(),
+            edition: self.edition.key(),
+            owner_record: self.owner_record.key(),
+            destination_record: self.destination_record.key(),
+            authority: self.authority.key(),
+            payer: self.payer.key(),
+            system_program: self.system_program.key(),
+            sysvar_instructions: self.sysvar_instructions.key(),
+            token_program: self.token_program.key(),
+            associated_token_program: self.associated_token_program.key(),
+            auth_rules_program: self.auth_rules_program.key(),
+            rule_set: self.rule_set.map(|rule_set| rule_set.key()),
+        });
+        let infos: Vec<AccountInfo<'info>> = [
+            self.token,
+            self.token_owner,
+            self.destination_token,
+            self.destination_owner,
+            self.mint,
+            self.metadata,
+            self.edition,
+            self.owner_record,
+            self.destination_record,
+            self.authority,
+            self.payer,
+            self.system_program,
+            self.sysvar_instructions,
+            self.token_program,
+            self.associated_token_program,
+            rules_program,
+            rules,
+            self.token_metadata_program,
+        ]
+        .iter()
+        .map(|info| (*info).clone())
+        .collect();
+        invoke_signed(&instruction, &infos, signer_seeds)?;
         Ok(())
     }
 }

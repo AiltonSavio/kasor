@@ -277,3 +277,40 @@ fn the_custody_record_passed_to_the_draw_must_be_the_canonical_one() {
         "a record copy at another address",
     );
 }
+
+/// Every holder check at Draw reads the Custody's own associated token account: any other account holding the pNFT for the
+/// Custody is refused by name, and a 47-byte TokenRecord (the older form) is read as the clean record it is.
+#[test]
+fn the_pnft_must_rest_in_the_custodys_associated_token_account() {
+    let mut s = pnft_deposited();
+    let (mint, custody) = (s.k.mint, s.k.custody);
+    let odd = Pubkey::new_unique();
+    set_token_account(&mut s.w.h.svm, &odd, &mint, &custody, 1);
+    s.k.custody_token = odd;
+    refused(
+        &mut s,
+        &PnftDraw::valid(),
+        "WrongPnftAccount",
+        "a token account that is not the associated one",
+    );
+}
+
+#[test]
+fn a_47_byte_custody_record_is_read_as_the_clean_record_it_is() {
+    let mut s = pnft_deposited();
+    let record = s.k.custody_record;
+    s.w.h.patch(&record, |d| d.truncate(47));
+    s.draw(&PnftDraw::valid()).expect("a clean 47-byte record");
+    let mut s = pnft_deposited();
+    let record = s.k.custody_record;
+    s.w.h.patch(&record, |d| {
+        d.truncate(47);
+        d[2] = 1; // locked
+    });
+    refused(
+        &mut s,
+        &PnftDraw::valid(),
+        "PnftEncumbered",
+        "a locked 47-byte record",
+    );
+}

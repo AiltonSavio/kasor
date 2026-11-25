@@ -453,3 +453,22 @@ fn the_metadata_at_an_exit_must_be_the_mints_canonical_one() {
         "a Metadata copy at another address",
     );
 }
+
+#[test]
+fn the_exit_reads_the_custodys_associated_token_account_only() {
+    let mut s = pnft_deposited();
+    let payer = s.funded(1_000_000_000);
+    let odd = solana_sdk::pubkey::Pubkey::new_unique();
+    let (mint, custody) = (s.k.mint, s.k.custody);
+    set_token_account(&mut s.w.h.svm, &odd, &mint, &custody, 1);
+    let mut ix = reclaim_pnft_ix(&s.k, &payer.pubkey(), 1, None);
+    ix.accounts[7].pubkey = odd;
+    let player = s.player_key();
+    let result = s.w.h.send_logs(&payer, &[&player], &[budget(), ix]);
+    assert_refused(
+        result,
+        "WrongPnftAccount",
+        "a token account that is not the associated one",
+    );
+    assert!(pnft_is_with(&s, &s.k.custody_token.clone()));
+}
