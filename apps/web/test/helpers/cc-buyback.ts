@@ -3,7 +3,7 @@ import { address, getAddressEncoder } from "@solana/kit";
 import { CC_PROGRAM } from "../../../service/test/support";
 
 const LOADER = address("BPFLoaderUpgradeab1e11111111111111111111111");
-const PROGRAM_DATA = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+export const PROGRAM_DATA = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
 export const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
 
 /** The SHA-256 the service computes for a deployed program: the program data without its header and trailing zeros. */
