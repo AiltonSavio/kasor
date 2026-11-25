@@ -101,18 +101,21 @@ describe("paging and the cache", () => {
   });
 });
 
-describe("a machine's verdict: the share of its pulls that are Core", () => {
+describe("a machine's verdict: the share of its pulls that we can hold", () => {
   const odds = { common: 0.8, uncommon: 0.15, rare: 0.04, epic: 0.01 };
   const pack = { code: "m", odds };
   const token = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-  const winnersWith = (core: number, other: number, unstated = 0) =>
+  const winnersWith = (core: number, other: number, unstated = 0, pnft = 0) =>
     JSON.stringify({
       data: [
         ...Array.from({ length: core }, (_, i) => ({
           nft: { id: `c${i}`, nft_standard: "core", content: { metadata: { name: "x" } } },
         })),
-        ...Array.from({ length: other }, (_, i) => ({
+        ...Array.from({ length: pnft }, (_, i) => ({
           nft: { id: `p${i}`, nft_standard: "pnft", content: { metadata: { name: "x" } } },
+        })),
+        ...Array.from({ length: other }, (_, i) => ({
+          nft: { id: `n${i}`, nft_standard: "cnft-core", content: { metadata: { name: "x" } } },
         })),
         ...Array.from({ length: unstated }, (_, i) => ({
           nft: { id: `u${i}`, content: { metadata: { name: "x" } } },
@@ -161,6 +164,59 @@ describe("a machine's verdict: the share of its pulls that are Core", () => {
     ).toMatchObject({ shown: false, share: 0.86 });
   });
 
+  it("counts a pNFT pull as a Card we can hold: 43 Core and 7 pNFT of the last 50 is 100%, so the pack is shown", async () => {
+    const svc = service({ winners: winnersWith(43, 0, 0, 7) });
+    expect(
+      await machineVerdict(
+        { ...pack, code: "m-pnft" },
+        { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => 1 },
+      ),
+    ).toEqual({ shown: true, share: 1, method: "pulls" });
+  });
+
+  it("still hides a machine whose pulls are compressed NFTs: 43 supported and 7 cnft-core is 86%", async () => {
+    const svc = service({ winners: winnersWith(40, 7, 0, 3) });
+    expect(
+      await machineVerdict(
+        { ...pack, code: "m-cnft" },
+        { fetchFn: svc.fetchFn, owners: allCore, limiter: noLimit, now: () => 1 },
+      ),
+    ).toMatchObject({ shown: false, share: 0.86 });
+  });
+
+  it("counts a token-program card in a tier sample only when its Metadata makes it a pNFT we accept", async () => {
+    const svc = service({ winners: winnersWith(0, 0, 40), tier: tierBody(100) });
+    const owners: OwnersOf = async (addresses) =>
+      new Map(addresses.map((a) => [a, Number(a.slice(1)) < 10 ? token : CORE_PROGRAM]));
+    const asked: string[][] = [];
+    const none = await machineVerdict(
+      { ...pack, code: "m-tok-none" },
+      {
+        fetchFn: svc.fetchFn,
+        owners,
+        pnftSupported: async (mints) => {
+          asked.push(mints);
+          return new Set();
+        },
+        limiter: noLimit,
+        now: () => 1,
+      },
+    );
+    expect(none?.share).toBeCloseTo(0.9, 6);
+    expect(asked[0]).toHaveLength(10);
+    const accepted = await machineVerdict(
+      { ...pack, code: "m-tok-all" },
+      {
+        fetchFn: svc.fetchFn,
+        owners,
+        pnftSupported: async (mints) => new Set(mints),
+        limiter: noLimit,
+        now: () => 1,
+      },
+    );
+    expect(accepted?.share).toBeCloseTo(1, 6);
+  });
+
   it("falls back to the tier samples when too few pulls state their standard: winners plus four tiers, read on chain", async () => {
     const svc = service({ winners: winnersWith(2, 0, 30), tier: tierBody(100) });
     const owners: OwnersOf = async (addresses) => new Map(addresses.map((a) => [a, CORE_PROGRAM]));
@@ -184,7 +240,7 @@ describe("a machine's verdict: the share of its pulls that are Core", () => {
       new Map(addresses.map((a) => [a, a === "a0" ? token : CORE_PROGRAM]));
     const v = await machineVerdict(
       { ...pack, code: "m4" },
-      { fetchFn: svc.fetchFn, owners, limiter: noLimit, now: () => 1 },
+      { fetchFn: svc.fetchFn, owners, pnftSupported: async () => new Set(), limiter: noLimit, now: () => 1 },
     );
     expect(v?.method).toBe("odds");
     expect(v?.share).toBeCloseTo(0.99, 6);
@@ -270,12 +326,12 @@ describe("a machine's verdict: the share of its pulls that are Core", () => {
   });
 
   it("counts the standards of the winners feed, ignoring unstated pulls", () => {
-    expect(parsePullCounts(winnersWith(3, 2, 4))).toEqual({ core: 3, notCore: 2, unknown: 4 });
+    expect(parsePullCounts(winnersWith(3, 2, 4, 5))).toEqual({ supported: 8, unsupported: 2, unknown: 4 });
     expect(parsePullCounts("not json")).toBeUndefined();
   });
 
   it("reads the real devnet winners response: 20 stated Core, 4 unstated", () => {
-    expect(parsePullCounts(winners)).toEqual({ core: 20, notCore: 0, unknown: 4 });
+    expect(parsePullCounts(winners)).toEqual({ supported: 20, unsupported: 0, unknown: 4 });
   });
 });
 

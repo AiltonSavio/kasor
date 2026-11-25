@@ -1,4 +1,5 @@
-// How many of a machine's cards are Metaplex Core assets, the only kind our program can hold? Read-only: GET
+// How many of a machine's cards can our program hold: Metaplex Core assets, and Collector Crypt programmable NFTs under an
+// accepted rule set (a Token-program mint whose Metadata is in the verified collection)? Read-only: GET
 // `getNfts`, `getAllWinners`, `/api/machines` and RPC `getMultipleAccounts`. It never calls generatePack and sends no
 // transaction. Collector Crypt allows about 50 requests per ten minutes, so every request to it is spaced 13 s apart
 // and the whole run takes about an hour. A machine's pool is thousands of cards, so the tier split is a SAMPLE: the
@@ -7,7 +8,10 @@
 //
 //   OUT=<markdown file> CACHE=<json file> pnpm exec tsx scripts/pack-core-report.ts
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { findPnftMetadataAddress } from "@card-margin/sdk";
+import { address } from "@solana/kit";
 import { coreVerdict } from "../src/lib/coreShare";
+import { readPnftCard } from "../src/lib/pnftCards";
 import { candidateGroups, PACK_PRICE_CEILING, packPolicy, parseMachines } from "../src/lib/packs";
 
 const CORE = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
@@ -72,6 +76,38 @@ async function owners(net: Net, addresses: string[]): Promise<Map<string, string
   return out;
 }
 
+/** Which of these mints are Collector Crypt pNFTs under an accepted rule set, by their Metadata read on `net`. */
+async function pnftMints(net: Net, mints: string[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (let i = 0; i < mints.length; i += 100) {
+    const batch = mints.slice(i, i + 100);
+    const metadata = await Promise.all(batch.map((m) => findPnftMetadataAddress(address(m))));
+    const key = `${net}|rpc-metadata|${batch.join(",")}`;
+    let value = cache[key] as (string | null)[] | undefined;
+    const fromCache = value !== undefined;
+    for (let attempt = 0; !value && attempt < 5; attempt++) {
+      const res = await fetch(NETWORKS[net].rpc, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [metadata, { encoding: "base64" }] }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { result?: { value: ({ data: [string, string] } | null)[] } };
+      if (json.result) value = json.result.value.map((a) => a?.data[0] ?? null);
+      else await sleep(2000 * (attempt + 1));
+    }
+    if (!value) throw new Error("RPC would not answer");
+    cache[key] = value;
+    save();
+    batch.forEach((m, j) => {
+      const data = value?.[j];
+      const card = data ? readPnftCard(new Uint8Array(Buffer.from(data, "base64"))) : undefined;
+      if (card?.borrowable && card.mint === m) found.add(m);
+    });
+    if (!fromCache) await sleep(1000);
+  }
+  return found;
+}
+
 type Row = {
   code: string;
   price: number;
@@ -100,14 +136,15 @@ for (const net of Object.keys(NETWORKS) as Net[]) {
         continue;
       }
       const o = await owners(net, addrs);
-      row.tiers[tier] = { core: addrs.filter((a) => o.get(a) === CORE).length, n: addrs.length };
+      const pnfts = await pnftMints(net, addrs.filter((a) => o.get(a) === TOKEN));
+      row.tiers[tier] = { core: addrs.filter((a) => o.get(a) === CORE || pnfts.has(a)).length, n: addrs.length };
     }
     const winners = await cc(net, `/api/getAllWinners?packType=${pack.code}&count=50`);
     for (const w of winners.data ?? []) {
       const standard = w?.nft?.nft_standard;
       row.pulls.n++;
       if (typeof standard !== "string" || standard.length === 0) row.pulls.unknown++;
-      else if (standard === "core") row.pulls.core++;
+      else if (standard === "core" || standard === "pnft") row.pulls.core++;
       else row.pulls.other[standard] = (row.pulls.other[standard] ?? 0) + 1;
     }
     rows[net].push(row);
@@ -117,7 +154,7 @@ for (const net of Object.keys(NETWORKS) as Net[]) {
 
 const pct = (a: number, b: number) => (b === 0 ? "-" : `${Math.round((100 * a) / b)}%`);
 const lines: string[] = [
-  "# Which packs give a Card we can hold (Metaplex Core)",
+  "# Which packs give a Card we can hold (Core or Collector Crypt pNFT)",
   "",
   `Date: ${new Date().toISOString().slice(0, 10)}. Script: \`apps/web/scripts/pack-core-report.ts\` (read-only: GET \`/api/machines\`, \`getNfts\`, \`getAllWinners\` and RPC \`getMultipleAccounts\`; no \`generatePack\`, no transaction). ${requests} requests to Collector Crypt, spaced 13 s apart.`,
   "",
@@ -125,7 +162,7 @@ const lines: string[] = [
   "",
 ];
 for (const net of Object.keys(NETWORKS) as Net[]) {
-  lines.push(`## ${net}`, "", "| Machine | Price | Common | Uncommon | Rare | Epic | Expected Core | Last 50 pulls Core | Pulls not Core | The rule (shown at 90%) |", "|---|---|---|---|---|---|---|---|---|---|");
+  lines.push(`## ${net}`, "", "| Machine | Price | Common | Uncommon | Rare | Epic | Expected supported | Last 50 pulls supported | Pulls not supported | The rule (shown at 90%) |", "|---|---|---|---|---|---|---|---|---|---|");
   for (const r of rows[net]) {
     let expected = 0;
     let weight = 0;
@@ -140,8 +177,8 @@ for (const net of Object.keys(NETWORKS) as Net[]) {
     const other = Object.entries(r.pulls.other).map(([k, v]) => `${k} ${v}`).join(", ") || "-";
     const notCore = Object.values(r.pulls.other).reduce((a, b) => a + b, 0);
     const v = coreVerdict({
-      pulls: { core: r.pulls.core, notCore, unknown: r.pulls.unknown },
-      tiers: (Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[]).map((tier) => ({ tier, core: r.tiers[tier]?.core ?? 0, n: r.tiers[tier]?.n ?? 0 })),
+      pulls: { supported: r.pulls.core, unsupported: notCore, unknown: r.pulls.unknown },
+      tiers: (Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[]).map((tier) => ({ tier, supported: r.tiers[tier]?.core ?? 0, n: r.tiers[tier]?.n ?? 0 })),
       odds: r.odds,
     });
     const rule = v.shown === undefined ? "unknown" : `${v.shown ? "SHOWN" : "hidden"} ${Math.round((v.share ?? 0) * 100)}% by ${v.method}`;

@@ -1,25 +1,26 @@
 import type { TierKey } from "./packs";
 
-/** A pack is offered when at least this share of its pulls are Core, the only kind our program can hold. */
+/** A pack is offered when at least this share of its pulls are Cards our program can hold: Core assets and Collector Crypt pNFTs. */
 export const CORE_SHARE_MIN = 0.9;
 /** The pulls' own standard is trusted only when at least this many of the last 50 state it. */
 export const MIN_STATED_PULLS = 20;
 
-export type PullCounts = { core: number; notCore: number; unknown: number };
-export type TierShare = { tier: TierKey; core: number; n: number };
+/** Pulls by whether the program can hold them: `supported` is a Core asset or a pNFT, `unsupported` is anything else (a compressed NFT, say). */
+export type PullCounts = { supported: number; unsupported: number; unknown: number };
+export type TierShare = { tier: TierKey; supported: number; n: number };
 
 export type CoreVerdict = {
   /** Undefined when nothing could be decided: unknown is neither shown nor hidden. */
   shown: boolean | undefined;
-  /** The Core share of the pack's pulls, 0 to 1. */
+  /** The share of the pack's pulls the program can hold, 0 to 1. */
   share: number | undefined;
   method: "pulls" | "odds" | "unknown";
 };
 
 /**
  * Whether a machine's pulls are mostly Cards we can hold. First by its last real pulls (`nft_standard` from the winners
- * feed; a pull whose standard is not stated counts neither way), when at least 20 of them state it. Otherwise by the
- * Core share of a sample of cards in each tier, read on chain, weighted by the machine's published tier odds (a tier
+ * feed, "core" and "pnft" both counting; a pull whose standard is not stated counts neither way), when at least 20 of them state it. Otherwise by the
+ * share of a sample of cards that are supported in each tier, read on chain, weighted by the machine's published tier odds (a tier
  * with no sample is left out and the rest renormalised). With neither, the answer is unknown, never a guess.
  * The app and `scripts/pack-core-report.ts` both decide with this function.
  */
@@ -33,15 +34,15 @@ export function coreVerdict(input: {
     share,
     method,
   });
-  const stated = input.pulls ? input.pulls.core + input.pulls.notCore : 0;
-  if (input.pulls && stated >= MIN_STATED_PULLS) return decided(input.pulls.core / stated, "pulls");
+  const stated = input.pulls ? input.pulls.supported + input.pulls.unsupported : 0;
+  if (input.pulls && stated >= MIN_STATED_PULLS) return decided(input.pulls.supported / stated, "pulls");
 
   let weighted = 0;
   let weight = 0;
   for (const t of input.tiers ?? []) {
     const odds = input.odds[t.tier] ?? 0;
     if (t.n > 0 && odds > 0) {
-      weighted += odds * (t.core / t.n);
+      weighted += odds * (t.supported / t.n);
       weight += odds;
     }
   }
@@ -49,7 +50,7 @@ export function coreVerdict(input: {
   return { shown: undefined, share: undefined, method: "unknown" };
 }
 
-/** "About 1 in N pulls": N is 1 over the share not Core, rounded; nothing when every pull is Core or the share is unknown. */
+/** "About 1 in N pulls": N is 1 over the share not supported, rounded; nothing when every pull can be held or the share is unknown. */
 export function oneInN(share: number | undefined): number | undefined {
   if (share === undefined || share >= 1) return undefined;
   return Math.round(1 / (1 - share));

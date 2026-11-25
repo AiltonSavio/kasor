@@ -3,10 +3,12 @@
 // text/plain, so the body is parsed by hand. Every page is cached for five minutes per machine and cursor, so the
 // pack screen never sends more requests than Collector Crypt's limit allows, and the browser never asks them directly.
 import { address } from "@solana/kit";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { rpc } from "../lib/chain";
 import { CC_API, CORE_PROGRAM } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
+import { chainReaders, chunk, METADATA_BATCH, readPnftCard } from "../lib/pnftCards";
 import { WindowLimiter } from "./rateLimit";
 
 export type PackCard = {
@@ -147,6 +149,21 @@ export function batchesOf(addresses: string[], size = 100): string[][] {
   return out;
 }
 
+/** Which of these mints are Collector Crypt pNFTs the program lends against (verified collection, an accepted rule set). */
+export type PnftSupported = (mints: string[]) => Promise<Set<string>>;
+
+export const pnftSupportedOnChain: PnftSupported = async (mints) => {
+  const found = new Set<string>();
+  for (const batch of chunk(mints, METADATA_BATCH)) {
+    const metadata = await chainReaders.readMetadata(batch.map((m) => address(m)));
+    metadata.forEach((data, i) => {
+      const card = data ? readPnftCard(data) : undefined;
+      if (card?.borrowable && card.mint === batch[i]) found.add(card.mint);
+    });
+  }
+  return found;
+};
+
 export const ownersOnChain: OwnersOf = async (addresses) => {
   const out = new Map<string, string | undefined>();
   for (const batch of batchesOf(addresses)) {
@@ -161,16 +178,20 @@ export const ownersOnChain: OwnersOf = async (addresses) => {
   return out;
 };
 
-/** The standard of each pull in the winners feed: Core, anything else, or not stated. Undefined when the body is no feed. */
+/**
+ * The standard of each pull in the winners feed: a Card the program can hold ("core" or "pnft"), anything else ("cnft-core",
+ * for one), or not stated. Undefined when the body is no feed. The feed does not say which rule set a pNFT is under; the
+ * on-chain tier sample and the Attestor's own check do.
+ */
 export function parsePullCounts(text: string): PullCounts | undefined {
   const body = parseJson(text);
   if (!Array.isArray(body.data)) return undefined;
-  const counts: PullCounts = { core: 0, notCore: 0, unknown: 0 };
+  const counts: PullCounts = { supported: 0, unsupported: 0, unknown: 0 };
   for (const row of body.data) {
     const standard = obj(obj(row).nft).nft_standard;
     if (typeof standard !== "string" || standard.length === 0) counts.unknown++;
-    else if (standard === "core") counts.core++;
-    else counts.notCore++;
+    else if (standard === "core" || standard === "pnft") counts.supported++;
+    else counts.unsupported++;
   }
   return counts;
 }
@@ -182,7 +203,11 @@ const DAY_MS = 24 * 3_600_000;
 const TIER_SAMPLE = 100;
 
 type CorePack = { code: string; odds: Partial<Record<TierKey, number>> };
-type VerdictDeps = Deps & { owners?: OwnersOf; background?: (work: Promise<unknown>) => void };
+type VerdictDeps = Deps & {
+  owners?: OwnersOf;
+  pnftSupported?: PnftSupported;
+  background?: (work: Promise<unknown>) => void;
+};
 
 async function fetchText(path: string, deps: Deps): Promise<string | undefined> {
   try {
@@ -218,14 +243,19 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
   if (samples.some((s) => s === undefined)) return undefined;
   const found = samples.flatMap((s) => (s ? [s] : []));
   let owners: Map<string, string | undefined>;
+  let pnfts: Set<string>;
   try {
-    owners = await (deps.owners ?? ownersOnChain)(found.flatMap((s) => s.addresses));
+    const all = found.flatMap((s) => s.addresses);
+    owners = await (deps.owners ?? ownersOnChain)(all);
+    // A card the Token program owns is a mint: it counts only when its Metadata makes it a Collector Crypt pNFT we accept.
+    const mints = [...new Set(all)].filter((a) => owners.get(a) === TOKEN_PROGRAM_ADDRESS);
+    pnfts = mints.length === 0 ? new Set() : await (deps.pnftSupported ?? pnftSupportedOnChain)(mints);
   } catch {
     return undefined;
   }
   const tiers: TierShare[] = found.map((s) => ({
     tier: s.tier,
-    core: s.addresses.filter((a) => owners.get(a) === CORE_PROGRAM).length,
+    supported: s.addresses.filter((a) => owners.get(a) === CORE_PROGRAM || pnfts.has(a)).length,
     n: s.addresses.length,
   }));
   const verdict = coreVerdict({ pulls, tiers, odds: pack.odds });
