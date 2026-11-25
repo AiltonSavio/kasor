@@ -82,20 +82,45 @@ describe("capabilities pnft", () => {
 
   it("is false when the rule set's latest revision is not the reviewed one", async () => {
     use({ PNFT_REVIEWED_RULE_SET_REVISION: "3" });
-    expect(await attestorCapabilities()).toEqual({ email: false, borrowing: true, pnft: false });
+    // the table is still named: an exit on a Loan already open needs it, whether or not new lending is open
+    expect(await attestorCapabilities()).toEqual({
+      email: false,
+      borrowing: true,
+      pnft: false,
+      pnftTable: TABLE,
+    });
   });
 
   it("is false while the deployed cc_buyback differs from the tested one", async () => {
     use({ CC_BUYBACK_PROGRAM_HASH: hashOf(new Uint8Array([9, 9, 9])) });
-    expect(await attestorCapabilities()).toEqual({ email: false, borrowing: true, pnft: false });
+    expect(await attestorCapabilities()).toEqual({
+      email: false,
+      borrowing: true,
+      pnft: false,
+      pnftTable: TABLE,
+    });
   });
 
-  it("is false, with no table, when the Attestor's dependencies cannot be built", async () => {
+  it("is false, with no table, when the table is not ours, since no exit could use it either", async () => {
     use();
     hoisted.tableProblem = "our lookup table has an authority";
     const out = await attestorCapabilities();
     expect(out.pnft).toBe(false);
     expect(out).not.toHaveProperty("pnftTable");
+  });
+
+  it("names the table with the gate off, and when the gate's settings do not parse, while it is set and sound", async () => {
+    use();
+    delete process.env.PNFT_REVIEWED_RULE_SET_REVISION;
+    expect(await attestorCapabilities()).toEqual({
+      email: false,
+      borrowing: true,
+      pnft: false,
+      pnftTable: TABLE,
+    });
+    resetAttestorDepsForTests();
+    use({ ALLOWED_PLAYERS: "everyone" });
+    expect(await attestorCapabilities()).toMatchObject({ borrowing: false, pnft: false, pnftTable: TABLE });
   });
 });
 

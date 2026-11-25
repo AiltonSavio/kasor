@@ -57,6 +57,16 @@ describe("the table address comes from the server", () => {
     ]);
   });
 
+  it("is a try-again sentence, not a claim about the Card, when the server could not be asked", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("network down");
+    });
+    await expect(loadPnftLookupTable()).rejects.toThrow(/Try again in a moment/);
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 503 }));
+    await expect(loadPnftLookupTable()).rejects.toThrow(/Try again in a moment/);
+    expect(hoisted.asked).toEqual([]);
+  });
+
   it("is a plain sentence, and no read of the chain, when the server names none", async () => {
     hoisted.capabilities = { email: false, borrowing: true, pnft: false };
     await expect(loadPnftLookupTable()).rejects.toThrow(/cannot be borrowed against/);

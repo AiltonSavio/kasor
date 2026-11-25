@@ -1,5 +1,5 @@
 import { type Address, address, getAddressDecoder } from "@solana/kit";
-import { fetchCapabilities } from "./capabilities";
+import { parseCapabilities } from "./capabilities";
 import { fromBase64, rpc } from "./chain";
 
 /** The lookup table that makes a Settle fit in one packet; created by ticket 06 and used by the Settle Bot. */
@@ -36,7 +36,12 @@ export async function loadSettleLookupTable(): Promise<Record<Address, Address[]
 export async function loadPnftLookupTable(
   fetchFn: typeof fetch = fetch,
 ): Promise<Record<Address, Address[]>> {
-  const { pnftTable } = await fetchCapabilities(fetchFn);
+  // Not `fetchCapabilities`, which answers "no" for a server it could not ask: an exit on a Loan already open must not tell the
+  // Player the Card cannot be borrowed against because of a network blip.
+  const res = await fetchFn("/api/attest/capabilities", { cache: "no-store" }).catch(() => undefined);
+  const body = res?.ok ? await res.json().catch(() => undefined) : undefined;
+  if (body === undefined) throw new Error(TABLE_UNREADABLE);
+  const { pnftTable } = parseCapabilities(body);
   if (!pnftTable) throw new Error("This Card cannot be borrowed against on this network yet.");
   const table = address(pnftTable);
   const { value } = await rpc.getAccountInfo(table, { commitment: "confirmed", encoding: "base64" }).send();

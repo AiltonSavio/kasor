@@ -4,6 +4,7 @@
 import {
   attestorGateFromEnv,
   ConfigError,
+  createChain,
   describeGate,
   jsonLogger,
   loadOurPnftTable,
@@ -210,10 +211,21 @@ async function pnftLending(keyFile: string): Promise<boolean> {
 }
 
 /**
- * What the sheet may offer: `pnft` is whether Cards held under a transfer rule can be borrowed against now, and `pnftTable` is
- * then the address of the lookup table the server compresses their Draws with (the browser has no setting of its own for it);
- * the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at
- * all.
+ * The address of our pNFT lookup table when it is set and is the table it must be (ours, frozen, active), whether or not new
+ * pNFT lending is open: an exit on a Loan already open needs it, and closing lending must never block a way out.
+ */
+async function usablePnftTable(): Promise<string | undefined> {
+  const table = process.env.PNFT_LOOKUP_TABLE;
+  if (!table) return undefined;
+  const rpcUrl = process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com";
+  return (await pnftTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined ? table : undefined;
+}
+
+/**
+ * What the sheet may offer: `pnft` is whether new pNFT loans can be made now. `pnftTable` is the address of our lookup table
+ * whenever it is set and sound, independent of `pnft`: the browser has no setting of its own for it, and it needs it to give up a
+ * pNFT Loan that is already open. The email field only when a store is configured and the gates parse; `borrowing` is whether
+ * this server can sign a Draw at all.
  */
 export async function attestorCapabilities(): Promise<{
   email: boolean;
@@ -221,18 +233,14 @@ export async function attestorCapabilities(): Promise<{
   pnft: boolean;
   pnftTable?: string;
 }> {
+  const pnftTable = await usablePnftTable().catch(() => undefined);
+  const withTable = <T extends object>(answer: T) => ({ ...answer, ...(pnftTable ? { pnftTable } : {}) });
   try {
     const gate = attestorGateFromEnv(process.env);
     const keyFile = process.env.ATTESTOR_KEY_FILE;
     const borrowing = Boolean(keyFile);
     const pnft = borrowing && gate.pnft !== "off" && (await pnftLending(keyFile as string));
-    const table = process.env.PNFT_LOOKUP_TABLE;
-    return {
-      email: gate.emails !== "off",
-      borrowing,
-      pnft,
-      ...(pnft && table ? { pnftTable: table } : {}),
-    };
+    return withTable({ email: gate.emails !== "off", borrowing, pnft });
   } catch (error) {
     // Absent or malformed settings: the sheet is told plainly that borrowing is not on, and the cause is logged once.
     if (isConfigError(error)) notConfigured(error);
@@ -240,7 +248,7 @@ export async function attestorCapabilities(): Promise<{
       console.error(
         JSON.stringify({ level: "error", event: "attestor-capabilities-failed", problem: String(error) }),
       );
-    return { email: false, borrowing: false, pnft: false };
+    return withTable({ email: false, borrowing: false, pnft: false });
   }
 }
 
