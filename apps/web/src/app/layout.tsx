@@ -7,6 +7,7 @@ import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
 import { RipProvider } from "@/components/RipProvider";
+import { RouteTransition } from "@/components/RouteTransition";
 import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <WalletProvider>
             <GuideProvider>
               <RipProvider>
+                <RouteTransition />
                 {children}
                 <footer className="site-foot">
                   <DevnetStrip />

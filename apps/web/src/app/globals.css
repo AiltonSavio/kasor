@@ -5539,3 +5539,60 @@ body:has(.pinned-bar) {
     animation-delay: 0ms;
   }
 }
+
+/* ---- a page change: the old page fades out and rises 6 px, the new one fades in from 8 px below; going back is the mirror, 0.6x as long ---- */
+::view-transition-old(root) {
+  animation: vt-out var(--dur-quick) var(--ease-out) both;
+}
+
+::view-transition-new(root) {
+  animation: vt-in var(--dur-base) var(--ease-out) both;
+}
+
+html[data-vt="back"]::view-transition-old(root) {
+  animation: vt-out-back 120ms var(--ease-out) both;
+}
+
+html[data-vt="back"]::view-transition-new(root) {
+  animation: vt-in-back var(--dur-quick) var(--ease-out) both;
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes vt-out-back {
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes vt-in-back {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  html[data-vt="back"]::view-transition-old(root) {
+    animation: fade-out 120ms linear both;
+  }
+
+  ::view-transition-new(root),
+  html[data-vt="back"]::view-transition-new(root) {
+    animation: content-in 120ms linear both;
+  }
+}
