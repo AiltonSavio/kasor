@@ -1,0 +1,193 @@
+// Repay, Take back and Give up read the rule set the way the program and the Bot do: a Metadata that a stricter reader refuses
+// (a token standard Metaplex does not define) still gives an exit, built with whichever of the Foundation's rule set and none
+// the network accepts. The strict decoder stopped the Player here before.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { decodePnftMetadata, FOUNDATION_RULE_SET_ADDRESS } from "@card-margin/sdk";
+import { type Address, address, getAddressEncoder } from "@solana/kit";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { OpenLoan } from "../src/lib/loans";
+
+const hoisted = vi.hoisted(() => ({
+  metadata: undefined as Uint8Array | undefined,
+  simulated: [] as Uint8Array[],
+  sent: [] as Uint8Array[],
+  acceptCall: 0,
+  policyReadable: true,
+}));
+
+vi.mock("../src/lib/chain", async (importActual) => {
+  const actual = await importActual<typeof import("../src/lib/chain")>();
+  return {
+    ...actual,
+    sendAndConfirm: async (bytes: Uint8Array) => {
+      hoisted.sent.push(bytes);
+      return "sig";
+    },
+    rpc: {
+      getLatestBlockhash: () => ({
+        send: async () => ({
+          value: { blockhash: "4NCYB3kRT8sCNodPNuCZo8VUh4xqpxM4iPDvpnZhYfPw", lastValidBlockHeight: 1n },
+        }),
+      }),
+      simulateTransaction: (b64: string) => ({
+        send: async () => {
+          const bytes = new Uint8Array(Buffer.from(b64, "base64"));
+          hoisted.simulated.push(bytes);
+          // the network accepts the attempt numbered `acceptCall` (the first is the Foundation's rule set, the second none)
+          const accepted = hoisted.simulated.length - 1 === hoisted.acceptCall;
+          return { value: { err: accepted ? null : { InstructionError: [0, "x"] } } };
+        },
+      }),
+      getMultipleAccounts: () => ({
+        send: async () => ({
+          value: [
+            hoisted.metadata ? { data: [Buffer.from(hoisted.metadata).toString("base64"), "base64"] } : null,
+          ],
+        }),
+      }),
+      getAccountInfo: () => ({ send: async () => ({ value: { data: ["AAAA", "base64"] } }) }),
+    },
+  };
+});
+vi.mock("../src/lib/lookupTable", async () => {
+  const { getPnftLookupTableAddresses } = await import("@card-margin/sdk");
+  const { USDC_MINT } = await import("../src/lib/config");
+  const { parseLookupTable } =
+    await vi.importActual<typeof import("../src/lib/lookupTable")>("../src/lib/lookupTable");
+  const table = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
+  const cc = JSON.parse(
+    readFileSync(
+      `${fileURLToPath(new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url))}cc_lookup_table.devnet.json`,
+      "utf8",
+    ),
+  ).data;
+  return {
+    loadPnftLookupTable: async () => ({
+      [table]: await getPnftLookupTableAddresses({
+        collectorCryptEntries: parseLookupTable(Buffer.from(cc, "base64")),
+        usdcMint: USDC_MINT,
+        rentVault: address("HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"),
+      }),
+    }),
+    loadSettleLookupTable: async () => ({}),
+  };
+});
+vi.mock("@card-margin/sdk", async (importActual) => ({
+  ...(await importActual<typeof import("@card-margin/sdk")>()),
+  policyRentDestination: () => "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+}));
+vi.mock("../src/lib/draw", () => ({
+  requestCustodyQuote: async () => ({
+    price: "51000000",
+    expiresAt: 1_795_364_000,
+    quoteId: "123456789",
+    destinationOwner: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
+    memo: "m",
+    ed25519Instruction: {
+      programId: "Ed25519SigVerify111111111111111111111111111",
+      data: Buffer.alloc(176).toString("base64"),
+    },
+    treasury: "2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow",
+    quoteMarker: "HWHWmyw9qKAisv7W4cjo5wpakoWVA8Nj42WWyjHS3Jyv",
+    rentVault: "HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk",
+  }),
+}));
+vi.mock("../src/lib/loans", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/loans")>()),
+  fetchLoanForCard: async () => LOAN("deposited"),
+}));
+
+const holds = (bytes: Uint8Array, key: Address) =>
+  Buffer.from(bytes).includes(Buffer.from(getAddressEncoder().encode(key)));
+
+const fixtures = fileURLToPath(
+  new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
+);
+const real = new Uint8Array(
+  Buffer.from(JSON.parse(readFileSync(`${fixtures}pnft_metadata.devnet.json`, "utf8")).data, "base64"),
+);
+const MINT = decodePnftMetadata(real)?.mint as Address;
+const PLAYER = address("2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow");
+
+/** The real Metadata with a token standard Metaplex does not define: the strict decoder refuses it, the lenient one says unknown. */
+function undefinedStandard(): Uint8Array {
+  const d = new Uint8Array(real);
+  const view = new DataView(d.buffer);
+  let o = 1 + 32 + 32;
+  for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
+  o += 2;
+  o += d[o] === 1 ? 1 + 4 + view.getUint32(o + 1, true) * 34 : 1;
+  o += 2;
+  o += d[o] === 1 ? 2 : 1;
+  d[o + 1] = 9;
+  return d;
+}
+
+const LOAN = (state: "deposited" | "drawn"): OpenLoan => ({
+  address: address("HWHWmyw9qKAisv7W4cjo5wpakoWVA8Nj42WWyjHS3Jyv"),
+  state,
+  standard: "pnft",
+  card: MINT,
+  player: PLAYER,
+  loanNumber: 7n,
+  principal: 30_000_000n,
+  fee: 300_000n,
+  floor: 0n,
+  windowEnd: 0n,
+  deadline: 0n,
+  depositedAt: 0n,
+  drawnAt: 0n,
+  recoveryAt: 0n,
+});
+const wallet = { name: "W", address: PLAYER, signTransaction: async (b: Uint8Array) => b } as never;
+
+beforeEach(() => {
+  hoisted.metadata = undefinedStandard();
+  hoisted.simulated = [];
+  hoisted.sent = [];
+  hoisted.acceptCall = 0;
+});
+
+describe("the fixture is one the strict reader refuses", () => {
+  it("is refused by the strict decoder", () => {
+    expect(decodePnftMetadata(undefinedStandard())).toBeNull();
+    expect(decodePnftMetadata(real)).not.toBeNull();
+  });
+});
+
+describe("an exit on a Metadata only the lenient reader places", () => {
+  it("Repay sends, built with the Foundation's rule set when the network accepts it", async () => {
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    await expect(reclaimWithDebt(wallet, LOAN("drawn"))).resolves.toBe("sig");
+    expect(hoisted.sent).toHaveLength(1);
+    expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(true);
+  });
+
+  it("Repay falls back to none when only that simulates", async () => {
+    hoisted.acceptCall = 1;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    await reclaimWithDebt(wallet, LOAN("drawn"));
+    expect(hoisted.simulated).toHaveLength(2);
+    expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(false);
+  });
+
+  it("Take back sends too", async () => {
+    const { reclaimUndrawn } = await import("../src/lib/txs");
+    await expect(reclaimUndrawn(wallet, MINT)).resolves.toBe("sig");
+    expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(true);
+  });
+
+  it("Give up sends too, built with the Foundation's rule set", async () => {
+    const { playerSettle } = await import("../src/lib/exits");
+    await expect(playerSettle(wallet, LOAN("drawn"))).resolves.toMatchObject({ signature: "sig" });
+    expect(hoisted.simulated).toHaveLength(1);
+  });
+
+  it("stops with a plain sentence when the network accepts neither", async () => {
+    const { buildForRuleSet, CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
+    await expect(
+      buildForRuleSet(MINT, async () => new Uint8Array([1]), { simulate: async () => false }),
+    ).rejects.toThrow(CANNOT_BE_MOVED);
+  });
+});

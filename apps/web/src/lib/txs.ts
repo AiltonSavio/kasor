@@ -16,7 +16,7 @@ import {
 import { rpc, sendAndConfirm } from "./chain";
 import { COLLECTION } from "./config";
 import { fetchLoanForCard } from "./loans";
-import { readRuleSet } from "./pnftCards";
+import { buildForRuleSet } from "./ruleSet";
 import { depositInstructions, reclaimInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
 
@@ -75,10 +75,13 @@ export function undrawnReclaimInstruction(player: Address, card: Address, expect
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");
-  const ruleSet = loan.standard === "pnft" ? await readRuleSet(card) : null;
-  const instructions = await reclaimInstructions({ loan, player: address(wallet.address), ruleSet });
-  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions));
-  return sendAndConfirm(signed);
+  const build = async (ruleSet: Address | null) =>
+    unsignedTransaction(
+      wallet.address,
+      await reclaimInstructions({ loan, player: address(wallet.address), ruleSet }),
+    );
+  const bytes = loan.standard === "pnft" ? await buildForRuleSet(card, build) : await build(null);
+  return sendAndConfirm(await wallet.signTransaction(bytes));
 }
 
 export async function custodyOf(card: Address): Promise<Address> {

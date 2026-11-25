@@ -11,7 +11,7 @@ import { USDC_MINT } from "./config";
 import { requestCustodyQuote } from "./draw";
 import type { OpenLoan } from "./loans";
 import { loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
-import { readRuleSet } from "./pnftCards";
+import { buildForRuleSet } from "./ruleSet";
 import { POLICY_UNREADABLE, reclaimInstructions, settleInstructions } from "./standardTx";
 import { unsignedTransaction } from "./txs";
 import type { AppWallet } from "./wallet/types";
@@ -19,20 +19,24 @@ import type { AppWallet } from "./wallet/types";
 /** Collector Crypt's policy account on devnet and mainnet. */
 const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 
-/** The rule set an exit passes: the one a pNFT's Metadata names right now; nothing for a Core Card. */
-const ruleSetFor = (loan: OpenLoan) =>
-  loan.standard === "pnft" ? readRuleSet(loan.card) : Promise.resolve(null);
+/**
+ * The exit's transaction, unsigned. For a pNFT the rule set it passes is the one the Metadata names right now, found the way
+ * the Bot finds it; a Core Card passes none.
+ */
+const exitBytes = (
+  loan: OpenLoan,
+  build: (ruleSet: Address | null) => Promise<Uint8Array>,
+): Promise<Uint8Array> => (loan.standard === "pnft" ? buildForRuleSet(loan.card, build) : build(null));
 
 /** Reclaim: the Player's USDC pays principal plus fee into the Pool and the exact Card comes back. */
 export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promise<string> {
-  const instructions = await reclaimInstructions({
-    loan,
-    player: address(wallet.address),
-    ruleSet: await ruleSetFor(loan),
-  });
-  return sendAndConfirm(
-    await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions)),
+  const bytes = await exitBytes(loan, async (ruleSet) =>
+    unsignedTransaction(
+      wallet.address,
+      await reclaimInstructions({ loan, player: address(wallet.address), ruleSet }),
+    ),
   );
+  return sendAndConfirm(await wallet.signTransaction(bytes));
 }
 
 /** Where Collector Crypt's policy says the closed token account's rent goes, read as the policy stands now. */
@@ -68,17 +72,26 @@ export async function playerSettle(
     mint: USDC_MINT,
   });
   const pnft = loan.standard === "pnft";
-  const settle = await settleInstructions({
-    loan,
-    player: address(wallet.address),
-    ruleSet: await ruleSetFor(loan),
-    policy: POLICY,
-    rentDestination: pnft ? await currentRentDestination() : undefined,
-    playerDestination: destination as Address,
-    quote,
-  });
+  const rentDestination = pnft ? await currentRentDestination() : undefined;
   const tables = pnft ? await loadPnftLookupTable() : await loadSettleLookupTable();
-  const bytes = await unsignedTransaction(wallet.address, [createAccount, ...settle], tables);
+  const bytes = await exitBytes(loan, async (ruleSet) =>
+    unsignedTransaction(
+      wallet.address,
+      [
+        createAccount,
+        ...(await settleInstructions({
+          loan,
+          player: address(wallet.address),
+          ruleSet,
+          policy: POLICY,
+          rentDestination,
+          playerDestination: destination as Address,
+          quote,
+        })),
+      ],
+      tables,
+    ),
+  );
   const signature = await sendAndConfirm(await wallet.signTransaction(bytes));
   return { signature, price: BigInt(quote.price) };
 }
