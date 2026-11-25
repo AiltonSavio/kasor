@@ -182,9 +182,6 @@ export function PerpLoan(p: Props) {
         <div className="giveup-confirm">
           <p className="giveup-text">{giveUpSentence(loan.floor, owed)}</p>
           <div className="giveup-actions">
-            <button type="button" className="btn secondary" onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
             <button
               type="button"
               className="btn primary"
@@ -194,6 +191,9 @@ export function PerpLoan(p: Props) {
               }}
             >
               Give up the Card
+            </button>
+            <button type="button" className="btn secondary" onClick={() => setConfirming(false)}>
+              Cancel
             </button>
           </div>
         </div>

@@ -1202,6 +1202,7 @@ html.dialog-open {
   position: relative;
 }
 
+.dialog-handle,
 .dialog-grabber {
   display: none;
 }
@@ -1265,7 +1266,8 @@ html.dialog-open {
 
   .dialog {
     width: 100%;
-    height: auto;
+    /* as tall as the content: a modal <dialog> with `height: auto` would stretch between its top and bottom insets */
+    height: fit-content;
     max-height: 88svh;
     margin: auto 0 0;
     border-left: 0;
@@ -1286,6 +1288,17 @@ html.dialog-open {
     }
   }
 
+  .dialog-handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    height: 28px;
+    touch-action: none;
+    cursor: grab;
+  }
+
   .dialog-grabber {
     display: block;
     position: absolute;
@@ -1300,6 +1313,7 @@ html.dialog-open {
 
   .dialog-head {
     padding-top: 30px;
+    touch-action: none;
   }
 
   .dialog-title {
@@ -4674,8 +4688,7 @@ body:has(.pinned-bar) {
 
 .giveup-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 10px;
 }
 
 .owned-quiet-row {

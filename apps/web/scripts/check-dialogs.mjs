@@ -159,6 +159,34 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     await click(mobile ? 195 : 40, mobile ? 20 : 40);
     check(`${tag}: a click on the backdrop closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`), `open before the click: ${open1}`);
     await sleep(300);
+    if (mobile) {
+      // a bottom sheet drags by its heading: a short drag snaps back, a long one closes it
+      const drag = async (dy) => {
+        const y0 = await js(`(() => { const r = document.querySelector("dialog[open] .dialog-head").getBoundingClientRect(); return r.top + r.height / 2; })()`);
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 150, y: y0 });
+        await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 150, y: y0, button: "left", clickCount: 1 });
+        for (let i = 1; i <= 6; i++) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 150, y: y0 + (dy * i) / 6, buttons: 1 });
+        await sleep(400);
+        const moved = await js(`document.querySelector("dialog[open]").style.transform`);
+        await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 150, y: y0 + dy, button: "left", clickCount: 1 });
+        return moved;
+      };
+      await js(`(${opener}).click()`);
+      await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+      await sleep(700);
+      const moved = await drag(40);
+      await sleep(500);
+      check(`${tag}: the sheet follows a drag on its heading`, /translateY\(/.test(moved), moved);
+      check(`${tag}: a short drag snaps back`, await js(`document.querySelectorAll("dialog[open]").length === 1 && document.querySelector("dialog[open]").getBoundingClientRect().bottom <= innerHeight + 0.5`));
+      await key("Escape", 27);
+      await waitFor(`document.querySelectorAll("dialog[open]").length === 0`);
+      await js(`(${opener}).click()`);
+      await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+      await sleep(700);
+      const movedFar = await drag(260);
+      check(`${tag}: a long drag down closes the sheet`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 4000), movedFar);
+      await sleep(300);
+    }
   }
 }
 

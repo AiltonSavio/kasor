@@ -1,13 +1,22 @@
 "use client";
 
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+} from "react";
+import { releaseCloses, sheetOffset } from "@/lib/sheetDrag";
 
 /**
  * The one dialog of the app: a real `<dialog>` opened with `showModal()`, so the page behind is inert (focus cannot
  * leave the dialog and Tab cycles inside it), a dimmed `::backdrop`, and focus goes back to what opened it on close.
  * Escape and a click on the backdrop close it; the page behind does not scroll (and does not shift, because the
  * scrollbar gutter is reserved). On a wide screen it is centred and never taller than the window, its body scrolling
- * inside; on a phone it is a bottom sheet that fits the window.
+ * inside; on a phone it is a bottom sheet as tall as its content (at most the window), which the grabber and the heading
+ * drag down: past a threshold, or a quick flick, it closes; otherwise it snaps back.
  */
 export function Dialog({
   open,
@@ -67,6 +76,39 @@ export function Dialog({
     }
   };
 
+  // A drag on the grabber or the heading moves the sheet; the moves and the release are heard on the window, so they keep
+  // arriving when the finger leaves the heading.
+  const onSheetDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!window.matchMedia("(max-width: 600px)").matches) return;
+    if ((e.target as HTMLElement).closest(".dialog-x")) return;
+    const dialog = ref.current;
+    if (!dialog) return;
+    const id = e.pointerId;
+    const y0 = e.clientY;
+    let last = { dy: 0, t: performance.now(), velocity: 0 };
+    dialog.style.transition = "none";
+    const move = (m: globalThis.PointerEvent) => {
+      if (m.pointerId !== id) return;
+      const dy = sheetOffset(m.clientY - y0);
+      const now = performance.now();
+      last = { dy, t: now, velocity: (dy - last.dy) / Math.max(now - last.t, 1) };
+      dialog.style.transform = `translateY(${dy}px)`;
+    };
+    const end = (u: globalThis.PointerEvent) => {
+      if (u.pointerId !== id) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      dialog.style.transition = "";
+      const closes = releaseCloses(last.dy, last.velocity, dialog.getBoundingClientRect().height);
+      dialog.style.transform = "";
+      if (closes) onClose();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
   // A click on the backdrop lands on the dialog element itself; clicks on the panel land on its children.
   const onBackdrop = (e: MouseEvent<HTMLDialogElement>) => {
     if (e.target === e.currentTarget) onClose();
@@ -82,8 +124,10 @@ export function Dialog({
       onKeyDown={onKeyDown}
     >
       <div className="dialog-panel">
-        <span className="dialog-grabber" aria-hidden="true" />
-        <div className={pinned ? "dialog-head pinned" : "dialog-head"}>
+        <div className="dialog-handle" onPointerDown={onSheetDown}>
+          <span className="dialog-grabber" aria-hidden="true" />
+        </div>
+        <div className={pinned ? "dialog-head pinned" : "dialog-head"} onPointerDown={onSheetDown}>
           <h2 className="dialog-title">{title}</h2>
           <button type="button" className="dialog-x" aria-label="Close" onClick={onClose}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
