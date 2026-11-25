@@ -704,22 +704,40 @@ describe("whether pNFTs can be lent against right now, for the capabilities answ
 
   it("is true while the rule set is at the reviewed revision and the program is the tested one", async () => {
     const t = await setup();
-    expect(await pnftLendable(t.deps)).toBe(true);
+    expect(await pnftLendable(t.deps)).toBe("yes");
   });
 
-  it("is false when pNFTs are off, when the latest revision is not the reviewed one, and when the chain cannot be read", async () => {
-    expect(await pnftLendable((await setup({ pnft: "off" })).deps)).toBe(false);
+  it("says no, which can be kept, when pNFTs are off or the latest revision is not the reviewed one", async () => {
+    expect(await pnftLendable((await setup({ pnft: "off" })).deps)).toBe("no");
     const moved = await setup({ pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION + 1 } });
-    expect(await pnftLendable(moved.deps)).toBe(false);
+    expect(await pnftLendable(moved.deps)).toBe("no");
+  });
+
+  it("says unknown, to be asked again, when a read fails: the chain, the rule set account or the program", async () => {
     const down = await setup();
     down.state.failWith = new Error("rpc down");
-    expect(await pnftLendable(down.deps)).toBe(false);
+    expect(await pnftLendable(down.deps)).toBe("unknown");
     const gone = await setup();
     gone.state.accounts.delete(FOUNDATION_RULE_SET_ADDRESS);
-    expect(await pnftLendable(gone.deps)).toBe(false);
+    expect(await pnftLendable(gone.deps)).toBe("unknown");
+    const t = await setup();
+    expect(
+      await pnftLendable({
+        ...t.deps,
+        pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: "00".repeat(32) },
+      }),
+    ).toBe("unknown");
   });
 
-  it("is false while the deployed cc_buyback is not the tested one, and true when it is", async () => {
+  it("raises no alert, whatever it answers", async () => {
+    const t = await setup({ pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION + 1 } });
+    await pnftLendable(t.deps);
+    await pnftLendable({ ...t.deps, pnft: { reviewedRuleSetRevision: 2, ccBuybackHash: "00".repeat(32) } });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(t.alerts).toEqual([]);
+  });
+
+  it("says no while the deployed cc_buyback is a different program, and yes when it is the tested one", async () => {
     const t = await setup();
     const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
     const program = new Uint8Array(36);
@@ -734,7 +752,7 @@ describe("whether pNFTs can be lent against right now, for the capabilities answ
       ...t.deps,
       pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION, ccBuybackHash: hash },
     });
-    expect(await pnftLendable(gate(createHash("sha256").update(ELF).digest("hex")))).toBe(true);
-    expect(await pnftLendable(gate("00".repeat(32)))).toBe(false);
+    expect(await pnftLendable(gate(createHash("sha256").update(ELF).digest("hex")))).toBe("yes");
+    expect(await pnftLendable(gate("00".repeat(32)))).toBe("no");
   });
 });

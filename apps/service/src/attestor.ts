@@ -576,12 +576,12 @@ export function resetProgramHashCacheForTests() {
 }
 
 /**
- * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against. The Bot sells nothing for a pNFT while
- * it is not, so no new pNFT is lent against meanwhile. Not set, or unreadable: unreadable counts as different.
+ * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against: `yes`, `no` (a different program) or
+ * `unknown` (it could not be read). No alert; the caller decides what to do with each.
  */
-async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<boolean> {
+async function ccBuybackState(deps: PnftDeps, ccProgram: Address): Promise<"yes" | "no" | "unknown"> {
   const setting = deps.pnft;
-  if (setting === "off" || setting.ccBuybackHash === undefined) return true;
+  if (setting === "off" || setting.ccBuybackHash === undefined) return "yes";
   const now = deps.hashClock?.() ?? Date.now() / 1_000;
   const cacheKey = `${ccProgram}:${setting.ccBuybackHash}`;
   let kept: { at: number; hash: string } | undefined = programHashes.get(cacheKey);
@@ -591,10 +591,22 @@ async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<bo
       kept = { at: now, hash: await readProgramHash((a) => deps.chain.getAccount(a), ccProgram) };
       programHashes.set(cacheKey, kept);
     } catch {
-      kept = undefined;
+      return "unknown";
     }
   }
-  if (kept?.hash === setting.ccBuybackHash) return true;
+  return kept.hash === setting.ccBuybackHash ? "yes" : "no";
+}
+
+/**
+ * Whether a pNFT Draw may be signed as far as `cc_buyback` goes. The Bot sells nothing for a pNFT while the program differs,
+ * so no new pNFT is lent against meanwhile; unreadable counts as different, and either raises an alert.
+ */
+async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<boolean> {
+  const state = await ccBuybackState(deps, ccProgram);
+  if (state === "yes") return true;
+  const setting = deps.pnft;
+  if (setting === "off") return false;
+  const kept = state === "no" ? programHashes.get(`${ccProgram}:${setting.ccBuybackHash}`) : undefined;
   const text =
     kept === undefined
       ? "Card Margin: the deployed cc_buyback program could not be read, so no pNFT Draw is signed: the Bot would not be known to sell it."
@@ -905,17 +917,27 @@ async function attest(
 
 /**
  * Whether a new pNFT Draw could be signed right now, for what the page offers: pNFTs are on, the Foundation rule set's latest
- * revision is the reviewed one, and the deployed `cc_buyback` is the tested one. False when any of that cannot be read.
+ * revision is the reviewed one, and the deployed `cc_buyback` is the tested one. `no` is a definite refusal (pNFTs off, the
+ * revision moved, a different program) and can be kept for a while; `unknown` is a read that failed and should be asked again.
  * It raises no alert; the Draw and the Bot do.
  */
-export async function pnftLendable(deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">): Promise<boolean> {
-  if (deps.pnft === "off") return false;
+export async function pnftLendable(
+  deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">,
+): Promise<"yes" | "no" | "unknown"> {
+  if (deps.pnft === "off") return "no";
   try {
     const config = await deps.chain.getConfig();
-    if (!(await ccBuybackAsTested(deps, config.ccProgram))) return false;
+    const hash = await ccBuybackState(deps, config.ccProgram);
+    if (hash === "no") return "no";
     const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
-    return checkRuleSetRevision(FOUNDATION_RULE_SET_ADDRESS, account, deps.pnft.reviewedRuleSetRevision).ok;
+    const revision = checkRuleSetRevision(
+      FOUNDATION_RULE_SET_ADDRESS,
+      account,
+      deps.pnft.reviewedRuleSetRevision,
+    );
+    if (!revision.ok) return revision.latest === undefined ? "unknown" : "no";
+    return hash === "yes" ? "yes" : "unknown";
   } catch {
-    return false;
+    return "unknown";
   }
 }
