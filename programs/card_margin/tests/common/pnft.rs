@@ -768,6 +768,8 @@ pub struct PnftSale {
     pub player_destination: Option<Option<Pubkey>>,
     /// The payer is the transaction's fee payer, so the caller pays no fee (the caller then only signs).
     pub payer_pays_fee: bool,
+    /// Pads the Quote's memo to this many bytes.
+    pub memo_len: Option<usize>,
 }
 
 impl PnftSale {
@@ -783,6 +785,7 @@ impl PnftSale {
             signed_asset: None,
             player_destination: None,
             payer_pays_fee: false,
+            memo_len: None,
         }
     }
 
@@ -792,7 +795,13 @@ impl PnftSale {
             expires_at: NOW + 600 + 40 * 86_400,
             quote_id: self.quote_id,
             destination_owner: pk(DESTINATION_OWNER),
-            memo: format!("settle-{}:buyback", self.quote_id),
+            memo: {
+                let mut memo = format!("settle-{}:buyback", self.quote_id);
+                if let Some(len) = self.memo_len {
+                    memo.push_str(&"x".repeat(len - memo.len()));
+                }
+                memo
+            },
         }
     }
 }

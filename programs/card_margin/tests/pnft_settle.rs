@@ -603,3 +603,16 @@ fn the_payer_must_be_a_plain_wallet() {
         "a payer that carries data",
     );
 }
+
+/// The longest memo `settle_pnft` accepts is 100 bytes (Collector Crypt's buyback memos are about 50), so a Settle with a
+/// separate payer and our lookup table always fits the packet; a longer one is refused by name before anything moves.
+#[test]
+fn the_settles_memo_is_bounded_by_what_fits_the_packet() {
+    let mut s = pnft_drawn();
+    let mut sale = s.sale_by_player(FLOOR);
+    sale.memo_len = Some(101);
+    refused(&mut s, &sale, "MemoTooLong", "a memo of 101 bytes");
+    let mut sale = s.sale_by_player(FLOOR);
+    sale.memo_len = Some(100);
+    s.settle(&sale).expect("a memo of 100 bytes");
+}

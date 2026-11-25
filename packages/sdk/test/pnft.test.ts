@@ -449,6 +449,54 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     expect(decoded.forfeitedUnpaid).toBe(30n * USDC);
   });
 
+  it("fits the packet with the longest memo the program accepts and a separate payer, and refuses a longer one before signing", async () => {
+    const w = await pnftWorld();
+    const { svm, player, lookupTables, ruleSet } = w;
+    const { a, now } = await depositAndDraw(w);
+    const caller = await generateKeyPairSigner();
+    const payer = await generateKeyPairSigner();
+    const instructionsFor = async (memoLength: number) =>
+      getSettlePnftInstructions({
+        caller,
+        payer,
+        player: player.address,
+        card: MINT,
+        ruleSet,
+        ccPolicy: POLICY,
+        rentDestination: w.rentDestination,
+        usdcMint: USDC_MINT,
+        expectedLoanNumber: 1n,
+        quote: await testQuote(w.quoteKeys, a.custody, MINT, 50n * USDC, now + 600n, 4244n, memoLength),
+      });
+    const blockhash = { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n };
+    const longest = await instructionsFor(100);
+    const size = await sizeOf(svm, caller, longest, lookupTables);
+    console.log(`pNFT Settle with a 100-byte memo and a separate payer: ${size} bytes with ours`);
+    expect(size).toBeLessThanOrEqual(1_232);
+    await expect(
+      buildSignedTransaction({
+        feePayer: caller,
+        instructions: longest,
+        blockhash,
+        lookupTables,
+        requireFit: true,
+      }),
+    ).resolves.toBeDefined();
+    const tooLong = await instructionsFor(256);
+    const oversize = await sizeOf(svm, caller, tooLong, lookupTables);
+    console.log(`pNFT Settle with a 256-byte memo and a separate payer: ${oversize} bytes with ours`);
+    expect(oversize).toBeGreaterThan(1_232);
+    await expect(
+      buildSignedTransaction({
+        feePayer: caller,
+        instructions: tooLong,
+        blockhash,
+        lookupTables,
+        requireFit: true,
+      }),
+    ).rejects.toThrow(/over the 1,232-byte limit/);
+  });
+
   it("reclaims a Loan that was never drawn without a Config, another wallet paying", async () => {
     const w = await pnftWorld();
     const { svm, player, ruleSet } = w;
