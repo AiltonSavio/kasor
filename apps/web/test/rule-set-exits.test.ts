@@ -14,6 +14,8 @@ const hoisted = vi.hoisted(() => ({
   sent: [] as Uint8Array[],
   acceptCall: 0,
   memo: "m",
+  failingProgram: "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+  simulateThrows: false,
   policyReadable: true,
 }));
 
@@ -37,7 +39,19 @@ vi.mock("../src/lib/chain", async (importActual) => {
           hoisted.simulated.push(bytes);
           // the network accepts the attempt numbered `acceptCall` (the first is the Foundation's rule set, the second none)
           const accepted = hoisted.simulated.length - 1 === hoisted.acceptCall;
-          return { value: { err: accepted ? null : { InstructionError: [0, "x"] } } };
+          if (hoisted.simulateThrows)
+            throw new Error("429 Too Many Requests: rate limited by api.devnet.solana.com");
+          return {
+            value: {
+              err: accepted ? null : { InstructionError: [0, "x"] },
+              logs: accepted
+                ? []
+                : [
+                    `Program ${hoisted.failingProgram} invoke [1]`,
+                    `Program ${hoisted.failingProgram} failed: custom program error: 0x1`,
+                  ],
+            },
+          };
         },
       }),
       getMultipleAccounts: () => ({
@@ -149,6 +163,8 @@ beforeEach(() => {
   hoisted.sent = [];
   hoisted.acceptCall = 0;
   hoisted.memo = "m";
+  hoisted.failingProgram = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
+  hoisted.simulateThrows = false;
 });
 
 describe("the fixture is one the strict reader refuses", () => {
@@ -211,10 +227,37 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     await expect(playerSettle(wallet, LOAN("drawn"))).resolves.toMatchObject({ signature: "sig" });
   });
 
+  it("a failure that is not Token Metadata's or Auth Rules' is not the rule set's: Repay, Give up and Take back go on with the Foundation's build", async () => {
+    hoisted.failingProgram = "6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq";
+    hoisted.acceptCall = -1;
+    const { reclaimWithDebt, playerSettle } = await import("../src/lib/exits");
+    const { reclaimUndrawn } = await import("../src/lib/txs");
+    for (const run of [
+      () => reclaimWithDebt(wallet, LOAN("drawn")),
+      () => playerSettle(wallet, LOAN("drawn")),
+      () => reclaimUndrawn(wallet, MINT),
+    ]) {
+      hoisted.simulated = [];
+      hoisted.sent = [];
+      await expect(run()).resolves.toBeTruthy();
+      expect(hoisted.simulated).toHaveLength(1);
+      expect(hoisted.sent).toHaveLength(1);
+    }
+  });
+
+  it("an error from the network while simulating is a plain sentence, not the network's own text", async () => {
+    hoisted.simulateThrows = true;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    const error = await reclaimWithDebt(wallet, LOAN("drawn")).catch((e: Error) => e);
+    expect((error as Error).message).toMatch(/Try again in a moment/);
+    expect((error as Error).message).not.toMatch(/429|rate limited|solana\.com/);
+    expect(hoisted.sent).toHaveLength(0);
+  });
+
   it("stops with a plain sentence when the network accepts neither", async () => {
     const { buildForRuleSet, CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
     await expect(
-      buildForRuleSet(MINT, async () => new Uint8Array([1]), { simulate: async () => false }),
+      buildForRuleSet(MINT, async () => new Uint8Array([1]), { simulate: async () => "rule-set-refused" }),
     ).rejects.toThrow(CANNOT_BE_MOVED);
   });
 });
