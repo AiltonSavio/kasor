@@ -1,7 +1,8 @@
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
-  decodePnftMetadata,
+  decodeNamedRuleSet,
+  FOUNDATION_RULE_SET_ADDRESS,
   findCardMarginPda,
   findPnftMetadataAddress,
   forfeitStart,
@@ -737,11 +738,17 @@ export class SettleBot {
     const { chain } = this.deps;
     if (loan.standard === STANDARD_PNFT) {
       const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
-      const facts =
-        metadata && metadata.owner === TOKEN_METADATA_PROGRAM_ADDRESS
-          ? decodePnftMetadata(metadata.data)
-          : null;
-      return facts && facts.mint === loan.card ? { standard: STANDARD_PNFT, ruleSet: facts.ruleSet } : null;
+      if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
+      // The program's lenient reader, not the strict one the Attestor uses at a Draw: a Metadata this reader cannot place
+      // (a field Metaplex added later) must not stop the Card's exit.
+      const named = decodeNamedRuleSet(metadata.data);
+      if (named.kind === "unknown") {
+        // The program passes whatever rule set it is given and Token Metadata decides; the one every Card we lent against
+        // names is the Foundation's, so that is the best account to pass.
+        this.deps.logger.warn("rule-set-unreadable", { loan: loan.card });
+        return { standard: STANDARD_PNFT, ruleSet: FOUNDATION_RULE_SET_ADDRESS };
+      }
+      return { standard: STANDARD_PNFT, ruleSet: named.kind === "some" ? named.key : null };
     }
     const card = await chain.getAccount(loan.card);
     const asset = card?.owner === CORE_PROGRAM ? parseCoreAsset(card.data) : null;

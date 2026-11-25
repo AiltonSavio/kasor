@@ -248,6 +248,61 @@ export function decodePnftMetadata(data: Uint8Array): PnftMetadata | null {
   return { mint, tokenStandard, collection, hasProgrammableConfig: true, ruleSet };
 }
 
+/** What a Metadata names as its rule set, read leniently for an exit. */
+export type NamedRuleSet = { kind: "none" } | { kind: "some"; key: Address } | { kind: "unknown" };
+
+/**
+ * Walks a `Metadata` account only as far as its rule set, tolerating what `decodePnftMetadata` refuses (string lengths and
+ * contents, creators, use methods, anything after the configuration). `unknown` when a tag or a length does not fit, and
+ * for a token standard Metaplex does not define: the exit then passes what it has and Token Metadata decides. Mirrors the
+ * program's `decode_named_rule_set` and shares its test vectors (`packages/sdk/test/pnft.test.ts`).
+ */
+export function decodeNamedRuleSet(data: Uint8Array): NamedRuleSet {
+  const unknown: NamedRuleSet = { kind: "unknown" };
+  const r = new Reader(data);
+  if (r.u8() !== 4) return unknown;
+  if (!r.take(64)) return unknown; // update authority and mint
+  for (let i = 0; i < 3; i++) {
+    const len = r.u32();
+    if (len === null || !r.take(len)) return unknown;
+  }
+  if (!r.take(2)) return unknown;
+  const creators = r.flag();
+  if (creators === null) return unknown;
+  if (creators) {
+    const count = r.u32();
+    if (count === null || !r.take(count * 34)) return unknown;
+  }
+  if (!r.take(2)) return unknown; // primary sale happened, is mutable
+  const nonce = r.flag();
+  if (nonce === null || (nonce && !r.take(1))) return unknown;
+  const standard = r.flag();
+  if (standard === null) return unknown;
+  if (standard) {
+    const value = r.u8();
+    if (value === null || value > 5) return unknown;
+  }
+  for (const size of [33, 17]) {
+    const some = r.flag();
+    if (some === null || (some && !r.take(size))) return unknown;
+  }
+  const details = r.flag();
+  if (details === null) return unknown;
+  if (details) {
+    const variant = r.u8();
+    if (variant === null || variant > 1 || !r.take(8)) return unknown;
+  }
+  const config = r.flag();
+  if (config === null) return unknown;
+  if (!config) return { kind: "none" };
+  if (r.u8() !== 0) return unknown;
+  const some = r.flag();
+  if (some === null) return unknown;
+  if (!some) return { kind: "none" };
+  const key = r.key();
+  return key ? { kind: "some", key } : unknown;
+}
+
 /**
  * The number of the latest revision in a Metaplex Auth Rules rule set account (devnet 2, mainnet 8 at the time of the spike):
  * byte 0 is the key (1); bytes 1..9 the offset of the revision map; the map is the key (1), a `u32` count N and N `u64`

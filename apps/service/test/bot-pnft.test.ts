@@ -1,6 +1,8 @@
 // The Settle Bot for a programmable NFT: the same rules as for a Core Card (Settle first, a Quote must be valid to count as
 // under the debt, nothing is forfeited while a Settle's outcome is unknown), with the pNFT instructions and their accounts.
 import {
+  decodeNamedRuleSet,
+  decodePnftMetadata,
   FORFEIT_PNFT_DISCRIMINATOR,
   FOUNDATION_RULE_SET_ADDRESS,
   forfeitStart,
@@ -101,6 +103,38 @@ describe("a pNFT Loan at its Deadline", () => {
     const named = addresses(h.sent[0]?.instructions.at(-1));
     expect(named).toContain(STRANGER);
     expect(named).not.toContain(FOUNDATION_RULE_SET_ADDRESS);
+  });
+
+  it("still settles a Card whose Metadata the strict reader refuses (a token standard Metaplex added later)", async () => {
+    const h = await discovered();
+    const tokenStandard = metadataTokenStandardOffset(PNFT_METADATA.data);
+    expect(decodePnftMetadata(PNFT_METADATA.data)).not.toBeNull();
+    const odd = patched(PNFT_METADATA, (d) => {
+      d[tokenStandard + 1] = 9;
+    });
+    expect(decodePnftMetadata(odd.data), "the strict reader refuses it").toBeNull();
+    expect(decodeNamedRuleSet(odd.data), "and the exit reader cannot place it").toEqual({ kind: "unknown" });
+    h.accounts.set([...h.accounts.keys()][0] as Address, odd);
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(addresses(h.sent[0]?.instructions.at(-1))).toContain(FOUNDATION_RULE_SET_ADDRESS);
+    expect(h.events("rule-set-unreadable")).toHaveLength(1);
+  });
+
+  it("settles with the rule set the lenient reader finds when only something after it is odd", async () => {
+    const h = await discovered();
+    const odd = patched(PNFT_METADATA, (d) => {
+      d[metadataTokenStandardOffset(d) + 1] = 5;
+    });
+    // 5 is a standard Metaplex defines: the strict reader reads it and the Card is not a pNFT, but the exit still passes the rule set.
+    expect(decodeNamedRuleSet(odd.data)).toEqual({ kind: "some", key: FOUNDATION_RULE_SET_ADDRESS });
+    h.accounts.set([...h.accounts.keys()][0] as Address, odd);
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(addresses(h.sent[0]?.instructions.at(-1))).toContain(FOUNDATION_RULE_SET_ADDRESS);
+    expect(h.events("rule-set-unreadable")).toHaveLength(0);
   });
 
   it("settles from the recovery time at a price under the Floor that still covers the debt, as for a Core Card", async () => {
@@ -274,3 +308,15 @@ describe("what the Bot will not guess", () => {
     expect(h.events("card-unreadable").length).toBeGreaterThan(0);
   });
 });
+
+/** The offset of the Metadata's token standard option tag, found by walking the fields before it. */
+function metadataTokenStandardOffset(data: Uint8Array): number {
+  const view = new DataView(data.buffer, data.byteOffset);
+  let o = 65;
+  for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
+  o += 2;
+  o += data[o] === 1 ? 1 + 4 + view.getUint32(o + 1, true) * 34 : 1;
+  o += 2;
+  o += data[o] === 1 ? 2 : 1;
+  return o;
+}

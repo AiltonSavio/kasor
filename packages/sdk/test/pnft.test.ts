@@ -19,6 +19,7 @@ import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   decodeConfig,
   decodeLoan,
+  decodeNamedRuleSet,
   decodePnftMetadata,
   FOUNDATION_RULE_SET_ADDRESS,
   findConfigPda,
@@ -141,6 +142,85 @@ describe("the pNFT addresses and decoders", () => {
     expect(decodePnftMetadata(none)?.ruleSet).toBeNull();
   });
 
+  // The vectors of the program's `the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_know`
+  // (programs/card_margin/tests/pnft_decode.rs): both readers must give the same answer on every one.
+  it("lenient exit reader: finds the rule set and tolerates what the strict decoder refuses, as the program does", () => {
+    const base = bytes("pnft_metadata.devnet");
+    const at = metadataOffsets(base);
+    const tag = ruleSetTagOffset(base);
+    const foundation = { kind: "some", key: FOUNDATION_RULE_SET_ADDRESS };
+    const mutate = (change: (d: Uint8Array) => void) => {
+      const d = new Uint8Array(base);
+      change(d);
+      return d;
+    };
+    expect(decodeNamedRuleSet(base)).toEqual(foundation);
+
+    const nine = mutate((d) => {
+      d[at.tokenStandard + 1] = 9;
+    });
+    expect(decodePnftMetadata(nine), "the strict decoder refuses a token standard of 9").toBeNull();
+    expect(decodeNamedRuleSet(nine), "a token standard Metaplex does not define").toEqual({
+      kind: "unknown",
+    });
+    expect(
+      decodeNamedRuleSet(
+        mutate((d) => {
+          d[at.collection + 1] = 0;
+        }),
+      ),
+      "an unverified collection",
+    ).toEqual(foundation);
+    const longer = new Uint8Array(base.length + 40).fill(0xab);
+    longer.set(base);
+    expect(decodeNamedRuleSet(longer), "bytes after the configuration").toEqual(foundation);
+    expect(decodeNamedRuleSet(base.subarray(0, tag + 33)), "nothing after the configuration").toEqual(
+      foundation,
+    );
+
+    expect(
+      decodeNamedRuleSet(
+        mutate((d) => {
+          d[tag] = 0;
+        }),
+      ),
+      "a configuration naming no rule set",
+    ).toEqual({ kind: "none" });
+    expect(
+      decodeNamedRuleSet(
+        mutate((d) => {
+          d[at.programmableConfig] = 0;
+        }),
+      ),
+      "no configuration",
+    ).toEqual({ kind: "none" });
+    expect(
+      decodeNamedRuleSet(
+        mutate((d) => {
+          d[at.programmableConfig + 1] = 1;
+        }),
+      ),
+      "a configuration variant it does not know",
+    ).toEqual({ kind: "unknown" });
+    expect(
+      decodeNamedRuleSet(
+        mutate((d) => {
+          d[tag] = 2;
+        }),
+      ),
+      "a tag that is not 0 or 1",
+    ).toEqual({ kind: "unknown" });
+    expect(decodeNamedRuleSet(base.subarray(0, tag)), "cut before the rule set").toEqual({ kind: "unknown" });
+    expect(
+      decodeNamedRuleSet(
+        mutate((d) => {
+          d[0] = 5;
+        }),
+      ),
+      "not a Metadata key",
+    ).toEqual({ kind: "unknown" });
+  });
+
   it("refuse invalid UTF-8 and an invalid creator flag, as Metaplex does", () => {
     const good = bytes("pnft_metadata.devnet");
     for (const at of [69, 69 + 32 + 4, 69 + 32 + 4 + 10 + 4]) {
@@ -190,8 +270,8 @@ describe("the pNFT addresses and decoders", () => {
   });
 });
 
-function ruleSetTagOffset(data: Uint8Array): number {
-  // Walk the fields as the program does: the rule set option tag follows the configuration's tag and variant byte.
+function metadataOffsets(data: Uint8Array) {
+  // Walk the fields as the program does.
   const view = new DataView(data.buffer, data.byteOffset);
   let o = 1 + 32 + 32;
   for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
@@ -199,11 +279,18 @@ function ruleSetTagOffset(data: Uint8Array): number {
   o += data[o] === 1 ? 1 + 4 + view.getUint32(o + 1, true) * 34 : 1;
   o += 2;
   o += data[o] === 1 ? 2 : 1;
+  const tokenStandard = o;
   o += data[o] === 1 ? 2 : 1;
+  const collection = o;
   o += data[o] === 1 ? 34 : 1;
   o += data[o] === 1 ? 18 : 1;
   o += data[o] === 1 ? 10 : 1;
-  return o + 2;
+  return { tokenStandard, collection, programmableConfig: o };
+}
+
+/** The rule set option tag follows the configuration's tag and variant byte. */
+function ruleSetTagOffset(data: Uint8Array): number {
+  return metadataOffsets(data).programmableConfig + 2;
 }
 
 const LIMITS = {
