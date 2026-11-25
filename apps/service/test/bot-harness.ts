@@ -69,6 +69,12 @@ export class Harness {
       treasury: REAL_QUOTE.treasury,
     } as unknown as CollectorCryptSettleQuote,
   });
+  /** Every transaction the Bot asked to simulate, and what the cluster says about each. */
+  simulated: { feePayer: unknown; instructions: Instruction[] }[] = [];
+  simulateResult: (
+    input: { instructions: Instruction[] },
+    n: number,
+  ) => { ok: true } | { ok: false; error: string; programError?: string } = () => ({ ok: true });
   sendResult: (n: number) => SendResult = () => ({ ok: true, signature: "SIG" });
   /** Called when a send succeeds: closes the Loan as the program would. */
   discoveryFails = false;
@@ -262,6 +268,10 @@ export class Harness {
       getBalance: async () => this.balance,
       signatureStatus: async (signature) => this.statuses.get(signature) ?? "unknown",
       findAttestedDraw: async (_loan, attestorSignature) => this.landed.has(attestorSignature),
+      simulate: async (input) => {
+        this.simulated.push(input);
+        return this.simulateResult(input, this.simulated.length);
+      },
       send: async (input) => {
         this.sent.push(input);
         const pending = { signature: `BROADCAST${this.sent.length}`, lastValidBlockHeight: 5n };

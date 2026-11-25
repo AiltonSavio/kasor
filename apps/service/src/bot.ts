@@ -81,7 +81,9 @@ export type AlertEvent =
   | "quote-invalid"
   | "unsupported-standard"
   | "pnft-not-configured"
-  | "transaction-too-large";
+  | "transaction-too-large"
+  | "rule-set-unreadable"
+  | "card-cannot-be-moved";
 
 /** Sent to the webhook, and logged, for a Loan that needs a person's eyes. */
 export interface Alert {
@@ -126,7 +128,10 @@ export interface BotDeps {
 /** What the Bot needs from a Card, by its standard: a Core asset's collection, a pNFT's rule set as its Metadata names it now. */
 type CardTarget =
   | { standard: typeof STANDARD_CORE; collection: Address }
-  | { standard: typeof STANDARD_PNFT; ruleSet: Address | null };
+  | { standard: typeof STANDARD_PNFT; ruleSet: Address | null | typeof RULE_SET_UNKNOWN };
+
+/** The Metadata's shape is not one this service can read: the rule set to pass is found by simulating. */
+const RULE_SET_UNKNOWN = "unknown" as const;
 
 /** The kind of Card Collector Crypt names in a Quote; a Quote that does not say is read as Core only where that was always so. */
 const QUOTE_STANDARD: Record<number, string> = { [STANDARD_CORE]: "core", [STANDARD_PNFT]: "pnft" };
@@ -635,18 +640,22 @@ export class SettleBot {
         );
         return { kind: "failed", reason: "policy-unreadable" };
       }
-      instructions = await getSettlePnftInstructions({
-        caller: this.deps.bot,
-        payer: this.deps.bot,
-        player: loan.player,
-        card: loan.card,
-        ruleSet: target.ruleSet,
-        ccPolicy: config.ccPolicy,
-        rentDestination,
-        usdcMint: config.usdcMint,
-        expectedLoanNumber: entry.loanNumber,
-        quote,
-      });
+      const found = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
+        getSettlePnftInstructions({
+          caller: this.deps.bot,
+          payer: this.deps.bot,
+          player: loan.player,
+          card: loan.card,
+          ruleSet,
+          ccPolicy: config.ccPolicy,
+          rentDestination,
+          usdcMint: config.usdcMint,
+          expectedLoanNumber: entry.loanNumber,
+          quote,
+        }),
+      );
+      if (!found) return { kind: "failed", reason: "rule-set-unusable" };
+      instructions = found;
     } else {
       instructions = await getSettleInstructions({
         caller: this.deps.bot,
@@ -743,16 +752,55 @@ export class SettleBot {
       // (a field Metaplex added later) must not stop the Card's exit.
       const named = decodeNamedRuleSet(metadata.data);
       if (named.kind === "unknown") {
-        // The program passes whatever rule set it is given and Token Metadata decides; the one every Card we lent against
-        // names is the Foundation's, so that is the best account to pass.
+        // The program passes whatever rule set it is given and Token Metadata decides: before sending, the Bot tries the
+        // Foundation's, then none (see `ruleSetFor`).
         this.deps.logger.warn("rule-set-unreadable", { loan: loan.card });
-        return { standard: STANDARD_PNFT, ruleSet: FOUNDATION_RULE_SET_ADDRESS };
+        return { standard: STANDARD_PNFT, ruleSet: RULE_SET_UNKNOWN };
       }
       return { standard: STANDARD_PNFT, ruleSet: named.kind === "some" ? named.key : null };
     }
     const card = await chain.getAccount(loan.card);
     const asset = card?.owner === CORE_PROGRAM ? parseCoreAsset(card.data) : null;
     return asset ? { standard: STANDARD_CORE, collection: asset.collection } : null;
+  }
+
+  /**
+   * The instructions for a pNFT exit. When the Metadata names a rule set, that one is passed. When its shape could not be read
+   * the Bot cannot know which to pass: it alerts once, simulates with the Foundation rule set and then with none, and
+   * returns whichever Token Metadata accepts. When neither is accepted it alerts that the Card cannot be moved and returns
+   * null, so nothing is sent.
+   */
+  private async ruleSetFor(
+    entry: Tracked,
+    named: Address | null | typeof RULE_SET_UNKNOWN,
+    build: (ruleSet: Address | null) => Promise<Instruction[]>,
+  ): Promise<Instruction[] | null> {
+    if (named !== RULE_SET_UNKNOWN) return build(named);
+    const { chain, logger } = this.deps;
+    const fields = { loan: entry.address, card: entry.loan.card };
+    await this.raise(
+      entry,
+      "rule-set-unreadable",
+      `Card Margin: the Metadata of Card ${entry.loan.card} (Loan ${entry.address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
+    );
+    const failures: string[] = [];
+    for (const ruleSet of [FOUNDATION_RULE_SET_ADDRESS, null]) {
+      const instructions = await build(ruleSet);
+      const result = await chain.simulate({ feePayer: this.deps.bot, instructions });
+      if (result.ok) {
+        logger.info("rule-set-found-by-simulation", { ...fields, ruleSet });
+        return instructions;
+      }
+      failures.push(`${ruleSet ?? "no rule set"}: ${result.programError ?? result.error}`);
+    }
+    logger.error("card-cannot-be-moved", { ...fields, failures });
+    entry.lastReason = "card-cannot-be-moved";
+    await this.raise(
+      entry,
+      "card-cannot-be-moved",
+      `Card Margin: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
+    );
+    return null;
   }
 
   /** A Loan the Bot cannot act on at all: one alert, a look again in an hour, nothing sent. */
@@ -819,29 +867,37 @@ export class SettleBot {
       entry.nextAt = retryAt;
     };
     if (config.treasury === UNSET_TREASURY) return fail("the Config names no Treasury", "TreasuryNotSet");
-    const instructions: Instruction[] =
-      target.standard === STANDARD_PNFT
-        ? await getForfeitPnftInstructions({
-            caller: this.deps.bot,
-            player: loan.player,
-            card: loan.card,
-            treasury: config.treasury,
-            ruleSet: target.ruleSet,
-            usdcMint: config.usdcMint,
-            expectedLoanNumber: entry.loanNumber,
-          })
-        : [
-            getSetComputeUnitLimitInstruction({ units: FORFEIT_COMPUTE_UNIT_LIMIT }),
-            await getForfeitLoanInstruction({
-              caller: this.deps.bot,
-              player: loan.player,
-              card: loan.card,
-              collection: target.collection,
-              treasury: config.treasury,
-              usdcMint: config.usdcMint,
-              expectedLoanNumber: entry.loanNumber,
-            }),
-          ];
+    let instructions: Instruction[] | null;
+    if (target.standard === STANDARD_PNFT) {
+      instructions = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
+        getForfeitPnftInstructions({
+          caller: this.deps.bot,
+          player: loan.player,
+          card: loan.card,
+          treasury: config.treasury,
+          ruleSet,
+          usdcMint: config.usdcMint,
+          expectedLoanNumber: entry.loanNumber,
+        }),
+      );
+    } else {
+      instructions = [
+        getSetComputeUnitLimitInstruction({ units: FORFEIT_COMPUTE_UNIT_LIMIT }),
+        await getForfeitLoanInstruction({
+          caller: this.deps.bot,
+          player: loan.player,
+          card: loan.card,
+          collection: target.collection,
+          treasury: config.treasury,
+          usdcMint: config.usdcMint,
+          expectedLoanNumber: entry.loanNumber,
+        }),
+      ];
+    }
+    if (!instructions) {
+      entry.nextAt = retryAt;
+      return;
+    }
     const result = await chain.send({ feePayer: this.deps.bot, instructions });
     if (result.ok) {
       this.tracked.delete(entry.address);

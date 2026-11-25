@@ -1,0 +1,66 @@
+{
+  "about": "Cases for the lenient exit reader of a pNFT Metadata (SDK `decodeNamedRuleSet`, program `decode_named_rule_set`). Each case starts from the real devnet Metadata (programs/card_margin/tests/fixtures/pnft/pnft_metadata.devnet.json) and applies `mutations` in order. Offsets are named: `tokenStandard`, `collection`, `programmableConfig` are the offsets of those fields' option tags in the unmodified fixture, `ruleSetTag` is the rule set's option tag (programmableConfig + 2), `end` is the length of the unmodified fixture. A mutation is {set: [anchor, delta, value]} (byte at anchor + delta becomes value), {truncate: [anchor, delta]} (cut to anchor + delta bytes) or {append: [count, value]}. `expected` is foundation, none or unknown; `strictDecodes` is whether the strict decoder (`decodePnftMetadata`, `decode_metadata`) still reads the result.",
+  "vectors": [
+    { "name": "the real Metadata", "mutations": [], "expected": "foundation", "strictDecodes": true },
+    {
+      "name": "a token standard Metaplex does not define (9)",
+      "mutations": [{ "set": ["tokenStandard", 1, 9] }],
+      "expected": "unknown",
+      "strictDecodes": false
+    },
+    {
+      "name": "an unverified collection",
+      "mutations": [{ "set": ["collection", 1, 0] }],
+      "expected": "foundation",
+      "strictDecodes": true
+    },
+    {
+      "name": "bytes after the configuration",
+      "mutations": [{ "append": [40, 171] }],
+      "expected": "foundation",
+      "strictDecodes": true
+    },
+    {
+      "name": "nothing after the configuration",
+      "mutations": [{ "truncate": ["ruleSetTag", 33] }],
+      "expected": "foundation",
+      "strictDecodes": true
+    },
+    {
+      "name": "a configuration naming no rule set",
+      "mutations": [{ "set": ["ruleSetTag", 0, 0] }],
+      "expected": "none",
+      "strictDecodes": true
+    },
+    {
+      "name": "no configuration",
+      "mutations": [{ "set": ["programmableConfig", 0, 0] }],
+      "expected": "none",
+      "strictDecodes": true
+    },
+    {
+      "name": "a configuration variant it does not know",
+      "mutations": [{ "set": ["programmableConfig", 1, 1] }],
+      "expected": "unknown",
+      "strictDecodes": false
+    },
+    {
+      "name": "a rule set tag that is not 0 or 1",
+      "mutations": [{ "set": ["ruleSetTag", 0, 2] }],
+      "expected": "unknown",
+      "strictDecodes": false
+    },
+    {
+      "name": "cut before the rule set",
+      "mutations": [{ "truncate": ["ruleSetTag", 0] }],
+      "expected": "unknown",
+      "strictDecodes": false
+    },
+    {
+      "name": "not a Metadata key",
+      "mutations": [{ "set": ["start", 0, 5] }],
+      "expected": "unknown",
+      "strictDecodes": false
+    }
+  ]
+}

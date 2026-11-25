@@ -105,21 +105,101 @@ describe("a pNFT Loan at its Deadline", () => {
     expect(named).not.toContain(FOUNDATION_RULE_SET_ADDRESS);
   });
 
-  it("still settles a Card whose Metadata the strict reader refuses (a token standard Metaplex added later)", async () => {
-    const h = await discovered();
-    const tokenStandard = metadataTokenStandardOffset(PNFT_METADATA.data);
-    expect(decodePnftMetadata(PNFT_METADATA.data)).not.toBeNull();
-    const odd = patched(PNFT_METADATA, (d) => {
-      d[tokenStandard + 1] = 9;
+  describe("a Metadata whose shape the Bot cannot read", () => {
+    /** A token standard Metaplex does not define: the strict reader refuses it, and so does the exit reader. */
+    async function unreadable() {
+      const h = await discovered();
+      const odd = patched(PNFT_METADATA, (d) => {
+        d[metadataTokenStandardOffset(d) + 1] = 9;
+      });
+      expect(decodePnftMetadata(odd.data), "the strict reader refuses it").toBeNull();
+      expect(decodeNamedRuleSet(odd.data), "and the exit reader cannot place it").toEqual({
+        kind: "unknown",
+      });
+      h.accounts.set([...h.accounts.keys()][0] as Address, odd);
+      return h;
+    }
+    const foundationIn = (instructions: Instruction[]) =>
+      addresses(instructions.at(-1)).includes(FOUNDATION_RULE_SET_ADDRESS);
+    const refusesFoundation = (input: { instructions: Instruction[] }) =>
+      foundationIn(input.instructions)
+        ? { ok: false as const, error: "RuleSetMismatch" }
+        : { ok: true as const };
+
+    it("alerts once, simulates with the Foundation rule set and sends it when that simulates cleanly", async () => {
+      const h = await unreadable();
+      h.at(603);
+      await h.bot.tick();
+      expect(h.simulated).toHaveLength(1);
+      expect(foundationIn(h.simulated[0]?.instructions ?? [])).toBe(true);
+      expect(h.sent).toHaveLength(1);
+      expect(foundationIn(h.sent[0]?.instructions ?? [])).toBe(true);
+      expect(raised(h)).toEqual(["rule-set-unreadable"]);
     });
-    expect(decodePnftMetadata(odd.data), "the strict reader refuses it").toBeNull();
-    expect(decodeNamedRuleSet(odd.data), "and the exit reader cannot place it").toEqual({ kind: "unknown" });
-    h.accounts.set([...h.accounts.keys()][0] as Address, odd);
-    h.at(603);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    expect(addresses(h.sent[0]?.instructions.at(-1))).toContain(FOUNDATION_RULE_SET_ADDRESS);
-    expect(h.events("rule-set-unreadable")).toHaveLength(1);
+
+    it("tries none when Token Metadata refuses the Foundation rule set, and sends what simulated cleanly", async () => {
+      const h = await unreadable();
+      h.simulateResult = refusesFoundation;
+      h.at(603);
+      await h.bot.tick();
+      expect(h.simulated.map((s) => foundationIn(s.instructions))).toEqual([true, false]);
+      expect(h.sent).toHaveLength(1);
+      expect(foundationIn(h.sent[0]?.instructions ?? [])).toBe(false);
+      expect(raised(h)).toEqual(["rule-set-unreadable"]);
+    });
+
+    it("sends nothing and alerts that the Card cannot be moved when neither simulates cleanly, once however often it looks again", async () => {
+      const h = await unreadable();
+      h.simulateResult = () => ({ ok: false, error: "no", programError: "RuleSetMismatch" });
+      h.quote = () => noCover;
+      h.at(603);
+      await h.bot.tick();
+      h.now = SEND;
+      await h.bot.tick();
+      h.now = SEND + 4_000;
+      await h.bot.tick();
+      expect(h.sent).toEqual([]);
+      expect(h.simulated.length).toBeGreaterThanOrEqual(4);
+      expect(raised(h)).toEqual(["rule-set-unreadable", "card-cannot-be-moved"]);
+      expect(h.loans.size).toBe(1);
+    });
+
+    it("sends no Settle either when neither simulates cleanly, and does not forfeit for that", async () => {
+      const h = await unreadable();
+      h.simulateResult = () => ({ ok: false, error: "no" });
+      h.at(603);
+      await h.bot.tick();
+      expect(h.sent).toEqual([]);
+      expect(raised(h)).toEqual(["rule-set-unreadable", "card-cannot-be-moved"]);
+    });
+
+    it("applies the same choice to a forfeiture", async () => {
+      const h = await unreadable();
+      h.simulateResult = refusesFoundation;
+      h.quote = () => noCover;
+      h.at(603);
+      await h.bot.tick();
+      h.now = SEND;
+      await h.bot.tick();
+      expect(h.sent).toHaveLength(1);
+      expect(startsWith(h.sent[0]?.instructions.at(-1)?.data as Uint8Array, FORFEIT_PNFT_DISCRIMINATOR)).toBe(
+        true,
+      );
+      expect(foundationIn(h.sent[0]?.instructions ?? [])).toBe(false);
+      expect(raised(h)).toEqual(["rule-set-unreadable", "forfeit-sent"]);
+    });
+
+    it("sends nothing for a forfeiture when neither simulates cleanly", async () => {
+      const h = await unreadable();
+      h.simulateResult = () => ({ ok: false, error: "no" });
+      h.quote = () => noCover;
+      h.at(603);
+      await h.bot.tick();
+      h.now = SEND;
+      await h.bot.tick();
+      expect(h.sent).toEqual([]);
+      expect(raised(h)).toContain("card-cannot-be-moved");
+    });
   });
 
   it("settles with the rule set the lenient reader finds when only something after it is odd", async () => {

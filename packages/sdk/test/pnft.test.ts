@@ -142,83 +142,45 @@ describe("the pNFT addresses and decoders", () => {
     expect(decodePnftMetadata(none)?.ruleSet).toBeNull();
   });
 
-  // The vectors of the program's `the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_know`
-  // (programs/card_margin/tests/pnft_decode.rs): both readers must give the same answer on every one.
-  it("lenient exit reader: finds the rule set and tolerates what the strict decoder refuses, as the program does", () => {
+  // One file of cases, read by this test and by the program's Rust test, so a change on either side fails the other.
+  it("lenient exit reader: gives the answers in lenient-rule-set-vectors.json", () => {
     const base = bytes("pnft_metadata.devnet");
     const at = metadataOffsets(base);
-    const tag = ruleSetTagOffset(base);
-    const foundation = { kind: "some", key: FOUNDATION_RULE_SET_ADDRESS };
-    const mutate = (change: (d: Uint8Array) => void) => {
-      const d = new Uint8Array(base);
-      change(d);
-      return d;
+    const anchors: Record<string, number> = {
+      start: 0,
+      tokenStandard: at.tokenStandard,
+      collection: at.collection,
+      programmableConfig: at.programmableConfig,
+      ruleSetTag: ruleSetTagOffset(base),
+      end: base.length,
     };
-    expect(decodeNamedRuleSet(base)).toEqual(foundation);
-
-    const nine = mutate((d) => {
-      d[at.tokenStandard + 1] = 9;
-    });
-    expect(decodePnftMetadata(nine), "the strict decoder refuses a token standard of 9").toBeNull();
-    expect(decodeNamedRuleSet(nine), "a token standard Metaplex does not define").toEqual({
-      kind: "unknown",
-    });
-    expect(
-      decodeNamedRuleSet(
-        mutate((d) => {
-          d[at.collection + 1] = 0;
-        }),
-      ),
-      "an unverified collection",
-    ).toEqual(foundation);
-    const longer = new Uint8Array(base.length + 40).fill(0xab);
-    longer.set(base);
-    expect(decodeNamedRuleSet(longer), "bytes after the configuration").toEqual(foundation);
-    expect(decodeNamedRuleSet(base.subarray(0, tag + 33)), "nothing after the configuration").toEqual(
-      foundation,
-    );
-
-    expect(
-      decodeNamedRuleSet(
-        mutate((d) => {
-          d[tag] = 0;
-        }),
-      ),
-      "a configuration naming no rule set",
-    ).toEqual({ kind: "none" });
-    expect(
-      decodeNamedRuleSet(
-        mutate((d) => {
-          d[at.programmableConfig] = 0;
-        }),
-      ),
-      "no configuration",
-    ).toEqual({ kind: "none" });
-    expect(
-      decodeNamedRuleSet(
-        mutate((d) => {
-          d[at.programmableConfig + 1] = 1;
-        }),
-      ),
-      "a configuration variant it does not know",
-    ).toEqual({ kind: "unknown" });
-    expect(
-      decodeNamedRuleSet(
-        mutate((d) => {
-          d[tag] = 2;
-        }),
-      ),
-      "a tag that is not 0 or 1",
-    ).toEqual({ kind: "unknown" });
-    expect(decodeNamedRuleSet(base.subarray(0, tag)), "cut before the rule set").toEqual({ kind: "unknown" });
-    expect(
-      decodeNamedRuleSet(
-        mutate((d) => {
-          d[0] = 5;
-        }),
-      ),
-      "not a Metadata key",
-    ).toEqual({ kind: "unknown" });
+    const vectors = JSON.parse(readFileSync(here("./fixtures/lenient-rule-set-vectors.json"), "utf8")) as {
+      vectors: {
+        name: string;
+        mutations: {
+          set?: [string, number, number];
+          truncate?: [string, number];
+          append?: [number, number];
+        }[];
+        expected: "foundation" | "none" | "unknown";
+        strictDecodes: boolean;
+      }[];
+    };
+    expect(vectors.vectors.length).toBeGreaterThanOrEqual(11);
+    for (const vector of vectors.vectors) {
+      let d = new Uint8Array(base);
+      for (const m of vector.mutations) {
+        if (m.set) d[anchors[m.set[0]] + m.set[1]] = m.set[2];
+        else if (m.truncate) d = d.slice(0, anchors[m.truncate[0]] + m.truncate[1]);
+        else if (m.append) d = Uint8Array.from([...d, ...new Array(m.append[0]).fill(m.append[1])]);
+      }
+      const expected =
+        vector.expected === "foundation"
+          ? { kind: "some", key: FOUNDATION_RULE_SET_ADDRESS }
+          : { kind: vector.expected };
+      expect(decodeNamedRuleSet(d), vector.name).toEqual(expected);
+      expect(decodePnftMetadata(d) !== null, `${vector.name}: strict decoder`).toBe(vector.strictDecodes);
+    }
   });
 
   it("refuse invalid UTF-8 and an invalid creator flag, as Metaplex does", () => {

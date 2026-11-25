@@ -100,6 +100,11 @@ export interface BotChain extends Chain {
    * that the Draw the Player signed is the one that was attested.
    */
   findAttestedDraw(loan: Address, attestorSignature: string): Promise<boolean>;
+  /**
+   * Runs the transaction against the cluster without sending it (signatures are not checked): whether Token Metadata and the
+   * programs under it would accept it right now. The Bot uses it only where it has to choose between two accounts to pass.
+   */
+  simulate(input: { feePayer: TransactionSigner; instructions: Instruction[] }): Promise<SimulateResult>;
   /** `beforeBroadcast` runs with the signature just before the transaction is sent; it is where the signature is written down. */
   send(input: {
     feePayer: TransactionSigner;
@@ -107,6 +112,8 @@ export interface BotChain extends Chain {
     beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>;
   }): Promise<SendResult>;
 }
+
+export type SimulateResult = { ok: true } | { ok: false; error: string; programError?: string };
 
 /** The most a transaction can be on the wire. */
 export const PACKET_LIMIT = 1_232;
@@ -304,6 +311,37 @@ export function createChain(options: {
         return "confirmed";
       const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
       return height > lastValidBlockHeight ? "failed" : "unknown";
+    },
+
+    async simulate({ feePayer, instructions }) {
+      try {
+        const lifetime = await this.getLatestBlockhash();
+        const signed = await buildSignedTransaction({
+          feePayer,
+          instructions,
+          blockhash: lifetime,
+          lookupTables: options.lookupTables,
+        });
+        const { value } = await rpc
+          .simulateTransaction(getBase64EncodedWireTransaction(signed), {
+            encoding: "base64",
+            commitment: "confirmed",
+            sigVerify: false,
+          })
+          .send();
+        if (!value.err) return { ok: true };
+        return {
+          ok: false,
+          error: `simulation failed ${JSON.stringify(value.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+          programError: programErrorName({ logs: value.logs ?? [] }),
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+          programError: programErrorName(error),
+        };
+      }
     },
 
     async send({ feePayer, instructions, beforeBroadcast }) {
