@@ -11,6 +11,7 @@ import { browserStore, recordSold } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
 import type { BetFigures } from "@/lib/predictRun";
+import { loadReceipt, type Receipt, saveReceipt } from "@/lib/receipts";
 import { cardPath } from "@/lib/routes";
 import { reclaimUndrawn } from "@/lib/txs";
 import { Badge } from "./Badge";
@@ -20,6 +21,7 @@ import { OwnedScreen } from "./OwnedScreen";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { TradeTicket } from "./TradeTicket";
+import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
 /**
@@ -47,6 +49,8 @@ export function OwnedCard({
   const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
+  const [soldReceipt, setSoldReceipt] = useState<Receipt>();
+  const purchase = useReceipt(reveal.card.address, "purchase");
   // A bet whose own figures moved from the ones shown waits here for the Player's yes or no.
   const [confirm, setConfirm] = useState<{ figures: BetFigures; answer: (yes: boolean) => void }>();
   const [pack, setPack] = useState<Pack>();
@@ -70,7 +74,9 @@ export function OwnedCard({
     setBusy(true);
     setError(undefined);
     try {
-      const { refund } = await sellCard(wallet, card);
+      const { refund, signature } = await sellCard(wallet, card);
+      saveReceipt(card, "sale", signature);
+      setSoldReceipt(loadReceipt(card, "sale"));
       recordSold(browserStore(), wallet.address, {
         card,
         name: reveal.card.name,
@@ -138,7 +144,9 @@ export function OwnedCard({
   };
 
   if (sold !== undefined) {
-    return <SoldView name={reveal.card.name} imageUrl={reveal.card.imageUrl} refund={sold} />;
+    return (
+      <SoldView name={reveal.card.name} imageUrl={reveal.card.imageUrl} refund={sold} receipt={soldReceipt} />
+    );
   }
 
   const closeSheet = () => {
@@ -196,6 +204,7 @@ export function OwnedCard({
   return (
     <OwnedScreen
       reveal={reveal}
+      receipt={purchase}
       pack={pack}
       selling={busy}
       error={error}

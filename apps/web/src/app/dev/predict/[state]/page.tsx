@@ -1,6 +1,9 @@
 // DEV ONLY: the live Card for a bet in each of its states, with fixed data and no chain, for design checks and the layout check.
 "use client";
 
+const DEV_SIGNATURE =
+  "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
+
 import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { PredictionLoan } from "@/components/PredictionLoan";
@@ -111,6 +114,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   };
   return (
     <PredictionLoan
+      receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
       name={NAME}
       imageUrl={IMAGE}
       loan={loan}

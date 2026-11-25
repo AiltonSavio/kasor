@@ -10,6 +10,7 @@ import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/f
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
+import { saveReceipt } from "@/lib/receipts";
 import { cardPath, packPath } from "@/lib/routes";
 import { Collect } from "./Collect";
 import { useGuide } from "./GuideProvider";
@@ -136,6 +137,7 @@ export function App({
     try {
       const reveal = await ripPack(wallet, [chosen.code], (stage) => rip.setStatus(STAGES[stage]));
       stashReveal(reveal);
+      saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
     } catch (e) {
       rip.fail();

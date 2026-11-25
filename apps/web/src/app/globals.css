@@ -4497,3 +4497,18 @@ body:has(.pinned-bar) {
   font-weight: 600;
   color: var(--profit, #4ade80);
 }
+
+.explorer-link {
+  display: inline-block;
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted, #8a8a8a);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.explorer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}

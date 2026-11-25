@@ -2,6 +2,9 @@
 // Devnet cannot run a Draw under terms version 3 until the program is upgraded, so these screens are verified here.
 "use client";
 
+const DEV_SIGNATURE =
+  "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
+
 import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { notFound } from "next/navigation";
@@ -118,6 +121,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   if (state === "live" || state === "overdue" || state === "short") {
     return (
       <PerpLoan
+        receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
         name={NAME}
         imageUrl={IMAGE}
         loan={loan(NOW, state === "overdue")}

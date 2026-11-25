@@ -11,9 +11,11 @@ import { betSummary, type StoredBet } from "@/lib/predict/store";
 import { formatCents } from "@/lib/predict/view";
 import { describeBet } from "@/lib/predict/words";
 import type { BetRead } from "@/lib/predictRun";
+import type { Receipt } from "@/lib/receipts";
 import { CARDS } from "@/lib/routes";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
@@ -25,6 +27,8 @@ type Props = {
   loan: OpenLoan;
   bet: StoredBet;
   read: BetRead;
+  /** The borrow's transaction, when this browser kept it. */
+  receipt?: Receipt;
   now: bigint;
   isPlayer: boolean;
   busy?: string;
@@ -50,6 +54,8 @@ export function PredictionLoan(p: Props) {
   const glow = read.figures.pnlUsd === null ? undefined : positionState(read.figures.pnlUsd);
   const summary = bet.kind === "failed" ? undefined : betSummary(bet);
   const f = read.figures;
+  /** Only a bet placed through the API has a transaction of its own; a sandbox stand-in has none, so no link is shown for it. */
+  const betSignature = bet.kind === "order" && bet.signature !== "" ? bet.signature : undefined;
 
   return (
     <div className="card-page">
@@ -125,6 +131,20 @@ export function PredictionLoan(p: Props) {
               repay, the Card becomes ours on {formatDay(oursAt)}.
             </p>
           )}
+          <div className="explorer-links">
+            <ExplorerLink
+              signature={p.receipt?.signature}
+              network={p.receipt?.network ?? "devnet"}
+              what="borrow"
+              showWhat={betSignature !== undefined}
+            />
+            <ExplorerLink
+              signature={betSignature}
+              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+              what="bet"
+              showWhat
+            />
+          </div>
           {NETWORK === "devnet" ? (
             <p className="muted">
               The sandbox uses a short Deadline so you can watch the automatic sale; on mainnet it is hours

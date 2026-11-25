@@ -11,8 +11,10 @@ import { formatUsdc, maxDraw } from "@/lib/money";
 import { valueBar, windowFraction } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
+import type { Receipt } from "@/lib/receipts";
 import { CARDS } from "@/lib/routes";
 import type { CardDetails } from "@/server/cardData";
+import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Meter } from "./Meter";
 import { Pill } from "./Pill";
@@ -31,6 +33,8 @@ const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDi
 
 type Props = {
   reveal: Reveal;
+  /** The purchase's transaction, when this browser kept it. */
+  receipt?: Receipt;
   /** The pack the Card was ripped from, when this browser knows it. */
   pack?: Pack;
   selling?: boolean;
@@ -42,7 +46,17 @@ type Props = {
 };
 
 /** A Card she owns: slab, what it is, where the pull sits, what it is worth and can borrow, the window; Borrow and Sell pinned. */
-export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBorrow, note }: Props) {
+export function OwnedScreen({
+  reveal,
+  receipt,
+  pack,
+  selling,
+  error,
+  canAct,
+  onSell,
+  onBorrow,
+  note,
+}: Props) {
   const [details, setDetails] = useState<CardDetails>();
   const [limits, setLimits] = useState<LimitsRead>();
   const [now] = useState(() => new Date());
@@ -181,6 +195,11 @@ export function OwnedScreen({ reveal, pack, selling, error, canAct, onSell, onBo
           ) : null}
 
           {note ? <p className="muted">{note}</p> : null}
+          <ExplorerLink
+            signature={receipt?.signature}
+            network={receipt?.network ?? "devnet"}
+            what="purchase"
+          />
           <PinnedBar className="action-bar">
             {error ? (
               <p className="error" role="alert">

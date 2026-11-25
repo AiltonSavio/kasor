@@ -12,7 +12,7 @@ import { rpc } from "./chain";
 import { formatUsdc } from "./money";
 
 /** How a Loan ended, read from the program's own event in the transaction that closed it. */
-export type LoanExit =
+type LoanExitBase =
   | {
       kind: "settled";
       loanNumber: bigint;
@@ -35,6 +35,12 @@ export type LoanExit =
       /** USDC that was waiting in the Card's receipt account and moved to the Player's Claim account. */
       receiptSwept: bigint;
     };
+
+/** How a Loan ended, plus the transaction that closed it when it came from the history. */
+export type LoanExit = LoanExitBase & {
+  /** The transaction that closed the Loan, from the history it was read from. */
+  signature?: string;
+};
 
 /** The exit event in one transaction's logs, or undefined when it has none. */
 export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
@@ -176,7 +182,7 @@ export async function fetchLastExit(
         })
         .send();
       const exit = exitForPlayer([tx?.meta?.logMessages ?? []], viewer);
-      if (exit) return exit;
+      if (exit) return { ...exit, signature: entry.signature };
     }
   } catch {
     return undefined;

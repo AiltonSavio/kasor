@@ -7,10 +7,12 @@ import { formatCountdown } from "@/lib/live";
 import type { OpenLoan } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionWord } from "@/lib/position";
+import type { Receipt } from "@/lib/receipts";
 import { CARDS } from "@/lib/routes";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
 import { Pill } from "./Pill";
@@ -34,6 +36,8 @@ type Props = {
   steps?: React.ReactNode;
   /** The facts about the Card (set, grade, cert, insured value), under the position. */
   facts?: React.ReactNode;
+  /** The borrow's transaction, when this browser kept it. */
+  receipt?: Receipt;
   onReclaim: () => void;
   onGiveUp: () => void;
 };
@@ -128,6 +132,11 @@ export function PerpLoan(p: Props) {
               repay, the Card becomes ours on {formatDay(oursAt)}.
             </p>
           )}
+          <ExplorerLink
+            signature={p.receipt?.signature}
+            network={p.receipt?.network ?? "devnet"}
+            what="borrow"
+          />
           {NETWORK === "devnet" ? (
             <p className="muted">
               The sandbox uses a short Deadline so you can watch the automatic sale; on mainnet it is hours

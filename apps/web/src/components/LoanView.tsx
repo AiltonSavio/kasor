@@ -39,6 +39,7 @@ import { ClosedLoan } from "./ClosedLoan";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
 import { Stage } from "./Stage";
+import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
 type Result =
@@ -118,6 +119,7 @@ export function LoanView({ card }: { card: string }) {
   const [candles, setCandles] = useState<Candle[]>([]);
   const [exit, setExit] = useState<LoanExit>();
   const [exitRead, setExitRead] = useState(false);
+  const borrowReceipt = useReceipt(card, "borrow");
 
   const load = useCallback(async () => {
     const cardAddress = address(card);
@@ -472,6 +474,7 @@ export function LoanView({ card }: { card: string }) {
         loan={loan}
         bet={bet}
         read={betRead ?? PLACING_READ}
+        receipt={borrowReceipt}
         now={now}
         isPlayer={isPlayer}
         busy={busy}
@@ -489,6 +492,7 @@ export function LoanView({ card }: { card: string }) {
       imageUrl={info.imageUrl}
       loan={loan}
       trade={trade}
+      receipt={borrowReceipt}
       mark={mark}
       price={price}
       now={now}

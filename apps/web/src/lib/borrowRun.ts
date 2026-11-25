@@ -12,6 +12,7 @@ import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
 import { type BetFigures, runBet, saveBet } from "./predictRun";
+import { saveReceipt } from "./receipts";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import type { AppWallet } from "./wallet/types";
@@ -215,7 +216,12 @@ export async function runBorrow(input: {
     );
     if (!verdict.ok) throw new Error(verdict.message);
     onProgress(approvalLine(wallet.name, false));
-    await signAndSendDraw(wallet, attested.transaction, BigInt(attested.lastValidBlockHeight));
+    const borrowSignature = await signAndSendDraw(
+      wallet,
+      attested.transaction,
+      BigInt(attested.lastValidBlockHeight),
+    );
+    saveReceipt(card, "borrow", borrowSignature);
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.
