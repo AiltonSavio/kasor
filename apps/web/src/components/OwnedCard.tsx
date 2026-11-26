@@ -65,6 +65,7 @@ export function OwnedCard({
     amount: string;
     walletName: string;
     plate: string;
+    principal: bigint;
     owed: bigint;
     figures?: string[];
   }>();
@@ -128,6 +129,7 @@ export function OwnedCard({
       plate: isBet
         ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
         : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
+      principal: choice.principal,
       owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
     });
     const step = (event: WaitEvent) => setWait((w) => (w ? { ...w, state: waitReduce(w.state, event) } : w));
@@ -204,6 +206,11 @@ export function OwnedCard({
       card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
       plate={wait.plate}
       figures={wait.figures}
+      owedSplit={
+        wait.state.phase === "failed" && wait.state.borrowed
+          ? `${wait.amount} borrowed + ${formatUsdc(wait.owed - wait.principal)} fee`
+          : undefined
+      }
       actions={
         wait.state.phase === "done"
           ? [{ label: "See your Card", onClick: () => goToCard() }]

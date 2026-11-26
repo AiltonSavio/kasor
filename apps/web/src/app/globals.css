@@ -12,7 +12,6 @@
   --ink: var(--ice);
   --muted: #a9bbcd;
   --amber: var(--brass);
-  --coral: #ff6b4a;
   --on-accent: #1a1409;
   --grid: #3a4552;
   --line: #4b5967;
@@ -3990,7 +3989,7 @@ body:has(.pinned-bar) {
 .amount-slider::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--coral) var(--fill), var(--tile-line) var(--fill));
+  background: linear-gradient(to right, var(--brass) var(--fill), var(--tile-line) var(--fill));
 }
 
 .amount-slider::-moz-range-track {
@@ -4002,7 +4001,7 @@ body:has(.pinned-bar) {
 .amount-slider::-moz-range-progress {
   height: 8px;
   border-radius: 999px;
-  background: var(--coral);
+  background: var(--brass);
 }
 
 .amount-slider::-webkit-slider-thumb {
@@ -6564,6 +6563,8 @@ html[data-vt="back"]::view-transition-new(root) {
   position: fixed;
   inset: 0;
   z-index: 80;
+  /* it takes the focus when the run ends; the ring belongs to the actions inside it */
+  outline: none;
   display: grid;
   justify-items: center;
   align-content: start;
@@ -6679,10 +6680,11 @@ html[data-vt="back"]::view-transition-new(root) {
   visibility: hidden;
 }
 
-.card-wait.failed .card-wait-plate {
+.card-wait-plate.struck {
   visibility: visible;
-  min-width: 120px;
-  opacity: 0.45;
+  border-color: var(--line);
+  background: transparent;
+  color: var(--steel);
 }
 
 .card-wait-plate.engraved {
@@ -6796,6 +6798,13 @@ html[data-vt="back"]::view-transition-new(root) {
   margin: 6px 0 0;
   color: var(--steel);
   font-size: 15px;
+}
+
+.card-wait-split {
+  margin: 4px 0 0;
+  color: var(--ice);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .card-wait-figures {

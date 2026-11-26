@@ -24,6 +24,7 @@ export function CardWait({
   card,
   plate,
   figures,
+  owedSplit,
   actions,
 }: {
   state: WaitState;
@@ -36,6 +37,8 @@ export function CardWait({
   plate: string;
   /** The result's figures in plain text, shown with success: "Entry $71.21", "Liquidation $47.47". */
   figures?: string[];
+  /** After a failure that left a Loan: what repaying it is made of, "$15.61 borrowed + $0.15 fee". */
+  owedSplit?: string;
   /** The ways on once the run has ended, primary first. */
   actions: WaitAction[];
 }) {
@@ -43,13 +46,16 @@ export function CardWait({
   const dots = dotsOf(state);
   const secured = dots[0] === "done";
   const placed = state.phase === "done";
-  const first = useRef<HTMLButtonElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
   const ended = state.phase !== "running";
   useEffect(() => {
-    if (ended) first.current?.focus();
+    // Focus moves to the wait itself, not to a button: a keyboard reaches the actions with Tab, and a touch shows no ring.
+    if (ended) layer.current?.focus();
   }, [ended]);
   return createPortal(
     <div
+      ref={layer}
+      tabIndex={-1}
       className={`card-wait ${state.phase}`}
       role="dialog"
       aria-modal="true"
@@ -66,9 +72,18 @@ export function CardWait({
             </svg>
           </span>
         </div>
-        <p className={placed ? "card-wait-plate engraved" : "card-wait-plate"} aria-hidden={!placed}>
-          {placed ? plate : " "}
-        </p>
+        {placed ? (
+          <p className="card-wait-plate engraved">{plate}</p>
+        ) : state.phase === "failed" ? (
+          // what was tried, struck through: an empty plate would read as broken
+          <p className="card-wait-plate struck">
+            <s>{plate}</s>
+          </p>
+        ) : (
+          <p className="card-wait-plate" aria-hidden="true">
+            {"\u00a0"}
+          </p>
+        )}
         <ol className="card-wait-dots" aria-label="Steps">
           {dots.map((d, i) => (
             <li key={["secure", "borrow", "place"][i]} className={`wait-dot ${d}`}>
@@ -111,6 +126,7 @@ export function CardWait({
           {words.line}
         </p>
         {words.hint ? <p className="card-wait-hint">{words.hint}</p> : null}
+        {state.phase === "failed" && owedSplit ? <p className="card-wait-split">{owedSplit}</p> : null}
         {placed && figures?.length ? (
           <p className="card-wait-figures">
             {figures.map((f) => (
@@ -123,7 +139,6 @@ export function CardWait({
             {actions.map((a, i) => (
               <button
                 key={a.label}
-                ref={i === 0 ? first : undefined}
                 type="button"
                 className={i === 0 ? "btn primary" : a.link ? "link-btn" : "btn-quiet"}
                 onClick={a.onClick}

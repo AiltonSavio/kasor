@@ -244,6 +244,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
           plate={kind === "bet" ? "Up · $15.61" : "Long SOL · 3x · $15.61"}
           figures={kind === "bet" ? ["Pays $24.14 if Up"] : ["Entry $71.21", "Liquidation $47.47"]}
+          owedSplit={at === "lost" ? "$15.61 borrowed + $0.15 fee" : undefined}
           actions={
             at === "done"
               ? [{ label: "See your Card", onClick: () => {} }]
