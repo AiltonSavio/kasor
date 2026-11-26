@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { headerHasCards, pillAction } from "@/lib/accountMenu";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { CARDS, HOME } from "@/lib/routes";
 import { AccountMenu } from "./AccountMenu";
 import { useWallet } from "./WalletContext";
@@ -13,7 +14,7 @@ export function SiteHeader({ action }: { action?: ReactNode } = {}) {
   return (
     <header className="topbar site-header">
       <Link href={HOME} className="wordmark">
-        Card Margin
+        {PRODUCT_NAME}
       </Link>
       {headerHasCards(wallet) ? (
         <nav className="links" aria-label="Sections">

@@ -10,6 +10,7 @@ import { RipProvider } from "@/components/RipProvider";
 import { RouteTransition } from "@/components/RouteTransition";
 import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
 import "./globals.css";
@@ -17,7 +18,7 @@ import "./globals.css";
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-sans" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", variable: "--font-serif" });
 
-export const metadata: Metadata = { title: "Card Margin" };
+export const metadata: Metadata = { title: PRODUCT_NAME };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#07090c" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
