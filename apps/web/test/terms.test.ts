@@ -95,7 +95,7 @@ describe("the mainnet Terms say what the ticket lists", () => {
   it("says the venues' own terms apply, and that Loans are capped", () => {
     expect(all).toMatch(/Jupiter/);
     expect(all).toMatch(/Collector Crypt's own terms/);
-    expect(all).toMatch(/\$200/);
+    expect(all).toMatch(/\$500/);
     expect(all).toMatch(/\$1,000/);
   });
   it("has a privacy section that says only what the app does: no name, no account, and the contact line", () => {

@@ -31,7 +31,7 @@ import { YoursList } from "@/components/YoursList";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
-import { type Pack, TIER_KEYS } from "@/lib/packs";
+import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices } from "@/lib/predict/devData";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
@@ -53,6 +53,7 @@ const reveal: Reveal = {
 const pack: Pack = {
   code: "onepiece_50",
   name: "One Piece Pack",
+  category: categoryOf("onepiece_50"),
   price: 50,
   buybackPct: 85,
   isPublic: true,

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PACK_ART_PRICES, packArtFor } from "../src/lib/packArt";
-import { PACK_SEAL, PACK_W, packCategory, packLettering } from "../src/lib/packFace";
+import { PACK_SEAL, PACK_W, packLettering } from "../src/lib/packFace";
 
 describe("pack lettering", () => {
   it("sets the franchise name and the price, top to bottom, under the seal", () => {
@@ -29,11 +29,6 @@ describe("pack lettering", () => {
     const size = (p: number) => packLettering(p).at(-1)?.size ?? 0;
     expect(size(1000)).toBeLessThan(size(25));
     expect(size(1000) * 5 * 0.6).toBeLessThanOrEqual(PACK_W * 0.6);
-  });
-
-  it("takes the franchise name from the pack's name", () => {
-    expect(packCategory("One Piece Pack")).toBe("One Piece");
-    expect(packCategory("Pokémon Pack")).toBe("Pokémon");
   });
 });
 

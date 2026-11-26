@@ -362,7 +362,8 @@ for (const [w, h] of SIZES) {
     for (const height of [h, h - 65, h - 115]) {
       await open(path, w, height, "100%");
       await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`);
-      boxes.push(await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
+      // A pack that left the list since the run started has no hero: that is "missing", not a crash of the whole check.
+      boxes.push(await js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return "missing"; const r = e.getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
     }
     report(new Set(boxes).size === 1, `${w}: ${name} keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
   }

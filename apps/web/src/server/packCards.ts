@@ -81,11 +81,14 @@ export function parsePulls(text: string): Page<Pull> {
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
 }
 
-type Limiter = { acquire: () => Promise<void> };
+export type Limiter = { acquire: () => Promise<void> };
 type Deps = { now?: () => number; fetchFn?: typeof fetch; limiter?: Limiter };
 
-/** Collector Crypt allows about 50 requests in ten minutes: stay under it, with room for the pack list and the probes. */
-const ccLimiter = new WindowLimiter(40, 600_000);
+/**
+ * Collector Crypt allows about 50 requests in ten minutes. Every request the server makes on its own goes through this one
+ * limiter (the pack probes, the Core checks, the card pages), so together they stay under it with room for the pack list.
+ */
+export const ccLimiter = new WindowLimiter(40, 600_000);
 const TTL_MS = 5 * 60_000;
 const pages = new Map<string, { at: number; page: Page<PackCard | Pull> }>();
 

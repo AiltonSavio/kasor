@@ -1,15 +1,62 @@
 import { CcError } from "./cc";
+import { maxDraw } from "./money";
+
+const CENT = 10_000n;
 
 export type TierKey = "common" | "uncommon" | "rare" | "epic";
 export const TIER_KEYS: TierKey[] = ["common", "uncommon", "rare", "epic"];
 
 export type Tier = { key: TierKey; odds: number; from: number; to: number; stock: number };
 
+/**
+ * A pack's category, from the one table below. `chip` groups categories for the pack filter: today one chip per category
+ * (Ailton chose one per sport on 2026-11-26), so a different grouping changes this property only.
+ */
+export type Category = { id: string; label: string; order: number; chip: string };
+
+/** The categories, in the order the pack row shows them. Keyed from the machine code, never from Collector Crypt's menu. */
+export const CATEGORIES: readonly Category[] = [
+  { id: "pokemon", label: "Pokémon", order: 10, chip: "pokemon" },
+  { id: "onepiece", label: "One Piece", order: 20, chip: "onepiece" },
+  { id: "riftbound", label: "Riftbound", order: 30, chip: "riftbound" },
+  { id: "lorcana", label: "Lorcana", order: 40, chip: "lorcana" },
+  { id: "dragonball", label: "Dragon Ball", order: 50, chip: "dragonball" },
+  { id: "baseball", label: "Baseball", order: 60, chip: "baseball" },
+  { id: "football", label: "Football", order: 70, chip: "football" },
+  { id: "basketball", label: "Basketball", order: 80, chip: "basketball" },
+  { id: "soccer", label: "Soccer", order: 90, chip: "soccer" },
+  { id: "sports", label: "Sports", order: 100, chip: "sports" },
+  { id: "anime", label: "Anime", order: 110, chip: "anime" },
+  { id: "comic", label: "Comic", order: 120, chip: "comic" },
+];
+const UNKNOWN_ORDER = 1000;
+
+/**
+ * The category of a machine: its code without the partner prefix (`ei`, `e`) and without `_<price>` at the end, looked up in the
+ * table. Collector Crypt's own `menuCategory` is not used: it files partner One Piece under "iGame" and gives the sports none. A
+ * code the table does not know gets a category of its own, named from the machine's name and sorted after the known ones.
+ */
+export function categoryOf(code: string, apiName?: string): Category {
+  const base = /^([a-z]+?)(?:_[a-z0-9]+)*?_\d+$/.exec(code)?.[1] ?? code;
+  for (const key of [base, base.replace(/^ei/, ""), base.replace(/^e/, "")]) {
+    const known = CATEGORIES.find((c) => c.id === key);
+    if (known) return known;
+  }
+  const label =
+    (apiName ?? code)
+      .replace(/\s*(gacha\s*)?pack\s*$/i, "")
+      .replace(/\s*\$?\d+\s*$/, "")
+      .trim() || code;
+  const id = base.replace(/^ei/, "");
+  return { id, label, order: UNKNOWN_ORDER, chip: id };
+}
+
 /** A pack machine as the pack screen needs it. Prices and values are whole US dollars. */
 export type Pack = {
   code: string;
   /** Plain text: the category and "Pack", for example "One Piece Pack". */
   name: string;
+  category: Category;
   price: number;
   /** Share of a Card's insured value that Collector Crypt buys back for, in percent. */
   buybackPct: number;
@@ -20,30 +67,9 @@ export type Pack = {
   coreShare?: number;
 };
 
-/** The dearest pack offered: above it the largest single Loan makes "borrow up to 75%" untrue. */
-export const PACK_PRICE_CEILING = 250;
-
-const CATEGORY_NAMES: Record<string, string> = {
-  onepiece: "One Piece",
-  pokemon: "Pokémon",
-  baseball: "Baseball",
-  basketball: "Basketball",
-  football: "Football",
-  riftbound: "Riftbound",
-  sports: "Sports",
-  comic: "Comic",
-};
-
-/** Partner machines are named like "EI Baseball $25" or "eionepiece_25"; the code is the reliable part. */
+/** "One Piece Pack", "Baseball Pack": the category's label from the table. */
 export function packName(code: string, apiName: string | undefined): string {
-  const match = /^(?:ei)?([a-z]+?)(?:_\w+)?_(\d+)$/.exec(code);
-  const category = match ? CATEGORY_NAMES[match[1] ?? ""] : undefined;
-  if (category) return `${category} Pack`;
-  const cleaned = (apiName ?? code)
-    .replace(/\s*(gacha\s*)?pack\s*$/i, "")
-    .replace(/\s*\$?\d+\s*$/, "")
-    .trim();
-  return `${cleaned || code} Pack`;
+  return `${categoryOf(code, apiName).label} Pack`;
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -72,6 +98,7 @@ export function parseMachines(body: unknown): Pack[] {
       {
         code,
         name: packName(code, typeof m.name === "string" ? m.name : undefined),
+        category: categoryOf(code, typeof m.name === "string" ? m.name : undefined),
         price,
         buybackPct: num(m.instantBuyback) ?? 0,
         isPublic: m.public === true,
@@ -81,19 +108,9 @@ export function parseMachines(body: unknown): Pack[] {
   });
 }
 
-/**
- * Which category is offered first when several can be ripped at one price: Pokémon, then One Piece, then the rest by
- * name. A stated preference, so the row is not decided by the alphabet.
- */
-const CATEGORY_PREFERENCE = ["Pokémon Pack", "One Piece Pack"];
-export const categoryRank = (name: string): number => {
-  const i = CATEGORY_PREFERENCE.indexOf(name);
-  return i === -1 ? CATEGORY_PREFERENCE.length : i;
-};
-
-/** Test machines and machines Collector Crypt marks off are never offered. */
-const looksLikeTest = (code: string, apiName: string | undefined) =>
-  /^(test|static)/i.test(code) || /test/i.test(apiName ?? "");
+/** Test machines, and machines of compressed NFTs (which the program cannot hold), are never offered. */
+const notOffered = (code: string, apiName: string | undefined) =>
+  /^(test|static|sweet)/i.test(code) || /cnft/i.test(code) || /test/i.test(apiName ?? "");
 
 export type Network = "devnet" | "mainnet";
 
@@ -112,49 +129,52 @@ export function packPolicy(network: Network): { probe: boolean; partnerMachines:
 }
 
 /**
- * Which machines are worth probing, grouped by price, cheapest first. A machine qualifies when it costs at most the
- * ceiling and every tier it can draw from has stock. Within a price, Collector Crypt's own public machine comes
- * first, then the better buyback, then the category name, so the choice is the same on every load.
+ * Every machine worth probing, in the order the pack row shows them: by category (the table's order), then price, then
+ * Collector Crypt's own public machine before a partner's, the better buyback, and the code, so the order is the same on every
+ * load. A machine qualifies when every tier it can draw from has stock. There is no price ceiling: each pack states what can
+ * be borrowed against it (`packBorrowUpTo`), the largest single Loan included.
  *
- * `stock` alone does not say a machine can be ripped (devnet's pokemon_250 lists 424 common cards and answers
- * "Machine is empty"), so these are candidates; `choosePacks` keeps the ones a probe confirmed.
+ * `stock` alone does not say a machine can be ripped (devnet's pokemon_250 lists 424 common cards and answers "Machine is
+ * empty"), so these are candidates; `offeredPacks` keeps the ones a probe confirmed.
  */
-export function candidateGroups(
+export function candidates(
   packs: Pack[],
-  ceiling = PACK_PRICE_CEILING,
   names: Record<string, string> = {},
   partnerMachines = true,
-): Pack[][] {
-  const eligible = packs.filter(
-    (p) =>
-      (partnerMachines || p.isPublic) &&
-      p.price > 0 &&
-      p.price <= ceiling &&
-      !looksLikeTest(p.code, names[p.code]) &&
-      p.tiers.every((t) => t.odds <= 0 || t.stock > 0),
-  );
-  const byPrice = new Map<number, Pack[]>();
-  for (const p of eligible) byPrice.set(p.price, [...(byPrice.get(p.price) ?? []), p]);
-  return [...byPrice.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([, group]) =>
-      group.sort(
-        (a, b) =>
-          Number(b.isPublic) - Number(a.isPublic) ||
-          b.buybackPct - a.buybackPct ||
-          categoryRank(a.name) - categoryRank(b.name) ||
-          a.name.localeCompare(b.name) ||
-          a.code.localeCompare(b.code),
-      ),
+): Pack[] {
+  return packs
+    .filter(
+      (p) =>
+        (partnerMachines || p.isPublic) &&
+        p.price > 0 &&
+        !notOffered(p.code, names[p.code]) &&
+        p.tiers.every((t) => t.odds <= 0 || t.stock > 0),
+    )
+    .sort(
+      (a, b) =>
+        a.category.order - b.category.order ||
+        a.category.label.localeCompare(b.category.label) ||
+        a.price - b.price ||
+        Number(b.isPublic) - Number(a.isPublic) ||
+        b.buybackPct - a.buybackPct ||
+        a.code.localeCompare(b.code),
     );
 }
 
-/** One pack per price: the first candidate of each price that a probe found rippable. Unknown means not offered. */
-export function choosePacks(groups: Pack[][], rippable: ReadonlySet<string>): Pack[] {
-  return groups.flatMap((group) => {
-    const pick = group.find((p) => rippable.has(p.code));
-    return pick ? [pick] : [];
-  });
+/** The candidates a probe confirmed rippable, in the same order. Unknown means not offered. */
+export function offeredPacks(list: Pack[], rippable: ReadonlySet<string>): Pack[] {
+  return list.filter((p) => rippable.has(p.code));
+}
+
+/**
+ * What can be borrowed against a pack's common pull, at most: 75% (the Config's `maxDrawBps`) of the top of the common range at
+ * the pack's buyback share, never more than the largest single Loan, rounded down to whole cents. In USDC base units.
+ */
+export function packBorrowUpTo(pack: Pack, limits: { maxDrawBps: number; maxLoan: bigint }): bigint {
+  const buyback =
+    (BigInt(Math.round(commonRange(pack).to * 1_000_000)) * BigInt(Math.round(pack.buybackPct * 100))) /
+    10_000n;
+  return (maxDraw(buyback, limits.maxDrawBps, limits.maxLoan) / CENT) * CENT;
 }
 
 export const commonRange = (p: Pack) => {

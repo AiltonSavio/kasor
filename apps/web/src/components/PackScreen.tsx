@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { CoreNote } from "./CoreNote";
+import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackTabs } from "./PackTabs";
 import { SiteHeader } from "./SiteHeader";
@@ -69,6 +70,7 @@ export function PackScreen(p: PackScreenProps) {
                   <CoreNote share={pack.coreShare} />
                 </span>
               </p>
+              <PackBorrow pack={pack} />
               {p.error ? (
                 <p className="error" role="alert">
                   {p.error}

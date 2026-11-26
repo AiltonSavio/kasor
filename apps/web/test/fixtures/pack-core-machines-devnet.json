@@ -1,0 +1,3004 @@
+{
+ "machines": [
+  {
+   "code": "pokemon_250",
+   "name": "Legendary Pok\u00e9mon Gacha Pack",
+   "shortName": "PKMN 250",
+   "mobile_name": "Legendary Pokmeon",
+   "image": "",
+   "thumbnailUrl": "/pokemon_250.png",
+   "videoSrc": "/pokemon_250.webm",
+   "videoHevc": "/pokemon_250.hevc.mp4",
+   "videoNobgWeb": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_250/videoNobgWeb-38HqGWmQrSXP76KNCowOXLu8DFNqR7.webm",
+   "videoNobgIos": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_250/videoNobgIos-fTcXKal7hTgYoSp6LX3lRI692sJy77.mp4",
+   "videoNobgAndroid": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_250/videoNobgAndroid-hO0Kr1FLepLmtezeIs5JuJu5MuOpMA.mp4",
+   "imageNobg": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_250/imageNobg-4iFSabHTNrCYaWDT1ifPxwBOYiFOZh.png",
+   "public": true,
+   "owner": null,
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 2,
+   "menuCategory": "Pokemon",
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 90,
+   "freeSpins": true,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 150,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 400
+    },
+    "rare": {
+     "start": 400,
+     "end": 2000
+    },
+    "epic": {
+     "start": 2000,
+     "end": 50000
+    }
+   },
+   "stock": {
+    "common": 411,
+    "uncommon": 4,
+    "rare": 723,
+    "epic": 8
+   },
+   "ev": 320.6523503457524
+  },
+  {
+   "code": "pokemon_1000",
+   "name": "Grail Pok\u00e9mon Gacha Pack",
+   "shortName": "PKMN 1000",
+   "mobile_name": "Grail",
+   "image": "",
+   "thumbnailUrl": "/pokemon_1000.png",
+   "videoSrc": "/pokemon_1000.webm",
+   "videoHevc": "/pokemon_1000.hevc.mp4",
+   "videoNobgWeb": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_1000/videoNobgWeb-kqjvEfprjdyP92ew1yzJ77smjJhc0s.webm",
+   "videoNobgIos": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_1000/videoNobgIos-ypeczaSZKJOxfkxyM2U3cF7SCJxTq3.mp4",
+   "videoNobgAndroid": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_1000/videoNobgAndroid-okIftmRY2Cn60Nd9GPNVCPbnwdzWas.mp4",
+   "imageNobg": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_1000/imageNobg-1Zb2rQQhL9wFkYCL23cppkbgyTnQ0C.png",
+   "public": true,
+   "owner": null,
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 3,
+   "menuCategory": "Pokemon",
+   "price": 1000,
+   "contains": 1,
+   "instantBuyback": 93,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 20,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 600,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 1600
+    },
+    "rare": {
+     "start": 1600,
+     "end": 8000
+    },
+    "epic": {
+     "start": 8000,
+     "end": 50000
+    }
+   },
+   "stock": {
+    "common": 8,
+    "uncommon": 3,
+    "rare": 1,
+    "epic": 2
+   },
+   "ev": 1425.6770833333335
+  },
+  {
+   "code": "pokemon_25",
+   "name": "Starter Pok\u00e9mon Gacha Pack",
+   "shortName": "PKMN 25",
+   "mobile_name": "Starter",
+   "image": "",
+   "thumbnailUrl": "/pokemon_25.png",
+   "videoSrc": "/pokemon_25.webm",
+   "videoHevc": "/pokemon_25.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": true,
+   "owner": null,
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 4,
+   "menuCategory": "Pokemon",
+   "price": 25,
+   "contains": 1,
+   "instantBuyback": 85,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 0.5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 13,
+     "end": 30
+    },
+    "uncommon": {
+     "start": 30,
+     "end": 55
+    },
+    "rare": {
+     "start": 55,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 500
+    }
+   },
+   "stock": {
+    "common": 437,
+    "uncommon": 329,
+    "rare": 2904,
+    "epic": 635
+   },
+   "ev": 27.595467895482603
+  },
+  {
+   "code": "onepiece_250",
+   "name": "One Piece Gacha Pack",
+   "shortName": "OP 250",
+   "mobile_name": "One Piece Grail",
+   "image": "",
+   "thumbnailUrl": "/onepiece_250.png",
+   "videoSrc": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/onepiece_250/video-wAK8BGfJCGba206FmjOMAFjADEldo3.webm",
+   "videoHevc": "/onepiece_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/onepiece_250/videoNobg-tTnjy9wUGLQsbAwgsbmTunITDxNRCc.mp4",
+   "videoNobgAndroid": null,
+   "imageNobg": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/onepiece_250/imageNobg-M1AfjyutJKTyJ8eQoLYWmVRvJ8INGg.png",
+   "public": true,
+   "owner": null,
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 5,
+   "menuCategory": "One Piece",
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 90,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 150,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 400
+    },
+    "rare": {
+     "start": 400,
+     "end": 2000
+    },
+    "epic": {
+     "start": 2000,
+     "end": 50000
+    }
+   },
+   "stock": {
+    "common": 519,
+    "uncommon": 4,
+    "rare": 546,
+    "epic": 9
+   },
+   "ev": 344.2782781890604
+  },
+  {
+   "code": "sweet_99",
+   "name": "Sweets",
+   "shortName": "Sweets",
+   "mobile_name": "Sweet 99",
+   "image": "",
+   "thumbnailUrl": "/sweet_99.png",
+   "videoSrc": "/sweet_99.webm",
+   "videoHevc": "/sweet_99.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "HWPRgtDGpBm8mByTGS57BWCsijMo53qPPSbskWDukfTc",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 6,
+   "menuCategory": "Pokemon",
+   "price": 99,
+   "contains": 1,
+   "instantBuyback": 90,
+   "freeSpins": false,
+   "turboMode": false,
+   "fixedEv": false,
+   "pointsMultiplier": 1.98,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.8,
+    "uncommon": 0.15,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 49.5,
+     "end": 99
+    },
+    "uncommon": {
+     "start": 99,
+     "end": 198
+    },
+    "rare": {
+     "start": 198,
+     "end": 495
+    },
+    "epic": {
+     "start": 495,
+     "end": 9901
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 0
+   },
+   "ev": 0
+  },
+  {
+   "code": "pokemon_cnft",
+   "name": "Elite CNFT Gacha Pack",
+   "shortName": "CNFT 50",
+   "mobile_name": "Cnft Pokemon",
+   "image": "",
+   "thumbnailUrl": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_cnft/thumb-kyuEv4IiY1GtOBnXk8wGz3aHxddai2.png",
+   "videoSrc": "https://degwuxynwtb2zaso.public.blob.vercel-storage.com/machines/pokemon_cnft/video-PjdhRZGqQkOSOf8rwDH1UOrnB649li.webm",
+   "videoHevc": "/pokemon_cnft.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": true,
+   "owner": null,
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 7,
+   "menuCategory": "One Piece",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 85,
+   "freeSpins": true,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.8,
+    "uncommon": 0.15,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 30,
+     "end": 60
+    },
+    "uncommon": {
+     "start": 60,
+     "end": 110
+    },
+    "rare": {
+     "start": 110,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 16,
+    "rare": 9,
+    "epic": 19
+   },
+   "ev": 26
+  },
+  {
+   "code": "sports_100",
+   "name": "Sports Gacha Pack",
+   "shortName": "SPORTS 100",
+   "mobile_name": "Epic Sports",
+   "image": "",
+   "thumbnailUrl": "/sports_100.png",
+   "videoSrc": "/sports_100.webm",
+   "videoHevc": "/sports_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": true,
+   "owner": null,
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 8,
+   "menuCategory": "Sports",
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 90,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 2
+   },
+   "ev": 10
+  },
+  {
+   "code": "pokemon_50",
+   "name": "Elite Pok\u00e9mon Gacha Pack",
+   "shortName": "PKMN 50",
+   "mobile_name": "Elite",
+   "image": "",
+   "thumbnailUrl": "/pokemon_50.png",
+   "videoSrc": "/pokemon_50.webm",
+   "videoHevc": "/pokemon_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": true,
+   "owner": null,
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": 9,
+   "menuCategory": "Pokemon",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 85,
+   "freeSpins": true,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.8,
+    "uncommon": 0.15,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 30,
+     "end": 60
+    },
+    "uncommon": {
+     "start": 60,
+     "end": 110
+    },
+    "rare": {
+     "start": 110,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 6,
+    "uncommon": 2152,
+    "rare": 551,
+    "epic": 527
+   },
+   "ev": 54.79959049969754
+  },
+  {
+   "code": "eipokemon_25",
+   "name": "EI Pokemon $25",
+   "shortName": "EI Pokemon $25",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eipokemon_25.png",
+   "videoSrc": "/eipokemon_25.webm",
+   "videoHevc": "/eipokemon_25.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 25,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 0.5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 235,
+    "uncommon": 112,
+    "rare": 975,
+    "epic": 434
+   },
+   "ev": 21.98911555731432
+  },
+  {
+   "code": "eionepiece_25",
+   "name": "eionepiece_25",
+   "shortName": "eionepiece_25",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eionepiece_25.png",
+   "videoSrc": "/eionepiece_25.webm",
+   "videoHevc": "/eionepiece_25.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 25,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 0.5,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 76,
+    "uncommon": 46,
+    "rare": 98,
+    "epic": 497
+   },
+   "ev": 23.563502909928893
+  },
+  {
+   "code": "eibaseball_25",
+   "name": "EI Baseball $25",
+   "shortName": "EI Baseball $25",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibaseball_25.png",
+   "videoSrc": "/eibaseball_25.webm",
+   "videoHevc": "/eibaseball_25.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 25,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 0.5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 29,
+    "rare": 60,
+    "epic": 106
+   },
+   "ev": 15.07222524615051
+  },
+  {
+   "code": "eifootball_25",
+   "name": "EI Football $25",
+   "shortName": "EI Football $25",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eifootball_25.png",
+   "videoSrc": "/eifootball_25.webm",
+   "videoHevc": "/eifootball_25.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 25,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 0.5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 4,
+    "uncommon": 6,
+    "rare": 61,
+    "epic": 100
+   },
+   "ev": 32.059093655737705
+  },
+  {
+   "code": "eibasketball_25",
+   "name": "EI Basketball $25",
+   "shortName": "EI Basketball $25",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibasketball_25.png",
+   "videoSrc": "/eibasketball_25.webm",
+   "videoHevc": "/eibasketball_25.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 25,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 0.5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 1,
+    "uncommon": 17,
+    "rare": 66,
+    "epic": 112
+   },
+   "ev": 32.1444039136109
+  },
+  {
+   "code": "eipokemon_50",
+   "name": "EI Pokemon $50",
+   "shortName": "EI Pokemon $50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eipokemon_50.png",
+   "videoSrc": "/eipokemon_50.webm",
+   "videoHevc": "/eipokemon_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 1,
+    "uncommon": 35,
+    "rare": 838,
+    "epic": 22
+   },
+   "ev": 56.11180750550166
+  },
+  {
+   "code": "eidragonball_50",
+   "name": "eidragonball_50",
+   "shortName": "eidragonball_50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eidragonball_50.png",
+   "videoSrc": "/eidragonball_50.webm",
+   "videoHevc": "/eidragonball_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 70,
+    "uncommon": 148,
+    "rare": 114,
+    "epic": 101
+   },
+   "ev": 45.04342158151601
+  },
+  {
+   "code": "eionepiece_50",
+   "name": "eionepiece_50",
+   "shortName": "eionepiece_50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eionepiece_50.png",
+   "videoSrc": "/eionepiece_50.webm",
+   "videoHevc": "/eionepiece_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 465,
+    "uncommon": 416,
+    "rare": 250,
+    "epic": 115
+   },
+   "ev": 45.571912983562186
+  },
+  {
+   "code": "eiriftbound_50",
+   "name": "eiriftbound_50",
+   "shortName": "eiriftbound_50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eiriftbound_50.png",
+   "videoSrc": "/eiriftbound_50.webm",
+   "videoHevc": "/eiriftbound_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 87,
+    "uncommon": 133,
+    "rare": 129,
+    "epic": 219
+   },
+   "ev": 45.96799252427959
+  },
+  {
+   "code": "eibaseball_50",
+   "name": "EI Baseball $50",
+   "shortName": "EI Baseball $50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibaseball_50.png",
+   "videoSrc": "/eibaseball_50.webm",
+   "videoHevc": "/eibaseball_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 29,
+    "uncommon": 59,
+    "rare": 54,
+    "epic": 105
+   },
+   "ev": 63.67541752977158
+  },
+  {
+   "code": "onepiece_50",
+   "name": "One Piece 50",
+   "shortName": "One Piece 50",
+   "mobile_name": "One Piece 50",
+   "image": "",
+   "thumbnailUrl": "/onepiece_50.png",
+   "videoSrc": "/onepiece_50.webm",
+   "videoHevc": "/onepiece_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": true,
+   "owner": "HWPRgtDGpBm8mByTGS57BWCsijMo53qPPSbskWDukfTc",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "One Piece",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 85,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 578,
+    "uncommon": 835,
+    "rare": 709,
+    "epic": 188
+   },
+   "ev": 62.1107386495727
+  },
+  {
+   "code": "eilorcana_50",
+   "name": "eilorcana_50",
+   "shortName": "eilorcana_50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eilorcana_50.png",
+   "videoSrc": "/eilorcana_50.webm",
+   "videoHevc": "/eilorcana_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 98,
+    "uncommon": 87,
+    "rare": 133,
+    "epic": 101
+   },
+   "ev": 45.24420417712576
+  },
+  {
+   "code": "eibasketball_50",
+   "name": "EI Basketball $50",
+   "shortName": "EI Basketball $50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibasketball_50.png",
+   "videoSrc": "/eibasketball_50.webm",
+   "videoHevc": "/eibasketball_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 17,
+    "uncommon": 55,
+    "rare": 63,
+    "epic": 107
+   },
+   "ev": 63.75088520364248
+  },
+  {
+   "code": "eifootball_50",
+   "name": "EI Football $50",
+   "shortName": "EI Football $50",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eifootball_50.png",
+   "videoSrc": "/eifootball_50.webm",
+   "videoHevc": "/eifootball_50.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 50,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 1,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 6,
+    "uncommon": 55,
+    "rare": 54,
+    "epic": 95
+   },
+   "ev": 66.4653807017544
+  },
+  {
+   "code": "static_65",
+   "name": "Test Machine",
+   "shortName": "Test Machine",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/static_65.png",
+   "videoSrc": "/static_65.webm",
+   "videoHevc": "/static_65.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "5Kp9FbQ2oEKt6XnEvbovsnkpewW3wm9bg4ff3c3hAPbt",
+   "isPartner": false,
+   "adoptable": true,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 65,
+   "contains": 1,
+   "instantBuyback": 90,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": true,
+   "pointsMultiplier": 1.3,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 32.5,
+     "end": 65
+    },
+    "uncommon": {
+     "start": 65,
+     "end": 130
+    },
+    "rare": {
+     "start": 130,
+     "end": 325
+    },
+    "epic": {
+     "start": 325,
+     "end": 6501
+    }
+   },
+   "stock": {
+    "common": 554,
+    "uncommon": 3062,
+    "rare": 38,
+    "epic": 721
+   },
+   "ev": 66
+  },
+  {
+   "code": "test_100",
+   "name": "Test 100",
+   "shortName": "Test 100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/test_100.png",
+   "videoSrc": "/test_100.webm",
+   "videoHevc": "/test_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "5Kp9FbQ2oEKt6XnEvbovsnkpewW3wm9bg4ff3c3hAPbt",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 90,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 0
+   },
+   "ev": 0
+  },
+  {
+   "code": "eilorcana_100",
+   "name": "eilorcana_100",
+   "shortName": "eilorcana_100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eilorcana_100.png",
+   "videoSrc": "/eilorcana_100.webm",
+   "videoHevc": "/eilorcana_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 80,
+    "uncommon": 66,
+    "rare": 53,
+    "epic": 32
+   },
+   "ev": 90.34557420847628
+  },
+  {
+   "code": "eidragonball_100",
+   "name": "eidragonball_100",
+   "shortName": "eidragonball_100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eidragonball_100.png",
+   "videoSrc": "/eidragonball_100.webm",
+   "videoHevc": "/eidragonball_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 135,
+    "uncommon": 80,
+    "rare": 116,
+    "epic": 33
+   },
+   "ev": 89.64206687565309
+  },
+  {
+   "code": "test_3",
+   "name": "Test 3",
+   "shortName": "Test 3",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/test_3.png",
+   "videoSrc": "/test_3.webm",
+   "videoHevc": "/test_3.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "5Kp9FbQ2oEKt6XnEvbovsnkpewW3wm9bg4ff3c3hAPbt",
+   "isPartner": false,
+   "adoptable": true,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 90,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": true,
+   "pointsMultiplier": 2,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 0
+   },
+   "ev": 102
+  },
+  {
+   "code": "eibasketball_100",
+   "name": "EI Basketball $100",
+   "shortName": "EI Basketball $100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibasketball_100.png",
+   "videoSrc": "/eibasketball_100.webm",
+   "videoHevc": "/eibasketball_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 55,
+    "uncommon": 35,
+    "rare": 35,
+    "epic": 109
+   },
+   "ev": 109.86738476111043
+  },
+  {
+   "code": "eifootball_100",
+   "name": "EI Football $100",
+   "shortName": "EI Football $100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eifootball_100.png",
+   "videoSrc": "/eifootball_100.webm",
+   "videoHevc": "/eifootball_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 55,
+    "uncommon": 30,
+    "rare": 34,
+    "epic": 94
+   },
+   "ev": 113.92010575719652
+  },
+  {
+   "code": "eibaseball_100",
+   "name": "EI Baseball $100",
+   "shortName": "EI Baseball $100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibaseball_100.png",
+   "videoSrc": "/eibaseball_100.webm",
+   "videoHevc": "/eibaseball_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 59,
+    "uncommon": 30,
+    "rare": 35,
+    "epic": 102
+   },
+   "ev": 114.17252082276978
+  },
+  {
+   "code": "eipokemon_100",
+   "name": "EI Pokemon $100",
+   "shortName": "EI Pokemon $100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eipokemon_100.png",
+   "videoSrc": "/eipokemon_100.webm",
+   "videoHevc": "/eipokemon_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 986,
+    "uncommon": 838,
+    "rare": 88,
+    "epic": 375
+   },
+   "ev": 92.00001470031525
+  },
+  {
+   "code": "eionepiece_100",
+   "name": "eionepiece_100",
+   "shortName": "eionepiece_100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eionepiece_100.png",
+   "videoSrc": "/eionepiece_100.webm",
+   "videoHevc": "/eionepiece_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 596,
+    "uncommon": 148,
+    "rare": 266,
+    "epic": 134
+   },
+   "ev": 89.43281299863345
+  },
+  {
+   "code": "eiriftbound_100",
+   "name": "eiriftbound_100",
+   "shortName": "eiriftbound_100",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eiriftbound_100.png",
+   "videoSrc": "/eiriftbound_100.webm",
+   "videoHevc": "/eiriftbound_100.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 100,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 2,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 269,
+    "uncommon": 36,
+    "rare": 46,
+    "epic": 243
+   },
+   "ev": 91.98538843047383
+  },
+  {
+   "code": "eibasketball_250",
+   "name": "EI Basketball $250",
+   "shortName": "EI Basketball $250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibasketball_250.png",
+   "videoSrc": "/eibasketball_250.webm",
+   "videoHevc": "/eibasketball_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 52,
+    "uncommon": 7,
+    "rare": 53,
+    "epic": 64
+   },
+   "ev": 289.3994804297118
+  },
+  {
+   "code": "eibaseball_250",
+   "name": "EI Baseball $250",
+   "shortName": "EI Baseball $250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibaseball_250.png",
+   "videoSrc": "/eibaseball_250.webm",
+   "videoHevc": "/eibaseball_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 53,
+    "uncommon": 11,
+    "rare": 42,
+    "epic": 69
+   },
+   "ev": 279.29916049881217
+  },
+  {
+   "code": "eifootball_250",
+   "name": "EI Football $250",
+   "shortName": "EI Football $250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eifootball_250.png",
+   "videoSrc": "/eifootball_250.webm",
+   "videoHevc": "/eifootball_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 48,
+    "uncommon": 10,
+    "rare": 42,
+    "epic": 59
+   },
+   "ev": 282.18419975786924
+  },
+  {
+   "code": "eidragonball_250",
+   "name": "eidragonball_250",
+   "shortName": "eidragonball_250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eidragonball_250.png",
+   "videoSrc": "/eidragonball_250.webm",
+   "videoHevc": "/eidragonball_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 187,
+    "uncommon": 51,
+    "rare": 34,
+    "epic": 15
+   },
+   "ev": 235.45542399286992
+  },
+  {
+   "code": "eilorcana_250",
+   "name": "eilorcana_250",
+   "shortName": "eilorcana_250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eilorcana_250.png",
+   "videoSrc": "/eilorcana_250.webm",
+   "videoHevc": "/eilorcana_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 115,
+    "uncommon": 59,
+    "rare": 33,
+    "epic": 17
+   },
+   "ev": 234.00452117888761
+  },
+  {
+   "code": "eionepiece_250",
+   "name": "eionepiece_250",
+   "shortName": "eionepiece_250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eionepiece_250.png",
+   "videoSrc": "/eionepiece_250.webm",
+   "videoHevc": "/eionepiece_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 56,
+    "uncommon": 99,
+    "rare": 28,
+    "epic": 323
+   },
+   "ev": 241.1685147391653
+  },
+  {
+   "code": "eipokemon_250",
+   "name": "EI Pokemon $250",
+   "shortName": "EI Pokemon $250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eipokemon_250.png",
+   "videoSrc": "/eipokemon_250.webm",
+   "videoHevc": "/eipokemon_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 294,
+    "uncommon": 121,
+    "rare": 326,
+    "epic": 645
+   },
+   "ev": 236.59445635316797
+  },
+  {
+   "code": "eiriftbound_250",
+   "name": "eiriftbound_250",
+   "shortName": "eiriftbound_250",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eiriftbound_250.png",
+   "videoSrc": "/eiriftbound_250.webm",
+   "videoHevc": "/eiriftbound_250.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 250,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 5,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 254,
+    "uncommon": 42,
+    "rare": 60,
+    "epic": 100
+   },
+   "ev": 234.7372468372704
+  },
+  {
+   "code": "eibaseball_1000",
+   "name": "EI Baseball $1000",
+   "shortName": "EI Baseball $1000",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibaseball_1000.png",
+   "videoSrc": "/eibaseball_1000.webm",
+   "videoHevc": "/eibaseball_1000.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 1000,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 20,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 40,
+    "uncommon": 36,
+    "rare": 26,
+    "epic": 14
+   },
+   "ev": 1127.5579137667887
+  },
+  {
+   "code": "eibasketball_1000",
+   "name": "EI Basketball $1000",
+   "shortName": "EI Basketball $1000",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eibasketball_1000.png",
+   "videoSrc": "/eibasketball_1000.webm",
+   "videoHevc": "/eibasketball_1000.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 1000,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 20,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 49,
+    "uncommon": 36,
+    "rare": 24,
+    "epic": 12
+   },
+   "ev": 1131.6440355442176
+  },
+  {
+   "code": "eifootball_1000",
+   "name": "EI Football $1000",
+   "shortName": "EI Football $1000",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eifootball_1000.png",
+   "videoSrc": "/eifootball_1000.webm",
+   "videoHevc": "/eifootball_1000.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": null,
+   "price": 1000,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 20,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 41,
+    "uncommon": 26,
+    "rare": 27,
+    "epic": 12
+   },
+   "ev": 1114.0386013480647
+  },
+  {
+   "code": "eipokemon_1000",
+   "name": "EI Pokemon $1000",
+   "shortName": "EI Pokemon $1000",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eipokemon_1000.png",
+   "videoSrc": "/eipokemon_1000.webm",
+   "videoHevc": "/eipokemon_1000.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 1000,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 20,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 273,
+    "uncommon": 212,
+    "rare": 39,
+    "epic": 109
+   },
+   "ev": 938.9693032852267
+  },
+  {
+   "code": "eionepiece_1000",
+   "name": "eionepiece_1000",
+   "shortName": "eionepiece_1000",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eionepiece_1000.png",
+   "videoSrc": "/eionepiece_1000.webm",
+   "videoHevc": "/eionepiece_1000.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 1000,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 20,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 267,
+    "uncommon": 51,
+    "rare": 43,
+    "epic": 42
+   },
+   "ev": 938.642922622967
+  },
+  {
+   "code": "eiriftbound_1000",
+   "name": "eiriftbound_1000",
+   "shortName": "eiriftbound_1000",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eiriftbound_1000.png",
+   "videoSrc": "/eiriftbound_1000.webm",
+   "videoHevc": "/eiriftbound_1000.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 1000,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 20,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 182,
+    "uncommon": 24,
+    "rare": 24,
+    "epic": 25
+   },
+   "ev": 962.9402790256414
+  },
+  {
+   "code": "eionepiece_2500",
+   "name": "eionepiece_2500",
+   "shortName": "eionepiece_2500",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eionepiece_2500.png",
+   "videoSrc": "/eionepiece_2500.webm",
+   "videoHevc": "/eionepiece_2500.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 2500,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 50,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 1250,
+     "end": 2500
+    },
+    "uncommon": {
+     "start": 2500,
+     "end": 5000
+    },
+    "rare": {
+     "start": 5000,
+     "end": 12500
+    },
+    "epic": {
+     "start": 12500,
+     "end": 250001
+    }
+   },
+   "stock": {
+    "common": 270,
+    "uncommon": 41,
+    "rare": 32,
+    "epic": 19
+   },
+   "ev": 2352.699211990087
+  },
+  {
+   "code": "eipokemon_2500",
+   "name": "EI Pokemon $2500",
+   "shortName": "EI Pokemon $2500",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eipokemon_2500.png",
+   "videoSrc": "/eipokemon_2500.webm",
+   "videoHevc": "/eipokemon_2500.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "By8ZMDk9pt3sY2vuKiwcYhzrTTH8bw648iH8nmbnh5wY",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 2500,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 50,
+   "lowThreshold": 1,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 1250,
+     "end": 2500
+    },
+    "uncommon": {
+     "start": 2500,
+     "end": 5000
+    },
+    "rare": {
+     "start": 5000,
+     "end": 12500
+    },
+    "epic": {
+     "start": 12500,
+     "end": 250001
+    }
+   },
+   "stock": {
+    "common": 212,
+    "uncommon": 114,
+    "rare": 55,
+    "epic": 50
+   },
+   "ev": 2350.260823936475
+  },
+  {
+   "code": "eipokemon_5000",
+   "name": "EI Pokemon $5000",
+   "shortName": "EI Pokemon $5000",
+   "mobile_name": null,
+   "image": "",
+   "thumbnailUrl": "/eipokemon_5000.png",
+   "videoSrc": "/eipokemon_5000.webm",
+   "videoHevc": "/eipokemon_5000.hevc.mp4",
+   "videoNobgWeb": null,
+   "videoNobgIos": null,
+   "videoNobgAndroid": null,
+   "imageNobg": null,
+   "public": false,
+   "owner": "Hv6RXaSPoZVm4tccVKJ5m4v1PyXujFr5w45N3t6T2Xjv",
+   "isPartner": false,
+   "adoptable": false,
+   "parentCode": null,
+   "menuOrder": null,
+   "menuCategory": "iGame",
+   "price": 5000,
+   "contains": 1,
+   "instantBuyback": 100,
+   "freeSpins": false,
+   "turboMode": true,
+   "fixedEv": false,
+   "pointsMultiplier": 100,
+   "lowThreshold": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 2500,
+     "end": 5000
+    },
+    "uncommon": {
+     "start": 5000,
+     "end": 10000
+    },
+    "rare": {
+     "start": 10000,
+     "end": 25000
+    },
+    "epic": {
+     "start": 25000,
+     "end": 500001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 0
+   },
+   "ev": 0
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { packArtFor, packInkFor } from "@/lib/packArt";
-import { PACK_H, PACK_W, packCategory, packLettering, packSealTransform } from "@/lib/packFace";
+import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
 import type { Pack } from "@/lib/packs";
 import { SEAL_KNOCKOUT } from "@/lib/seal";
 
@@ -25,8 +25,8 @@ const CRIMP = (() => {
 export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
   const art = packArtFor(pack.price);
   const style = { "--accent": accent, clipPath: art ? undefined : CRIMP } as CSSProperties;
-  if (art) return <PackFace src={art} price={pack.price} category={packCategory(pack.name)} />;
-  const category = packCategory(pack.name);
+  const category = pack.category.label;
+  if (art) return <PackFace src={art} price={pack.price} category={category} />;
   return (
     <div className="pack" style={style} aria-hidden="true">
       <span className="pack-foil" />

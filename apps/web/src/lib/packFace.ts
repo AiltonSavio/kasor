@@ -63,9 +63,6 @@ export const packSealTransform = () => {
   return { x: PACK_SEAL.cx - PACK_SEAL.size / 2, y: PACK_SEAL.cy - PACK_SEAL.size / 2, scale: s };
 };
 
-/** The franchise name from a pack's plain name ("One Piece Pack" is "One Piece"). */
-export const packCategory = (name: string): string => name.replace(/ Pack$/, "");
-
 /**
  * The pack art with its lettering drawn on, as a data URL, for the 3D pack's texture. Waits for the page's fonts so
  * the lettering uses the same faces as the page.

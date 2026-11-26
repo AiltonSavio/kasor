@@ -23,6 +23,7 @@ import {
   springStep,
   tapAction,
 } from "@/lib/carousel";
+import { dotWindow } from "@/lib/dots";
 import { accentFor, type Pack } from "@/lib/packs";
 import { packsVariant } from "@/lib/packsVariant";
 import { PackArt } from "./PackArt";
@@ -294,12 +295,12 @@ export function PackCarousel({
           : ""}
       </p>
       <div className="dots" aria-hidden="true">
-        {packs.map((p, i) => (
+        {dotWindow(packs.length, index).map(({ index: i, size }) => (
           <button
-            key={p.code}
+            key={packs[i]?.code ?? i}
             type="button"
             tabIndex={-1}
-            className={i === index ? "dot on" : "dot"}
+            className={`dot${i === index ? " on" : ""}${size === "full" ? "" : ` ${size}`}`}
             onClick={() => onIndex(i)}
           />
         ))}

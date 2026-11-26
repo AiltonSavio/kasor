@@ -87,7 +87,7 @@ export function mainnetTerms(n: TermsNames, emailOn: boolean = EMAIL_ON): TermsS
     {
       heading: "Loan limits",
       paragraphs: [
-        "A Loan is capped at $200 and all Loans together at $1,000. These limits can change, and the admin can change them without an upgrade.",
+        "A Loan is capped at $500 and all Loans together at $1,000. These limits can change, and the admin can change them without an upgrade.",
       ],
     },
     {

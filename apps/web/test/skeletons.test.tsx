@@ -107,6 +107,7 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
       "pack-info",
       "pack-title",
       "pack-facts",
+      "pack-borrow",
     ]) {
       expect(c).toContain(name);
     }

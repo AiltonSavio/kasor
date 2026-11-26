@@ -14,7 +14,7 @@ import {
 } from "react";
 import { browserStorage, createGuide, type GuideEnd, guideStepper, runWithGuide } from "@/lib/guideState";
 import { GUIDE_STEPS, type GuideFigure } from "@/lib/guideSteps";
-import { accentFor, type Pack } from "@/lib/packs";
+import { accentFor, categoryOf, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { Info } from "./Info";
 import { PackArt } from "./PackArt";
@@ -37,7 +37,12 @@ const GuideContext = createContext<GuideApi>({
 
 export const useGuide = () => useContext(GuideContext);
 
-const EXAMPLE_PACK = { code: "example", name: "Pokémon Pack", price: 50 } as Pack;
+const EXAMPLE_PACK = {
+  code: "example",
+  name: "Pokémon Pack",
+  category: categoryOf("pokemon_50"),
+  price: 50,
+} as Pack;
 
 /** A sample Card, marked as one so it never reads as the Player's own. */
 function ExampleCard({ check }: { check?: boolean }) {

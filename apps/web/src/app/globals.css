@@ -1136,6 +1136,15 @@ a.btn {
   transform: scale(1.25);
 }
 
+/* past seven packs the row is a window on the chosen one: its edge dots shrink where more packs lie beyond */
+.dot.small {
+  transform: scale(0.7);
+}
+
+.dot.tiny {
+  transform: scale(0.45);
+}
+
 /* the carousel's keyboard focus is one ring, on the active dot: the viewport and the packs draw none */
 .carousel-viewport:focus-visible {
   outline: none;
@@ -1177,6 +1186,19 @@ a.btn {
   color: #d2dbe4;
   font-size: 16px;
   line-height: 1.35;
+}
+
+/* what a common pull lets the Player borrow, the pack's one money fact, its amount in brass */
+.pack-borrow {
+  color: #d2dbe4;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.pack-borrow-amount {
+  color: var(--brass);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .btn.rip {

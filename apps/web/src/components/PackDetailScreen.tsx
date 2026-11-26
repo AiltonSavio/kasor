@@ -7,6 +7,7 @@ import { TIERS, tierStyle } from "@/lib/rarity";
 import { HOME } from "@/lib/routes";
 import { CoreNote } from "./CoreNote";
 import { PackArt } from "./PackArt";
+import { PackBorrow } from "./PackBorrow";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
 import { preloadRip3D } from "./rip3d/Rip3D";
@@ -91,6 +92,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
             </span>
           </p>
           <CoreNote share={pack.coreShare} />
+          <PackBorrow pack={pack} />
           <div className="pack-page-art">
             <PackArt pack={pack} accent={accentFor(pack.price)} />
           </div>

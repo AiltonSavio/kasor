@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import type { Reveal } from "@/lib/flow";
-import { packCategory } from "@/lib/packFace";
 import { accentFor, type Pack } from "@/lib/packs";
 import { fetchRipFacts, ripDetails } from "@/lib/ripDetails";
 import { tickerLine } from "@/lib/ticker";
@@ -114,7 +113,7 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
   return (
     <Rip3D
       price={active.pack.price}
-      category={packCategory(active.pack.name)}
+      category={active.pack.category.label}
       accent={accentFor(active.pack.price)}
       card={card}
       status={active.status}

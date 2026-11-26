@@ -25,7 +25,7 @@ export const SPEC_LIMITS: Limits = {
   maxDrawBps: 7500,
   feeBps: 100,
   minDraw: 5_000_000n,
-  maxLoan: 200_000_000n,
+  maxLoan: 500_000_000n,
   maxOutstanding: 1_000_000_000n,
   windowBufferSecs: 4n * 3600n,
   minTimeLeftSecs: 2n * 3600n,

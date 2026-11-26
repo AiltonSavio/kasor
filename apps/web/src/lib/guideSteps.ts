@@ -48,6 +48,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     title: "Borrow up to 75%",
+    line: "Of the Buyback Price, and at most $500 a Loan.",
     figure: {
       kind: "borrow",
       price: "$51",

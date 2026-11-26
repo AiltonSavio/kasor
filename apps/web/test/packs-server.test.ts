@@ -10,8 +10,11 @@ import {
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
 
 type Options = Parameters<typeof listPacksFor>[0];
+/** No wait between requests: a test's fake service has no limit. */
+const free = { acquire: async () => undefined };
 /** Every machine counts as Core unless a test says otherwise. */
-const listPacks = (options: Options = {}) => listPacksFor({ isCoreMachine: async () => true, ...options });
+const listPacks = (options: Options = {}) =>
+  listPacksFor({ isCoreMachine: async () => true, limiter: free, ...options });
 
 /** A fake Collector Crypt: the machine list, and generatePack answering by code. */
 function fakeCc(emptyCodes: Set<string>) {
@@ -30,25 +33,32 @@ function fakeCc(emptyCodes: Set<string>) {
 }
 
 describe("listPacks", () => {
-  it("offers one confirmed pack per price, cheapest first, never above the ceiling", async () => {
+  it("offers every confirmed machine, by category then price, at every price, with its category", async () => {
     const cc = fakeCc(new Set(["pokemon_250", "onepiece_250"]));
     const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 1_000_000_000 });
-    expect(packs.map((p) => p.price)).toEqual([...packs.map((p) => p.price)].sort((a, b) => a - b));
-    expect(new Set(packs.map((p) => p.price)).size).toBe(packs.length);
-    expect(packs.every((p) => p.price <= 250)).toBe(true);
-    expect(packs.map((p) => p.code)).not.toContain("pokemon_250");
-    expect(packs.find((p) => p.price === 50)?.code).toBe("onepiece_50");
-    expect(packs.find((p) => p.price === 250)?.code).not.toBe("onepiece_250");
+    const codes = packs.map((p) => p.code);
+    expect(codes).not.toContain("pokemon_250");
+    expect(codes).not.toContain("onepiece_250");
+    expect(codes).toEqual(
+      expect.arrayContaining(["onepiece_50", "eionepiece_50", "eibaseball_50", "eionepiece_2500"]),
+    );
+    const keys = packs.map((p) => [p.category.order, p.price] as const);
+    expect(keys).toEqual([...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+    expect(new Set(packs.map((p) => p.category.id))).toEqual(
+      new Set(["pokemon", "onepiece", "riftbound", "baseball", "football", "basketball"]),
+    );
+    // Every candidate is probed once: none is skipped because another at its price already rips.
+    expect(new Set(cc.probed).size).toBe(cc.probed.length);
   });
 
-  it("does not ask again within the cache time, and asks again after it", async () => {
+  it("does not ask again within the cache time (twenty minutes for a pack that rips), and asks again after it", async () => {
     const cc = fakeCc(new Set());
     await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 });
     const first = cc.probed.length;
-    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 60_000 });
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 19 * 60_000 });
     expect(cc.probed.length).toBe(first);
-    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 6 * 60_000 });
-    expect(cc.probed.length).toBeGreaterThan(first);
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 21 * 60_000 });
+    expect(cc.probed.length).toBe(2 * first);
   });
 
   it("leaves out a machine reported empty at rip time, until the short cache runs out", async () => {
@@ -85,7 +95,6 @@ describe("listPacks on mainnet", () => {
     expect(cc.probed).toEqual([]);
     expect(packs.length).toBeGreaterThan(0);
     expect(packs.every((p) => p.isPublic)).toBe(true);
-    expect(packs.every((p) => p.price <= 250)).toBe(true);
   });
 
   it("drops a machine a rip found empty, then offers it again once the short memory has run out", async () => {
@@ -96,7 +105,12 @@ describe("listPacks on mainnet", () => {
     markEmpty(code, t + 100);
     const during = await listPacks({ fetchFn: cc.fetchFn, now: () => t + 1000, network: "mainnet" });
     expect(during.map((p) => p.code)).not.toContain(code);
-    const after = await listPacks({ fetchFn: cc.fetchFn, now: () => t + 61_000, network: "mainnet" });
+    const after = await listPacks({
+      fetchFn: cc.fetchFn,
+      limiter: free,
+      now: () => t + 5 * 60_000 + 1000,
+      network: "mainnet",
+    });
     expect(after.map((p) => p.code)).toContain(code);
     expect(cc.probed).toEqual([]);
   });
@@ -109,24 +123,25 @@ describe("listPacks on mainnet", () => {
 });
 
 describe("listPacks offers only machines whose cards are Core", () => {
-  it("drops a machine with a non-Core card and chooses the next candidate at that price", async () => {
+  it("drops a machine with a non-Core card and keeps the rest", async () => {
     const cc = fakeCc(new Set());
     const before = await listPacks({ fetchFn: cc.fetchFn, now: () => 11_000_000_000 });
     const dropped = before.find((p) => p.price === 100)?.code;
     expect(dropped).toBeTruthy();
     const after = await listPacks({
       fetchFn: cc.fetchFn,
-      now: () => 11_000_000_000 + 10 * 60_000,
+      limiter: free,
+      now: () => 11_000_000_000 + 30 * 60_000,
       isCoreMachine: async (code) => code !== dropped,
     });
-    expect(after.map((p) => p.code)).not.toContain(dropped);
-    expect(after.find((p) => p.price === 100)?.code).not.toBe(dropped);
+    expect(after.map((p) => p.code)).toEqual(before.map((p) => p.code).filter((c) => c !== dropped));
   });
 
-  it("offers no pack at a price when no candidate there is Core, or can be read", async () => {
+  it("offers nothing when no candidate is Core, or can be read", async () => {
     const cc = fakeCc(new Set());
     const packs = await listPacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => 12_000_000_000,
       isCoreMachine: async () => false,
     });
@@ -137,6 +152,7 @@ describe("listPacks offers only machines whose cards are Core", () => {
     const cc = fakeCc(new Set());
     await listPacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => 13_000_000_000,
       isCoreMachine: async (code) => code !== "onepiece_50",
     });
@@ -149,6 +165,7 @@ describe("a machine whose Core check could not be read", () => {
     const cc = fakeCc(new Set());
     const result = await evaluatePacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => 20_000_000_000,
       isCoreMachine: async (code) => (code === "eipokemon_100" ? undefined : true),
     });
@@ -159,6 +176,7 @@ describe("a machine whose Core check could not be read", () => {
     const cc = fakeCc(new Set());
     const result = await evaluatePacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => 21_000_000_000,
       isCoreMachine: async (code) => code !== "onepiece_50",
     });
@@ -183,7 +201,12 @@ describe("currentPacks: never a partial row", () => {
       await g.open;
       return true;
     };
-    const first = currentPacks({ fetchFn: cc.fetchFn, now: () => 30_000_000_000, isCoreMachine: slow });
+    const first = currentPacks({
+      fetchFn: cc.fetchFn,
+      limiter: free,
+      now: () => 30_000_000_000,
+      isCoreMachine: slow,
+    });
     let settled = false;
     void first.then(() => {
       settled = true;
@@ -198,10 +221,16 @@ describe("currentPacks: never a partial row", () => {
   it("answers from the last good list when a later check fails, and refreshes in the background", async () => {
     const cc = fakeCc(new Set());
     const t = 31_000_000_000;
-    const good = await currentPacks({ fetchFn: cc.fetchFn, now: () => t, isCoreMachine: async () => true });
+    const good = await currentPacks({
+      fetchFn: cc.fetchFn,
+      limiter: free,
+      now: () => t,
+      isCoreMachine: async () => true,
+    });
     expect(good.length).toBeGreaterThan(2);
     const during = await currentPacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => t + 5 * 60_000,
       isCoreMachine: async () => undefined,
     });
@@ -213,11 +242,13 @@ describe("currentPacks: never a partial row", () => {
     const t = 32_000_000_000;
     const partial = await currentPacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => t,
       isCoreMachine: async (code) => (code.endsWith("_100") ? undefined : true),
     });
     const next = await currentPacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => t + 1000,
       isCoreMachine: async () => true,
     });
@@ -227,11 +258,17 @@ describe("currentPacks: never a partial row", () => {
   it("drops a machine a rip found empty from the list at once", async () => {
     const cc = fakeCc(new Set());
     const t = 33_000_000_000;
-    const before = await currentPacks({ fetchFn: cc.fetchFn, now: () => t, isCoreMachine: async () => true });
+    const before = await currentPacks({
+      fetchFn: cc.fetchFn,
+      limiter: free,
+      now: () => t,
+      isCoreMachine: async () => true,
+    });
     const victim = before[0]?.code ?? "";
     markEmpty(victim, t + 1000);
     const after = await currentPacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => t + 2000,
       isCoreMachine: async () => true,
     });
@@ -239,14 +276,15 @@ describe("currentPacks: never a partial row", () => {
   });
 });
 
-describe("a cold evaluation checks the prices side by side", () => {
-  it("asks about machines at different prices at the same time, not one after another", async () => {
+describe("a cold evaluation checks a few machines at a time", () => {
+  it("asks about several machines at once, never more than four", async () => {
     forgetPackList();
     const cc = fakeCc(new Set());
     let running = 0;
     let peak = 0;
     await evaluatePacks({
       fetchFn: cc.fetchFn,
+      limiter: free,
       now: () => 13_000_000_000,
       coreVerdict: async () => {
         running++;
@@ -257,5 +295,76 @@ describe("a cold evaluation checks the prices side by side", () => {
       },
     });
     expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("the checked-in Core verdicts", () => {
+  it("picks the verdict for whether the Attestor lends against pNFTs, and nothing for a machine it does not list", async () => {
+    const { checkedInVerdict } = await import("../src/server/packCoreVerdicts");
+    const table = {
+      devnet: {
+        eipokemon_50: {
+          date: "2026-11-26",
+          core: { shown: false, share: 0.8, method: "pulls" as const },
+          pnft: { shown: true, share: 0.98, method: "pulls" as const },
+        },
+      },
+      mainnet: {},
+    };
+    expect(checkedInVerdict("devnet", "eipokemon_50", false, table)?.shown).toBe(false);
+    expect(checkedInVerdict("devnet", "eipokemon_50", true, table)?.share).toBe(0.98);
+    expect(checkedInVerdict("devnet", "eiwidgets_50", true, table)).toBeUndefined();
+    expect(checkedInVerdict("mainnet", "eipokemon_50", true, table)).toBeUndefined();
+  });
+
+  it("lists every devnet machine the app could offer when it was written, so a cold start sends no Core check", async () => {
+    const { checkedInVerdict } = await import("../src/server/packCoreVerdicts");
+    const { candidates, parseMachines } = await import("../src/lib/packs");
+    // The machine list the verdicts were written from: `pnpm pack-core` writes both.
+    const today = (await import("./fixtures/pack-core-machines-devnet.json")).default;
+    const names = Object.fromEntries(
+      (today.machines as { code: string; name: string }[]).map((m) => [m.code, m.name]),
+    );
+    const missing = candidates(parseMachines(today), names).filter(
+      (p) => checkedInVerdict("devnet", p.code, false) === undefined,
+    );
+    expect(missing.map((p) => p.code)).toEqual([]);
+  });
+});
+
+describe("the probes share Collector Crypt's limit with every other read", () => {
+  it("asks the limiter before each probe", async () => {
+    forgetPackList();
+    const cc = fakeCc(new Set());
+    let asked = 0;
+    await evaluatePacks({
+      fetchFn: cc.fetchFn,
+      now: () => 40_000_000_000,
+      isCoreMachine: async () => true,
+      limiter: {
+        acquire: async () => {
+          asked++;
+        },
+      },
+    });
+    expect(asked).toBe(cc.probed.length);
+    expect(asked).toBeGreaterThan(20);
+  });
+
+  it("a probe that could not be asked (refused, offline) leaves the evaluation incomplete, so the row never shrinks", async () => {
+    const machinesOnly = (async (url: string) =>
+      String(url).endsWith("/api/machines")
+        ? new Response(JSON.stringify(machines), { status: 200 })
+        : new Response(JSON.stringify({ error: "Too many requests" }), {
+            status: 429,
+          })) as unknown as typeof fetch;
+    const result = await evaluatePacks({
+      fetchFn: machinesOnly,
+      now: () => 41_000_000_000,
+      isCoreMachine: async () => true,
+      limiter: free,
+    });
+    expect(result.complete).toBe(false);
   });
 });

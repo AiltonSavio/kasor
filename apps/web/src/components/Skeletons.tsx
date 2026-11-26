@@ -165,6 +165,9 @@ function PackInfoSkeleton() {
         <SkLine width="18.5em" />
         <SkInfo />
       </p>
+      <p className="pack-borrow">
+        <SkLine width="17em" />
+      </p>
       <RipButtonSkeleton />
     </div>
   );
@@ -218,6 +221,9 @@ export function PackPageSkeleton() {
         <SkLine width="18.5em" />
       </p>
       <SkInfo />
+      <p className="pack-borrow">
+        <SkLine width="17em" />
+      </p>
       <div className="pack-page-art">
         <Skeleton className="sk-pack" />
       </div>

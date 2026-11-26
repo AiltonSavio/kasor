@@ -1,26 +1,22 @@
 // The pack list: Collector Crypt's machines, narrowed to the ones that can be ripped right now. A machine's stock does
 // not say so (devnet's pokemon_250 lists 424 common cards and answers "Machine is empty"), so the server asks
 // `generatePack` with a throwaway address and caches the answer (devnet only: a mainnet build sends no made-up pack
-// requests and decides by stock; see `packPolicy`). Success is remembered for five minutes, a refusal for
-// one, so a machine that fills or empties shows up soon and Collector Crypt's 50-requests-per-ten-minutes limit holds.
+// requests and decides by stock; see `packPolicy`). With every rippable machine offered (about 30 on devnet), a success is
+// remembered for twenty minutes and a refusal for five, so the probes stay well inside Collector Crypt's
+// 50-requests-per-ten-minutes limit; a rip that finds a machine empty drops it at once (`markEmpty`).
 import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import {
-  candidateGroups,
-  choosePacks,
-  type Network,
-  PACK_PRICE_CEILING,
-  type Pack,
-  packPolicy,
-  parseMachines,
-} from "../lib/packs";
+import { candidates, type Network, offeredPacks, type Pack, packPolicy, parseMachines } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
-import { machineVerdict } from "./packCards";
+import { ccLimiter, type Limiter, machineVerdict } from "./packCards";
+import { checkedInVerdict } from "./packCoreVerdicts";
 
 type Probe = { rippable: boolean; at: number };
 const cache = new Map<string, Probe>();
-const OK_MS = 5 * 60_000;
-const REFUSED_MS = 60_000;
+const OK_MS = 20 * 60_000;
+const REFUSED_MS = 5 * 60_000;
+/** How many machines are checked at once: enough for a quick list, few enough not to burst the service's limit. */
+const AT_ONCE = 4;
 
 const fresh = (p: Probe | undefined, now: number) => p && now - p.at < (p.rippable ? OK_MS : REFUSED_MS);
 
@@ -28,8 +24,10 @@ const fresh = (p: Probe | undefined, now: number) => p && now - p.at < (p.rippab
 export async function probeMachine(
   code: string,
   fetchFn: typeof fetch = fetch,
+  limiter: Limiter = ccLimiter,
 ): Promise<boolean | undefined> {
   try {
+    await limiter.acquire();
     const res = await fetchFn(`${CC_API}/api/generatePack`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -60,7 +58,8 @@ export async function evaluatePacks(
   options: {
     now?: () => number;
     fetchFn?: typeof fetch;
-    ceiling?: number;
+    /** Spaces the probes under Collector Crypt's limit; tests pass one that never waits. */
+    limiter?: Limiter;
     network?: Network;
     /** The machine's Core verdict (share of its pulls that are Core, and whether it is shown). Undefined is unknown. */
     coreVerdict?: (pack: Pack) => Promise<CoreVerdict | undefined>;
@@ -68,7 +67,8 @@ export async function evaluatePacks(
     isCoreMachine?: (code: string) => Promise<boolean | undefined>;
   } = {},
 ): Promise<Evaluation> {
-  const policy = packPolicy(options.network ?? NETWORK);
+  const network = options.network ?? NETWORK;
+  const policy = packPolicy(network);
   const now = (options.now ?? Date.now)();
   const fetchFn = options.fetchFn ?? fetch;
   const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
@@ -79,12 +79,7 @@ export async function evaluatePacks(
       m.code && m.name ? [[m.code, m.name] as const] : [],
     ),
   );
-  const groups = candidateGroups(
-    parseMachines(body),
-    options.ceiling ?? PACK_PRICE_CEILING,
-    names,
-    policy.partnerMachines,
-  );
+  const list = candidates(parseMachines(body), names, policy.partnerMachines);
   const verdictOf =
     options.coreVerdict ??
     (options.isCoreMachine
@@ -92,49 +87,54 @@ export async function evaluatePacks(
           const core = await options.isCoreMachine?.(pack.code);
           return core === undefined ? undefined : { shown: core, share: core ? 1 : 0, method: "pulls" };
         }
-      : async (pack: Pack) =>
-          machineVerdict(
-            { code: pack.code, odds: Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds])) },
-            { now: () => now, fetchFn, pnftEnabled: (await attestorCapabilities()).pnft },
-          ));
+      : async (pack: Pack) => {
+          const pnftEnabled = (await attestorCapabilities()).pnft;
+          // The checked-in verdict first, so a cold start sends no Core checks; a machine it does not list is checked live.
+          return (
+            checkedInVerdict(network, pack.code, pnftEnabled) ??
+            machineVerdict(
+              { code: pack.code, odds: Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds])) },
+              { now: () => now, fetchFn, pnftEnabled },
+            )
+          );
+        });
   const shares = new Map<string, number>();
   let complete = true;
   const rippable = new Set<string>();
-  // Each price is decided on its own, so the prices are checked side by side; within one price the candidates go in order.
-  await Promise.all(
-    groups.map(async (group) => {
-      for (const pack of group) {
-        // A pull we cannot hold is a pack where Borrow and trade never appears: such a machine is skipped before it is probed.
-        const verdict = await verdictOf(pack);
-        if (verdict === undefined || verdict.shown === undefined) {
-          complete = false;
-          continue;
-        }
-        if (!verdict.shown) continue;
-        if (verdict.share !== undefined) shares.set(pack.code, verdict.share);
-        if (!policy.probe) {
-          // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
-          const reported = cache.get(pack.code);
-          if (reported && !reported.rippable && fresh(reported, now)) continue;
-          rippable.add(pack.code);
-          break;
-        }
-        let known = cache.get(pack.code);
-        if (!fresh(known, now)) {
-          const answer = await probeMachine(pack.code, fetchFn);
-          if (answer !== undefined) {
-            known = { rippable: answer, at: now };
-            cache.set(pack.code, known);
-          }
-        }
-        if (known?.rippable) {
-          rippable.add(pack.code);
-          break; // one pack per price: no need to probe the rest of this price
-        }
+  // Every machine is decided on its own; a few at a time, so a cold list is quick without bursting the service's limit.
+  const check = async (pack: Pack) => {
+    // A pull we cannot hold is a pack where Borrow and trade never appears: such a machine is skipped before it is probed.
+    const verdict = await verdictOf(pack);
+    if (verdict === undefined || verdict.shown === undefined) {
+      complete = false;
+      return;
+    }
+    if (!verdict.shown) return;
+    if (verdict.share !== undefined) shares.set(pack.code, verdict.share);
+    if (!policy.probe) {
+      // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
+      const reported = cache.get(pack.code);
+      if (!(reported && !reported.rippable && fresh(reported, now))) rippable.add(pack.code);
+      return;
+    }
+    let known = cache.get(pack.code);
+    if (!fresh(known, now)) {
+      const answer = await probeMachine(pack.code, fetchFn, options.limiter);
+      if (answer === undefined) complete = false;
+      else {
+        known = { rippable: answer, at: now };
+        cache.set(pack.code, known);
       }
+    }
+    if (known?.rippable) rippable.add(pack.code);
+  };
+  const queue = [...list];
+  await Promise.all(
+    Array.from({ length: Math.min(AT_ONCE, queue.length) }, async () => {
+      for (let pack = queue.shift(); pack; pack = queue.shift()) await check(pack);
     }),
   );
-  const chosen = choosePacks(groups, rippable).map((p) => {
+  const chosen = offeredPacks(list, rippable).map((p) => {
     const coreShare = shares.get(p.code);
     return coreShare === undefined ? p : { ...p, coreShare };
   });
