@@ -57,15 +57,17 @@ export function PackScreen(p: PackScreenProps) {
             <div className="pack-info" key={`info-${pack.code}`}>
               <h1 className="pack-title">{pack.name}</h1>
               <p className="pack-facts">
-                A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
+                <span className="facts-long">A common pull is worth </span>
+                <span className="facts-short">Common pull </span>
+                {formatRange(commonRange(pack).from, commonRange(pack).to)}
                 <span aria-hidden="true"> · </span>
                 <span className="nowrap">
                   <span className="tier-word" style={tierStyle("epic")}>
                     {TIERS.epic.name}
                   </span>{" "}
                   {formatOdds(epicOdds(pack))}
+                  <CoreNote share={pack.coreShare} />
                 </span>
-                <CoreNote share={pack.coreShare} />
               </p>
               {p.error ? (
                 <p className="error" role="alert">

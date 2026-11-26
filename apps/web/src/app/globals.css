@@ -746,6 +746,26 @@ a.btn {
   white-space: nowrap;
 }
 
+/* an (i) kept on the line of its last word still opens a popover that wraps */
+.nowrap .info-pop {
+  white-space: normal;
+}
+
+/* a phone says the pack's facts in fewer words, so they stay on one line up to the dearest pack */
+.facts-short {
+  display: none;
+}
+
+@media (max-width: 440px) {
+  .facts-long {
+    display: none;
+  }
+
+  .facts-short {
+    display: inline;
+  }
+}
+
 .packs-screen {
   position: relative;
   max-width: 1200px;
@@ -921,12 +941,6 @@ a.btn {
   pointer-events: none;
 }
 
-.carousel-viewport:focus-visible .pack-lift.selected .vault-case {
-  outline: 2px solid var(--brass);
-  outline-offset: 4px;
-  border-radius: 6px;
-}
-
 .vault-pack {
   position: absolute;
   left: 22%;
@@ -1044,11 +1058,6 @@ a.btn {
   filter: brightness(var(--dim)) drop-shadow(0 14px 16px rgb(0 0 0 / 0.5));
 }
 
-.packs-free .carousel-viewport:focus-visible .pack-lift.selected .vault-pack {
-  outline: 2px solid var(--brass);
-  outline-offset: 6px;
-  border-radius: 6px;
-}
 
 .pack {
   position: relative;
@@ -1140,8 +1149,13 @@ a.btn {
   transform: scale(1.25);
 }
 
+/* the carousel's keyboard focus is one ring, on the active dot: the viewport and the packs draw none */
+.carousel-viewport:focus-visible {
+  outline: none;
+}
+
 .carousel-viewport:focus-visible ~ .dots .dot.on {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--brass);
   outline-offset: 3px;
 }
 
@@ -4238,11 +4252,12 @@ body:has(.pinned-bar) {
   transition: opacity 200ms var(--ease-out);
 }
 
+/* above the pack, under the hint, so it never lies on the pack's seal or price */
 .rip3d-status {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: max(72px, calc(env(safe-area-inset-bottom) + 56px));
+  top: calc(17% + 30px);
   margin: 0;
   text-align: center;
   color: var(--muted);
