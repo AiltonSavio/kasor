@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { payingLine } from "@/lib/approval";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claim";
 import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/flow";
+import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
@@ -19,6 +20,7 @@ import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
 import { cardPath, packPath } from "@/lib/routes";
+import { expectShare, rememberShare } from "@/lib/shareSpace";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
@@ -47,7 +49,13 @@ export function App({
   const ripper = useRip();
   const [error, setError] = useState<string>();
   const [leaving, setLeaving] = useState(false);
-  const [claimable, setClaimable] = useState<bigint>(0n);
+  /** What waits for the Player; undefined while it is read. */
+  const [claimable, setClaimable] = useState<bigint>();
+  // Read from storage before the first paint (not during render, which the server also does), so the place is kept from the start.
+  const [shareExpected, setShareExpected] = useState(false);
+  useLayoutEffect(() => {
+    setShareExpected(expectShare(browserStore(), wallet?.address));
+  }, [wallet]);
   const [packs, setPacks] = useState<Pack[]>();
   const [packsError, setPacksError] = useState(false);
   /** The chosen pack, by its machine code: a position would name another machine once the list changes under it. */
@@ -68,7 +76,9 @@ export function App({
   const refreshClaim = useCallback(async () => {
     if (!wallet) return setClaimable(0n);
     try {
-      setClaimable(await readClaimBalance(wallet.address));
+      const amount = await readClaimBalance(wallet.address);
+      rememberShare(browserStore(), wallet.address, amount);
+      setClaimable(amount);
     } catch {
       setClaimable(0n);
     }
@@ -234,7 +244,7 @@ export function App({
           el ? { hero: { el, name: "pack-art" } } : {},
         );
       }}
-      collect={<ShareNotice amount={claimable} />}
+      collect={<ShareNotice amount={claimable} expected={shareExpected} />}
       rip={rip}
       error={error}
       leaving={leaving}

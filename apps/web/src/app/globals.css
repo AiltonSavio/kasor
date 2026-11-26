@@ -5531,6 +5531,13 @@ body:has(.pinned-bar) {
   z-index: 3;
 }
 
+/* the banner's place while the balance is read, when a share was waiting last time (phone test 2026-11-26, defect 9) */
+.share-notice.sk-share {
+  border-color: transparent;
+  background: rgb(157 177 198 / 0.07);
+  pointer-events: none;
+}
+
 .share-amount {
   font-weight: 700;
   color: var(--ivory);
