@@ -70,3 +70,21 @@ describe("a chart that is replaced by a new range", () => {
     expect(css).toMatch(/\.content-in \{\s*animation: content-in var\(--dur-quick\)/);
   });
 });
+
+describe("a skeleton that has taken too long", () => {
+  it("says nothing at first and waits about 8 s before it says 'Still loading' with a Retry", async () => {
+    const { STILL_LOADING_MS } = await import("../src/components/Skeletons");
+    expect(STILL_LOADING_MS).toBe(8000);
+    for (const html of [
+      renderToStaticMarkup(<PacksSkeleton />),
+      renderToStaticMarkup(<YoursSkeleton />),
+      renderToStaticMarkup(<GridSkeleton />),
+      renderToStaticMarkup(<ChartSkeleton />),
+    ]) {
+      expect(html).not.toContain("Still loading");
+    }
+    const src = readFileSync(new URL("../src/components/Skeletons.tsx", import.meta.url), "utf8");
+    expect(src).toContain("Still loading");
+    expect(src).toContain("Retry");
+  });
+});

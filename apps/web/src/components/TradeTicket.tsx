@@ -58,6 +58,7 @@ import { type FeedState, PredictionList, PredictionOutcomes } from "./Prediction
 import { Segmented } from "./Segmented";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
+import { useGlidingText } from "./useGlidingText";
 import { useIndicator } from "./useIndicator";
 
 type Tab = "perps" | "predictions";
@@ -163,6 +164,9 @@ export function TradeTicket({
   const [amountText, setAmountText] = useState(() =>
     loanRange ? formatAmount(quickAmount(loanRange, 0.5)) : "",
   );
+  // The digits in the field glide when a chip sets the amount; typing and the slider set them at once.
+  const typingAmount = useRef(false);
+  const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
   const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
   useEffect(() => {
@@ -533,10 +537,13 @@ export function TradeTicket({
                       className="amount-input"
                       inputMode="decimal"
                       autoComplete="off"
-                      value={amountText}
+                      value={amountShown}
                       disabled={busy}
                       aria-invalid={!inRange}
-                      onChange={(e) => setAmountText(e.target.value)}
+                      onChange={(e) => {
+                        typingAmount.current = true;
+                        setAmountText(e.target.value);
+                      }}
                     />
                   </label>
                   <LimitInfo binding={binding} />
@@ -582,7 +589,10 @@ export function TradeTicket({
                   style={{
                     ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
                   }}
-                  onChange={(e) => setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))))}
+                  onChange={(e) => {
+                    typingAmount.current = true;
+                    setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))));
+                  }}
                 />
               ) : null}
               {!range ? (

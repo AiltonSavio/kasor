@@ -34,7 +34,7 @@ export function PackScreen(p: PackScreenProps) {
       {p.collect}
 
       <main className="packs-main">
-        {p.packs === undefined && !p.packsError ? <PacksSkeleton /> : null}
+        {p.packs === undefined && !p.packsError ? <PacksSkeleton onRetry={p.onRetryPacks} /> : null}
         {p.packsError || (p.packs && p.packs.length === 0) ? (
           <div className="packs-empty">
             <p>No pack can be ripped right now. Try again in a moment.</p>
