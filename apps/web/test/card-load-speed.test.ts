@@ -47,7 +47,8 @@ describe("the Card's image is fetched while the Buyback Price is still being pri
     await vi.waitFor(() => expect(calls.some((u) => u.includes("/buyback/available"))).toBe(true));
     expect(calls.some((u) => u.includes(`/api/card-image?url=${encodeURIComponent(IMAGE)}`))).toBe(true);
     releasePrice(json({ available: true, amount: 51_000_000 }));
-    await rip;
+    // The Reveal names the machine that was ripped (phone test 2026-11-26, defect 4: its ranges are that machine's own).
+    expect((await rip).packType).toBe("pokemon_25");
   });
 });
 

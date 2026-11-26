@@ -13,6 +13,7 @@ import { takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
+import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import type { StoredBet } from "@/lib/predict/store";
 import type { BetFigures } from "@/lib/predictRun";
@@ -84,7 +85,7 @@ export function OwnedCard({
     if (!code) return;
     fetch("/api/packs")
       .then((r) => r.json() as Promise<{ packs?: Pack[] }>)
-      .then((body) => setPack(body.packs?.find((p) => p.code === code)))
+      .then((body) => setPack(rippedFrom(body.packs ?? [], code)))
       .catch(() => undefined);
   }, [reveal.packType, reveal.card.address]);
   useEffect(() => {
