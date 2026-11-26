@@ -358,6 +358,80 @@ if (!ONLY || ONLY.includes("chips")) {
   }
 }
 
+// Every route shares one header and one page column (Ailton, 2026-11-26): Your Cards stands left of the wallet, and the header's
+// and the page column's edges are the same on every route. Needs a wallet, so Your Cards is in the header.
+async function checkRoutes() {
+  const firstCard = await (async () => {
+    await open("/cards", 1440, 900, "100%");
+    await waitFor(`!!document.querySelector(".cards-empty, .yours-row")`, 30000);
+    return js(`document.querySelector("a.yours-row")?.getAttribute("href") ?? ""`);
+  })();
+  const ROUTES = [
+    "/",
+    `/packs/${firstPack}`,
+    "/cards",
+    ...(firstCard ? [firstCard] : []),
+    // a Card's own screen (a devnet Card sold back on 2026-11-26: the Card screen with its result)
+    "/cards/8L1nMPC9tUkTzfrjCNDqio5gov5Tiz9CQu7RBXi6FftQ",
+    "/terms",
+    "/dev/screens/yours",
+  ];
+  const EDGES = `(() => {
+    const h = document.querySelector(".site-header");
+    if (!h) return JSON.stringify({ none: true });
+    const r = h.getBoundingClientRect();
+    const col = h.closest(".page, .packs-screen");
+    const cs = col && getComputedStyle(col);
+    const cr = col && col.getBoundingClientRect();
+    const cards = document.querySelector(".site-header .header-cards")?.getBoundingClientRect();
+    const wallet = document.querySelector(".site-header .account-menu, .site-header > .pill")?.getBoundingClientRect();
+    return JSON.stringify({
+      left: Math.round(r.left), right: Math.round(r.right),
+      colLeft: col ? Math.round(cr.left + parseFloat(cs.paddingLeft)) : null,
+      colRight: col ? Math.round(cr.right - parseFloat(cs.paddingRight)) : null,
+      cards: cards ? Math.round(cards.left) : null, wallet: wallet ? Math.round(wallet.left) : null,
+    });
+  })()`;
+  for (const [w, h] of [[1440, 900], [1896, 1000]]) {
+    let reference;
+    for (const route of ROUTES) {
+      await open(route, w, h, "100%");
+      // a desktop browser, scrollbars and all
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      await send("Page.reload", {});
+      await sleep(800);
+      await waitFor(`!!document.querySelector(".site-header")`, 20000);
+      await sleep(1200);
+      const e = JSON.parse(await js(EDGES));
+      if (e.none) {
+        report(false, `${w}: ${route} has the shared header`);
+        continue;
+      }
+      report(e.cards !== null && e.wallet !== null && e.cards < e.wallet, `${w}: ${route}: Your Cards stands left of the wallet`, `Your Cards ${e.cards}, wallet ${e.wallet}`);
+      report(e.colLeft === e.left && e.colRight === e.right, `${w}: ${route}: the header spans the page column`, `header ${e.left}-${e.right}, column ${e.colLeft}-${e.colRight}`);
+      reference ??= e;
+      report(Math.abs(e.left - reference.left) <= 1 && Math.abs(e.right - reference.right) <= 1, `${w}: ${route}: the same edges as the main page`, `${e.left}-${e.right} against ${reference.left}-${reference.right}`);
+    }
+  }
+}
+
+/** A throwaway demo wallet in this profile, made from the header's Connect wallet. */
+async function connectDemoWallet() {
+  await open("/", 1440, 900, "100%");
+  const connected = await js(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`);
+  if (connected) return;
+  await js(`document.querySelector(".site-header .pill").click()`);
+  await waitFor(`!!document.querySelector("dialog[open]")`);
+  await js(`[...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet"))?.click()`);
+  await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`, 60000);
+  await sleep(1500);
+}
+
+if (ONLY?.includes("routes")) {
+  await connectDemoWallet();
+  await checkRoutes();
+}
+
 if (ONLY) {
   console.log(failed === 0 ? "all layout checks passed" : `${failed} layout check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
@@ -413,6 +487,8 @@ for (const [w, h] of SIZES) {
     } else report(false, `${w}x${h}, ${mode}: guide opens`);
   }
 }
+
+await checkRoutes();
 
 // A pack's box does not change when only the viewport's height changes.
 for (const [w, h] of SIZES) {

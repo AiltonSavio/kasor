@@ -31,6 +31,9 @@
   --chips-h: 0px;
   --radius-tile: 16px;
   --gutter: 20px;
+  /* ONE page column for every screen's header and content: the same edges on every route (Ailton, 2026-11-26) */
+  --page-max: 1200px;
+  --page-pad: var(--gutter);
   --gap: 11px;
   --page: 440px;
   color-scheme: dark;
@@ -356,11 +359,6 @@ a:focus-visible {
 }
 
 /* ---- Home ---- */
-.home {
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 0 var(--gutter) 64px;
-}
 
 .topbar {
   display: flex;
@@ -378,10 +376,10 @@ a:focus-visible {
   flex: 1;
 }
 
+/* the header's items stand in the order SiteHeader writes them (name, Your Cards, an action, the wallet): never reordered in CSS */
 .links {
   display: flex;
   gap: 28px;
-  order: 3;
   width: 100%;
 }
 
@@ -509,7 +507,6 @@ a:focus-visible {
   }
 
   .links {
-    order: 0;
     width: auto;
   }
 
@@ -758,10 +755,8 @@ a.btn {
 
 .packs-screen {
   position: relative;
-  max-width: 1200px;
   min-height: 100svh;
-  margin: 0 auto;
-  padding: 0 var(--gutter) 28px;
+  padding-bottom: 28px;
   display: flex;
   flex-direction: column;
 }
@@ -779,7 +774,6 @@ a.btn {
 }
 
 .site-header .links {
-  order: 0;
   width: auto;
   gap: 4px;
 }
@@ -1928,9 +1922,8 @@ html.dialog-open {
 }
 
 @media (min-width: 900px) {
-  .packs-screen {
-    padding-left: 40px;
-    padding-right: 40px;
+  :root {
+    --page-pad: 40px;
   }
 
   .topbar.site-header {
@@ -1943,11 +1936,14 @@ html.dialog-open {
   }
 }
 
-/* ---- screens with their own address ---- */
-.page {
-  max-width: 1200px;
+/* ---- the page column: every screen, the main page included, so header and content edges never differ between routes ---- */
+.page,
+.packs-screen {
+  box-sizing: border-box;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 0 var(--gutter);
+  padding-left: var(--page-pad);
+  padding-right: var(--page-pad);
 }
 
 .site-header .wordmark {
@@ -1971,7 +1967,6 @@ html.dialog-open {
 }
 
 .site-header .links {
-  order: 0;
   width: auto;
   margin-left: auto;
   margin-right: 12px;
@@ -2234,19 +2229,6 @@ body:has(.pinned-bar) {
 
   .header-rip {
     display: inline-flex;
-  }
-
-  .pack-page .site-header .links {
-    order: 1;
-    width: auto;
-  }
-
-  .pack-page .site-header .header-rip {
-    order: 2;
-  }
-
-  .pack-page .site-header .pill {
-    order: 3;
   }
 
   .pack-page .site-header {
@@ -6611,7 +6593,7 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 
   /* words that are links brighten, their underline turns brass */
-  :is(a:not([class]), .link, .link-btn, .wordmark, .yours-stretch) {
+  :is(a:not([class]), .link, .link-btn, .yours-stretch) {
     transition:
       color 180ms var(--ease-out),
       text-decoration-color 180ms var(--ease-out),
@@ -6625,10 +6607,6 @@ html[data-vt="back"]::view-transition-new(root) {
 
   .link-btn:hover:not(:disabled) {
     color: var(--brass-pale);
-  }
-
-  .wordmark:hover {
-    opacity: 0.8;
   }
 
   .yours-row:hover .yours-name,
