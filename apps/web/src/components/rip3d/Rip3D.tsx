@@ -3,6 +3,7 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
+import { centreStyle, hasCentre } from "@/lib/packObject";
 import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
@@ -90,7 +91,7 @@ export function Rip3D(p: Rip3DProps) {
   const [hinting, setHinting] = useState(true);
   const [sceneReady, setSceneReady] = useState(false);
   const skip = useRef<() => void>(() => {});
-  const art = packArtFor(p.price);
+  const art = packArtFor(p.price, hasCentre(p.category, p.price));
   const cardReady = Boolean(p.card);
   const finished = useRef(false);
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));
@@ -154,6 +155,7 @@ export function Rip3D(p: Rip3DProps) {
           art ?? url("packs/pack-50.webp"),
           latest.current.price,
           latest.current.category,
+          hasCentre(latest.current.category, latest.current.price) ? centreStyle() : undefined,
         );
         if (cancelled) return;
         const pack = await mod.loadTexture(face);

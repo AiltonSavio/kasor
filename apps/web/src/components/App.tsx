@@ -14,6 +14,7 @@ import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
+import { centreStyle, hasCentre } from "@/lib/packObject";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
@@ -151,7 +152,12 @@ export function App({
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(packArtFor(warmPrice) ?? "/packs/pack-50.webp", warmPrice, warmCategory).catch(
+      packFaceUrl(
+        packArtFor(warmPrice, hasCentre(warmCategory, warmPrice)) ?? "/packs/pack-50.webp",
+        warmPrice,
+        warmCategory,
+        hasCentre(warmCategory, warmPrice) ? centreStyle() : undefined,
+      ).catch(
         () => undefined,
       );
     }, 600);

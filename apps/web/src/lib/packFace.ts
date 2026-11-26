@@ -5,6 +5,7 @@
  */
 
 import { packInkFor } from "./packArt";
+import { type CentreStyle, centreShapes, OBJECT_VIEW, PACK_CENTRE, type Shape } from "./packObject";
 import { faceKey } from "./rip3d/stage";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
 
@@ -65,24 +66,50 @@ export const packSealTransform = () => {
   return { x: PACK_SEAL.cx - PACK_SEAL.size / 2, y: PACK_SEAL.cy - PACK_SEAL.size / 2, scale: s };
 };
 
+/** The transform that places the centre object's view at `PACK_CENTRE`, in art units. */
+export const packCentreTransform = () => {
+  const s = PACK_CENTRE.size / OBJECT_VIEW;
+  return { x: PACK_CENTRE.cx - PACK_CENTRE.size / 2, y: PACK_CENTRE.cy - PACK_CENTRE.size / 2, scale: s };
+};
+
+/** Draws shapes on a canvas exactly as the page's SVG draws them (round joins and caps, even-odd where asked). */
+export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  for (const s of shapes) {
+    const path = new Path2D(s.d);
+    ctx.globalAlpha = s.opacity ?? 1;
+    if (s.fill) {
+      ctx.fillStyle = s.fill;
+      ctx.fill(path, s.evenodd ? "evenodd" : "nonzero");
+    }
+    if (s.stroke) {
+      ctx.strokeStyle = s.stroke;
+      ctx.lineWidth = s.width ?? 1;
+      ctx.stroke(path);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 const faces = new Map<string, Promise<string>>();
 
 /**
  * The pack art with its lettering set on it, as a data URL, for the 3D pack's texture. Waits for the page's fonts so the
  * lettering uses the same faces as the page. Drawn once per face: the main page warms it for the chosen pack before the tap.
  */
-export function packFaceUrl(src: string, price: number, category?: string): Promise<string> {
-  const key = faceKey(src, price, category);
+export function packFaceUrl(src: string, price: number, category?: string, centre?: CentreStyle): Promise<string> {
+  const key = `${faceKey(src, price, category)}|${centre ? `${centre.treatment}${centre.ring ? "-ring" : ""}` : ""}`;
   let face = faces.get(key);
   if (!face) {
-    face = drawFace(src, price, category);
+    face = drawFace(src, price, category, centre);
     faces.set(key, face);
     face.catch(() => faces.delete(key));
   }
   return face;
 }
 
-async function drawFace(src: string, price: number, category?: string): Promise<string> {
+async function drawFace(src: string, price: number, category?: string, centre?: CentreStyle): Promise<string> {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;
@@ -101,6 +128,15 @@ async function drawFace(src: string, price: number, category?: string): Promise<
     sans: `${css.getPropertyValue("--font-sans").trim() || "sans-serif"}`,
   };
   const { ink, shadow } = packInkFor(price);
+  if (centre) {
+    const t = packCentreTransform();
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.translate(t.x, t.y);
+    ctx.scale(t.scale, t.scale);
+    drawShapes(ctx, centreShapes(category, price, centre, ink));
+    ctx.restore();
+  }
   ctx.textAlign = "center";
   ctx.fillStyle = ink;
   ctx.shadowColor = shadow;

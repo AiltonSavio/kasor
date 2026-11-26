@@ -15,7 +15,14 @@ const PACK_ART: Record<number, PackArtEntry> = {
   1000: { src: "/packs/pack-1000.webp", ink: "#E6C98A", shadow: ON_DARK },
 };
 
-export const packArtFor = (price: number): string | undefined => PACK_ART[price]?.src;
+/**
+ * The pouch for a price. With a centre object (round 27) the pouch is the same foil with its engraved oval removed
+ * (`public/packs/blank/`), and the object is drawn over it.
+ */
+export const packArtFor = (price: number, blank = false): string | undefined => {
+  const src = PACK_ART[price]?.src;
+  return src && blank ? src.replace("/packs/", "/packs/blank/") : src;
+};
 
 /** The lettering's ink and the shadow that lifts it off the foil; ivory on a dark shadow where a price has no art. */
 export const packInkFor = (price: number): { ink: string; shadow: string } =>

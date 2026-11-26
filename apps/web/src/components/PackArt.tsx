@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { packArtFor, packInkFor } from "@/lib/packArt";
-import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
+import { PACK_H, PACK_W, packCentreTransform, packLettering, packSealTransform } from "@/lib/packFace";
+import { centreShapes, centreStyle, hasCentre } from "@/lib/packObject";
 import type { Pack } from "@/lib/packs";
 import { SEAL_KNOCKOUT } from "@/lib/seal";
 
@@ -23,9 +24,9 @@ const CRIMP = (() => {
  * price. One look per price point; a PNG per price replaces the drawing once the art exists in `public/packs/`.
  */
 export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
-  const art = packArtFor(pack.price);
-  const style = { "--accent": accent, clipPath: art ? undefined : CRIMP } as CSSProperties;
   const category = pack.category.label;
+  const art = packArtFor(pack.price, hasCentre(category, pack.price));
+  const style = { "--accent": accent, clipPath: art ? undefined : CRIMP } as CSSProperties;
   if (art) return <PackFace src={art} price={pack.price} category={category} />;
   return (
     <div className="pack" style={style} aria-hidden="true">
@@ -57,6 +58,9 @@ export function PackFace({
 }) {
   const { ink, shadow } = packInkFor(price);
   const seal = packSealTransform();
+  const centre = centreStyle();
+  const object = centre ? centreShapes(category, price, centre, ink) : [];
+  const at = packCentreTransform();
   return (
     <div
       className={className ? `pack-img pack-face ${className}` : "pack-img pack-face"}
@@ -70,6 +74,24 @@ export function PackFace({
         aria-hidden="true"
         style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}
       >
+        {object.length > 0 ? (
+          <g transform={`translate(${at.x} ${at.y}) scale(${at.scale})`} className="pack-centre">
+            {object.map((s, i) => (
+              <path
+                // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list in draw order
+                key={i}
+                d={s.d}
+                fill={s.fill ?? "none"}
+                fillRule={s.evenodd ? "evenodd" : undefined}
+                stroke={s.stroke}
+                strokeWidth={s.width}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                opacity={s.opacity}
+              />
+            ))}
+          </g>
+        ) : null}
         <path
           fill={ink}
           fillRule="evenodd"
