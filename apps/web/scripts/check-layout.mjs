@@ -343,12 +343,16 @@ for (const [w, h] of SIZES) {
     await open("/", w, h, scale);
     await js(`[...document.querySelectorAll("button, a")].find((x) => /How it works/.test(x.textContent))?.click()`);
     if (await waitFor(`!!document.querySelector("dialog[open] .guide")`, 8000)) {
+      // Every step is the same height: Next never moves under the thumb (round 19, B · Story).
+      const nextAt = [];
       for (let step = 1; step <= 6; step++) {
-        await sleep(400);
+        await sleep(450);
         issues = JSON.parse(await js(ANALYSE));
         report(issues.length === 0, `${w}x${h}, ${mode}: guide step ${step}`, issues.slice(0, 4).join("; "));
-        await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => /Next|Done|Continue/.test(b.textContent))?.click()`);
+        nextAt.push(await js(`Math.round(document.querySelector("dialog[open] .story-next")?.getBoundingClientRect().top ?? -1)`));
+        await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => /Next|Got it/.test(b.textContent))?.click()`);
       }
+      report(new Set(nextAt).size === 1, `${w}x${h}, ${mode}: guide's Next stays in place`, nextAt.join(" | "));
     } else report(false, `${w}x${h}, ${mode}: guide opens`);
   }
 }

@@ -12,7 +12,8 @@ const names = {
 };
 
 describe("the rule after the Deadline is the same wherever a Player reads it", () => {
-  const guide = GUIDE_STEPS.map((s) => s.line).join(" ");
+  // the story's short lines, and the whole rule behind step 6's (i)
+  const guide = GUIDE_STEPS.map((s) => `${s.line ?? ""} ${s.detail ?? ""}`).join(" ");
   const terms = mainnetTerms(names as never)
     .flatMap((s) => s.paragraphs)
     .join(" ");

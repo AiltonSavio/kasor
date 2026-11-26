@@ -43,6 +43,8 @@ const PRESSABLE = [
   ".amount-slider",
   ".carousel-viewport",
   "a:not([class])",
+  ".story-x",
+  ".story-back",
 ];
 
 describe("on a desktop, everything pressable answers the pointer", () => {
