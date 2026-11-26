@@ -4651,18 +4651,6 @@ body:has(.pinned-bar) {
   font-size: 14px;
 }
 
-@media (min-width: 1100px) {
-  .ticket-grid:has(.predict-split) {
-    grid-template-columns: minmax(0, 1fr) 820px;
-    gap: 32px;
-  }
-  .predict-split {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: 20px;
-  }
-}
-
 .ticket-actions.single {
   grid-template-columns: 1fr;
 }
@@ -4689,20 +4677,13 @@ body:has(.pinned-bar) {
   outline-offset: 3px;
 }
 
-/* A phone shows the list or the event, never both; a wide window shows both side by side. */
-@media (max-width: 1099px) {
-  .predict-split.has-event .predict-list {
-    display: none;
-  }
-  .predict-split:not(.has-event) .predict-detail {
-    display: none;
-  }
+/* The ticket column shows the list or the event, never both, at every width: Predictions keeps the Perps page layout (round 20). */
+.predict-split.has-event .predict-list {
+  display: none;
 }
 
-@media (min-width: 1100px) {
-  .predict-back {
-    display: none;
-  }
+.predict-split:not(.has-event) .predict-detail {
+  display: none;
 }
 
 .bet-state {
@@ -4747,11 +4728,6 @@ body:has(.pinned-bar) {
 
 .predict-lead-cell .predict-price {
   flex-shrink: 0;
-}
-
-.predict-detail-actions {
-  display: grid;
-  gap: 10px;
 }
 
 @media (min-width: 1100px) {

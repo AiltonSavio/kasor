@@ -99,19 +99,6 @@ export type PredictionChoice = ChoiceBase & {
 
 export type TicketChoice = PerpChoice | PredictionChoice;
 
-/** Whether the window is wide enough for the list and the event to sit side by side (the same 1100px the stylesheet uses). */
-function useWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 1100px)");
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
-
 const contractsText = (micro: bigint) => {
   const text = (Number(micro) / 1_000_000).toFixed(1).replace(/\.0$/, "");
   return `${text} contracts`;
@@ -164,7 +151,6 @@ export function TradeTicket({
   const [tab, setTabNow] = useState<Tab>(preview?.tab ?? "perps");
   const [chosenTab, setChosenTab] = useState<Tab>(tab);
   const swap = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const wide = useWide();
   // The amount borrowed is the amount traded or bet, so each tab raises the Loan's lowest to its own smallest: $10 of
   // collateral for a perp, the smallest order for a prediction.
   const rangeFor = (t: Tab) =>
@@ -765,7 +751,6 @@ export function TradeTicket({
                         }
                       />
                     </div>
-                    {wide ? <div className="predict-detail-actions">{betButton}</div> : null}
                   </>
                 ) : (
                   <p className="predict-note predict-pick">Pick an event to bet on.</p>
@@ -868,9 +853,9 @@ export function TradeTicket({
                     Short
                   </button>
                 </div>
-              ) : selected && !wide ? (
+              ) : selected ? (
                 <div className="ticket-actions single">{betButton}</div>
-              ) : selected ? null : choices.length > 0 ? (
+              ) : choices.length > 0 ? (
                 <p className="predict-note predict-choose">Choose an event</p>
               ) : null}
             </PinnedBar>
