@@ -135,7 +135,7 @@ export function CardScreen({ card }: { card: string }) {
           reveal={loaded.reveal}
           resume={loaded.resume}
           borrowable={loaded.borrowable}
-          onChanged={() => void load()}
+          onChanged={() => load()}
         />
       ) : loaded.kind === "sold" ? (
         <SoldView

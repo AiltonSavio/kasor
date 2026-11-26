@@ -79,3 +79,20 @@ export function waitWords(
           : "Opening the trade";
   return state.approving ? { line, hint: approvalLine(ctx.walletName, false) } : { line };
 }
+
+/**
+ * After a result: the ticket under the wait closes, the address becomes the Card's, and the wait itself closes only once the
+ * Card's screen has read the new Loan, so nothing of the ticket shows between the result and the live Card. A failed read still
+ * closes the wait.
+ */
+export async function handOverToCard(steps: {
+  closeTicket: () => void;
+  navigate: () => void;
+  reload: () => Promise<void>;
+  closeWait: () => void;
+}): Promise<void> {
+  steps.closeTicket();
+  steps.navigate();
+  await steps.reload().catch(() => undefined);
+  steps.closeWait();
+}

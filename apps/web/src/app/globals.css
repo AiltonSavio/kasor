@@ -6839,7 +6839,10 @@ html[data-vt="back"]::view-transition-new(root) {
 /* ---- the wait after Place bet / Open trade, "B · The Card takes the stage" (round 19) ---- */
 .card-wait {
   position: fixed;
-  inset: 0;
+  /* the small viewport: with a phone browser's bars showing, a full-height layer would run under the bottom bar and hide its
+     last button (phone test 2026-11-26, defect 7) */
+  inset: 0 0 auto;
+  height: 100svh;
   z-index: 80;
   /* it takes the focus when the run ends; the ring belongs to the actions inside it */
   outline: none;
@@ -7099,6 +7102,17 @@ html[data-vt="back"]::view-transition-new(root) {
   gap: 10px;
   width: min(100%, 360px);
   margin-top: 22px;
+  /* the actions stay on screen however tall the result is, above the home indicator */
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, rgb(4 5 7 / 0.9) 30%);
+}
+
+/* the result needs room for its figures and actions: the Card steps back */
+.card-wait:is(.done, .failed) .card-wait-card {
+  width: min(40vw, 170px, 20svh);
+  transition: width var(--dur-base) var(--ease-out);
 }
 
 .card-wait-actions .link-btn {

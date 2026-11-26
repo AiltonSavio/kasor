@@ -53,3 +53,19 @@ describe("the built CSS blurs on every browser the app targets", () => {
     },
   );
 });
+
+describe("the wait's result fits a phone with its browser bars showing (phone test 2026-11-26, defect 7)", () => {
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const at = css.indexOf(`${selector} {`);
+    return at === -1 ? "" : css.slice(at, css.indexOf("}", at));
+  };
+  it("the layer is as tall as the small viewport, not the whole screen under the bars", () => {
+    expect(rule(".card-wait")).toMatch(/height: 100svh/);
+    expect(rule(".card-wait")).not.toMatch(/inset: 0;/);
+  });
+  it("its actions stay on screen, above the home indicator", () => {
+    expect(rule(".card-wait-actions")).toMatch(/position: sticky/);
+    expect(rule(".card-wait-actions")).toMatch(/safe-area-inset-bottom/);
+  });
+});

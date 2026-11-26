@@ -21,7 +21,7 @@ import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/r
 import { CARDS, cardPath } from "@/lib/routes";
 import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
-import { startWait, type WaitEvent, type WaitState, waitReduce } from "@/lib/wait";
+import { handOverToCard, startWait, type WaitEvent, type WaitState, waitReduce } from "@/lib/wait";
 import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
 import { CardImage } from "./CardImage";
@@ -47,7 +47,8 @@ export function OwnedCard({
   resume: boolean;
   /** False for a Card the program cannot hold: it can be sold back but not borrowed against. */
   borrowable: boolean;
-  onChanged: () => void;
+  /** Read the Card again; resolves once its screen shows what it read. */
+  onChanged: () => void | Promise<void>;
 }) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
@@ -189,11 +190,13 @@ export function OwnedCard({
     }
   };
 
-  const goToCard = (then?: "repay" | "giveup") => {
-    setWait(undefined);
-    onChanged();
-    router.replace(then ? `${cardPath(card)}?then=${then}` : cardPath(card));
-  };
+  const goToCard = (then?: "repay" | "giveup") =>
+    void handOverToCard({
+      closeTicket: () => setSheet(false),
+      navigate: () => router.replace(then ? `${cardPath(card)}?then=${then}` : cardPath(card)),
+      reload: async () => onChanged(),
+      closeWait: () => setWait(undefined),
+    });
   // A result stays on the stage long enough to be read, then the screen becomes the live Card; a tap goes at once.
   const placedNow = wait?.state.phase === "done";
   // biome-ignore lint/correctness/useExhaustiveDependencies: the hand-over runs once, when the result arrives
