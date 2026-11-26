@@ -3,22 +3,30 @@
 glob_matcher: doublestar
 output: [summary, failure, execution_out]
 
-# A package is checked when it or a package it imports has staged changes. Each `lint` is Biome and the type check.
+# A package is checked when it or a package it imports has staged changes, deletions included: each job is skipped
+# when `git diff --cached --quiet` finds nothing staged under its paths. Each `lint` is Biome and the type check,
+# and reads the files on disk.
 pre-commit:
   parallel: true
   jobs:
     - name: sdk
-      glob: "packages/sdk/**"
+      skip:
+        - merge
+        - run: git diff --cached --quiet -- packages/sdk
       run: pnpm --filter @card-margin/sdk lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
     - name: service
-      glob: ["apps/service/**", "packages/sdk/**"]
+      skip:
+        - merge
+        - run: git diff --cached --quiet -- apps/service packages/sdk
       run: pnpm --filter @card-margin/service lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
     - name: web
-      glob: ["apps/web/**", "apps/service/**", "packages/sdk/**"]
+      skip:
+        - merge
+        - run: git diff --cached --quiet -- apps/web apps/service packages/sdk
       run: pnpm --filter @card-margin/web lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
@@ -26,13 +34,12 @@ pre-commit:
       glob: "programs/**/*.rs"
       run: .githooks/checks/rust-format.sh {staged_files}
 
-# The SDK's tests need the program build in target/deploy, which is made on the build server, so they do not run here.
+    # A merge with conflicts is finished by `git commit`, which runs this hook and not pre-merge-commit.
+    - name: merged-tree
+      only: [merge]
+      run: .githooks/checks/merged-tree.sh
+
 pre-merge-commit:
   jobs:
-    - name: lint
-      run: pnpm -r lint
-      fail_text: "The merged tree does not pass lint or the type check. Fix it on the branch, then merge again."
-
-    - name: tests
-      run: pnpm --filter @card-margin/web --filter @card-margin/service test
-      fail_text: "The merged tree fails its tests. Fix it on the branch, then merge again."
+    - name: merged-tree
+      run: .githooks/checks/merged-tree.sh

@@ -44,8 +44,11 @@ class HookCase(unittest.TestCase):
         shutil.copytree(ROOT / ".githooks", self.repo / ".githooks")
         shutil.copy(ROOT / "lefthook.yml", self.repo)
         self.write(".gitignore", ".stubs/\n.stub-log\n")
+        self.write("apps/web/src/lib/old.ts", "export const old = 1;\n")
+        self.write("README.md", "start\n")
         self.git("add", "-A")
         self.git("commit", "-q", "--no-verify", "-m", "start")
+        self.base = self.git("rev-parse", "HEAD")
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
@@ -58,6 +61,12 @@ class HookCase(unittest.TestCase):
     def stage(self, rel, text="export const a = 1;\n"):
         self.write(rel, text)
         self.git("add", "--", rel)
+
+    def run_git(self, *args, **env):
+        return subprocess.run(
+            ["git", "-c", "core.hooksPath=.githooks", *args],
+            cwd=self.repo, env={**self.env, **env}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
 
     def run_hook(self, name, **env):
         return subprocess.run(
@@ -100,6 +109,18 @@ class PreCommit(HookCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.calls(), [SDK, SERVICE, WEB])
 
+    def test_deleting_a_file_checks_its_package(self):
+        self.git("rm", "-q", "apps/web/src/lib/old.ts")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), [WEB])
+
+    def test_git_commit_runs_the_hook_and_a_refused_commit_is_not_made(self):
+        self.stage("apps/web/src/lib/money.ts")
+        result = self.run_git("commit", "-m", "lint fails", PNPM_FAIL="@card-margin/web lint")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
+
     def test_a_failing_package_blocks_the_commit(self):
         self.stage("apps/web/src/lib/money.ts")
         result = self.run_hook("pre-commit", PNPM_FAIL="@card-margin/web lint")
@@ -120,26 +141,72 @@ class PreCommit(HookCase):
         self.write("programs/cc_stub/src/lib.rs", "fn b(){}\n")
         result = self.run_hook("pre-commit", CARGO_EXIT="1", CARGO_OUT=str(self.repo / "programs/cc_stub/src/lib.rs"))
         self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ["cargo fmt --all --check -- -l"])
+
+    def test_a_staged_file_that_does_not_parse_blocks_the_commit(self):
+        self.stage("programs/card_margin/src/lib.rs", "fn a( {\n")
+        out = f"error: this file contains an unclosed delimiter\n --> {self.repo}/programs/card_margin/src/lib.rs:1:7"
+        result = self.run_hook("pre-commit", CARGO_EXIT="1", CARGO_OUT=out)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("  programs/card_margin/src/lib.rs", result.stdout)
+
+    def test_a_format_check_that_cannot_run_blocks_the_commit(self):
+        self.stage("programs/card_margin/src/lib.rs", "fn a() {}\n")
+        result = self.run_hook("pre-commit", CARGO_EXIT="101", CARGO_OUT="error: toolchain is not installed")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("could not run", result.stdout)
 
 
-class PreMergeCommit(HookCase):
+class Merge(HookCase):
     LINT = "pnpm -r lint"
     TESTS = "pnpm --filter @card-margin/web --filter @card-margin/service test"
 
-    def test_a_merge_runs_lint_and_the_tests(self):
-        result = self.run_hook("pre-merge-commit")
+    def branch(self, name, rel, text):
+        self.git("switch", "-q", "-c", name, self.base)
+        self.write(rel, text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", name)
+        self.git("switch", "-q", "main")
+
+    def test_a_merge_runs_lint_then_the_tests(self):
+        self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.calls(), sorted([self.LINT, self.TESTS]))
 
     def test_failing_tests_block_the_merge(self):
-        result = self.run_hook("pre-merge-commit", PNPM_FAIL="service test")
+        self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work", PNPM_FAIL="service test")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("The merged tree fails its tests", result.stdout)
+        self.assertIn("the merged tree fails its tests", result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
-    def test_a_lint_failure_blocks_the_merge(self):
-        result = self.run_hook("pre-merge-commit", PNPM_FAIL="-r lint")
+    def test_a_lint_failure_blocks_the_merge_before_the_tests_run(self):
+        self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work", PNPM_FAIL="-r lint")
         self.assertEqual(result.returncode, 1)
         self.assertIn("does not pass lint or the type check", result.stdout)
+        self.assertEqual(self.calls(), [self.LINT])
+
+    def test_a_file_beside_the_merge_blocks_it(self):
+        self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
+        self.write("apps/web/src/lib/not-committed.ts", "export const b = 2;\n")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("apps/web/src/lib/not-committed.ts", result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_merge_with_conflicts_runs_the_same_checks_when_it_is_committed(self):
+        self.branch("work", "README.md", "theirs\n")
+        self.write("README.md", "ours\n")
+        self.git("commit", "-q", "--no-verify", "-am", "ours")
+        self.assertEqual(self.run_git("merge", "--no-ff", "work").returncode, 1)
+        self.write("README.md", "both\n")
+        self.git("add", "README.md")
+        result = self.run_git("commit", "--no-edit", PNPM_FAIL="service test")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the merged tree fails its tests", result.stdout)
+        self.assertEqual(self.calls(), sorted([self.LINT, self.TESTS]))
 
 
 if __name__ == "__main__":

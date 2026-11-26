@@ -23,7 +23,7 @@ Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with p
 
 The test fixtures (devnet program binaries and accounts) are committed under `programs/card_margin/tests/fixtures`; `./scripts/dump-fixtures.sh` regenerates them.
 
-`pnpm install` turns on the git hooks in `.githooks`, which run the checks listed in [`lefthook.yml`](lefthook.yml) and need [lefthook](https://lefthook.dev/install) on your `PATH`. A commit is refused when a package with staged changes, or one that imports it, fails Biome or the type check, or when staged Rust is not formatted. A merge commit is refused when the merged tree fails those checks or the web app's and the service's tests.
+`pnpm install` turns on the git hooks in `.githooks`, which run the checks listed in [`lefthook.yml`](lefthook.yml) and need [lefthook](https://lefthook.dev/install) on your `PATH`. A commit is refused when a package with staged changes, or one that imports it, fails Biome or the type check, or when staged Rust is not formatted. A merge commit, with or without conflicts, is refused when the merged tree fails those checks or the web app's and the service's tests, or when the checkout holds files that are not part of the merge. A fast-forward merge, a rebase and a cherry-pick run no hook, so merge with `--no-ff`. The commit checks read the files on disk, so they can miss a file that was never staged.
 
 ## Risks
 
