@@ -11,7 +11,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 0.85
     },
     "eipokemon_25": {
       "date": "2026-11-26",
@@ -24,7 +25,8 @@
         "shown": true,
         "share": 0.9999,
         "method": "odds"
-      }
+      },
+      "franchise": 0.824
     },
     "pokemon_50": {
       "date": "2026-11-26",
@@ -37,7 +39,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eipokemon_50": {
       "date": "2026-11-26",
@@ -50,7 +53,8 @@
         "shown": true,
         "share": 1,
         "method": "pulls"
-      }
+      },
+      "franchise": 1
     },
     "eipokemon_100": {
       "date": "2026-11-26",
@@ -63,7 +67,8 @@
         "shown": true,
         "share": 1,
         "method": "pulls"
-      }
+      },
+      "franchise": 1
     },
     "pokemon_250": {
       "date": "2026-11-26",
@@ -76,7 +81,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 0.992
     },
     "eipokemon_250": {
       "date": "2026-11-26",
@@ -89,7 +95,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "pokemon_1000": {
       "date": "2026-11-26",
@@ -102,7 +109,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 0.867
     },
     "eipokemon_1000": {
       "date": "2026-11-26",
@@ -115,7 +123,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eipokemon_2500": {
       "date": "2026-11-26",
@@ -128,7 +137,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eionepiece_25": {
       "date": "2026-11-26",
@@ -141,7 +151,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "onepiece_50": {
       "date": "2026-11-26",
@@ -154,7 +165,8 @@
         "shown": true,
         "share": 1,
         "method": "pulls"
-      }
+      },
+      "franchise": 1
     },
     "eionepiece_50": {
       "date": "2026-11-26",
@@ -167,7 +179,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eionepiece_100": {
       "date": "2026-11-26",
@@ -180,7 +193,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "onepiece_250": {
       "date": "2026-11-26",
@@ -193,7 +207,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 0.893
     },
     "eionepiece_250": {
       "date": "2026-11-26",
@@ -206,7 +221,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eionepiece_1000": {
       "date": "2026-11-26",
@@ -219,7 +235,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eionepiece_2500": {
       "date": "2026-11-26",
@@ -232,7 +249,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eiriftbound_50": {
       "date": "2026-11-26",
@@ -245,7 +263,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eiriftbound_100": {
       "date": "2026-11-26",
@@ -258,7 +277,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eiriftbound_250": {
       "date": "2026-11-26",
@@ -271,7 +291,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eiriftbound_1000": {
       "date": "2026-11-26",
@@ -284,7 +305,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eilorcana_50": {
       "date": "2026-11-26",
@@ -297,7 +319,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eilorcana_100": {
       "date": "2026-11-26",
@@ -310,7 +333,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eilorcana_250": {
       "date": "2026-11-26",
@@ -323,7 +347,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eidragonball_50": {
       "date": "2026-11-26",
@@ -336,7 +361,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eidragonball_100": {
       "date": "2026-11-26",
@@ -349,7 +375,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eidragonball_250": {
       "date": "2026-11-26",
@@ -362,7 +389,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibaseball_50": {
       "date": "2026-11-26",
@@ -375,7 +403,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibaseball_100": {
       "date": "2026-11-26",
@@ -388,7 +417,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibaseball_250": {
       "date": "2026-11-26",
@@ -401,7 +431,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibaseball_1000": {
       "date": "2026-11-26",
@@ -414,7 +445,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eifootball_25": {
       "date": "2026-11-26",
@@ -427,7 +459,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eifootball_50": {
       "date": "2026-11-26",
@@ -440,7 +473,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eifootball_100": {
       "date": "2026-11-26",
@@ -453,7 +487,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eifootball_250": {
       "date": "2026-11-26",
@@ -466,7 +501,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eifootball_1000": {
       "date": "2026-11-26",
@@ -479,7 +515,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibasketball_25": {
       "date": "2026-11-26",
@@ -492,7 +529,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibasketball_50": {
       "date": "2026-11-26",
@@ -505,7 +543,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibasketball_100": {
       "date": "2026-11-26",
@@ -518,7 +557,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibasketball_250": {
       "date": "2026-11-26",
@@ -531,7 +571,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     },
     "eibasketball_1000": {
       "date": "2026-11-26",
@@ -544,7 +585,8 @@
         "shown": true,
         "share": 1,
         "method": "odds"
-      }
+      },
+      "franchise": 1
     }
   },
   "mainnet": {}

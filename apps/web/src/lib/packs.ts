@@ -12,24 +12,63 @@ export type Tier = { key: TierKey; odds: number; from: number; to: number; stock
  * A pack's category, from the one table below. `chip` groups categories for the pack filter: today one chip per category
  * (Ailton chose one per sport on 2026-11-26), so a different grouping changes this property only.
  */
-export type Category = { id: string; label: string; order: number; chip: string };
+/** `cc`: the values of Collector Crypt's own "Category" attribute on a card that count as this franchise. */
+export type Category = { id: string; label: string; order: number; chip: string; cc?: readonly string[] };
 
 /** The categories, in the order the pack row shows them. Keyed from the machine code, never from Collector Crypt's menu. */
 export const CATEGORIES: readonly Category[] = [
-  { id: "pokemon", label: "Pokémon", order: 10, chip: "pokemon" },
-  { id: "onepiece", label: "One Piece", order: 20, chip: "onepiece" },
-  { id: "riftbound", label: "Riftbound", order: 30, chip: "riftbound" },
-  { id: "lorcana", label: "Lorcana", order: 40, chip: "lorcana" },
-  { id: "dragonball", label: "Dragon Ball", order: 50, chip: "dragonball" },
-  { id: "baseball", label: "Baseball", order: 60, chip: "baseball" },
-  { id: "football", label: "Football", order: 70, chip: "football" },
-  { id: "basketball", label: "Basketball", order: 80, chip: "basketball" },
-  { id: "soccer", label: "Soccer", order: 90, chip: "soccer" },
+  { id: "pokemon", label: "Pokémon", order: 10, chip: "pokemon", cc: ["Pokemon"] },
+  { id: "onepiece", label: "One Piece", order: 20, chip: "onepiece", cc: ["One Piece"] },
+  { id: "riftbound", label: "Riftbound", order: 30, chip: "riftbound", cc: ["Riftbound"] },
+  { id: "lorcana", label: "Lorcana", order: 40, chip: "lorcana", cc: ["Lorcana"] },
+  { id: "dragonball", label: "Dragon Ball", order: 50, chip: "dragonball", cc: ["Dragon Ball"] },
+  { id: "baseball", label: "Baseball", order: 60, chip: "baseball", cc: ["Baseball"] },
+  { id: "football", label: "Football", order: 70, chip: "football", cc: ["Football"] },
+  { id: "basketball", label: "Basketball", order: 80, chip: "basketball", cc: ["Basketball", "Baseketball"] },
+  { id: "soccer", label: "Soccer", order: 90, chip: "soccer", cc: ["Soccer"] },
   { id: "sports", label: "Sports", order: 100, chip: "sports" },
   { id: "anime", label: "Anime", order: 110, chip: "anime" },
   { id: "comic", label: "Comic", order: 120, chip: "comic" },
 ];
 const UNKNOWN_ORDER = 1000;
+
+/** A pack whose cards are not mostly one franchise: it keeps its price and is named for what it is. */
+export const MIXED: Category = { id: "mixed", label: "Mixed", order: 900, chip: "mixed" };
+
+/**
+ * A pack is named for its franchise when at least this share of its pulls are that franchise; below it, it is a Mixed Pack. The
+ * same 9 in 10 as the Core rule (`CORE_SHARE_MIN`): CC's pokemon_25 sits near 0.85, so ~1 pull in 7 would not be Pokémon.
+ */
+export const FRANCHISE_SHARE_MIN = 0.9;
+
+export type FranchiseTier = { tier: TierKey; match: number; n: number };
+
+/** The share of a pack's pulls that are its franchise: each tier's sample weighted by the tier's odds; undefined with no sample. */
+export function franchiseShare(
+  tiers: readonly FranchiseTier[],
+  odds: Partial<Record<TierKey, number>>,
+): number | undefined {
+  let weighted = 0;
+  let weight = 0;
+  for (const t of tiers) {
+    const o = odds[t.tier] ?? 0;
+    if (t.n > 0 && o > 0) {
+      weighted += o * (t.match / t.n);
+      weight += o;
+    }
+  }
+  return weight > 0 ? weighted / weight : undefined;
+}
+
+/** Packs whose checked-in contents are not mostly their franchise become Mixed Packs; one with no known contents keeps its name. */
+export function withContents(packs: readonly Pack[], shareOf: (code: string) => number | undefined): Pack[] {
+  return packs.map((p) => {
+    const share = shareOf(p.code);
+    return share !== undefined && share < FRANCHISE_SHARE_MIN - 1e-9 && p.category.id !== MIXED.id
+      ? { ...p, category: MIXED, name: `${MIXED.label} Pack` }
+      : p;
+  });
+}
 
 /**
  * The category of a machine: its code without the partner prefix (`ei`, `e`) and without `_<price>` at the end, looked up in the

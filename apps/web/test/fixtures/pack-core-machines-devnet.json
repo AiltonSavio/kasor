@@ -2,7 +2,7 @@
  "machines": [
   {
    "code": "pokemon_250",
-   "name": "Legendary Pok\u00e9mon Gacha Pack",
+   "name": "Legendary Pokémon Gacha Pack",
    "shortName": "PKMN 250",
    "mobile_name": "Legendary Pokmeon",
    "image": "",
@@ -62,7 +62,7 @@
   },
   {
    "code": "pokemon_1000",
-   "name": "Grail Pok\u00e9mon Gacha Pack",
+   "name": "Grail Pokémon Gacha Pack",
    "shortName": "PKMN 1000",
    "mobile_name": "Grail",
    "image": "",
@@ -122,7 +122,7 @@
   },
   {
    "code": "pokemon_25",
-   "name": "Starter Pok\u00e9mon Gacha Pack",
+   "name": "Starter Pokémon Gacha Pack",
    "shortName": "PKMN 25",
    "mobile_name": "Starter",
    "image": "",
@@ -422,7 +422,7 @@
   },
   {
    "code": "pokemon_50",
-   "name": "Elite Pok\u00e9mon Gacha Pack",
+   "name": "Elite Pokémon Gacha Pack",
    "shortName": "PKMN 50",
    "mobile_name": "Elite",
    "image": "",

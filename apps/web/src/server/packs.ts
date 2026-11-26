@@ -6,10 +6,18 @@
 // (`markEmpty`).
 import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import { candidates, type Network, offeredPacks, type Pack, packPolicy, parseMachines } from "../lib/packs";
+import {
+  candidates,
+  type Network,
+  offeredPacks,
+  type Pack,
+  packPolicy,
+  parseMachines,
+  withContents,
+} from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
-import { checkedInVerdict } from "./packCoreVerdicts";
+import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";
 
 type Probe = { rippable: boolean; at: number };
 const cache = new Map<string, Probe>();
@@ -83,7 +91,9 @@ export async function evaluatePacks(
       m.code && m.name ? [[m.code, m.name] as const] : [],
     ),
   );
-  const list = candidates(parseMachines(body), names, policy.partnerMachines);
+  // A machine whose cards are not mostly its franchise is offered as a Mixed Pack (checked-in contents, `pnpm pack-core`).
+  const parsed = withContents(parseMachines(body), (code) => checkedInFranchise(network, code));
+  const list = candidates(parsed, names, policy.partnerMachines);
   const verdictOf =
     options.coreVerdict ??
     (options.isCoreMachine

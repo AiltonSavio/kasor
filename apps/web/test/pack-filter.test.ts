@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CategoryGlyph, GLYPH_IDS } from "../src/components/CategoryGlyph";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "../src/lib/packFilter";
-import { CATEGORIES, candidates, parseMachines } from "../src/lib/packs";
+import { CATEGORIES, candidates, MIXED, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
 
 const packs = candidates(parseMachines(machines)).filter((p) =>
@@ -49,6 +49,7 @@ describe("the chip in the URL (?c=baseball)", () => {
   it("reads any category the table knows, even one not offered right now (its chip then shows the empty state)", () => {
     expect(chipFromQuery("baseball")).toBe("baseball");
     expect(chipFromQuery("lorcana")).toBe("lorcana");
+    expect(chipFromQuery("mixed")).toBe("mixed");
   });
   it("falls back to All for nothing or garbage", () => {
     expect(chipFromQuery(null)).toBe("all");
@@ -80,7 +81,7 @@ describe("which pack is chosen after a chip changes", () => {
 
 describe("every category has its own glyph", () => {
   it("one per chip id in the table, and an unknown one still draws (a plain card)", () => {
-    for (const c of CATEGORIES) expect(GLYPH_IDS).toContain(c.chip);
+    for (const c of [...CATEGORIES, MIXED]) expect(GLYPH_IDS).toContain(c.chip);
     expect(CategoryGlyph({ id: "widgets" })).toBeTruthy();
   });
 });

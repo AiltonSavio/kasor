@@ -58,7 +58,7 @@ describe("listPacks", () => {
     const keys = packs.map((p) => [p.category.order, p.price] as const);
     expect(keys).toEqual([...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
     expect(new Set(packs.map((p) => p.category.id))).toEqual(
-      new Set(["pokemon", "onepiece", "riftbound", "baseball", "football", "basketball"]),
+      new Set(["pokemon", "onepiece", "riftbound", "baseball", "football", "basketball", "mixed"]),
     );
     // Every candidate is probed once: none is skipped because another at its price already rips.
     expect(new Set(cc.probed).size).toBe(cc.probed.length);
