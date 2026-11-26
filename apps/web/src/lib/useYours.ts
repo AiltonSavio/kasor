@@ -54,17 +54,31 @@ export type CardInfoReaders = {
   image: (uri: string) => Promise<string | undefined>;
 };
 
-/** How `findPnftHolder` reads the chain: one token account's first 72 bytes, and the token account holding a mint's one token. */
+/** How `findPnftHolder` reads the chain. Each token account comes back as at least its first 72 bytes. */
 export type HolderReads = {
-  tokenAccount: (a: Address) => Promise<Uint8Array | null>;
+  /** Several token accounts in one request, in order; null for one that does not exist. A failure is thrown. */
+  tokenAccounts: (addresses: Address[]) => Promise<(Uint8Array | null)[]>;
+  /** Every token account a wallet owns for one mint, at any address. */
+  walletAccounts: (owner: Address, mint: Address) => Promise<Uint8Array[]>;
+  /** The token account holding a mint's one token, from the network's largest-holder list. */
   largestHolding: (mint: Address) => Promise<Address | undefined>;
 };
 
+/** The owner of the first account that holds exactly this mint's one token. */
+function holderIn(mint: Address, accounts: readonly (Uint8Array | null)[]): Address | undefined {
+  for (const data of accounts) {
+    const held = data ? readTokenHolding(data) : undefined;
+    if (held?.mint === mint && held.amount === 1n) return held.owner;
+  }
+  return undefined;
+}
+
 /**
- * Who holds a pNFT's one token. A pNFT lives in an associated token account, so the two places it is looked for first are
- * derived, not searched: its Custody's account and the asking wallet's. Only when neither holds it is the network asked for
- * the mint's largest account, and that answer is optional: public devnet refuses `getTokenLargestAccounts` to everyone with
- * 429 for long stretches, and a holder that cannot be read leaves the owner unknown instead of failing the whole Card.
+ * Who holds a pNFT's one token. A pNFT normally sits in an associated token account, so the two places it is looked for
+ * first are derived, not searched: its Custody's account and the asking wallet's, read in one request whose failure is the
+ * caller's. Then the asking wallet's own accounts for this mint at any address, and last the network's largest holder.
+ * Those two are optional: public devnet refuses `getTokenLargestAccounts` to everyone with 429 for long stretches, and a
+ * holder that cannot be read leaves the owner unknown instead of failing the whole Card.
  */
 export async function findPnftHolder(
   mint: Address,
@@ -72,17 +86,22 @@ export async function findPnftHolder(
   reads: HolderReads,
 ): Promise<Address | undefined> {
   const [custody] = await findCustodyPda({ card: mint });
-  for (const owner of viewer ? [custody, viewer] : [custody]) {
-    const [account] = await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS });
-    const data = await reads.tokenAccount(account);
-    const held = data ? readTokenHolding(data) : undefined;
-    if (held?.mint === mint && held.amount === 1n) return held.owner;
+  const derived = await Promise.all(
+    (viewer ? [custody, viewer] : [custody]).map(
+      async (owner) =>
+        (await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0],
+    ),
+  );
+  const found = holderIn(mint, await reads.tokenAccounts(derived));
+  if (found) return found;
+  if (viewer) {
+    const own = await reads.walletAccounts(viewer, mint).catch(() => []);
+    const mine = holderIn(mint, own);
+    if (mine) return mine;
   }
   try {
     const largest = await reads.largestHolding(mint);
-    const data = largest ? await reads.tokenAccount(largest) : null;
-    const held = data ? readTokenHolding(data) : undefined;
-    return held?.mint === mint && held.amount === 1n ? held.owner : undefined;
+    return largest ? holderIn(mint, await reads.tokenAccounts([largest])) : undefined;
   } catch {
     return undefined;
   }
@@ -99,15 +118,25 @@ const chainCardReaders: CardInfoReaders = {
   },
   holder: (mint, viewer) =>
     findPnftHolder(mint, viewer, {
-      async tokenAccount(a) {
+      async tokenAccounts(addresses) {
         const { value } = await rpc
-          .getAccountInfo(a, {
+          .getMultipleAccounts(addresses, {
             commitment: "confirmed",
             encoding: "base64",
             dataSlice: { offset: 0, length: 72 },
           })
           .send();
-        return value ? fromBase64(value.data[0]) : null;
+        return value.map((account) => (account ? fromBase64(account.data[0]) : null));
+      },
+      async walletAccounts(owner, mint) {
+        const { value } = await rpc
+          .getTokenAccountsByOwner(
+            owner,
+            { mint },
+            { commitment: "confirmed", encoding: "base64", dataSlice: { offset: 0, length: 72 } },
+          )
+          .send();
+        return value.map(({ account }) => fromBase64(account.data[0]));
       },
       async largestHolding(m) {
         const { value } = await rpc.getTokenLargestAccounts(m, { commitment: "confirmed" }).send();

@@ -126,7 +126,7 @@ if (!loan) process.exit(1);
 
 if (mode === "reclaim") {
   log("reclaim", await reclaimWithDebt(wallet, loan));
-  check("Card is back", (await fetchCardInfo(card)).owner === wallet.address, "owner is the fresh wallet");
+  check("Card is back", (await fetchCardInfo(card, wallet.address)).owner === wallet.address, "owner is the fresh wallet");
   check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
 } else if (mode === "settle") {
   const before = await usdcBalance(wallet.address);
