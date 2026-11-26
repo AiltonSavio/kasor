@@ -112,8 +112,15 @@ function glowTexture(ring: boolean): THREE.DataTexture {
   return texture;
 }
 
-/** One deformable sheet of the pouch: a grid whose vertices are rewritten every frame. */
-function sheetMesh(grid: Grid, material: THREE.Material): { mesh: THREE.Mesh; positions: Float32Array } {
+/**
+ * One deformable sheet of the pouch: a grid whose vertices are rewritten every frame. It has a normal attribute from the start
+ * (filled in each frame): a lit material compiled for a geometry without normals is compiled flat-shaded, which has no `vNormal`
+ * for the rim shading below, and fails to compile (the warm-up render reached it before the first frame's normals).
+ */
+export function sheetMesh(
+  grid: Grid,
+  material: THREE.Material,
+): { mesh: THREE.Mesh; positions: Float32Array } {
   const geometry = new THREE.BufferGeometry();
   const n = (grid.cols + 1) * (grid.rows + 1);
   const positions = new Float32Array(n * 3);
@@ -121,6 +128,9 @@ function sheetMesh(grid: Grid, material: THREE.Material): { mesh: THREE.Mesh; po
   attribute.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute("position", attribute);
   geometry.setAttribute("uv", new THREE.BufferAttribute(grid.uvs, 2));
+  const normals = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+  normals.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("normal", normals);
   geometry.setIndex(new THREE.BufferAttribute(grid.indices, 1));
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
