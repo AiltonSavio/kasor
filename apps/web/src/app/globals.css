@@ -51,6 +51,8 @@
 html,
 body {
   margin: 0;
+  /* no browser tap rectangle: every pressable thing has its own press state (round 19, the "weird highlight" on a Card) */
+  -webkit-tap-highlight-color: transparent;
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font);
@@ -214,6 +216,10 @@ a:focus-visible {
   display: block;
   width: 100%;
   height: auto;
+  /* a long press on a Card is not a text selection or an image menu */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.5));
 }
 
@@ -2612,6 +2618,34 @@ body:has(.pinned-bar) {
 .yours-row:focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
+}
+
+/* a press on a Card's row: the Card itself gives (it sinks a little) and the words dim; the row and its card box stay put */
+.yours-row .yours-thumb,
+.yours-row :is(.yours-text, .yours-tag, .yours-result) {
+  transition:
+    transform var(--dur-quick) var(--ease-out),
+    opacity var(--dur-quick) var(--ease-out);
+}
+
+.yours-row:active .yours-thumb,
+.yours-sold:has(.yours-stretch:active) .yours-thumb {
+  transform: scale(0.95);
+  transition-duration: var(--dur-press);
+}
+
+.yours-row:active :is(.yours-text, .yours-tag, .yours-result),
+.yours-sold:has(.yours-stretch:active) :is(.yours-text, .yours-tag, .yours-result) {
+  opacity: 0.72;
+  transition-duration: var(--dur-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yours-row:active .yours-thumb,
+  .yours-sold:has(.yours-stretch:active) .yours-thumb {
+    transform: none;
+    opacity: 0.8;
+  }
 }
 
 .yours-text {
@@ -5292,7 +5326,6 @@ body:has(.pinned-bar) {
   .quick-pick,
   .market-chip,
   .tab,
-  .yours-row,
   .menu-item,
   .info-btn
 ):active:not(:disabled) {
@@ -5319,7 +5352,6 @@ body:has(.pinned-bar) {
     .quick-pick,
     .market-chip,
     .tab,
-    .yours-row,
     .menu-item,
     .info-btn
   ):active:not(:disabled) {
