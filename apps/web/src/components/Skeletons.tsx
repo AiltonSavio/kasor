@@ -226,8 +226,8 @@ export function PackPageSkeleton() {
       </h1>
       <p className="pack-facts">
         <SkLine width="18.5em" />
+        <SkInfo />
       </p>
-      <SkInfo />
       <p className="pack-borrow">
         <SkLine width="17em" />
       </p>

@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
-import { accentFor, commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
-import { TIERS, tierStyle } from "@/lib/rarity";
+import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
-import { CoreNote } from "./CoreNote";
 import { PackArt } from "./PackArt";
 import { PackBorrow } from "./PackBorrow";
+import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
 import { preloadRip3D } from "./rip3d/Rip3D";
@@ -81,17 +80,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
       {pack ? (
         <main className="pack-page-main">
           <h1 className="pack-title">{pack.name}</h1>
-          <p className="pack-facts">
-            A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
-            <span aria-hidden="true"> · </span>
-            <span className="nowrap">
-              <span className="tier-word" style={tierStyle("epic")}>
-                {TIERS.epic.name}
-              </span>{" "}
-              {formatOdds(epicOdds(pack))}
-            </span>
-          </p>
-          <CoreNote pack={pack} />
+          <PackFacts pack={pack} />
           <PackBorrow pack={pack} />
           <div className="pack-page-art">
             <PackArt pack={pack} accent={accentFor(pack.price)} />

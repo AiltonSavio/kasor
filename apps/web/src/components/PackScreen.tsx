@@ -2,12 +2,11 @@
 
 import type { ReactNode } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
-import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
-import { TIERS, tierStyle } from "@/lib/rarity";
-import { CoreNote } from "./CoreNote";
+import type { Pack } from "@/lib/packs";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
+import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
 import { SiteHeader } from "./SiteHeader";
 import { PacksSkeleton } from "./Skeletons";
@@ -77,19 +76,7 @@ export function PackScreen(p: PackScreenProps) {
             />
             <div className="pack-info" key={`info-${pack.code}`}>
               <h1 className="pack-title">{pack.name}</h1>
-              <p className="pack-facts">
-                <span className="facts-long">A common pull is worth </span>
-                <span className="facts-short">Common pull </span>
-                {formatRange(commonRange(pack).from, commonRange(pack).to)}
-                <span aria-hidden="true"> · </span>
-                <span className="nowrap">
-                  <span className="tier-word" style={tierStyle("epic")}>
-                    {TIERS.epic.name}
-                  </span>{" "}
-                  {formatOdds(epicOdds(pack))}
-                  <CoreNote pack={pack} />
-                </span>
-              </p>
+              <PackFacts pack={pack} />
               <PackBorrow pack={pack} />
               {p.error ? (
                 <p className="error" role="alert">
