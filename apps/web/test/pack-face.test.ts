@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PACK_ART_PRICES, packArtFor } from "../src/lib/packArt";
+import { PACK_ART_PRICES, packArtFor, packInkFor } from "../src/lib/packArt";
 import { PACK_SEAL, PACK_W, packLettering } from "../src/lib/packFace";
 
 describe("pack lettering", () => {
@@ -46,7 +46,22 @@ describe("pack art", () => {
       expect(head[20] & 0x10, "alpha flag").toBe(0x10);
       expect(1 + head.readUIntLE(24, 3)).toBe(600);
       expect(1 + head.readUIntLE(27, 3)).toBe(1000);
-      expect(packLettering(price, "Pokémon").at(-1)?.text).toBe(`$${price}`);
+      expect(packLettering(price, "Pokémon").at(-1)?.text).toBe(`$${price.toLocaleString("en-US")}`);
     }
+  });
+});
+
+describe("every price wears a pouch, never the CSS ticket (Ailton, 2026-11-26)", () => {
+  it("the pouch of the nearest price at or below it, and the cheapest pouch below the cheapest price", () => {
+    expect(packArtFor(2500)).toBe("/packs/pack-1000.webp");
+    expect(packArtFor(5000)).toBe("/packs/pack-1000.webp");
+    expect(packArtFor(75)).toBe("/packs/pack-50.webp");
+    expect(packArtFor(500)).toBe("/packs/pack-250.webp");
+    expect(packArtFor(10)).toBe("/packs/pack-25.webp");
+    expect(packArtFor(25)).toBe("/packs/pack-25.webp");
+  });
+  it("its lettering takes that pouch's ink, and its own price with thousands separators", () => {
+    expect(packInkFor(2500)).toEqual(packInkFor(1000));
+    expect(packLettering(2500).at(-1)?.text).toBe("$2,500");
   });
 });

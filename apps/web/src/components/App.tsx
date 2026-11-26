@@ -17,6 +17,7 @@ import { packFaceUrl } from "@/lib/packFace";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
+import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
 import { cardPath, packPath } from "@/lib/routes";
@@ -151,9 +152,7 @@ export function App({
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(packArtFor(warmPrice) ?? "/packs/pack-50.webp", warmPrice, warmCategory).catch(
-        () => undefined,
-      );
+      packFaceUrl(packArtFor(warmPrice), warmPrice, warmCategory).catch(() => undefined);
     }, 600);
     return () => clearTimeout(t);
   }, [warmPrice, warmCategory]);
@@ -204,14 +203,14 @@ export function App({
     label: pack
       ? wallet && needMore !== undefined
         ? `Need ${formatUsdc(needMore)} more`
-        : `Rip · $${pack.price}`
+        : `Rip · ${formatPrice(pack.price)}`
       : "Rip",
     disabled: leaving || (wallet !== undefined && !afford),
     onRip: ripPackNow,
     hint:
       wallet && needMore !== undefined ? (
         <p className="muted pack-hint">
-          This pack costs ${pack?.price}. Your balance is{" "}
+          This pack costs {pack ? formatPrice(pack.price) : ""}. Your balance is{" "}
           {balance !== undefined ? formatUsdc(balance) : "unknown"}.
         </p>
       ) : undefined,

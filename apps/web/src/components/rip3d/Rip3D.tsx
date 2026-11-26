@@ -149,12 +149,7 @@ export function Rip3D(p: Rip3DProps) {
       try {
         mod = await preloadRip3D();
         if (cancelled) return;
-        const url = (name: string) => `/${name}`;
-        const face = await packFaceUrl(
-          art ?? url("packs/pack-50.webp"),
-          latest.current.price,
-          latest.current.category,
-        );
+        const face = await packFaceUrl(art, latest.current.price, latest.current.category);
         if (cancelled) return;
         const pack = await mod.loadTexture(face);
         if (cancelled) return;
@@ -408,7 +403,7 @@ export function Rip3D(p: Rip3DProps) {
       {stage.flatPack ? (
         <PackFace
           className={cardReady && mode === "fade" ? "rip3d-flat out" : "rip3d-flat"}
-          src={art ?? "/packs/pack-50.webp"}
+          src={art}
           price={p.price}
           category={p.category}
           style={{

@@ -25,7 +25,7 @@ import {
   tapAction,
 } from "@/lib/carousel";
 import { dotWindow } from "@/lib/dots";
-import { accentFor, type Pack } from "@/lib/packs";
+import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import { packsVariant } from "@/lib/packsVariant";
 import { PackArt } from "./PackArt";
 
@@ -266,7 +266,7 @@ export function PackCarousel({
         aria-valuemin={1}
         aria-valuemax={packs.length}
         aria-valuenow={index + 1}
-        aria-valuetext={packs[index] ? `${packs[index].name}, $${packs[index].price}` : undefined}
+        aria-valuetext={packs[index] ? `${packs[index].name}, ${formatPrice(packs[index].price)}` : undefined}
         tabIndex={0}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -298,7 +298,7 @@ export function PackCarousel({
       </div>
       <p className="visually-hidden" aria-live="polite">
         {packs[index]
-          ? `Pack ${index + 1} of ${packs.length}: ${packs[index].name}, $${packs[index].price}`
+          ? `Pack ${index + 1} of ${packs.length}: ${packs[index].name}, ${formatPrice(packs[index].price)}`
           : ""}
       </p>
       <div className="dots" aria-hidden="true">

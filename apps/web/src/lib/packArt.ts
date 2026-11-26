@@ -15,11 +15,24 @@ const PACK_ART: Record<number, PackArtEntry> = {
   1000: { src: "/packs/pack-1000.webp", ink: "#E6C98A", shadow: ON_DARK },
 };
 
-export const packArtFor = (price: number): string | undefined => PACK_ART[price]?.src;
+/** Every price that has its own art, cheapest first. */
+const ART_PRICES = Object.keys(PACK_ART)
+  .map(Number)
+  .sort((a, b) => a - b);
 
-/** The lettering's ink and the shadow that lifts it off the foil; ivory on a dark shadow where a price has no art. */
-export const packInkFor = (price: number): { ink: string; shadow: string } =>
-  PACK_ART[price] ?? { ink: "#F4EFE6", shadow: ON_DARK };
+/**
+ * The pouch a price wears: its own, else the one of the nearest price at or below it (a $2,500 pack wears the $1,000 pouch), and
+ * the cheapest pouch below the cheapest price. No pack falls back to the CSS ticket; that stays only for an image that fails.
+ */
+const pouchFor = (price: number): PackArtEntry => {
+  const at = [...ART_PRICES].reverse().find((p) => p <= price) ?? ART_PRICES[0];
+  return PACK_ART[at ?? 25] as PackArtEntry;
+};
+
+export const packArtFor = (price: number): string => pouchFor(price).src;
+
+/** The lettering's ink and the shadow that lifts it off the foil: the pouch's own. */
+export const packInkFor = (price: number): { ink: string; shadow: string } => pouchFor(price);
 
 /** Every price that has its own art. */
 export const PACK_ART_PRICES: readonly number[] = Object.keys(PACK_ART).map(Number);
