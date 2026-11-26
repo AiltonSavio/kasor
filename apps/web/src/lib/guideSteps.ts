@@ -72,6 +72,6 @@ export const GUIDE_STEPS: GuideStep[] = [
     line: "If you have not repaid by then, you receive nothing more.",
     detail:
       "If Collector Crypt does not buy the Card back and you do not repay, then seven days after its buyback window ends (and at least ten days after you borrowed) the Card becomes ours and you receive nothing more.",
-    figure: { kind: "timeline", points: ["Buyback window ends", "+7 days", "The Card is ours"] },
+    figure: { kind: "timeline", points: ["Window ends", "+7 days", "The Card is ours"] },
   },
 ];

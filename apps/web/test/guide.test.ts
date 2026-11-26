@@ -186,7 +186,7 @@ describe("the steps (round 19, B · Story)", () => {
   it("step 6 states the rule: seven days after the window the Card is ours, nothing more", () => {
     expect(GUIDE_STEPS[5]?.figure).toEqual({
       kind: "timeline",
-      points: ["Buyback window ends", "+7 days", "The Card is ours"],
+      points: ["Window ends", "+7 days", "The Card is ours"],
     });
     expect(GUIDE_STEPS[5]?.line).toBe("If you have not repaid by then, you receive nothing more.");
   });

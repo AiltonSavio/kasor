@@ -15,6 +15,7 @@ import {
 import { browserStorage, createGuide, type GuideEnd, guideStepper, runWithGuide } from "@/lib/guideState";
 import { GUIDE_STEPS, type GuideFigure } from "@/lib/guideSteps";
 import { accentFor, type Pack } from "@/lib/packs";
+import { showQuietly } from "@/lib/quietFocus";
 import { Info } from "./Info";
 import { PackArt } from "./PackArt";
 
@@ -106,11 +107,14 @@ function Figure({ figure }: { figure: GuideFigure }) {
             {figure.price}
             <span className="fig-big-label">Buyback Price</span>
           </p>
-          <div className="fig-bar" style={{ "--cap": figure.cap, "--fill": figure.fill } as CSSProperties}>
-            <span className="fig-fill" />
-            <span className="fig-mark">
-              <span className="fig-mark-label">{figure.upTo}</span>
-            </span>
+          <div
+            className="fig-bar-wrap"
+            style={{ "--cap": figure.cap, "--fill": figure.fill } as CSSProperties}
+          >
+            <span className="fig-mark-label">{figure.upTo}</span>
+            <div className="fig-bar capped">
+              <span className="fig-fill" />
+            </div>
           </div>
           <p className="fig-under">{figure.borrowed}</p>
           <p className="fig-notes">
@@ -137,8 +141,10 @@ function Figure({ figure }: { figure: GuideFigure }) {
             {figure.price}
             <span className="fig-big-label">Buyback Price</span>
           </p>
-          <div className="fig-bar split" style={{ "--fill": figure.fraction } as CSSProperties}>
-            <span className="fig-fill" />
+          <div className="fig-bar-wrap no-label" style={{ "--fill": figure.fraction } as CSSProperties}>
+            <div className="fig-bar split">
+              <span className="fig-fill" />
+            </div>
           </div>
           <p className="fig-split-labels">
             <span>
@@ -155,7 +161,10 @@ function Figure({ figure }: { figure: GuideFigure }) {
         <div className="story-fig fig-timeline">
           <span className="fig-point">{figure.points[0]}</span>
           <span className="fig-point big">{figure.points[1]}</span>
-          <span className="fig-point">{figure.points[2]}</span>
+          <span className="fig-point end">{figure.points[2]}</span>
+          <span className="fig-line" aria-hidden="true">
+            <span className="fig-line-mid" />
+          </span>
         </div>
       );
   }
@@ -314,9 +323,7 @@ function StoryDialog({ onCancel, children }: { onCancel: () => void; children: R
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
-    // It opens on Next, so Enter goes on and the X is not the first thing lit.
-    d?.querySelector<HTMLElement>(".story-next")?.focus();
+    if (d) showQuietly(d);
     document.documentElement.classList.add("dialog-open");
     return () => {
       document.documentElement.classList.remove("dialog-open");

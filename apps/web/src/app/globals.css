@@ -6958,11 +6958,14 @@ dialog.story::backdrop {
 }
 
 /* the figure takes the middle; the title and its line sit under it in a box of fixed height, so Next never moves */
+/* figure, title and line sit together just above Next: the figure in a box of fixed height, its bottom on the same line on every
+   step, so the title is at the same y every time and nothing floats in a dead band */
 .story-body {
+  --fig-h: clamp(220px, calc(100svh - 330px), 470px);
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr) var(--fig-h) auto auto;
   justify-items: center;
   width: min(100%, 560px);
   min-height: 0;
@@ -6978,27 +6981,31 @@ dialog.story::backdrop {
 }
 
 .story-figure {
+  grid-row: 2;
   display: grid;
-  place-items: center;
+  place-items: end center;
   width: 100%;
   min-height: 0;
+  padding-bottom: 6px;
 }
 
 .story-title {
-  margin: 8px 0 0;
+  grid-row: 3;
+  margin: 14px 0 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(24px, 7.4vw, 42px);
+  font-size: clamp(28px, 10.2vw, 44px);
   line-height: 1.1;
   white-space: nowrap;
   color: var(--ivory);
 }
 
 .story-line {
-  min-height: 2.8em;
-  margin: 8px 0 0;
+  grid-row: 4;
+  height: 3em;
+  margin: 6px 0 0;
   color: var(--steel);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.4;
 }
 
@@ -7046,7 +7053,7 @@ dialog.story::backdrop {
 }
 
 .story-pack {
-  width: clamp(96px, 27vw, 150px);
+  width: clamp(112px, 33vw, 200px);
 }
 
 .fig-arrow {
@@ -7057,7 +7064,7 @@ dialog.story::backdrop {
 .story-card {
   position: relative;
   display: block;
-  width: clamp(110px, 31vw, 170px);
+  width: clamp(128px, 38vw, 230px);
 }
 
 .story-card img {
@@ -7098,9 +7105,10 @@ dialog.story::backdrop {
 }
 
 .fig-caption {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--ice);
-  font-size: 17px;
+  font-size: 19px;
+  font-weight: 600;
 }
 
 .fig-choices {
@@ -7112,15 +7120,16 @@ dialog.story::backdrop {
 .fig-choice {
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 12px;
   color: var(--ice);
-  font-size: 16px;
+  font-weight: 600;
+  font-size: 18px;
 }
 
 .fig-choices svg {
-  width: 64px;
-  height: 64px;
-  padding: 16px;
+  width: clamp(72px, 21vw, 96px);
+  height: clamp(72px, 21vw, 96px);
+  padding: 20px;
   border: 1px solid var(--line);
   border-radius: 50%;
   color: var(--steel);
@@ -7132,33 +7141,57 @@ dialog.story::backdrop {
   margin: 0;
   color: var(--ivory);
   font-weight: 800;
-  font-size: clamp(56px, 18vw, 96px);
+  /* as big as the width allows, and never more than the figure's box holds */
+  font-size: min(clamp(72px, 24vw, 124px), calc(var(--fig-h) * 0.26));
   line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
 .fig-big-label {
-  margin-top: 4px;
+  margin-top: 6px;
   color: var(--ice);
   font-weight: 700;
-  font-size: 18px;
+  font-size: 21px;
   letter-spacing: 0;
+}
+
+.fig-bar-wrap {
+  position: relative;
+  width: min(88vw, 440px);
+  padding-top: 30px;
+}
+
+.fig-bar-wrap.no-label {
+  padding-top: 0;
+}
+
+/* the 75% mark's label sits above the bar, over the mark */
+.fig-mark-label {
+  position: absolute;
+  top: 0;
+  left: calc(var(--cap) * 100%);
+  color: var(--ivory);
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 .fig-bar {
   position: relative;
-  width: min(84vw, 360px);
-  height: 22px;
-  margin-top: 30px;
-  border-radius: 6px;
+  width: 100%;
+  height: 44px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 10px;
   background: linear-gradient(180deg, #2a313a, #1a2028);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
 
 .fig-fill {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
   background:
     linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
     url("/vault/brass.webp") center / cover no-repeat;
@@ -7166,40 +7199,32 @@ dialog.story::backdrop {
   transform-origin: left;
 }
 
-.fig-mark {
+/* the mark at the cap: a thin ivory line through the bar */
+.fig-bar.capped::after {
+  content: "";
   position: absolute;
   left: calc(var(--cap) * 100%);
-  top: -8px;
-  bottom: -8px;
+  top: 0;
+  bottom: 0;
   width: 2px;
   background: var(--ivory);
 }
 
-.fig-mark-label {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 50%;
-  color: var(--ivory);
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
 .fig-under {
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--ice);
-  font-size: 16px;
+  font-weight: 600;
+  font-size: 19px;
 }
 
 .fig-notes {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 4px 18px;
-  margin: 0;
+  gap: 4px 20px;
+  margin: 4px 0 0;
   color: var(--steel);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 /* the split: the Loan in steel from the left, what is left in brass */
@@ -7216,67 +7241,92 @@ dialog.story::backdrop {
 .fig-split-labels {
   display: flex;
   justify-content: space-between;
-  width: min(84vw, 360px);
-  margin: 0;
+  width: min(88vw, 440px);
+  margin: 8px 0 0;
   color: var(--ice);
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .fig-split-labels strong {
   display: block;
   color: var(--ivory);
-  font-size: 26px;
+  font-size: 32px;
   font-weight: 800;
 }
 
+/* step 6: +7 days over a thick bar like step 3's, and the bar's two ends named under it on one baseline */
 .fig-timeline {
-  position: relative;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: end;
-  width: min(88vw, 400px);
-}
-
-/* the line runs through the three dots under the labels */
-.fig-timeline::before {
-  content: "";
-  position: absolute;
-  left: 16.6%;
-  right: 16.6%;
-  bottom: 6px;
-  height: 2px;
-  background: var(--brass);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: baseline;
+  gap: 0 10px;
+  width: min(88vw, 440px);
 }
 
 .fig-point {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
+  grid-row: 3;
+  justify-self: start;
+  margin-top: 12px;
   color: var(--ice);
-  font-size: 14px;
-  line-height: 1.3;
+  font-weight: 600;
+  font-size: 17px;
+  white-space: nowrap;
 }
 
-.fig-point::after {
-  content: "";
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--brass);
-  border-radius: 50%;
-  background: var(--ground);
+.fig-point.end {
+  justify-self: end;
 }
 
 .fig-point.big {
-  white-space: nowrap;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin: 0 0 14px;
   color: var(--ivory);
   font-weight: 800;
-  font-size: clamp(28px, 8vw, 40px);
+  font-size: clamp(40px, 13vw, 64px);
+  line-height: 1;
 }
 
-.fig-point.big::after {
-  width: 18px;
-  height: 18px;
-  margin-bottom: -2px;
+.fig-line {
+  position: relative;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  height: 14px;
+  border-radius: 7px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
+    url("/vault/brass.webp") center / cover no-repeat;
+}
+
+/* the three moments on the bar: its two ends and the middle */
+.fig-line::before,
+.fig-line::after,
+.fig-line-mid {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--brass);
+  border-radius: 50%;
+  background: var(--ground);
+  transform: translate(-50%, -50%);
+}
+
+.fig-line::before {
+  left: 7px;
+}
+
+.fig-line::after {
+  left: calc(100% - 7px);
+}
+
+.fig-line-mid {
+  left: 50%;
+  width: 28px;
+  height: 28px;
   background: var(--brass);
 }
 
@@ -7301,4 +7351,27 @@ dialog.story::backdrop {
   .story-bar-fill {
     transition-duration: 120ms;
   }
+}
+
+/* a dialog or overlay that holds the focus itself (lib/quietFocus) shows no ring; its buttons show theirs to a keyboard */
+dialog:focus,
+.card-wait:focus {
+  outline: none;
+}
+
+/* step 4 holds a number and a Card: both scale with the figure's box so they never reach the title */
+.fig-repay .fig-big {
+  font-size: min(clamp(56px, 18vw, 96px), calc(var(--fig-h) * 0.17));
+}
+
+.fig-repay .story-card {
+  width: min(38vw, 210px, calc(var(--fig-h) * 0.34));
+}
+
+.fig-pack .story-pack {
+  width: min(33vw, 200px, calc(var(--fig-h) * 0.48));
+}
+
+.fig-pack .story-card {
+  width: min(38vw, 230px, calc(var(--fig-h) * 0.55));
 }

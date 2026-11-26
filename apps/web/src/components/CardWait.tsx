@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { focusQuietly } from "@/lib/quietFocus";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { CardImage } from "./CardImage";
 
@@ -50,7 +51,7 @@ export function CardWait({
   const ended = state.phase !== "running";
   useEffect(() => {
     // Focus moves to the wait itself, not to a button: a keyboard reaches the actions with Tab, and a touch shows no ring.
-    if (ended) layer.current?.focus();
+    if (ended && layer.current) focusQuietly(layer.current);
   }, [ended]);
   return createPortal(
     <div

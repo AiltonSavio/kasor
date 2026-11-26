@@ -4,6 +4,7 @@ import { type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useS
 import { createPortal } from "react-dom";
 import { niceName } from "@/lib/cardName";
 import { flipTransform, TAP_SLOP } from "@/lib/cardZoom";
+import { showQuietly } from "@/lib/quietFocus";
 import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
 
 const OPEN_MS = 380;
@@ -116,7 +117,7 @@ function Lightbox({
     const im = img.current;
     if (!d || !im) return;
     reduce.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!d.open) d.showModal();
+    showQuietly(d);
     document.documentElement.classList.add("dialog-open");
     // One history step for this open Card, so the phone's back button closes it (React may run this effect twice in dev).
     if (window.history.state?.cardZoom !== token.current)

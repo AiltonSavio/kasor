@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { showQuietly } from "@/lib/quietFocus";
 import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
 
 /**
@@ -40,7 +41,7 @@ export function Dialog({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) showQuietly(dialog);
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
