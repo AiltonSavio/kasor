@@ -1,4 +1,6 @@
-type Doc = Document & { startViewTransition?: (update: () => Promise<void>) => { finished: Promise<void> } };
+type Doc = Document & {
+  startViewTransition?: (update: () => Promise<void>) => { finished: Promise<void>; ready: Promise<void> };
+};
 
 let waiting: (() => void) | undefined;
 
@@ -36,8 +38,12 @@ export function runPageTransition(
         go();
       }),
   );
-  transition.finished.finally(() => {
+  // A transition started while another runs skips the old one, whose promises then reject with an AbortError: that is not an
+  // error of the page (the dev overlay's "2 Issues" after a rip), so both outcomes end the same way.
+  const cleanUp = () => {
     delete root.dataset.vt;
     if (opts.hero) opts.hero.el.style.viewTransitionName = "";
-  });
+  };
+  transition.ready.catch(() => undefined);
+  transition.finished.then(cleanUp, cleanUp);
 }
