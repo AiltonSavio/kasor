@@ -7,7 +7,7 @@ import { CARDS, HOME } from "@/lib/routes";
 import { AccountMenu } from "./AccountMenu";
 import { useWallet } from "./WalletContext";
 
-/** The header every screen shares: the name, Your Cards (once a wallet is connected, wide screens only; phones have it in the wallet menu), an optional action and the wallet button. */
+/** The header every screen shares: the name, Your Cards (once a wallet is connected, on every screen size), an optional action and the wallet button. */
 export function SiteHeader({ action }: { action?: ReactNode } = {}) {
   const { wallet, openConnect } = useWallet();
   return (
@@ -17,7 +17,23 @@ export function SiteHeader({ action }: { action?: ReactNode } = {}) {
       </Link>
       {headerHasCards(wallet) ? (
         <nav className="links" aria-label="Sections">
-          <Link href={CARDS} className="link-btn">
+          <Link href={CARDS} className="header-cards">
+            <svg
+              className="header-cards-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <rect x="4" y="5" width="11" height="15" rx="2" stroke="currentColor" strokeWidth="1.8" />
+              <path
+                d="M18 7.5l1.2.4a2 2 0 0 1 1.3 2.5l-3 9a2 2 0 0 1-2.5 1.3"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
             Your Cards
           </Link>
         </nav>

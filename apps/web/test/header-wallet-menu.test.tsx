@@ -32,7 +32,7 @@ describe("the header, once a wallet is connected", () => {
   beforeEach(() => {
     state.wallet = { address: ADDRESS };
   });
-  it("shows Your Cards in the navbar (hidden by CSS on a phone) and a menu button instead of Connect wallet", () => {
+  it("shows Your Cards in the navbar and a menu button instead of Connect wallet", () => {
     const html = renderToStaticMarkup(<SiteHeader />);
     expect(html).toContain('<nav class="links"');
     expect(html).toContain("Your Cards");

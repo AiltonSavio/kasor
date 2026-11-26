@@ -4791,9 +4791,49 @@ body:has(.pinned-bar) {
   box-shadow: inset 0 0 0 2px var(--brass);
 }
 
-/* Your Cards sits in the navbar only on a wide screen; on a phone it is in the wallet menu */
-@media (max-width: 719px) {
-  .site-header nav.links {
+/* Your Cards: a solid chip, so it reads over the spotlight art behind the header */
+.site-header .header-cards {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 14px 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: rgb(17 22 28 / 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    border-color 160ms var(--ease-out);
+}
+
+.header-cards-icon {
+  color: var(--brass-pale);
+  flex: none;
+}
+
+.site-header .header-cards:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .site-header .header-cards:hover {
+    border-color: var(--steel);
+  }
+}
+
+@media (max-width: 380px) {
+  .site-header .header-cards {
+    padding: 6px 10px;
+  }
+
+  .header-cards-icon {
     display: none;
   }
 }

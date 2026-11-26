@@ -35,5 +35,5 @@ export function menuFocusTarget(key: string, current: number, count: number): nu
   return undefined;
 }
 
-/** The header offers Your Cards only once a wallet is connected: in the navbar on a wide screen, always in the menu. */
+/** The header offers Your Cards only once a wallet is connected: in the navbar and in the wallet menu, on every screen size. */
 export const headerHasCards = (wallet: { address: string } | undefined): boolean => wallet !== undefined;
