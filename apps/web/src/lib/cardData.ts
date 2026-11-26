@@ -2,6 +2,7 @@ import { address } from "@solana/kit";
 import { formatTimeLeft } from "./borrow";
 import { type BulkBuyback, parseBulkAvailable } from "./cards";
 import type { Reveal } from "./flow";
+import type { OpenLoan } from "./loans";
 import { type CardInfo, fetchCardInfo } from "./useYours";
 
 const KEY = (card: string) => `card-margin:reveal:${card}`;
@@ -84,4 +85,21 @@ export async function loadCardInfo(card: string): Promise<CardInfo> {
 export function windowLeft(endsAt: Date | undefined, now: Date): string | undefined {
   if (!endsAt) return undefined;
   return formatTimeLeft(BigInt(Math.floor((endsAt.getTime() - now.getTime()) / 1000)));
+}
+
+/**
+ * Whether the Card is the viewer's to sell or borrow against. With no wallet nothing is anyone's: an owner that could not
+ * be read is undefined too, and two undefineds must not make a stranger's Card look like the viewer's. A Card of a kind we
+ * cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
+ */
+export function isMine(input: {
+  loan: Pick<OpenLoan, "player"> | undefined;
+  info: Pick<CardInfo, "standard" | "owner">;
+  stashed: boolean;
+  viewer: string | undefined;
+}): boolean {
+  const { loan, info, stashed, viewer } = input;
+  if (viewer === undefined) return false;
+  if (loan) return loan.player === viewer;
+  return info.standard !== "unsupported" ? info.owner === viewer : stashed;
 }
