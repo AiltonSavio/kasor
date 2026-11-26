@@ -180,6 +180,13 @@ function PackInfoSkeleton() {
 export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   return (
     <Busy label="Finding packs" onRetry={onRetry} className="sk-packs">
+      <div className="chips-row" aria-hidden="true">
+        <div className="chips">
+          {[46, 104, 112, 100, 108].map((w) => (
+            <Skeleton key={w} className="sk-chip" style={{ width: w }} />
+          ))}
+        </div>
+      </div>
       <div className="carousel packs-free sk-carousel">
         <div className="vault-beam" aria-hidden="true" />
         <div className="carousel-viewport" aria-hidden="true">

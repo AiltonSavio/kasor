@@ -100,6 +100,9 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
   it("the main page: carousel, pack info, Rip button, tabs, odds tiles and the card grid", () => {
     const c = classes(renderToStaticMarkup(<PacksSkeleton />));
     for (const name of [
+      "chips-row",
+      "chips",
+      "sk-chip",
       "carousel",
       "carousel-item",
       "vault-pack",

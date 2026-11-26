@@ -45,6 +45,7 @@ const PRESSABLE = [
   "a:not([class])",
   ".story-x",
   ".story-back",
+  ".chip",
 ];
 
 describe("on a desktop, everything pressable answers the pointer", () => {

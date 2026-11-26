@@ -31,6 +31,7 @@ import { YoursList } from "@/components/YoursList";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
+import { chipsFor } from "@/lib/packFilter";
 import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices } from "@/lib/predict/devData";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -350,6 +351,10 @@ function PacksWithShare() {
   return (
     <PackScreen
       packs={packs}
+      total={packs?.length ?? 0}
+      chips={chipsFor(packs ?? [])}
+      chip="all"
+      onChip={() => {}}
       packsError={false}
       onRetryPacks={() => {}}
       index={index}

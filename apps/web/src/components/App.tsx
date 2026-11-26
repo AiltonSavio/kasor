@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { payingLine } from "@/lib/approval";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
@@ -11,6 +11,7 @@ import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/f
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
+import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
@@ -46,6 +47,14 @@ export function App({
   const [packs, setPacks] = useState<Pack[]>();
   const [packsError, setPacksError] = useState(false);
   const [index, setIndexState] = useState(0);
+  // The category chip, kept in the address as ?c=<id> so a reload or a shared link opens on it.
+  const [chip, setChipState] = useState("all");
+  const chipRef = useRef("all");
+  useEffect(() => {
+    const from = chipFromQuery(new URLSearchParams(window.location.search).get("c"));
+    chipRef.current = from;
+    setChipState(from);
+  }, []);
   const chosenByPlayer = useRef(false);
   const setIndex = useCallback((next: number) => {
     chosenByPlayer.current = true;
@@ -73,10 +82,11 @@ export function App({
       if (!res.ok || !body.packs) throw new Error("no packs");
       const list = body.packs;
       setPacks(list);
+      const shownNow = filterPacks(list, chipRef.current);
       const want = initialPackCode ?? readLastPack();
-      const wanted = want ? list.findIndex((p) => p.code === want) : -1;
+      const wanted = want ? shownNow.findIndex((p) => p.code === want) : -1;
       setIndexState((i) =>
-        wanted >= 0 && !chosenByPlayer.current ? wanted : Math.min(i, Math.max(0, list.length - 1)),
+        wanted >= 0 && !chosenByPlayer.current ? wanted : Math.min(i, Math.max(0, shownNow.length - 1)),
       );
     } catch {
       setPacks(undefined);
@@ -101,7 +111,20 @@ export function App({
     refreshBalance().catch(() => setError("Could not read your USDC balance. Try again in a moment."));
   }, [refreshBalance, fundedTick]);
 
-  const pack = packs?.[index];
+  const shown = useMemo(() => (packs ? filterPacks(packs, chip) : undefined), [packs, chip]);
+  const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
+  const pack = shown?.[index];
+  const setChip = (id: string) => {
+    if (id === chipRef.current) return;
+    const next = packs ? filterPacks(packs, id) : [];
+    chipRef.current = id;
+    setChipState(id);
+    setIndexState(indexAfterChip(pack?.code, next));
+    const url = new URL(window.location.href);
+    if (id === "all") url.searchParams.delete("c");
+    else url.searchParams.set("c", id);
+    window.history.replaceState(null, "", url);
+  };
   useEffect(() => {
     if (pack) rememberPack(pack.code);
   }, [pack]);
@@ -175,7 +198,11 @@ export function App({
 
   return (
     <PackScreen
-      packs={packs}
+      packs={shown}
+      total={packs?.length ?? 0}
+      chips={chips}
+      chip={chip}
+      onChip={setChip}
       packsError={packsError}
       onRetryPacks={() => void loadPacks()}
       index={index}
