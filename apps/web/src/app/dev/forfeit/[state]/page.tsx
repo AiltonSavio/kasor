@@ -108,6 +108,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   const NOW = BigInt(Math.floor(Date.now() / 1000));
   const trade = openSimulatedTrade({
     card: CARD,
+    loanNumber: 12n,
     market: "SOL",
     side: state === "short" ? "short" : "long",
     leverage: 3,

@@ -82,10 +82,11 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     recoveryAt: NOW + 3n * 24n * HOUR - HOUR,
   };
   const bet: StoredBet = scenario.failed
-    ? { kind: "failed", card: CARD, owner: PLAYER, message: scenario.failed }
+    ? { kind: "failed", card: CARD, loanNumber: loan.loanNumber, owner: PLAYER, message: scenario.failed }
     : {
         kind: "order",
         card: CARD,
+        loanNumber: loan.loanNumber,
         owner: PLAYER,
         marketId: "m",
         title: "BTC above $100k on Friday?",

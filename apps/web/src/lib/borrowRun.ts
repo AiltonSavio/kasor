@@ -13,7 +13,7 @@ import { fetchLoanForCard } from "./loans";
 import { formatUsdc } from "./money";
 import type { StoredBet } from "./predict/store";
 import { type BetFigures, runBet, saveBet } from "./predictRun";
-import { saveReceipt } from "./receipts";
+import { saveLoanReceipt } from "./receipts";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import { type CardInfo, fetchCardInfo } from "./useYours";
@@ -257,13 +257,15 @@ export async function runBorrow(input: {
       attested.transaction,
       BigInt(attested.lastValidBlockHeight),
     );
-    saveReceipt(card, "borrow", borrowSignature);
+    const ref = { card, loanNumber: loan.loanNumber };
+    saveLoanReceipt(ref, "borrow", borrowSignature);
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.
       const placed = await runBet({
         wallet,
         card,
+        loanNumber: loan.loanNumber,
         pick: choice.pick,
         title: choice.title,
         network: NETWORK === "mainnet" ? "mainnet" : "devnet",
@@ -272,14 +274,14 @@ export async function runBorrow(input: {
         confirm: input.confirmBet,
       });
       if (!placed.ok) {
-        saveBet({ kind: "failed", card, owner: wallet.address, message: placed.message });
+        saveBet({ kind: "failed", ...ref, owner: wallet.address, message: placed.message });
         return { ok: true, betFailed: placed.message };
       }
       return { ok: true, bet: placed.bet };
     }
     onProgress({ step: "place", approving: false });
     const requested = requestSimulatedTrade({
-      card,
+      ...ref,
       market: choice.market,
       side: choice.side,
       leverage: choice.leverage,

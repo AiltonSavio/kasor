@@ -50,6 +50,7 @@ describe("placing a bet on the real route", () => {
     const out = await runBet({
       wallet: w,
       card: CARD,
+      loanNumber: 7n,
       pick,
       title: "A game",
       network: "mainnet",
@@ -79,6 +80,7 @@ describe("placing a bet on the real route", () => {
     await runBet({
       wallet: wallet(),
       card: CARD,
+      loanNumber: 7n,
       pick,
       title: "t",
       network: "mainnet",
@@ -103,6 +105,7 @@ describe("placing a bet on the real route", () => {
     const out = await runBet({
       wallet: w,
       card: CARD,
+      loanNumber: 7n,
       pick,
       title: "t",
       network: "mainnet",
@@ -128,6 +131,7 @@ describe("placing a bet on the real route", () => {
       const out = await runBet({
         wallet: w,
         card: CARD,
+        loanNumber: 7n,
         pick,
         title: "t",
         network: "mainnet",
@@ -153,6 +157,7 @@ describe("placing a bet on the real route", () => {
     const out = await runBet({
       wallet: w,
       card: CARD,
+      loanNumber: 7n,
       pick,
       title: "t",
       network: "mainnet",
@@ -175,6 +180,7 @@ describe("placing a bet on the real route", () => {
     const out = await runBet({
       wallet: wallet(),
       card: CARD,
+      loanNumber: 7n,
       pick: { ...pick, amount: 40_000_000n },
       available: 30_000_000n,
       title: "t",
@@ -192,6 +198,7 @@ describe("placing a bet on the real route", () => {
     const out = await runBet({
       wallet: wallet(),
       card: CARD,
+      loanNumber: 7n,
       pick: { ...pick, choice: roundChoice },
       title: "t",
       network: "mainnet",
@@ -226,6 +233,7 @@ describe("placing a bet in the sandbox", () => {
     const out = await runBet({
       wallet: w,
       card: CARD,
+      loanNumber: 7n,
       pick,
       title: "A game",
       network: "devnet",
@@ -254,6 +262,7 @@ describe("placing a bet in the sandbox", () => {
     await runBet({
       wallet: wallet(),
       card: CARD,
+      loanNumber: 7n,
       pick,
       title: "t",
       network: "devnet",
@@ -268,6 +277,7 @@ describe("placing a bet in the sandbox", () => {
     await runBet({
       wallet: wallet(),
       card: CARD,
+      loanNumber: 7n,
       pick,
       title: "t",
       network: "devnet",
@@ -298,6 +308,7 @@ describe("reading a real bet", () => {
   const stored: StoredBet = {
     kind: "order",
     card: CARD,
+    loanNumber: 7n,
     owner: OWNER,
     marketId: "POLY-7260384-0",
     title: "A game",
@@ -374,6 +385,7 @@ describe("claiming", () => {
   const stored: StoredBet = {
     kind: "order",
     card: CARD,
+    loanNumber: 7n,
     owner: OWNER,
     marketId: "m",
     title: "t",
@@ -428,6 +440,7 @@ describe("a remembered bet", () => {
     const bet: StoredBet = {
       kind: "order",
       card: CARD,
+      loanNumber: 7n,
       owner: OWNER,
       marketId: "m",
       title: "t",
@@ -473,6 +486,7 @@ describe("a round, with the rounds switch turned on for the test", () => {
     const out = await runBet({
       wallet: wallet(),
       card: CARD,
+      loanNumber: 7n,
       pick: { choice: roundChoice, option: roundChoice.options[0], side: "yes", amount: 5_000_000n },
       title: "Up or down",
       network: "mainnet",
@@ -496,6 +510,7 @@ describe("claiming a win", () => {
   const stored: StoredBet = {
     kind: "order",
     card: CARD,
+    loanNumber: 7n,
     owner: OWNER,
     marketId: "m",
     title: "t",
@@ -559,6 +574,7 @@ describe("claiming a win", () => {
     const sim = {
       kind: "stand-in",
       card: CARD,
+      loanNumber: 7n,
       owner: OWNER,
       title: "t",
       label: "l",
@@ -605,6 +621,7 @@ describe("the price moved between choosing and approving", () => {
     const out = await runBet({
       wallet: w,
       card: CARD,
+      loanNumber: 7n,
       pick: { ...pick, shown },
       title: "t",
       network: "mainnet",
@@ -666,6 +683,7 @@ describe("a bet that was not placed after the Loan paid out", () => {
     const failed: StoredBet = {
       kind: "failed",
       card: CARD,
+      loanNumber: 7n,
       owner: OWNER,
       message: "We could not place the bet.",
     };

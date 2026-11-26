@@ -10,11 +10,13 @@ import { type LimitsRead, readLimits } from "@/lib/chain";
 import { describeError, type Reveal, sellCard } from "@/lib/flow";
 import { browserStore, recordSold } from "@/lib/history";
 import { takeJustRipped } from "@/lib/justRipped";
+import { refOf } from "@/lib/loanRef";
+import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
 import type { StoredBet } from "@/lib/predict/store";
 import type { BetFigures } from "@/lib/predictRun";
-import { loadReceipt, type Receipt, saveReceipt } from "@/lib/receipts";
+import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
 import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
@@ -175,7 +177,9 @@ export function OwnedCard({
     setBusy(true);
     setError(undefined);
     try {
-      saveReceipt(card, "takeback", await reclaimUndrawn(wallet, address(card)));
+      const loan = await fetchLoanForCard(address(card));
+      const signature = await reclaimUndrawn(wallet, address(card));
+      if (loan) saveLoanReceipt(refOf(loan), "takeback", signature);
       onChanged();
     } catch (e) {
       setError(describeError(e));

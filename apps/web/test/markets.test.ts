@@ -40,6 +40,7 @@ describe("the simulated trade per market: profit and liquidation", () => {
   const open = (market: "SOL" | "BTC" | "ETH", side: "long" | "short", entry: bigint) =>
     openSimulatedTrade({
       card: "c",
+      loanNumber: 7n,
       market,
       side,
       leverage: 3,
@@ -148,6 +149,7 @@ describe("what the borrow sheet shows before the order: entry, size and liquidat
     const quote = tradeQuote({ side: "long", leverage: 10, principal: 20_000_000n, price: 73_320_000n });
     const trade = openSimulatedTrade({
       card: "c",
+      loanNumber: 7n,
       market: "SOL",
       side: "long",
       leverage: 10,

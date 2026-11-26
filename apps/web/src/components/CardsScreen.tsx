@@ -8,6 +8,7 @@ import { collectClaim, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
+import { refOf } from "@/lib/loanRef";
 import type { MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
@@ -85,7 +86,7 @@ export function CardsScreen() {
       (yours?.loans ?? [])
         .filter((l) => l.loan.state === "drawn")
         .flatMap((l) => {
-          const trade = loadTrade(l.card.address);
+          const trade = loadTrade(refOf(l.loan));
           return trade ? [trade.market] : [];
         }),
     ),
@@ -111,9 +112,10 @@ export function CardsScreen() {
     };
   }, [marketsInUse]);
 
+  // Each drawn Loan with a bet, as "card:loanNumber:drawnAt", so the effect below runs again only when that set changes.
   const betCards = (yours?.loans ?? [])
-    .filter((l) => l.loan.state === "drawn" && loadBet(l.card.address) !== undefined)
-    .map((l) => l.card.address)
+    .filter((l) => l.loan.state === "drawn" && loadBet(refOf(l.loan)) !== undefined)
+    .map((l) => `${l.card.address}:${l.loan.loanNumber}:${l.loan.drawnAt}`)
     .sort()
     .join(",");
   // The bets' marks are read when the list opens, every minute, and again whenever the Player comes back to it (the tab shows
@@ -123,8 +125,9 @@ export function CardsScreen() {
     if (!betCards) return;
     let cancelled = false;
     const read = async () => {
-      for (const card of betCards.split(",")) {
-        const stored = loadBet(card);
+      for (const entry of betCards.split(",")) {
+        const [card = "", loanNumber = "0", drawnAt = "0"] = entry.split(":");
+        const stored = loadBet({ card, loanNumber: BigInt(loanNumber), drawnAt: BigInt(drawnAt) });
         if (!stored) continue;
         const r = await readBetState(stored);
         if (cancelled) return;
@@ -153,8 +156,8 @@ export function CardsScreen() {
     for (const item of yours.loans) {
       const value = item.buyback?.available ? item.buyback.price : item.loan.floor;
       const base = { card: item.card.address, name: item.card.name, imageUrl: item.card.imageUrl, value };
-      const trade = item.loan.state === "drawn" ? loadTrade(item.card.address) : undefined;
-      const bet = item.loan.state === "drawn" && !trade ? loadBet(item.card.address) : undefined;
+      const trade = item.loan.state === "drawn" ? loadTrade(refOf(item.loan)) : undefined;
+      const bet = item.loan.state === "drawn" && !trade ? loadBet(refOf(item.loan)) : undefined;
       if (bet && bet.kind !== "failed") {
         const sum = betSummary(bet);
         out.push({

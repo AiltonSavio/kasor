@@ -74,6 +74,7 @@ describe("a sandbox bet on an Up-or-Down market, end to end", () => {
         signTransaction: async (t) => t,
       },
       card: "Card",
+      loanNumber: 7n,
       pick: { choice, option, side: "yes", amount: 5_000_000n },
       title: choice.title,
       network: "devnet",

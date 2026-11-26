@@ -25,6 +25,7 @@ describe("parseCoinbasePrice (real response)", () => {
 describe("a simulated 5x SOL long on $30 (the walk-through)", () => {
   const trade = openSimulatedTrade({
     card: "c",
+    loanNumber: 7n,
     market: "SOL",
     side: "long",
     leverage: 5,
@@ -91,6 +92,7 @@ describe("the Jupiter path (request building against ticket 03's saved response)
 describe("a simulated trade has three separate states", () => {
   const requested = requestSimulatedTrade({
     card: "c",
+    loanNumber: 7n,
     market: "SOL",
     side: "long",
     leverage: 5,

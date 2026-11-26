@@ -14,6 +14,7 @@ const AFTER_SECONDS = 1_800n;
  */
 export function recoverBet(input: {
   card: string;
+  loanNumber: bigint;
   owner: string;
   /** When the Loan paid out, Unix seconds, and the principal it paid out. */
   drawnAt: bigint;
@@ -36,6 +37,7 @@ export function recoverBet(input: {
   return {
     kind: "order",
     card: input.card,
+    loanNumber: input.loanNumber,
     owner: input.owner,
     marketId: p.marketId as string,
     title: p.eventTitle ?? p.outcomeTitle ?? (p.marketId as string),

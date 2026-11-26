@@ -92,6 +92,8 @@ const REFUSALS: Record<OrderRefusal["kind"], string> = {
 export async function runBet(input: {
   wallet: Pick<AppWallet, "name" | "address" | "signTransaction">;
   card: string;
+  /** The Loan that paid for the bet: the bet is remembered under it. */
+  loanNumber: bigint;
   pick: BetPick;
   title: string;
   network: "mainnet" | "devnet";
@@ -151,6 +153,7 @@ export async function runBet(input: {
       const stored: StoredBet = {
         kind: "stand-in",
         card: input.card,
+        loanNumber: input.loanNumber,
         owner: wallet.address,
         title: input.title,
         label: pick.outcomeLabel ?? pick.option.label,
@@ -208,6 +211,7 @@ export async function runBet(input: {
     const stored: StoredBet = {
       kind: "order",
       card: input.card,
+      loanNumber: input.loanNumber,
       owner: wallet.address,
       marketId: pick.option.marketId,
       title: input.title,

@@ -76,8 +76,8 @@ describe("the signatures the app keeps for its screens", () => {
   });
   it("keeps nothing for a value that is not a signature, and survives unreadable storage", () => {
     const store = memory();
-    saveReceipt("CARD1", "borrow", "nope", "devnet", store);
-    expect(loadReceipt("CARD1", "borrow", store)).toBeUndefined();
+    saveReceipt("CARD1", "sale", "nope", "devnet", store);
+    expect(loadReceipt("CARD1", "sale", store)).toBeUndefined();
     const broken = {
       getItem: () => {
         throw new Error("blocked");
