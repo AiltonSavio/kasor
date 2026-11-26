@@ -87,7 +87,7 @@ export function PackScreen(p: PackScreenProps) {
                     {TIERS.epic.name}
                   </span>{" "}
                   {formatOdds(epicOdds(pack))}
-                  <CoreNote share={pack.coreShare} />
+                  <CoreNote pack={pack} />
                 </span>
               </p>
               <PackBorrow pack={pack} />

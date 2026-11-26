@@ -91,7 +91,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
               {formatOdds(epicOdds(pack))}
             </span>
           </p>
-          <CoreNote share={pack.coreShare} />
+          <CoreNote pack={pack} />
           <PackBorrow pack={pack} />
           <div className="pack-page-art">
             <PackArt pack={pack} accent={accentFor(pack.price)} />
