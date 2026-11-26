@@ -6213,3 +6213,184 @@ html[data-vt="back"]::view-transition-new(root) {
   padding: 80px 24px;
   text-align: center;
 }
+
+/* ---- desktop hover: every pressable thing answers the pointer (round 20) ----
+   Only for a real pointer (hover: hover and pointer: fine), 180 ms ease-out. Colour and border changes stay under reduced
+   motion; lifts and sweeps do not. A press (:active) always wins over the hover. */
+:where(
+  button,
+  a[href],
+  input,
+  select,
+  textarea,
+  summary,
+  [role="tab"],
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* the brass buttons brighten and a band of light sweeps across them */
+  .btn.primary {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    transition:
+      transform 180ms var(--ease-out),
+      filter 180ms var(--ease-out),
+      opacity 160ms var(--ease-out);
+  }
+
+  .btn.primary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(100deg, transparent 30%, rgb(255 250 235 / 0.4) 50%, transparent 70%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  .btn.primary:hover:not(:disabled, :active) {
+    filter: brightness(1.07);
+  }
+
+  /* the solid trade buttons brighten */
+  :is(.btn-long, .btn-short, .btn-place) {
+    transition:
+      transform 180ms var(--ease-out),
+      filter 180ms var(--ease-out),
+      opacity 160ms var(--ease-out);
+  }
+
+  :is(.btn-long, .btn-short, .btn-place):hover:not(:disabled, :active) {
+    filter: brightness(1.1);
+  }
+
+  /* outlined and quiet buttons, the header's chips, outcomes and event rows take a light wash and a brighter edge */
+  :is(.btn:not(.primary), .pill, .btn-quiet, .outcome-btn, .predict-row, .site-header .header-cards) {
+    transition:
+      transform 180ms var(--ease-out),
+      background-color 180ms var(--ease-out),
+      border-color 180ms var(--ease-out),
+      color 180ms var(--ease-out),
+      opacity 160ms var(--ease-out);
+  }
+
+  :is(.btn:not(.primary), .pill, .site-header .header-cards):hover:not(:disabled, :active) {
+    border-color: var(--ivory);
+    background-color: rgb(244 239 228 / 0.07);
+  }
+
+  :is(.btn-quiet, .outcome-btn:not(.on), .predict-row:not(.on)):hover:not(:disabled, :active) {
+    border-color: var(--line);
+    background-color: color-mix(in srgb, var(--tile) 88%, var(--ivory));
+  }
+
+  .tab:not(.on):hover {
+    color: var(--ink);
+    border-bottom-color: rgb(157 177 198 / 0.35);
+  }
+
+  .tab {
+    transition:
+      color 180ms var(--ease-out),
+      border-color 180ms var(--ease-out);
+  }
+
+  .dot:not(.on):hover {
+    background: rgb(157 177 198 / 0.7);
+  }
+
+  .market-chip:not(.on):hover {
+    opacity: 0.9;
+  }
+
+  /* round icon buttons take a soft disc */
+  :is(.back-arrow, .info-btn, .dialog-x, .card-lightbox-close) {
+    transition:
+      background-color 180ms var(--ease-out),
+      color 180ms var(--ease-out);
+  }
+
+  :is(.back-arrow, .info-btn, .dialog-x, .card-lightbox-close):hover:not(:disabled) {
+    background-color: rgb(157 177 198 / 0.14);
+    color: var(--ice);
+  }
+
+  :is(.rip3d-skip, .predict-back):hover {
+    color: var(--ice);
+    border-color: var(--steel);
+  }
+
+  /* words that are links brighten, their underline turns brass */
+  :is(a:not([class]), .link, .link-btn, .wordmark, .yours-stretch) {
+    transition:
+      color 180ms var(--ease-out),
+      text-decoration-color 180ms var(--ease-out),
+      opacity 180ms var(--ease-out);
+  }
+
+  :is(a:not([class]), .link):hover {
+    color: var(--ice);
+    text-decoration-color: var(--brass);
+  }
+
+  .link-btn:hover:not(:disabled) {
+    color: var(--brass-pale);
+  }
+
+  .wordmark:hover {
+    opacity: 0.8;
+  }
+
+  .yours-row:hover .yours-name,
+  .yours-sold:has(.yours-stretch:hover) .yours-name {
+    color: var(--ivory);
+  }
+
+  .amount-slider:hover:not(:disabled)::-webkit-slider-thumb {
+    box-shadow: 0 0 0 6px rgb(251 243 230 / 0.14);
+  }
+
+  .amount-slider:hover:not(:disabled)::-moz-range-thumb {
+    box-shadow: 0 0 0 6px rgb(251 243 230 / 0.14);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .btn.primary:hover:not(:disabled, :active),
+  :is(.btn-long, .btn-short, .btn-place):hover:not(:disabled, :active),
+  :is(.btn:not(.primary), .pill, .btn-quiet, .outcome-btn, .site-header .header-cards):hover:not(
+    :disabled,
+    :active
+  ) {
+    transform: translateY(-1px);
+  }
+
+  .btn.primary:hover:not(:disabled)::after {
+    transform: translateX(120%);
+    transition: transform 750ms var(--ease-out);
+  }
+
+  .predict-row:hover:not(:disabled, :active, .on) {
+    transform: translateX(2px);
+  }
+
+  .dot:not(.on):hover {
+    transform: scale(1.3);
+  }
+
+  /* a Card on the list or on its screen rises a little under the pointer */
+  .yours-row:hover:not(:active) .yours-thumb,
+  .yours-sold:has(.yours-stretch:hover):not(:has(.yours-stretch:active)) .yours-thumb,
+  .card-zoom:has(> .card-zoom-hit:hover):not(:has(> .card-zoom-hit:active)) .slab-wrap {
+    transform: translateY(-3px);
+  }
+
+  .carousel:not(.leaving) .carousel-viewport:hover .pack-lift.selected {
+    transform: translateY(-5px);
+  }
+}
