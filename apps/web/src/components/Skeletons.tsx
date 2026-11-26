@@ -1,6 +1,18 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { DEFAULT_SHAPE } from "@/lib/yoursShape";
+import { CardStage } from "./CardStage";
+import { Meter } from "./Meter";
+import { PinnedBar } from "./PinnedBar";
+import { Stage } from "./Stage";
 
 export const STILL_LOADING_MS = 8000;
+
+/**
+ * Every skeleton here is drawn inside the loaded screen's own containers and classes (`.carousel`, `.pack-info`,
+ * `.odds-tile`, `.yours-row`, `.card-page-slab`, ...), so each block takes its size and place from the same rule as what
+ * replaces it, at every width. A word becomes a `SkLine` inside the element that will hold it: the line box is the
+ * element's own, so text and its skeleton are the same height. Nothing jumps when the data arrives (round 19).
+ */
 
 /** One block of a loading screen: the shape of what is coming, with a subtle shimmer (still under reduced motion). */
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
@@ -8,8 +20,30 @@ export function Skeleton({ className, style }: { className?: string; style?: CSS
 }
 
 /**
+ * A word or line of text still being read, as tall as the text of the element it sits in. Its wrapper is inline in a block and
+ * becomes the item in a grid or flex parent; either way it holds a line box, so the height is the parent's line height.
+ */
+export function SkLine({ width, className }: { width: string; className?: string }) {
+  return (
+    <span className="sk-text">
+      <Skeleton className={className ? `sk-line ${className}` : "sk-line"} style={{ width }} />
+    </span>
+  );
+}
+
+/** The info button that will sit after a line, as a round block of its size. */
+function SkInfo() {
+  return (
+    <span className="info">
+      <Skeleton className="info-btn sk-icon" />
+    </span>
+  );
+}
+
+/**
  * After about 8 s a skeleton says so in words, with a Retry: a shimmer that has stopped and says nothing reads as broken. It
- * lives only while the skeleton does, so the clock starts again with each load.
+ * lives only while the skeleton does, so the clock starts again with each load. It floats over the skeleton, so its arrival
+ * moves nothing.
  */
 function StillLoading({ onRetry }: { onRetry?: () => void }) {
   const [late, setLate] = useState(false);
@@ -34,86 +68,397 @@ const Status = ({ children }: { children: string }) => (
   </span>
 );
 
-/** The first screen while the packs are read: a pack, its name, its facts, the Rip button and the tabs, where they will be. */
-export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
+/** Keys for repeated skeleton blocks, which have no identity but their place. */
+const PLACES = ["p0", "p1", "p2", "p3", "p4", "p5"] as const;
+
+/** A skeleton region: busy for assistive tech, with its "Still loading" note floating over it. */
+function Busy({
+  label,
+  onRetry,
+  className,
+  children,
+}: {
+  label: string;
+  onRetry?: () => void;
+  className: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="sk-packs" aria-busy="true">
-      <Status>Finding packs</Status>
+    <div className={`sk-region ${className}`} aria-busy="true">
+      <Status>{label}</Status>
       <StillLoading {...(onRetry ? { onRetry } : {})} />
-      <div className="sk-pack-stage">
-        <Skeleton className="sk-pack" />
-      </div>
-      <div className="pack-info">
-        <Skeleton style={{ width: "72%", height: 44 }} />
-        <Skeleton style={{ width: "88%", height: 18 }} />
-        <Skeleton className="sk-rip" />
-      </div>
-      <div className="sk-tabs">
-        <Skeleton style={{ width: 96, height: 20 }} />
-        <Skeleton style={{ width: 84, height: 20 }} />
+      {children}
+    </div>
+  );
+}
+
+/** A pack standing in its slot of the carousel, as `PackCarousel` places it. */
+function PackSlot({ neighbour }: { neighbour?: boolean }) {
+  return (
+    <div className={neighbour ? "carousel-item sk-neighbour" : "carousel-item"}>
+      <div className={neighbour ? "pack-lift" : "pack-lift selected"}>
+        <div className="vault-case">
+          <div className="vault-pack">
+            <Skeleton className="sk-pack" />
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-/** A Card's screen while it opens: the slab, its name, two tiles and the two actions. */
-export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?: () => void }) {
+/** The four odds tiles of What's inside. */
+function OddsSkeleton() {
   return (
-    <main className="screen sk-card" aria-busy="true">
-      <Status>{label}</Status>
-      <StillLoading {...(onRetry ? { onRetry } : {})} />
-      <Skeleton className="sk-slab" />
-      <div className="sk-card-text">
-        <Skeleton style={{ width: "80%", height: 30 }} />
-        <Skeleton style={{ width: "50%", height: 18 }} />
-      </div>
-      <div className="stat-row">
-        <Skeleton className="sk-tile" />
-        <Skeleton className="sk-tile" />
-      </div>
-      <Skeleton className="sk-tile wide" />
-      <Skeleton className="sk-rip" />
-    </main>
-  );
-}
-
-/** Rows of Your Cards while they are read: a thumbnail, a name and a figure. */
-export function YoursSkeleton() {
-  return (
-    <div aria-busy="true">
-      <Status>Reading your Cards</Status>
-      <ul className="yours-rows">
-        {[0, 1, 2].map((i) => (
-          <li key={i} className="yours-row sk-row">
-            <Skeleton className="sk-thumb" />
-            <span className="yours-text">
-              <Skeleton style={{ width: "70%", height: 20 }} />
-              <Skeleton style={{ width: "40%", height: 16 }} />
+    <div className="inside">
+      <p className="muted inside-line">
+        <SkLine width="8.5em" />
+        <SkInfo />
+      </p>
+      <ul className="odds-tiles">
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i} className="odds-tile">
+            <span className="odds-name">
+              <SkLine width="5em" />
+            </span>
+            <span className="odds-pct">
+              <SkLine width="2em" />
+            </span>
+            <span className="odds-range">
+              <SkLine width="6em" />
             </span>
           </li>
         ))}
       </ul>
-      <StillLoading />
     </div>
+  );
+}
+
+/** The tabs under a pack, What's inside first, with its tiles and the first cards. */
+function PackTabsSkeleton() {
+  return (
+    <section className="pack-tabs">
+      <div className="tabs">
+        <span className="tab on">
+          <SkLine width="6.6em" />
+        </span>
+        <span className="tab">
+          <SkLine width="6em" />
+        </span>
+      </div>
+      <OddsSkeleton />
+      <GridCards />
+    </section>
+  );
+}
+
+/** The pack's name, its one line of facts and the Rip button, in `.pack-info`. */
+function PackInfoSkeleton() {
+  return (
+    <div className="pack-info">
+      <h1 className="pack-title">
+        <SkLine width="5em" />
+      </h1>
+      <p className="pack-facts">
+        <SkLine width="18.5em" />
+        <SkInfo />
+      </p>
+      <RipButtonSkeleton />
+    </div>
+  );
+}
+
+/**
+ * The first screen while the packs are read: the carousel with the spotlight on its centre pack and the next one peeking in,
+ * the pack's name, facts and Rip button, then the tabs with their tiles and cards, all where they will be.
+ */
+export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
+  return (
+    <Busy label="Finding packs" onRetry={onRetry} className="sk-packs">
+      <div className="carousel packs-free sk-carousel">
+        <div className="vault-beam" aria-hidden="true" />
+        <div className="carousel-viewport" aria-hidden="true">
+          <PackSlot />
+          <PackSlot neighbour />
+        </div>
+        <div className="dots" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className={i === 0 ? "dot on" : "dot"} />
+          ))}
+        </div>
+      </div>
+      <PackInfoSkeleton />
+      <PackTabsSkeleton />
+    </Busy>
+  );
+}
+
+/** The Rip button's block, as tall and as rounded as the button. */
+function RipButtonSkeleton() {
+  return (
+    <span className="btn primary rip sk-btn" aria-hidden="true">
+      {"\u00a0"}
+    </span>
+  );
+}
+
+/**
+ * A pack's own screen while it is read, in `.pack-page-main`'s order: name, facts, the info button beside them, the pack, the
+ * tabs, and the pinned Rip bar.
+ */
+export function PackPageSkeleton() {
+  return (
+    <Busy label="Finding the pack" className="sk-pack-page">
+      <h1 className="pack-title">
+        <SkLine width="5em" />
+      </h1>
+      <p className="pack-facts">
+        <SkLine width="18.5em" />
+      </p>
+      <SkInfo />
+      <div className="pack-page-art">
+        <Skeleton className="sk-pack" />
+      </div>
+      <div className="rip-hero">
+        <RipButtonSkeleton />
+      </div>
+      <PackTabsSkeleton />
+      <PinnedBar className="rip-bar">
+        <RipButtonSkeleton />
+      </PinnedBar>
+    </Busy>
+  );
+}
+
+/**
+ * A Card's screen while it opens, in the owned Card's layout: the slab on its floor with the back arrow, the name (three
+ * lines on a phone, two on a desktop), the set, grade and cert lines, the figure tiles, where the pull sits in its pack, the
+ * Buyback Window, and the Borrow and Sell bar (pinned on a phone, in the column on a desktop).
+ */
+export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?: () => void }) {
+  return (
+    <Busy label={label} onRetry={onRetry} className="card-page">
+      <div className="card-page-grid">
+        <CardStage>
+          <div className="glow-slab">
+            <Skeleton className="sk-slab" />
+          </div>
+        </CardStage>
+        <div className="card-page-body owned-body">
+          <div className="owned-head">
+            <h1 className="card-title sk-lines">
+              <SkLine width="15em" />
+              <SkLine width="13em" />
+              <SkLine width="11em" />
+            </h1>
+            <p className="muted card-set">
+              <SkLine width="17em" />
+            </p>
+            <p className="owned-grade">
+              <SkLine width="6em" />
+            </p>
+            <p className="owned-cert">
+              <SkLine width="7.5em" />
+            </p>
+          </div>
+          <div className="stat-row">
+            <TileSkeleton icon />
+            <TileSkeleton />
+            <TileSkeleton wide />
+          </div>
+          <section className="owned-section">
+            <h2 className="block-title">
+              <SkLine width="14em" />
+              <SkInfo />
+            </h2>
+            <div className="tier-tiles">
+              {TIERS.map((tier) => (
+                <div key={tier} className="tier-tile">
+                  <span className="tier-tile-top">
+                    <span className="tier-tile-name">{tier}</span>
+                    <PillSkeleton />
+                  </span>
+                  <span className="muted">
+                    <SkLine width="6em" />
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="standing">
+              <SkLine width="18em" />
+              <SkLine width="7em" />
+            </p>
+          </section>
+          <div className="stat-tile wide window-tile">
+            <span className="stat-label">Buyback Window</span>
+            <span className="stat-chip">
+              <SkLine width="5em" />
+            </span>
+            <Meter fraction={0} />
+          </div>
+          <PinnedBar className="action-bar">
+            <span className="btn primary two-line sk-btn" aria-hidden="true">
+              {"\u00a0"}
+              <span className="sub">{"\u00a0"}</span>
+            </span>
+            <div className="owned-quiet-row">
+              <span className="btn-quiet sk-btn" aria-hidden="true">
+                {"\u00a0"}
+              </span>
+            </div>
+          </PinnedBar>
+        </div>
+      </div>
+    </Busy>
+  );
+}
+
+/**
+ * A sold Card's screen while it opens (this browser remembers the sale): the slab on the stage, the title, the lines of the
+ * sale's split (three after a Loan, one after a direct Sell) and Done.
+ */
+export function SoldSkeleton({ lines }: { lines: 1 | 3 }) {
+  return (
+    <Busy label="Opening your Card" className="screen">
+      <Stage back>
+        <div className="slab-wrap">
+          <Skeleton className="sk-slab" />
+        </div>
+      </Stage>
+      <div className="below center">
+        <h1 className="title">
+          <SkLine width="5.5em" />
+        </h1>
+        <dl className="sale-split">
+          {PLACES.slice(0, lines).map((place, i) => (
+            <div key={place} className={i === lines - 1 ? "sale-received" : undefined}>
+              <dt>
+                <SkLine width="6em" />
+              </dt>
+              <dd>
+                <SkLine width="3.5em" />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="actions">
+        <span className="btn primary sk-btn" aria-hidden="true">
+          {"\u00a0"}
+        </span>
+      </div>
+    </Busy>
+  );
+}
+
+/** Every pack has these four tiers, cheapest first; only their odds and ranges are read. */
+const TIERS = ["Common", "Uncommon", "Rare", "Epic"] as const;
+
+/** A small rounded tag ("Kept", "Long 5x", "80%") still to come, in the tag's own box. */
+function PillSkeleton() {
+  return (
+    <span className="pill-tag sk sk-pill-tag" aria-hidden="true">
+      {"\u00a0"}
+    </span>
+  );
+}
+
+/** A figure tile whose label and value are still being read; `icon` keeps room for a link icon beside the label. */
+function TileSkeleton({ wide, label, icon }: { wide?: boolean; label?: string; icon?: boolean }) {
+  return (
+    <div className={wide ? "stat-tile wide" : "stat-tile"}>
+      <span className="stat-label">
+        {label ?? <SkLine width="6em" />}
+        {icon ? <Skeleton className="explorer-icon sk-icon" /> : null}
+      </span>
+      <span className="stat-value">
+        <SkLine width="4.5em" />
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Your Cards while they are read: the three totals (their labels are known), then a section of rows, each with the slab's
+ * thumbnail, a two-line name (Card names wrap), two lines under it, the tag and the figure in the row's own grid.
+ */
+export function YoursSkeleton({ shape = DEFAULT_SHAPE }: { shape?: readonly number[] } = {}) {
+  return (
+    <Busy label="Reading your Cards" className="sk-yours">
+      <div className="stat-row totals3">
+        <TileSkeleton label="Cards" />
+        <TileSkeleton label="Owed" />
+        <TileSkeleton label="Positions" />
+      </div>
+      {shape.map((rows, section) => (
+        <section key={PLACES[section]} className="yours-section">
+          <h2 className="yours-heading">
+            <SkLine width="5.5em" />
+          </h2>
+          <ul className="yours-card">
+            {PLACES.slice(0, rows).map((place) => (
+              <li key={place}>
+                <div className="yours-row">
+                  <div className="glow-slab yours-thumb">
+                    <Skeleton className="sk-slab" />
+                  </div>
+                  <span className="yours-text">
+                    <span className="yours-name">
+                      <SkLine width="7.5em" />
+                      <SkLine width="4.5em" />
+                    </span>
+                    <span className="muted yours-sub">
+                      <SkLine width="9em" />
+                      <SkLine width="6em" />
+                    </span>
+                  </span>
+                  <span className="yours-tag">
+                    <PillSkeleton />
+                  </span>
+                  <span className="yours-result">
+                    <span className="yours-pnl">
+                      <SkLine width="3.5em" />
+                    </span>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </Busy>
+  );
+}
+
+/** The cards of a grid, each a slab, a two-line name and a value, in `.grid-card`'s own boxes: two full rows at five across. */
+function GridCards() {
+  return (
+    <ul className="card-grid">
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+        <li key={i} className="grid-card">
+          <div className="grid-slab">
+            <Skeleton className="sk-fill" />
+          </div>
+          <span className="grid-name">
+            <SkLine width="92%" />
+            <br />
+            <SkLine width="58%" />
+          </span>
+          <span className="grid-value">
+            <SkLine width="3.2em" />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /** The grid of cards under a pack while its first page is read. */
 export function GridSkeleton() {
   return (
-    <div aria-busy="true">
-      <Status>Loading</Status>
-      <ul className="card-grid">
-        {[0, 1, 2, 3].map((i) => (
-          <li key={i} className="grid-card">
-            <Skeleton className="sk-grid-slab" />
-            <Skeleton style={{ width: "85%", height: 16 }} />
-            <Skeleton style={{ width: "40%", height: 18 }} />
-          </li>
-        ))}
-      </ul>
-      <StillLoading />
-    </div>
+    <Busy label="Loading" className="sk-grid">
+      <GridCards />
+    </Busy>
   );
 }
 

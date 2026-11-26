@@ -20,6 +20,7 @@ import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
+import { readShape, saveShape } from "@/lib/yoursShape";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { SiteHeader } from "./SiteHeader";
@@ -239,11 +240,17 @@ export function CardsScreen() {
 
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
-  const { totals } = buildSections(rows);
+  const { sections, totals } = buildSections(rows);
   const sold = wallet
     ? readSold(browserStore(), wallet.address).filter((r) => !rows.some((row) => row.card === r.card))
     : [];
   const nowSeconds = BigInt(Math.floor(now.getTime() / 1000));
+  // What the list looked like, for the next visit's skeleton to draw the same sections and rows.
+  const shape = yours ? [...sections.map((sec) => sec.rows.length), sold.length].join() : undefined;
+  useEffect(() => {
+    if (wallet && shape !== undefined)
+      saveShape(browserStore(), wallet.address, shape.split(",").map(Number));
+  }, [wallet, shape]);
   const positions = totals.positions;
   const positionsState = positionState(positions);
 
@@ -271,7 +278,7 @@ export function CardsScreen() {
               {error}
             </p>
           ) : (
-            <YoursSkeleton />
+            <YoursSkeleton shape={readShape(browserStore(), wallet.address)} />
           )
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">

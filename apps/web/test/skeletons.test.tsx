@@ -5,7 +5,9 @@ import {
   CardScreenSkeleton,
   ChartSkeleton,
   GridSkeleton,
+  PackPageSkeleton,
   PacksSkeleton,
+  SoldSkeleton,
   YoursSkeleton,
 } from "../src/components/Skeletons";
 import { TicketChart } from "../src/components/TicketChart";
@@ -19,6 +21,8 @@ describe("loading skeletons", () => {
       [renderToStaticMarkup(<YoursSkeleton />), "Reading your Cards"],
       [renderToStaticMarkup(<GridSkeleton />), "Loading"],
       [renderToStaticMarkup(<ChartSkeleton />), "Loading the price history"],
+      [renderToStaticMarkup(<PackPageSkeleton />), "Finding the pack"],
+      [renderToStaticMarkup(<SoldSkeleton lines={3} />), "Opening your Card"],
     ];
     for (const [html, words] of cases) {
       expect(html).toContain('aria-busy="true"');
@@ -86,5 +90,88 @@ describe("a skeleton that has taken too long", () => {
     const src = readFileSync(new URL("../src/components/Skeletons.tsx", import.meta.url), "utf8");
     expect(src).toContain("Still loading");
     expect(src).toContain("Retry");
+  });
+});
+
+describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves when the data arrives", () => {
+  const classes = (html: string) =>
+    new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1]?.split(" ") ?? []));
+
+  it("the main page: carousel, pack info, Rip button, tabs, odds tiles and the card grid", () => {
+    const c = classes(renderToStaticMarkup(<PacksSkeleton />));
+    for (const name of [
+      "carousel",
+      "carousel-item",
+      "vault-pack",
+      "dots",
+      "pack-info",
+      "pack-title",
+      "pack-facts",
+    ]) {
+      expect(c).toContain(name);
+    }
+    for (const name of [
+      "rip",
+      "pack-tabs",
+      "tabs",
+      "inside-line",
+      "odds-tile",
+      "odds-pct",
+      "card-grid",
+      "grid-slab",
+    ]) {
+      expect(c).toContain(name);
+    }
+  });
+
+  it("Your Cards: the three totals with their labels, then rows in the row's own grid", () => {
+    const html = renderToStaticMarkup(<YoursSkeleton shape={[1, 2]} />);
+    const c = classes(html);
+    for (const name of [
+      "totals3",
+      "stat-tile",
+      "yours-section",
+      "yours-heading",
+      "yours-card",
+      "yours-row",
+    ]) {
+      expect(c).toContain(name);
+    }
+    for (const name of ["yours-thumb", "yours-name", "yours-sub", "yours-tag", "yours-result"])
+      expect(c).toContain(name);
+    for (const label of ["Cards", "Owed", "Positions"]) expect(html).toContain(`>${label}<`);
+    expect(html.match(/class="yours-section"/g)).toHaveLength(2);
+    expect(html.match(/class="yours-row"/g)).toHaveLength(3);
+  });
+
+  it("a Card: the slab on its floor with the back arrow, the head, the tiles, the tiers and the action bar", () => {
+    const html = renderToStaticMarkup(<CardScreenSkeleton label="Opening your Card" />);
+    const c = classes(html);
+    for (const name of [
+      "card-page",
+      "card-page-slab",
+      "floor",
+      "glow-slab",
+      "owned-head",
+      "card-title",
+      "stat-row",
+    ]) {
+      expect(c).toContain(name);
+    }
+    for (const name of ["owned-section", "tier-tile", "window-tile", "action-bar"]) expect(c).toContain(name);
+    expect(html).toContain('aria-label="Back to Your Cards"');
+  });
+
+  it("a word still being read is as tall as the text around it: an inline block sized in em, in a line of its own element", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.sk\.sk-line \{\s*display: inline-block;[^}]*height: 0\.78em;/);
+    expect(renderToStaticMarkup(<Tile label="Entry price" loading value="" />)).toMatch(
+      /<span class="sk-text"><span class="sk sk-line sk-value"/,
+    );
+  });
+
+  it("'Still loading' floats over the page instead of pushing it down", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.sk-still \{\s*position: fixed;/);
   });
 });

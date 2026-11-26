@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Skeleton } from "./Skeletons";
+import { SkLine } from "./Skeletons";
 
 /** A rounded tile: a small label over a large value, and a chip on the right when there is one. */
 export function Tile({
@@ -28,7 +28,7 @@ export function Tile({
         {label}
         {info}
       </span>
-      <span className="stat-value">{loading ? <Skeleton className="sk-value" /> : value}</span>
+      <span className="stat-value">{loading ? <SkLine width="70%" className="sk-value" /> : value}</span>
       {chip ? <span className="stat-chip">{chip}</span> : null}
     </div>
   );

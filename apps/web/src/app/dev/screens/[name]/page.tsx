@@ -18,6 +18,7 @@ import {
   ChartSkeleton,
   GridSkeleton,
   PacksSkeleton,
+  SoldSkeleton,
   YoursSkeleton,
 } from "@/components/Skeletons";
 import { SoldRow } from "@/components/SoldRow";
@@ -156,7 +157,15 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     if (preview) return <TradeTicket {...common} preview={preview} />;
   }
   if (name === "sold") {
-    // A Card sold after its Loan: 85% of $25 insured, of which the Loan and its 1% fee took $16.09.
+    // A Card sold after its Loan: 85% of $25 insured, of which the Loan and its 1% fee took $16.09. `?loading` shows its skeleton.
+    if (new URLSearchParams(window.location.search).has("loading")) {
+      return (
+        <div className="page">
+          <SiteHeader />
+          <SoldSkeleton lines={3} />
+        </div>
+      );
+    }
     return (
       <div className="page">
         <SiteHeader />

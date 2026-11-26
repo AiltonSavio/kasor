@@ -2168,9 +2168,12 @@ body:has(.pinned-bar) {
   background: rgb(255 255 255 / 0.04);
 }
 
+/* the picture fits inside the box's own 0.68 shape: a tall image never stretches the box when it arrives */
 .grid-slab img {
-  max-width: 100%;
-  max-height: 100%;
+  position: absolute;
+  inset: 10px;
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
   object-fit: contain;
   filter: drop-shadow(0 8px 12px rgb(0 0 0 / 0.45));
 }
@@ -4925,6 +4928,8 @@ body:has(.pinned-bar) {
   position: relative;
   display: inline-grid;
   place-items: center;
+  /* its line is as tall as the icon, whatever the icon's own baseline (the skeleton's round block matches it) */
+  vertical-align: top;
   width: 24px;
   height: 24px;
   padding: 0;
@@ -5087,90 +5092,93 @@ body:has(.pinned-bar) {
   }
 }
 
-.sk-packs {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
+/* a word still being read: an inline block inside the element that will hold the text, so the line box is that text's own */
+.sk.sk-icon {
+  display: inline-grid;
 }
 
-.sk-pack-stage {
-  display: grid;
-  place-items: end center;
-  width: 100%;
-  height: clamp(300px, calc(100svh - 390px), 640px);
-  padding-bottom: 38px;
+.sk.sk-line {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.78em;
+  vertical-align: middle;
+  border-radius: 0.22em;
 }
 
+/* the main page: the skeleton's parts are the page's own children (carousel, pack info, tabs) */
+.sk-packs,
+.sk-pack-page {
+  display: contents;
+}
+
+.sk-carousel .carousel-viewport {
+  cursor: default;
+}
+
+/* the pack picture's box (600 x 1000), cut to the wrapper that is visible in it */
 .sk-pack {
-  width: min(44vw, 200px);
-  aspect-ratio: 3 / 5;
-  border-radius: 10px;
-}
-
-.sk-rip {
   width: 100%;
-  height: 64px;
-  border-radius: 20px;
+  aspect-ratio: 600 / 1000;
+  clip-path: inset(2% 11% round 10px);
 }
 
-.sk-tabs {
-  display: flex;
-  gap: 22px;
-  width: 100%;
-  max-width: 1200px;
-  margin-top: 18px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--hairline);
+/* the next pack peeking in from the right, where PackCarousel's slotFor(1) puts it */
+.carousel-item.sk-neighbour {
+  z-index: 90;
+  opacity: 0.45;
+  transform: translate3d(max(130px, min(50vw, calc(var(--case-w) * 1.5))), 0, 0) scale(0.76) rotateY(-34deg);
 }
 
-.sk-card {
-  gap: 14px;
-  align-items: center;
+.sk-carousel .dot {
+  pointer-events: none;
 }
 
-.sk-slab {
-  width: min(62vw, 240px);
-  aspect-ratio: 5 / 8;
-  margin-top: 24px;
-  border-radius: 14px;
+/* a button still to come: its own box (height, radius, padding), filled like a skeleton */
+:is(.btn, .btn-quiet).sk-btn {
+  border-color: transparent;
+  background: rgb(157 177 198 / 0.07);
+  box-shadow: none;
 }
 
-.sk-card-text {
+/* one skeleton line per line of a clamped title */
+.sk-lines > .sk-text {
+  display: block;
+}
+
+@media (min-width: 900px) {
+  /* the desktop column is wide enough for a Card's name in two lines */
+  .sk-lines > .sk-text:nth-child(3) {
+    display: none;
+  }
+}
+
+.sk-yours {
   display: grid;
-  gap: 10px;
-  justify-items: center;
+  gap: 14px;
+}
+
+/* a Card's name takes two lines at every width (Collector Crypt's names are long) */
+.yours-name > .sk-text {
+  display: block;
+}
+
+.sk.sk-pill-tag {
+  display: inline-flex;
+  width: 3.4em;
+  background: rgb(157 177 198 / 0.07);
+}
+
+/* a graded slab's picture, as Collector Crypt serves it (measured 0.597) */
+.sk-slab {
   width: 100%;
-}
-
-.sk-tile {
-  height: 78px;
-  border-radius: var(--radius-tile);
-}
-
-.sk-tile.wide {
-  grid-column: 1 / -1;
-}
-
-.sk-card .stat-row,
-.sk-card .sk-tile.wide {
-  width: 100%;
-}
-
-.sk-thumb {
-  grid-row: 1 / span 2;
-  width: 80px;
-  aspect-ratio: 5 / 8;
-  border-radius: 10px;
-}
-
-.sk-row .yours-text {
-  align-self: center;
-}
-
-.sk-grid-slab {
-  aspect-ratio: 0.68;
+  aspect-ratio: 0.597;
   border-radius: 12px;
+}
+
+.sk-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
 }
 
 .sk-chart-box {
@@ -5192,7 +5200,6 @@ body:has(.pinned-bar) {
 .sk-value {
   width: 70%;
   max-width: 120px;
-  height: 22px;
 }
 
 .ticket-chart-empty {
@@ -5877,14 +5884,25 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
+/* floats at the bottom of the window, above any pinned bar, so its arrival moves nothing */
 .sk-still {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--bar-h, 0px) + 20px + env(safe-area-inset-bottom));
+  z-index: 40;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin: 10px 0 0;
+  margin: 0;
+  padding: 2px 6px 2px 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-pill);
+  background: var(--tile);
   color: var(--steel);
   font-size: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
   animation: content-in var(--dur-quick) var(--ease-out);
 }
 

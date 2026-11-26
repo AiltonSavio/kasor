@@ -14,7 +14,7 @@ import { CardData } from "./CardData";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
-import { CardScreenSkeleton } from "./Skeletons";
+import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
 
@@ -108,6 +108,9 @@ export function CardScreen({ card }: { card: string }) {
     void load();
   }, [load]);
 
+  // A Card this browser saw sold opens on the sold screen's shape while the chain is read.
+  const knownSale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
+
   return (
     <div className="page">
       <SiteHeader />
@@ -122,7 +125,11 @@ export function CardScreen({ card }: { card: string }) {
           </div>
         </main>
       ) : !loaded ? (
-        <CardScreenSkeleton label="Opening your Card" />
+        knownSale ? (
+          <SoldSkeleton lines={knownSale.price === undefined ? 1 : 3} />
+        ) : (
+          <CardScreenSkeleton label="Opening your Card" />
+        )
       ) : loaded.kind === "owned" ? (
         <OwnedCard
           reveal={loaded.reveal}

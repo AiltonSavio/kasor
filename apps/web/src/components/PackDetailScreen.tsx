@@ -10,7 +10,7 @@ import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
 import { preloadRip3D } from "./rip3d/Rip3D";
 import { SiteHeader } from "./SiteHeader";
-import { PacksSkeleton } from "./Skeletons";
+import { PackPageSkeleton } from "./Skeletons";
 
 export type PackDetailProps = {
   pack: Pack | undefined;
@@ -97,7 +97,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
       ) : (
         <main className="pack-page-main">
           {loading ? (
-            <PacksSkeleton />
+            <PackPageSkeleton />
           ) : (
             <>
               <p className="packs-empty">This pack is not available right now.</p>
