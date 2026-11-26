@@ -2290,7 +2290,7 @@ body:has(.pinned-bar) {
   padding-top: 4px;
 }
 
-.card-page-slab .glow-slab {
+.card-page-slab > :is(.glow-slab, .card-zoom) {
   position: relative;
   z-index: 1;
   width: min(62%, 260px, 23svh);
@@ -2889,7 +2889,7 @@ body:has(.pinned-bar) {
     padding-top: 28px;
   }
 
-  .card-page-slab .glow-slab {
+  .card-page-slab > :is(.glow-slab, .card-zoom) {
     width: 100%;
   }
 
@@ -5949,4 +5949,122 @@ html[data-vt="back"]::view-transition-new(root) {
 .sale-split .sale-received dd {
   font-weight: 800;
   font-size: 22px;
+}
+
+/* ---- a Card that opens large when tapped (round 19) ---- */
+@property --zoom-dim {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.card-zoom {
+  position: relative;
+}
+
+/* the tap target lies over the slab, so the slab and its ring stay exactly as they are drawn */
+.card-zoom-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.card-zoom-hit:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+}
+
+.card-zoom .slab-wrap {
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.card-zoom:has(> .card-zoom-hit:active) .slab-wrap {
+  transform: scale(0.97);
+  transition-duration: var(--dur-press);
+}
+
+/* the small Card is hidden while the large one is out: one Card, moved */
+.zoom-source {
+  visibility: hidden;
+}
+
+.card-lightbox {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 24px 16px;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  touch-action: none;
+  cursor: zoom-out;
+}
+
+.card-lightbox[open] {
+  display: grid;
+  place-items: center;
+}
+
+.card-lightbox:not(.shown) {
+  --zoom-dim: 0;
+}
+
+.card-lightbox::backdrop {
+  background: rgb(4 5 7 / 0.92);
+  opacity: var(--zoom-dim, 1);
+}
+
+.card-lightbox-card {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 560px);
+  max-height: calc(100dvh - 120px);
+  filter: drop-shadow(0 24px 40px rgb(0 0 0 / 0.6));
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  will-change: transform;
+}
+
+.card-lightbox:not(.shown) .card-lightbox-card {
+  opacity: 0;
+}
+
+.card-lightbox-close {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: rgb(13 13 15 / 0.6);
+  color: var(--ink);
+  cursor: pointer;
+  opacity: var(--zoom-dim, 1);
+}
+
+.card-lightbox-close:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-zoom:has(> .card-zoom-hit:active) .slab-wrap {
+    transform: none;
+    opacity: 0.85;
+  }
 }

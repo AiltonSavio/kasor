@@ -13,6 +13,7 @@ import { formatRange, type Pack } from "@/lib/packs";
 import type { Receipt } from "@/lib/receipts";
 import type { CardDetails } from "@/server/cardData";
 import { CardStage } from "./CardStage";
+import { CardZoom } from "./CardZoom";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
@@ -108,7 +109,9 @@ export function OwnedScreen({
     <div className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <GlowSlab url={reveal.card.imageUrl} name={name} ring />
+          <CardZoom url={reveal.card.imageUrl} name={name}>
+            <GlowSlab url={reveal.card.imageUrl} name={name} ring />
+          </CardZoom>
         </CardStage>
 
         <div className="card-page-body owned-body">

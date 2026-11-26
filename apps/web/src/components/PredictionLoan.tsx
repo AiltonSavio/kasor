@@ -14,6 +14,7 @@ import type { Receipt } from "@/lib/receipts";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
 import { CardStage } from "./CardStage";
+import { CardZoom } from "./CardZoom";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
@@ -62,7 +63,9 @@ export function PredictionLoan(p: Props) {
     <div className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <GlowSlab url={p.imageUrl} name={name} state={glow} />
+          <CardZoom url={p.imageUrl} name={name}>
+            <GlowSlab url={p.imageUrl} name={name} state={glow} />
+          </CardZoom>
         </CardStage>
 
         <div className="card-page-body perp-body">

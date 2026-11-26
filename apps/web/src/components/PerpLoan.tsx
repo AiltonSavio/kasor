@@ -12,6 +12,7 @@ import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
 import { CardStage } from "./CardStage";
+import { CardZoom } from "./CardZoom";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { Dialog } from "./Dialog";
 import { ExplorerLink } from "./ExplorerLink";
@@ -61,7 +62,9 @@ export function PerpLoan(p: Props) {
     <div className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <GlowSlab url={p.imageUrl} name={name} state={pnl?.state} />
+          <CardZoom url={p.imageUrl} name={name}>
+            <GlowSlab url={p.imageUrl} name={name} state={pnl?.state} />
+          </CardZoom>
         </CardStage>
 
         <div className="card-page-body perp-body">

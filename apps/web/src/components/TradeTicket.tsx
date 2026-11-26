@@ -48,6 +48,7 @@ import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
+import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { LimitInfo } from "./LimitInfo";
@@ -451,7 +452,9 @@ export function TradeTicket({
         <div className="ticket-card">
           <div className="ticket-card-strip">
             <div className="ticket-thumb">
-              <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+              <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
+                <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+              </CardZoom>
             </div>
             <div className="ticket-card-text">
               <span className="ticket-card-name">{niceName(reveal.card.name)}</span>
@@ -459,7 +462,9 @@ export function TradeTicket({
             </div>
           </div>
           <div className="ticket-slab">
-            <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+            <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
+              <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+            </CardZoom>
           </div>
         </div>
 
