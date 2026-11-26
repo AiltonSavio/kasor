@@ -2,7 +2,7 @@
 
 import { address } from "@solana/kit";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, readClaimBalance } from "@/lib/claim";
@@ -351,7 +351,7 @@ export function LoanView({ card }: { card: string }) {
     return true;
   };
 
-  const reclaim = async () => {
+  const repay = async () => {
     if (!wallet || !loan) return;
     setBusy("reclaim");
     setError(undefined);
@@ -443,6 +443,21 @@ export function LoanView({ card }: { card: string }) {
       setBusy(undefined);
     }
   };
+
+  // Arriving from the wait's failure with Repay or Give up the Card chosen there (`?then=`): the choice runs once the Loan is
+  // read, as if pressed here, and the address loses the parameter so a reload does not run it again.
+  const [then] = useState(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("then"),
+  );
+  const thenRan = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the Loan is read
+  useEffect(() => {
+    if (thenRan.current || !then || loan?.state !== "drawn" || !isPlayer || busy !== undefined) return;
+    thenRan.current = true;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (then === "repay") void repay();
+    if (then === "giveup") void giveUp();
+  }, [then, loan, isPlayer]);
 
   if (failed) {
     return (
@@ -572,7 +587,7 @@ export function LoanView({ card }: { card: string }) {
         error={error}
         facts={<CardData card={card} />}
         onClaim={claimWinnings}
-        onReclaim={reclaim}
+        onReclaim={repay}
         onGiveUp={giveUp}
       />
     );
@@ -593,7 +608,7 @@ export function LoanView({ card }: { card: string }) {
       error={error}
       steps={trade ? <TradeSteps trade={trade} /> : undefined}
       facts={<CardData card={card} />}
-      onReclaim={reclaim}
+      onReclaim={repay}
       onGiveUp={giveUp}
     />
   );

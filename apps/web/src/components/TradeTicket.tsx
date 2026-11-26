@@ -118,7 +118,6 @@ export function TradeTicket({
   reveal,
   limits,
   busy,
-  progress,
   error,
   cannotBorrow: refused,
   onBorrow,
@@ -128,7 +127,6 @@ export function TradeTicket({
   reveal: Reveal;
   limits: Limits;
   busy: boolean;
-  progress: string | undefined;
   error: string | undefined;
   /** Set when the Attestor said this Card or wallet cannot borrow at all: no amount is offered. */
   cannotBorrow?: string;
@@ -832,13 +830,8 @@ export function TradeTicket({
               />
             </div>
           ) : null}
-          {perpsTooSmall && !progress && !error ? null : (
+          {perpsTooSmall && !error ? null : (
             <PinnedBar className="ticket-bar">
-              {progress ? (
-                <p className="progress" aria-live="polite">
-                  {progress}
-                </p>
-              ) : null}
               {error ? (
                 <p className="error" role="alert">
                   {error}

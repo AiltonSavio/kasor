@@ -33,7 +33,6 @@ const ticket = () =>
         reveal={small}
         limits={SPEC_LIMITS}
         busy={false}
-        progress={undefined}
         error={undefined}
         onBorrow={() => {}}
         onBack={() => {}}
@@ -80,7 +79,6 @@ describe("the smallest Loan is $5; a perp trade still needs $10", () => {
         reveal={small}
         limits={SPEC_LIMITS}
         busy={false}
-        progress={undefined}
         error={undefined}
         onBorrow={() => {}}
         onBack={() => {}}

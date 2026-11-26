@@ -9,6 +9,7 @@ import { notFound, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
+import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
@@ -33,6 +34,7 @@ import { formatUsdc } from "@/lib/money";
 import { type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices } from "@/lib/predict/devData";
 import { TIERS, tierStyle } from "@/lib/rarity";
+import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -91,7 +93,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         reveal={smallReveal}
         limits={SPEC_LIMITS}
         busy={false}
-        progress={undefined}
         error={undefined}
         onBorrow={() => {}}
         onBack={() => {}}
@@ -114,7 +115,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         reveal={reveal}
         limits={SPEC_LIMITS}
         busy={false}
-        progress={undefined}
         error={undefined}
         onBorrow={() => {}}
         onBack={() => {}}
@@ -129,7 +129,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       reveal,
       limits: SPEC_LIMITS,
       busy: false,
-      progress: undefined,
       error: undefined,
       onBorrow: () => {},
       onBack: () => {},
@@ -205,6 +204,61 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         />
         <CardData card={reveal.card.address} />
       </div>
+    );
+  }
+  if (name.startsWith("wait-")) {
+    // The wait after Place bet / Open trade at each of its states, over the ticket: wait-<secure|borrow|place|done|failed|lost>[-bet].
+    const [, at, kindWord] = name.split("-");
+    const kind = kindWord === "bet" ? "bet" : "trade";
+    const events: WaitEvent[] =
+      at === "secure"
+        ? [{ type: "progress", step: "secure", approving: true }]
+        : at === "borrow"
+          ? [{ type: "progress", step: "borrow", approving: false }]
+          : at === "place"
+            ? [{ type: "progress", step: "place", approving: true }]
+            : at === "done"
+              ? [{ type: "progress", step: "place", approving: false }, { type: "done" }]
+              : at === "failed"
+                ? [{ type: "failed", borrowed: false, message: "You declined in your wallet." }]
+                : [
+                    { type: "progress", step: "place", approving: true },
+                    { type: "failed", borrowed: true, message: "" },
+                  ];
+    const state = events.reduce(waitReduce, startWait(false));
+    return (
+      <>
+        <TradeTicket
+          reveal={reveal}
+          limits={SPEC_LIMITS}
+          busy
+          error={undefined}
+          onBorrow={() => {}}
+          onBack={() => {}}
+        />
+        <CardWait
+          state={state}
+          kind={kind}
+          amount="$15.61"
+          walletName="Phantom"
+          card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+          plate={kind === "bet" ? "Up · $15.61" : "Long SOL · 3x · $15.61"}
+          figures={kind === "bet" ? ["Pays $24.14 if Up"] : ["Entry $71.21", "Liquidation $47.47"]}
+          actions={
+            at === "done"
+              ? [{ label: "See your Card", onClick: () => {} }]
+              : at === "lost"
+                ? [
+                    { label: "Repay $15.76", onClick: () => {} },
+                    { label: "Give up the Card", onClick: () => {} },
+                    { label: "Not now", onClick: () => {}, link: true },
+                  ]
+                : at === "failed"
+                  ? [{ label: "Back", onClick: () => {} }]
+                  : []
+          }
+        />
+      </>
     );
   }
   if (name === "rarity") {

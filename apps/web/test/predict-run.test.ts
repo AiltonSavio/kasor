@@ -45,7 +45,7 @@ describe("placing a bet on the real route", () => {
     const w = wallet();
     const send = vi.fn(async () => "SigSigSig");
     const saved: StoredBet[] = [];
-    const lines: string[] = [];
+    const steps: { step: string; approving: boolean }[] = [];
     const fetchFn = vi.fn(async () => res(200, build)) as unknown as typeof fetch;
     const out = await runBet({
       wallet: w,
@@ -53,7 +53,7 @@ describe("placing a bet on the real route", () => {
       pick,
       title: "A game",
       network: "mainnet",
-      onProgress: (l) => lines.push(l),
+      onProgress: (p) => steps.push(p),
       deps: { fetch: fetchFn, send, save: (b) => saved.push(b), now: () => T0 },
     });
     expect(out.ok).toBe(true);
@@ -69,7 +69,9 @@ describe("placing a bet on the real route", () => {
       expect(bet.amount).toBe(5_000_000n);
       expect(bet.signature).toBe("SigSigSig");
     }
-    expect(lines.join(" ")).toMatch(/Placing your bet/);
+    // the wait's third step, with the wallet asked once
+    expect(steps.every((p) => p.step === "place")).toBe(true);
+    expect(steps.filter((p) => p.approving)).toHaveLength(1);
   });
 
   it("sends the request the Player's pick implies", async () => {

@@ -26,7 +26,6 @@ const ticket = (outcomeKey?: string) =>
       reveal={reveal}
       limits={SPEC_LIMITS}
       busy={false}
-      progress={undefined}
       error={undefined}
       onBorrow={() => {}}
       onBack={() => {}}

@@ -18,6 +18,7 @@ import { claimSimulated, placeSimulatedBet, type SimMarket, simulatedState } fro
 import { type BetState, betState, type Position } from "./predict/state";
 import { loadBet, type StoredBet, saveBet } from "./predict/store";
 import { ROUNDS_ENABLED } from "./predict/switches";
+import type { WaitProgress } from "./wait";
 import type { AppWallet } from "./wallet/types";
 
 export { loadBet, saveBet };
@@ -96,7 +97,7 @@ export async function runBet(input: {
   network: "mainnet" | "devnet";
   /** What the Loan paid out; a bet may not be larger. */
   available?: bigint;
-  onProgress: (line: string) => void;
+  onProgress: (progress: WaitProgress) => void;
   /** Asked with the order's own figures when they moved; false stops before anything is signed. */
   confirm?: (figures: BetFigures) => Promise<boolean>;
   deps?: RunDeps;
@@ -128,7 +129,7 @@ export async function runBet(input: {
       };
     }
     if (input.network === "devnet") {
-      onProgress("Placing your bet");
+      onProgress({ step: "place", approving: false });
       let live: LiveMarket | undefined;
       try {
         live = await (deps.getMarket ?? ((id: string) => getMarket(id, deps.fetch)))(pick.option.marketId);
@@ -162,7 +163,7 @@ export async function runBet(input: {
       return { ok: true, bet: stored };
     }
 
-    onProgress("Preparing your bet");
+    onProgress({ step: "place", approving: false });
     const built = await postOrder(request, deps.fetch);
     if (!built.ok) return { ok: false, message: REFUSALS[built.refusal.kind] };
     const { placed } = built;
@@ -188,11 +189,11 @@ export async function runBet(input: {
         };
       }
     }
-    onProgress(approvalLine(wallet.name, false));
+    onProgress({ step: "place", approving: true });
     const signed = await wallet.signTransaction(
       Uint8Array.from(atob(placed.transaction), (c) => c.charCodeAt(0)),
     );
-    onProgress("Placing your bet");
+    onProgress({ step: "place", approving: false });
     let signature: string;
     if (placed.execution.context.type === "create_order") {
       signature = await (deps.send ?? ((tx, last) => sendAndConfirm(tx, last)))(

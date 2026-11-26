@@ -1,0 +1,81 @@
+import { approvalLine } from "./approval";
+
+/**
+ * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"): three real steps, reported by the borrow run
+ * as they happen, never on a timer. Secure your Card (the Card goes into its Custody; skipped when it already is), Borrow (the
+ * Loan pays out), Place (the bet or the trade).
+ */
+export type WaitStep = "secure" | "borrow" | "place";
+export const WAIT_STEPS: readonly WaitStep[] = ["secure", "borrow", "place"];
+
+/** What the run reports: the step it is on, and whether the wallet is asked to approve right now. */
+export type WaitProgress = { step: WaitStep; approving: boolean };
+
+export type WaitEvent =
+  | ({ type: "progress" } & WaitProgress)
+  | { type: "done" }
+  /** `borrowed`: the Loan paid out before the failure, so the money is in the Player's wallet. */
+  | { type: "failed"; borrowed: boolean; message: string };
+
+export type WaitState =
+  | { phase: "running"; step: WaitStep; approving: boolean }
+  | { phase: "done" }
+  | { phase: "failed"; step: WaitStep; borrowed: boolean; message: string };
+
+export type DotState = "done" | "now" | "todo" | "failed";
+
+export const startWait = (resume: boolean): WaitState => ({
+  phase: "running",
+  step: resume ? "borrow" : "secure",
+  approving: false,
+});
+
+const order = (step: WaitStep) => WAIT_STEPS.indexOf(step);
+
+/** The next state: a step only moves forward; done and failed are final. */
+export function waitReduce(state: WaitState, event: WaitEvent): WaitState {
+  if (state.phase !== "running") return state;
+  if (event.type === "done") return { phase: "done" };
+  if (event.type === "failed") {
+    return {
+      phase: "failed",
+      step: event.borrowed ? "place" : state.step,
+      borrowed: event.borrowed,
+      message: event.message,
+    };
+  }
+  if (order(event.step) < order(state.step)) return state;
+  return { phase: "running", step: event.step, approving: event.approving };
+}
+
+/** The three dots under the Card. */
+export function dotsOf(state: WaitState): DotState[] {
+  if (state.phase === "done") return ["done", "done", "done"];
+  const at = order(state.step);
+  return WAIT_STEPS.map((_, i) =>
+    i < at ? "done" : i > at ? "todo" : state.phase === "failed" ? "failed" : "now",
+  );
+}
+
+/** The one ivory line under the dots, and the steel hint under it when there is one. */
+export function waitWords(
+  state: WaitState,
+  ctx: { kind: "bet" | "trade"; amount: string; walletName: string },
+): { line: string; hint?: string } {
+  if (state.phase === "done") return { line: ctx.kind === "bet" ? "Bet placed" : "Trade open" };
+  if (state.phase === "failed") {
+    return {
+      line: ctx.kind === "bet" ? "The bet was not placed" : "The trade was not opened",
+      hint: state.borrowed ? `The ${ctx.amount} you borrowed is in your wallet.` : state.message,
+    };
+  }
+  const line =
+    state.step === "secure"
+      ? "Securing your Card"
+      : state.step === "borrow"
+        ? `Borrowing ${ctx.amount}`
+        : ctx.kind === "bet"
+          ? "Placing your bet"
+          : "Opening the trade";
+  return state.approving ? { line, hint: approvalLine(ctx.walletName, false) } : { line };
+}

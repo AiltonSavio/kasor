@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { feeFor } from "@/lib/borrow";
 import { runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
@@ -11,13 +12,17 @@ import { browserStore, recordSold } from "@/lib/history";
 import { takeJustRipped } from "@/lib/justRipped";
 import { formatUsdc } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
+import type { StoredBet } from "@/lib/predict/store";
 import type { BetFigures } from "@/lib/predictRun";
 import { loadReceipt, type Receipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
+import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
+import { startWait, type WaitEvent, type WaitState, waitReduce } from "@/lib/wait";
 import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
 import { CardImage } from "./CardImage";
+import { CardWait } from "./CardWait";
 import { OwnedScreen } from "./OwnedScreen";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
@@ -53,7 +58,16 @@ export function OwnedCard({
   useEffect(() => {
     if (takeJustRipped(sessionStorage, reveal.card.address)) setJustRipped(true);
   }, [reveal.card.address]);
-  const [progress, setProgress] = useState<string>();
+  // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.
+  const [wait, setWait] = useState<{
+    state: WaitState;
+    kind: "bet" | "trade";
+    amount: string;
+    walletName: string;
+    plate: string;
+    owed: bigint;
+    figures?: string[];
+  }>();
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
@@ -104,13 +118,26 @@ export function OwnedCard({
     if (!wallet || !limits) return;
     setBusy(true);
     setError(undefined);
+    const amount = formatUsdc(choice.principal);
+    const isBet = "pick" in choice;
+    setWait({
+      state: startWait(resume),
+      kind: isBet ? "bet" : "trade",
+      amount,
+      walletName: wallet.name,
+      plate: isBet
+        ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
+        : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
+      owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
+    });
+    const step = (event: WaitEvent) => setWait((w) => (w ? { ...w, state: waitReduce(w.state, event) } : w));
     const outcome = await runBorrow({
       wallet,
       limits,
       reveal,
       resume,
       choice,
-      onProgress: setProgress,
+      onProgress: (p) => step({ type: "progress", ...p }),
       confirmBet: (figures) =>
         new Promise<boolean>((resolve) =>
           setConfirm({
@@ -123,17 +150,21 @@ export function OwnedCard({
         ),
     });
     setBusy(false);
-    setProgress(undefined);
+    if (outcome.ok && outcome.betFailed !== undefined) {
+      step({ type: "failed", borrowed: true, message: outcome.betFailed });
+      return;
+    }
     if (outcome.ok) {
-      onChanged();
-      router.replace(cardPath(card));
-    } else {
-      setError(outcome.message);
-      if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
-      if (outcome.deposited && !resume) {
-        setSheet(false);
-        onChanged(); // the Card is in its Custody now: the screen shows it as deposited
-      }
+      setWait((w) => (w ? { ...w, figures: resultFigures(outcome) } : w));
+      step({ type: "done" });
+      return;
+    }
+    step({ type: "failed", borrowed: false, message: outcome.message });
+    setError(outcome.message);
+    if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
+    if (outcome.deposited && !resume) {
+      setSheet(false);
+      onChanged(); // the Card is in its Custody now: the screen shows it as deposited
     }
   };
 
@@ -150,6 +181,44 @@ export function OwnedCard({
       setBusy(false);
     }
   };
+
+  const goToCard = (then?: "repay" | "giveup") => {
+    setWait(undefined);
+    onChanged();
+    router.replace(then ? `${cardPath(card)}?then=${then}` : cardPath(card));
+  };
+  // A result stays on the stage long enough to be read, then the screen becomes the live Card; a tap goes at once.
+  const placedNow = wait?.state.phase === "done";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the hand-over runs once, when the result arrives
+  useEffect(() => {
+    if (!placedNow) return;
+    const t = setTimeout(() => goToCard(), RESULT_HOLD_MS);
+    return () => clearTimeout(t);
+  }, [placedNow]);
+  const waitLayer = wait ? (
+    <CardWait
+      state={wait.state}
+      kind={wait.kind}
+      amount={wait.amount}
+      walletName={wait.walletName}
+      card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+      plate={wait.plate}
+      figures={wait.figures}
+      actions={
+        wait.state.phase === "done"
+          ? [{ label: "See your Card", onClick: () => goToCard() }]
+          : wait.state.phase === "failed" && wait.state.borrowed
+            ? [
+                { label: `Repay ${formatUsdc(wait.owed)}`, onClick: () => goToCard("repay") },
+                { label: "Give up the Card", onClick: () => goToCard("giveup") },
+                { label: "Not now", onClick: () => goToCard(), link: true },
+              ]
+            : wait.state.phase === "failed"
+              ? [{ label: "Back", onClick: () => setWait(undefined) }]
+              : []
+      }
+    />
+  ) : null;
 
   if (sold !== undefined) {
     return (
@@ -174,13 +243,13 @@ export function OwnedCard({
           reveal={reveal}
           limits={limits.limits}
           busy={busy}
-          progress={progress}
           error={error}
           cannotBorrow={cannotBorrow}
           onBorrow={borrow}
           onBack={closeSheet}
         />
         <BetConfirm confirm={confirm} />
+        {waitLayer}
       </>
     );
   }
@@ -188,6 +257,7 @@ export function OwnedCard({
   if (resume) {
     return (
       <main className="screen">
+        {waitLayer}
         <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
           <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
         </Stage>
@@ -215,18 +285,43 @@ export function OwnedCard({
   }
 
   return (
-    <OwnedScreen
-      reveal={reveal}
-      receipt={purchase}
-      pack={pack}
-      selling={busy}
-      error={error}
-      canAct={wallet !== undefined}
-      onSell={sell}
-      onKeep={() => router.push(CARDS)}
-      justRipped={justRipped}
-      onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
-      note={borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back."}
-    />
+    <>
+      {waitLayer}
+      <OwnedScreen
+        reveal={reveal}
+        receipt={purchase}
+        pack={pack}
+        selling={busy}
+        error={error}
+        canAct={wallet !== undefined}
+        onSell={sell}
+        onKeep={() => router.push(CARDS)}
+        justRipped={justRipped}
+        onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
+        note={borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back."}
+      />
+    </>
   );
+}
+
+/** How long the result stays on the stage before the screen becomes the live Card. */
+const RESULT_HOLD_MS = 2400;
+
+/** The result's figures in plain text: a trade's entry and liquidation, a bet's payout (and that it waits to fill). */
+function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): string[] {
+  const t = outcome.trade;
+  if (t?.entryPrice !== undefined) {
+    return [
+      `Entry ${formatUsdc(t.entryPrice)}`,
+      `Liquidation ${formatUsdc(liquidationPriceOf(t.side, t.leverage, t.entryPrice))}`,
+    ];
+  }
+  const b = outcome.bet;
+  if (!b || b.kind === "failed") return [];
+  const pays = b.kind === "order" ? b.contractsMicro : b.bet.contractsMicro;
+  const waiting = b.kind === "stand-in" && b.bet.fillsAt > BigInt(Math.floor(Date.now() / 1000));
+  return [
+    ...(pays ? [`Pays ${formatUsdc(pays)} if ${b.label}`] : []),
+    ...(waiting ? ["Waiting for the order to fill"] : []),
+  ];
 }
