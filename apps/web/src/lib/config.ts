@@ -20,9 +20,3 @@ export const NETWORK: "devnet" | "mainnet" =
 
 /** How long a Buyback Window is, in seconds: 30 days on devnet, 72 hours on mainnet. */
 export const WINDOW_SECS = NETWORK === "mainnet" ? 72 * 3600 : 30 * 86_400;
-
-/**
- * A throwaway address with no funds, used only to ask Collector Crypt whether a pack machine can be ripped right now
- * (`generatePack` for it builds an unpaid transaction and costs nothing).
- */
-export const PROBE_ADDRESS = "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8";

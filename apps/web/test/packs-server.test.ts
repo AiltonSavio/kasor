@@ -351,6 +351,7 @@ describe("the probes share Collector Crypt's limit with every other read", () =>
     forgetPackList();
     const cc = fakeCc(new Set());
     let asked = 0;
+    const pending: Promise<unknown>[] = [];
     await evaluatePacks({
       fetchFn: cc.fetchFn,
       now: () => 40_000_000_000,
@@ -360,7 +361,9 @@ describe("the probes share Collector Crypt's limit with every other read", () =>
           asked++;
         },
       },
+      background: (w) => void pending.push(w),
     });
+    await Promise.all(pending);
     expect(asked).toBe(cc.probed.length);
     expect(asked).toBeGreaterThan(20);
   });
@@ -405,5 +408,34 @@ describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", (
     const { ccLimiter, PAGE_BUDGET, PROBE_BUDGET, probeLimiter } = await import("../src/server/packCards");
     expect(probeLimiter).not.toBe(ccLimiter);
     expect(PAGE_BUDGET + PROBE_BUDGET).toBeLessThanOrEqual(46);
+  });
+});
+
+describe("each probe asks from a fresh throwaway address (2026-11-26)", () => {
+  // The one fixed probe address collected unpaid packs until Collector Crypt answered every probe with "Too many pending packs.
+  // Complete a purchase to continue.": no machine could ever be found empty or off, so switched-off machines stayed offered.
+  it("never sends the same player address twice, and never the old fixed one", async () => {
+    const players: string[] = [];
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      players.push(JSON.parse(String(init?.body)).playerAddress);
+      return new Response(JSON.stringify({ details: "Machine is off" }), { status: 500 });
+    }) as unknown as typeof fetch;
+    expect(await probeMachine("eidragonball_50", fetchFn, free)).toBe(false);
+    expect(await probeMachine("eilorcana_50", fetchFn, free)).toBe(false);
+    expect(new Set(players).size).toBe(2);
+    expect(players).not.toContain("6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8");
+    for (const p of players) expect(p).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  });
+
+  it("an answer about pending packs is unknown, not a verdict on the machine", async () => {
+    const pending = (async () =>
+      new Response(
+        JSON.stringify({
+          error: "Access denied",
+          details: "Too many pending packs. Complete a purchase to continue.",
+        }),
+        { status: 403 },
+      )) as unknown as typeof fetch;
+    expect(await probeMachine("x", pending, free)).toBeUndefined();
   });
 });

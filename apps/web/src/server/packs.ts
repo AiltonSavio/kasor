@@ -4,7 +4,8 @@
 // (`probeLimiter`), and caches the answer: a success for two hours, a refusal for thirty minutes. Devnet only: a mainnet build
 // sends no made-up pack requests and decides by stock (see `packPolicy`). A rip that finds a machine empty drops it at once
 // (`markEmpty`).
-import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
+import { generateKeyPairSigner } from "@solana/kit";
+import { CC_API, NETWORK } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
 import {
   candidates,
@@ -30,6 +31,15 @@ const AT_ONCE = 4;
 
 const fresh = (p: Probe | undefined, now: number) => p && now - p.at < (p.rippable ? OK_MS : REFUSED_MS);
 
+/**
+ * A fresh address with no funds and no kept key, for one probe: `generatePack` for it builds an unpaid pack that is never paid.
+ * One fixed probe address collected those until Collector Crypt refused it ("Too many pending packs"), and every probe was then
+ * unknown, so no machine could be found empty or switched off.
+ */
+async function throwawayAddress(): Promise<string> {
+  return (await generateKeyPairSigner()).address;
+}
+
 /** True when generatePack answers with a transaction; false when the machine says it is empty, low or off; undefined when it could not be asked. */
 export async function probeMachine(
   code: string,
@@ -41,7 +51,7 @@ export async function probeMachine(
     const res = await fetchFn(`${CC_API}/api/generatePack`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ playerAddress: PROBE_ADDRESS, packType: code, turbo: false }),
+      body: JSON.stringify({ playerAddress: await throwawayAddress(), packType: code, turbo: false }),
       cache: "no-store",
     });
     const body = (await res.json().catch(() => ({}))) as {
