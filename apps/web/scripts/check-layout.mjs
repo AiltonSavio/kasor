@@ -12,7 +12,7 @@
 // dev pages (/dev/screens/*, /dev/forfeit/*, /dev/reveal) with fixed data; Your Cards empty, the dialogs and the guide use a
 // throwaway demo wallet created in the script's own profile. Exits 1 if any check fails.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -243,11 +243,9 @@ const SCREENS_ALL = [
 const SCREENS = ONLY ? SCREENS_ALL.filter(([n]) => ONLY.some((o) => n.includes(o))) : SCREENS_ALL;
 const SIZES = [[360, 640], [393, 852], [412, 915], [430, 932]];
 const MODES = [["default text", "100%"], ["root font 120%", "120%"], ["text 120%", "text"]];
-// The pack's box must not change when only the height changes by this much (the address bar hiding).
-const PACK_BOXES = [
-  ["home carousel pack", "/", ".carousel img.pack-img, .carousel-viewport img"],
-  ["pack page hero", `/packs/${firstPack}`, ".pack-page-art img, .pack-page-art .pack"],
-];
+// The pack's box must not change when only the height changes by this much (the address bar hiding). The pack page's hero is
+// sized by width alone, so it is measured by resizing. The home carousel is not: see CAROUSEL below.
+const PACK_BOXES = [["pack page hero", `/packs/${firstPack}`, ".pack-page-art img, .pack-page-art .pack"]];
 
 let failed = 0;
 const report = (ok, name, detail = "") => {
@@ -368,6 +366,39 @@ for (const [w, h] of SIZES) {
     }
     report(new Set(boxes).size === 1, `${w}: ${name} keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
   }
+}
+
+// The home carousel fits the first screen, so its height follows 100svh. svh is the SMALL viewport: on a phone it does not change
+// when the address bar hides, so the pack cannot jump (the past bug was a vh size, which does). Resizing a headless window
+// cannot show that difference, because it moves svh too: do not turn this back into a resize check. Instead:
+//   1. the size rules of the carousel and its pack use no vh, dvh or lvh and no percentage height, anywhere in the chain;
+//   2. at one window size, the pack keeps its size when only the text scale changes.
+const CAROUSEL = [".carousel", ".carousel-item", ".vault-case", ".vault-pack", ".packs-free .vault-pack", ".pack-img", ".vault-pack .pack-img"];
+{
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  const bad = [];
+  for (const selector of CAROUSEL) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const m of css.matchAll(new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`, "g"))) {
+      for (const line of (m[1] ?? "").split("\n")) {
+        if (/\b\d*\.?\d+(?:d|l)?vh\b/.test(line) || /^\s*(?:min-|max-)?height:\s*[\d.]+%/.test(line)) bad.push(`${selector}: ${line.trim()}`);
+      }
+    }
+  }
+  report(
+    bad.length === 0,
+    "home carousel sizes by svh and width only (svh stays put when a phone's address bar hides; vh, dvh, lvh and % heights do not)",
+    bad.join("; "),
+  );
+}
+for (const [w, h] of SIZES) {
+  const boxes = [];
+  for (const [, scale] of MODES) {
+    await open("/", w, h, scale);
+    await waitFor(`!!document.querySelector(".carousel img.pack-img, .carousel-viewport img")`);
+    boxes.push(await js(`(() => { const r = document.querySelector(".carousel img.pack-img, .carousel-viewport img").getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
+  }
+  report(new Set(boxes).size === 1, `${w}x${h}: home carousel pack keeps its size when only the text scale changes`, boxes.join(" | "));
 }
 
 console.log(failed === 0 ? "all layout checks passed" : `${failed} layout check(s) FAILED`);
