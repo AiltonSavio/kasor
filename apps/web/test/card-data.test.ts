@@ -73,10 +73,8 @@ describe("what a devnet Card says, from devnet's real record", () => {
     expect(byLabel(facts, "Grade")?.value).toBe("PSA MINT 9");
     expect(byLabel(facts, "Insured value")?.value).toBe("$4,843");
   });
-  it("shows the cert number as plain text, since a test cert is not on PSA's site", () => {
-    const cert = byLabel(facts, "Cert number");
-    expect(cert?.value).toBe("9978436455");
-    expect(cert?.href).toBeUndefined();
+  it("shows no cert number: a devnet record's cert is a test value that cannot be checked against its slab", () => {
+    expect(byLabel(facts, "Cert number")).toBeUndefined();
   });
   it("has no population and no asking price, so shows neither", () => {
     expect(byLabel(facts, "PSA population")).toBeUndefined();
@@ -158,7 +156,7 @@ describe("a record that contradicts the Card itself (Collector Crypt's devnet da
       expect(byLabel(facts, "Year")).toBeUndefined();
       expect(byLabel(facts, "PSA population")).toBeUndefined();
       expect(byLabel(facts, "Grade")?.value).toMatch(/^PSA /);
-      expect(byLabel(facts, "Cert number")?.value).toBeTruthy();
+      expect(byLabel(facts, "Cert number")).toBeUndefined();
       expect(byLabel(facts, "Insured value")?.value).toMatch(/^\$/);
       expect(detailsFromRecords(record, undefined, "devnet").population).toBeUndefined();
     }
@@ -179,5 +177,28 @@ describe("a record that agrees with the Card (a real mainnet pull)", () => {
     expect(byLabel(facts, "Set")?.value).toBe("Pokemon Mep EN-Me Black Star Promo");
     expect(byLabel(facts, "PSA population")).toBeDefined();
     expect(detailsFromRecords(record, undefined, "mainnet").population).toBeDefined();
+  });
+});
+
+describe("the cert number is shown only where it can be checked (phone test 2026-11-26, defect 3)", () => {
+  // The app showed Collector Crypt's gradingID; the slab photographs read another number (Chopper 147610161, Slurpuff 163965691),
+  // and Chopper's own front image path names a third (cert/200058590).
+  it("never on devnet, for the two Cards of the phone test", () => {
+    for (const name of ["dev-cc-cert-chopper.json", "dev-cc-cert-slurpuff.json"]) {
+      const facts = factsFromRecords(fixture(name), undefined, "devnet");
+      expect(byLabel(facts, "Cert number")).toBeUndefined();
+      expect(byLabel(facts, "Grade")?.value).toMatch(/^PSA /);
+    }
+  });
+
+  it("on mainnet, linked to PSA's cert page, unless the record's own image names another cert", () => {
+    expect(byLabel(factsFromRecords(mainCard, mainMarket, "mainnet"), "Cert number")?.href).toBe(
+      "https://www.psacard.com/cert/86046287",
+    );
+    const contradicted = {
+      ...(mainCard as object),
+      frontImage: "https://d1htnxwo4o0jhw.cloudfront.net/cert/200058590/q9imm3-p5UW9iVlg29-TSA.jpg",
+    };
+    expect(byLabel(factsFromRecords(contradicted, mainMarket, "mainnet"), "Cert number")).toBeUndefined();
   });
 });

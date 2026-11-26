@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { NETWORK } from "@/lib/config";
 import { TIER_KEYS } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE } from "@/lib/yoursShape";
@@ -271,9 +272,12 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
             <p className="owned-grade">
               <SkLine width="6em" />
             </p>
-            <p className="owned-cert">
-              <SkLine width="7.5em" />
-            </p>
+            {NETWORK === "mainnet" ? (
+              // the cert line exists only on mainnet, where the number can be checked against PSA
+              <p className="owned-cert">
+                <SkLine width="7.5em" />
+              </p>
+            ) : null}
           </div>
           <div className="stat-row">
             <TileSkeleton icon />

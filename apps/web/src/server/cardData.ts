@@ -63,11 +63,14 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
   const grader = text(r.gradingCompany);
   const grade = text(r.grade);
   add("Grade", grade ? [grader, grade].filter(Boolean).join(" ") : "", CC);
-  const cert = text(r.gradingID);
-  // A PSA cert page exists only for a real card: a devnet card's cert number is a test value.
-  const psaPage =
-    grader === "PSA" && network === "mainnet" && cert ? `https://www.psacard.com/cert/${cert}` : undefined;
-  add("Cert number", cert, CC, psaPage);
+  // The cert number is shown only where it can be checked. Devnet's records give test numbers that differ from the slab in the
+  // photograph (phone test 2026-11-26: Chopper 61161873 against 147610161 on the slab), so devnet shows none; on mainnet it links
+  // to PSA's cert page, unless the record's own front image is filed under another cert number.
+  const cert = network === "mainnet" ? text(r.gradingID) : "";
+  const imageCert = /\/cert\/(\d+)\//.exec(text(r.frontImage))?.[1];
+  const certShown = cert && (!imageCert || imageCert === cert) ? cert : "";
+  const psaPage = grader === "PSA" && certShown ? `https://www.psacard.com/cert/${certShown}` : undefined;
+  add("Cert number", certShown, CC, psaPage);
   const insured = Number(text(r.insuredValue));
   add("Insured value", insured > 0 ? dollars(insured) : "", CC);
 
