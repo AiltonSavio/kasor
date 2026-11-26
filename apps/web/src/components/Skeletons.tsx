@@ -469,9 +469,9 @@ function GridCards() {
 }
 
 /** The grid of cards under a pack while its first page is read. */
-export function GridSkeleton() {
+export function GridSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   return (
-    <Busy label="Loading" className="sk-grid">
+    <Busy label="Loading" className="sk-grid" {...(onRetry ? { onRetry } : {})}>
       <GridCards />
     </Busy>
   );

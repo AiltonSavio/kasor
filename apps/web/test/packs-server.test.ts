@@ -12,9 +12,22 @@ import machines from "./fixtures/machines-devnet-2026-11-22.json";
 type Options = Parameters<typeof listPacksFor>[0];
 /** No wait between requests: a test's fake service has no limit. */
 const free = { acquire: async () => undefined };
-/** Every machine counts as Core unless a test says otherwise. */
-const listPacks = (options: Options = {}) =>
-  listPacksFor({ isCoreMachine: async () => true, limiter: free, ...options });
+/**
+ * The list once the probes it started have answered: evaluate, wait for the background probes, evaluate again at the same moment.
+ * Every machine counts as Core unless a test says otherwise.
+ */
+const listPacks = async (options: Options = {}) => {
+  const pending: Promise<unknown>[] = [];
+  const all = {
+    isCoreMachine: async () => true,
+    limiter: free,
+    background: (w: Promise<unknown>) => void pending.push(w),
+    ...options,
+  };
+  await listPacksFor(all);
+  await Promise.all(pending);
+  return listPacksFor(all);
+};
 
 /** A fake Collector Crypt: the machine list, and generatePack answering by code. */
 function fakeCc(emptyCodes: Set<string>) {
@@ -51,13 +64,13 @@ describe("listPacks", () => {
     expect(new Set(cc.probed).size).toBe(cc.probed.length);
   });
 
-  it("does not ask again within the cache time (twenty minutes for a pack that rips), and asks again after it", async () => {
+  it("does not ask again within the cache time (two hours for a pack that rips), and asks again after it", async () => {
     const cc = fakeCc(new Set());
     await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 });
     const first = cc.probed.length;
-    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 19 * 60_000 });
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 119 * 60_000 });
     expect(cc.probed.length).toBe(first);
-    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 21 * 60_000 });
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 121 * 60_000 });
     expect(cc.probed.length).toBe(2 * first);
   });
 
@@ -108,7 +121,7 @@ describe("listPacks on mainnet", () => {
     const after = await listPacks({
       fetchFn: cc.fetchFn,
       limiter: free,
-      now: () => t + 5 * 60_000 + 1000,
+      now: () => t + 30 * 60_000 + 1000,
       network: "mainnet",
     });
     expect(after.map((p) => p.code)).toContain(code);
@@ -352,19 +365,45 @@ describe("the probes share Collector Crypt's limit with every other read", () =>
     expect(asked).toBeGreaterThan(20);
   });
 
-  it("a probe that could not be asked (refused, offline) leaves the evaluation incomplete, so the row never shrinks", async () => {
+  it("a probe that could not be asked (refused, offline) leaves the pack offered on its stock", async () => {
     const machinesOnly = (async (url: string) =>
       String(url).endsWith("/api/machines")
         ? new Response(JSON.stringify(machines), { status: 200 })
         : new Response(JSON.stringify({ error: "Too many requests" }), {
             status: 429,
           })) as unknown as typeof fetch;
+    const packs = await listPacks({ fetchFn: machinesOnly, now: () => 41_000_000_000 });
+    expect(packs.map((p) => p.code)).toContain("eionepiece_25");
+  });
+});
+
+describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", () => {
+  it("a cold list answers at once, with unprobed packs on their stock, while the probes wait for their limit", async () => {
+    forgetPackList();
+    const cc = fakeCc(new Set(["pokemon_250"]));
+    const never = { acquire: () => new Promise<void>(() => undefined) };
     const result = await evaluatePacks({
-      fetchFn: machinesOnly,
-      now: () => 41_000_000_000,
+      fetchFn: cc.fetchFn,
+      now: () => 42_000_000_000,
       isCoreMachine: async () => true,
-      limiter: free,
+      limiter: never,
     });
-    expect(result.complete).toBe(false);
+    expect(result.complete).toBe(true);
+    expect(result.packs.map((p) => p.code)).toContain("eionepiece_25");
+    expect(cc.probed).toEqual([]);
+  });
+
+  it("a probe that finds a machine empty drops it from the list", async () => {
+    forgetPackList();
+    const cc = fakeCc(new Set(["eibaseball_50"]));
+    const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 43_000_000_000 });
+    expect(packs.map((p) => p.code)).not.toContain("eibaseball_50");
+    expect(packs.map((p) => p.code)).toContain("eibaseball_100");
+  });
+
+  it("probes and card pages have separate budgets that together stay under Collector Crypt's 50 in ten minutes", async () => {
+    const { ccLimiter, PAGE_BUDGET, PROBE_BUDGET, probeLimiter } = await import("../src/server/packCards");
+    expect(probeLimiter).not.toBe(ccLimiter);
+    expect(PAGE_BUDGET + PROBE_BUDGET).toBeLessThanOrEqual(46);
   });
 });

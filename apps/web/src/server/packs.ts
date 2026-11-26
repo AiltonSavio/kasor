@@ -1,20 +1,22 @@
 // The pack list: Collector Crypt's machines, narrowed to the ones that can be ripped right now. A machine's stock does
 // not say so (devnet's pokemon_250 lists 424 common cards and answers "Machine is empty"), so the server asks
-// `generatePack` with a throwaway address and caches the answer (devnet only: a mainnet build sends no made-up pack
-// requests and decides by stock; see `packPolicy`). With every rippable machine offered (about 30 on devnet), a success is
-// remembered for twenty minutes and a refusal for five, so the probes stay well inside Collector Crypt's
-// 50-requests-per-ten-minutes limit; a rip that finds a machine empty drops it at once (`markEmpty`).
+// `generatePack` with a throwaway address, in the background and under the probes' own share of Collector Crypt's limit
+// (`probeLimiter`), and caches the answer: a success for two hours, a refusal for thirty minutes. Devnet only: a mainnet build
+// sends no made-up pack requests and decides by stock (see `packPolicy`). A rip that finds a machine empty drops it at once
+// (`markEmpty`).
 import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
 import { candidates, type Network, offeredPacks, type Pack, packPolicy, parseMachines } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
-import { ccLimiter, type Limiter, machineVerdict } from "./packCards";
+import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
 import { checkedInVerdict } from "./packCoreVerdicts";
 
 type Probe = { rippable: boolean; at: number };
 const cache = new Map<string, Probe>();
-const OK_MS = 20 * 60_000;
-const REFUSED_MS = 5 * 60_000;
+/** Machines with a probe under way, so one machine is never asked twice at once. */
+const probing = new Set<string>();
+const OK_MS = 2 * 3_600_000;
+const REFUSED_MS = 30 * 60_000;
 /** How many machines are checked at once: enough for a quick list, few enough not to burst the service's limit. */
 const AT_ONCE = 4;
 
@@ -24,7 +26,7 @@ const fresh = (p: Probe | undefined, now: number) => p && now - p.at < (p.rippab
 export async function probeMachine(
   code: string,
   fetchFn: typeof fetch = fetch,
-  limiter: Limiter = ccLimiter,
+  limiter: Limiter = probeLimiter,
 ): Promise<boolean | undefined> {
   try {
     await limiter.acquire();
@@ -58,8 +60,10 @@ export async function evaluatePacks(
   options: {
     now?: () => number;
     fetchFn?: typeof fetch;
-    /** Spaces the probes under Collector Crypt's limit; tests pass one that never waits. */
+    /** Spaces the probes under their share of Collector Crypt's limit; tests pass one that never waits. */
     limiter?: Limiter;
+    /** Where a background probe runs; tests collect them to wait for the answers. */
+    background?: (work: Promise<unknown>) => void;
     network?: Network;
     /** The machine's Core verdict (share of its pulls that are Core, and whether it is shown). Undefined is unknown. */
     coreVerdict?: (pack: Pack) => Promise<CoreVerdict | undefined>;
@@ -117,16 +121,25 @@ export async function evaluatePacks(
       if (!(reported && !reported.rippable && fresh(reported, now))) rippable.add(pack.code);
       return;
     }
-    let known = cache.get(pack.code);
-    if (!fresh(known, now)) {
-      const answer = await probeMachine(pack.code, fetchFn, options.limiter);
-      if (answer === undefined) complete = false;
-      else {
-        known = { rippable: answer, at: now };
-        cache.set(pack.code, known);
-      }
+    // The list never waits for a probe. A machine a probe answered for lately is offered by that answer. One not asked lately is
+    // offered on its stock (a machine it last found empty stays out) and asked in the background, under the probes' own limit; an
+    // empty answer drops it from the list at once. A rip that finds a machine empty says so before any payment (`markEmpty`).
+    const known = cache.get(pack.code);
+    if (known && fresh(known, now)) {
+      if (known.rippable) rippable.add(pack.code);
+      return;
     }
-    if (known?.rippable) rippable.add(pack.code);
+    if (!(known && !known.rippable)) rippable.add(pack.code);
+    if (!probing.has(pack.code)) {
+      probing.add(pack.code);
+      const work = probeMachine(pack.code, fetchFn, options.limiter)
+        .then((answer) => {
+          if (answer === true) cache.set(pack.code, { rippable: true, at: now });
+          if (answer === false) markEmpty(pack.code, now);
+        })
+        .finally(() => probing.delete(pack.code));
+      (options.background ?? ((w) => void w.catch(() => undefined)))(work);
+    }
   };
   const queue = [...list];
   await Promise.all(
@@ -180,6 +193,7 @@ export async function currentPacks(options: Options = {}): Promise<Pack[]> {
 export function forgetPackList(): void {
   good = undefined;
   running = undefined;
+  probing.clear();
 }
 
 /** Forgets what was learnt about a machine, for example after a rip found it empty. */

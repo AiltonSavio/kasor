@@ -95,7 +95,15 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
       </p>
     );
   }
-  if (state === "loading" && items.length === 0) return <GridSkeleton />;
+  if (state === "loading" && items.length === 0) {
+    // Retry asks for the first page again (the slow answer, if it ever comes, is ignored), instead of reloading the whole page.
+    const retry = () => {
+      generation.current++;
+      inflight.current = undefined;
+      void load(undefined);
+    };
+    return <GridSkeleton onRetry={retry} />;
+  }
   if (state === "done" && items.length === 0) return <p className="muted grid-empty">Nothing to show yet.</p>;
 
   const now = new Date();
