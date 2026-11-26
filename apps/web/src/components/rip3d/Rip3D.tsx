@@ -2,6 +2,7 @@
 
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { packArtFor } from "@/lib/packArt";
+import { packFaceUrl } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
@@ -9,6 +10,7 @@ import type { Rect } from "@/lib/rip3d/handover";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
 import { Floor } from "../Floor";
+import { PackFace } from "../PackArt";
 
 type Entry = typeof import("./entry");
 
@@ -32,6 +34,8 @@ export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: Frame
 
 export type Rip3DProps = {
   price: number;
+  /** The franchise name set on the pack ("Pokémon"); the art itself carries no lettering. */
+  category?: string;
   /** The pack's band colour as a hex string. */
   accent: string;
   /** The real Card. It may arrive while the pack is being torn; the burst waits for it. */
@@ -144,7 +148,13 @@ export function Rip3D(p: Rip3DProps) {
         mod = await preloadRip3D();
         if (cancelled) return;
         const url = (name: string) => `/${name}`;
-        const pack = await mod.loadTexture(art ?? url("packs/pack-50.webp"));
+        const face = await packFaceUrl(
+          art ?? url("packs/pack-50.webp"),
+          latest.current.price,
+          latest.current.category,
+        );
+        if (cancelled) return;
+        const pack = await mod.loadTexture(face);
         if (cancelled) return;
         renderer = mod.createRenderer(el);
         const size = () => ({ width: window.innerWidth, height: window.innerHeight });
@@ -391,12 +401,11 @@ export function Rip3D(p: Rip3DProps) {
         </div>
       ) : null}
       {mode === "fade" && art ? (
-        // biome-ignore lint/performance/noImgElement: static pack art
-        <img
+        <PackFace
           className={cardReady ? "rip3d-flat out" : "rip3d-flat"}
           src={art}
-          alt=""
-          draggable={false}
+          price={p.price}
+          category={p.category}
           style={{
             left: place.x - place.width / 2,
             top: place.y - place.width * (1000 / 600) * 0.5,

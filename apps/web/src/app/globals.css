@@ -942,6 +942,35 @@ a.btn {
   pointer-events: none;
 }
 
+/* a pack's art with its lettering set over it (PackFace); the SVG is in the art's own units, so it scales with the image */
+.pack-face {
+  position: relative;
+  aspect-ratio: 600 / 1000;
+}
+
+.pack-face > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pack-face > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pack-face-serif {
+  font-family: var(--font-display);
+}
+
+.pack-face-sans {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
 .vault-pack .pack-img {
   --dim: 0.6;
   filter: brightness(var(--dim)) drop-shadow(0 10px 12px rgb(0 0 0 / 0.55));
@@ -970,6 +999,27 @@ a.btn {
 }
 
 /* ---- packs=free (the default): no case; each pack floats under the spotlight in a glow of its own colour ---- */
+/* behind the floating packs, the vault: a blurred door the light of each pack tints */
+.packs-free.carousel {
+  isolation: isolate;
+}
+
+.packs-free.carousel::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 0;
+  height: 100%;
+  aspect-ratio: 3 / 2;
+  transform: translateX(-50%);
+  background: url("/vault/door.webp") center / contain no-repeat;
+  filter: brightness(1.7);
+  opacity: 0.9;
+  mask-image: radial-gradient(closest-side, #000 55%, transparent);
+  pointer-events: none;
+}
+
 .packs-free .carousel-light {
   --glow-y: 56%;
   opacity: 0.95;

@@ -1,0 +1,96 @@
+/**
+ * The lettering set over a pack's art. The art carries no words, numbers or logo: it leaves a calm top area for the
+ * Kasor mark and the franchise name, and a calm lower band for the price. One spec, in the art's own 600 x 1000 units,
+ * draws the same lettering in the page (an SVG over the image) and on the 3D pack's texture (a canvas).
+ */
+import { packInkFor } from "./packArt";
+
+export const PACK_W = 600;
+export const PACK_H = 1000;
+
+export type PackLine = {
+  text: string;
+  /** Baseline, in art units from the top. */
+  y: number;
+  size: number;
+  font: "serif" | "sans";
+  weight: number;
+  /** Letter spacing in art units. */
+  tracking: number;
+  opacity: number;
+};
+
+/** The widest a price may be set before it is made smaller, in art units (the pouch is about 470 wide). */
+const PRICE_MAX_W = 330;
+const PRICE_SIZE = 124;
+/** Inter Tight bold numerals and "$" are about 0.6 of their size wide. */
+const PRICE_GLYPH_W = 0.6;
+
+export function packLettering(price: number, category?: string): PackLine[] {
+  const priceText = `$${price}`;
+  const priceSize = Math.min(PRICE_SIZE, Math.floor(PRICE_MAX_W / (priceText.length * PRICE_GLYPH_W)));
+  const lines: PackLine[] = [
+    { text: "Kasor", y: 172, size: 40, font: "serif", weight: 400, tracking: 0, opacity: 0.9 },
+  ];
+  if (category) {
+    lines.push({
+      text: category.toUpperCase(),
+      y: 232,
+      size: 34,
+      font: "sans",
+      weight: 600,
+      tracking: 5,
+      opacity: 1,
+    });
+  }
+  lines.push({
+    text: priceText,
+    y: 868,
+    size: priceSize,
+    font: "sans",
+    weight: 700,
+    tracking: -2,
+    opacity: 1,
+  });
+  return lines;
+}
+
+/** The franchise name from a pack's plain name ("One Piece Pack" is "One Piece"). */
+export const packCategory = (name: string): string => name.replace(/ Pack$/, "");
+
+/**
+ * The pack art with its lettering drawn on, as a data URL, for the 3D pack's texture. Waits for the page's fonts so
+ * the lettering uses the same faces as the page.
+ */
+export async function packFaceUrl(src: string, price: number, category?: string): Promise<string> {
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.src = src;
+  await image.decode();
+  await document.fonts.ready;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return src;
+  ctx.drawImage(image, 0, 0);
+  const scale = canvas.width / PACK_W;
+  const css = getComputedStyle(document.documentElement);
+  const family = {
+    serif: `${css.getPropertyValue("--font-serif").trim() || "serif"}`,
+    sans: `${css.getPropertyValue("--font-sans").trim() || "sans-serif"}`,
+  };
+  const { ink, shadow } = packInkFor(price);
+  ctx.textAlign = "center";
+  ctx.fillStyle = ink;
+  ctx.shadowColor = shadow;
+  ctx.shadowBlur = 3 * scale;
+  ctx.shadowOffsetY = 1.5 * scale;
+  for (const line of packLettering(price, category)) {
+    ctx.font = `${line.weight} ${line.size * scale}px ${family[line.font]}`;
+    ctx.letterSpacing = `${line.tracking * scale}px`;
+    ctx.globalAlpha = line.opacity;
+    ctx.fillText(line.text, canvas.width / 2, line.y * scale);
+  }
+  return canvas.toDataURL("image/webp", 0.92);
+}

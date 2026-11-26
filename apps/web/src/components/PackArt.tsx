@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { packArtFor } from "@/lib/packArt";
+import { packArtFor, packInkFor } from "@/lib/packArt";
+import { PACK_H, PACK_W, packCategory, packLettering } from "@/lib/packFace";
 import type { Pack } from "@/lib/packs";
 
 const TEETH = 22;
@@ -23,11 +24,8 @@ const CRIMP = (() => {
 export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
   const art = packArtFor(pack.price);
   const style = { "--accent": accent, clipPath: art ? undefined : CRIMP } as CSSProperties;
-  if (art) {
-    // biome-ignore lint/performance/noImgElement: static pack art, sized by its container
-    return <img className="pack-img" src={art} alt="" draggable={false} />;
-  }
-  const category = pack.name.replace(/ Pack$/, "");
+  if (art) return <PackFace src={art} price={pack.price} category={packCategory(pack.name)} />;
+  const category = packCategory(pack.name);
   return (
     <div className="pack" style={style} aria-hidden="true">
       <span className="pack-foil" />
@@ -35,6 +33,56 @@ export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
       <span className="pack-category">{category}</span>
       <span className="pack-price">${pack.price}</span>
       <span className="pack-label">Pack</span>
+    </div>
+  );
+}
+
+/**
+ * A pack's art with its lettering set over it: the Kasor mark and the franchise name in the calm top area, the price
+ * in the calm lower band. The lettering is an SVG in the art's own units, so it scales exactly with the image.
+ */
+export function PackFace({
+  src,
+  price,
+  category,
+  className,
+  style,
+}: {
+  src: string;
+  price: number;
+  category?: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const { ink, shadow } = packInkFor(price);
+  return (
+    <div
+      className={className ? `pack-img pack-face ${className}` : "pack-img pack-face"}
+      style={style}
+      aria-hidden="true"
+    >
+      {/* biome-ignore lint/performance/noImgElement: static pack art, sized by its container */}
+      <img src={src} alt="" draggable={false} />
+      <svg
+        viewBox={`0 0 ${PACK_W} ${PACK_H}`}
+        aria-hidden="true"
+        style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}
+      >
+        {packLettering(price, category).map((line) => (
+          <text
+            key={line.text}
+            x={PACK_W / 2}
+            y={line.y}
+            textAnchor="middle"
+            fill={ink}
+            fillOpacity={line.opacity}
+            className={line.font === "serif" ? "pack-face-serif" : "pack-face-sans"}
+            style={{ fontSize: line.size, fontWeight: line.weight, letterSpacing: line.tracking }}
+          >
+            {line.text}
+          </text>
+        ))}
+      </svg>
     </div>
   );
 }

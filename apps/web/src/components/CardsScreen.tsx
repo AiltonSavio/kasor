@@ -23,6 +23,7 @@ import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { readShape, saveShape } from "@/lib/yoursShape";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
+import { PackFace } from "./PackArt";
 import { SiteHeader } from "./SiteHeader";
 import { YoursSkeleton } from "./Skeletons";
 import { SoldRow } from "./SoldRow";
@@ -284,12 +285,11 @@ export function CardsScreen() {
           <div className="cards-empty">
             <div className="empty-packs" aria-hidden="true">
               {[25, 50, 100].map((price) => (
-                // biome-ignore lint/performance/noImgElement: static pack art
-                <img
+                <PackFace
                   key={price}
                   className={`empty-pack empty-pack-${price}`}
                   src={`/packs/pack-${price}.webp`}
-                  alt=""
+                  price={price}
                 />
               ))}
             </div>
