@@ -10,6 +10,7 @@ import { formatUsdc, maxDraw } from "@/lib/money";
 import { valueBar, windowFraction } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import type { CardDetails } from "@/server/cardData";
 import { CardStage } from "./CardStage";
@@ -23,12 +24,6 @@ import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 
-const TIER_NAMES: Record<string, string> = {
-  common: "Common",
-  uncommon: "Uncommon",
-  rare: "Rare",
-  epic: "Epic",
-};
 /** How long a Buyback Window is: 30 days on devnet, 72 hours on mainnet. */
 const WINDOW_MS = (NETWORK === "mainnet" ? 72 * 3600 : 30 * 86_400) * 1000;
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
@@ -179,9 +174,13 @@ export function OwnedScreen({
                 {[...pack.tiers]
                   .sort((a, b) => a.from - b.from)
                   .map((t) => (
-                    <div key={t.key} className={t.key === standing.tier ? "tier-tile here" : "tier-tile"}>
+                    <div
+                      key={t.key}
+                      className={t.key === standing.tier ? "tier-tile here" : "tier-tile"}
+                      style={tierStyle(t.key)}
+                    >
                       <span className="tier-tile-top">
-                        <span className="tier-tile-name">{TIER_NAMES[t.key] ?? t.key}</span>
+                        <span className="tier-tile-name">{TIERS[t.key].name}</span>
                         <Pill>{Math.round(t.odds * 100)}%</Pill>
                         {t.key === standing.tier ? (
                           <span className="tier-check" role="img" aria-label="This Card">

@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { packArtFor } from "@/lib/packArt";
+import type { TierKey } from "@/lib/packs";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
 import { gestureOf } from "@/lib/rip3d/swipe";
@@ -13,7 +15,7 @@ type Entry = typeof import("./entry");
 /** Starts fetching the 3D code. Call it when a rip is likely (the pack screen shows); the rip itself waits for it. */
 export const preloadRip3D = (): Promise<Entry> => import("./entry");
 
-type Detail = { label: "Year" | "Condition" | "Rarity"; value: string };
+type Detail = { label: "Year" | "Condition" | "Rarity"; value: string; tier?: TierKey };
 export type RipCard = { imageUrl?: string; name: string; details: readonly Detail[] };
 export type FrameSample = {
   at: number;
@@ -406,10 +408,18 @@ export function Rip3D(p: Rip3DProps) {
         <>
           <canvas ref={canvas} />
           <div className="rip3d-details" ref={details}>
-            {p.card?.details.map(({ label, value }) => (
-              <div key={label} hidden>
+            {p.card?.details.map(({ label, value, tier }) => (
+              <div
+                key={label}
+                hidden
+                className={tier ? `rip3d-detail fx-${TIERS[tier].effect}` : "rip3d-detail"}
+                style={tier ? tierStyle(tier) : undefined}
+              >
                 <span className="rip3d-detail-label">{label}</span>
-                <strong className="rip3d-detail-value">{value}</strong>
+                <strong className="rip3d-detail-value">
+                  {value}
+                  {tier ? <RarityEffect effect={TIERS[tier].effect} text={value} /> : null}
+                </strong>
               </div>
             ))}
           </div>
@@ -439,5 +449,31 @@ export function Rip3D(p: Rip3DProps) {
         {cardReady ? "Your card is ready" : "Opening your pack"}
       </p>
     </div>
+  );
+}
+
+const SPARKS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+/**
+ * The rarity's effect before the Reveal, larger for a higher tier: a soft breathing glow behind the word (Rare), and for Epic
+ * also a band of light sweeping across the letters and sparks rising from them. Transforms and opacity only; reduced motion
+ * keeps a still glow.
+ */
+export function RarityEffect({ effect, text }: { effect: "none" | "glow" | "shimmer"; text: string }) {
+  if (effect === "none") return null;
+  return (
+    <>
+      <span className="rarity-glow" aria-hidden="true" />
+      {effect === "shimmer" ? (
+        <>
+          <span className="rarity-sheen" aria-hidden="true">
+            <span className="rarity-sheen-text">{text}</span>
+          </span>
+          {SPARKS.map((i) => (
+            <i key={i} className="rarity-spark" style={{ "--i": i } as CSSProperties} aria-hidden="true" />
+          ))}
+        </>
+      ) : null}
+    </>
   );
 }

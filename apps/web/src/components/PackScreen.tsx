@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import { CoreNote } from "./CoreNote";
 import { PackCarousel } from "./PackCarousel";
 import { PackTabs } from "./PackTabs";
@@ -58,7 +59,12 @@ export function PackScreen(p: PackScreenProps) {
               <p className="pack-facts">
                 A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
                 <span aria-hidden="true"> · </span>
-                <span className="nowrap">Epic {formatOdds(epicOdds(pack))}</span>
+                <span className="nowrap">
+                  <span className="tier-word" style={tierStyle("epic")}>
+                    {TIERS.epic.name}
+                  </span>{" "}
+                  {formatOdds(epicOdds(pack))}
+                </span>
                 <CoreNote share={pack.coreShare} />
               </p>
               {p.error ? (

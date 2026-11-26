@@ -14,13 +14,14 @@ describe("the details the rip shows come only from what is known", () => {
     ).toEqual([
       { label: "Year", value: "2026" },
       { label: "Condition", value: "PSA 10" },
-      { label: "Rarity", value: "Epic" },
+      { label: "Rarity", value: "Epic", tier: "epic" },
     ]);
   });
   it("leaves out whatever is missing and invents nothing", () => {
     expect(ripDetails([], undefined)).toEqual([]);
     expect(ripDetails([{ label: "Set", value: "x" }], "Common")).toEqual([
-      { label: "Rarity", value: "Common" },
+      { label: "Rarity", value: "Common", tier: "common" },
     ]);
+    expect(ripDetails([], "Mythic")).toEqual([{ label: "Rarity", value: "Mythic" }]);
   });
 });

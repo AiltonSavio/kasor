@@ -1,6 +1,5 @@
 import { formatOdds, formatRange, type Pack } from "@/lib/packs";
-
-const TIER_NAMES = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic" } as const;
+import { TIERS, tierStyle } from "@/lib/rarity";
 
 /** What's inside: the four tiers with their odds and the value range of a card in each, from Collector Crypt. */
 export function PackDetails({ pack }: { pack: Pack }) {
@@ -11,8 +10,8 @@ export function PackDetails({ pack }: { pack: Pack }) {
       </p>
       <ul className="tiers">
         {pack.tiers.map((tier) => (
-          <li key={tier.key} className="tile tier">
-            <span className="tier-name">{TIER_NAMES[tier.key]}</span>
+          <li key={tier.key} className="tile tier" style={tierStyle(tier.key)}>
+            <span className="tier-name">{TIERS[tier.key].name}</span>
             <span className="tier-odds">{formatOdds(tier.odds)}</span>
             <span className="tier-range">{formatRange(tier.from, tier.to)}</span>
           </li>

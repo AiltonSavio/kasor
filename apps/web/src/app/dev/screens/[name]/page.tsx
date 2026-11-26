@@ -11,6 +11,7 @@ import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackScreen } from "@/components/PackScreen";
+import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { ShareNotice } from "@/components/ShareNotice";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
@@ -29,8 +30,9 @@ import { YoursList } from "@/components/YoursList";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
-import type { Pack } from "@/lib/packs";
+import { type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices } from "@/lib/predict/devData";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -202,6 +204,22 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
         />
         <CardData card={reveal.card.address} />
+      </div>
+    );
+  }
+  if (name === "rarity") {
+    // The Rarity line of the rip for each tier, as it shows before the Reveal, side by side.
+    return (
+      <div className="rarity-preview">
+        {TIER_KEYS.map((tier) => (
+          <div key={tier} className={`rip3d-detail fx-${TIERS[tier].effect}`} style={tierStyle(tier)}>
+            <span className="rip3d-detail-label">Rarity</span>
+            <strong className="rip3d-detail-value">
+              {TIERS[tier].name}
+              <RarityEffect effect={TIERS[tier].effect} text={TIERS[tier].name} />
+            </strong>
+          </div>
+        ))}
       </div>
     );
   }

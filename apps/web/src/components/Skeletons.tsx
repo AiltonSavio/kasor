@@ -1,4 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { TIER_KEYS } from "@/lib/packs";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE } from "@/lib/yoursShape";
 import { CardStage } from "./CardStage";
 import { Meter } from "./Meter";
@@ -272,10 +274,10 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
               <SkInfo />
             </h2>
             <div className="tier-tiles">
-              {TIERS.map((tier) => (
-                <div key={tier} className="tier-tile">
+              {TIER_KEYS.map((tier) => (
+                <div key={tier} className="tier-tile" style={tierStyle(tier)}>
                   <span className="tier-tile-top">
-                    <span className="tier-tile-name">{tier}</span>
+                    <span className="tier-tile-name">{TIERS[tier].name}</span>
                     <PillSkeleton />
                   </span>
                   <span className="muted">
@@ -350,9 +352,6 @@ export function SoldSkeleton({ lines }: { lines: 1 | 3 }) {
     </Busy>
   );
 }
-
-/** Every pack has these four tiers, cheapest first; only their odds and ranges are read. */
-const TIERS = ["Common", "Uncommon", "Rare", "Epic"] as const;
 
 /** A small rounded tag ("Kept", "Long 5x", "80%") still to come, in the tag's own box. */
 function PillSkeleton() {

@@ -2184,14 +2184,10 @@ body:has(.pinned-bar) {
   left: 8px;
   padding: 2px 9px;
   border-radius: var(--radius-pill);
-  background: var(--ink);
+  background: var(--tier, var(--ink));
   color: var(--on-accent);
   font-weight: 800;
   font-size: 12px;
-}
-
-.tier-tag.tier-epic {
-  background: var(--amber);
 }
 
 .grid-name {
@@ -3683,14 +3679,16 @@ body:has(.pinned-bar) {
   min-width: 0;
   gap: 4px;
   padding: 12px 14px;
-  border: 1px solid var(--tile-line);
+  border: 1px solid color-mix(in srgb, var(--tier, var(--tile-line)) 26%, var(--tile-line));
   border-radius: 16px;
   background: var(--tile);
 }
 
 .tier-tile.here {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
+  border-color: var(--tier, var(--ink));
+  box-shadow:
+    0 0 0 1px var(--tier, var(--ink)),
+    0 0 22px -6px var(--tier, transparent);
 }
 
 .tier-tile-top {
@@ -3837,7 +3835,7 @@ body:has(.pinned-bar) {
   justify-items: center;
   gap: 2px;
   padding: 14px 10px;
-  border: 1px solid var(--tile-line);
+  border: 1px solid color-mix(in srgb, var(--tier, var(--tile-line)) 26%, var(--tile-line));
   border-radius: 18px;
   background: var(--tile);
   text-align: center;
@@ -3846,6 +3844,7 @@ body:has(.pinned-bar) {
 .odds-name {
   font-weight: 700;
   font-size: 16px;
+  color: var(--tier, inherit);
 }
 
 .odds-pct {
@@ -6073,4 +6072,144 @@ html[data-vt="back"]::view-transition-new(root) {
 
 .perps-min-line .info {
   margin-left: 4px;
+}
+
+/* ---- rarity tiers: their colour comes from lib/rarity.ts as --tier (round 20) ---- */
+.tier-tile-name,
+.tier-word {
+  color: var(--tier, inherit);
+}
+
+.tier-word {
+  font-weight: 700;
+}
+
+.rip3d-detail-value {
+  position: relative;
+  /* as wide as the word, so the sheen's copy of it lies exactly on it */
+  display: inline-block;
+  isolation: isolate;
+  color: var(--tier, inherit);
+}
+
+/* Rare and up: a soft glow breathing behind the word */
+.rarity-glow {
+  position: absolute;
+  inset: -45% -20%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tier) 50%, transparent), transparent);
+  opacity: 0.4;
+  animation: rarity-breathe 1.8s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes rarity-breathe {
+  from {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+}
+
+/* Epic: a band of light across the letters. The window moves right while the white copy of the word inside it moves left by
+   the same amount, so the light stays on the glyphs (transforms only). The window is 35% of the word: -100% to 286% of the
+   window crosses it, and the copy's 35% to -100% of the word is the same distance the other way. */
+.rarity-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 35%;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 45%, #000 55%, transparent);
+  animation: rarity-sheen-window 2.4s cubic-bezier(0.45, 0, 0.25, 1) 0.3s infinite;
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+.rarity-sheen-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / 0.35);
+  color: #fff;
+  white-space: nowrap;
+  animation: rarity-sheen-copy 2.4s cubic-bezier(0.45, 0, 0.25, 1) 0.3s infinite;
+  transform: translateX(35%);
+}
+
+@keyframes rarity-sheen-window {
+  from {
+    transform: translateX(-100%);
+  }
+  70%,
+  to {
+    transform: translateX(286%);
+  }
+}
+
+@keyframes rarity-sheen-copy {
+  from {
+    transform: translateX(35%);
+  }
+  70%,
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* Epic: sparks in the tier's colour rising from the word */
+.rarity-spark {
+  position: absolute;
+  bottom: 10%;
+  left: calc(6% + var(--i) * 14.5%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tier);
+  box-shadow: 0 0 10px var(--tier);
+  opacity: 0;
+  animation: rarity-spark 1.7s ease-out infinite;
+  animation-delay: calc(var(--i) * -0.27s);
+  pointer-events: none;
+}
+
+@keyframes rarity-spark {
+  from {
+    opacity: 0;
+    transform: translateY(0) scale(1);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-52px) scale(0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rarity-glow {
+    animation: none;
+    opacity: 0.6;
+  }
+
+  .rarity-sheen,
+  .rarity-spark {
+    display: none;
+  }
+}
+
+/* dev only: the Rarity line of each tier, side by side */
+.rarity-preview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 48px 64px;
+  padding: 80px 24px;
+  text-align: center;
 }

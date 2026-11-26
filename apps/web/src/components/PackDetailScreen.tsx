@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { accentFor, commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import { HOME } from "@/lib/routes";
 import { CoreNote } from "./CoreNote";
 import { PackArt } from "./PackArt";
@@ -82,7 +83,12 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
           <p className="pack-facts">
             A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
             <span aria-hidden="true"> · </span>
-            <span className="nowrap">Epic {formatOdds(epicOdds(pack))}</span>
+            <span className="nowrap">
+              <span className="tier-word" style={tierStyle("epic")}>
+                {TIERS.epic.name}
+              </span>{" "}
+              {formatOdds(epicOdds(pack))}
+            </span>
           </p>
           <CoreNote share={pack.coreShare} />
           <div className="pack-page-art">

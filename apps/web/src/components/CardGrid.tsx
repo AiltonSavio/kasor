@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { niceName } from "@/lib/cardName";
 import { mergeByKey } from "@/lib/mergePages";
+import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import { timeAgo } from "@/lib/timeAgo";
 import { GridSkeleton } from "./Skeletons";
 
@@ -19,7 +20,6 @@ type PageBody = { items: Item[]; nextCursor?: string };
 const pullKey = (i: Item) => `${i.address}|${i.at ?? ""}`;
 const money = (v: number | undefined) =>
   v === undefined ? "" : `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-const tierName = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /**
  * A two-column grid of slab images, each with its tier on a corner, its name under it and its value. The first page
@@ -113,7 +113,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
                 // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
                 <img src={item.image} alt="" loading="lazy" />
               ) : null}
-              {item.tier ? <span className={`tier-tag tier-${item.tier}`}>{tierName(item.tier)}</span> : null}
+              {item.tier ? <TierTag tier={item.tier} /> : null}
             </div>
             <span className="grid-name">{niceName(item.name)}</span>
             <span className="grid-value">
@@ -139,5 +139,15 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
         ) : null}
       </div>
     </>
+  );
+}
+
+/** A pull's tier on the corner of its slab, in the tier's colour; a word that is not a known tier keeps the plain tag. */
+function TierTag({ tier }: { tier: string }) {
+  const key = tierOf(tier);
+  return (
+    <span className="tier-tag" style={key ? tierStyle(key) : undefined}>
+      {key ? TIERS[key].name : tier.charAt(0).toUpperCase() + tier.slice(1)}
+    </span>
   );
 }

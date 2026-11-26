@@ -1,8 +1,7 @@
 import { formatOdds, formatRange, type Pack } from "@/lib/packs";
 
+import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
-
-const TIER_NAMES = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic" } as const;
 
 /** What's inside: one line, then the four tiers with their odds and the value range of a card in each. */
 export function WhatsInside({ pack }: { pack: Pack }) {
@@ -14,8 +13,8 @@ export function WhatsInside({ pack }: { pack: Pack }) {
       </p>
       <ul className="odds-tiles">
         {pack.tiers.map((tier) => (
-          <li key={tier.key} className="odds-tile">
-            <span className="odds-name">{TIER_NAMES[tier.key]}</span>
+          <li key={tier.key} className="odds-tile" style={tierStyle(tier.key)}>
+            <span className="odds-name">{TIERS[tier.key].name}</span>
             <span className="odds-pct">{formatOdds(tier.odds)}</span>
             <span className="odds-range">{formatRange(tier.from, tier.to)}</span>
           </li>
