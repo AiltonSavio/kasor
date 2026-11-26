@@ -18,6 +18,9 @@ export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7
 export const NETWORK: "devnet" | "mainnet" =
   process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
 
+/** How long a Buyback Window is, in seconds: 30 days on devnet, 72 hours on mainnet. */
+export const WINDOW_SECS = NETWORK === "mainnet" ? 72 * 3600 : 30 * 86_400;
+
 /**
  * A throwaway address with no funds, used only to ask Collector Crypt whether a pack machine can be ripped right now
  * (`generatePack` for it builds an unpaid transaction and costs nothing).

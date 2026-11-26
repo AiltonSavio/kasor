@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { windowLeft } from "@/lib/cardData";
+import { WINDOW_SECS } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionState, positionWord } from "@/lib/position";
 import { cardPath } from "@/lib/routes";
 import { type BetRow, buildSections, type OwnedRow, type PerpRow, type YoursRow } from "@/lib/yoursSections";
+import { Countdown } from "./Countdown";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
 import { Pill } from "./Pill";
@@ -93,20 +94,30 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
   );
 }
 
-function Owned({ row, nowDate }: { row: OwnedRow; nowDate: Date }) {
-  const left = windowLeft(row.windowEndsAt, nowDate);
+/** A Card the Player holds: its grade as a badge, where it is as quiet text (not a button), the Buyback Window's countdown. */
+function Owned({ row }: { row: OwnedRow }) {
+  const ends = row.windowEndsAt ? Math.floor(row.windowEndsAt.getTime() / 1000) : undefined;
   return (
     <Frame
       row={row}
-      sub={[row.grade, left ? `Buyback Window ${left}` : undefined].filter(Boolean).join(" · ") || undefined}
-      tag={<Pill>{row.status ?? "Kept"}</Pill>}
+      sub={
+        <span className="yours-owned-sub">
+          {row.grade ? <span className="grade-badge">{row.grade}</span> : null}
+          <span className="yours-state">{row.status ?? "Kept"}</span>
+        </span>
+      }
+      tag={
+        ends !== undefined ? (
+          <Countdown kind="window" endsAt={ends} startsAt={ends - WINDOW_SECS} size="row" />
+        ) : null
+      }
       result={<span className="yours-pnl tone-flat">{formatUsdc(row.value)}</span>}
     />
   );
 }
 
 /** The rows of Your Cards in their sections: On a perp, On a prediction market, Owned; a section without rows is not drawn. */
-export function YoursList({ rows, now, nowDate }: { rows: YoursRow[]; now: bigint; nowDate: Date }) {
+export function YoursList({ rows, now }: { rows: YoursRow[]; now: bigint }) {
   const { sections } = buildSections(rows);
   return (
     <>
@@ -123,7 +134,7 @@ export function YoursList({ rows, now, nowDate }: { rows: YoursRow[]; now: bigin
               ) : row.kind === "bet" ? (
                 <Bet key={row.card} row={row} now={now} />
               ) : (
-                <Owned key={row.card} row={row} nowDate={nowDate} />
+                <Owned key={row.card} row={row} />
               ),
             )}
           </ul>

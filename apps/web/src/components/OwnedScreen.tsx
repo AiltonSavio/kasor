@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { windowLeft } from "@/lib/cardData";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
-import { NETWORK } from "@/lib/config";
+import { WINDOW_SECS } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
-import { valueBar, windowFraction } from "@/lib/ownedBars";
+import { valueBar } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -15,17 +15,15 @@ import type { Receipt } from "@/lib/receipts";
 import type { CardDetails } from "@/server/cardData";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
+import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
-import { Meter } from "./Meter";
 import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 
-/** How long a Buyback Window is: 30 days on devnet, 72 hours on mainnet. */
-const WINDOW_MS = (NETWORK === "mainnet" ? 72 * 3600 : 30 * 86_400) * 1000;
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
 type Props = {
@@ -96,7 +94,6 @@ export function OwnedScreen({
       ? valueBar({ insured, buyback, borrowUpTo })
       : undefined;
   const left = windowLeft(reveal.buybackEndsAt, now);
-  const used = windowFraction(reveal.buybackEndsAt, now, WINDOW_MS);
   const pop = details?.population;
   const price = formatUsdc(reveal.buyback);
 
@@ -213,8 +210,12 @@ export function OwnedScreen({
           {left ? (
             <div className="stat-tile wide window-tile">
               <span className="stat-label">Buyback Window</span>
-              <span className="stat-chip">{left}</span>
-              <Meter fraction={used ?? 0} />
+              <Countdown
+                kind="window"
+                endsAt={Math.floor((reveal.buybackEndsAt?.getTime() ?? 0) / 1000)}
+                startsAt={Math.floor((reveal.buybackEndsAt?.getTime() ?? 0) / 1000) - WINDOW_SECS}
+                size="large"
+              />
             </div>
           ) : null}
 

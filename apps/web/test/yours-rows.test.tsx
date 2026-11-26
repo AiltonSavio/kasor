@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { YoursList } from "../src/components/YoursList";
 import { withBetMark } from "../src/lib/betMarks";
 import { buildSections } from "../src/lib/yoursSections";
@@ -7,7 +7,14 @@ import { betRow, longRow, owned, shortRow } from "./fixtures/yours-rows";
 
 const NOW = 1_795_448_000n;
 const html = (rows: Parameters<typeof YoursList>[0]["rows"]) =>
-  renderToStaticMarkup(<YoursList rows={rows} now={NOW} nowDate={new Date("2026-11-23T16:00:00Z")} />);
+  renderToStaticMarkup(<YoursList rows={rows} now={NOW} />);
+
+// The countdown keeps its own clock: the rows are drawn at the fixtures' moment.
+beforeAll(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-23T16:00:00Z"));
+});
+afterAll(() => vi.useRealTimers());
 
 describe("Your Cards, drawn", () => {
   it("shows the three sections in order with their counts", () => {
@@ -48,11 +55,12 @@ describe("Your Cards, drawn", () => {
     expect(out).toContain("glow-loss");
     expect(out).toContain("pill-tag tone-loss");
   });
-  it("shows an owned Card with its grade, Kept and the Buyback Window left, and no glow", () => {
+  it("shows an owned Card with its grade as a badge, Kept as quiet text and the window's countdown apart, and no glow", () => {
     const out = html([owned]);
-    expect(out).toContain("PSA 10");
-    expect(out).toContain("Kept");
-    expect(out).toContain("2d 0h left");
+    expect(out).toContain('<span class="grade-badge">PSA 10</span>');
+    expect(out).toContain('<span class="yours-state">Kept</span>');
+    expect(out).not.toMatch(/pill-tag[^>]*>Kept/);
+    expect(out).toMatch(/countdown cd-close[^"]*"[^>]*>.*2d 0h.*left to sell back/);
     expect(out).not.toContain("glow-profit");
     expect(out).not.toContain("glow-loss");
   });

@@ -310,7 +310,7 @@ export function CardsScreen() {
               />
             </div>
             <div className="content-in">
-              <YoursList rows={named} now={nowSeconds} nowDate={now} />
+              <YoursList rows={named} now={nowSeconds} />
             </div>
             {sold.length > 0 ? (
               <section className="yours-section" aria-labelledby="sec-sold">

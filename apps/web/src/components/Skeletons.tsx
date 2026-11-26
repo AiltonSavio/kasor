@@ -3,7 +3,6 @@ import { TIER_KEYS } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE } from "@/lib/yoursShape";
 import { CardStage } from "./CardStage";
-import { Meter } from "./Meter";
 import { PinnedBar } from "./PinnedBar";
 import { Stage } from "./Stage";
 
@@ -306,10 +305,14 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
           </section>
           <div className="stat-tile wide window-tile">
             <span className="stat-label">Buyback Window</span>
-            <span className="stat-chip">
-              <SkLine width="5em" />
+            <span className="countdown cd-large">
+              <span className="cd-figure">
+                <span className="cd-time">
+                  <SkLine width="3.6em" />
+                </span>
+              </span>
+              <span className="cd-bar" />
             </span>
-            <Meter fraction={0} />
           </div>
           <PinnedBar className="action-bar">
             <span className="btn primary two-line sk-btn" aria-hidden="true">

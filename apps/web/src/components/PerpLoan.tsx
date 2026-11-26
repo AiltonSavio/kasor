@@ -3,7 +3,6 @@ import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
 import { titleSize } from "@/lib/cardName";
 import { giveUpSentence } from "@/lib/giveUp";
-import { formatCountdown } from "@/lib/live";
 import type { OpenLoan } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionWord } from "@/lib/position";
@@ -13,6 +12,7 @@ import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
+import { Countdown } from "./Countdown";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { Dialog } from "./Dialog";
 import { ExplorerLink } from "./ExplorerLink";
@@ -128,7 +128,14 @@ export function PerpLoan(p: Props) {
             <Tile
               label="Repay by"
               value={formatDeadline(loan.deadline)}
-              chip={formatCountdown(left)}
+              below={
+                <Countdown
+                  kind="loan"
+                  endsAt={Number(loan.deadline)}
+                  startsAt={Number(loan.drawnAt)}
+                  size="tile"
+                />
+              }
               info={
                 <DeadlineInfo
                   floor={loan.floor}

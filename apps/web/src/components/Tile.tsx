@@ -10,6 +10,7 @@ export function Tile({
   tone,
   info,
   loading,
+  below,
 }: {
   label: string;
   value: ReactNode;
@@ -21,6 +22,8 @@ export function Tile({
   info?: ReactNode;
   /** The figure is still being read: a shimmer of its size instead of the value. */
   loading?: boolean;
+  /** A second reading under the value, the tile's full width (a countdown). */
+  below?: ReactNode;
 }) {
   return (
     <div className={`${wide ? "stat-tile wide" : "stat-tile"}${tone ? ` tone-${tone}` : ""}`}>
@@ -30,6 +33,7 @@ export function Tile({
       </span>
       <span className="stat-value">{loading ? <SkLine width="70%" className="sk-value" /> : value}</span>
       {chip ? <span className="stat-chip">{chip}</span> : null}
+      {below ? <span className="stat-below">{below}</span> : null}
     </div>
   );
 }

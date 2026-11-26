@@ -36,6 +36,7 @@ import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices } from "@/lib/predict/devData";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
+import type { OwnedRow } from "@/lib/yoursSections";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -65,6 +66,36 @@ const pack: Pack = {
     { key: "epic", odds: 0.01, from: 250, to: 5001 },
   ],
 } as Pack;
+
+/** One owned Card per countdown state, from the moment the screen opens: plenty, close, last day, closed. */
+function ownedInEveryState(now: Date): OwnedRow[] {
+  const after = (secs: number) => new Date(now.getTime() + secs * 1000);
+  return [
+    {
+      ...owned,
+      card: "OwnedPlenty11111111111111111111111111111111",
+      windowEndsAt: after(29 * 86_400 + 23 * 3600 + 60),
+    },
+    {
+      ...owned,
+      card: "OwnedClose111111111111111111111111111111111",
+      grade: "PSA 9",
+      windowEndsAt: after(2 * 86_400 + 4 * 3600 + 60),
+    },
+    {
+      ...owned,
+      card: "OwnedLast1111111111111111111111111111111111",
+      grade: "CGC 9",
+      windowEndsAt: after(5 * 3600 + 42 * 60 + 10),
+    },
+    {
+      ...owned,
+      card: "OwnedEnded111111111111111111111111111111111",
+      grade: "PSA 7",
+      windowEndsAt: after(-3600),
+    },
+  ];
+}
 
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
@@ -309,9 +340,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             <Tile label="Positions" tone="profit" value="+$1.20" />
           </div>
           <YoursList
-            rows={[longRow, shortRow, betRow, owned]}
+            rows={[longRow, shortRow, betRow, ...ownedInEveryState(now)]}
             now={BigInt(Math.floor(now.getTime() / 1000))}
-            nowDate={now}
           />
           <section className="yours-section" aria-labelledby="sec-sold">
             <h2 id="sec-sold" className="yours-heading">

@@ -2549,20 +2549,6 @@ body:has(.pinned-bar) {
   font-weight: 800;
 }
 
-.meter {
-  height: 8px;
-  border-radius: 4px;
-  background: #4a4a4a;
-  overflow: hidden;
-}
-
-.meter span {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: var(--amber);
-}
-
 .line-row {
   display: flex;
   align-items: center;
@@ -3844,18 +3830,162 @@ body:has(.pinned-bar) {
 }
 
 .window-tile {
-  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+/* ---- the countdown (round 25, C · Depletion bar): a figure in tabular digits over a thin bar of the time left ---- */
+.countdown {
+  --cd-ink: var(--steel);
+  --cd-fill: var(--steel);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cd-close {
+  --cd-ink: #f2b04a;
+  --cd-fill: #f2b04a;
+}
+
+.cd-last {
+  --cd-ink: #f2b04a;
+  --cd-fill: linear-gradient(90deg, var(--brass), #f2b04a);
+}
+
+.cd-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+}
+
+.cd-time {
+  color: var(--cd-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cd-plenty .cd-time {
+  color: var(--ink);
+}
+
+.cd-ended .cd-time {
+  color: var(--steel);
+  font-weight: 500;
+}
+
+.cd-label {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.cd-bar {
+  position: relative;
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--hairline);
+}
+
+.cd-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cd-fill);
+  transform: scaleX(var(--left));
+  transform-origin: left center;
+  transition: transform 600ms var(--ease-out);
+}
+
+/* the last day: a bright tip at the end of the fill, breathing once a second (still under reduced motion) */
+.cd-tip {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--left) * 100%);
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #ffd27a;
+  box-shadow: 0 0 8px 2px rgb(242 176 74 / 0.7);
+  animation: cd-breathe 1s ease-in-out infinite alternate;
+}
+
+@keyframes cd-breathe {
+  from {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-tip {
+    animation: none;
+  }
+
+  .cd-fill {
+    transition: none;
+  }
+}
+
+.cd-row .cd-time {
+  font-size: 15px;
+}
+
+/* a phone row is narrow: the label always sits under the figure, so every row has the same height whatever the time */
+@media (max-width: 699px) {
+  .cd-row .cd-figure {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+
+.cd-tile .cd-time {
+  font-size: 15px;
+}
+
+.cd-large .cd-time {
+  font-size: clamp(26px, 7vw, 34px);
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+}
+
+.cd-large .cd-label {
+  font-size: 15px;
+}
+
+.cd-large .cd-bar {
+  height: 3px;
+}
+
+.stat-below {
+  display: block;
+  margin-top: 6px;
+}
+
+/* an owned Card's line under its name: the grade as a small badge, then where it is as quiet text (not a button) */
+.yours-owned-sub {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-.window-tile .stat-chip {
-  position: static;
-  transform: none;
+.grade-badge {
+  padding: 2px 7px;
+  border: 1px solid rgb(230 201 138 / 0.45);
+  border-radius: 6px;
+  color: var(--brass-pale);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
-.window-tile .meter {
-  grid-column: 1 / -1;
+.yours-state {
+  color: var(--muted);
+  font-size: 14px;
 }
 
 /* ---- Your Cards (direction C): totals tiles, then each section one rounded container ---- */
@@ -3901,9 +4031,14 @@ body:has(.pinned-bar) {
   grid-column: 2 / -1;
 }
 
+/* an owned Card's countdown fills the tag's place, its bar as wide as the row allows */
+.yours-tag:has(> .countdown) {
+  justify-self: stretch;
+}
+
 @media (min-width: 700px) {
   .yours-row {
-    grid-template-columns: 52px minmax(0, 1fr) 130px 150px;
+    grid-template-columns: 52px minmax(0, 1fr) 200px 150px;
     align-items: center;
     gap: 6px 20px;
     padding: 8px 0;

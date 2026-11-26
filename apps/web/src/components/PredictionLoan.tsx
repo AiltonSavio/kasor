@@ -15,6 +15,7 @@ import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
+import { Countdown } from "./Countdown";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
@@ -122,7 +123,14 @@ export function PredictionLoan(p: Props) {
             <Tile
               label="Repay by"
               value={formatDeadline(loan.deadline)}
-              chip={formatCountdown(left)}
+              below={
+                <Countdown
+                  kind="loan"
+                  endsAt={Number(loan.deadline)}
+                  startsAt={Number(loan.drawnAt)}
+                  size="tile"
+                />
+              }
               info={
                 <DeadlineInfo
                   floor={loan.floor}
