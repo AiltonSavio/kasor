@@ -87,8 +87,9 @@ const ANALYSE = `(() => {
   };
   if (doc.scrollWidth > vw + 1) issues.push("page scrolls sideways (" + doc.scrollWidth + " > " + vw + ")");
 
-  // With a dialog open, only the dialog is on top: the page behind it is not looked at.
-  const dialog = document.querySelector("dialog[open]");
+  // With a dialog or the account menu open, only it is on top: the page behind it is not looked at (the menu is an opaque
+  // dropdown over the page, not a dialog, since the header's wallet menu).
+  const dialog = document.querySelector("dialog[open]") ?? document.querySelector('.account-menu [role="menu"]:not(.closing)');
   const root = dialog ?? document.body;
   const shown = (el) => {
     const s = getComputedStyle(el);
@@ -334,7 +335,7 @@ for (const [w, h] of SIZES) {
     }
     // account menu
     await js(`document.querySelector(".site-header .pill").click()`);
-    await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
+    if (!(await waitFor(`!!document.querySelector('.account-menu [role="menu"]')`, 8000))) report(false, `${w}x${h}, ${mode}: account menu opens`);
     await sleep(700);
     issues = JSON.parse(await js(ANALYSE));
     report(issues.length === 0, `${w}x${h}, ${mode}: account menu`, issues.slice(0, 4).join("; "));
