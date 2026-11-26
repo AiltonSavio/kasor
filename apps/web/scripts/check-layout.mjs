@@ -276,8 +276,8 @@ for (const [mode, scale] of MODES) {
   }
 }
 
-// On a wide window the event panel holds everything needed to decide and act, in view without scrolling: the outcomes, what it buys,
-// the fee, the two tiles, the rule sentence and the button.
+// On a wide window everything needed to decide and act is in view without scrolling (round 19, "B · The question"): the question,
+// the answer keys, the amount, the receipt (what it pays, the fee and the Repay by line) and Place bet in the pinned bar.
 if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictions"))) {
   for (const [w, h] of [[1440, 900], [1280, 800]]) {
     for (const page of ["predict-event", "predict-quote"]) {
@@ -285,10 +285,10 @@ if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictio
       const found = JSON.parse(await js(`(() => {
         const panel = document.querySelector(".predict-detail");
         if (!panel) return JSON.stringify({ missing: "event panel" });
-        const need = [".outcome-btns", ".predict-buys, .predict-note", ".stat-row", ".ticket-line-text", ".btn-place"];
+        const need = [".predict-question", ".answer-keys", ".amount-row", ".receipt-big", ".receipt-line", ".btn-place"];
         const out = [];
         for (const sel of need) {
-          const el = panel.querySelector(sel);
+          const el = sel === ".btn-place" ? document.querySelector(sel) : panel.querySelector(sel);
           if (!el) { out.push(sel + " missing"); continue; }
           const r = el.getBoundingClientRect();
           if (r.top < 0 || r.bottom > innerHeight) out.push(sel + " out of view (" + Math.round(r.top) + " to " + Math.round(r.bottom) + " of " + innerHeight + ")");

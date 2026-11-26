@@ -4,6 +4,7 @@ import { TradeTicket } from "../src/components/TradeTicket";
 import { drawRange, PERPS_MIN_COLLATERAL, perpsRange, SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
 import { buildIncreaseRequest } from "../src/lib/jupiter";
+import { devChoices } from "../src/lib/predict/devData";
 import { betRange } from "../src/lib/predict/view";
 
 const text = (html: string) =>
@@ -73,7 +74,7 @@ describe("the smallest Loan is $5; a perp trade still needs $10", () => {
     expect(words).not.toContain("Leverage");
   });
 
-  it("the same Card on Predictions offers an amount from $5", () => {
+  it("the same Card on Predictions offers an amount from $5 once an event is picked (the amount sits under the answers)", () => {
     const html = renderToStaticMarkup(
       <TradeTicket
         reveal={small}
@@ -87,7 +88,8 @@ describe("the smallest Loan is $5; a perp trade still needs $10", () => {
           tab: "predictions",
           now: BigInt(Math.floor(Date.now() / 1000)),
           feed: "ready",
-          choices: [],
+          choices: devChoices(BigInt(Math.floor(Date.now() / 1000))),
+          eventId: "g1",
         }}
       />,
     );

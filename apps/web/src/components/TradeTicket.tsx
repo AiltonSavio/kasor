@@ -42,6 +42,7 @@ import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
+import { paysLine, roundWindow } from "@/lib/predict/question";
 import { placeSimulatedBet } from "@/lib/predict/sim";
 import { gapSecondsFor, shortSeriesFor } from "@/lib/predict/switches";
 import {
@@ -66,6 +67,7 @@ import { Num } from "./Num";
 import { PinnedBar } from "./PinnedBar";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
 import { Segmented } from "./Segmented";
+import { SkLine } from "./Skeletons";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
 import { useGlidingText } from "./useGlidingText";
@@ -444,10 +446,120 @@ export function TradeTicket({
     </Info>
   );
   const betButton = (
-    <button type="button" className="btn-place" disabled={!canBet} onClick={placeBet}>
-      Place bet
+    <button type="button" className="btn primary btn-place" disabled={!canBet} onClick={placeBet}>
+      {principal !== undefined && inRange ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
     </button>
   );
+
+  // The amount, or why there is none: on Perps under the chart, on Predictions under the answer keys (round 19).
+  const amountArea =
+    cannotBorrow !== undefined ? (
+      <p className="error" role="alert">
+        {cannotBorrow}
+      </p>
+    ) : perpsTooSmall && loanRange ? (
+      <div className="perps-min">
+        <p className="perps-min-line">
+          A trade needs at least {formatUsdc(PERPS_MIN_COLLATERAL)}
+          <Info label="the smallest trade">
+            Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
+            borrow up to {formatUsdc(loanRange.max)}: enough for a prediction, which takes from{" "}
+            {formatUsdc(PREDICT_MIN_ORDER)}.
+          </Info>
+        </p>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={busy}
+          onClick={() => {
+            setSwitched(true);
+            setTab("predictions");
+          }}
+        >
+          Bet with Predictions
+        </button>
+      </div>
+    ) : (
+      <>
+        {tab === "predictions" ? <span className="amount-label">Amount</span> : null}
+        <div className="amount-row">
+          <div className="amount-main">
+            <label className="amount-field">
+              <span className="visually-hidden">Amount to borrow in dollars</span>
+              <span className="amount-sign" aria-hidden="true">
+                $
+              </span>
+              <input
+                className="amount-input"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amountShown}
+                disabled={busy}
+                aria-invalid={!inRange}
+                onChange={(e) => {
+                  typingAmount.current = true;
+                  setAmountText(e.target.value);
+                }}
+              />
+            </label>
+            <LimitInfo binding={binding} />
+          </div>
+          <div className="quick-picks">
+            {(
+              [
+                ["25%", 0.25],
+                ["50%", 0.5],
+                ["Max", 1],
+              ] as const
+            ).map(([label, share]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
+                className={
+                  range !== undefined && inRange && chipActive(range, principal, share)
+                    ? "quick-pick on"
+                    : "quick-pick"
+                }
+                disabled={busy || !range || chipBelowMinimum(range, share)}
+                onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
+              >
+                {label}
+                {range && chipBelowMinimum(range, share) ? (
+                  <span className="quick-min">Min {formatUsdc(range.min)}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </div>
+        {range ? (
+          <input
+            type="range"
+            className="amount-slider"
+            aria-label="Amount to borrow"
+            min={0}
+            max={sliderSteps(range)}
+            step={1}
+            value={principal !== undefined ? stepOfAmount(range, principal) : 0}
+            disabled={busy}
+            style={{
+              ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
+            }}
+            onChange={(e) => {
+              typingAmount.current = true;
+              setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))));
+            }}
+          />
+        ) : null}
+        {!range ? (
+          <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
+        ) : !inRange ? (
+          <p className="muted amount-note" role="status">
+            Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
+          </p>
+        ) : null}
+      </>
+    );
 
   return (
     <div className="ticket">
@@ -563,112 +675,7 @@ export function TradeTicket({
             </>
           ) : null}
 
-          {cannotBorrow !== undefined ? (
-            <p className="error" role="alert">
-              {cannotBorrow}
-            </p>
-          ) : perpsTooSmall && loanRange ? (
-            <div className="perps-min">
-              <p className="perps-min-line">
-                A trade needs at least {formatUsdc(PERPS_MIN_COLLATERAL)}
-                <Info label="the smallest trade">
-                  Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card
-                  can borrow up to {formatUsdc(loanRange.max)}: enough for a prediction, which takes from{" "}
-                  {formatUsdc(PREDICT_MIN_ORDER)}.
-                </Info>
-              </p>
-              <button
-                type="button"
-                className="btn secondary"
-                disabled={busy}
-                onClick={() => {
-                  setSwitched(true);
-                  setTab("predictions");
-                }}
-              >
-                Bet with Predictions
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="amount-row">
-                <div className="amount-main">
-                  <label className="amount-field">
-                    <span className="visually-hidden">Amount to borrow in dollars</span>
-                    <span className="amount-sign" aria-hidden="true">
-                      $
-                    </span>
-                    <input
-                      className="amount-input"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={amountShown}
-                      disabled={busy}
-                      aria-invalid={!inRange}
-                      onChange={(e) => {
-                        typingAmount.current = true;
-                        setAmountText(e.target.value);
-                      }}
-                    />
-                  </label>
-                  <LimitInfo binding={binding} />
-                </div>
-                <div className="quick-picks">
-                  {(
-                    [
-                      ["25%", 0.25],
-                      ["50%", 0.5],
-                      ["Max", 1],
-                    ] as const
-                  ).map(([label, share]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
-                      className={
-                        range !== undefined && inRange && chipActive(range, principal, share)
-                          ? "quick-pick on"
-                          : "quick-pick"
-                      }
-                      disabled={busy || !range || chipBelowMinimum(range, share)}
-                      onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
-                    >
-                      {label}
-                      {range && chipBelowMinimum(range, share) ? (
-                        <span className="quick-min">Min {formatUsdc(range.min)}</span>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {range ? (
-                <input
-                  type="range"
-                  className="amount-slider"
-                  aria-label="Amount to borrow"
-                  min={0}
-                  max={sliderSteps(range)}
-                  step={1}
-                  value={principal !== undefined ? stepOfAmount(range, principal) : 0}
-                  disabled={busy}
-                  style={{
-                    ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
-                  }}
-                  onChange={(e) => {
-                    typingAmount.current = true;
-                    setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))));
-                  }}
-                />
-              ) : null}
-              {!range ? (
-                <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
-              ) : !inRange ? (
-                <p className="muted amount-note" role="status">
-                  Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
-                </p>
-              ) : null}
-            </>
-          )}
+          {tab === "perps" || cannotBorrow !== undefined ? amountArea : null}
 
           {tab === "predictions" ? (
             <div className={selected ? "predict-split has-event" : "predict-split"}>
@@ -686,18 +693,24 @@ export function TradeTicket({
               <div className="predict-detail">
                 {selected ? (
                   <>
-                    <button
-                      type="button"
-                      className="predict-back"
-                      disabled={busy}
-                      onClick={() => selectEvent(undefined)}
-                    >
-                      ‹ All events
-                    </button>
+                    <div className="predict-nav">
+                      <button
+                        type="button"
+                        className="predict-back"
+                        disabled={busy}
+                        onClick={() => selectEvent(undefined)}
+                      >
+                        ‹ All events
+                      </button>
+                      {roundWindow(selected.title) ? (
+                        <span className="predict-window">{roundWindow(selected.title)}</span>
+                      ) : null}
+                    </div>
                     <PredictionOutcomes
                       choice={selected}
                       strikeId={strikeId}
                       outcomeKey={outcomeKey}
+                      closes={closesIn(selected.closeTime, now)}
                       disabled={busy}
                       onStrike={(id) => {
                         setStrikeId(id);
@@ -705,51 +718,43 @@ export function TradeTicket({
                       }}
                       onOutcome={setOutcomeKey}
                     />
-                    {quoting ? (
-                      <p className="predict-note" role="status">
-                        Getting the exact figures
+                    {amountArea}
+                    <div className="predict-receipt" aria-live="polite">
+                      {principal !== undefined ? (
+                        <p className="receipt-small">You bet {formatUsdc(principal)}</p>
+                      ) : null}
+                      <p className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}>
+                        {quoting ? (
+                          <>
+                            <span className="visually-hidden" role="status">
+                              Getting the exact figures
+                            </span>
+                            <SkLine width="10em" />
+                          </>
+                        ) : figures && chosen ? (
+                          paysLine(chosen.label, formatUsdc(figures.payout))
+                        ) : (
+                          `Pick ${outcomesOf(selected, strikeId)
+                            .map((o) => o.label)
+                            .join(" or ")}`
+                        )}
+                        {figures && chosen && !quoting ? (
+                          <Info label="what the bet buys">
+                            About {contractsText(figures.contracts)}
+                            {figures.fee === null ? " before the fee" : ""}; each pays $1 if {chosen.label}{" "}
+                            {/^(yes|no)$/i.test(chosen.label) ? "is the answer" : "wins"}.
+                          </Info>
+                        ) : null}
                       </p>
-                    ) : figures && chosen ? (
-                      <p className="predict-buys">
-                        {formatUsdc(principal ?? 0n)} buys about {contractsText(figures.contracts)}
-                        {figures.fee === null ? " before the fee" : ""}, pays {formatUsdc(figures.payout)} if{" "}
-                        {chosen.label === "Yes" || chosen.label === "No"
-                          ? chosen.label.toLowerCase()
-                          : "it wins"}
+                      <p className="receipt-line">
+                        {figures && !quoting
+                          ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
+                          : ""}
+                        {summary?.deadline.ok
+                          ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
+                          : "Too little time left to repay"}
+                        {deadlineInfo}
                       </p>
-                    ) : (
-                      <p className="predict-note">Pick an outcome to see what the amount buys.</p>
-                    )}
-                    <div className="stat-row">
-                      <Tile
-                        label="Fee"
-                        wide
-                        loading={quoting}
-                        value={
-                          quoting
-                            ? ""
-                            : figures?.fee != null
-                              ? formatUsdc(figures.fee)
-                              : "Shown before you approve"
-                        }
-                      />
-                      <Tile
-                        label="Market closes"
-                        value={formatDeadline(selected.closeTime)}
-                        chip={closesIn(selected.closeTime, now).replace("closes in ", "")}
-                      />
-                      <Tile
-                        label="Repay by"
-                        info={deadlineInfo}
-                        value={
-                          summary?.deadline.ok
-                            ? formatDeadline(summary.deadline.deadline)
-                            : "Too little time left"
-                        }
-                        chip={
-                          summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
-                        }
-                      />
                     </div>
                   </>
                 ) : (
