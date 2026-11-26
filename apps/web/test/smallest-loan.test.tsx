@@ -73,7 +73,7 @@ describe("the smallest Loan is $5; a perp trade still needs $10", () => {
     expect(words).not.toContain("Leverage");
   });
 
-  it("the same Card on Predictions offers an amount from $5 once an event is picked (the amount sits under the answers)", () => {
+  it("the same Card on Predictions offers an amount from $5 once a side is picked (the amount sits under the answers)", () => {
     const html = renderToStaticMarkup(
       <TradeTicket
         reveal={small}
@@ -88,6 +88,7 @@ describe("the smallest Loan is $5; a perp trade still needs $10", () => {
           feed: "ready",
           choices: devChoices(BigInt(Math.floor(Date.now() / 1000))),
           eventId: "g1",
+          outcomeKey: "g1-a:yes",
         }}
       />,
     );

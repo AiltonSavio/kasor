@@ -445,7 +445,8 @@ export function TradeTicket({
   );
   const betButton = (
     <button type="button" className="btn primary btn-place" disabled={!canBet} onClick={placeBet}>
-      {principal !== undefined && inRange ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
+      {/* the amount is named only on a button that can be pressed: before a pick there is no amount yet */}
+      {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
     </button>
   );
 
@@ -716,9 +717,10 @@ export function TradeTicket({
                       }}
                       onOutcome={setOutcomeKey}
                     />
-                    {amountArea}
+                    {/* round 19 pick 1: the amount appears once a side is picked (or to say why there is none) */}
+                    {chosen || cannotBorrow !== undefined ? amountArea : null}
                     <div className="predict-receipt" aria-live="polite">
-                      {principal !== undefined ? (
+                      {chosen && principal !== undefined ? (
                         <p className="receipt-small">You bet {formatUsdc(principal)}</p>
                       ) : null}
                       <p className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}>

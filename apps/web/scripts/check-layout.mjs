@@ -283,7 +283,9 @@ if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictio
       const found = JSON.parse(await js(`(() => {
         const panel = document.querySelector(".predict-detail");
         if (!panel) return JSON.stringify({ missing: "event panel" });
-        const need = [".predict-question", ".answer-keys", ".amount-row", ".receipt-big", ".receipt-line", ".btn-place"];
+        // the amount appears only once a side is picked (phone test 2026-11-26, defect 8)
+        const picked = !!panel.querySelector(".answer-key.on");
+        const need = [".predict-question", ".answer-keys", ...(picked ? [".amount-row"] : []), ".receipt-big", ".receipt-line", ".btn-place"];
         const out = [];
         for (const sel of need) {
           const el = sel === ".btn-place" ? document.querySelector(sel) : panel.querySelector(sel);
