@@ -5,6 +5,7 @@ import {
   type PointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -116,6 +117,11 @@ export function PackCarousel({
     }
   }, [packs, step, accents]);
 
+  // The frame loop paints with the newest `apply`: a loop started before a re-render (the fan measured its spacing, a new list)
+  // must not paint the old spacing over the new one. It did, after a chip switch: the remounted fan's first loop held the default
+  // spacing and painted it after the measured one, so the packs stood bunched until a drag repainted them (2026-11-26).
+  const applyNow = useRef(apply);
+  applyNow.current = apply;
   const run = useCallback(() => {
     if (frame.current !== null) return;
     last.current = performance.now();
@@ -127,20 +133,21 @@ export function PackCarousel({
         return;
       }
       spring.current = springStep(spring.current, target.current, dt);
-      apply();
+      applyNow.current();
       if (isSettled(spring.current, target.current)) {
         spring.current = { pos: target.current, vel: 0 };
-        apply();
+        applyNow.current();
         frame.current = null;
         return;
       }
       frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
-  }, [apply]);
+  }, []);
 
-  // Measure: the distance between neighbours follows the width of the screen.
-  useEffect(() => {
+  // Measure: the distance between neighbours follows the width of the screen. Before the first paint, so the fan never shows
+  // at a spacing it does not keep.
+  useLayoutEffect(() => {
     const el = viewport.current;
     if (!el) return;
     const measure = () => {
@@ -153,7 +160,7 @@ export function PackCarousel({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     apply();
   }, [apply]);
 

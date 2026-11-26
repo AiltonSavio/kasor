@@ -18,7 +18,7 @@ import { join } from "node:path";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
-const PORT = 9445;
+const PORT = Number(process.env.CDP_PORT ?? 9445);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -297,6 +297,63 @@ if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictio
       })()`));
       const issues = Array.isArray(found) ? found : [found.missing];
       report(issues.length === 0, `${w}x${h}: ${page} panel is wholly in view`, issues.join("; "));
+    }
+  }
+}
+
+// After a chip switch the fan stands at its settled spacing at once: a drag that comes back to the same pack must not move the
+// neighbours (Ailton, 2026-11-26: "when I change to a pack type, the packs are all close together, but then when I drag one of
+// them, they split").
+if (!ONLY || ONLY.includes("chips")) {
+  const GAP = `(() => {
+    const xs = [...document.querySelectorAll(".carousel-item")].map((e) => Number(/translate3d\\(([-\\d.]+)px/.exec(e.style.transform)?.[1] ?? NaN));
+    const sel = xs.findIndex((x) => Math.abs(x) < 1);
+    const next = xs[sel + 1] ?? xs[sel - 1];
+    return sel < 0 || next === undefined ? -1 : Math.round(Math.abs(next) * 10) / 10;
+  })()`;
+  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  // 1900 is Ailton's desktop width, where the bunching showed on every switch.
+  for (const [w, h] of [[1900, 1000], [1440, 900], [390, 844]]) {
+    await open("/", w, h, "100%");
+    // a desktop is not a phone: no touch emulation at desktop widths
+    if (w > 1000) {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      await send("Page.reload", {});
+      await sleep(1500);
+    }
+    await waitFor(`document.querySelectorAll(".chip").length > 2 && !!document.querySelector(".carousel-item")`, 60000);
+    const chips = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll(".chip")].map((c) => c.dataset.chip))`));
+    for (const chip of [...chips.filter((c) => c !== "all").slice(0, 4), "all"]) {
+      // Every frame after the switch is sampled: the fan must stand at its settled spacing in each, never a frame bunched.
+      await js(`(() => {
+        window.__gaps = [];
+        const t0 = performance.now();
+        const gap = ${GAP.replace(/`/g, "")};
+        document.querySelector('.chip[data-chip="${chip}"]').click();
+        const tick = () => {
+          window.__gaps.push(${GAP});
+          if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        return gap;
+      })()`);
+      await sleep(1500);
+      const before = await js(GAP);
+      const frames = JSON.parse(await js("JSON.stringify(window.__gaps)"));
+      const off = frames.filter((g) => g > 0 && Math.abs(g - before) > 1);
+      report(off.length === 0, `${w}: switching to ${chip}, every frame shows the settled spacing`, off.length ? `${off.length} of ${frames.length} frames at ${[...new Set(off)].join(", ")} px, settled ${before} px` : "");
+      const box = JSON.parse(await js(`JSON.stringify((() => { const r = document.querySelector(".carousel-viewport").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })())`));
+      const [cx, cy] = box;
+      await mouse("mousePressed", cx, cy);
+      for (const dx of [10, 20, 30, 20, 10, 0]) {
+        await mouse("mouseMoved", cx + dx, cy);
+        await sleep(60);
+      }
+      await sleep(200);
+      await mouse("mouseReleased", cx, cy);
+      await sleep(1200);
+      const after = await js(GAP);
+      report(before > 0 && Math.abs(before - after) <= 1, `${w}: after switching to ${chip}, the fan's spacing does not change on a drag`, `neighbour at ${before} px, after a drag ${after} px`);
     }
   }
 }
