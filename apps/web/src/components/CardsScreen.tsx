@@ -214,7 +214,7 @@ export function CardsScreen() {
         let name = "Your Card";
         let imageUrl: string | undefined;
         try {
-          const info = await fetchCardInfo(address(sale.card));
+          const info = await fetchCardInfo(address(sale.card), address(wallet.address));
           name = info.name;
           imageUrl = info.imageUrl;
         } catch {

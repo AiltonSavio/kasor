@@ -1,8 +1,9 @@
 "use client";
 
+import { findCustodyPda } from "@card-margin/sdk";
 import type { Address } from "@solana/kit";
 import { address } from "@solana/kit";
-import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { useCallback, useEffect, useState } from "react";
 import {
   type BulkBuyback,
@@ -48,10 +49,44 @@ export type CardInfoReaders = {
   account: (a: Address) => Promise<{ owner: Address; data: Uint8Array } | null>;
   /** The Token Metadata account of a mint; null when it has none. */
   metadata: (mint: Address) => Promise<Uint8Array | null>;
-  /** Who holds a mint's one token: the wallet that owns it, or the Custody. */
-  holder: (mint: Address) => Promise<Address | undefined>;
+  /** Who holds a mint's one token: the wallet that owns it, or the Custody. `viewer` is the wallet asking, when there is one. */
+  holder: (mint: Address, viewer?: Address) => Promise<Address | undefined>;
   image: (uri: string) => Promise<string | undefined>;
 };
+
+/** How `findPnftHolder` reads the chain: one token account's first 72 bytes, and the token account holding a mint's one token. */
+export type HolderReads = {
+  tokenAccount: (a: Address) => Promise<Uint8Array | null>;
+  largestHolding: (mint: Address) => Promise<Address | undefined>;
+};
+
+/**
+ * Who holds a pNFT's one token. A pNFT lives in an associated token account, so the two places it is looked for first are
+ * derived, not searched: its Custody's account and the asking wallet's. Only when neither holds it is the network asked for
+ * the mint's largest account, and that answer is optional: public devnet refuses `getTokenLargestAccounts` to everyone with
+ * 429 for long stretches, and a holder that cannot be read leaves the owner unknown instead of failing the whole Card.
+ */
+export async function findPnftHolder(
+  mint: Address,
+  viewer: Address | undefined,
+  reads: HolderReads,
+): Promise<Address | undefined> {
+  const [custody] = await findCustodyPda({ card: mint });
+  for (const owner of viewer ? [custody, viewer] : [custody]) {
+    const [account] = await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+    const data = await reads.tokenAccount(account);
+    const held = data ? readTokenHolding(data) : undefined;
+    if (held?.mint === mint && held.amount === 1n) return held.owner;
+  }
+  try {
+    const largest = await reads.largestHolding(mint);
+    const data = largest ? await reads.tokenAccount(largest) : null;
+    const held = data ? readTokenHolding(data) : undefined;
+    return held?.mint === mint && held.amount === 1n ? held.owner : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const chainCardReaders: CardInfoReaders = {
   async account(a) {
@@ -62,19 +97,23 @@ const chainCardReaders: CardInfoReaders = {
     const [data] = await chainReaders.readMetadata([mint]);
     return data ?? null;
   },
-  async holder(mint) {
-    const { value: largest } = await rpc.getTokenLargestAccounts(mint, { commitment: "confirmed" }).send();
-    const top = largest.find((l) => l.amount === "1");
-    if (!top) return undefined;
-    const { value } = await rpc
-      .getAccountInfo(top.address, {
-        commitment: "confirmed",
-        encoding: "base64",
-        dataSlice: { offset: 0, length: 72 },
-      })
-      .send();
-    return value ? readTokenHolding(fromBase64(value.data[0]))?.owner : undefined;
-  },
+  holder: (mint, viewer) =>
+    findPnftHolder(mint, viewer, {
+      async tokenAccount(a) {
+        const { value } = await rpc
+          .getAccountInfo(a, {
+            commitment: "confirmed",
+            encoding: "base64",
+            dataSlice: { offset: 0, length: 72 },
+          })
+          .send();
+        return value ? fromBase64(value.data[0]) : null;
+      },
+      async largestHolding(m) {
+        const { value } = await rpc.getTokenLargestAccounts(m, { commitment: "confirmed" }).send();
+        return value.find((l) => l.amount === "1")?.address;
+      },
+    }),
   image: fetchCardImage,
 };
 
@@ -85,6 +124,7 @@ const chainCardReaders: CardInfoReaders = {
 export async function readCardInfo(
   card: Address,
   readers: CardInfoReaders = chainCardReaders,
+  viewer?: Address,
 ): Promise<CardInfo> {
   const found = await readers.account(card);
   const unsupported: CardInfo = {
@@ -112,7 +152,7 @@ export async function readCardInfo(
     const metadata = await readers.metadata(card);
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
-    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), readers.holder(card)]);
+    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), readers.holder(card, viewer)]);
     return {
       standard: "pnft",
       borrowable: pnft.borrowable,
@@ -126,7 +166,8 @@ export async function readCardInfo(
   return unsupported;
 }
 
-export const fetchCardInfo = (card: Address) => readCardInfo(card);
+export const fetchCardInfo = (card: Address, viewer?: Address) =>
+  readCardInfo(card, chainCardReaders, viewer);
 
 /** The Player's Loans, and the Cards still in their wallet that have a buyback available. Read from the chain. */
 export async function loadYours(player: Address): Promise<Yours> {
@@ -135,7 +176,7 @@ export async function loadYours(player: Address): Promise<Yours> {
   const loanItems = await Promise.all(
     loans.map(async (loan) => ({
       loan,
-      card: await fetchCardInfo(loan.card),
+      card: await fetchCardInfo(loan.card, player),
       buyback: buybacks.get(loan.card),
     })),
   );

@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type Address, address } from "@solana/kit";
+import { findCustodyPda } from "@card-margin/sdk";
+import { type Address, address, getAddressEncoder } from "@solana/kit";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, it } from "vitest";
 import { fetchOwnedCards } from "../src/lib/cards";
 import { CORE_PROGRAM } from "../src/lib/config";
-import { type CardInfoReaders, readCardInfo } from "../src/lib/useYours";
+import { type CardInfoReaders, findPnftHolder, readCardInfo } from "../src/lib/useYours";
 
 const fixtures = fileURLToPath(
   new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
@@ -133,3 +135,65 @@ function coreAsset(name: string): Uint8Array {
   data.set(uriBytes, at + 4);
   return data;
 }
+
+describe("who holds a pNFT, without the call public devnet refuses", () => {
+  const VIEWER = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
+  const holding = (mint: Address, owner: Address, amount = 1n) => {
+    const data = new Uint8Array(165);
+    data.set(getAddressEncoder().encode(mint), 0);
+    data.set(getAddressEncoder().encode(owner), 32);
+    new DataView(data.buffer).setBigUint64(64, amount, true);
+    return data;
+  };
+  const ataOf = async (owner: Address) =>
+    (await findAssociatedTokenPda({ owner, mint: MINT.pubkey, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
+  const refused = async (): Promise<Address | undefined> => {
+    throw new Error("HTTP error (429): Too Many Requests");
+  };
+
+  it("finds it in the asking wallet's own account and never asks for the largest holder", async () => {
+    const ata = await ataOf(VIEWER);
+    const owner = await findPnftHolder(MINT.pubkey, VIEWER, {
+      tokenAccount: async (a) => (a === ata ? holding(MINT.pubkey, VIEWER) : null),
+      largestHolding: refused,
+    });
+    expect(owner).toBe(VIEWER);
+  });
+
+  it("finds it in its Custody with no wallet asking", async () => {
+    const [custody] = await findCustodyPda({ card: MINT.pubkey });
+    const ata = await ataOf(custody);
+    const owner = await findPnftHolder(MINT.pubkey, undefined, {
+      tokenAccount: async (a) => (a === ata ? holding(MINT.pubkey, custody) : null),
+      largestHolding: refused,
+    });
+    expect(owner).toBe(custody);
+  });
+
+  it("leaves the holder unknown, instead of failing the Card, when the largest-holder call is refused", async () => {
+    const owner = await findPnftHolder(MINT.pubkey, VIEWER, {
+      tokenAccount: async () => null,
+      largestHolding: refused,
+    });
+    expect(owner).toBeUndefined();
+  });
+
+  it("asks for the largest holder when the token is elsewhere, and reads that account", async () => {
+    const elsewhere = address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
+    const account = address("Fy7aSuHQqLqqTXnE3DWP9Pq5trq9QP6sDtrMYbi9rDYh");
+    const owner = await findPnftHolder(MINT.pubkey, VIEWER, {
+      tokenAccount: async (a) => (a === account ? holding(MINT.pubkey, elsewhere) : null),
+      largestHolding: async () => account,
+    });
+    expect(owner).toBe(elsewhere);
+  });
+
+  it("does not take an emptied account as the holder", async () => {
+    const ata = await ataOf(VIEWER);
+    const owner = await findPnftHolder(MINT.pubkey, VIEWER, {
+      tokenAccount: async (a) => (a === ata ? holding(MINT.pubkey, VIEWER, 0n) : null),
+      largestHolding: refused,
+    });
+    expect(owner).toBeUndefined();
+  });
+});

@@ -54,7 +54,7 @@ export function CardScreen({ card }: { card: string }) {
       const cardAddress = address(card);
       const loan = await fetchLoanForCard(cardAddress);
       if (loan?.state === "drawn") return setLoaded({ kind: "loan", loan });
-      const info = await fetchCardInfo(cardAddress);
+      const info = await fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined);
       const stashed = stashedReveal(card);
       const buyback = await fetchBuyback(card);
       // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
