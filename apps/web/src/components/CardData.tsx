@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { factSources } from "@/lib/factSources";
 
 type Fact = { label: string; value: string; source: string; href?: string };
 
@@ -18,10 +19,11 @@ export function CardData({ card }: { card: string }) {
     };
   }, [card]);
   if (facts.length === 0) return null;
+  const sources = factSources(facts);
   return (
     <section className="card-data" aria-label="About this Card">
       <dl>
-        {facts.map((f) => (
+        {facts.map((f, i) => (
           <div key={f.label} className="fact">
             <dt className="fact-label">{f.label}</dt>
             <dd className="fact-value">
@@ -33,10 +35,11 @@ export function CardData({ card }: { card: string }) {
                 f.value
               )}
             </dd>
-            <dd className="fact-source">{f.source}</dd>
+            {sources.own[i] ? <dd className="fact-source">{sources.own[i]}</dd> : null}
           </div>
         ))}
       </dl>
+      {sources.common ? <p className="fact-from">From {sources.common}</p> : null}
     </section>
   );
 }

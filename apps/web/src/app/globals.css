@@ -303,6 +303,14 @@ a:focus-visible {
   text-align: center;
 }
 
+/* the back arrow of a Card's screens that stand on the stage (sold, returned, closed) */
+.stage-back {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--gutter) + 10px);
+  z-index: 2;
+}
+
 .title {
   font-weight: 800;
   font-size: 44px;
@@ -2239,6 +2247,12 @@ body:has(.pinned-bar) {
   font-size: 12px;
 }
 
+.fact-from {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 /* ---- the Card screens (round 9, variant a) ---- */
 .glow-slab .slab {
   transition: filter 240ms var(--ease-out);
@@ -2266,10 +2280,31 @@ body:has(.pinned-bar) {
 }
 
 .card-page-slab .glow-slab {
+  position: relative;
+  z-index: 1;
   width: min(62%, 260px, 23svh);
 }
 
+/* the vault's grid floor under the slab, edge to edge as on the stage */
+.card-page-slab .floor {
+  left: calc(var(--gutter) * -1);
+  right: calc(var(--gutter) * -1);
+  bottom: 0;
+  height: 60%;
+}
+
+@media (min-width: 900px) {
+  /* wider than the slab on a desktop, fading out at its sides */
+  .card-page-slab .floor {
+    left: -64px;
+    right: -64px;
+    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  }
+}
+
 .card-page-slab .back-arrow {
+  position: relative;
+  z-index: 2;
   justify-self: start;
   margin-bottom: 14px;
 }
@@ -5779,4 +5814,49 @@ html[data-vt="back"]::view-transition-new(root) {
   color: var(--steel);
   font-size: 14px;
   animation: content-in var(--dur-quick) var(--ease-out);
+}
+
+/* a sold Card: the price, the Loan it repaid and the rest, as a short receipt under the title */
+.sale-split {
+  width: min(100%, 320px);
+  margin: 14px auto 0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.sale-split > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sale-split dt {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.sale-split dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.sale-split .sale-received {
+  border-bottom: 0;
+}
+
+.sale-split .sale-received dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sale-split .sale-received dd {
+  font-weight: 800;
+  font-size: 22px;
 }

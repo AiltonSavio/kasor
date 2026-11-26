@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { windowLeft } from "@/lib/cardData";
 import { displayName, titleSize } from "@/lib/cardName";
@@ -12,8 +11,8 @@ import { valueBar, windowFraction } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
 import type { Receipt } from "@/lib/receipts";
-import { CARDS } from "@/lib/routes";
 import type { CardDetails } from "@/server/cardData";
+import { CardStage } from "./CardStage";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
@@ -108,14 +107,9 @@ export function OwnedScreen({
   return (
     <div className="card-page">
       <div className="card-page-grid">
-        <div className="card-page-slab">
-          <Link href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
-          </Link>
+        <CardStage>
           <GlowSlab url={reveal.card.imageUrl} name={name} ring />
-        </div>
+        </CardStage>
 
         <div className="card-page-body owned-body">
           <div className="owned-head">

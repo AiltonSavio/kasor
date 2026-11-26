@@ -96,10 +96,10 @@ describe("Your Cards and the Card's screen still offer Collect for everything th
 });
 
 describe("explorer links sit beside what they prove", () => {
-  it("the sale link is inside the 'You receive' line", () => {
+  it("the sale link is inside the 'You received' line", () => {
     const html = renderToStaticMarkup(
-      <SoldView name="Card" refund={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
+      <SoldView name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
     );
-    expect(html).toMatch(/<p class="subtitle">You receive \$5 ?<a class="explorer-icon"/);
+    expect(html).toMatch(/<dt>You received<\/dt><dd>\$5<a class="explorer-icon"/);
   });
 });

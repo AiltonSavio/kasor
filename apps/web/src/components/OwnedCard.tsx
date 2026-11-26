@@ -153,7 +153,12 @@ export function OwnedCard({
 
   if (sold !== undefined) {
     return (
-      <SoldView name={reveal.card.name} imageUrl={reveal.card.imageUrl} refund={sold} receipt={soldReceipt} />
+      <SoldView
+        name={reveal.card.name}
+        imageUrl={reveal.card.imageUrl}
+        received={sold}
+        receipt={soldReceipt}
+      />
     );
   }
 

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
 import { titleSize } from "@/lib/cardName";
@@ -12,9 +11,9 @@ import { formatCents } from "@/lib/predict/view";
 import { describeBet } from "@/lib/predict/words";
 import type { BetRead } from "@/lib/predictRun";
 import type { Receipt } from "@/lib/receipts";
-import { CARDS } from "@/lib/routes";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { CardStage } from "./CardStage";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
@@ -62,14 +61,9 @@ export function PredictionLoan(p: Props) {
   return (
     <div className="card-page">
       <div className="card-page-grid">
-        <div className="card-page-slab">
-          <Link href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
-          </Link>
+        <CardStage>
           <GlowSlab url={p.imageUrl} name={name} state={glow} />
-        </div>
+        </CardStage>
 
         <div className="card-page-body perp-body">
           <h1 className={`card-title perp-name title-${titleSize(name)}`} title={name}>

@@ -43,13 +43,14 @@ import { ExplorerLink } from "./ExplorerLink";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
 import { CardScreenSkeleton } from "./Skeletons";
+import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
 type Result =
   | { kind: "returned"; headline: string; line: string; signature?: string }
-  | { kind: "sold"; headline: string; line: string; price: bigint; signature?: string };
+  | { kind: "sold"; headline: string; line: string; price: bigint; receive: bigint; signature?: string };
 
 const STEPS = [
   { key: "requested", label: "Order sent" },
@@ -455,20 +456,36 @@ export function LoanView({ card }: { card: string }) {
     return <CardScreenSkeleton label="Opening your Card" />;
   }
 
-  const art = (badge: React.ReactNode, dim = false) => (
-    <Stage badge={badge}>
-      <CardImage url={info.imageUrl} name={info.name} dim={dim} />
+  const art = (badge: React.ReactNode) => (
+    <Stage back badge={badge}>
+      <CardImage url={info.imageUrl} name={info.name} />
     </Stage>
   );
 
-  // A result: after an exit made here.
+  const resultSteps = trade ? (
+    <TradeSteps trade={trade} />
+  ) : bet ? (
+    <BetSteps bet={bet} read={betRead} />
+  ) : null;
+  // A result: after an exit made here. A sale says its price and where the money went.
+  if (result?.kind === "sold") {
+    return (
+      <SoldView
+        name={info.name}
+        imageUrl={info.imageUrl}
+        price={result.price}
+        received={result.receive}
+        receipt={result.signature ? { signature: result.signature, network: NETWORK } : undefined}
+        done="/"
+      >
+        {resultSteps}
+      </SoldView>
+    );
+  }
   if (result) {
     return (
       <main className="screen">
-        {art(
-          result.kind === "sold" ? <Badge label="Sold for" amount={formatUsdc(result.price)} /> : null,
-          result.kind === "sold",
-        )}
+        {art(null)}
         <div className="below center">
           <h1 className="title">{result.headline}</h1>
           <p className="subtitle">
@@ -476,10 +493,10 @@ export function LoanView({ card }: { card: string }) {
             <ExplorerLink
               signature={result.signature}
               network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-              what={result.kind === "sold" ? "sale" : "repayment"}
+              what="repayment"
             />
           </p>
-          {trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : null}
+          {resultSteps}
         </div>
         <div className="actions">
           <Link className="btn primary" href="/">

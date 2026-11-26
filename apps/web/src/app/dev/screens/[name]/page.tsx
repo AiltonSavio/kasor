@@ -8,6 +8,7 @@ const DEV_SIGNATURE =
 import { notFound, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
+import { CardData } from "@/components/CardData";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { ShareNotice } from "@/components/ShareNotice";
@@ -20,6 +21,7 @@ import {
   YoursSkeleton,
 } from "@/components/Skeletons";
 import { SoldRow } from "@/components/SoldRow";
+import { SoldView } from "@/components/SoldView";
 import { Tile } from "@/components/Tile";
 import { TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
@@ -152,6 +154,22 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     }
     const preview = previews[view];
     if (preview) return <TradeTicket {...common} preview={preview} />;
+  }
+  if (name === "sold") {
+    // A Card sold after its Loan: 85% of $25 insured, of which the Loan and its 1% fee took $16.09.
+    return (
+      <div className="page">
+        <SiteHeader />
+        <SoldView
+          name={reveal.card.name}
+          imageUrl={reveal.card.imageUrl}
+          price={21_250_000n}
+          received={5_160_000n}
+          receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
+        />
+        <CardData card={reveal.card.address} />
+      </div>
+    );
   }
   if (name === "packs-share") return <PacksWithShare />;
   if (name === "skeletons") {

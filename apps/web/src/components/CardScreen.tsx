@@ -4,6 +4,7 @@ import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, packOf, stashedReveal } from "@/lib/cardData";
+import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
@@ -20,7 +21,7 @@ import { useWallet } from "./WalletContext";
 type Loaded =
   | { kind: "loan"; loan: OpenLoan }
   | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
-  | { kind: "sold"; name: string; imageUrl?: string; refund: bigint }
+  | { kind: "sold"; name: string; imageUrl?: string; price?: bigint; received: bigint; signature?: string }
   | { kind: "other" };
 
 /**
@@ -76,7 +77,9 @@ export function CardScreen({ card }: { card: string }) {
             kind: "sold",
             name: sale.name,
             imageUrl: sale.imageUrl,
-            refund: BigInt(sale.refund),
+            price: sale.price === undefined ? undefined : BigInt(sale.price),
+            received: BigInt(sale.refund),
+            signature: sale.signature,
           });
         return setLoaded({ kind: "other" });
       }
@@ -128,7 +131,13 @@ export function CardScreen({ card }: { card: string }) {
           onChanged={() => void load()}
         />
       ) : loaded.kind === "sold" ? (
-        <SoldView name={loaded.name} imageUrl={loaded.imageUrl} refund={loaded.refund} />
+        <SoldView
+          name={loaded.name}
+          imageUrl={loaded.imageUrl}
+          price={loaded.price}
+          received={loaded.received}
+          receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
+        />
       ) : (
         <LoanView card={card} />
       )}

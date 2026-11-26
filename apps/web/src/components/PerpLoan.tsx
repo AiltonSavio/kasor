@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { useState } from "react";
 import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
@@ -9,10 +8,10 @@ import type { OpenLoan } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { pnlText, positionWord } from "@/lib/position";
 import type { Receipt } from "@/lib/receipts";
-import { CARDS } from "@/lib/routes";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { CardStage } from "./CardStage";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { Dialog } from "./Dialog";
 import { ExplorerLink } from "./ExplorerLink";
@@ -61,14 +60,9 @@ export function PerpLoan(p: Props) {
   return (
     <div className="card-page">
       <div className="card-page-grid">
-        <div className="card-page-slab">
-          <Link href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
-          </Link>
+        <CardStage>
           <GlowSlab url={p.imageUrl} name={name} state={pnl?.state} />
-        </div>
+        </CardStage>
 
         <div className="card-page-body perp-body">
           <h1 className={`card-title perp-name title-${titleSize(name)}`} title={name}>

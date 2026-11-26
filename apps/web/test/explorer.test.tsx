@@ -158,11 +158,11 @@ describe("each screen shows the link with the right signature and network", () =
 
   it("the sale receipt", () => {
     const out = renderToStaticMarkup(
-      <SoldView name="Card" refund={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
+      <SoldView name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
     );
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
     expect(out).toContain("View the sale on the explorer");
-    expect(renderToStaticMarkup(<SoldView name="Card" refund={5_000_000n} />)).not.toContain("explorer");
+    expect(renderToStaticMarkup(<SoldView name="Card" received={5_000_000n} />)).not.toContain("explorer");
   });
   it("the Card after a rip shows the purchase", () => {
     const reveal = {

@@ -44,7 +44,7 @@ export function ClosedLoan(p: {
   const sold = !p.mine && !becameOurs && (p.hadTrade || p.exit?.kind === "settled");
   return (
     <main className="screen">
-      <Stage badge={null}>
+      <Stage back badge={null}>
         <CardImage url={p.imageUrl} name={p.name} dim={sold || becameOurs} />
       </Stage>
       <div className="below center">
