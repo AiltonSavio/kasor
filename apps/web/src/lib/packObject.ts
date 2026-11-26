@@ -8,6 +8,8 @@
  */
 export const OBJECT_VIEW = 240;
 const C = OBJECT_VIEW / 2;
+/** The centre of the 240 view, shared with the filter's icons. */
+export const OBJECT_CENTRE = C;
 
 export type Shape = {
   d: string;
@@ -29,14 +31,16 @@ export const circle = (cx: number, cy: number, r: number) =>
   `M${pt(cx - r, cy)}A${f(r)} ${f(r)} 0 1 0 ${pt(cx + r, cy)}A${f(r)} ${f(r)} 0 1 0 ${pt(cx - r, cy)}Z`;
 
 /** A closed polygon through the points. */
-const poly = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}Z`;
+export const poly = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}Z`;
 
 /** An open polyline (for strokes). */
-const line = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}`;
+export const line = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}`;
 
 // ---- the ball ------------------------------------------------------------------------------------------------------
 
 const R = 80;
+/** The ball's radius in the 240 view, shared with the filter's icons. */
+export const BALL_R = R;
 const BAND = 0.11 * R;
 /** The y of the circle's edge at x, above the centre. */
 const topY = (x: number) => C - Math.sqrt(Math.max(0, R * R - (x - C) * (x - C)));
@@ -46,7 +50,7 @@ const onCircle = (deg: number): [number, number] => [
 ];
 
 /** The part of the circle above the band. */
-const upperShell = () => {
+export const upperShell = () => {
   const x = Math.sqrt(R * R - BAND * BAND);
   return `M${pt(C - x, C - BAND)}A${R} ${R} 0 0 1 ${pt(C + x, C - BAND)}Z`;
 };
@@ -146,7 +150,8 @@ const ballShade = () =>
 
 // ---- the straw hat -------------------------------------------------------------------------------------------------
 
-function strawHat(): { parts: Part[]; silhouette: string[]; light: string; shade: string } {
+/** The straw hat's three shapes: the brim, the crown and the ribbon round the crown. */
+export function strawHatShapes() {
   const brimY = C + 0.32 * R;
   const brim = `M${pt(C - 1.32 * R, brimY)}A${f(1.32 * R)} ${f(0.36 * R)} 0 1 0 ${pt(C + 1.32 * R, brimY)}A${f(1.32 * R)} ${f(0.36 * R)} 0 1 0 ${pt(C - 1.32 * R, brimY)}Z`;
   const a = 0.66 * R;
@@ -156,6 +161,11 @@ function strawHat(): { parts: Part[]; silhouette: string[]; light: string; shade
   const h = 0.2 * R;
   const xAt = a * Math.sqrt(1 - (h / b) ** 2);
   const ribbon = `M${pt(C - a, baseY)}A${f(a)} ${f(b)} 0 0 1 ${pt(C - xAt, baseY - h)}L${pt(C + xAt, baseY - h)}A${f(a)} ${f(b)} 0 0 1 ${pt(C + a, baseY)}Z`;
+  return { brim, crown, ribbon, brimY, baseY, a, b };
+}
+
+function strawHat(): { parts: Part[]; silhouette: string[]; light: string; shade: string } {
+  const { brim, crown, ribbon, brimY, baseY, a, b } = strawHatShapes();
   const weave: Part[] = [0.55, 0.85, 1.12].map((k) => ({
     d: `M${pt(C - k * R, brimY + 0.02 * R)}A${f(k * R)} ${f(k * 0.28 * R)} 0 0 0 ${pt(C + k * R, brimY + 0.02 * R)}`,
     colour: "#B98E2E",
@@ -180,6 +190,21 @@ function strawHat(): { parts: Part[]; silhouette: string[]; light: string; shade
     light: `M${pt(C - 0.45 * R, baseY - 0.4 * R)}A${f(0.5 * R)} ${f(0.6 * R)} 0 0 1 ${pt(C + 0.05 * R, baseY - 0.74 * R)}A${f(0.62 * R)} ${f(0.72 * R)} 0 0 0 ${pt(C - 0.45 * R, baseY - 0.4 * R)}Z`,
     shade: `M${pt(C - 1.2 * R, brimY + 0.12 * R)}A${f(1.32 * R)} ${f(0.36 * R)} 0 0 0 ${pt(C + 1.2 * R, brimY + 0.12 * R)}A${f(1.3 * R)} ${f(0.26 * R)} 0 0 1 ${pt(C - 1.2 * R, brimY + 0.12 * R)}Z`,
   };
+}
+
+/** A baseball's two seams, as points: arcs of circles beside the ball, curving in. */
+export function baseballSeams(bx: number, by: number, br: number) {
+  const seam = (side: 1 | -1) => {
+    const cx = bx + side * 1.45 * br;
+    const rr = 1.08 * br;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = Math.PI + (side === 1 ? 0 : Math.PI) + (-0.62 + (i / 20) * 1.24);
+      pts.push([cx + rr * Math.cos(t), by + rr * Math.sin(t)]);
+    }
+    return pts;
+  };
+  return { left: seam(1), right: seam(-1) };
 }
 
 // ---- the baseball and bat ------------------------------------------------------------------------------------------
@@ -212,16 +237,7 @@ function baseballAndBat(): { parts: Part[]; silhouette: string[]; light: string;
   const bx = C + 0.42 * R;
   const by = C + 0.36 * R;
   const br = 0.62 * R;
-  const seam = (side: 1 | -1) => {
-    const cx = bx + side * 1.45 * br;
-    const rr = 1.08 * br;
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= 20; i++) {
-      const t = Math.PI + (side === 1 ? 0 : Math.PI) + (-0.62 + (i / 20) * 1.24);
-      pts.push([cx + rr * Math.cos(t), by + rr * Math.sin(t)]);
-    }
-    return pts;
-  };
+
   const stitches = (pts: [number, number][], side: 1 | -1): Part[] =>
     pts
       .filter((_, i) => i % 2 === 1 && i > 1 && i < 19)
@@ -239,8 +255,7 @@ function baseballAndBat(): { parts: Part[]; silhouette: string[]; light: string;
           stroke: 0.035 * br,
         };
       });
-  const left = seam(1);
-  const right = seam(-1);
+  const { left, right } = baseballSeams(bx, by, br);
   const ballPath = circle(bx, by, br);
   return {
     parts: [

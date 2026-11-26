@@ -98,7 +98,12 @@ const faces = new Map<string, Promise<string>>();
  * The pack art with its lettering set on it, as a data URL, for the 3D pack's texture. Waits for the page's fonts so the
  * lettering uses the same faces as the page. Drawn once per face: the main page warms it for the chosen pack before the tap.
  */
-export function packFaceUrl(src: string, price: number, category?: string, centre?: CentreStyle): Promise<string> {
+export function packFaceUrl(
+  src: string,
+  price: number,
+  category?: string,
+  centre?: CentreStyle,
+): Promise<string> {
   const key = `${faceKey(src, price, category)}|${centre ? `${centre.treatment}${centre.ring ? "-ring" : ""}` : ""}`;
   let face = faces.get(key);
   if (!face) {
@@ -109,7 +114,12 @@ export function packFaceUrl(src: string, price: number, category?: string, centr
   return face;
 }
 
-async function drawFace(src: string, price: number, category?: string, centre?: CentreStyle): Promise<string> {
+async function drawFace(
+  src: string,
+  price: number,
+  category?: string,
+  centre?: CentreStyle,
+): Promise<string> {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;

@@ -14,8 +14,8 @@ import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
-import { centreStyle, hasCentre } from "@/lib/packObject";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
+import { centreStyle, hasCentre } from "@/lib/packObject";
 import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
@@ -157,9 +157,7 @@ export function App({
         warmPrice,
         warmCategory,
         hasCentre(warmCategory, warmPrice) ? centreStyle() : undefined,
-      ).catch(
-        () => undefined,
-      );
+      ).catch(() => undefined);
     }, 600);
     return () => clearTimeout(t);
   }, [warmPrice, warmCategory]);
