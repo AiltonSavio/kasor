@@ -2,7 +2,7 @@
 // instead of offering everything unprobed (Players saw switched-off machines appear and vanish, 2026-11-26). Two sources, the
 // newest answer per machine winning: the checked-in table `pnpm pack-core` writes (src/server/pack-probes.json), and the file the
 // running server keeps (.next/cache, where it can write; on a read-only host the checked-in table alone seeds it).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Network } from "../lib/packs";
 import checkedIn from "./pack-probes.json";
@@ -62,4 +62,20 @@ export function saveProbes(network: Network, probes: ReadonlyMap<string, Probe>)
     }
   }, 3000);
   pendingWrite.unref?.();
+}
+
+/**
+ * Every generatePack probe the server makes, one JSON line each (machine, outcome, time), in .next/cache/probe-log-<network>.jsonl
+ * and the server's log, so the rate can be shown to stay within three an hour.
+ */
+export function logProbe(network: Network, code: string, outcome: string, at = new Date()): void {
+  const line = JSON.stringify({ at: at.toISOString(), code, outcome });
+  console.info(`[pack probe] ${line}`);
+  try {
+    const file = join(process.cwd(), ".next", "cache", `probe-log-${network}.jsonl`);
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, `${line}\n`);
+  } catch {
+    // read-only host: the server log keeps it
+  }
 }

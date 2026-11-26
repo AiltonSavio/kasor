@@ -86,14 +86,15 @@ type Deps = { now?: () => number; fetchFn?: typeof fetch; limiter?: Limiter };
 
 /**
  * Collector Crypt allows about 50 requests in ten minutes. The server splits that budget so one kind of request can never starve
- * another: the card pages a Player is looking at (What's inside, Latest pulls) and the live Core checks get 30, the background pack
- * probes 15, and the rest is room for the pack list itself. A shared budget let 35 probes hold a card page for a minute
+ * another: the card pages a Player is looking at (What's inside, Latest pulls) and the live Core checks get 30 in ten minutes, the
+ * background pack probes 3 an hour, and the rest is room for the pack list and its status. A shared budget let 35 probes hold a card page for a minute
  * (phone test 2026-11-26, defect 5).
  */
 export const PAGE_BUDGET = 30;
-export const PROBE_BUDGET = 15;
 export const ccLimiter = new WindowLimiter(PAGE_BUDGET, 600_000);
-export const probeLimiter = new WindowLimiter(PROBE_BUDGET, 600_000);
+/** generatePack probes: at most three an hour. Each one that succeeds leaves an unpaid pending pack on Collector Crypt's side. */
+export const PROBES_PER_HOUR = 3;
+export const probeLimiter = new WindowLimiter(PROBES_PER_HOUR, 3_600_000);
 const TTL_MS = 5 * 60_000;
 const pages = new Map<string, { at: number; page: Page<PackCard | Pull> }>();
 

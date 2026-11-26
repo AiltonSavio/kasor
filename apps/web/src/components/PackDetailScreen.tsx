@@ -10,6 +10,7 @@ import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
+import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { preloadRip3D } from "./rip3d/Rip3D";
 import { SiteHeader } from "./SiteHeader";
 import { PackPageSkeleton } from "./Skeletons";
@@ -20,10 +21,11 @@ export type PackDetailProps = {
   loading: boolean;
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
   error?: string;
+  offer?: RipOffer;
 };
 
 /** One pack on its own screen: back arrow, title, the large pack and its Rip button, what's inside. A phone pins the button to the bottom; a wide window keeps it in the page and moves a compact one to the top bar once it has scrolled away. */
-export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps) {
+export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetailProps) {
   const [hero, setHero] = useState<HTMLDivElement | null>(null);
   const [heroSeen, setHeroSeen] = useState(true);
   // On a wide window the Rip button sits under the pack; once it has scrolled away, a compact one appears in the top bar.
@@ -40,11 +42,7 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
   }, [pack]);
   const ripControl = pack ? (
     <>
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <RipRefusal error={error} offer={offer} />
       {rip.hint}
       <button
         type="button"

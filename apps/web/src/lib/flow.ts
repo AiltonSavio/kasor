@@ -13,6 +13,7 @@ import {
 } from "./cc";
 import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, PACK_TYPES } from "./config";
+import type { Pack } from "./packs";
 import { warmCardImage } from "./rip3d/cardImage";
 import type { AppWallet } from "./wallet/types";
 
@@ -125,7 +126,18 @@ export function describeError(error: unknown): string {
   return "Something went wrong";
 }
 
-/** What to tell the Player when the pack they chose ran out between the list and the rip. */
-export function emptyPackMessage(packName: string): string {
-  return `The ${packName} just ran out. Choose another pack.`;
+/** What the Player reads when the machine refused the pack (before any payment): sold out, or paused. */
+export function refusalMessage(refusal: "empty" | "off", packName: string): string {
+  return refusal === "off" ? `This ${packName} is paused for now.` : `This ${packName} just sold out.`;
+}
+
+/**
+ * The pack to offer instead of one that just sold out or paused: the next price up in the same category, else the nearest below.
+ * Undefined when the category has no other pack.
+ */
+export function nextInCategory(list: readonly Pack[], code: string): Pack | undefined {
+  const from = list.find((p) => p.code === code);
+  if (!from) return undefined;
+  const same = list.filter((p) => p.category.id === from.category.id && p.code !== code);
+  return same.find((p) => p.price >= from.price) ?? same.at(-1);
 }

@@ -8,6 +8,7 @@ import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
 import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
+import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
 import { PacksSkeleton } from "./Skeletons";
 
@@ -30,6 +31,8 @@ export type PackScreenProps = {
   /** The rip button's state. */
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
   error?: string;
+  /** After a pack sold out or paused at Rip: the next pack of its category. */
+  offer?: RipOffer;
   leaving: boolean;
 };
 
@@ -78,11 +81,7 @@ export function PackScreen(p: PackScreenProps) {
               <h1 className="pack-title">{pack.name}</h1>
               <PackFacts pack={pack} />
               <PackBorrow pack={pack} />
-              {p.error ? (
-                <p className="error" role="alert">
-                  {p.error}
-                </p>
-              ) : null}
+              <RipRefusal error={p.error} offer={p.offer} />
               <button
                 type="button"
                 className="btn primary rip"

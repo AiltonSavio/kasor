@@ -18,5 +18,13 @@ export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7
 export const NETWORK: "devnet" | "mainnet" =
   process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
 
+/**
+ * The one address the server's pack probes ask `generatePack` from. It holds nothing; the unpaid pack each successful probe makes
+ * stays pending on Collector Crypt's side until it expires (under two hours, seen 2026-11-26). Keep it ONE fixed address: a fresh
+ * address per probe gets around Collector Crypt's own guard ("Too many pending packs") and floods their system with abandoned
+ * packs. When the guard answers, the probe is unknown and the last known answer stands.
+ */
+export const PROBE_ADDRESS = "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8";
+
 /** How long a Buyback Window is, in seconds: 30 days on devnet, 72 hours on mainnet. */
 export const WINDOW_SECS = NETWORK === "mainnet" ? 72 * 3600 : 30 * 86_400;

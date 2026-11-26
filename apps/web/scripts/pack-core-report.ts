@@ -12,7 +12,8 @@
 //   OUT=<markdown file> CACHE=<json file> [NETWORKS=devnet] pnpm pack-core
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { findPnftMetadataAddress } from "@card-margin/sdk";
-import { address, generateKeyPairSigner } from "@solana/kit";
+import { address } from "@solana/kit";
+import { PROBE_ADDRESS } from "../src/lib/config";
 import { coreVerdict } from "../src/lib/coreShare";
 import { readPnftCard } from "../src/lib/pnftCards";
 import { candidates, franchiseShare, packPolicy, parseMachines } from "../src/lib/packs";
@@ -265,20 +266,28 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
 writeFileSync(VERDICTS_FILE, `${JSON.stringify(previous, null, 2)}\n`);
 
 // The probes' last known answers, so a restarted server offers what could be ripped (src/server/pack-probes.json, devnet only:
-// mainnet sends no made-up pack requests). Each probe asks from a fresh throwaway address; an unclear answer keeps the old one.
+// mainnet sends no made-up pack requests). Switched off comes read-only from /api/status. Empty has no read-only signal, so each
+// open machine is asked once per run from the one fixed PROBE_ADDRESS (see its comment in src/lib/config.ts); an unclear answer,
+// such as "Too many pending packs", keeps the old one.
 if (ONLY.has("devnet")) {
   const PROBES_FILE = new URL("../src/server/pack-probes.json", import.meta.url);
   const probes: { devnet: Record<string, { rippable: boolean; at: number }> } = existsSync(PROBES_FILE)
     ? JSON.parse(readFileSync(PROBES_FILE, "utf8"))
     : { devnet: {} };
+  const status = (await (await fetch(`${NETWORKS.devnet.cc}/api/status`)).json()) as { gachas?: { code: string; status: string }[] };
+  const closed = new Set((status.gachas ?? []).filter((g) => g.status === "closed").map((g) => g.code));
   for (const r of rows.devnet) {
+    if (closed.has(r.code)) {
+      probes.devnet[r.code] = { rippable: false, at: Date.now() };
+      console.log("probe", r.code, "closed (read-only status)");
+      continue;
+    }
     await sleep(SPACING_MS);
     requests++;
-    const player = (await generateKeyPairSigner()).address;
     const res = await fetch(`${NETWORKS.devnet.cc}/api/generatePack`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ playerAddress: player, packType: r.code, turbo: false }),
+      body: JSON.stringify({ playerAddress: PROBE_ADDRESS, packType: r.code, turbo: false }),
     });
     const body = (await res.json().catch(() => ({}))) as { memo?: unknown; details?: unknown; error?: unknown };
     const said = `${String(body.details ?? "")} ${String(body.error ?? "")}`;
