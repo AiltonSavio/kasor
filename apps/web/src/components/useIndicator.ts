@@ -2,7 +2,8 @@
 
 import { type RefObject, useLayoutEffect, useState } from "react";
 
-export type IndicatorBox = { x: number; y: number; w: number; h: number };
+/** The chosen item's box inside its container, and the container's own inner size (`cw`, `ch`). */
+export type IndicatorBox = { x: number; y: number; w: number; h: number; cw: number; ch: number };
 
 /**
  * Where the chosen item of a group sits inside its container, for one indicator that slides between items instead of each
@@ -23,7 +24,14 @@ export function useIndicator(
     const measure = () => {
       const el = root.querySelector<HTMLElement>(selector);
       if (!el) return setBox(undefined);
-      setBox({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+      setBox({
+        x: el.offsetLeft,
+        y: el.offsetTop,
+        w: el.offsetWidth,
+        h: el.offsetHeight,
+        cw: root.clientWidth,
+        ch: root.clientHeight,
+      });
     };
     measure();
     const frame = requestAnimationFrame(() => setAnimate(true));

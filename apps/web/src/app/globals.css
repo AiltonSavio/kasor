@@ -729,6 +729,8 @@ a.btn {
   --dur-quick: 200ms;
   --dur-base: 320ms;
   --dur-travel: 480ms;
+  /* a segment indicator gliding to the tapped choice */
+  --dur-slide: 260ms;
 }
 
 .visually-hidden {
@@ -5382,8 +5384,28 @@ body:has(.pinned-bar) {
 }
 
 .seg-indicator {
+  z-index: 2;
+  overflow: hidden;
   border-radius: var(--radius-pill);
   background: #fbf3e6;
+}
+
+/* the dark copy of the labels inside the pill, laid out exactly as the row is, moved the opposite way */
+.seg-ink {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+}
+
+.seg-ink .seg-c {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-accent);
+  transition: none;
 }
 
 .market-ring {
@@ -5393,12 +5415,18 @@ body:has(.pinned-bar) {
   background: #232328;
 }
 
+/* ease-out, not ease-in-out: a tap moves the pill on the very next frame (measured: the in-out curve had moved it 4% after
+   66 ms). The ink inside uses the same curve and time, so the two transforms cancel on every frame. */
 .seg-indicator.slide,
 .market-ring.slide {
   transition:
-    transform var(--dur-quick) var(--ease-move),
-    width var(--dur-quick) var(--ease-move),
-    height var(--dur-quick) var(--ease-move);
+    transform var(--dur-slide) var(--ease-out),
+    width var(--dur-slide) var(--ease-out),
+    height var(--dur-slide) var(--ease-out);
+}
+
+.seg-indicator.slide .seg-ink {
+  transition: transform var(--dur-slide) var(--ease-out);
 }
 
 .seg-js .seg-c,
@@ -5409,6 +5437,7 @@ body:has(.pinned-bar) {
 
 .seg-js .seg-c.on {
   background: transparent;
+  color: var(--ink);
 }
 
 .seg-js .market-chip.on {
@@ -5427,7 +5456,8 @@ body:has(.pinned-bar) {
 
 @media (prefers-reduced-motion: reduce) {
   .seg-indicator.slide,
-  .market-ring.slide {
+  .market-ring.slide,
+  .seg-indicator.slide .seg-ink {
     transition: none;
   }
 }
@@ -5435,6 +5465,15 @@ body:has(.pinned-bar) {
 /* ---- a panel or a step that arrives fades in and rises 8 px; what was already there stays put ---- */
 .panel-anim > :not(:first-child, .error, .amount-note) {
   animation: panel-in var(--dur-quick) var(--ease-out);
+}
+
+/* the old panel fades out under the switch before the new one comes in (the exit, 0.6x of the entrance) */
+.ticket-controls > :not(:first-child) {
+  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.ticket-controls.panel-out > :not(:first-child) {
+  opacity: 0;
 }
 
 .step-in {

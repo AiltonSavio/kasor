@@ -62,6 +62,8 @@ import { useGlidingText } from "./useGlidingText";
 import { useIndicator } from "./useIndicator";
 
 type Tab = "perps" | "predictions";
+/** How long the old panel takes to fade out before the new one comes in. */
+const PANEL_OUT_MS = 120;
 
 type ChoiceBase = {
   principal: bigint;
@@ -147,13 +149,31 @@ export function TradeTicket({
   };
 }) {
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
-  const [tab, setTab] = useState<Tab>(preview?.tab ?? "perps");
+  // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
+  // the new one fades in, so the two never jump past each other (round 19).
+  const [tab, setTabNow] = useState<Tab>(preview?.tab ?? "perps");
+  const [chosenTab, setChosenTab] = useState<Tab>(tab);
+  const swap = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wide = useWide();
   // On the Predictions tab the amount borrowed is the amount bet, so its lowest is raised to the smallest order.
   const range = tab === "predictions" && loanRange ? betRange(loanRange) : loanRange;
   const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
   const [strikeId, setStrikeId] = useState<string>();
   const [outcomeKey, setOutcomeKey] = useState<string | undefined>(preview?.outcomeKey);
+  const setTab = useCallback((next: Tab) => {
+    clearTimeout(swap.current);
+    setChosenTab(next);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    swap.current = setTimeout(
+      () => {
+        setTabNow(next);
+        setEventId(undefined);
+        setOutcomeKey(undefined);
+      },
+      reduce ? 0 : PANEL_OUT_MS,
+    );
+  }, []);
+  useEffect(() => () => clearTimeout(swap.current), []);
   const [feed, setFeed] = useState<{ state: FeedState; events: unknown[] }>({
     state: preview?.feed ?? "loading",
     events: [],
@@ -200,9 +220,10 @@ export function TradeTicket({
       () => setFeed({ state: "error", events: [] }),
     );
   }, []);
+  // Read as soon as the tab is chosen, while the old panel fades out.
   useEffect(() => {
-    if (tab === "predictions" && !preview) readFeed();
-  }, [tab, preview, readFeed]);
+    if (chosenTab === "predictions" && !preview) readFeed();
+  }, [chosenTab, preview, readFeed]);
 
   // The chosen market's chart for the chosen range, read again each minute.
   useEffect(() => {
@@ -442,15 +463,15 @@ export function TradeTicket({
           </div>
         </div>
 
-        <div className={switched ? "ticket-controls panel-anim" : "ticket-controls"}>
+        <div
+          className={`${switched ? "ticket-controls panel-anim" : "ticket-controls"}${chosenTab !== tab ? " panel-out" : ""}`}
+        >
           <Segmented
             label="Kind of market"
-            value={tab}
+            value={chosenTab}
             onChange={(t) => {
               setSwitched(true);
               setTab(t);
-              setEventId(undefined);
-              setOutcomeKey(undefined);
             }}
             disabled={busy}
             options={[
