@@ -4064,7 +4064,8 @@ body:has(.pinned-bar) {
 
 .rip3d-details {
   position: absolute;
-  top: 29%;
+  /* well above the slab and the ribbon circling it (round 19: it sat too low) */
+  top: 22%;
   left: 5%;
   right: 5%;
   transform: translateY(-50%);
@@ -4128,7 +4129,7 @@ body:has(.pinned-bar) {
   position: absolute;
   left: 0;
   right: 0;
-  top: 22%;
+  top: 17%;
   margin: 0;
   text-align: center;
   color: var(--ink);
