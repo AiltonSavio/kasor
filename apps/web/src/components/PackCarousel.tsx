@@ -22,12 +22,14 @@ import {
   settleTarget,
   slotFor,
   springStep,
+  stageGlow,
   tapAction,
 } from "@/lib/carousel";
 import { dotWindow } from "@/lib/dots";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import { packsVariant } from "@/lib/packsVariant";
 import { PackArt } from "./PackArt";
+import { VaultStage } from "./VaultStage";
 
 const subscribeNothing = () => () => {};
 
@@ -112,7 +114,7 @@ export function PackCarousel({
     });
     if (light.current) {
       const [r, g, b] = lightAt(pos, accents);
-      light.current.style.background = `radial-gradient(closest-side at 50% var(--glow-y), rgba(${r},${g},${b},0.5), rgba(${r},${g},${b},0.16) 55%, rgba(${r},${g},${b},0) 100%)`;
+      light.current.style.background = stageGlow([r, g, b]);
       light.current.parentElement?.style.setProperty("--beam", beamLevel(pos).toFixed(3));
     }
   }, [packs, step, accents]);
@@ -255,9 +257,7 @@ export function PackCarousel({
   };
 
   return (
-    <div className={`carousel packs-${variant}${leaving ? " leaving" : ""}`}>
-      <div className="vault-beam" aria-hidden="true" />
-      <div className="carousel-light" ref={light} aria-hidden="true" />
+    <VaultStage className={`carousel packs-${variant}${leaving ? " leaving" : ""}`} lightRef={light}>
       <div
         className="carousel-viewport"
         ref={viewport}
@@ -312,6 +312,6 @@ export function PackCarousel({
           />
         ))}
       </div>
-    </div>
+    </VaultStage>
   );
 }

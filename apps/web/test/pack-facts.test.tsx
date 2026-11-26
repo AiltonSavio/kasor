@@ -22,14 +22,15 @@ describe("a pack's facts line", () => {
     const words = text(renderToStaticMarkup(<PackFacts pack={op2500} />));
     // CC's epic range ends at 250,001 for this pack: an open top stated as a round ceiling plus one
     expect(op2500.tiers.find((t) => t.key === "epic")?.to).toBe(250_001);
-    expect(words).toContain(`Top pull up to ${formatPrice(250_000)}`);
+    // a wide screen reads "Top pull up to $250,000", a phone "Top pull $250,000" (both spans are in the markup; CSS shows one)
+    expect(words).toContain(`Top pull up to Top pull ${formatPrice(250_000)}`);
     expect(words).toMatch(/\$1,250 to \$2,500/);
     expect(words).not.toMatch(/Epic \d/);
   });
 
   it("keeps its (i) inside the last unbreakable run of words", () => {
     const html = renderToStaticMarkup(<PackFacts pack={op2500} />);
-    expect(html).toMatch(/<span class="nowrap">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/);
+    expect(html).toMatch(/<span class="nowrap"><span class="facts-long">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/);
   });
 
   it("is the one line both screens use", () => {

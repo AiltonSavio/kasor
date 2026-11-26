@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
+import { hexToRgb } from "@/lib/carousel";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
 import { PackArt } from "./PackArt";
@@ -12,6 +13,7 @@ import { PinnedBar } from "./PinnedBar";
 import { preloadRip3D } from "./rip3d/Rip3D";
 import { SiteHeader } from "./SiteHeader";
 import { PackPageSkeleton } from "./Skeletons";
+import { VaultStage } from "./VaultStage";
 
 export type PackDetailProps = {
   pack: Pack | undefined;
@@ -82,9 +84,11 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
           <h1 className="pack-title">{pack.name}</h1>
           <PackFacts pack={pack} />
           <PackBorrow pack={pack} />
-          <div className="pack-page-art">
-            <PackArt pack={pack} accent={accentFor(pack.price)} />
-          </div>
+          <VaultStage className="pack-stage" glow={hexToRgb(accentFor(pack.price))}>
+            <div className="pack-page-art">
+              <PackArt pack={pack} accent={accentFor(pack.price)} />
+            </div>
+          </VaultStage>
           <div className="rip-hero" ref={setHero}>
             {ripControl}
           </div>

@@ -23,7 +23,9 @@ export function PackFacts({ pack }: { pack: Pack }) {
       {formatRange(from, to)}
       <span aria-hidden="true"> · </span>
       <span className="nowrap">
-        Top pull up to {formatPrice(topPull(pack))}
+        <span className="facts-long">Top pull up to </span>
+        <span className="facts-short">Top pull </span>
+        {formatPrice(topPull(pack))}
         <CoreNote pack={pack} />
       </span>
     </p>

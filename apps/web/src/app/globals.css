@@ -929,14 +929,24 @@ a.btn {
   --beam: 1;
 }
 
-/* the polished floor under the cases, and the cool spotlight from above */
-.carousel::before {
-  content: "";
+/* ---- the vault stage (VaultStage), the same on the main page and a pack's page: its size is `--stage-h` ---- */
+.vault-stage {
+  position: relative;
+  isolation: isolate;
+}
+
+.carousel {
+  --stage-h: var(--carousel-h);
+}
+
+/* the polished floor under the pack, and the cool spotlight from above */
+.stage-floor {
   position: absolute;
+  z-index: -1;
   left: 50%;
   bottom: -36px;
   width: min(1300px, 130vw);
-  height: calc(var(--carousel-h) * 0.4);
+  height: calc(var(--stage-h) * 0.4);
   opacity: 0.85;
   transform: translateX(-50%);
   background: url("/vault/ground.webp") center / 100% 100% no-repeat;
@@ -948,7 +958,7 @@ a.btn {
   position: absolute;
   left: 50%;
   top: -96px;
-  height: calc(var(--carousel-h) + 96px);
+  height: calc(var(--stage-h) + 96px);
   aspect-ratio: 2 / 3;
   transform: translateX(-50%);
   background: url("/vault/spot.webp") center / 100% 100% no-repeat;
@@ -956,7 +966,7 @@ a.btn {
   pointer-events: none;
 }
 
-.carousel-light {
+.stage-light {
   --glow-y: 78%;
   position: absolute;
   inset: -8% -10%;
@@ -1105,12 +1115,7 @@ a.btn {
 
 /* ---- packs=free (the default): no case; each pack floats under the spotlight in a glow of its own colour ---- */
 /* behind the floating packs, the vault: a blurred door the light of each pack tints */
-.packs-free.carousel {
-  isolation: isolate;
-}
-
-.packs-free.carousel::after {
-  content: "";
+.stage-door {
   position: absolute;
   z-index: -1;
   left: 50%;
@@ -1125,7 +1130,13 @@ a.btn {
   pointer-events: none;
 }
 
-.packs-free .carousel-light {
+/* the glass-case variant has no door */
+.packs-case .stage-door {
+  display: none;
+}
+
+.packs-free .stage-light,
+.pack-stage .stage-light {
   --glow-y: 56%;
   opacity: 0.95;
 }
@@ -2175,9 +2186,31 @@ html.dialog-open {
   padding-bottom: 24px;
 }
 
+/* a pack's own page stands its pack on the main page's stage (VaultStage): spotlight, door, the pack's light, floor and reflection */
+.pack-stage {
+  --art-w: clamp(200px, 58vw, 300px);
+  --stage-h: calc(var(--art-w) / 0.6 + 64px);
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--stage-h);
+  margin: 8px 0 14px;
+  padding-bottom: 40px;
+  display: grid;
+  place-items: end center;
+}
+
 .pack-page-art {
-  width: clamp(200px, 58vw, 300px);
-  margin: 14px auto 6px;
+  width: var(--art-w);
+}
+
+/* the spotlight starts at the stage's top: the pack's name and facts above it stay clear */
+.pack-stage .vault-beam {
+  top: -8px;
+  height: calc(var(--stage-h) + 8px);
+}
+
+.pack-stage .pack-face {
+  -webkit-box-reflect: below 6px linear-gradient(transparent 80%, rgb(0 0 0 / 0.35));
 }
 
 body:has(.pinned-bar) {
