@@ -11,6 +11,8 @@ import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/f
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
+import { packArtFor } from "@/lib/packArt";
+import { packFaceUrl } from "@/lib/packFace";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
@@ -21,6 +23,7 @@ import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
 import { useRip } from "./RipProvider";
+import { preloadRip3D } from "./rip3d/Rip3D";
 import { ShareNotice } from "./ShareNotice";
 import { useWallet } from "./WalletContext";
 
@@ -131,6 +134,19 @@ export function App({
   useEffect(() => {
     if (pack) rememberPack(pack.code);
   }, [pack]);
+  // The rip's 3D code and the chosen pack's texture load while the Player looks, so a first rip opens on its pack at once.
+  const warmPrice = pack?.price;
+  const warmCategory = pack?.category.label;
+  useEffect(() => {
+    if (warmPrice === undefined) return;
+    const t = setTimeout(() => {
+      preloadRip3D().catch(() => undefined);
+      packFaceUrl(packArtFor(warmPrice) ?? "/packs/pack-50.webp", warmPrice, warmCategory).catch(
+        () => undefined,
+      );
+    }, 600);
+    return () => clearTimeout(t);
+  }, [warmPrice, warmCategory]);
   const price = pack ? BigInt(pack.price) * 1_000_000n : undefined;
   const afford = balance !== undefined && price !== undefined && balance >= price;
   const needMore =

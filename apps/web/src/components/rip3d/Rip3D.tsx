@@ -7,6 +7,7 @@ import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
+import { ripStage } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
 import { Floor } from "../Floor";
@@ -87,6 +88,7 @@ export function Rip3D(p: Rip3DProps) {
   );
   const [closing, setClosing] = useState(false);
   const [hinting, setHinting] = useState(true);
+  const [sceneReady, setSceneReady] = useState(false);
   const skip = useRef<() => void>(() => {});
   const art = packArtFor(p.price);
   const cardReady = Boolean(p.card);
@@ -187,6 +189,7 @@ export function Rip3D(p: Rip3DProps) {
         sc.resize(w, h);
       };
       fitView();
+      setSceneReady(true);
       window.addEventListener("resize", fitView);
       const lost = (e: Event) => {
         e.preventDefault();
@@ -384,6 +387,8 @@ export function Rip3D(p: Rip3DProps) {
   }, [mode, art, handOver, done]);
 
   const place = { x: vw / 2, y: vh * 0.45, width: Math.min(0.54 * vw, 340, (0.62 * vh) / (1000 / 600)) };
+  // Until the 3D scene is up the flat pack stands in its place, and the tear prompt waits for the pack it talks about.
+  const stage = ripStage({ mode, sceneReady, hinting });
   return (
     // biome-ignore lint/a11y/useSemanticElements: a full-window region, not a form group
     <div
@@ -400,10 +405,10 @@ export function Rip3D(p: Rip3DProps) {
           <Floor />
         </div>
       ) : null}
-      {mode === "fade" && art ? (
+      {stage.flatPack ? (
         <PackFace
-          className={cardReady ? "rip3d-flat out" : "rip3d-flat"}
-          src={art}
+          className={cardReady && mode === "fade" ? "rip3d-flat out" : "rip3d-flat"}
+          src={art ?? "/packs/pack-50.webp"}
           price={p.price}
           category={p.category}
           style={{
@@ -436,7 +441,7 @@ export function Rip3D(p: Rip3DProps) {
         </>
       ) : null}
       {mode === "3d" ? (
-        <p className="rip3d-hint" style={{ opacity: hinting ? 1 : 0 }}>
+        <p className="rip3d-hint" style={{ opacity: stage.hint ? 1 : 0 }}>
           Swipe across the top to tear it open, or tap
         </p>
       ) : null}

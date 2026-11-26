@@ -3,7 +3,9 @@
  * Kasor mark and the franchise name, and a calm lower band for the price. One spec, in the art's own 600 x 1000 units,
  * draws the same lettering in the page (an SVG over the image) and on the 3D pack's texture (a canvas).
  */
+
 import { packInkFor } from "./packArt";
+import { faceKey } from "./rip3d/stage";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
 
 export const PACK_W = 600;
@@ -63,11 +65,24 @@ export const packSealTransform = () => {
   return { x: PACK_SEAL.cx - PACK_SEAL.size / 2, y: PACK_SEAL.cy - PACK_SEAL.size / 2, scale: s };
 };
 
+const faces = new Map<string, Promise<string>>();
+
 /**
- * The pack art with its lettering drawn on, as a data URL, for the 3D pack's texture. Waits for the page's fonts so
- * the lettering uses the same faces as the page.
+ * The pack art with its lettering set on it, as a data URL, for the 3D pack's texture. Waits for the page's fonts so the
+ * lettering uses the same faces as the page. Drawn once per face: the main page warms it for the chosen pack before the tap.
  */
-export async function packFaceUrl(src: string, price: number, category?: string): Promise<string> {
+export function packFaceUrl(src: string, price: number, category?: string): Promise<string> {
+  const key = faceKey(src, price, category);
+  let face = faces.get(key);
+  if (!face) {
+    face = drawFace(src, price, category);
+    faces.set(key, face);
+    face.catch(() => faces.delete(key));
+  }
+  return face;
+}
+
+async function drawFace(src: string, price: number, category?: string): Promise<string> {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;
