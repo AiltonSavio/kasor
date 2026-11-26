@@ -5,6 +5,7 @@
   "scripts": {
     "program:build": "./scripts/build.sh",
     "program:test": "./scripts/test.sh",
-    "lint": "./scripts/lint.sh"
+    "lint": "./scripts/lint.sh",
+    "prepare": "git config core.hooksPath .githooks || true"
   }
 }

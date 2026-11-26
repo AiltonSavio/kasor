@@ -23,6 +23,8 @@ Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with p
 
 The test fixtures (devnet program binaries and accounts) are committed under `programs/card_margin/tests/fixtures`; `./scripts/dump-fixtures.sh` regenerates them.
 
+`pnpm install` turns on the git hooks in `.githooks`, which run the checks listed in [`lefthook.yml`](lefthook.yml) and need [lefthook](https://lefthook.dev/install) on your `PATH`. A commit is refused when a package with staged changes, or one that imports it, fails Biome or the type check, or when staged Rust is not formatted. A merge commit is refused when the merged tree fails those checks or the web app's and the service's tests.
+
 ## Risks
 
 - **USDC sent to a Custody's receipt account from outside a Settle.** A Custody's receipt account (the USDC account of the Custody, where Collector Crypt pays a buyback) is meant to receive money only inside a Settle, which sweeps it in the same instruction. Money a stranger or a Player sends there by hand reduces no debt. A Reclaim leaves it behind, and it goes to the Player of whichever Loan next sweeps that account (a Settle, or a forfeiture whose Claim account can receive it). A Player who sends USDC there by mistake and then reclaims can lose it to the next Player who borrows against the same Card.
