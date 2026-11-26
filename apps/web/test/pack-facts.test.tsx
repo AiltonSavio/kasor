@@ -30,7 +30,9 @@ describe("a pack's facts line", () => {
 
   it("keeps its (i) inside the last unbreakable run of words", () => {
     const html = renderToStaticMarkup(<PackFacts pack={op2500} />);
-    expect(html).toMatch(/<span class="nowrap"><span class="facts-long">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/);
+    expect(html).toMatch(
+      /<span class="nowrap"><span class="facts-long">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/,
+    );
   });
 
   it("is the one line both screens use", () => {
