@@ -12,7 +12,7 @@
 //   OUT=<markdown file> CACHE=<json file> [NETWORKS=devnet] pnpm pack-core
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { findPnftMetadataAddress } from "@card-margin/sdk";
-import { address } from "@solana/kit";
+import { address, generateKeyPairSigner } from "@solana/kit";
 import { coreVerdict } from "../src/lib/coreShare";
 import { readPnftCard } from "../src/lib/pnftCards";
 import { candidates, franchiseShare, packPolicy, parseMachines } from "../src/lib/packs";
@@ -263,6 +263,31 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
   );
 }
 writeFileSync(VERDICTS_FILE, `${JSON.stringify(previous, null, 2)}\n`);
+
+// The probes' last known answers, so a restarted server offers what could be ripped (src/server/pack-probes.json, devnet only:
+// mainnet sends no made-up pack requests). Each probe asks from a fresh throwaway address; an unclear answer keeps the old one.
+if (ONLY.has("devnet")) {
+  const PROBES_FILE = new URL("../src/server/pack-probes.json", import.meta.url);
+  const probes: { devnet: Record<string, { rippable: boolean; at: number }> } = existsSync(PROBES_FILE)
+    ? JSON.parse(readFileSync(PROBES_FILE, "utf8"))
+    : { devnet: {} };
+  for (const r of rows.devnet) {
+    await sleep(SPACING_MS);
+    requests++;
+    const player = (await generateKeyPairSigner()).address;
+    const res = await fetch(`${NETWORKS.devnet.cc}/api/generatePack`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ playerAddress: player, packType: r.code, turbo: false }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { memo?: unknown; details?: unknown; error?: unknown };
+    const said = `${String(body.details ?? "")} ${String(body.error ?? "")}`;
+    const rippable = typeof body.memo === "string" ? true : /machine is (empty|low|off)/i.test(said) ? false : undefined;
+    console.log("probe", r.code, rippable ?? said.trim());
+    if (rippable !== undefined) probes.devnet[r.code] = { rippable, at: Date.now() };
+  }
+  writeFileSync(PROBES_FILE, `${JSON.stringify(probes, null, 2)}\n`);
+}
 
 const text = lines.join("\n");
 if (OUT) writeFileSync(OUT, text);

@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { candidates, parseMachines } from "../src/lib/packs";
 import {
   currentPacks,
   evaluatePacks,
   forgetPackList,
+  forgetProbes,
   listPacks as listPacksFor,
   markEmpty,
   probeMachine,
@@ -44,6 +46,8 @@ function fakeCc(emptyCodes: Set<string>) {
   }) as unknown as typeof fetch;
   return { fetchFn, probed };
 }
+
+beforeEach(() => forgetProbes());
 
 describe("listPacks", () => {
   it("offers every confirmed machine, by category then price, at every price, with its category", async () => {
@@ -198,7 +202,15 @@ describe("a machine whose Core check could not be read", () => {
 });
 
 describe("currentPacks: never a partial row", () => {
-  beforeEach(() => forgetPackList());
+  beforeEach(() => {
+    forgetPackList();
+    // every machine known to rip, as after a first round of probes
+    forgetProbes(
+      Object.fromEntries(
+        candidates(parseMachines(machines)).map((p) => [p.code, { rippable: true, at: 100_000_000_000 }]),
+      ),
+    );
+  });
   const gate = () => {
     let release: () => void = () => undefined;
     const open = new Promise<void>((resolve) => {
@@ -368,22 +380,28 @@ describe("the probes share Collector Crypt's limit with every other read", () =>
     expect(asked).toBeGreaterThan(20);
   });
 
-  it("a probe that could not be asked (refused, offline) leaves the pack offered on its stock", async () => {
+  it("a probe that could not be asked (refused, offline) keeps the last known answer, and hides a machine never known", async () => {
+    forgetProbes({ eionepiece_25: { rippable: true, at: 40_000_000_000 } });
     const machinesOnly = (async (url: string) =>
       String(url).endsWith("/api/machines")
         ? new Response(JSON.stringify(machines), { status: 200 })
         : new Response(JSON.stringify({ error: "Too many requests" }), {
             status: 429,
           })) as unknown as typeof fetch;
-    const packs = await listPacks({ fetchFn: machinesOnly, now: () => 41_000_000_000 });
-    expect(packs.map((p) => p.code)).toContain("eionepiece_25");
+    const codes = (await listPacks({ fetchFn: machinesOnly, now: () => 41_000_000_000 })).map((p) => p.code);
+    expect(codes).toContain("eionepiece_25");
+    expect(codes).not.toContain("eibaseball_100");
   });
 });
 
 describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", () => {
-  it("a cold list answers at once, with unprobed packs on their stock, while the probes wait for their limit", async () => {
+  it("a cold list answers at once from the last known answers, while the probes wait for their limit", async () => {
     forgetPackList();
-    const cc = fakeCc(new Set(["pokemon_250"]));
+    forgetProbes({
+      eionepiece_25: { rippable: true, at: 41_000_000_000 },
+      eidragonball_50: { rippable: false, at: 41_000_000_000 },
+    });
+    const cc = fakeCc(new Set());
     const never = { acquire: () => new Promise<void>(() => undefined) };
     const result = await evaluatePacks({
       fetchFn: cc.fetchFn,
@@ -391,9 +409,19 @@ describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", (
       isCoreMachine: async () => true,
       limiter: never,
     });
-    expect(result.complete).toBe(true);
-    expect(result.packs.map((p) => p.code)).toContain("eionepiece_25");
+    const codes = result.packs.map((p) => p.code);
+    expect(codes).toContain("eionepiece_25");
+    // never probed: hidden until a probe says it rips
+    expect(codes).not.toContain("eibaseball_50");
     expect(cc.probed).toEqual([]);
+  });
+
+  it("a machine never probed shows once its first probe passes, and one switched off never shows", async () => {
+    forgetPackList();
+    const cc = fakeCc(new Set(["eibaseball_50"]));
+    const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 44_000_000_000 });
+    expect(packs.map((p) => p.code)).toContain("eibaseball_100");
+    expect(packs.map((p) => p.code)).not.toContain("eibaseball_50");
   });
 
   it("a probe that finds a machine empty drops it from the list", async () => {
@@ -437,5 +465,20 @@ describe("each probe asks from a fresh throwaway address (2026-11-26)", () => {
         { status: 403 },
       )) as unknown as typeof fetch;
     expect(await probeMachine("x", pending, free)).toBeUndefined();
+  });
+});
+
+describe("probe answers outlive a restart", () => {
+  it("a server starts from the newest answer per machine, of the checked-in table and its own saved file", async () => {
+    const { mergeProbes } = await import("../src/server/probeStore");
+    const merged = mergeProbes(
+      { a: { rippable: true, at: 10 }, b: { rippable: true, at: 10 } },
+      { b: { rippable: false, at: 20 }, c: { rippable: true, at: 5 }, d: { nope: 1 } as never },
+    );
+    expect(Object.fromEntries(merged)).toEqual({
+      a: { rippable: true, at: 10 },
+      b: { rippable: false, at: 20 },
+      c: { rippable: true, at: 5 },
+    });
   });
 });

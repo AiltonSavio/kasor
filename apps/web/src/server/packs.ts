@@ -19,9 +19,16 @@ import {
 import { attestorCapabilities } from "./attestor";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
 import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";
+import { type Probe, saveProbes, startingProbes } from "./probeStore";
 
-type Probe = { rippable: boolean; at: number };
-const cache = new Map<string, Probe>();
+/** The probes' answers, seeded from the last known ones (checked-in and saved) so a restart offers what was known to rip. */
+let cache: Map<string, Probe> = startingProbes(NETWORK);
+/** Whether answers are kept for the next start; a test's own answers never are. */
+let persist = NETWORK === "devnet";
+const remember = (code: string, probe: Probe) => {
+  cache.set(code, probe);
+  if (persist) saveProbes(NETWORK, cache);
+};
 /** Machines with a probe under way, so one machine is never asked twice at once. */
 const probing = new Set<string>();
 const OK_MS = 2 * 3_600_000;
@@ -141,20 +148,17 @@ export async function evaluatePacks(
       if (!(reported && !reported.rippable && fresh(reported, now))) rippable.add(pack.code);
       return;
     }
-    // The list never waits for a probe. A machine a probe answered for lately is offered by that answer. One not asked lately is
-    // offered on its stock (a machine it last found empty stays out) and asked in the background, under the probes' own limit; an
-    // empty answer drops it from the list at once. A rip that finds a machine empty says so before any payment (`markEmpty`).
+    // The list never waits for a probe: a machine is offered by its last known answer, and one never probed stays hidden until a
+    // probe says it rips. An answer older than its cache time is asked again in the background, under the probes' own limit; a
+    // changed answer changes the list at once. A rip that finds a machine empty says so before any payment (`markEmpty`).
     const known = cache.get(pack.code);
-    if (known && fresh(known, now)) {
-      if (known.rippable) rippable.add(pack.code);
-      return;
-    }
-    if (!(known && !known.rippable)) rippable.add(pack.code);
+    if (known?.rippable) rippable.add(pack.code);
+    if (known && fresh(known, now)) return;
     if (!probing.has(pack.code)) {
       probing.add(pack.code);
       const work = probeMachine(pack.code, fetchFn, options.limiter)
         .then((answer) => {
-          if (answer === true) cache.set(pack.code, { rippable: true, at: now });
+          if (answer === true) markRippable(pack.code, now);
           if (answer === false) markEmpty(pack.code, now);
         })
         .finally(() => probing.delete(pack.code));
@@ -216,9 +220,23 @@ export function forgetPackList(): void {
   probing.clear();
 }
 
+/** Tests: start from these answers (none by default) instead of the last known ones. */
+export function forgetProbes(answers: Record<string, Probe> = {}): void {
+  persist = false;
+  cache = new Map(Object.entries(answers));
+  probing.clear();
+}
+
+/** A probe found the machine can be ripped: a machine that was not on the list joins it at the next answer. */
+function markRippable(code: string, now: number): void {
+  const before = cache.get(code);
+  remember(code, { rippable: true, at: now });
+  if (good && !before?.rippable) good = { ...good, at: 0 };
+}
+
 /** Forgets what was learnt about a machine, for example after a rip found it empty. */
 export function markEmpty(code: string, now = Date.now()): void {
-  cache.set(code, { rippable: false, at: now });
+  remember(code, { rippable: false, at: now });
   // The row drops it at once; the next answer is a fresh evaluation that may bring another machine in at that price.
   if (good) good = { packs: good.packs.filter((p) => p.code !== code), at: 0 };
 }
