@@ -57,34 +57,21 @@ export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefi
 
 /**
  * Rips one pack with turbo off (so the Card stays with the Player): generatePack, the wallet signs and the payment is
- * submitted, then openPack, then the Card's Buyback Price. Tries the next pack type when a machine is empty.
+ * submitted, then openPack, then the Card's Buyback Price, for exactly the machine the Player chose.
  */
 export async function ripPack(
   wallet: AppWallet,
-  packTypes: string[],
+  packType: string,
   onStage: (stage: RipStage) => void,
 ): Promise<Reveal & { paymentSignature: string }> {
-  let generated: { memo: string; transaction: string; packType: string } | undefined;
-  let lastError: CcError | undefined;
-  for (const packType of packTypes) {
-    onStage("paying");
-    const { status, body } = await ccPost("generatePack", {
-      playerAddress: wallet.address,
-      packType,
-      turbo: false,
-    });
-    try {
-      generated = { ...parseGeneratePack(status, body), packType };
-      break;
-    } catch (e) {
-      if (e instanceof CcError && e.machineEmpty) {
-        lastError = e;
-        continue;
-      }
-      throw e;
-    }
-  }
-  if (!generated) throw lastError ?? new CcError("No pack machine is open", 503);
+  onStage("paying");
+  const { status, body } = await ccPost("generatePack", {
+    playerAddress: wallet.address,
+    packType,
+    turbo: false,
+  });
+  // Exactly the machine the Player chose: an empty one is an error for the Player, never a quiet switch to another machine.
+  const generated = { ...parseGeneratePack(status, body), packType };
 
   const paymentSignature = await signAndSubmit(wallet, generated.transaction);
 

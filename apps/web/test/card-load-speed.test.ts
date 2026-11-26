@@ -43,7 +43,7 @@ describe("the Card's image is fetched while the Buyback Price is still being pri
         throw new Error(`unexpected ${url}`);
       }),
     );
-    const rip = ripPack(wallet, ["pokemon_25"], () => undefined);
+    const rip = ripPack(wallet, "pokemon_25", () => undefined);
     await vi.waitFor(() => expect(calls.some((u) => u.includes("/buyback/available"))).toBe(true));
     expect(calls.some((u) => u.includes(`/api/card-image?url=${encodeURIComponent(IMAGE)}`))).toBe(true);
     releasePrice(json({ available: true, amount: 51_000_000 }));

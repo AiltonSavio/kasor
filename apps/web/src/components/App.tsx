@@ -12,6 +12,7 @@ import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
+import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
@@ -46,7 +47,10 @@ export function App({
   const [claimable, setClaimable] = useState<bigint>(0n);
   const [packs, setPacks] = useState<Pack[]>();
   const [packsError, setPacksError] = useState(false);
-  const [index, setIndexState] = useState(0);
+  /** The chosen pack, by its machine code: a position would name another machine once the list changes under it. */
+  const [selected, setSelected] = useState<string>();
+  /** Where the chosen pack stood, for when it drops out of the list: the pack that takes its place is shown. */
+  const lastIndex = useRef(0);
   // The category chip, kept in the address as ?c=<id> so a reload or a shared link opens on it.
   const [chip, setChipState] = useState("all");
   const chipRef = useRef("all");
@@ -56,10 +60,6 @@ export function App({
     setChipState(from);
   }, []);
   const chosenByPlayer = useRef(false);
-  const setIndex = useCallback((next: number) => {
-    chosenByPlayer.current = true;
-    setIndexState(next);
-  }, []);
   const [balance, setBalance] = useState<bigint>();
 
   const refreshClaim = useCallback(async () => {
@@ -84,10 +84,7 @@ export function App({
       setPacks(list);
       const shownNow = filterPacks(list, chipRef.current);
       const want = initialPackCode ?? readLastPack();
-      const wanted = want ? shownNow.findIndex((p) => p.code === want) : -1;
-      setIndexState((i) =>
-        wanted >= 0 && !chosenByPlayer.current ? wanted : Math.min(i, Math.max(0, shownNow.length - 1)),
-      );
+      if (!chosenByPlayer.current && want && shownNow.some((p) => p.code === want)) setSelected(want);
     } catch {
       setPacks(undefined);
       setPacksError(true);
@@ -113,13 +110,19 @@ export function App({
 
   const shown = useMemo(() => (packs ? filterPacks(packs, chip) : undefined), [packs, chip]);
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
-  const pack = shown?.[index];
+  const pack = shown ? chosenPack(shown, selected, lastIndex.current) : undefined;
+  const index = pack && shown ? shown.indexOf(pack) : 0;
+  lastIndex.current = index;
+  const setIndex = (next: number) => {
+    chosenByPlayer.current = true;
+    setSelected(shown?.[next]?.code);
+  };
   const setChip = (id: string) => {
     if (id === chipRef.current) return;
     const next = packs ? filterPacks(packs, id) : [];
     chipRef.current = id;
     setChipState(id);
-    setIndexState(indexAfterChip(pack?.code, next));
+    setSelected(next[indexAfterChip(pack?.code, next)]?.code);
     const url = new URL(window.location.href);
     if (id === "all") url.searchParams.delete("c");
     else url.searchParams.set("c", id);
@@ -147,7 +150,7 @@ export function App({
     rip.setStatus(payingLine(wallet.name));
     setLeaving(false);
     try {
-      const reveal = await ripPack(wallet, [chosen.code], (stage) =>
+      const reveal = await ripPack(wallet, chosen.code, (stage) =>
         rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
       );
       stashReveal(reveal);
