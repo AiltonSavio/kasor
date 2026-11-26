@@ -2889,8 +2889,18 @@ body:has(.pinned-bar) {
     padding-top: 28px;
   }
 
+  /* a moderate Card on a desktop (the large one is the lightbox's), and room above it for the ribbon that crowns it, so the
+     ribbon clears the back arrow and the header (round 20). The ribbon rises about a quarter of the slab's width above it. */
+  .card-page-slab {
+    --slab-w: clamp(240px, calc((100svh - 330px) * 0.597), 340px);
+  }
+
   .card-page-slab > :is(.glow-slab, .card-zoom) {
-    width: 100%;
+    width: var(--slab-w);
+  }
+
+  .card-page-slab > :is(.glow-slab.has-ring, .card-zoom:has(> .glow-slab.has-ring)) {
+    margin-top: calc(var(--slab-w) * 0.26);
   }
 
   .card-page-body {

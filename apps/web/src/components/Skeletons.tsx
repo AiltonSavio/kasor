@@ -240,7 +240,7 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
     <Busy label={label} onRetry={onRetry} className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <div className="glow-slab">
+          <div className="glow-slab has-ring">
             <Skeleton className="sk-slab" />
           </div>
         </CardStage>
