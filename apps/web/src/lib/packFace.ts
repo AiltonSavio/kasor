@@ -4,6 +4,7 @@
  * draws the same lettering in the page (an SVG over the image) and on the 3D pack's texture (a canvas).
  */
 import { packInkFor } from "./packArt";
+import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
 
 export const PACK_W = 600;
 export const PACK_H = 1000;
@@ -29,9 +30,7 @@ const PRICE_GLYPH_W = 0.6;
 export function packLettering(price: number, category?: string): PackLine[] {
   const priceText = `$${price}`;
   const priceSize = Math.min(PRICE_SIZE, Math.floor(PRICE_MAX_W / (priceText.length * PRICE_GLYPH_W)));
-  const lines: PackLine[] = [
-    { text: "Kasor", y: 172, size: 40, font: "serif", weight: 400, tracking: 0, opacity: 0.9 },
-  ];
+  const lines: PackLine[] = [];
   if (category) {
     lines.push({
       text: category.toUpperCase(),
@@ -54,6 +53,15 @@ export function packLettering(price: number, category?: string): PackLine[] {
   });
   return lines;
 }
+
+/** The Kasor seal at the top of the pack, in the pack's ink with its K knocked out so the foil shows through. */
+export const PACK_SEAL = { cx: PACK_W / 2, cy: 150, size: 76 } as const;
+
+/** The transform that places the seal's 64-unit view at `PACK_SEAL`, in art units. */
+export const packSealTransform = () => {
+  const s = PACK_SEAL.size / SEAL_VIEW;
+  return { x: PACK_SEAL.cx - PACK_SEAL.size / 2, y: PACK_SEAL.cy - PACK_SEAL.size / 2, scale: s };
+};
 
 /** The franchise name from a pack's plain name ("One Piece Pack" is "One Piece"). */
 export const packCategory = (name: string): string => name.replace(/ Pack$/, "");
@@ -86,6 +94,12 @@ export async function packFaceUrl(src: string, price: number, category?: string)
   ctx.shadowColor = shadow;
   ctx.shadowBlur = 3 * scale;
   ctx.shadowOffsetY = 1.5 * scale;
+  const seal = packSealTransform();
+  ctx.save();
+  ctx.translate(seal.x * scale, seal.y * scale);
+  ctx.scale(seal.scale * scale, seal.scale * scale);
+  ctx.fill(new Path2D(SEAL_KNOCKOUT), "evenodd");
+  ctx.restore();
   for (const line of packLettering(price, category)) {
     ctx.font = `${line.weight} ${line.size * scale}px ${family[line.font]}`;
     ctx.letterSpacing = `${line.tracking * scale}px`;

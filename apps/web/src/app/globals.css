@@ -1827,6 +1827,17 @@ html.dialog-open {
   font-weight: 400;
   font-size: 27px;
   letter-spacing: 0.01em;
+  /* the seal sits on the wordmark's line, as tall as its capitals and a little more */
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+}
+
+.wordmark-seal {
+  flex: none;
+  width: 0.86em;
+  height: 0.86em;
+  margin-top: -0.04em;
 }
 
 .site-header .links {

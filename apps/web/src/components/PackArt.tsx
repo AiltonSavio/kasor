@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { packArtFor, packInkFor } from "@/lib/packArt";
-import { PACK_H, PACK_W, packCategory, packLettering } from "@/lib/packFace";
+import { PACK_H, PACK_W, packCategory, packLettering, packSealTransform } from "@/lib/packFace";
 import type { Pack } from "@/lib/packs";
+import { SEAL_KNOCKOUT } from "@/lib/seal";
 
 const TEETH = 22;
 
@@ -38,7 +39,7 @@ export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
 }
 
 /**
- * A pack's art with its lettering set over it: the Kasor mark and the franchise name in the calm top area, the price
+ * A pack's art with its lettering set over it: the Kasor seal and the franchise name in the calm top area, the price
  * in the calm lower band. The lettering is an SVG in the art's own units, so it scales exactly with the image.
  */
 export function PackFace({
@@ -55,6 +56,7 @@ export function PackFace({
   style?: CSSProperties;
 }) {
   const { ink, shadow } = packInkFor(price);
+  const seal = packSealTransform();
   return (
     <div
       className={className ? `pack-img pack-face ${className}` : "pack-img pack-face"}
@@ -68,6 +70,12 @@ export function PackFace({
         aria-hidden="true"
         style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}
       >
+        <path
+          fill={ink}
+          fillRule="evenodd"
+          d={SEAL_KNOCKOUT}
+          transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
+        />
         {packLettering(price, category).map((line) => (
           <text
             key={line.text}

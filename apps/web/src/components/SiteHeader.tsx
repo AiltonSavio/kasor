@@ -6,6 +6,7 @@ import { headerHasCards, pillAction } from "@/lib/accountMenu";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { CARDS, HOME } from "@/lib/routes";
 import { AccountMenu } from "./AccountMenu";
+import { Seal } from "./Seal";
 import { useWallet } from "./WalletContext";
 
 /** The header every screen shares: the name, Your Cards (once a wallet is connected, on every screen size), an optional action and the wallet button. */
@@ -14,6 +15,7 @@ export function SiteHeader({ action }: { action?: ReactNode } = {}) {
   return (
     <header className="topbar site-header">
       <Link href={HOME} className="wordmark">
+        <Seal className="wordmark-seal" />
         {PRODUCT_NAME}
       </Link>
       {headerHasCards(wallet) ? (

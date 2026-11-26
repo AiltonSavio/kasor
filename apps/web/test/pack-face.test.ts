@@ -2,23 +2,24 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { PACK_ART_PRICES, packArtFor } from "../src/lib/packArt";
-import { PACK_W, packCategory, packLettering } from "../src/lib/packFace";
+import { PACK_SEAL, PACK_W, packCategory, packLettering } from "../src/lib/packFace";
 
 describe("pack lettering", () => {
-  it("sets the Kasor mark, the franchise name and the price, top to bottom", () => {
+  it("sets the franchise name and the price, top to bottom, under the seal", () => {
     const lines = packLettering(25, "Pokémon");
-    expect(lines.map((l) => l.text)).toEqual(["Kasor", "POKÉMON", "$25"]);
+    expect(lines.map((l) => l.text)).toEqual(["POKÉMON", "$25"]);
+    expect(PACK_SEAL.cy + PACK_SEAL.size / 2).toBeLessThan((lines[0]?.y ?? 0) - (lines[0]?.size ?? 0));
     const ys = lines.map((l) => l.y);
     expect([...ys].sort((a, b) => a - b)).toEqual(ys);
   });
 
   it("leaves out the franchise name when there is none", () => {
-    expect(packLettering(50).map((l) => l.text)).toEqual(["Kasor", "$50"]);
+    expect(packLettering(50).map((l) => l.text)).toEqual(["$50"]);
   });
 
   it("keeps the mark and name in the calm top area and the price in the calm lower band", () => {
-    const [mark, name, price] = packLettering(100, "One Piece");
-    expect(mark?.y).toBeLessThan(0.3 * 1000);
+    const [name, price] = packLettering(100, "One Piece");
+    expect(PACK_SEAL.cy + PACK_SEAL.size / 2).toBeLessThan(0.3 * 1000);
     expect(name?.y).toBeLessThan(0.3 * 1000);
     expect(price?.y).toBeGreaterThan(0.72 * 1000);
     expect(price?.y).toBeLessThan(0.9 * 1000);
