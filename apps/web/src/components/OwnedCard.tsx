@@ -15,6 +15,7 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
+import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import type { BetFigures } from "@/lib/predictRun";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
@@ -336,7 +337,7 @@ function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): st
   const pays = b.kind === "order" ? b.contractsMicro : b.bet.contractsMicro;
   const waiting = b.kind === "stand-in" && b.bet.fillsAt > BigInt(Math.floor(Date.now() / 1000));
   return [
-    ...(pays ? [`Pays ${formatUsdc(pays)} if ${b.label}`] : []),
+    ...(pays ? [paysLine(b.label, formatUsdc(pays))] : []),
     ...(waiting ? ["Waiting for the order to fill"] : []),
   ];
 }

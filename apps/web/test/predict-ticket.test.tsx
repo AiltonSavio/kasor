@@ -80,7 +80,7 @@ describe("the prediction ticket asks a question and answers with keys (round 19,
     expect(html).toMatch(/aria-pressed="true"[^>]*class="outcome-btn answer-key on"/);
     expect(html).toContain("answer-check");
     expect(text(html)).toMatch(/You bet \$\d/);
-    expect(text(html)).toMatch(/Pays \$[\d.,]+ if Harbor Gulls wins/);
+    expect(text(html)).toMatch(/Pays \$[\d.,]+ on Harbor Gulls/);
     expect(text(html)).toMatch(/Place bet · \$\d/);
     expect(html).toContain('class="amount-row');
     expect(html.match(/btn primary/g)).toHaveLength(1);

@@ -55,8 +55,9 @@ describe("the answer keys and the receipt", () => {
   });
 
   it("says what the bet pays and on what", () => {
-    expect(paysLine("Up", "$24.14")).toBe("Pays $24.14 if Up wins");
-    expect(paysLine("Harbor Gulls", "$30")).toBe("Pays $30 if Harbor Gulls wins");
-    expect(paysLine("Yes", "$18.24")).toBe("Pays $18.24 if Yes");
+    // Neutral wording for any answer: "if Eagles wins" reads wrong for a team (phone test 2026-11-26, defect 11).
+    expect(paysLine("Up", "$24.14")).toBe("Pays $24.14 on Up");
+    expect(paysLine("Eagles", "$23.19")).toBe("Pays $23.19 on Eagles");
+    expect(paysLine("Yes", "$18.24")).toBe("Pays $18.24 on Yes");
   });
 });

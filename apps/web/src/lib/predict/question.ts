@@ -58,7 +58,7 @@ export function outcomeIcon(label: string): "up" | "down" | undefined {
   return undefined;
 }
 
-/** The receipt's large line: what the bet pays, and on what. */
+/** "Pays $23.19 on Eagles": the same neutral words for a team, Up or Down, and Yes or No, so a team name never needs grammar. */
 export function paysLine(label: string, payout: string): string {
-  return /^(yes|no)$/i.test(label) ? `Pays ${payout} if ${label}` : `Pays ${payout} if ${label} wins`;
+  return `Pays ${payout} on ${label}`;
 }

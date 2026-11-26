@@ -741,8 +741,8 @@ export function TradeTicket({
                         {figures && chosen && !quoting ? (
                           <Info label="what the bet buys">
                             About {contractsText(figures.contracts)}
-                            {figures.fee === null ? " before the fee" : ""}; each pays $1 if {chosen.label}{" "}
-                            {/^(yes|no)$/i.test(chosen.label) ? "is the answer" : "wins"}.
+                            {figures.fee === null ? " before the fee" : ""}; each pays $1 if the market
+                            settles on {chosen.label}.
                           </Info>
                         ) : null}
                       </p>
