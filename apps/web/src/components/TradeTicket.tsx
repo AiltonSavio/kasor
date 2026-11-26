@@ -22,6 +22,8 @@ import {
   LEVERAGES,
   type Leverage,
   type Limits,
+  PERPS_MIN_COLLATERAL,
+  perpsRange,
   type Side,
   summarise,
   tooLittleToBorrow,
@@ -42,7 +44,14 @@ import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { placeSimulatedBet } from "@/lib/predict/sim";
 import { gapSecondsFor, shortSeriesFor } from "@/lib/predict/switches";
-import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
+import {
+  betRange,
+  closesIn,
+  contractsAtPrice,
+  eventMode,
+  outcomesOf,
+  MIN_ORDER as PREDICT_MIN_ORDER,
+} from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { termsAvailable } from "@/lib/termsText";
@@ -156,8 +165,13 @@ export function TradeTicket({
   const [chosenTab, setChosenTab] = useState<Tab>(tab);
   const swap = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wide = useWide();
-  // On the Predictions tab the amount borrowed is the amount bet, so its lowest is raised to the smallest order.
-  const range = tab === "predictions" && loanRange ? betRange(loanRange) : loanRange;
+  // The amount borrowed is the amount traded or bet, so each tab raises the Loan's lowest to its own smallest: $10 of
+  // collateral for a perp, the smallest order for a prediction.
+  const rangeFor = (t: Tab) =>
+    loanRange ? (t === "predictions" ? betRange(loanRange) : perpsRange(loanRange)) : undefined;
+  const range = rangeFor(tab);
+  // The Card can borrow, but less than a perp trade needs: the Perps tab says so and points to Predictions.
+  const perpsTooSmall = tab === "perps" && loanRange !== undefined && range === undefined;
   const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
   const [strikeId, setStrikeId] = useState<string>();
   const [outcomeKey, setOutcomeKey] = useState<string | undefined>(preview?.outcomeKey);
@@ -182,9 +196,26 @@ export function TradeTicket({
   const [market, setMarket] = useState<MarketKey>(DEFAULT_MARKET);
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
-  const [amountText, setAmountText] = useState(() =>
-    loanRange ? formatAmount(quickAmount(loanRange, 0.5)) : "",
-  );
+  const [amountText, setAmountText] = useState(() => {
+    const first = rangeFor(tab);
+    return first ? formatAmount(quickAmount(first, 0.5)) : "";
+  });
+  // A new tab with its own smallest amount: an amount it cannot take becomes half of what it can (a Card under $10 opens on
+  // Perps with no amount, and Predictions then offers one).
+  const loanMin = loanRange?.min;
+  const loanMax = loanRange?.max;
+  useEffect(() => {
+    if (loanMin === undefined || loanMax === undefined) return;
+    const loan = { min: loanMin, max: loanMax };
+    const r = tab === "predictions" ? betRange(loan) : perpsRange(loan);
+    if (!r) return;
+    setAmountText((text) => {
+      const value = parseAmount(text);
+      return value !== undefined && value >= r.min && value <= r.max
+        ? text
+        : formatAmount(quickAmount(r, 0.5));
+    });
+  }, [tab, loanMin, loanMax]);
   // The digits in the field glide when a chip sets the amount; typing and the slider set them at once.
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
@@ -273,7 +304,7 @@ export function TradeTicket({
     inRange &&
     summary?.deadline.ok === true &&
     price !== undefined;
-  const borrowUpTo = range ? formatUsdc(range.max) : "nothing";
+  const borrowUpTo = loanRange ? formatUsdc(loanRange.max) : "nothing";
 
   // The Predictions tab: the events that fit this Loan's Deadline, the chosen event and outcome, and what the amount buys.
   const loanDeadline = deadlineFor(now, windowEnd, limits);
@@ -550,6 +581,28 @@ export function TradeTicket({
             <p className="error" role="alert">
               {cannotBorrow}
             </p>
+          ) : perpsTooSmall && loanRange ? (
+            <div className="perps-min">
+              <p className="perps-min-line">
+                A trade needs at least {formatUsdc(PERPS_MIN_COLLATERAL)}
+                <Info label="the smallest trade">
+                  Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card
+                  can borrow up to {formatUsdc(loanRange.max)}: enough for a prediction, which takes from{" "}
+                  {formatUsdc(PREDICT_MIN_ORDER)}.
+                </Info>
+              </p>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={busy}
+                onClick={() => {
+                  setSwitched(true);
+                  setTab("predictions");
+                }}
+              >
+                Bet with Predictions
+              </button>
+            </div>
           ) : (
             <>
               <div className="amount-row">
@@ -719,7 +772,7 @@ export function TradeTicket({
                 )}
               </div>
             </div>
-          ) : (
+          ) : perpsTooSmall ? null : (
             <>
               <Segmented
                 label="Leverage"
@@ -789,32 +842,39 @@ export function TradeTicket({
               />
             </div>
           ) : null}
-          <PinnedBar className="ticket-bar">
-            {progress ? (
-              <p className="progress" aria-live="polite">
-                {progress}
-              </p>
-            ) : null}
-            {error ? (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            {tab === "perps" ? (
-              <div className="ticket-actions">
-                <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
-                  Long
-                </button>
-                <button type="button" className="btn-short" disabled={!canAct} onClick={() => start("short")}>
-                  Short
-                </button>
-              </div>
-            ) : selected && !wide ? (
-              <div className="ticket-actions single">{betButton}</div>
-            ) : selected ? null : choices.length > 0 ? (
-              <p className="predict-note predict-choose">Choose an event</p>
-            ) : null}
-          </PinnedBar>
+          {perpsTooSmall && !progress && !error ? null : (
+            <PinnedBar className="ticket-bar">
+              {progress ? (
+                <p className="progress" aria-live="polite">
+                  {progress}
+                </p>
+              ) : null}
+              {error ? (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              {perpsTooSmall ? null : tab === "perps" ? (
+                <div className="ticket-actions">
+                  <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
+                    Long
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-short"
+                    disabled={!canAct}
+                    onClick={() => start("short")}
+                  >
+                    Short
+                  </button>
+                </div>
+              ) : selected && !wide ? (
+                <div className="ticket-actions single">{betButton}</div>
+              ) : selected ? null : choices.length > 0 ? (
+                <p className="predict-note predict-choose">Choose an event</p>
+              ) : null}
+            </PinnedBar>
+          )}
         </div>
       </div>
     </div>

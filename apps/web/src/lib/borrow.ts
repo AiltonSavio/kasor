@@ -24,7 +24,7 @@ export type Limits = {
 export const SPEC_LIMITS: Limits = {
   maxDrawBps: 7500,
   feeBps: 100,
-  minDraw: 10_000_000n,
+  minDraw: 5_000_000n,
   maxLoan: 200_000_000n,
   maxOutstanding: 1_000_000_000n,
   windowBufferSecs: 4n * 3600n,
@@ -55,6 +55,18 @@ export function drawLimit(
   });
   const max = (ceiling / CENT) * CENT;
   return { binding, range: max >= limits.minDraw ? { min: limits.minDraw, max } : undefined };
+}
+
+/** Jupiter Perps opens a position only with at least $10 of collateral, and the borrowed amount is the collateral. */
+export const PERPS_MIN_COLLATERAL = 10_000_000n;
+
+/**
+ * The amount's bounds on the Perps tab: the Loan's own, with the lowest raised to the $10 a perp trade needs. Undefined when the
+ * most this Card can borrow is under that, although a prediction (from $5) may still fit.
+ */
+export function perpsRange(range: { min: bigint; max: bigint }): { min: bigint; max: bigint } | undefined {
+  const min = range.min > PERPS_MIN_COLLATERAL ? range.min : PERPS_MIN_COLLATERAL;
+  return min > range.max ? undefined : { min, max: range.max };
 }
 
 /** The range a Player may draw against a Card, or undefined when too little can be borrowed. */

@@ -1,7 +1,8 @@
 import type { PredictChoice, PredictOption } from "./markets";
 
 const MICRO = 1_000_000n;
-const MIN_ORDER = 5_000_000n;
+/** The smallest prediction order, $5. */
+export const MIN_ORDER = 5_000_000n;
 
 /** "54¢": a price in USD micro-units as whole cents, halves up. */
 export function formatCents(price: bigint): string {

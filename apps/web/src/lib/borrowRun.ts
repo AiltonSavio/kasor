@@ -2,7 +2,7 @@ import { type Address, address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { approvalLine } from "./approval";
 import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
-import { deadlineFor, drawRange, feeFor } from "./borrow";
+import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
 import type { LimitsRead } from "./chain";
 import { NETWORK } from "./config";
@@ -11,6 +11,7 @@ import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawC
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
+import { formatUsdc } from "./money";
 import { type BetFigures, runBet, saveBet } from "./predictRun";
 import { saveReceipt } from "./receipts";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
@@ -63,6 +64,12 @@ export async function preflight(input: {
   const range = drawRange(reveal.buyback, limits.limits);
   if (!range || choice.principal < range.min || choice.principal > range.max) {
     return { ok: false, message: "That amount is not one this Card allows. Go back and choose another." };
+  }
+  if ("side" in choice && choice.principal < PERPS_MIN_COLLATERAL) {
+    return {
+      ok: false,
+      message: `A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}. Choose a larger amount.`,
+    };
   }
   if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
     return { ok: false, message: "That email address does not look right. Fix it or leave it out." };

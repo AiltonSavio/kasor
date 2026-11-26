@@ -6068,3 +6068,23 @@ html[data-vt="back"]::view-transition-new(root) {
     opacity: 0.85;
   }
 }
+
+/* the Perps tab of a Card that can borrow, but less than a trade needs: one line, then the way to Predictions */
+.perps-min {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+}
+
+.perps-min-line {
+  margin: 0;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.perps-min-line .info {
+  margin-left: 4px;
+}

@@ -1,4 +1,4 @@
-import type { Leverage, Side } from "./borrow";
+import { type Leverage, PERPS_MIN_COLLATERAL, type Side } from "./borrow";
 import { MARKETS, type MarketKey } from "./markets";
 
 /**
@@ -27,7 +27,8 @@ export function buildIncreaseRequest(input: {
   side: Side;
   leverage: Leverage;
 }): IncreaseRequest {
-  if (input.principal < 10_000_000n) throw new Error("Jupiter Perps needs at least $10 of collateral");
+  if (input.principal < PERPS_MIN_COLLATERAL)
+    throw new Error("Jupiter Perps needs at least $10 of collateral");
   return {
     asset: MARKETS[input.market].jupiterAsset,
     inputToken: "USDC",

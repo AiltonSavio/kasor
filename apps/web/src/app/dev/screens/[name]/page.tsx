@@ -81,6 +81,31 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
+  if (name === "ticket-small" || name === "predict-small") {
+    // A pull worth $12.75: bought back at $10.84, of which $8.13 can be borrowed. Too little for a perp, enough for a bet.
+    const smallReveal: Reveal = { ...reveal, buyback: 10_840_000n };
+    return (
+      <TradeTicket
+        reveal={smallReveal}
+        limits={SPEC_LIMITS}
+        busy={false}
+        progress={undefined}
+        error={undefined}
+        onBorrow={() => {}}
+        onBack={() => {}}
+        {...(name === "predict-small"
+          ? {
+              preview: {
+                tab: "predictions" as const,
+                now: BigInt(Math.floor(Date.now() / 1000)),
+                feed: "ready" as const,
+                choices: devChoices(BigInt(Math.floor(Date.now() / 1000))),
+              },
+            }
+          : {})}
+      />
+    );
+  }
   if (name === "ticket") {
     return (
       <TradeTicket
