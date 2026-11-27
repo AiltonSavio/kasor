@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  solana-security:
+    name: Solana Security Standard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # v1.12.1, pinned by commit: the baseline's fingerprints are this version's.
+      - uses: Copenhagen0x/solana-security-standard@f6b6a1374984e0e491b644b65418da4e8e420686
+        with:
+          paths: ./programs/card_margin
+          # Paths are repo-root relative (the action passes --root $GITHUB_WORKSPACE).
+          # Refresh with: npx @jelleo/solana-security-standard@1.12.1 scan --no-fail
+          #   --root . --write-baseline .sss-baseline.json -- ./programs/card_margin
+          baseline: .sss-baseline.json
+          upload-sarif: true
+
+  lint-and-verify:
+    name: Lint, Unit Tests & Web Verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Run workspace lint gates & ast-grep rule tests
+        run: ./scripts/lint.sh
+      - name: Run Rust non-SBF unit & rule tests
+        run: >-
+          cargo test -p card_margin
+          --lib
+          --test settle_rules
+          --test forfeit_rules
+          --test pnft_rule_set
+          --test pnft_decode
+          --test quote
+          --test harness
+      - name: Run Rust non-SBF pure property tests
+        run: cargo test -p card_margin --test stateful_proptest pure_
+      - name: Verify web package
+        run: pnpm --filter @card-margin/web verify
+      - name: Run service tests
+        run: pnpm --filter @card-margin/service test
+
+  sbf-tests:
+    name: SBF Build & Full LiteSVM / SDK Suite
+    runs-on: ubuntu-latest
+    env:
+      AGAVE_VERSION: v3.1.12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install Agave / cargo-build-sbf
+        run: |
+          curl -sSfL "https://github.com/anza-xyz/agave/releases/download/$AGAVE_VERSION/solana-release-x86_64-unknown-linux-gnu.tar.bz2" \
+            | tar -xj -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/solana-release/bin" >> "$GITHUB_PATH"
+      - name: Build card_margin & cc_stub SBF binaries
+        run: |
+          cargo build-sbf --tools-version v1.52 --manifest-path programs/card_margin/Cargo.toml --sbf-out-dir target/deploy
+          cargo build-sbf --tools-version v1.52 --manifest-path programs/cc_stub/Cargo.toml --sbf-out-dir target/deploy
+      - name: Run full Rust LiteSVM suite
+        run: cargo test -p card_margin
+      - name: Run SDK LiteSVM suite
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @card-margin/sdk test

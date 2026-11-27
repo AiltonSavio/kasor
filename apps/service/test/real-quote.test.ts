@@ -1,5 +1,5 @@
 // The new rule turns any Quote that fails validation into "unknown", which never settles either. So a Quote Collector
-// Crypt really signed must pass it. This is the one real recording: the Quote for Card 4jSyN6uP's Custody that ticket 05
+// Crypt really signed must pass it. This is the one real recording: the Quote for Card 4jSyN6uP's Custody that a devnet run
 // fetched from the devnet API on 2026-11-22, and the devnet read of the policy account whose quote signer signed it.
 import { getBase64Encoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";

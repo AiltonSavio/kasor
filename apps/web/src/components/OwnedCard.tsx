@@ -98,7 +98,7 @@ export function OwnedCard({
       .catch(() => undefined);
   }, [reveal.packType, reveal.card.address]);
   useEffect(() => {
-    readLimits().then(setLimits);
+    readLimits().then(setLimits, () => undefined);
   }, []);
 
   const card = reveal.card.address;
@@ -234,7 +234,8 @@ export function OwnedCard({
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
     if (outcome.deposited && !resume) {
       setSheet(false);
-      onChanged(); // the Card is in its Custody now: the screen shows it as deposited
+      // the Card is in its Custody now: the screen shows it as deposited (a failed read leaves the screen as it is)
+      await Promise.resolve(onChanged()).catch(() => undefined);
     }
   };
 
@@ -246,7 +247,7 @@ export function OwnedCard({
       const loan = await fetchLoanForCard(address(card));
       const signature = await reclaimUndrawn(wallet, address(card));
       if (loan) saveLoanReceipt(refOf(loan), "takeback", signature);
-      onChanged();
+      await onChanged();
     } catch (e) {
       setError(describeError(e));
     } finally {

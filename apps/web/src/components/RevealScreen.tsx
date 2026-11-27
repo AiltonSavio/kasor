@@ -34,7 +34,7 @@ export function RevealScreen({
 }) {
   const [limits, setLimits] = useState<LimitsRead>();
   useEffect(() => {
-    readLimits().then(setLimits);
+    readLimits().then(setLimits, () => undefined);
   }, []);
   const price = formatUsdc(reveal.buyback);
   const left = windowLeft(reveal.buybackEndsAt, new Date());

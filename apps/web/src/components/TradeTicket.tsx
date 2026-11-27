@@ -213,7 +213,10 @@ export function TradeTicket({
   useEffect(() => {
     let cancelled = false;
     if (preview) return;
-    fetchCapabilities().then((c) => !cancelled && setCapabilities(c));
+    fetchCapabilities().then(
+      (c) => !cancelled && setCapabilities(c),
+      () => undefined,
+    );
     return () => {
       cancelled = true;
     };
@@ -363,9 +366,11 @@ export function TradeTicket({
     let cancelled = false;
     setBetQuote({ key: quoteKey, state: "loading" });
     const timer = setTimeout(() => {
-      fetchQuote({ marketId, side: side === "no" ? "no" : "yes", amount: BigInt(amount) }).then((value) => {
-        if (!cancelled) setBetQuote({ key: quoteKey, state: value ? "ready" : "none", value });
-      });
+      fetchQuote({ marketId, side: side === "no" ? "no" : "yes", amount: BigInt(amount) })
+        .then((value) => {
+          if (!cancelled) setBetQuote({ key: quoteKey, state: value ? "ready" : "none", value });
+        })
+        .catch(() => undefined);
     }, 500);
     return () => {
       cancelled = true;

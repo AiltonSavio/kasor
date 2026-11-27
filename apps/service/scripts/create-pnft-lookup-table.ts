@@ -43,7 +43,10 @@ if (!send) {
 }
 
 const cluster: TableCluster = {
-  recentSlot: async () => rpc.getSlot({ commitment: "finalized" }).send(),
+  // A table's address derives from a slot the cluster still holds in its slot hashes. The public RPC answers from nodes that
+  // are not all at the same height, so a slot a node calls finalized can be unknown to the one that simulates the transaction:
+  // take one well behind it.
+  recentSlot: async () => (await rpc.getSlot({ commitment: "finalized" }).send()) - 40n,
   async send(instructions) {
     const lifetime = (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
     const transaction = await buildSignedTransaction({

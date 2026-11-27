@@ -129,9 +129,13 @@ export function LoanView({ card }: { card: string }) {
   const [ref, setRef] = useState<LoanRef>();
   const borrowReceipt = useLoanReceipt(ref, "borrow");
 
+  const viewer = wallet?.address;
   const load = useCallback(async () => {
     const cardAddress = address(card);
-    const [l, c] = await Promise.all([fetchLoanForCard(cardAddress), fetchCardInfo(cardAddress)]);
+    const [l, c] = await Promise.all([
+      fetchLoanForCard(cardAddress),
+      fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined),
+    ]);
     setLoan(l ?? null);
     setInfo(c);
     // Trades and bets are remembered per Loan: a Card that backed an earlier Loan must not show that Loan's trade.
@@ -139,7 +143,7 @@ export function LoanView({ card }: { card: string }) {
     setRef(r);
     setTrade(r ? loadTrade(r) : undefined);
     setBet(r ? loadBet(r) : undefined);
-  }, [card]);
+  }, [card, viewer]);
 
   useEffect(() => {
     load().catch(() => setFailed(true));
@@ -213,7 +217,7 @@ export function LoanView({ card }: { card: string }) {
       onClosed: () => {
         // The owner read taken while the Loan was open names the escrow: read the Card again before saying where it went.
         setExitRead(false);
-        void fetchCardInfo(address(card))
+        void fetchCardInfo(address(card), viewer ? address(viewer) : undefined)
           .then((fresh) => setInfo(fresh))
           .catch(() => {})
           .finally(() => {
@@ -224,7 +228,7 @@ export function LoanView({ card }: { card: string }) {
       deadline: openDeadline,
       nowSeconds: () => BigInt(Math.floor(Date.now() / 1000)),
     });
-  }, [openDeadline, card]);
+  }, [openDeadline, card, viewer]);
 
   // The market's price since the position's entry, from Coinbase's candles; read again each minute while the trade is open.
   const filledAt = trade?.filledAt;
@@ -249,22 +253,29 @@ export function LoanView({ card }: { card: string }) {
   useEffect(() => {
     if (loan !== null) return;
     let cancelled = false;
-    fetchLastExit(address(card), wallet?.address).then((found) => {
-      if (cancelled) return;
-      // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too.
-      if (found?.kind === "settled" && wallet && info && !soldRecord(browserStore(), wallet.address, card)) {
-        recordSold(browserStore(), wallet.address, {
-          card,
-          name: info.name,
-          imageUrl: info.imageUrl,
-          refund: found.toPlayer.toString(),
-          price: found.price.toString(),
-          at: Date.now(),
-        });
-      }
-      setExit(found);
-      setExitRead(true);
-    });
+    fetchLastExit(address(card), wallet?.address)
+      .then((found) => {
+        if (cancelled) return;
+        // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too.
+        if (
+          found?.kind === "settled" &&
+          wallet &&
+          info &&
+          !soldRecord(browserStore(), wallet.address, card)
+        ) {
+          recordSold(browserStore(), wallet.address, {
+            card,
+            name: info.name,
+            imageUrl: info.imageUrl,
+            refund: found.toPlayer.toString(),
+            price: found.price.toString(),
+            at: Date.now(),
+          });
+        }
+        setExit(found);
+        setExitRead(true);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };

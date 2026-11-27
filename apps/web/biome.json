@@ -1,11 +1,32 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
   "files": {
-    "includes": ["src/**", "test/**", "*.ts", "*.json", "!.next", "!next-env.d.ts", "!test/fixtures"]
+    "includes": [
+      "bombadil/**/*.ts",
+      "src/**",
+      "test/**",
+      "*.ts",
+      "*.json",
+      "!.next",
+      "!next-env.d.ts",
+      "!test/fixtures"
+    ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 110 },
   "css": { "parser": { "cssModules": false } },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "useExhaustiveDependencies": "error",
+        "useHookAtTopLevel": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error"
+      }
+    }
+  },
   "overrides": [
     {
       "includes": ["src/lib/rip3d/**", "src/components/rip3d/**", "test/rip3d-*"],

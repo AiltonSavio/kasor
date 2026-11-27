@@ -1,5 +1,9 @@
 type Doc = Document & {
-  startViewTransition?: (update: () => Promise<void>) => { finished: Promise<void>; ready: Promise<void> };
+  startViewTransition?: (update: () => Promise<void>) => {
+    finished: Promise<void>;
+    ready: Promise<void>;
+    updateCallbackDone: Promise<void>;
+  };
 };
 
 let waiting: (() => void) | undefined;
@@ -45,5 +49,6 @@ export function runPageTransition(
     if (opts.hero) opts.hero.el.style.viewTransitionName = "";
   };
   transition.ready.catch(() => undefined);
+  transition.updateCallbackDone.catch(() => undefined);
   transition.finished.then(cleanUp, cleanUp);
 }

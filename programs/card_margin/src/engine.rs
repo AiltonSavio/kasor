@@ -170,7 +170,9 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
         .checked_sub(limits.window_buffer_secs)
         .ok_or(CardMarginError::TooLittleTimeLeft)?;
     require!(
-        window_deadline - now >= limits.min_time_left_secs,
+        window_deadline
+            .checked_sub(now)
+            .is_some_and(|left| left >= limits.min_time_left_secs),
         CardMarginError::TooLittleTimeLeft
     );
     let deadline = match limits.longest_loan_secs {
@@ -190,7 +192,10 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
         request.principal >= limits.min_draw,
         CardMarginError::BelowSmallestDraw
     );
-    let share_limit = u128::from(quote.price) * u128::from(limits.max_draw_bps) / BPS;
+    let share_limit = u128::from(quote.price)
+        .checked_mul(u128::from(limits.max_draw_bps))
+        .and_then(|value| value.checked_div(BPS))
+        .ok_or(CardMarginError::AboveShareLimit)?;
     require!(
         u128::from(request.principal) <= share_limit,
         CardMarginError::AboveShareLimit
@@ -210,7 +215,10 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
             .is_some_and(|total| total <= limits.max_outstanding),
         CardMarginError::AboveTotalCap
     );
-    let fee = (u128::from(request.principal) * u128::from(limits.fee_bps)).div_ceil(BPS);
+    let fee = u128::from(request.principal)
+        .checked_mul(u128::from(limits.fee_bps))
+        .ok_or(CardMarginError::AboveLoanCap)?
+        .div_ceil(BPS);
     let fee = u64::try_from(fee).map_err(|_| CardMarginError::AboveLoanCap)?;
     require!(fee <= request.max_fee, CardMarginError::FeeAboveMax);
     Ok(DrawPlan {
@@ -282,7 +290,7 @@ pub fn apply_draw(
     loan.window_end = request.window_end;
     loan.deadline = plan.deadline;
     loan.drawn_at = plan.now;
-    loan.recovery_at = request.window_end - RECOVERY_SECS;
+    loan.recovery_at = request.window_end.saturating_sub(RECOVERY_SECS);
     config.outstanding_principal = plan.outstanding;
 }
 
@@ -578,7 +586,13 @@ fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) ->
     let accounts = infos[..13]
         .iter()
         .enumerate()
-        .map(|(i, info)| meta(info, writable[i], signers.get(i).copied().unwrap_or(false)))
+        .map(|(i, info)| {
+            meta(
+                info,
+                writable.get(i).copied().unwrap_or(false),
+                signers.get(i).copied().unwrap_or(false),
+            )
+        })
         .collect();
     let ix = Instruction {
         program_id: p.cc_program.key(),

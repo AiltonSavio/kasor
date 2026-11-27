@@ -60,19 +60,25 @@ fn transfer<'a>(
 // Accounts as in authorize_and_pay: 0 policy, 1 seller authority, 4 treasury token, 5 seller token, 6 mint, 11 token program.
 // Data: discriminator (8), price u64, quote id u64, expires at i64, memo (u32 length, bytes).
 fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
-    if accounts.len() < 13 || data.len() < 36 {
+    let [policy, seller, _, _, treasury_token, seller_token, mint, _, _, _, _, token_program, _, ..] =
+        accounts
+    else {
         return Err(ProgramError::InvalidInstructionData);
-    }
-    let price = u64::from_le_bytes(data[8..16].try_into().unwrap());
-    let memo = &data[36..];
+    };
+    let price_bytes: [u8; 8] = data
+        .get(8..16)
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or(ProgramError::InvalidInstructionData)?;
+    let memo = data.get(36..).ok_or(ProgramError::InvalidInstructionData)?;
+    let price = u64::from_le_bytes(price_bytes);
     let (policy_pda, bump) = Pubkey::find_program_address(&[b"policy"], program_id);
-    if policy_pda != *accounts[0].key {
+    if policy_pda != *policy.key {
         return Err(ProgramError::InvalidSeeds);
     }
     let paid = if memo.starts_with(b"short:") {
         price.saturating_sub(1)
     } else if memo.starts_with(b"long:") {
-        price + 1
+        price.saturating_add(1)
     } else if memo.starts_with(b"none:") {
         0
     } else {
@@ -80,21 +86,21 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     };
     let seeds: &[&[&[u8]]] = &[&[b"policy", &[bump]]];
     transfer(
-        &accounts[11],
-        &accounts[4],
-        &accounts[6],
-        &accounts[5],
-        &accounts[0],
+        token_program,
+        treasury_token,
+        mint,
+        seller_token,
+        policy,
         paid,
         seeds,
     )?;
     if memo.starts_with(b"debit:") {
         transfer(
-            &accounts[11],
-            &accounts[5],
-            &accounts[6],
-            &accounts[4],
-            &accounts[1],
+            token_program,
+            seller_token,
+            mint,
+            treasury_token,
+            seller,
             1,
             &[],
         )?;

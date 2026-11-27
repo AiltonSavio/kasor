@@ -143,7 +143,9 @@ function Lightbox({
         duration: OPEN_MS * 0.7,
         easing: "ease-out",
       });
-    })();
+    })().catch(() => {
+      // An animation the browser refuses leaves the Card shown without it.
+    });
     window.addEventListener("popstate", finish);
     return () => {
       cancelled = true;

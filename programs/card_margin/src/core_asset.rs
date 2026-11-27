@@ -28,28 +28,48 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let end = self.at.checked_add(n).filter(|end| *end <= self.data.len());
-        let end = end.ok_or(CardMarginError::MalformedCard)?;
-        let bytes = &self.data[self.at..end];
+    fn take(&mut self, n: usize) -> std::result::Result<&'a [u8], CardMarginError> {
+        let end = self
+            .at
+            .checked_add(n)
+            .ok_or(CardMarginError::MalformedCard)?;
+        let bytes = self
+            .data
+            .get(self.at..end)
+            .ok_or(CardMarginError::MalformedCard)?;
         self.at = end;
         Ok(bytes)
     }
 
-    fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+    fn u8(&mut self) -> std::result::Result<u8, CardMarginError> {
+        self.take(1)?
+            .first()
+            .copied()
+            .ok_or(CardMarginError::MalformedCard)
     }
 
-    fn u32(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+    fn u32(&mut self) -> std::result::Result<u32, CardMarginError> {
+        let bytes: [u8; 4] = self
+            .take(4)?
+            .try_into()
+            .map_err(|_| CardMarginError::MalformedCard)?;
+        Ok(u32::from_le_bytes(bytes))
     }
 
-    fn u64(&mut self) -> Result<u64> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+    fn u64(&mut self) -> std::result::Result<u64, CardMarginError> {
+        let bytes: [u8; 8] = self
+            .take(8)?
+            .try_into()
+            .map_err(|_| CardMarginError::MalformedCard)?;
+        Ok(u64::from_le_bytes(bytes))
     }
 
-    fn pubkey(&mut self) -> Result<Pubkey> {
-        Ok(Pubkey::new_from_array(self.take(32)?.try_into().unwrap()))
+    fn pubkey(&mut self) -> std::result::Result<Pubkey, CardMarginError> {
+        let bytes: [u8; 32] = self
+            .take(32)?
+            .try_into()
+            .map_err(|_| CardMarginError::MalformedCard)?;
+        Ok(Pubkey::new_from_array(bytes))
     }
 }
 
@@ -62,13 +82,18 @@ impl<'a> Reader<'a> {
 pub fn read_card(account: &AccountInfo) -> Result<Card> {
     require_keys_eq!(*account.owner, CORE_PROGRAM, CardMarginError::NotACoreAsset);
     let data = account.try_borrow_data()?;
-    let mut r = Reader { data: &data, at: 0 };
-    require!(r.u8()? == KEY_ASSET_V1, CardMarginError::NotACoreAsset);
+    decode_card_data(&data).map_err(Into::into)
+}
+
+fn decode_card_data(data: &[u8]) -> std::result::Result<Card, CardMarginError> {
+    let mut r = Reader { data, at: 0 };
+    if r.u8()? != KEY_ASSET_V1 {
+        return Err(CardMarginError::NotACoreAsset);
+    }
     let owner = r.pubkey()?;
-    require!(
-        r.u8()? == UPDATE_AUTHORITY_COLLECTION,
-        CardMarginError::CollectionMismatch
-    );
+    if r.u8()? != UPDATE_AUTHORITY_COLLECTION {
+        return Err(CardMarginError::CollectionMismatch);
+    }
     let collection = r.pubkey()?;
     for _ in 0..2 {
         let len = r.u32()? as usize;
@@ -83,39 +108,54 @@ pub fn read_card(account: &AccountInfo) -> Result<Card> {
     Ok(Card { owner, collection })
 }
 
-fn read_plugins(r: &mut Reader) -> Result<()> {
-    require!(
-        r.u8()? == KEY_PLUGIN_HEADER_V1,
-        CardMarginError::MalformedCard
-    );
+fn is_freeze_authority(key: &Pubkey) -> bool {
+    let [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31] =
+        key.to_bytes();
+    let [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18, b19, b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, b30, b31] =
+        FREEZE_AUTHORITY.to_bytes();
+    u64::from_le_bytes([a0, a1, a2, a3, a4, a5, a6, a7])
+        == u64::from_le_bytes([b0, b1, b2, b3, b4, b5, b6, b7])
+        && u64::from_le_bytes([a8, a9, a10, a11, a12, a13, a14, a15])
+            == u64::from_le_bytes([b8, b9, b10, b11, b12, b13, b14, b15])
+        && u64::from_le_bytes([a16, a17, a18, a19, a20, a21, a22, a23])
+            == u64::from_le_bytes([b16, b17, b18, b19, b20, b21, b22, b23])
+        && u64::from_le_bytes([a24, a25, a26, a27, a28, a29, a30, a31])
+            == u64::from_le_bytes([b24, b25, b26, b27, b28, b29, b30, b31])
+}
+
+fn read_plugins(r: &mut Reader) -> std::result::Result<(), CardMarginError> {
+    if r.u8()? != KEY_PLUGIN_HEADER_V1 {
+        return Err(CardMarginError::MalformedCard);
+    }
     let registry = usize::try_from(r.u64()?).map_err(|_| CardMarginError::MalformedCard)?;
     let data = r.data;
     let mut r = Reader { data, at: registry };
-    require!(
-        r.u8()? == KEY_PLUGIN_REGISTRY_V1,
-        CardMarginError::MalformedCard
-    );
+    if r.u8()? != KEY_PLUGIN_REGISTRY_V1 {
+        return Err(CardMarginError::MalformedCard);
+    }
     for _ in 0..r.u32()? {
         let plugin = r.u8()?;
         let authority = r.u8()?;
         let allowed = match authority {
-            AUTHORITY_ADDRESS => r.pubkey()? == FREEZE_AUTHORITY,
+            AUTHORITY_ADDRESS => is_freeze_authority(&r.pubkey()?),
             AUTHORITY_UPDATE_AUTHORITY => true,
             _ => false,
         };
         let offset = usize::try_from(r.u64()?).map_err(|_| CardMarginError::MalformedCard)?;
-        require!(
-            plugin == PLUGIN_PERMANENT_FREEZE_DELEGATE && allowed,
-            CardMarginError::CardHasForeignPlugin
-        );
+        if plugin != PLUGIN_PERMANENT_FREEZE_DELEGATE || !allowed {
+            return Err(CardMarginError::CardHasForeignPlugin);
+        }
         let mut at = Reader { data, at: offset };
-        require!(
-            at.u8()? == PLUGIN_PERMANENT_FREEZE_DELEGATE,
-            CardMarginError::MalformedCard
-        );
-        require!(at.u8()? == 0, CardMarginError::CardFrozen);
+        if at.u8()? != PLUGIN_PERMANENT_FREEZE_DELEGATE {
+            return Err(CardMarginError::MalformedCard);
+        }
+        if at.u8()? != 0 {
+            return Err(CardMarginError::CardFrozen);
+        }
     }
-    require!(r.u32()? == 0, CardMarginError::CardHasForeignPlugin);
+    if r.u32()? != 0 {
+        return Err(CardMarginError::CardHasForeignPlugin);
+    }
     Ok(())
 }
 
@@ -160,5 +200,59 @@ impl Transfer<'_, '_> {
             invoke_signed(&ix, &accounts, signer_seeds)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn proof_core_reader_no_panic() {
+        let buf: [u8; 64] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let at: usize = kani::any();
+        let n: usize = kani::any();
+        let mut r = Reader {
+            data: &buf[..len],
+            at,
+        };
+        let _ = r.take(n);
+        let _ = r.u8();
+        let _ = r.u32();
+        let _ = r.u64();
+        let _ = r.pubkey();
+    }
+
+    #[kani::proof]
+    #[kani::unwind(3)]
+    fn proof_read_plugins_no_panic() {
+        // Canonical plugin header (offset 9) with 0 or 1 plugin entry: 64 bytes fits a full
+        // AUTHORITY_ADDRESS entry + FREEZE_AUTHORITY check + plugin body + external-plugins count,
+        // plus arbitrary symbolic plugin offsets and truncations at every byte boundary.
+        let mut buf: [u8; 64] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        buf[1..9].copy_from_slice(&9u64.to_le_bytes());
+        let count: u32 = kani::any();
+        kani::assume(count <= 1);
+        buf[10..14].copy_from_slice(&count.to_le_bytes());
+        let mut r = Reader {
+            data: &buf[..len],
+            at: 0,
+        };
+        let _ = read_plugins(&mut r);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn proof_decode_card_header_no_panic() {
+        // Exercises full Core asset header, owner, collection, 2 variable-length strings, and
+        // optional seq across all lengths up to 75 bytes (full plugin registry is proved above).
+        let buf: [u8; 75] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let _ = decode_card_data(&buf[..len]);
     }
 }

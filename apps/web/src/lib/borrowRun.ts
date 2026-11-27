@@ -92,7 +92,9 @@ export async function preflight(input: {
   // not accept, stops here, before anything is signed.
   let card: CardInfo;
   try {
-    card = await (input.readCard ?? fetchCardInfo)(address(reveal.card.address));
+    card = await (input.readCard ?? ((c) => fetchCardInfo(c, address(input.player))))(
+      address(reveal.card.address),
+    );
   } catch {
     return {
       ok: false,
