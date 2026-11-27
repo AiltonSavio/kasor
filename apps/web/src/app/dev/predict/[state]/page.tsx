@@ -81,26 +81,53 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     drawnAt: NOW - 2n * HOUR,
     recoveryAt: NOW + 3n * 24n * HOUR - HOUR,
   };
+  // `?sim` shows the sandbox's simulated bet (the Seeker run's Down) in the same state.
+  const simulated = new URLSearchParams(window.location.search).has("sim");
   const bet: StoredBet = scenario.failed
     ? { kind: "failed", card: CARD, loanNumber: loan.loanNumber, owner: PLAYER, message: scenario.failed }
-    : {
-        kind: "order",
-        card: CARD,
-        loanNumber: loan.loanNumber,
-        owner: PLAYER,
-        marketId: "m",
-        title: "BTC above $100k on Friday?",
-        label: "Yes",
-        isYes: true,
-        amount: 40_000_000n,
-        closeTime: NOW + 5n * HOUR,
-        placedAt: NOW - 2n * HOUR,
-        orderPubkey: "o",
-        positionPubkey: "p",
-        contractsMicro: 64_520_000n,
-        feeUsd: 400_000n,
-        signature: "s",
-      };
+    : simulated
+      ? {
+          kind: "stand-in",
+          card: CARD,
+          loanNumber: loan.loanNumber,
+          owner: PLAYER,
+          title: "Bitcoin Up or Down - November 26, 7:40PM-7:45PM ET",
+          label: "Down",
+          amount: 40_000_000n,
+          bet: {
+            simulated: true,
+            marketId: "m",
+            isYes: true,
+            placedAt: NOW - 2n * HOUR,
+            fillsAt: NOW - 2n * HOUR,
+            closeTime: NOW + 5n * HOUR,
+            priceUsd: 620_000n,
+            contractsMicro: 64_520_000n,
+            costMicro: 40_000_000n,
+            feeMicro: 400_000n,
+            claimedAt: null,
+          },
+          resolvedAt: null,
+          result: null,
+        }
+      : {
+          kind: "order",
+          card: CARD,
+          loanNumber: loan.loanNumber,
+          owner: PLAYER,
+          marketId: "m",
+          title: "BTC above $100k on Friday?",
+          label: "Yes",
+          isYes: true,
+          amount: 40_000_000n,
+          closeTime: NOW + 5n * HOUR,
+          placedAt: NOW - 2n * HOUR,
+          orderPubkey: "o",
+          positionPubkey: "p",
+          contractsMicro: 64_520_000n,
+          feeUsd: 400_000n,
+          signature: "s",
+        };
   const read: BetRead = {
     state: scenario.state,
     canClaim: scenario.canClaim === true,

@@ -37,14 +37,16 @@ import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
 import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
+import { type LivePrices, watchMarkets, withLivePrices } from "@/lib/predict/livePrices";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { paysLine, roundWindow } from "@/lib/predict/question";
 import { placeSimulatedBet } from "@/lib/predict/sim";
 import { gapSecondsFor, shortSeriesFor } from "@/lib/predict/switches";
+import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
 import {
   betRange,
   closesIn,
@@ -55,6 +57,7 @@ import {
 } from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
+import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
@@ -294,19 +297,39 @@ export function TradeTicket({
 
   // The Predictions tab: the events that fit this Loan's Deadline, the chosen event and outcome, and what the amount buys.
   const loanDeadline = deadlineFor(now, windowEnd, limits);
+  const loanDeadlineAt = loanDeadline.ok ? loanDeadline.deadline : 0n;
   const choices = useMemo(
     () =>
       preview
         ? preview.choices
         : selectChoices(feed.events, {
             now,
-            deadline: loanDeadline.ok ? loanDeadline.deadline : 0n,
+            deadline: loanDeadlineAt,
             gap: gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
             shortSeries: shortSeriesFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
           }),
-    [preview, feed.events, now, loanDeadline],
+    // the Deadline as a number: `loanDeadline` is a new object on every render and would rebuild the choices each time
+    [preview, feed.events, now, loanDeadlineAt],
   );
-  const selected = choices.find((c) => c.eventId === eventId);
+  const listed = choices.find((c) => c.eventId === eventId);
+  // The chosen event's markets are read again while the Player looks at them: the list can be over a minute old, and the
+  // price they accept must be the one on screen when they press Place bet.
+  const [live, setLive] = useState<LivePrices>({});
+  const selected = useMemo(() => (listed ? withLivePrices(listed, live) : undefined), [listed, live]);
+  // The markets on screen are the ones read: for a price event, the strike shown (which follows the live prices until the
+  // Player picks a strike or an answer, and is then theirs).
+  const watched = selected
+    ? [...new Set(outcomesOf(selected, strikeId).map((o) => o.marketId))].sort().join(",")
+    : "";
+  useEffect(() => {
+    if (!watched || preview || busy) return;
+    return watchMarkets(watched.split(","), (id, market) =>
+      setLive((current) => ({
+        ...current,
+        [id]: { yesPriceUsd: market.yesPriceUsd, noPriceUsd: market.noPriceUsd },
+      })),
+    );
+  }, [watched, preview, busy]);
   const chosen = selected
     ? outcomesOf(selected, strikeId).find((o) => `${o.marketId}:${o.side}` === outcomeKey)
     : undefined;
@@ -324,8 +347,10 @@ export function TradeTicket({
       ? `${chosen.marketId}:${chosen.side}:${principal}`
       : undefined;
   const previewQuote = preview?.quote;
+  // Keyed on the market, side and amount as text: `chosen` is a new object on every render, and an effect that depended on it
+  // started over each time it set its own state, so the quote was never asked for and Place bet never became pressable.
   useEffect(() => {
-    if (!realRoute || !quoteKey || !chosen || principal === undefined) return;
+    if (!realRoute || !quoteKey) return;
     if (previewQuote !== undefined) {
       setBetQuote({
         key: quoteKey,
@@ -334,10 +359,11 @@ export function TradeTicket({
       });
       return;
     }
+    const [marketId = "", side, amount = "0"] = quoteKey.split(":");
     let cancelled = false;
     setBetQuote({ key: quoteKey, state: "loading" });
     const timer = setTimeout(() => {
-      fetchQuote({ marketId: chosen.marketId, side: chosen.side, amount: principal }).then((value) => {
+      fetchQuote({ marketId, side: side === "no" ? "no" : "yes", amount: BigInt(amount) }).then((value) => {
         if (!cancelled) setBetQuote({ key: quoteKey, state: value ? "ready" : "none", value });
       });
     }, 500);
@@ -345,7 +371,7 @@ export function TradeTicket({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [realRoute, quoteKey, chosen, principal, previewQuote]);
+  }, [realRoute, quoteKey, previewQuote]);
   const quoteNow = realRoute && betQuote?.key === quoteKey ? betQuote : undefined;
   const quoting =
     realRoute && quoteKey !== undefined && (quoteNow === undefined || quoteNow.state === "loading");
@@ -358,7 +384,6 @@ export function TradeTicket({
           contracts: bet.contractsMicro,
           payout: bet.contractsMicro,
           fee: bet.feeMicro as bigint | null,
-          shown: undefined,
         };
       } catch {
         return undefined;
@@ -370,11 +395,10 @@ export function TradeTicket({
         contracts: v.contractsMicro,
         payout: v.payoutUsd,
         fee: v.feeUsd as bigint | null,
-        shown: { contractsMicro: v.contractsMicro, feeUsd: v.feeUsd as bigint | null },
       };
     }
     const c = contractsAtPrice(principal, chosen.price);
-    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null, shown: undefined };
+    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null };
   })();
   const canBet =
     !busy &&
@@ -386,6 +410,8 @@ export function TradeTicket({
     chosen !== undefined &&
     figures !== undefined &&
     !quoting;
+  // The least the bet pays without the Player being asked again; only for terms that carry the bet's own fee.
+  const minPayout = figures && figures.fee !== null ? minPayoutFor(figures.payout) : undefined;
   const selectEvent = (id: string | undefined) => {
     setEventId(id);
     setStrikeId(undefined);
@@ -403,7 +429,16 @@ export function TradeTicket({
         option: chosenOption,
         side: chosen.side,
         amount: principal,
-        ...(figures?.shown ? { shown: figures.shown } : {}),
+        ...(figures && figures.fee !== null
+          ? {
+              accepted: acceptTerms({
+                priceUsd: chosen.price,
+                contractsMicro: figures.contracts,
+                payoutUsd: figures.payout,
+                feeUsd: figures.fee,
+              }),
+            }
+          : {}),
         outcomeLabel:
           eventMode(selected) === "strikes" ? `${chosen.label} ${chosenOption.label}` : chosen.label,
       },
@@ -431,10 +466,10 @@ export function TradeTicket({
         {windowEnd > 0n
           ? ruleSentence({
               sellsFor: formatUsdc(reveal.buyback),
-              receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
+              receiveAfter: summary ? formatOwed(summary.owed) : "the debt",
               becomesOurs: becomesOursAt(windowEnd, now),
             })
-          : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}
+          : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatOwed(summary.owed) : "the debt"}.`}
       </span>
       {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
         <Link href="/terms" target="_blank">
@@ -715,7 +750,12 @@ export function TradeTicket({
                         setStrikeId(id);
                         setOutcomeKey(undefined);
                       }}
-                      onOutcome={setOutcomeKey}
+                      onOutcome={(key) => {
+                        // the strike an answer was picked on stays the one shown, whatever the prices do next
+                        if (eventMode(selected) === "strikes")
+                          setStrikeId(key.slice(0, key.lastIndexOf(":")));
+                        setOutcomeKey(key);
+                      }}
                     />
                     {/* round 19 pick 1: the amount appears once a side is picked (or to say why there is none) */}
                     {chosen || cannotBorrow !== undefined ? amountArea : null}
@@ -746,6 +786,16 @@ export function TradeTicket({
                           </Info>
                         ) : null}
                       </p>
+                      {minPayout !== undefined && chosen && !quoting ? (
+                        <p className="receipt-line receipt-min">
+                          At least {formatUsdc(minPayout)}, or we ask you first
+                          <Info label="the least it pays">
+                            The price can move before your bet is placed. If it would then pay less than{" "}
+                            {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
+                            agreed.
+                          </Info>
+                        </p>
+                      ) : null}
                       <p className="receipt-line">
                         {figures && !quoting
                           ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
@@ -755,6 +805,9 @@ export function TradeTicket({
                           : "Too little time left to repay"}
                         {deadlineInfo}
                       </p>
+                      {!realRoute && chosen && principal !== undefined ? (
+                        <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
+                      ) : null}
                     </div>
                   </>
                 ) : (
@@ -793,7 +846,7 @@ export function TradeTicket({
                     )
                   }
                 />
-                <Tile label="Fee" value={summary ? formatUsdc(summary.fee) : "—"} />
+                <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
                 <Tile
                   label="Repay by"
                   info={deadlineInfo}
@@ -804,6 +857,11 @@ export function TradeTicket({
                   chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
                 />
               </div>
+              {principal !== undefined ? (
+                <p className="sim-note">
+                  {simulatedTicketNote("trade", formatUsdc(principal), NETWORK !== "mainnet")}
+                </p>
+              ) : null}
             </>
           )}
           {capabilities.email ? (

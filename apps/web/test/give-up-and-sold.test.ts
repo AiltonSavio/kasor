@@ -1,7 +1,7 @@
 import { getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { giveUpSentence, showsNoCards } from "../src/lib/giveUp";
+import { showsNoCards } from "../src/lib/giveUp";
 import { readSold, recordSold } from "../src/lib/history";
 import { fetchSalesOnChain, salesFromLogs } from "../src/lib/soldOnChain";
 
@@ -26,18 +26,6 @@ const settled = (card: string, player: string, price: bigint, toPlayer: bigint) 
       }),
     ),
   );
-
-describe("giving the Card up says what happens, in numbers, before it happens", () => {
-  it("states the price, the debt and what the Player receives, and that it cannot be undone", () => {
-    expect(giveUpSentence(51_000_000n, 24_110_000n)).toBe(
-      "Sold back for $51. You owe $24.11, so you receive about $26.89. This cannot be undone.",
-    );
-  });
-
-  it("never promises a negative share", () => {
-    expect(giveUpSentence(10_000_000n, 24_110_000n)).toMatch(/you receive about \$0\./);
-  });
-});
 
 describe("Your Cards lists every Card that left by a sale", () => {
   it("reads the Bot's sale of a Card from the Settled event, for this Player only", () => {

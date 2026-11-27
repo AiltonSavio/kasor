@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { OwnedScreen } from "../src/components/OwnedScreen";
 import type { Reveal } from "../src/lib/flow";
-import { markJustRipped, takeJustRipped } from "../src/lib/justRipped";
+import { isJustRipped, markJustRipped, takeJustRipped } from "../src/lib/justRipped";
 
 const reveal: Reveal = {
   packType: "onepiece_50",
@@ -59,6 +59,15 @@ describe("the rip leaves a one-time flag for the Card it delivered", () => {
     expect(takeJustRipped(store, "CardA")).toBe(false);
   });
 
+  it("the Card's screen can ask whether it was just ripped without using the flag up", () => {
+    const store = memory();
+    markJustRipped(store, "CardA");
+    expect(isJustRipped(store, "CardA")).toBe(true);
+    expect(isJustRipped(store, "CardB")).toBe(false);
+    expect(takeJustRipped(store, "CardA")).toBe(true);
+    expect(isJustRipped(store, "CardA")).toBe(false);
+  });
+
   it("survives blocked storage: no flag, the usual two actions", () => {
     const blocked = {
       getItem: () => {
@@ -72,6 +81,7 @@ describe("the rip leaves a one-time flag for the Card it delivered", () => {
       },
     };
     expect(() => markJustRipped(blocked, "A")).not.toThrow();
+    expect(isJustRipped(blocked, "A")).toBe(false);
     expect(takeJustRipped(blocked, "A")).toBe(false);
   });
 });

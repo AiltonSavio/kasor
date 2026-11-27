@@ -11,6 +11,15 @@ export function markJustRipped(store: Store, card: string): void {
   }
 }
 
+/** Whether this Card is the one just ripped, without using the mark up: its screen may open on what the rip already knows. */
+export function isJustRipped(store: Pick<Store, "getItem">, card: string): boolean {
+  try {
+    return store.getItem(KEY) === card;
+  } catch {
+    return false;
+  }
+}
+
 /** True once for the Card that was just ripped; a reload, another Card or a Card opened later from Your Cards gets false. */
 export function takeJustRipped(store: Store, card: string): boolean {
   try {

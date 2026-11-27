@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatCountdown, reclaimOutcome, settleOutcome } from "../src/lib/live";
+import { formatCountdown, reclaimOutcome } from "../src/lib/live";
 import { formatSigned } from "../src/lib/money";
+import { saleProceeds } from "../src/lib/saleSplit";
 
 describe("formatCountdown", () => {
   it("matches the K image: 2d 21h 14m", () => {
@@ -18,24 +19,30 @@ describe("formatCountdown", () => {
 });
 
 describe("the exits, with the walk-through's numbers", () => {
-  it("Reclaim after a $6.00 gain and a $0.30 fee: 'You keep Glimmer Otter and $5.70'", () => {
+  it("Reclaim after a $6.00 simulated gain and a $0.30 fee never says the gain is kept", () => {
     const o = reclaimOutcome({ cardName: "Glimmer Otter", pnl: 6_000_000n, fee: 300_000n });
     expect(o.headline).toBe("Card returned");
-    expect(o.line).toBe("You keep Glimmer Otter and $5.70");
+    expect(o.line).toBe(
+      "You keep Glimmer Otter. The borrow fee was $0.30. The simulated trade ended at +$6, which is not paid to your wallet.",
+    );
+    expect(o.net).toBe(5_700_000n);
   });
-  it("Reclaim after a loss says what it cost, not a negative balance", () => {
+  it("Reclaim after a simulated loss says the fee that was paid and that the loss was not taken", () => {
     expect(reclaimOutcome({ cardName: "Brook", pnl: -2_000_000n, fee: 110_000n }).line).toBe(
-      "You keep Brook. The trade and the fee cost $2.11",
+      "You keep Brook. The borrow fee was $0.11. The simulated trade ended at −$2, which is not taken from your wallet.",
     );
   });
-  it("Give up the Card at $51 owing $30.30: 'You receive $20.70'", () => {
-    expect(settleOutcome({ price: 51_000_000n, owed: 30_300_000n })).toMatchObject({
-      headline: "Card sold",
-      line: "You receive $20.70",
+  it("Give up the Card at $51 owing $30.30 leaves $20.70; a sale below the debt leaves nothing, never a negative amount", () => {
+    expect(saleProceeds(51_000_000n, 30_300_000n)).toEqual({
+      price: 51_000_000n,
+      repaid: 30_300_000n,
+      received: 20_700_000n,
     });
-  });
-  it("a sale below the debt pays nothing, never a negative amount", () => {
-    expect(settleOutcome({ price: 10_000_000n, owed: 11_110_000n }).receive).toBe(0n);
+    expect(saleProceeds(10_000_000n, 11_110_000n)).toEqual({
+      price: 10_000_000n,
+      repaid: 10_000_000n,
+      received: 0n,
+    });
   });
 });
 

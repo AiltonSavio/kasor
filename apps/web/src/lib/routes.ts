@@ -4,12 +4,16 @@ export const CARDS = "/cards";
 export const TERMS = "/terms";
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
+/** A bet's own screen: it is found by the Card and the Loan it was placed with, and outlives both. */
+export const betPath = (bet: { card: string; loanNumber: bigint }) =>
+  `/bets/${encodeURIComponent(bet.card)}/${bet.loanNumber}`;
 
 export type Route =
   | { name: "home" }
   | { name: "pack"; code: string }
   | { name: "cards" }
   | { name: "card"; card: string }
+  | { name: "bet"; card: string; loanNumber: bigint }
   | { name: "terms" }
   | { name: "unknown" };
 
@@ -17,11 +21,13 @@ export type Route =
 export function parseRoute(path: string): Route {
   const clean = (path.split(/[?#]/)[0] ?? "").replace(/\/+$/, "") || "/";
   const parts = clean.split("/").filter(Boolean).map(decodeURIComponent);
-  const [first, second] = parts;
+  const [first, second, third] = parts;
   if (parts.length === 0) return { name: "home" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };
   if (first === "cards" && parts.length === 1) return { name: "cards" };
   if (first === "cards" && second && parts.length === 2) return { name: "card", card: second };
   if (first === "packs" && second && parts.length === 2) return { name: "pack", code: second };
+  if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
+    return { name: "bet", card: second, loanNumber: BigInt(third) };
   return { name: "unknown" };
 }

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NETWORK } from "@/lib/config";
-import { formatUsdc } from "@/lib/money";
+import { formatExact } from "@/lib/money";
 import type { Receipt } from "@/lib/receipts";
 import { CARDS } from "@/lib/routes";
-import { saleSplit } from "@/lib/saleSplit";
+import { saleSplit, saleSplitText } from "@/lib/saleSplit";
+import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
 import { Badge } from "./Badge";
 import { CardImage } from "./CardImage";
 import { ExplorerLink } from "./ExplorerLink";
@@ -13,7 +14,9 @@ import { Stage } from "./Stage";
 /**
  * A Card that was sold: the badge says the price it sold for, and the lines under the title say where that money went (the
  * Loan it repaid, if there was one, and what the Player received). `price` is absent for a direct Sell, when the Player
- * received all of it.
+ * received all of it. The three lines are whole cents that add up, and under them the exact amount that reached the wallet
+ * is given with a tag that it was paid, so it can be checked against the explorer and is never confused with a simulated
+ * result named below it.
  */
 export function SoldView({
   name,
@@ -35,6 +38,7 @@ export function SoldView({
   done?: string;
 }) {
   const split = saleSplit({ price, received });
+  const text = saleSplitText(split);
   const link = (
     <ExplorerLink
       signature={receipt?.signature}
@@ -44,7 +48,7 @@ export function SoldView({
   );
   return (
     <main className="screen">
-      <Stage back badge={<Badge label="Sold for" amount={formatUsdc(split.price)} />}>
+      <Stage back badge={<Badge label="Sold for" amount={text.price} />}>
         <CardImage url={imageUrl} name={name} dim />
       </Stage>
       <div className="below center">
@@ -55,24 +59,30 @@ export function SoldView({
               <div>
                 <dt>Sold for</dt>
                 <dd>
-                  {formatUsdc(split.price)}
+                  {text.price}
                   {link}
                 </dd>
               </div>
               <div>
                 <dt>Loan repaid</dt>
-                <dd>{`−${formatUsdc(split.repaid)}`}</dd>
+                <dd>{`−${text.repaid}`}</dd>
               </div>
             </>
           ) : null}
           <div className="sale-received">
             <dt>You received</dt>
             <dd>
-              {formatUsdc(split.received)}
+              {text.received}
               {split.repaid > 0n ? null : link}
             </dd>
           </div>
         </dl>
+        {split.received > 0n ? (
+          <p className="paid-line">
+            <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
+            <span className="confirm-exact">{formatExact(split.received)}</span>
+          </p>
+        ) : null}
         {children}
       </div>
       <div className="actions">

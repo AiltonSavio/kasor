@@ -3781,11 +3781,12 @@ body:has(.pinned-bar) {
   text-underline-offset: 3px;
 }
 
-.stat-sub {
+.stat-share {
+  display: block;
   font-weight: 600;
   color: var(--muted);
-  font-size: 16px;
-  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.3;
 }
 
 .owned-section {
@@ -4028,6 +4029,17 @@ body:has(.pinned-bar) {
   grid-column: 2;
   grid-row: 2;
   justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* a long outcome (a team's name) is cut with an ellipsis inside its own column; it never runs under the figure beside it */
+.yours-tag .pill-tag {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
 }
 
 .yours-result {
@@ -4992,9 +5004,40 @@ body:has(.pinned-bar) {
   min-width: 0;
 }
 
-.bet-confirm {
+.bet-confirm,
+.sale-confirm {
   display: grid;
   gap: 12px;
+}
+
+/* a question before money or a Card is committed: one sentence, the figures as a short receipt, what happens either way */
+.confirm-lead {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.sale-split.confirm-rows {
+  width: 100%;
+  margin: 0;
+}
+
+.confirm-was {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.confirm-note {
+  margin: 0;
+  font-size: 15px;
+}
+
+.confirm-exact {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .predict-lead {
@@ -6216,6 +6259,11 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 17px;
 }
 
+/* the explorer icon's larger touch area stays inside its row: it ends the row, so it grows to the left and no further than the row's own height */
+.sale-split .explorer-icon::after {
+  inset: -8px 0 -8px -16px;
+}
+
 .sale-split .sale-received {
   border-bottom: 0;
 }
@@ -6840,6 +6888,96 @@ html[data-vt="back"]::view-transition-new(root) {
 
 .receipt-line .info {
   margin-left: 4px;
+}
+
+/* what is simulated on devnet, said where the Player commits and where a result is named: a quiet brass-edged note, never a warning */
+.sim-note {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--brass);
+  background: rgb(201 165 92 / 0.07);
+  border-radius: 0 10px 10px 0;
+  color: var(--steel);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.sim-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* a block of a receipt that is about one thing (the Card's sale, the bet), with a tag saying whether money moved */
+.receipt-block {
+  width: min(100%, 320px);
+  margin: 14px auto 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.receipt-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  text-align: left;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.receipt-text {
+  margin: 0;
+  color: var(--muted);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.receipt-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--brass-pale);
+  font-weight: 600;
+}
+
+.paid-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.paid-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid rgb(61 220 132 / 0.45);
+  border-radius: var(--radius-pill);
+  color: var(--profit);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sim-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid rgb(201 165 92 / 0.5);
+  border-radius: var(--radius-pill);
+  color: var(--brass-pale);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .amount-label {

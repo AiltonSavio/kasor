@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { buybackShare } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
@@ -42,6 +43,8 @@ type Props = {
   justRipped?: boolean;
   onBorrow?: () => void;
   note?: string;
+  /** The bets placed with this Card on Loans that are now closed. */
+  bets?: React.ReactNode;
 };
 
 /** A Card she owns: slab, what it is, where the pull sits, what it is worth and can borrow, the window; Borrow and Sell pinned. */
@@ -57,6 +60,7 @@ export function OwnedScreen({
   justRipped,
   onBorrow,
   note,
+  bets,
 }: Props) {
   const [details, setDetails] = useState<CardDetails>();
   const [limits, setLimits] = useState<LimitsRead>();
@@ -96,6 +100,7 @@ export function OwnedScreen({
   const left = windowLeft(reveal.buybackEndsAt, now);
   const pop = details?.population;
   const price = formatUsdc(reveal.buyback);
+  const share = buybackShare({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
 
   return (
     <div className="card-page">
@@ -147,12 +152,9 @@ export function OwnedScreen({
             ) : null}
             <Tile
               label="Buyback Price"
-              value={
-                <>
-                  {price}
-                  {pack ? <span className="stat-sub"> · {pack.buybackPct}%</span> : null}
-                </>
-              }
+              value={price}
+              info={share ? <Info label="the Buyback Price">{share.info}</Info> : undefined}
+              below={share ? <span className="stat-share">{share.text}</span> : undefined}
             />
             {borrowUpTo !== undefined ? (
               <Tile label="Borrow up to" value={formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} wide />
@@ -224,6 +226,7 @@ export function OwnedScreen({
           ) : null}
 
           {note ? <p className="muted">{note}</p> : null}
+          {bets}
           <PinnedBar className="action-bar">
             {error ? (
               <p className="error" role="alert">

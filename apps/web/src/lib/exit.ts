@@ -9,7 +9,7 @@ import {
 } from "@card-margin/sdk";
 import { type Address, getBase64Encoder, type Signature } from "@solana/kit";
 import { rpc } from "./chain";
-import { formatUsdc } from "./money";
+import { formatOwed, formatUsdc } from "./money";
 
 /** How a Loan ended, read from the program's own event in the transaction that closed it. */
 type LoanExitBase =
@@ -114,11 +114,11 @@ export function exitMessage(exit: LoanExit | undefined, claimLeft?: bigint): str
   if (!exit) return "This Loan is closed.";
   if (exit.kind === "reclaimed") {
     return exit.paid > 0n
-      ? `You repaid ${formatUsdc(exit.paid)} and have the Card back.`
+      ? `You repaid ${formatOwed(exit.paid)} and have the Card back.`
       : "You took the Card back. Nothing was owed.";
   }
   if (exit.kind === "forfeited") {
-    const owed = formatUsdc(exit.principal + exit.fee);
+    const owed = formatOwed(exit.principal + exit.fee);
     const waiting =
       exit.receiptSwept > 0n
         ? ` ${formatUsdc(exit.receiptSwept)} that was waiting for this Card ${claimLeft === 0n ? "was collected" : "is in Collect"}.`
@@ -192,4 +192,21 @@ export async function fetchLastExit(
     return undefined;
   }
   return undefined;
+}
+
+/** The exit event of one confirmed transaction (a sale just sent from this screen), or undefined when it cannot be read. */
+export async function fetchExitOf(signature: string): Promise<LoanExit | undefined> {
+  try {
+    const tx = await rpc
+      .getTransaction(signature as Signature, {
+        maxSupportedTransactionVersion: 0,
+        encoding: "json",
+        commitment: "confirmed",
+      })
+      .send();
+    const exit = exitFromLogs(tx?.meta?.logMessages ?? []);
+    return exit ? { ...exit, signature } : undefined;
+  } catch {
+    return undefined;
+  }
 }

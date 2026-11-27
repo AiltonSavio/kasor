@@ -27,13 +27,24 @@ export function cardTextureSrc(imageUrl: string): string {
   return `/api/card-image?url=${encodeURIComponent(imageUrl)}`;
 }
 
+/** Images being warmed, held until they have loaded: an image nothing refers to may be dropped before it finishes. */
+const warming = new Set<HTMLImageElement>();
+
 /**
- * Fetches a Card's image into the browser's cache so the Reveal finds it there. Our route marks it immutable for a day, so the
- * texture and the plain image that follow read it from the cache instead of waiting on the image host. Never throws.
+ * Fetches a Card's image into the browser's cache, both ways it is about to be asked for: through our own route, which the
+ * rip's texture reads (marked immutable for a day), and from the image host itself, which the slab on the Card's screen
+ * reads. Both then come from the cache instead of waiting on the image host one after the other. Never throws.
  */
 export function warmCardImage(imageUrl: string | undefined): void {
   if (!imageUrl) return;
   void fetch(cardTextureSrc(imageUrl))
     .then((res) => res.arrayBuffer())
     .catch(() => undefined);
+  if (typeof Image === "undefined") return;
+  const image = new Image();
+  const done = () => warming.delete(image);
+  image.onload = done;
+  image.onerror = done;
+  warming.add(image);
+  image.src = imageUrl;
 }
