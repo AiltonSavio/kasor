@@ -69,7 +69,7 @@ describe("a sandbox bet on an Up-or-Down market, end to end", () => {
       asked.push(id);
       return closed
         ? { open: false, closeTime: option.closeTime, yesPriceUsd: null, noPriceUsd: null, result: "yes" }
-        : { open: true, closeTime: option.closeTime, yesPriceUsd: null, noPriceUsd: null, result: null };
+        : { open: true, closeTime: option.closeTime, yesPriceUsd: 510_000n, noPriceUsd: null, result: null };
     }) as never;
     const out = await runBet({
       wallet: {

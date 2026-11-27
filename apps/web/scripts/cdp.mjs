@@ -11,7 +11,18 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function openTab(cdpUrl, url) {
   const res = await fetch(`${cdpUrl}/json/new?${encodeURIComponent(url)}`, { method: "PUT" });
   if (!res.ok) throw new Error(`could not open a tab at ${cdpUrl}: ${res.status}`);
-  const target = await res.json();
+  return attach(cdpUrl, await res.json());
+}
+
+/** Attaches to the tab already open whose address starts with `prefix` (the newest one), without reloading it. */
+export async function attachTab(cdpUrl, prefix) {
+  const targets = await (await fetch(`${cdpUrl}/json`)).json();
+  const target = targets.find((t) => t.type === "page" && t.url.startsWith(prefix));
+  if (!target) throw new Error(`no tab at ${prefix} (open: ${targets.map((t) => t.url).join(", ")})`);
+  return attach(cdpUrl, target);
+}
+
+async function attach(cdpUrl, target) {
   // a phone's Chrome reports the socket with the device-side host; the forward is on this machine
   const wsUrl = target.webSocketDebuggerUrl.replace(/^ws:\/\/[^/]+/, `ws://${new URL(cdpUrl).host}`);
   const ws = new WebSocket(wsUrl);
@@ -116,5 +127,20 @@ export async function openTab(cdpUrl, url) {
     }
     ws.close();
   };
-  return { send, js, waitFor, tap, tapAt, doubleTap, button, shot, read, close, on: (l) => listeners.push(l) };
+  /** Lets go of the tab and leaves it open. */
+  const detach = () => ws.close();
+  return {
+    send,
+    js,
+    waitFor,
+    tap,
+    tapAt,
+    doubleTap,
+    button,
+    shot,
+    read,
+    close,
+    detach,
+    on: (l) => listeners.push(l),
+  };
 }

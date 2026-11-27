@@ -113,16 +113,31 @@ export async function ripPack(
   };
 }
 
-/** A normal Collector Crypt buyback: no sellerProgram, so the API returns a transaction the Player signs. */
+/** What a Player reads when Collector Crypt's offer for the Card is no longer the one the Sell button named. */
+export class SalePriceChanged extends Error {
+  constructor(readonly offered: bigint) {
+    super(
+      "Collector Crypt's price for this Card has changed. Nothing was sold. Check the new price and try again.",
+    );
+    this.name = "SalePriceChanged";
+  }
+}
+
+/**
+ * A normal Collector Crypt buyback: no sellerProgram, so the API returns a transaction the Player signs. `atLeast` is the price
+ * the Sell button named: an offer below it is not signed, so one tap never sells a Card for less than the Player was shown.
+ */
 export async function sellCard(
   wallet: AppWallet,
   cardAddress: string,
+  atLeast?: bigint,
 ): Promise<{ signature: string; refund: bigint }> {
   const { status, body } = await ccPost("buyback", {
     playerAddress: wallet.address,
     nftAddress: cardAddress,
   });
   const { transaction, refund } = parseBuyback(status, body);
+  if (atLeast !== undefined && refund < atLeast) throw new SalePriceChanged(refund);
   const signature = await signAndSubmit(wallet, transaction);
   return { signature, refund };
 }

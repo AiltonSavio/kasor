@@ -7,6 +7,7 @@ import {
   createTransactionMessage,
   getTransactionEncoder,
   pipe,
+  type Signature,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
@@ -26,6 +27,44 @@ export async function readClaimBalance(player: Address): Promise<bigint> {
     .getAccountInfo(claimToken, { commitment: "confirmed", encoding: "base64" })
     .send();
   return value ? tokenAccountAmount(fromBase64(value.data[0])) : 0n;
+}
+
+type TokenBalance = { mint: string; owner?: string; uiTokenAmount: { amount: string } };
+
+/** What a wallet's USDC changed by in one transaction, from the balances the transaction itself records. */
+export function usdcChange(
+  meta: {
+    preTokenBalances?: readonly TokenBalance[] | null;
+    postTokenBalances?: readonly TokenBalance[] | null;
+  },
+  owner: string,
+  mint: string = USDC_MINT,
+): bigint {
+  const total = (list: readonly TokenBalance[] | null | undefined) =>
+    (list ?? [])
+      .filter((b) => b.mint === mint && b.owner === owner)
+      .reduce((sum, b) => sum + BigInt(b.uiTokenAmount.amount), 0n);
+  return total(meta.postTokenBalances) - total(meta.preTokenBalances);
+}
+
+/**
+ * What a Collect paid into the wallet, read from the confirmed transaction. The balance read before the Collect can be short
+ * of it (another sale may have credited the Claim account in between), and the receipt must say what moved. Undefined when
+ * the transaction cannot be read.
+ */
+export async function collectedAmount(signature: string, owner: Address): Promise<bigint | undefined> {
+  try {
+    const tx = await rpc
+      .getTransaction(signature as Signature, {
+        maxSupportedTransactionVersion: 0,
+        encoding: "json",
+        commitment: "confirmed",
+      })
+      .send();
+    return tx?.meta ? usdcChange(tx.meta as never, owner) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Collect: creates the Player's USDC account if it is missing, then `claim` moves the whole balance into it. */

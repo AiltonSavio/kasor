@@ -37,17 +37,20 @@ const words = (v: unknown) =>
     .filter(Boolean);
 
 /**
- * Whether a record's set is the Card's own: at least two thirds of the set's words (the category's own words aside, which
- * the item name often leaves out) appear in the item name. "Pokemon Asc EN-Ascended Heroes" is the set of "2026 #236
- * Slurpuff PSA 9 Asc EN-Ascended Heroes"; "Texas Rangers-Full" is not the set of "2023 #080 Slowbro PSA 10 Japanese Sv2a-
- * 151 Pokemon".
+ * Whether a record's catalogue entry is the Card's own: at least half of the set's words (the category's own words aside,
+ * which the item name often leaves out) appear in the item name, and so does at least half of the entry's own card name when
+ * it has one. "Pokemon Asc EN-Ascended Heroes" is the set of "2026 #236 Slurpuff PSA 9 Asc EN-Ascended Heroes"; "Texas
+ * Rangers-Full" (card name "Twins-4,Rangers-3 Jun.14") is not the set of "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151
+ * Pokemon".
  */
 function setIsTheCards(record: Rec): boolean {
   const category = new Set(words(record.category));
-  const set = words(record.set).filter((w) => !category.has(w));
-  if (set.length === 0) return true;
   const name = new Set(words(record.itemName));
-  return set.filter((w) => name.has(w)).length * 3 >= set.length * 2;
+  /** At least half of the words are in the item name (an item name often shortens a set); no words at all says nothing. */
+  const inName = (list: string[]) =>
+    list.length === 0 || list.filter((w) => name.has(w)).length * 2 >= list.length;
+  // The entry's own name for the card, when it carries one, tells a Card from another card of the same set and year.
+  return inName(words(record.set).filter((w) => !category.has(w))) && inName(words(record.gemrateCardName));
 }
 
 /**

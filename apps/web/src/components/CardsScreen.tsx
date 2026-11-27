@@ -4,7 +4,7 @@ import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
-import { collectClaim, readClaimBalance } from "@/lib/claim";
+import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
@@ -13,6 +13,7 @@ import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
+import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
 import { betOutcome } from "@/lib/predict/outcome";
 import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
@@ -74,7 +75,10 @@ export function CardsScreen() {
     try {
       const signature = await collectClaim(wallet);
       saveReceipt(wallet.address, "collect", signature);
-      setCollected({ amount: claimable, signature });
+      setCollected({
+        amount: (await collectedAmount(signature, wallet.address)) ?? claimable,
+        signature,
+      });
       await refreshClaim();
     } catch (e) {
       setCollectError(describeError(e));
@@ -171,15 +175,29 @@ export function CardsScreen() {
   useEffect(() => {
     if (!looseKeys) return;
     let cancelled = false;
+    let reading = false;
+    // a bet that is over is not read again: nothing more will happen to it
+    const over = new Set<string>();
     const read = async () => {
-      for (const key of looseKeys.split(",")) {
-        const [card = "", loanNumber = "0"] = key.split(":");
-        const stored = loadBet({ card, loanNumber: BigInt(loanNumber) });
-        if (!stored || stored.kind === "failed") continue;
-        const r = await readBetState(stored);
-        if (cancelled) return;
-        const shown = showsLooseBet(stored, r.state, BigInt(Math.floor(Date.now() / 1000)));
-        setLooseReads((c) => ({ ...c, [key]: { read: r, shown } }));
+      if (reading) return; // the tab showing again and the window's focus both ask; one round at a time
+      reading = true;
+      try {
+        for (const key of looseKeys.split(",")) {
+          if (over.has(key)) continue;
+          const [card = "", loanNumber = "0"] = key.split(":");
+          const stored = loadBet({ card, loanNumber: BigInt(loanNumber) });
+          if (!stored || stored.kind === "failed") continue;
+          const r = await readBetState(stored);
+          if (cancelled) return;
+          if (betIsOver(r.state)) over.add(key);
+          const shown = showsLooseBet(stored, r.state, BigInt(Math.floor(Date.now() / 1000)));
+          setLooseReads((c) => ({ ...c, [key]: { read: r, shown } }));
+          // the venue allows one keyless read in two seconds, and the open Loans' bets are read beside these
+          if (!betIsOver(r.state)) await new Promise((resolve) => setTimeout(resolve, LIVE_READ_GAP_MS));
+          if (cancelled) return;
+        }
+      } finally {
+        reading = false;
       }
     };
     const again = () => {

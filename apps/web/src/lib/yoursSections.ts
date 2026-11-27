@@ -1,5 +1,6 @@
 import type { Side } from "./borrow";
 import type { MarketKey } from "./markets";
+import { owedToTheCent } from "./money";
 import type { OutcomeTone } from "./predict/outcome";
 
 /** The outcome the Player chose, in their own words ("Down", "UC Davis Aggies", "Yes 56,000"), and the tone of its tag. */
@@ -74,7 +75,8 @@ export function buildSections(rows: YoursRow[]): { sections: Section[]; totals: 
     if (r.kind === "loose-bet") {
       if (!r.over) totals.positions += r.pnl ?? 0n;
     } else if (r.kind !== "owned") {
-      totals.owed += r.owed;
+      // each row shows its debt rounded up to the cent, so the total is the sum of what the rows show
+      totals.owed += owedToTheCent(r.owed);
       totals.positions += r.pnl ?? 0n;
     }
   }

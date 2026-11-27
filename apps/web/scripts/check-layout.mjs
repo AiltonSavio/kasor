@@ -30,6 +30,7 @@ const cleanup = () => {
 };
 process.on("exit", cleanup);
 
+let renderLoops = 0;
 async function connect() {
   for (let i = 0; i < 40; i++) {
     try {
@@ -42,6 +43,9 @@ async function connect() {
         const pending = new Map();
         ws.addEventListener("message", (ev) => {
           const m = JSON.parse(ev.data);
+          // A component that sets its own state in an effect it then reruns (React's "Maximum update depth exceeded"): the screen
+          // can look right while it never settles. The real-route prediction quote did this until 2026-11-27.
+          if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error" && m.params.args.some((a) => String(a.value ?? a.description ?? "").includes("Maximum update depth"))) renderLoops++;
           if (m.id && pending.has(m.id)) {
             const { resolve, reject } = pending.get(m.id);
             pending.delete(m.id);
@@ -56,6 +60,7 @@ async function connect() {
   throw new Error("could not reach Chromium");
 }
 const send = await connect();
+await send("Runtime.enable");
 const js = async (expression) => {
   const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -229,6 +234,11 @@ const SCREENS_ALL = [
   ["bet Card: lost", "/dev/predict/lost"],
   ["bet Card: cancelled", "/dev/predict/cancelled"],
   ["bet Card: not placed", "/dev/predict/failed"],
+  ["bet Card: simulated, open", "/dev/predict/open?sim"],
+  ["bet Card: simulated, won", "/dev/predict/won?sim"],
+  ["bet Card: simulated, claimed", "/dev/predict/paid?sim"],
+  ["sale question", "/dev/screens/sale-confirm"],
+  ["sold, with a bet", "/dev/screens/sold?bet"],
   ["live Card, long", "/dev/forfeit/live"],
   ["live Card, short", "/dev/forfeit/short"],
   ["live Card, overdue", "/dev/forfeit/overdue"],
@@ -266,8 +276,10 @@ async function open(path, w, h, scale) {
 for (const [mode, scale] of MODES) {
   for (const [w, h] of SIZES) {
     for (const [name, path] of SCREENS) {
+      renderLoops = 0;
       await open(path, w, h, scale);
       const issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
+      if (renderLoops > 0) issues.push("the screen never settles: an effect keeps setting its own state (see the browser console)");
       report(issues.length === 0, `${w}x${h}, ${mode}: ${name}`, issues.slice(0, 4).join("; "));
       if (issues.length && SHOTS) await shot(`layout-${name.replace(/[^a-z]+/gi, "-")}-${w}x${h}-${scale}.png`);
     }

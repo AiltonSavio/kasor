@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
-import { collectClaim, readClaimBalance } from "@/lib/claim";
+import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
@@ -484,7 +484,7 @@ export function LoanView({ card }: { card: string }) {
       const signature = await collectClaim(wallet);
       saveReceipt(wallet.address, "collect", signature);
       setCollectSignature(signature);
-      setCollected(amount);
+      setCollected((await collectedAmount(signature, wallet.address)) ?? amount);
       await refreshClaim();
     } catch (e) {
       setError(describeError(e));

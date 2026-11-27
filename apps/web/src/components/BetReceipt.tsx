@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import { formatUsdc } from "@/lib/money";
+import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
 import { betOutcome } from "@/lib/predict/outcome";
 import { betSummary, listBets, type PlacedBet, type StoredBet } from "@/lib/predict/store";
-import { receiptBetLine } from "@/lib/predict/words";
+import { betIsOver, receiptBetLine } from "@/lib/predict/words";
 import { type BetRead, readBetState } from "@/lib/predictRun";
 import { betPath } from "@/lib/routes";
 import { SIMULATED_TAG } from "@/lib/simulated";
@@ -65,6 +66,9 @@ export function CardBets({ card }: { card: string }) {
         const read = await readBetState(bet);
         if (cancelled) return;
         setBets((current) => current.map((b) => (b.bet === bet ? { bet, read } : b)));
+        // one keyless read in two seconds: a bet still running was read from the venue
+        if (!betIsOver(read.state)) await new Promise((resolve) => setTimeout(resolve, LIVE_READ_GAP_MS));
+        if (cancelled) return;
       }
     })();
     return () => {

@@ -271,15 +271,11 @@ describe("placing a bet in the sandbox", () => {
     }
   });
 
-  it("falls back to the listed price when the market cannot be read", async () => {
+  it("places nothing at the listed price when the market cannot be read, after asking again past the rate limit", async () => {
     const saved: StoredBet[] = [];
-    const d = {
-      ...deps(saved),
-      getMarket: async () => {
-        throw new Error("down");
-      },
-    };
-    await runBet({
+    const waits: number[] = [];
+    let reads = 0;
+    const out = await runBet({
       wallet: wallet(),
       card: CARD,
       loanNumber: 7n,
@@ -288,9 +284,65 @@ describe("placing a bet in the sandbox", () => {
       network: "devnet",
       onProgress: () => {},
       confirm: yes,
-      deps: d,
+      deps: {
+        ...deps(saved),
+        getMarket: async () => {
+          reads++;
+          throw new Error("429");
+        },
+        sleep: async (ms) => void waits.push(ms),
+      },
     });
-    expect(saved[0].kind === "stand-in" && saved[0].bet.priceUsd).toBe(710_000n);
+    expect(reads).toBe(3);
+    expect(waits).toEqual([2_300, 2_300]);
+    expect(saved).toHaveLength(0);
+    expect(out).toEqual({
+      ok: false,
+      message:
+        "We could not read this market's price just now. Try again in a moment. The bet was not placed. The USDC you borrowed is in your wallet.",
+    });
+  });
+
+  it("a read that fails once is asked again, and the bet is placed at the price it then gives", async () => {
+    const saved: StoredBet[] = [];
+    let reads = 0;
+    const out = await runBet({
+      wallet: wallet(),
+      card: CARD,
+      loanNumber: 7n,
+      pick,
+      title: "t",
+      network: "devnet",
+      onProgress: () => {},
+      confirm: yes,
+      deps: {
+        ...deps(saved),
+        getMarket: async () => {
+          if (reads++ === 0) throw new Error("429");
+          return live;
+        },
+        sleep: async () => {},
+      },
+    });
+    expect(out.ok).toBe(true);
+    expect(saved[0].kind === "stand-in" && saved[0].bet.priceUsd).toBe(700_000n);
+  });
+
+  it("a market with no price for the chosen side takes no bet, whatever the list said", async () => {
+    const saved: StoredBet[] = [];
+    const out = await runBet({
+      wallet: wallet(),
+      card: CARD,
+      loanNumber: 7n,
+      pick,
+      title: "t",
+      network: "devnet",
+      onProgress: () => {},
+      confirm: yes,
+      deps: { ...deps(saved), getMarket: async () => ({ ...live, yesPriceUsd: null }) },
+    });
+    expect(out.ok).toBe(false);
+    expect(saved).toHaveLength(0);
   });
 
   it("goes through the states of a real bet as time passes and the real result arrives", async () => {
@@ -522,6 +574,26 @@ describe("the sandbox quote is protected from the ticket to the position", () =>
         deps: { getMarket: marketAt(460_000n), now: () => DOWN.closeTime + 1n },
       });
       expect(out).toEqual({ ok: false, cancelled: false, message: "This market has closed." });
+    });
+
+    it("a market that cannot be read stops the borrow: the ticket's terms are never held against themselves", async () => {
+      const out = await checkBetBeforeLoan({
+        pick: downPick,
+        network: "devnet",
+        confirm: yes,
+        deps: {
+          getMarket: async () => {
+            throw new Error("429");
+          },
+          sleep: async () => {},
+          now: () => T0 + 5n,
+        },
+      });
+      expect(out).toEqual({
+        ok: false,
+        cancelled: false,
+        message: "We could not read this market's price just now. Try again in a moment.",
+      });
     });
 
     it("on the real route the server's quote is held against the accepted terms the same way", async () => {

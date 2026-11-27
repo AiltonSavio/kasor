@@ -88,7 +88,14 @@ export type RunDeps = {
   getMarket?: (marketId: string) => Promise<LiveMarket>;
   /** The rounds switch, replaced in tests. */
   roundsEnabled?: boolean;
+  /** The pause between two reads of a market that could not be read, replaced in tests. */
+  sleep?: (ms: number) => Promise<void>;
 };
+
+/** A market that could not be read is asked again this many times in all, each spaced past the keyless limit of one read in two seconds. */
+const MARKET_READS = 3;
+const MARKET_READ_GAP_MS = 2_300;
+const MARKET_UNREAD = "We could not read this market's price just now. Try again in a moment.";
 
 const nowSeconds = () => BigInt(Math.floor(Date.now() / 1000));
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
@@ -109,26 +116,37 @@ const REFUSALS: Record<OrderRefusal["kind"], string> = {
 type SandboxQuote = { ok: true; bet: SimBet; terms: BetTerms } | { ok: false; message: string };
 
 /**
- * The sandbox bet as it would be placed this second: bought at the real market's price now (the listed price when the market
- * cannot be read), or a refusal when the market has closed.
+ * The sandbox bet as it would be placed this second: bought at the real market's price now, or a refusal when the market has
+ * closed, has no price for the side, or cannot be read. A market that cannot be read is asked again (the venue allows one read
+ * in two seconds, and the ticket's own read may have just been made); if it still cannot, there is no bet: the listed price can
+ * be over a minute old, and a bet at it would be held against nothing but itself.
  */
 async function sandboxQuote(pick: BetPick, now: bigint, deps: RunDeps): Promise<SandboxQuote> {
+  const read = deps.getMarket ?? ((id: string) => getMarket(id, deps.fetch));
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   let live: LiveMarket | undefined;
-  try {
-    live = await (deps.getMarket ?? ((id: string) => getMarket(id, deps.fetch)))(pick.option.marketId);
-  } catch {
-    live = undefined;
+  for (let attempt = 0; attempt < MARKET_READS && !live; attempt++) {
+    if (attempt > 0) await sleep(MARKET_READ_GAP_MS);
+    try {
+      live = await read(pick.option.marketId);
+    } catch {
+      live = undefined;
+    }
   }
-  const closeTime = live?.closeTime ?? pick.option.closeTime;
-  if (live?.result != null || live?.open === false || closeTime <= now) {
+  if (!live) return { ok: false, message: MARKET_UNREAD };
+  const closeTime = live.closeTime ?? pick.option.closeTime;
+  if (live.result != null || !live.open || closeTime <= now) {
     return { ok: false, message: REFUSALS["market-closed"] };
+  }
+  if ((pick.side === "yes" ? live.yesPriceUsd : live.noPriceUsd) === null) {
+    return { ok: false, message: REFUSALS["market-unavailable"] };
   }
   const bet = placeSimulatedBet({
     market: {
       marketId: pick.option.marketId,
       closeTime,
-      yesPriceUsd: live?.yesPriceUsd ?? pick.option.yesPriceUsd,
-      noPriceUsd: live?.noPriceUsd ?? pick.option.noPriceUsd,
+      yesPriceUsd: live.yesPriceUsd,
+      noPriceUsd: live.noPriceUsd,
     },
     side: pick.side,
     amount: pick.amount,

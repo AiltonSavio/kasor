@@ -16,7 +16,12 @@ export function formatUsdc(baseUnits: bigint): string {
  * 13.8168 USDC reads "$13.82". With what is received rounded down, a sale's lines add up to the cent.
  */
 export function formatOwed(baseUnits: bigint): string {
-  return formatUsdc(((baseUnits + CENT - 1n) / CENT) * CENT);
+  return formatUsdc(owedToTheCent(baseUnits));
+}
+
+/** An amount owed, rounded up to the cent, in base units: what `formatOwed` shows, for totals that must add up to their rows. */
+export function owedToTheCent(baseUnits: bigint): bigint {
+  return ((baseUnits + CENT - 1n) / CENT) * CENT;
 }
 
 /** The exact amount with every decimal the chain moved, for checking against an explorer: "59.1832 USDC", "73 USDC". */

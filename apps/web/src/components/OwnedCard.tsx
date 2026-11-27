@@ -8,7 +8,7 @@ import { type BorrowOutcome, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
-import { describeError, type Reveal, sellCard } from "@/lib/flow";
+import { describeError, type Reveal, SalePriceChanged, sellCard } from "@/lib/flow";
 import { browserStore, recordSold } from "@/lib/history";
 import { takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
@@ -21,6 +21,7 @@ import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
+import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
 import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
 import { handOverToCard, startWait, type WaitEvent, type WaitState, waitReduce } from "@/lib/wait";
@@ -107,7 +108,7 @@ export function OwnedCard({
     setBusy(true);
     setError(undefined);
     try {
-      const { refund, signature } = await sellCard(wallet, card);
+      const { refund, signature } = await sellCard(wallet, card, reveal.buyback);
       saveReceipt(card, "sale", signature);
       setSoldReceipt(loadReceipt(card, "sale"));
       recordSold(browserStore(), wallet.address, {
@@ -121,6 +122,8 @@ export function OwnedCard({
       setSold(refund);
     } catch (e) {
       setError(describeError(e));
+      // the button named a price Collector Crypt no longer offers: read the Card again so it names the new one
+      if (e instanceof SalePriceChanged) void onChanged();
     } finally {
       setBusy(false);
     }
@@ -148,6 +151,14 @@ export function OwnedCard({
     if (!wallet || !retry || busy) return;
     setBusy(true);
     setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
+    // The Loan the bet is for must still be open: left up past the Deadline, the Card may have been sold meanwhile, and a
+    // bet placed then would be for a Loan that no longer exists.
+    const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
+    if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
+      setBusy(false);
+      goToCard();
+      return;
+    }
     const placed = await runBet({
       wallet,
       card,
@@ -386,6 +397,7 @@ function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): st
     return [
       `Entry ${formatUsdc(t.entryPrice)}`,
       `Liquidation ${formatUsdc(liquidationPriceOf(t.side, t.leverage, t.entryPrice))}`,
+      SIMULATED_RESULT_LINE,
     ];
   }
   const b = outcome.bet;
@@ -395,5 +407,6 @@ function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): st
   return [
     ...(pays ? [paysLine(b.label, formatUsdc(pays))] : []),
     ...(waiting ? ["Waiting for the order to fill"] : []),
+    ...(b.kind === "stand-in" ? [SIMULATED_RESULT_LINE] : []),
   ];
 }
