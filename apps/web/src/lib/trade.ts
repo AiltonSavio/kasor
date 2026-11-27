@@ -1,4 +1,5 @@
 import type { Side } from "./borrow";
+import { type LoanRef, loanKey, rememberLastLoan } from "./loanRef";
 import { MARKETS, type MarketKey, marketOf } from "./markets";
 
 export type TradeStatus = "requested" | "open" | "closed";
@@ -10,6 +11,8 @@ export type TradeStatus = "requested" | "open" | "closed";
 export type SimulatedTrade = {
   simulated: true;
   card: string;
+  /** The Loan the trade was made with: a Card can back several Loans, one after another. */
+  loanNumber: bigint;
   /** The perp market the trade follows. A trade remembered before markets existed has none and reads as the default. */
   market: MarketKey;
   side: Side;
@@ -50,6 +53,7 @@ export type FilledTrade = SimulatedTrade & { entryPrice: bigint };
 
 export function requestSimulatedTrade(input: {
   card: string;
+  loanNumber: bigint;
   market: MarketKey;
   side: Side;
   leverage: number;
@@ -59,6 +63,7 @@ export function requestSimulatedTrade(input: {
   return {
     simulated: true,
     card: input.card,
+    loanNumber: input.loanNumber,
     market: input.market,
     side: input.side,
     leverage: input.leverage,
@@ -81,6 +86,7 @@ export function closeTrade(trade: SimulatedTrade, price: bigint, now: number): F
 /** Request and fill in one step, for callers that already have the price. */
 export function openSimulatedTrade(input: {
   card: string;
+  loanNumber: bigint;
   market: MarketKey;
   side: Side;
   leverage: number;
@@ -126,10 +132,12 @@ export function markTrade(trade: FilledTrade, price: bigint): Mark {
   };
 }
 
-const KEY = (card: string) => `card-margin:simulated-trade:${card}`;
+/** Where an earlier build remembered a trade, per Card. */
+const LEGACY_KEY = (card: string) => `card-margin:simulated-trade:${card}`;
 
-type Stored = Omit<SimulatedTrade, "collateral" | "entryPrice" | "exitPrice" | "market"> & {
+type Stored = Omit<SimulatedTrade, "collateral" | "entryPrice" | "exitPrice" | "market" | "loanNumber"> & {
   market?: string;
+  loanNumber?: string;
   collateral: string;
   entryPrice?: string;
   exitPrice?: string;
@@ -139,21 +147,24 @@ export function saveTrade(trade: SimulatedTrade): void {
   try {
     const stored: Stored = {
       ...trade,
+      loanNumber: trade.loanNumber.toString(),
       collateral: trade.collateral.toString(),
       entryPrice: trade.entryPrice?.toString(),
       exitPrice: trade.exitPrice?.toString(),
     };
-    localStorage.setItem(KEY(trade.card), JSON.stringify(stored));
+    localStorage.setItem(loanKey("simulated-trade", trade), JSON.stringify(stored));
+    rememberLastLoan({ card: trade.card, loanNumber: trade.loanNumber });
   } catch {
     // storage can be blocked; the trade is then not remembered
   }
 }
 
-/** Reads a saved trade; one saved by the first build (no status) is an open trade. */
-export function parseStoredTrade(raw: string): SimulatedTrade {
+/** Reads a saved trade; one saved by the first build (no status) is an open trade, one saved per Card takes `loanNumber`. */
+export function parseStoredTrade(raw: string, loanNumber?: bigint): SimulatedTrade {
   const s = JSON.parse(raw) as Stored & { openedAt?: number };
   return {
     ...s,
+    loanNumber: s.loanNumber === undefined ? (loanNumber ?? 0n) : BigInt(s.loanNumber),
     market: marketOf(s.market).key,
     collateral: BigInt(s.collateral),
     entryPrice: s.entryPrice === undefined ? undefined : BigInt(s.entryPrice),
@@ -163,10 +174,21 @@ export function parseStoredTrade(raw: string): SimulatedTrade {
   };
 }
 
-export function loadTrade(card: string): SimulatedTrade | undefined {
+/**
+ * The trade made with this Loan. A trade an earlier build remembered per Card is this Loan's only when it was requested after the
+ * Loan was drawn (an older one belongs to an earlier Loan of the same Card); it is then moved to this Loan.
+ */
+export function loadTrade(ref: LoanRef): SimulatedTrade | undefined {
   try {
-    const raw = localStorage.getItem(KEY(card));
-    return raw ? parseStoredTrade(raw) : undefined;
+    const raw = localStorage.getItem(loanKey("simulated-trade", ref));
+    if (raw) return parseStoredTrade(raw);
+    const legacy = localStorage.getItem(LEGACY_KEY(ref.card));
+    if (!legacy || ref.drawnAt === undefined) return undefined;
+    const trade = parseStoredTrade(legacy, ref.loanNumber);
+    if (trade.requestedAt < Number(ref.drawnAt) * 1000) return undefined;
+    saveTrade(trade);
+    localStorage.removeItem(LEGACY_KEY(ref.card));
+    return trade;
   } catch {
     return undefined;
   }

@@ -59,6 +59,11 @@ export interface RipSceneOptions {
   getTickerText?: () => string;
   font?: string;
   onPhase?: (phase: Phase) => void;
+  /**
+   * Leave the warm-up draw to `warmUp()`. Building the scene and warming it in one go is one long frame on a phone (about
+   * 0.75 to 1.1 s on a Seeker); a caller that builds, lets a frame pass, and then warms keeps each piece short.
+   */
+  deferWarm?: boolean;
 }
 
 const CAMERA_Z = CAMERA.z;
@@ -112,8 +117,15 @@ function glowTexture(ring: boolean): THREE.DataTexture {
   return texture;
 }
 
-/** One deformable sheet of the pouch: a grid whose vertices are rewritten every frame. */
-function sheetMesh(grid: Grid, material: THREE.Material): { mesh: THREE.Mesh; positions: Float32Array } {
+/**
+ * One deformable sheet of the pouch: a grid whose vertices are rewritten every frame. It has a normal attribute from the start
+ * (filled in each frame): a lit material compiled for a geometry without normals is compiled flat-shaded, which has no `vNormal`
+ * for the rim shading below, and fails to compile (the warm-up render reached it before the first frame's normals).
+ */
+export function sheetMesh(
+  grid: Grid,
+  material: THREE.Material,
+): { mesh: THREE.Mesh; positions: Float32Array } {
   const geometry = new THREE.BufferGeometry();
   const n = (grid.cols + 1) * (grid.rows + 1);
   const positions = new Float32Array(n * 3);
@@ -121,6 +133,9 @@ function sheetMesh(grid: Grid, material: THREE.Material): { mesh: THREE.Mesh; po
   attribute.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute("position", attribute);
   geometry.setAttribute("uv", new THREE.BufferAttribute(grid.uvs, 2));
+  const normals = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+  normals.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("normal", normals);
   geometry.setIndex(new THREE.BufferAttribute(grid.indices, 1));
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
@@ -154,8 +169,6 @@ export class RipScene {
   private readonly stripMaterial: THREE.MeshStandardMaterial;
   private readonly seam: THREE.Sprite;
   private readonly hintDot: THREE.Sprite;
-  private readonly spill: THREE.Sprite;
-  private readonly spillLight: THREE.PointLight;
   private readonly motes: THREE.Points;
   private readonly moteMaterial: THREE.ShaderMaterial;
   private readonly card = new THREE.Group();
@@ -184,6 +197,7 @@ export class RipScene {
    * slab has been built (never inside the sequence). Nothing is created in the frame loop after this.
    */
   private warm(): void {
+    const startedAt = performance.now();
     const parts: THREE.Object3D[] = [
       this.fragments.group,
       this.card,
@@ -205,7 +219,11 @@ export class RipScene {
       o.visible = was[i] ?? false;
     });
     this.glass.visible = glassWas;
+    this.warmMs = performance.now() - startedAt;
   }
+
+  /** How long the last warm-up draw took, for the profile of the opening screen. */
+  warmMs = 0;
 
   /** The scene's own clock: it advances a little at a time while rendering. */
   private timeMs = 0;
@@ -332,16 +350,11 @@ export class RipScene {
     this.hintDot = sprite(0, 0.16);
     this.seam = sprite(0, 0.3, accent.clone().lerp(new THREE.Color(0xffffff), 0.5).getHex());
     this.seam.renderOrder = 5;
-    this.spill = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xffffff), 0.25).getHex());
-    this.spill.material.depthTest = false;
-    this.spill.renderOrder = 5;
-    this.spill.position.set(0, TEAR_Y + 0.03, 0.12);
-    this.spillLight = new THREE.PointLight(accent.clone().lerp(new THREE.Color(0xffffff), 0.15), 0, 4, 1.4);
-    this.spillLight.position.set(0, TEAR_Y + 0.1, 0.5);
-    this.pack.add(this.hintDot, this.seam, this.spill);
+    // No light in the pack's open mouth: Ailton, 2026-11-26, "when I open the pack, there's a small glow that goes on top of the
+    // card. Can you remove that?" (it was a sprite and a point light at the tear line, lit once the seal was open).
+    this.pack.add(this.hintDot, this.seam);
     // The light is in the scene, not in the pack: when the pack goes, the number of lights must not change, or every lit
     // material is compiled again in the middle of the sequence.
-    this.scene.add(this.spillLight);
     this.pack.position.set(0, PACK_Y, 0);
     this.pack.scale.setScalar(PACK_SCALE);
     this.scene.add(this.pack);
@@ -412,6 +425,36 @@ export class RipScene {
 
     this.resize(options.width, options.height);
     this.writePouch(restState(0));
+    if (!options.deferWarm) this.warm();
+  }
+
+  /**
+   * The warm-up, for a scene built with `deferWarm`: the programs are compiled first without holding the main thread where the
+   * browser can do that (it compiles them beside the page and says when they are ready), then everything is drawn once as
+   * `warm` does, which by then only uploads the textures and buffers.
+   */
+  async warmUp(): Promise<void> {
+    const parts: THREE.Object3D[] = [
+      this.fragments.group,
+      this.card,
+      this.ribbon.group,
+      this.cardGlow,
+      this.pack,
+    ];
+    const was = parts.map((o) => o.visible);
+    const glassWas = this.glass.visible;
+    for (const o of parts) o.visible = true;
+    this.glass.visible = true;
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      // a renderer that cannot compile ahead compiles in the warm-up draw below, as before
+    } finally {
+      parts.forEach((o, i) => {
+        o.visible = was[i] ?? false;
+      });
+      this.glass.visible = glassWas;
+    }
     this.warm();
   }
 
@@ -750,19 +793,13 @@ export class RipScene {
     this.stripMaterial.opacity = drop.opacity;
     this.strip.mesh.visible = (torn ? drop.opacity > 0.01 : true) && (torn || this.tear.front > 0 || whole);
 
-    // Where the seal is splitting, a thread of light shows; once open, a little light shows in the mouth until the pack is gone.
+    // Where the seal is splitting, a thread of light shows under the finger; it is gone once the seal is open.
     const seamX = (this.tear.side === "left" ? this.tear.front - 0.5 : 0.5 - this.tear.front) * POUCH.width;
     this.seam.position.set(seamX, TEAR_Y + 0.02, 0.05);
     (this.seam.material as THREE.SpriteMaterial).opacity = torn
       ? 0
       : 0.7 * smooth(0.02, 0.15, this.tear.front);
     const charge = smooth(1250, HOLD_AT_MS, e);
-    const open = torn && !burst.started ? 0.45 * smooth(0, 300, e) + 0.55 * charge : 0;
-    (this.spill.material as THREE.SpriteMaterial).opacity = 0.5 * open;
-    this.spill.scale.set(1.1, 0.55, 1);
-    this.spill.visible = open > 0.01;
-    this.spillLight.intensity = 5 * open;
-    this.pack.localToWorld(this.spillLight.position.set(0, TEAR_Y + 0.1, 0.5));
 
     // A hint dot sweeps the seal while nothing has begun.
     const hinting = whole && this.tear.mode === "idle" && !this.finger;

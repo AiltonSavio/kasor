@@ -1,34 +1,30 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { buybackShare } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
-import { NETWORK } from "@/lib/config";
+import { WINDOW_SECS } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
-import { valueBar, windowFraction } from "@/lib/ownedBars";
+import { valueBar } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
-import { CARDS } from "@/lib/routes";
 import type { CardDetails } from "@/server/cardData";
+import { CardStage } from "./CardStage";
+import { CardZoom } from "./CardZoom";
+import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
-import { Meter } from "./Meter";
+import { Info } from "./Info";
+import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 
-const TIER_NAMES: Record<string, string> = {
-  common: "Common",
-  uncommon: "Uncommon",
-  rare: "Rare",
-  epic: "Epic",
-};
-/** How long a Buyback Window is: 30 days on devnet, 72 hours on mainnet. */
-const WINDOW_MS = (NETWORK === "mainnet" ? 72 * 3600 : 30 * 86_400) * 1000;
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
 type Props = {
@@ -47,6 +43,8 @@ type Props = {
   justRipped?: boolean;
   onBorrow?: () => void;
   note?: string;
+  /** The bets placed with this Card on Loans that are now closed. */
+  bets?: React.ReactNode;
 };
 
 /** A Card she owns: slab, what it is, where the pull sits, what it is worth and can borrow, the window; Borrow and Sell pinned. */
@@ -62,6 +60,7 @@ export function OwnedScreen({
   justRipped,
   onBorrow,
   note,
+  bets,
 }: Props) {
   const [details, setDetails] = useState<CardDetails>();
   const [limits, setLimits] = useState<LimitsRead>();
@@ -99,21 +98,18 @@ export function OwnedScreen({
       ? valueBar({ insured, buyback, borrowUpTo })
       : undefined;
   const left = windowLeft(reveal.buybackEndsAt, now);
-  const used = windowFraction(reveal.buybackEndsAt, now, WINDOW_MS);
   const pop = details?.population;
   const price = formatUsdc(reveal.buyback);
+  const share = buybackShare({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
 
   return (
     <div className="card-page">
       <div className="card-page-grid">
-        <div className="card-page-slab">
-          <Link href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
-          </Link>
-          <GlowSlab url={reveal.card.imageUrl} name={name} ring />
-        </div>
+        <CardStage>
+          <CardZoom url={reveal.card.imageUrl} name={name}>
+            <GlowSlab url={reveal.card.imageUrl} name={name} ring />
+          </CardZoom>
+        </CardStage>
 
         <div className="card-page-body owned-body">
           <div className="owned-head">
@@ -141,15 +137,24 @@ export function OwnedScreen({
           </div>
 
           <div className="stat-row">
-            {insured !== undefined ? <Tile label="Insured value" value={dollars(insured)} /> : null}
+            {insured !== undefined ? (
+              <Tile
+                label="Insured value"
+                value={dollars(insured)}
+                info={
+                  <ExplorerLink
+                    signature={receipt?.signature}
+                    network={receipt?.network ?? "devnet"}
+                    what="purchase"
+                  />
+                }
+              />
+            ) : null}
             <Tile
               label="Buyback Price"
-              value={
-                <>
-                  {price}
-                  {pack ? <span className="stat-sub"> · {pack.buybackPct}%</span> : null}
-                </>
-              }
+              value={price}
+              info={share ? <Info label="the Buyback Price">{share.info}</Info> : undefined}
+              below={share ? <span className="stat-share">{share.text}</span> : undefined}
             />
             {borrowUpTo !== undefined ? (
               <Tile label="Borrow up to" value={formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} wide />
@@ -158,14 +163,23 @@ export function OwnedScreen({
 
           {standing && pack ? (
             <section className="owned-section">
-              <h2 className="block-title">Where this pull sits in its pack</h2>
+              <h2 className="block-title">
+                Where this pull sits in its pack
+                <Info label="where this pull sits">
+                  From the pack's published odds and tier value ranges.
+                </Info>
+              </h2>
               <div className="tier-tiles">
                 {[...pack.tiers]
                   .sort((a, b) => a.from - b.from)
                   .map((t) => (
-                    <div key={t.key} className={t.key === standing.tier ? "tier-tile here" : "tier-tile"}>
+                    <div
+                      key={t.key}
+                      className={t.key === standing.tier ? "tier-tile here" : "tier-tile"}
+                      style={tierStyle(t.key)}
+                    >
                       <span className="tier-tile-top">
-                        <span className="tier-tile-name">{TIER_NAMES[t.key] ?? t.key}</span>
+                        <span className="tier-tile-name">{TIERS[t.key].name}</span>
                         <Pill>{Math.round(t.odds * 100)}%</Pill>
                         {t.key === standing.tier ? (
                           <span className="tier-check" role="img" aria-label="This Card">
@@ -184,7 +198,6 @@ export function OwnedScreen({
                 {" · "}
                 {standing.timesPackPrice.toFixed(1)}x the pack price
               </p>
-              <p className="muted source">From the pack's published odds and tier value ranges.</p>
             </section>
           ) : null}
 
@@ -199,8 +212,12 @@ export function OwnedScreen({
           {left ? (
             <div className="stat-tile wide window-tile">
               <span className="stat-label">Buyback Window</span>
-              <span className="stat-chip">{left}</span>
-              <Meter fraction={used ?? 0} />
+              <Countdown
+                kind="window"
+                endsAt={Math.floor((reveal.buybackEndsAt?.getTime() ?? 0) / 1000)}
+                startsAt={Math.floor((reveal.buybackEndsAt?.getTime() ?? 0) / 1000) - WINDOW_SECS}
+                size="large"
+              />
             </div>
           ) : null}
 
@@ -209,11 +226,7 @@ export function OwnedScreen({
           ) : null}
 
           {note ? <p className="muted">{note}</p> : null}
-          <ExplorerLink
-            signature={receipt?.signature}
-            network={receipt?.network ?? "devnet"}
-            what="purchase"
-          />
+          {bets}
           <PinnedBar className="action-bar">
             {error ? (
               <p className="error" role="alert">
@@ -245,7 +258,7 @@ export function OwnedScreen({
                 disabled={selling || !canAct || kept}
                 onClick={onSell}
               >
-                {selling ? "Selling your Card" : `Sell for ${price}`}
+                {selling ? <Pending>Selling your Card</Pending> : `Sell for ${price}`}
               </button>
             </div>
           </PinnedBar>

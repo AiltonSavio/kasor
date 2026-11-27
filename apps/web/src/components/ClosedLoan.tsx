@@ -2,9 +2,11 @@ import Link from "next/link";
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
-import { formatUsdc } from "@/lib/money";
+import { formatExact, formatUsdc } from "@/lib/money";
+import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
 import { CardImage } from "./CardImage";
 import { ExplorerLink } from "./ExplorerLink";
+import { Check } from "./Pending";
 import { Stage } from "./Stage";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
@@ -43,7 +45,7 @@ export function ClosedLoan(p: {
   const sold = !p.mine && !becameOurs && (p.hadTrade || p.exit?.kind === "settled");
   return (
     <main className="screen">
-      <Stage badge={null}>
+      <Stage back badge={null}>
         <CardImage url={p.imageUrl} name={p.name} dim={sold || becameOurs} />
       </Stage>
       <div className="below center">
@@ -61,34 +63,36 @@ export function ClosedLoan(p: {
                 ? p.exitRead
                   ? exitMessage(p.exit, p.claimLeft)
                   : "Checking what happened to this Loan."
-                : "This Card has no Loan: it was returned or sold."}
-        </p>
-        {p.steps}
-        {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
-        <div className="explorer-links">
+                : "This Card has no Loan: it was returned or sold."}{" "}
           <ExplorerLink
             signature={p.exit?.signature}
             network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
             what={exitWhat(p.exit)}
-            showWhat={p.collectSignature !== undefined}
           />
-          <ExplorerLink
-            signature={p.collectSignature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what="collection"
-            showWhat
-          />
-        </div>
+        </p>
+        {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
         {p.collected !== undefined && p.claimable === 0n ? (
-          <p className="collected" role="status">
-            Collected {formatUsdc(p.collected)}. It is in your wallet.
-          </p>
+          <>
+            <p className="collected" role="status">
+              <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
+              <ExplorerLink
+                signature={p.collectSignature}
+                network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+                what="collection"
+              />
+            </p>
+            <p className="paid-line">
+              <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
+              <span className="confirm-exact">{formatExact(p.collected)}</span>
+            </p>
+          </>
         ) : null}
         {p.error ? (
           <p className="error" role="alert">
             {p.error}
           </p>
         ) : null}
+        {p.steps}
       </div>
       <div className="actions">
         {p.claimable > 0n ? (

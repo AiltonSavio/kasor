@@ -2,28 +2,30 @@
 
 import { address } from "@solana/kit";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
-import { collectClaim, readClaimBalance } from "@/lib/claim";
+import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
-import { fetchLastExit, type LoanExit } from "@/lib/exit";
+import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
-import { reclaimOutcome, settleOutcome } from "@/lib/live";
+import { reclaimOutcome } from "@/lib/live";
+import { type LoanRef, lastLoan, refOf } from "@/lib/loanRef";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { watchLoan } from "@/lib/loanWatch";
 import { DEFAULT_MARKET } from "@/lib/markets";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { getPositions } from "@/lib/predict/api";
 import { recoverBet } from "@/lib/predict/recover";
 import { type StoredBet, saveBet, takenPositions } from "@/lib/predict/store";
-import { receiptBetLine } from "@/lib/predict/words";
 import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
-import { saveReceipt } from "@/lib/receipts";
+import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
+import { offerExpired, prepareSale, type SaleOffer, singleFlight } from "@/lib/sale";
+import { SIMULATED_TAG } from "@/lib/simulated";
 import {
   closeTrade,
   fetchMarketPrice,
@@ -36,19 +38,23 @@ import {
 } from "@/lib/trade";
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
+import { BetReceipt } from "./BetReceipt";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
 import { ExplorerLink } from "./ExplorerLink";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
+import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
+import { CardScreenSkeleton } from "./Skeletons";
+import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
-import { useReceipt } from "./useReceipt";
+import { useLoanReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
 type Result =
   | { kind: "returned"; headline: string; line: string; signature?: string }
-  | { kind: "sold"; headline: string; line: string; price: bigint; signature?: string };
+  | { kind: "sold"; price: bigint; receive: bigint; signature?: string };
 
 const STEPS = [
   { key: "requested", label: "Order sent" },
@@ -56,11 +62,14 @@ const STEPS = [
   { key: "closed", label: "Closed" },
 ] as const;
 
-/** The three separate states of the simulated order, with its prices. */
+/** The three separate states of the simulated order, with its prices, under a head that says the trade is simulated. */
 function TradeSteps({ trade }: { trade: SimulatedTrade }) {
   const at = STEPS.findIndex((s) => s.key === trade.status);
   return (
     <div className="steps-trade">
+      <p className="receipt-block-head">
+        Your trade <span className="sim-tag">{SIMULATED_TAG}</span>
+      </p>
       <ol aria-label="Order status">
         {STEPS.map((step, i) => (
           <li key={step.key} className={i <= at ? "done" : ""} aria-current={i === at ? "step" : undefined}>
@@ -86,18 +95,6 @@ const PLACING_READ: BetRead = {
   figures: { entryPriceUsd: null, markPriceUsd: null, valueUsd: null, pnlUsd: null, paysIfRightUsd: null },
 };
 
-/** Where the bet stands, in the Player's words, on the screens after an exit. */
-function BetSteps({ bet, read }: { bet: StoredBet; read: BetRead | undefined }) {
-  if (!read) return null;
-  return (
-    <div className="steps-trade">
-      <p className="bet-state">
-        {bet.kind === "failed" ? bet.message : receiptBetLine(read.state, formatUsdc)}
-      </p>
-    </div>
-  );
-}
-
 /**
  * The Loan for one Card, read from the chain: the live Card while it is drawn, the result of an exit, or what a Player
  * finds when someone else settled while they were away.
@@ -121,10 +118,16 @@ export function LoanView({ card }: { card: string }) {
   const [betRead, setBetRead] = useState<BetRead>();
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<Result>();
+  /** The question before a Card is given up: Collector Crypt's price, the Loan it repays and what is left. */
+  const [sale, setSale] = useState<SaleAsk>();
+  /** One action at a time: a second tap while a transaction is on its way sends nothing. */
+  const once = useMemo(() => singleFlight((run: () => Promise<void>) => run()), []);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [exit, setExit] = useState<LoanExit>();
   const [exitRead, setExitRead] = useState(false);
-  const borrowReceipt = useReceipt(card, "borrow");
+  /** The Loan this screen is about: the open one, or once it has closed, the Card's last Loan this browser remembers. */
+  const [ref, setRef] = useState<LoanRef>();
+  const borrowReceipt = useLoanReceipt(ref, "borrow");
 
   const viewer = wallet?.address;
   const load = useCallback(async () => {
@@ -135,8 +138,11 @@ export function LoanView({ card }: { card: string }) {
     ]);
     setLoan(l ?? null);
     setInfo(c);
-    setTrade(loadTrade(card));
-    setBet(loadBet(card));
+    // Trades and bets are remembered per Loan: a Card that backed an earlier Loan must not show that Loan's trade.
+    const r = l ? (l.state === "drawn" ? refOf(l) : undefined) : lastLoan(card);
+    setRef(r);
+    setTrade(r ? loadTrade(r) : undefined);
+    setBet(r ? loadBet(r) : undefined);
   }, [card, viewer]);
 
   useEffect(() => {
@@ -150,15 +156,19 @@ export function LoanView({ card }: { card: string }) {
   // shows the Loan alone.
   const loanDrawnAt = loan?.drawnAt;
   const loanPrincipal = loan?.principal;
+  const loanNumber = loan?.loanNumber;
   useEffect(() => {
     if (NETWORK !== "mainnet" || !wallet || loanDrawnAt === undefined || loanPrincipal === undefined) return;
-    if (loadBet(card) || loadTrade(card)) return;
+    if (loanNumber === undefined) return;
+    const here = { card, loanNumber, drawnAt: loanDrawnAt };
+    if (loadBet(here) || loadTrade(here)) return;
     let cancelled = false;
     getPositions(wallet.address)
       .then((positions) => {
-        if (cancelled || loadBet(card)) return;
+        if (cancelled || loadBet(here)) return;
         const found = recoverBet({
           card,
+          loanNumber,
           owner: wallet.address,
           drawnAt: loanDrawnAt,
           principal: loanPrincipal,
@@ -173,16 +183,16 @@ export function LoanView({ card }: { card: string }) {
     return () => {
       cancelled = true;
     };
-  }, [card, wallet, loanDrawnAt, loanPrincipal]);
+  }, [card, wallet, loanDrawnAt, loanPrincipal, loanNumber]);
 
   // The bet, if the Player placed one: read now and again as often as its state needs, until nothing more can change.
   const hasBet = bet !== undefined;
   useEffect(() => {
-    if (!hasBet) return;
+    if (!hasBet || !ref) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
-      const stored = loadBet(card);
+      const stored = loadBet(ref);
       if (!stored) return;
       const read = await readBetState(stored);
       if (cancelled) return;
@@ -195,7 +205,7 @@ export function LoanView({ card }: { card: string }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [hasBet, card]);
+  }, [hasBet, ref]);
 
   // While a Loan is open, read it again: the Bot may sell the Card at the Deadline while the screen is up, and then the
   // screen must show the sale, not a debt it can no longer repay.
@@ -360,18 +370,18 @@ export function LoanView({ card }: { card: string }) {
     return true;
   };
 
-  const reclaim = async () => {
+  const repayNow = async () => {
     if (!wallet || !loan) return;
     setBusy("reclaim");
     setError(undefined);
     try {
       const owed = loan.principal + loan.fee;
       if ((await usdcBalance(wallet.address)) < owed) {
-        throw new Error(`You need ${formatUsdc(owed)} of USDC in this wallet to take the Card back.`);
+        throw new Error(`You need ${formatOwed(owed)} of USDC in this wallet to take the Card back.`);
       }
       const pnl = mark?.pnl ?? 0n;
       const signature = await reclaimWithDebt(wallet, loan);
-      saveReceipt(card, "repay", signature);
+      saveLoanReceipt(refOf(loan), "repay", signature);
       closeSimulated();
       setResult({
         kind: "returned",
@@ -391,51 +401,92 @@ export function LoanView({ card }: { card: string }) {
     }
   };
 
-  const giveUp = async () => {
+  const repay = () => once(repayNow);
+
+  /**
+   * Give up the Card, first step: nothing is sold. Collector Crypt is asked what it pays now and the Player is shown that
+   * price, the Loan it repays and what is left, with a last button that names the amount.
+   */
+  const openSale = async () => {
+    if (!wallet || !loan || busy !== undefined) return;
+    setError(undefined);
+    setSale({ phase: "quoting" });
+    try {
+      const offer = await prepareSale(loan);
+      // Back was pressed while the price was asked for: the answer opens nothing.
+      setSale((s) => (s?.phase === "quoting" ? { phase: "ready", offer } : s));
+    } catch (e) {
+      if (await closedMeanwhile()) return setSale(undefined);
+      setSale((s) => (s ? { phase: "failed", message: describeError(e) } : s));
+    }
+  };
+
+  /** Give up the Card, last step: the sale at the Quote the Player was shown. */
+  const sellAt = async (shown: SaleOffer) => {
     if (!wallet || !loan) return;
     setBusy("settle");
     setError(undefined);
     try {
-      const { price: sold, signature } = await playerSettle(wallet, loan);
-      saveReceipt(card, "giveup", signature);
+      let offer = shown;
+      if (offerExpired(offer, Math.floor(Date.now() / 1000))) {
+        // The Quote ran out while the Player read it. A new one at the same price is the same sale; another price is put
+        // to them again instead of being sold at.
+        const fresh = await prepareSale(loan);
+        if (fresh.split.price !== offer.split.price) {
+          setSale({ phase: "ready", offer: fresh, changed: true });
+          return;
+        }
+        offer = fresh;
+      }
+      const { signature } = await playerSettle(wallet, loan, offer.quote);
+      saveLoanReceipt(refOf(loan), "giveup", signature);
+      // What the receipt says is what the chain did, from the sale's own event; the offer's arithmetic when it cannot be read.
+      const event = await fetchExitOf(signature);
+      const done =
+        event?.kind === "settled"
+          ? { price: event.price, received: event.toPlayer }
+          : { price: offer.split.price, received: offer.split.received };
       // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received.
-      const owedNow = loan.principal + loan.fee;
       recordSold(browserStore(), wallet.address, {
         card,
         name: info?.name ?? "Your Card",
         imageUrl: info?.imageUrl,
-        refund: (sold > owedNow ? sold - owedNow : 0n).toString(),
-        price: sold.toString(),
+        refund: done.received.toString(),
+        price: done.price.toString(),
         at: Date.now(),
         signature,
       });
       closeSimulated();
-      setResult({
-        kind: "sold",
-        signature,
-        price: sold,
-        ...settleOutcome({ price: sold, owed: loan.principal + loan.fee }),
-      });
+      setSale(undefined);
+      setResult({ kind: "sold", signature, price: done.price, receive: done.received });
       setLoan(null);
     } catch (e) {
-      setError(sendAndConfirmFailure(e) ?? describeError(e));
+      setSale(undefined);
+      if (!(await closedMeanwhile())) setError(sendAndConfirmFailure(e) ?? describeError(e));
     } finally {
       setBusy(undefined);
     }
   };
+  const confirmSale = () => {
+    if (sale?.phase !== "ready") return;
+    const { offer } = sale;
+    void once(() => sellAt(offer));
+  };
 
-  const claimWinnings = async () => {
+  const claimWinnings = () => once(claimNow);
+  const claimNow = async () => {
     if (!wallet || !bet || !betRead) return;
     setBusy("claim");
     setError(undefined);
     const out = await runClaim({ wallet, stored: bet, state: betRead.state, onProgress: () => undefined });
     if (!out.ok) setError(out.message);
-    const stored = loadBet(card);
+    const stored = ref ? loadBet(ref) : undefined;
     if (stored) setBetRead(await readBetState(stored));
     setBusy(undefined);
   };
 
-  const collect = async () => {
+  const collect = () => once(collectNow);
+  const collectNow = async () => {
     if (!wallet) return;
     setBusy("collect");
     setError(undefined);
@@ -444,7 +495,7 @@ export function LoanView({ card }: { card: string }) {
       const signature = await collectClaim(wallet);
       saveReceipt(wallet.address, "collect", signature);
       setCollectSignature(signature);
-      setCollected(amount);
+      setCollected((await collectedAmount(signature, wallet.address)) ?? amount);
       await refreshClaim();
     } catch (e) {
       setError(describeError(e));
@@ -452,6 +503,22 @@ export function LoanView({ card }: { card: string }) {
       setBusy(undefined);
     }
   };
+
+  // Arriving from the wait's failure with Repay or Give up the Card chosen there (`?then=`): the choice runs once the Loan is
+  // read, as if pressed here, and the address loses the parameter so a reload does not run it again.
+  const [then] = useState(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("then"),
+  );
+  const thenRan = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the Loan is read
+  useEffect(() => {
+    if (thenRan.current || !then || loan?.state !== "drawn" || !isPlayer || busy !== undefined) return;
+    thenRan.current = true;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (then === "repay") void repay();
+    // Give up chosen on the screen before: it opens the question with the sale's figures, and sells nothing by itself.
+    if (then === "giveup") void openSale();
+  }, [then, loan, isPlayer]);
 
   if (failed) {
     return (
@@ -462,39 +529,50 @@ export function LoanView({ card }: { card: string }) {
     );
   }
   if (loan === undefined || !info) {
-    return (
-      <main className="screen">
-        <h1 className="title">Loan</h1>
-        <p className="subtitle" aria-live="polite">
-          Opening your Card
-        </p>
-      </main>
-    );
+    return <CardScreenSkeleton label="Opening your Card" />;
   }
 
-  const art = (badge: React.ReactNode, dim = false) => (
-    <Stage badge={badge}>
-      <CardImage url={info.imageUrl} name={info.name} dim={dim} />
+  const art = (badge: React.ReactNode) => (
+    <Stage back badge={badge}>
+      <CardImage url={info.imageUrl} name={info.name} />
     </Stage>
   );
 
-  // A result: after an exit made here.
+  const resultSteps = trade ? (
+    <TradeSteps trade={trade} />
+  ) : bet ? (
+    <BetReceipt bet={bet} read={betRead} />
+  ) : null;
+  // A result: after an exit made here. A sale says its price and where the money went.
+  if (result?.kind === "sold") {
+    return (
+      <SoldView
+        name={info.name}
+        imageUrl={info.imageUrl}
+        price={result.price}
+        received={result.receive}
+        receipt={result.signature ? { signature: result.signature, network: NETWORK } : undefined}
+        done="/"
+      >
+        {resultSteps}
+      </SoldView>
+    );
+  }
   if (result) {
     return (
       <main className="screen">
-        {art(
-          result.kind === "sold" ? <Badge label="Sold for" amount={formatUsdc(result.price)} /> : null,
-          result.kind === "sold",
-        )}
+        {art(null)}
         <div className="below center">
           <h1 className="title">{result.headline}</h1>
-          <p className="subtitle">{result.line}</p>
-          {trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : null}
-          <ExplorerLink
-            signature={result.signature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what={result.kind === "sold" ? "sale" : "repayment"}
-          />
+          <p className="subtitle">
+            {result.line}{" "}
+            <ExplorerLink
+              signature={result.signature}
+              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+              what="repayment"
+            />
+          </p>
+          {resultSteps}
         </div>
         <div className="actions">
           <Link className="btn primary" href="/">
@@ -515,7 +593,7 @@ export function LoanView({ card }: { card: string }) {
         hadTrade={trade !== undefined || bet !== undefined}
         exit={exit}
         exitRead={exitRead}
-        steps={trade ? <TradeSteps trade={trade} /> : bet ? <BetSteps bet={bet} read={betRead} /> : undefined}
+        steps={resultSteps ?? undefined}
         error={error}
         claimable={claimable}
         claimLeft={claimRead}
@@ -555,44 +633,58 @@ export function LoanView({ card }: { card: string }) {
           { time: Math.floor(Date.now() / 1000), price: price ?? trade.entryPrice },
         )
       : [];
+  const saleDialog = (
+    <SaleConfirm
+      ask={sale}
+      selling={busy === "settle"}
+      onConfirm={confirmSale}
+      onBack={() => setSale(undefined)}
+    />
+  );
   if (bet && !trade) {
     return (
-      <PredictionLoan
-        name={info.name}
-        imageUrl={info.imageUrl}
-        loan={loan}
-        bet={bet}
-        read={betRead ?? PLACING_READ}
-        receipt={borrowReceipt}
-        now={now}
-        isPlayer={isPlayer}
-        busy={busy}
-        error={error}
-        facts={<CardData card={card} />}
-        onClaim={claimWinnings}
-        onReclaim={reclaim}
-        onGiveUp={giveUp}
-      />
+      <>
+        <PredictionLoan
+          name={info.name}
+          imageUrl={info.imageUrl}
+          loan={loan}
+          bet={bet}
+          read={betRead ?? PLACING_READ}
+          receipt={borrowReceipt}
+          now={now}
+          isPlayer={isPlayer}
+          busy={busy}
+          error={error}
+          facts={<CardData card={card} />}
+          onClaim={claimWinnings}
+          onReclaim={repay}
+          onGiveUp={openSale}
+        />
+        {saleDialog}
+      </>
     );
   }
   return (
-    <PerpLoan
-      name={info.name}
-      imageUrl={info.imageUrl}
-      loan={loan}
-      trade={trade}
-      receipt={borrowReceipt}
-      mark={mark}
-      price={price}
-      now={now}
-      points={points}
-      isPlayer={isPlayer}
-      busy={busy}
-      error={error}
-      steps={trade ? <TradeSteps trade={trade} /> : undefined}
-      facts={<CardData card={card} />}
-      onReclaim={reclaim}
-      onGiveUp={giveUp}
-    />
+    <>
+      <PerpLoan
+        name={info.name}
+        imageUrl={info.imageUrl}
+        loan={loan}
+        trade={trade}
+        receipt={borrowReceipt}
+        mark={mark}
+        price={price}
+        now={now}
+        points={points}
+        isPlayer={isPlayer}
+        busy={busy}
+        error={error}
+        steps={trade ? <TradeSteps trade={trade} /> : undefined}
+        facts={<CardData card={card} />}
+        onReclaim={repay}
+        onGiveUp={openSale}
+      />
+      {saleDialog}
+    </>
   );
 }

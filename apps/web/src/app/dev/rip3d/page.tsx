@@ -1,4 +1,5 @@
-// DEV ONLY: the 3D rip with fixed data, for each pack colour. Query: pack=25|50|100|250|1000, delay=<ms the Card is late>,
+// DEV ONLY: the 3D rip with fixed data, for each pack colour. Query: pack=25|50|100|250|1000, rarity=Common|Uncommon|Rare|Epic,
+// delay=<ms the Card is late>,
 // auto=1 starts at once, bar=0 hides the controls, stats=1 prints frame times, motion=reduce and webgl=off try the
 // fallbacks, remote=1 loads the Card image from Collector Crypt through the app's image route.
 "use client";
@@ -9,6 +10,7 @@ import { RevealScreen } from "@/components/RevealScreen";
 import { type FrameStats, preloadRip3D, Rip3D, type RipCard } from "@/components/rip3d/Rip3D";
 import type { Reveal } from "@/lib/flow";
 import { accentFor } from "@/lib/packs";
+import { ripDetails } from "@/lib/ripDetails";
 
 const PRICES = [25, 50, 100, 250, 1000];
 const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc";
@@ -27,6 +29,7 @@ function Dev() {
   const reduced = q.get("motion") === "reduce";
   const showBar = q.get("bar") !== "0";
   const imageUrl = q.get("remote") === "1" ? REMOTE : "/slab-glimmer-otter.webp";
+  const rarity = q.get("rarity") ?? "Common";
 
   const reveal: Reveal = useMemo(
     () => ({
@@ -38,10 +41,10 @@ function Dev() {
         name: "Glimmer Otter",
         imageUrl,
         insuredValue: 35,
-        rarity: "Common",
+        rarity,
       },
     }),
-    [price, imageUrl],
+    [price, imageUrl, rarity],
   );
 
   const start = useCallback(() => {
@@ -69,7 +72,7 @@ function Dev() {
         : [
             { label: "Year", value: "2026" },
             { label: "Condition", value: "Gem MT 10" },
-            ...(reveal.card.rarity ? [{ label: "Rarity" as const, value: reveal.card.rarity }] : []),
+            ...ripDetails([], reveal.card.rarity),
           ];
     const t = setTimeout(() => setCard({ ...reveal.card, details }), delay);
     return () => clearTimeout(t);

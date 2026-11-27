@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deadlineFor,
+  drawLimit,
   drawRange,
   feeFor,
   formatTimeLeft,
@@ -50,8 +51,8 @@ describe("the walk-through (Ana, $51 Card, $30 Draw, 5x)", () => {
 });
 
 describe("drawRange", () => {
-  it("is 10 USDC up to 75% of the Buyback Price", () => {
-    expect(drawRange(73_950_000n, DEVNET)).toEqual({ min: 10_000_000n, max: 55_462_500n });
+  it("is 10 USDC up to 75% of the Buyback Price, rounded down to the cent", () => {
+    expect(drawRange(73_950_000n, DEVNET)).toEqual({ min: 10_000_000n, max: 55_460_000n });
   });
   it("is capped by the largest single Loan", () => {
     expect(drawRange(400_000_000n, DEVNET)?.max).toBe(200_000_000n);
@@ -105,5 +106,48 @@ describe("positionSize and formatTimeLeft", () => {
     expect(formatTimeLeft(3n * 3600n + 180n)).toBe("3h 03m left");
     expect(formatTimeLeft(840n)).toBe("14m left");
     expect(formatTimeLeft(0n)).toBe("Passed");
+  });
+});
+
+describe("drawLimit: the range and the limit that sets its top", () => {
+  const USDC = 1_000_000n;
+  const totals = { outstandingPrincipal: 940n * USDC, forfeitedUnpaid: 0n, maxOutstanding: 1000n * USDC };
+
+  it("is the Card's own limit when no other is lower", () => {
+    const l = drawLimit(70n * USDC, { ...DEVNET, totals, poolFunds: 500n * USDC });
+    expect(l.binding).toBe("card");
+    expect(l.range?.max).toBe(52_500_000n);
+  });
+  it("is the largest single Loan for a Card worth more than that", () => {
+    const l = drawLimit(400n * USDC, DEVNET);
+    expect(l).toMatchObject({ binding: "loan", range: { max: 200n * USDC } });
+  });
+  it("is what the Pool's total cap leaves: $1,000 cap, $940 open, so $60 for a Card whose share is $150", () => {
+    const l = drawLimit(200n * USDC, { ...DEVNET, totals });
+    expect(l).toMatchObject({ binding: "total", range: { max: 60n * USDC } });
+  });
+  it("counts forfeited principal not yet paid back against the cap, as the Attestor does", () => {
+    const l = drawLimit(200n * USDC, { ...DEVNET, totals: { ...totals, forfeitedUnpaid: 20n * USDC } });
+    expect(l).toMatchObject({ binding: "total", range: { max: 40n * USDC } });
+  });
+  it("is what the Pool holds, to the cent below it: $25.559 in the Pool lends $25.55", () => {
+    const l = drawLimit(200n * USDC, { ...DEVNET, totals, poolFunds: 25_559_000n });
+    expect(l).toMatchObject({ binding: "pool", range: { max: 25_550_000n } });
+  });
+  it("has no range, and says which limit, when the Pool or the cap leaves less than the smallest Draw", () => {
+    expect(drawLimit(200n * USDC, { ...DEVNET, poolFunds: 4n * USDC })).toEqual({
+      binding: "pool",
+      range: undefined,
+    });
+    expect(
+      drawLimit(200n * USDC, { ...DEVNET, totals: { ...totals, outstandingPrincipal: 995n * USDC } }),
+    ).toEqual({ binding: "total", range: undefined });
+  });
+  it("leaves a Card that is simply too small as the Card's", () => {
+    expect(drawLimit(13_000_000n, DEVNET)).toEqual({ binding: "card", range: undefined });
+  });
+  it("gives the same range as drawRange", () => {
+    const limits = { ...DEVNET, totals, poolFunds: 25_559_000n };
+    expect(drawRange(200n * USDC, limits)).toEqual(drawLimit(200n * USDC, limits).range);
   });
 });

@@ -210,3 +210,12 @@ export const OPEN_GATES = {
   emails: "off",
   pnft: "off",
 } as const;
+
+/** Puts the Pool's USDC token account in the fake chain holding `amount`. */
+export async function setPoolFunds(state: FakeChainState, amount: bigint): Promise<void> {
+  const { findPoolTokenAddress } = await import("@card-margin/sdk");
+  const poolToken = await findPoolTokenAddress(state.config.usdcMint);
+  const data = new Uint8Array(165);
+  new DataView(data.buffer).setBigUint64(64, amount, true);
+  state.accounts.set(poolToken, { address: poolToken, owner: TOKEN_PROGRAM_ADDRESS, data });
+}

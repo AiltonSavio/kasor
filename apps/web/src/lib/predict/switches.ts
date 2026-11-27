@@ -28,3 +28,12 @@ export function gapWords(seconds: bigint): string {
   if (seconds % 60n === 0n) return unit(seconds / 60n, "minute");
   return unit(seconds, "second");
 }
+
+/**
+ * Whether Polymarket's 5- and 15-minute Up-or-Down series are offered. Mainnet never offers them (they are rounds by another name,
+ * which are off). The sandbox does: its bets are simulated against the real market's price and result, and these are the only real
+ * markets that close and resolve inside a 15-minute Loan.
+ */
+export function shortSeriesFor(network: "mainnet" | "devnet"): boolean {
+  return network !== "mainnet";
+}

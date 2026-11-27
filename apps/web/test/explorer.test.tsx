@@ -44,8 +44,8 @@ describe("the link on a result screen", () => {
     expect(out).toContain(`href="https://explorer.solana.com/tx/${SIG}?cluster=devnet"`);
     expect(out).toContain('target="_blank"');
     expect(out).toContain("noopener");
-    expect(out).toContain("View on explorer");
-    expect(out).toContain('aria-label="View the purchase on Solana Explorer (opens in a new tab)"');
+    expect(out).toContain("View the purchase on the explorer");
+    expect(out).toContain("<svg");
   });
   it("carries the right network in its address", () => {
     expect(html({ signature: SIG, network: "mainnet", what: "sale" })).toContain(
@@ -53,10 +53,12 @@ describe("the link on a result screen", () => {
     );
     expect(html({ signature: SIG, network: "devnet", what: "sale" })).toContain("?cluster=devnet");
   });
-  it("shows the word for what it is when a screen has two", () => {
-    expect(html({ signature: SIG, network: "devnet", what: "borrow", showWhat: true })).toContain(
-      "View the borrow on explorer",
-    );
+  it("is an icon with the words only for assistive technology and the tooltip, never a text link", () => {
+    const out = html({ signature: SIG, network: "devnet", what: "borrow" });
+    expect(out).toContain('class="explorer-icon"');
+    expect(out).toContain('title="View the borrow on the explorer"');
+    expect(out).toContain('<span class="visually-hidden">View the borrow on the explorer</span>');
+    expect(out).not.toContain(">View on explorer<");
   });
   it("shows nothing when there is no signature", () => {
     expect(html({ signature: undefined, network: "devnet", what: "sale" })).toBe("");
@@ -74,8 +76,8 @@ describe("the signatures the app keeps for its screens", () => {
   });
   it("keeps nothing for a value that is not a signature, and survives unreadable storage", () => {
     const store = memory();
-    saveReceipt("CARD1", "borrow", "nope", "devnet", store);
-    expect(loadReceipt("CARD1", "borrow", store)).toBeUndefined();
+    saveReceipt("CARD1", "sale", "nope", "devnet", store);
+    expect(loadReceipt("CARD1", "sale", store)).toBeUndefined();
     const broken = {
       getItem: () => {
         throw new Error("blocked");
@@ -156,11 +158,11 @@ describe("each screen shows the link with the right signature and network", () =
 
   it("the sale receipt", () => {
     const out = renderToStaticMarkup(
-      <SoldView name="Card" refund={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
+      <SoldView name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
     );
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
-    expect(out).toContain("View the sale on Solana Explorer");
-    expect(renderToStaticMarkup(<SoldView name="Card" refund={5_000_000n} />)).not.toContain("explorer");
+    expect(out).toContain("View the sale on the explorer");
+    expect(renderToStaticMarkup(<SoldView name="Card" received={5_000_000n} />)).not.toContain("explorer");
   });
   it("the Card after a rip shows the purchase", () => {
     const reveal = {
@@ -174,7 +176,7 @@ describe("each screen shows the link with the right signature and network", () =
       <OwnedScreen {...props} receipt={{ signature: SIG, network: "mainnet" }} />,
     );
     expect(out).toContain(`href="https://explorer.solana.com/tx/${SIG}"`);
-    expect(out).toContain("View the purchase on Solana Explorer");
+    expect(out).toContain("View the purchase on the explorer");
     expect(renderToStaticMarkup(<OwnedScreen {...props} />)).not.toContain("explorer.solana.com");
   });
   it("the live Card of a perp shows the borrow, and none without it", () => {
@@ -189,7 +191,7 @@ describe("each screen shows the link with the right signature and network", () =
     };
     const out = renderToStaticMarkup(<PerpLoan {...props} receipt={{ signature: SIG, network: "devnet" }} />);
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
-    expect(out).toContain("View the borrow on Solana Explorer");
+    expect(out).toContain("View the borrow on the explorer");
     expect(renderToStaticMarkup(<PerpLoan {...props} />)).not.toContain("explorer.solana.com");
   });
   const betProps = {
@@ -216,8 +218,8 @@ describe("each screen shows the link with the right signature and network", () =
     const out = renderToStaticMarkup(
       <PredictionLoan {...betProps} bet={order} receipt={{ signature: SIG, network: "devnet" }} />,
     );
-    expect(out).toContain("View the borrow on explorer");
-    expect(out).toContain("View the bet on explorer");
+    expect(out).toContain("View the borrow on the explorer");
+    expect(out).toContain("View the bet on the explorer");
     expect(out).toContain(`tx/${BET_SIG}`);
     expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
   });
@@ -261,12 +263,12 @@ describe("the closed screens and Collect", () => {
   };
 
   it("sold, repaid, ours and taken back each link to the transaction that closed the Loan", () => {
-    expect(closed(sold)).toContain("View the sale on Solana Explorer");
-    expect(closed(repaid, { mine: true })).toContain("View the repayment on Solana Explorer");
+    expect(closed(sold)).toContain("View the sale on the explorer");
+    expect(closed(repaid, { mine: true })).toContain("View the repayment on the explorer");
     expect(closed({ ...repaid, paid: 0n }, { mine: true })).toContain(
       `https://explorer.solana.com/tx/${SIG}?cluster=devnet`,
     );
-    expect(closed(ours)).toContain("View the closing of the Loan on Solana Explorer");
+    expect(closed(ours)).toContain("View the closing of the Loan on the explorer");
     for (const exit of [sold, repaid, ours])
       expect(closed(exit).match(/explorer\.solana\.com/g)).toHaveLength(1);
   });
@@ -276,18 +278,20 @@ describe("the closed screens and Collect", () => {
   });
   it("after Collect the screen has two links, each named by what it is", () => {
     const out = closed(sold, { collectSignature: COLLECT_SIG, collected: 10_000_000n });
-    expect(out).toContain("View the sale on explorer");
-    expect(out).toContain("View the collection on explorer");
+    expect(out).toContain("View the sale on the explorer");
+    expect(out).toContain("View the collection on the explorer");
     expect(out).toContain(`tx/${COLLECT_SIG}`);
     expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
   });
-  it("the Collect band links to the Collect just made once nothing is left, and none before", () => {
+  it("Your Cards says 'Collected $5' with the link beside it once nothing is left, and shows no link alone", () => {
     const band = (props: Record<string, unknown>) =>
       renderToStaticMarkup(<Collect amount={0n} busy={false} onCollect={() => {}} {...props} />);
-    expect(band({ signature: COLLECT_SIG })).toContain(
-      `https://explorer.solana.com/tx/${COLLECT_SIG}?cluster=devnet`,
-    );
+    const out = band({ collected: { amount: 5_000_000n, signature: COLLECT_SIG } });
+    expect(out).toContain("Collected $5");
+    expect(out).toContain(`https://explorer.solana.com/tx/${COLLECT_SIG}?cluster=devnet`);
     expect(band({})).toBe("");
-    expect(band({ amount: 5_000_000n, signature: COLLECT_SIG })).not.toContain("explorer.solana.com");
+    expect(
+      band({ amount: 5_000_000n, collected: { amount: 5_000_000n, signature: COLLECT_SIG } }),
+    ).not.toContain("explorer.solana.com");
   });
 });

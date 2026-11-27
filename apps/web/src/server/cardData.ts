@@ -30,20 +30,47 @@ const day = (iso: string) =>
 
 const gradeNumber = (v: unknown) => /(\d+(?:\.\d+)?)\s*$/.exec(text(v))?.[1];
 
+const words = (v: unknown) =>
+  text(v)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
 /**
- * Collector Crypt's devnet records can carry the set, year and population of another card (a Luffy slab with a 2021
- * football set and a grade 9 population). A field is trusted only when it agrees with the Card itself: the year when
- * it appears in the item name, the set when the year passed, the population when its grade is the Card's own grade.
- * The grade, cert number and insured value are the Card's own and are always kept.
+ * Whether a record's catalogue entry is the Card's own: at least half of the set's words (the category's own words aside,
+ * which the item name often leaves out) appear in the item name, and so does at least half of the entry's own card name when
+ * it has one. "Pokemon Asc EN-Ascended Heroes" is the set of "2026 #236 Slurpuff PSA 9 Asc EN-Ascended Heroes"; "Texas
+ * Rangers-Full" (card name "Twins-4,Rangers-3 Jun.14") is not the set of "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151
+ * Pokemon".
  */
-export function trustedParts(record: unknown): { yearAndSet: boolean; population: boolean } {
+function setIsTheCards(record: Rec): boolean {
+  const category = new Set(words(record.category));
+  const name = new Set(words(record.itemName));
+  /** At least half of the words are in the item name (an item name often shortens a set); no words at all says nothing. */
+  const inName = (list: string[]) =>
+    list.length === 0 || list.filter((w) => name.has(w)).length * 2 >= list.length;
+  // The entry's own name for the card, when it carries one, tells a Card from another card of the same set and year.
+  return inName(words(record.set).filter((w) => !category.has(w))) && inName(words(record.gemrateCardName));
+}
+
+/**
+ * Collector Crypt's records can carry the catalogue entry of another collectible: the set, year, parallel and population all
+ * come from one grading-catalogue lookup, and on devnet that lookup is often another card's (a Luffy slab with a 2021
+ * football set and a grade 9 population; a Pokémon Slowbro with the 2015 "Texas Rangers-Full" ticket set and the parallel
+ * "Byron Buxton MLB Debut", Seeker run 2026-11-26). A catalogue field is trusted only when the entry agrees with the Card
+ * itself: its year appears in the item name and its set is the Card's own. The population also needs its grade to be the
+ * Card's own grade. The grade, cert number and insured value are the Card's own and are always kept. A field that is not
+ * trusted is left out: nothing is shown rather than another collectible's fact.
+ */
+export function trustedParts(record: unknown): { catalogue: boolean; population: boolean } {
   const r = rec(record);
   const year = text(r.year);
   const pop = rec(r.population);
   const popGrade = gradeNumber(pop.grade);
+  const catalogue = year !== "" && text(r.itemName).includes(year) && setIsTheCards(r);
   return {
-    yearAndSet: year !== "" && text(r.itemName).includes(year),
-    population: popGrade !== undefined && popGrade === gradeNumber(r.grade),
+    catalogue,
+    population: catalogue && popGrade !== undefined && popGrade === gradeNumber(r.grade),
   };
 }
 
@@ -56,18 +83,21 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
   };
 
   const trust = trustedParts(record);
-  add("Set", trust.yearAndSet ? text(r.set) : "", CC);
-  add("Year", trust.yearAndSet ? text(r.year) : "", CC);
+  add("Set", trust.catalogue ? text(r.set) : "", CC);
+  add("Year", trust.catalogue ? text(r.year) : "", CC);
   const parallel = text(r.parallel);
-  add("Parallel", parallel === "Base" ? "" : parallel, CC);
+  add("Parallel", trust.catalogue && parallel !== "Base" ? parallel : "", CC);
   const grader = text(r.gradingCompany);
   const grade = text(r.grade);
   add("Grade", grade ? [grader, grade].filter(Boolean).join(" ") : "", CC);
-  const cert = text(r.gradingID);
-  // A PSA cert page exists only for a real card: a devnet card's cert number is a test value.
-  const psaPage =
-    grader === "PSA" && network === "mainnet" && cert ? `https://www.psacard.com/cert/${cert}` : undefined;
-  add("Cert number", cert, CC, psaPage);
+  // The cert number is shown only where it can be checked. Devnet's records give test numbers that differ from the slab in the
+  // photograph (phone test 2026-11-26: Chopper 61161873 against 147610161 on the slab), so devnet shows none; on mainnet it links
+  // to PSA's cert page, unless the record's own front image is filed under another cert number.
+  const cert = network === "mainnet" ? text(r.gradingID) : "";
+  const imageCert = /\/cert\/(\d+)\//.exec(text(r.frontImage))?.[1];
+  const certShown = cert && (!imageCert || imageCert === cert) ? cert : "";
+  const psaPage = grader === "PSA" && certShown ? `https://www.psacard.com/cert/${certShown}` : undefined;
+  add("Cert number", certShown, CC, psaPage);
   const insured = Number(text(r.insuredValue));
   add("Insured value", insured > 0 ? dollars(insured) : "", CC);
 

@@ -12,7 +12,8 @@
     "verify": "biome check --error-on-warnings . && tsc --noEmit && vitest run",
     "e2e": "tsx scripts/e2e-devnet.ts",
     "bombadil": "bash scripts/run-bombadil.sh",
-    "check:dialogs": "node scripts/check-dialogs.mjs"
+    "check:dialogs": "node scripts/check-dialogs.mjs",
+    "pack-core": "tsx scripts/pack-core-report.ts"
   },
   "dependencies": {
     "@card-margin/sdk": "workspace:*",

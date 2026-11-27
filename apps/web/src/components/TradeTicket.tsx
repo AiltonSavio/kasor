@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   amountAtStep,
   chipActive,
   chipBelowMinimum,
   clampAmount,
+  formatAmount,
   parseAmount,
   quickAmount,
   sliderSteps,
@@ -15,46 +16,69 @@ import {
 import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
   deadlineFor,
-  drawRange,
+  drawLimit,
   formatDeadline,
   formatTimeLeft,
   LEVERAGES,
   type Leverage,
   type Limits,
+  PERPS_MIN_COLLATERAL,
+  perpsRange,
   type Side,
   summarise,
+  tooLittleToBorrow,
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
 import { niceName } from "@/lib/cardName";
-import { CHART_LOADING, type ChartLoad, chartAfterRead } from "@/lib/chartLoad";
+import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
 import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
+import { type LivePrices, watchMarkets, withLivePrices } from "@/lib/predict/livePrices";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
+import { paysLine, roundWindow } from "@/lib/predict/question";
 import { placeSimulatedBet } from "@/lib/predict/sim";
-import { gapSecondsFor } from "@/lib/predict/switches";
-import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
+import { gapSecondsFor, shortSeriesFor } from "@/lib/predict/switches";
+import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
+import {
+  betRange,
+  closesIn,
+  contractsAtPrice,
+  eventMode,
+  outcomesOf,
+  MIN_ORDER as PREDICT_MIN_ORDER,
+} from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
+import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
+import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
+import { Info } from "./Info";
+import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
+import { Num } from "./Num";
 import { PinnedBar } from "./PinnedBar";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
 import { Segmented } from "./Segmented";
+import { SkLine } from "./Skeletons";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
+import { useGlidingText } from "./useGlidingText";
+import { useIndicator } from "./useIndicator";
 
 type Tab = "perps" | "predictions";
+/** How long the old panel takes to fade out before the new one comes in. */
+const PANEL_OUT_MS = 120;
 
 type ChoiceBase = {
   principal: bigint;
@@ -80,19 +104,6 @@ export type PredictionChoice = ChoiceBase & {
 
 export type TicketChoice = PerpChoice | PredictionChoice;
 
-/** Whether the window is wide enough for the list and the event to sit side by side (the same 1100px the stylesheet uses). */
-function useWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 1100px)");
-    const update = () => setWide(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
-
 const contractsText = (micro: bigint) => {
   const text = (Number(micro) / 1_000_000).toFixed(1).replace(/\.0$/, "");
   return `${text} contracts`;
@@ -102,11 +113,6 @@ const contractsText = (micro: bigint) => {
 const DEFAULT_LEVERAGE: Leverage = 3;
 const RANGES: ChartRange[] = ["1H", "1D", "1W"];
 
-const dollars = (units: bigint) => {
-  const cents = (units + 5_000n) / 10_000n;
-  return `${(cents / 100n).toString()}.${(cents % 100n).toString().padStart(2, "0")}`;
-};
-
 /**
  * The trade ticket: the Card small with what can be borrowed, Perps or Predictions, the market with its live price and
  * 24-hour change, its chart, the amount, the leverage, what the order will be, and Long and Short as the two actions.
@@ -115,7 +121,6 @@ export function TradeTicket({
   reveal,
   limits,
   busy,
-  progress,
   error,
   cannotBorrow: refused,
   onBorrow,
@@ -125,7 +130,6 @@ export function TradeTicket({
   reveal: Reveal;
   limits: Limits;
   busy: boolean;
-  progress: string | undefined;
   error: string | undefined;
   /** Set when the Attestor said this Card or wallet cannot borrow at all: no amount is offered. */
   cannotBorrow?: string;
@@ -144,14 +148,36 @@ export function TradeTicket({
     quote?: Quote | "none";
   };
 }) {
-  const loanRange = drawRange(reveal.buyback, limits);
-  const [tab, setTab] = useState<Tab>(preview?.tab ?? "perps");
-  const wide = useWide();
-  // On the Predictions tab the amount borrowed is the amount bet, so its lowest is raised to the smallest order.
-  const range = tab === "predictions" && loanRange ? betRange(loanRange) : loanRange;
+  const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
+  // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
+  // the new one fades in, so the two never jump past each other (round 19).
+  const [tab, setTabNow] = useState<Tab>(preview?.tab ?? "perps");
+  const [chosenTab, setChosenTab] = useState<Tab>(tab);
+  const swap = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The amount borrowed is the amount traded or bet, so each tab raises the Loan's lowest to its own smallest: $10 of
+  // collateral for a perp, the smallest order for a prediction.
+  const rangeFor = (t: Tab) =>
+    loanRange ? (t === "predictions" ? betRange(loanRange) : perpsRange(loanRange)) : undefined;
+  const range = rangeFor(tab);
+  // The Card can borrow, but less than a perp trade needs: the Perps tab says so and points to Predictions.
+  const perpsTooSmall = tab === "perps" && loanRange !== undefined && range === undefined;
   const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
   const [strikeId, setStrikeId] = useState<string>();
   const [outcomeKey, setOutcomeKey] = useState<string | undefined>(preview?.outcomeKey);
+  const setTab = useCallback((next: Tab) => {
+    clearTimeout(swap.current);
+    setChosenTab(next);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    swap.current = setTimeout(
+      () => {
+        setTabNow(next);
+        setEventId(undefined);
+        setOutcomeKey(undefined);
+      },
+      reduce ? 0 : PANEL_OUT_MS,
+    );
+  }, []);
+  useEffect(() => () => clearTimeout(swap.current), []);
   const [feed, setFeed] = useState<{ state: FeedState; events: unknown[] }>({
     state: preview?.feed ?? "loading",
     events: [],
@@ -159,9 +185,29 @@ export function TradeTicket({
   const [market, setMarket] = useState<MarketKey>(DEFAULT_MARKET);
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
-  const [amountText, setAmountText] = useState(() =>
-    loanRange ? dollars(quickAmount(loanRange, 0.5)).replace(/\.00$/, "") : "",
-  );
+  const [amountText, setAmountText] = useState(() => {
+    const first = rangeFor(tab);
+    return first ? formatAmount(quickAmount(first, 0.5)) : "";
+  });
+  // A new tab with its own smallest amount: an amount it cannot take becomes half of what it can (a Card under $10 opens on
+  // Perps with no amount, and Predictions then offers one).
+  const loanMin = loanRange?.min;
+  const loanMax = loanRange?.max;
+  useEffect(() => {
+    if (loanMin === undefined || loanMax === undefined) return;
+    const loan = { min: loanMin, max: loanMax };
+    const r = tab === "predictions" ? betRange(loan) : perpsRange(loan);
+    if (!r) return;
+    setAmountText((text) => {
+      const value = parseAmount(text);
+      return value !== undefined && value >= r.min && value <= r.max
+        ? text
+        : formatAmount(quickAmount(r, 0.5));
+    });
+  }, [tab, loanMin, loanMax]);
+  // The digits in the field glide when a chip sets the amount; typing and the slider set them at once.
+  const typingAmount = useRef(false);
+  const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
   const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
   useEffect(() => {
@@ -178,6 +224,10 @@ export function TradeTicket({
   const [now, setNow] = useState(() => preview?.now ?? BigInt(Math.floor(Date.now() / 1000)));
   const { prices, stats } = useMarketPrices();
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
+  // After the first switch between Perps and Predictions, the panel that arrives fades in (see `.panel-anim`).
+  const [switched, setSwitched] = useState(false);
+  const marketsRef = useRef<HTMLFieldSetElement>(null);
+  const marketRing = useIndicator(marketsRef, ".market-chip.on", [market, tab]);
 
   const previewNow = preview?.now;
   useEffect(() => {
@@ -194,14 +244,15 @@ export function TradeTicket({
       () => setFeed({ state: "error", events: [] }),
     );
   }, []);
+  // Read as soon as the tab is chosen, while the old panel fades out.
   useEffect(() => {
-    if (tab === "predictions" && !preview) readFeed();
-  }, [tab, preview, readFeed]);
+    if (chosenTab === "predictions" && !preview) readFeed();
+  }, [chosenTab, preview, readFeed]);
 
   // The chosen market's chart for the chosen range, read again each minute.
   useEffect(() => {
     // A new market or range starts loading: "could not be read" is for a read that finished without a chart.
-    setChart(CHART_LOADING);
+    setChart(chartLoadingFrom);
     let cancelled = false;
     const read = async () => {
       const to = Math.floor(Date.now() / 1000);
@@ -245,22 +296,43 @@ export function TradeTicket({
     inRange &&
     summary?.deadline.ok === true &&
     price !== undefined;
-  const borrowUpTo = range ? formatUsdc(range.max) : "nothing";
+  const borrowUpTo = loanRange ? formatUsdc(loanRange.max) : "nothing";
 
   // The Predictions tab: the events that fit this Loan's Deadline, the chosen event and outcome, and what the amount buys.
   const loanDeadline = deadlineFor(now, windowEnd, limits);
+  const loanDeadlineAt = loanDeadline.ok ? loanDeadline.deadline : 0n;
   const choices = useMemo(
     () =>
       preview
         ? preview.choices
         : selectChoices(feed.events, {
             now,
-            deadline: loanDeadline.ok ? loanDeadline.deadline : 0n,
+            deadline: loanDeadlineAt,
             gap: gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
+            shortSeries: shortSeriesFor(NETWORK === "mainnet" ? "mainnet" : "devnet"),
           }),
-    [preview, feed.events, now, loanDeadline],
+    // the Deadline as a number: `loanDeadline` is a new object on every render and would rebuild the choices each time
+    [preview, feed.events, now, loanDeadlineAt],
   );
-  const selected = choices.find((c) => c.eventId === eventId);
+  const listed = choices.find((c) => c.eventId === eventId);
+  // The chosen event's markets are read again while the Player looks at them: the list can be over a minute old, and the
+  // price they accept must be the one on screen when they press Place bet.
+  const [live, setLive] = useState<LivePrices>({});
+  const selected = useMemo(() => (listed ? withLivePrices(listed, live) : undefined), [listed, live]);
+  // The markets on screen are the ones read: for a price event, the strike shown (which follows the live prices until the
+  // Player picks a strike or an answer, and is then theirs).
+  const watched = selected
+    ? [...new Set(outcomesOf(selected, strikeId).map((o) => o.marketId))].sort().join(",")
+    : "";
+  useEffect(() => {
+    if (!watched || preview || busy) return;
+    return watchMarkets(watched.split(","), (id, market) =>
+      setLive((current) => ({
+        ...current,
+        [id]: { yesPriceUsd: market.yesPriceUsd, noPriceUsd: market.noPriceUsd },
+      })),
+    );
+  }, [watched, preview, busy]);
   const chosen = selected
     ? outcomesOf(selected, strikeId).find((o) => `${o.marketId}:${o.side}` === outcomeKey)
     : undefined;
@@ -278,8 +350,10 @@ export function TradeTicket({
       ? `${chosen.marketId}:${chosen.side}:${principal}`
       : undefined;
   const previewQuote = preview?.quote;
+  // Keyed on the market, side and amount as text: `chosen` is a new object on every render, and an effect that depended on it
+  // started over each time it set its own state, so the quote was never asked for and Place bet never became pressable.
   useEffect(() => {
-    if (!realRoute || !quoteKey || !chosen || principal === undefined) return;
+    if (!realRoute || !quoteKey) return;
     if (previewQuote !== undefined) {
       setBetQuote({
         key: quoteKey,
@@ -288,10 +362,11 @@ export function TradeTicket({
       });
       return;
     }
+    const [marketId = "", side, amount = "0"] = quoteKey.split(":");
     let cancelled = false;
     setBetQuote({ key: quoteKey, state: "loading" });
     const timer = setTimeout(() => {
-      fetchQuote({ marketId: chosen.marketId, side: chosen.side, amount: principal })
+      fetchQuote({ marketId, side: side === "no" ? "no" : "yes", amount: BigInt(amount) })
         .then((value) => {
           if (!cancelled) setBetQuote({ key: quoteKey, state: value ? "ready" : "none", value });
         })
@@ -301,7 +376,7 @@ export function TradeTicket({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [realRoute, quoteKey, chosen, principal, previewQuote]);
+  }, [realRoute, quoteKey, previewQuote]);
   const quoteNow = realRoute && betQuote?.key === quoteKey ? betQuote : undefined;
   const quoting =
     realRoute && quoteKey !== undefined && (quoteNow === undefined || quoteNow.state === "loading");
@@ -314,7 +389,6 @@ export function TradeTicket({
           contracts: bet.contractsMicro,
           payout: bet.contractsMicro,
           fee: bet.feeMicro as bigint | null,
-          shown: undefined,
         };
       } catch {
         return undefined;
@@ -326,11 +400,10 @@ export function TradeTicket({
         contracts: v.contractsMicro,
         payout: v.payoutUsd,
         fee: v.feeUsd as bigint | null,
-        shown: { contractsMicro: v.contractsMicro, feeUsd: v.feeUsd as bigint | null },
       };
     }
     const c = contractsAtPrice(principal, chosen.price);
-    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null, shown: undefined };
+    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null };
   })();
   const canBet =
     !busy &&
@@ -342,6 +415,8 @@ export function TradeTicket({
     chosen !== undefined &&
     figures !== undefined &&
     !quoting;
+  // The least the bet pays without the Player being asked again; only for terms that carry the bet's own fee.
+  const minPayout = figures && figures.fee !== null ? minPayoutFor(figures.payout) : undefined;
   const selectEvent = (id: string | undefined) => {
     setEventId(id);
     setStrikeId(undefined);
@@ -359,7 +434,16 @@ export function TradeTicket({
         option: chosenOption,
         side: chosen.side,
         amount: principal,
-        ...(figures?.shown ? { shown: figures.shown } : {}),
+        ...(figures && figures.fee !== null
+          ? {
+              accepted: acceptTerms({
+                priceUsd: chosen.price,
+                contractsMicro: figures.contracts,
+                payoutUsd: figures.payout,
+                feeUsd: figures.fee,
+              }),
+            }
+          : {}),
         outcomeLabel:
           eventMode(selected) === "strikes" ? `${chosen.label} ${chosenOption.label}` : chosen.label,
       },
@@ -380,27 +464,141 @@ export function TradeTicket({
     }
   };
 
-  const ruleLine = (
-    <p className="ticket-line-text">
-      {windowEnd > 0n
-        ? ruleSentence({
-            sellsFor: formatUsdc(reveal.buyback),
-            receiveAfter: summary ? formatUsdc(summary.owed) : "the debt",
-            becomesOurs: becomesOursAt(windowEnd, now),
-          })
-        : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatUsdc(summary.owed) : "the debt"}.`}{" "}
+  // The Deadline rule and the Terms link, behind the info button on the "Repay by" tile it explains.
+  const deadlineInfo = (
+    <Info label="the Deadline">
+      <span>
+        {windowEnd > 0n
+          ? ruleSentence({
+              sellsFor: formatUsdc(reveal.buyback),
+              receiveAfter: summary ? formatOwed(summary.owed) : "the debt",
+              becomesOurs: becomesOursAt(windowEnd, now),
+            })
+          : `At the Deadline the Card is sold back to Collector Crypt for ${formatUsdc(reveal.buyback)} and you receive what is left after ${summary ? formatOwed(summary.owed) : "the debt"}.`}
+      </span>
       {NETWORK !== "mainnet" || termsAvailable(TERMS_AVAILABLE_NOW) ? (
         <Link href="/terms" target="_blank">
           Terms
         </Link>
       ) : null}
-    </p>
+    </Info>
   );
   const betButton = (
-    <button type="button" className="btn-place" disabled={!canBet} onClick={placeBet}>
-      Place bet
+    <button type="button" className="btn primary btn-place" disabled={!canBet} onClick={placeBet}>
+      {/* the amount is named only on a button that can be pressed: before a pick there is no amount yet */}
+      {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
     </button>
   );
+
+  // The amount, or why there is none: on Perps under the chart, on Predictions under the answer keys (round 19).
+  const amountArea =
+    cannotBorrow !== undefined ? (
+      <p className="error" role="alert">
+        {cannotBorrow}
+      </p>
+    ) : perpsTooSmall && loanRange ? (
+      <div className="perps-min">
+        <p className="perps-min-line">
+          A trade needs at least {formatUsdc(PERPS_MIN_COLLATERAL)}
+          <Info label="the smallest trade">
+            Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
+            borrow up to {formatUsdc(loanRange.max)}: enough for a prediction, which takes from{" "}
+            {formatUsdc(PREDICT_MIN_ORDER)}.
+          </Info>
+        </p>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={busy}
+          onClick={() => {
+            setSwitched(true);
+            setTab("predictions");
+          }}
+        >
+          Bet with Predictions
+        </button>
+      </div>
+    ) : (
+      <>
+        {tab === "predictions" ? <span className="amount-label">Amount</span> : null}
+        <div className="amount-row">
+          <div className="amount-main">
+            <label className="amount-field">
+              <span className="visually-hidden">Amount to borrow in dollars</span>
+              <span className="amount-sign" aria-hidden="true">
+                $
+              </span>
+              <input
+                className="amount-input"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amountShown}
+                disabled={busy}
+                aria-invalid={!inRange}
+                onChange={(e) => {
+                  typingAmount.current = true;
+                  setAmountText(e.target.value);
+                }}
+              />
+            </label>
+            <LimitInfo binding={binding} />
+          </div>
+          <div className="quick-picks">
+            {(
+              [
+                ["25%", 0.25],
+                ["50%", 0.5],
+                ["Max", 1],
+              ] as const
+            ).map(([label, share]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
+                className={
+                  range !== undefined && inRange && chipActive(range, principal, share)
+                    ? "quick-pick on"
+                    : "quick-pick"
+                }
+                disabled={busy || !range || chipBelowMinimum(range, share)}
+                onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
+              >
+                {label}
+                {range && chipBelowMinimum(range, share) ? (
+                  <span className="quick-min">Min {formatUsdc(range.min)}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </div>
+        {range ? (
+          <input
+            type="range"
+            className="amount-slider"
+            aria-label="Amount to borrow"
+            min={0}
+            max={sliderSteps(range)}
+            step={1}
+            value={principal !== undefined ? stepOfAmount(range, principal) : 0}
+            disabled={busy}
+            style={{
+              ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
+            }}
+            onChange={(e) => {
+              typingAmount.current = true;
+              setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))));
+            }}
+          />
+        ) : null}
+        {!range ? (
+          <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
+        ) : !inRange ? (
+          <p className="muted amount-note" role="status">
+            Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
+          </p>
+        ) : null}
+      </>
+    );
 
   return (
     <div className="ticket">
@@ -422,7 +620,9 @@ export function TradeTicket({
         <div className="ticket-card">
           <div className="ticket-card-strip">
             <div className="ticket-thumb">
-              <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+              <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
+                <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+              </CardZoom>
             </div>
             <div className="ticket-card-text">
               <span className="ticket-card-name">{niceName(reveal.card.name)}</span>
@@ -430,18 +630,21 @@ export function TradeTicket({
             </div>
           </div>
           <div className="ticket-slab">
-            <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+            <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
+              <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+            </CardZoom>
           </div>
         </div>
 
-        <div className="ticket-controls">
+        <div
+          className={`${switched ? "ticket-controls panel-anim" : "ticket-controls"}${chosenTab !== tab ? " panel-out" : ""}`}
+        >
           <Segmented
             label="Kind of market"
-            value={tab}
+            value={chosenTab}
             onChange={(t) => {
+              setSwitched(true);
               setTab(t);
-              setEventId(undefined);
-              setOutcomeKey(undefined);
             }}
             disabled={busy}
             options={[
@@ -452,7 +655,22 @@ export function TradeTicket({
 
           {tab === "perps" ? (
             <>
-              <fieldset className="market-chips" aria-label="Market">
+              <fieldset
+                ref={marketsRef}
+                className={marketRing.box ? "market-chips seg-js" : "market-chips"}
+                aria-label="Market"
+              >
+                {marketRing.box ? (
+                  <span
+                    className={marketRing.animate ? "market-ring slide" : "market-ring"}
+                    style={{
+                      transform: `translate(${marketRing.box.x}px, ${marketRing.box.y}px)`,
+                      width: marketRing.box.w,
+                      height: marketRing.box.h,
+                    }}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 {MARKET_KEYS.map((m) => {
                   const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
                   return (
@@ -469,7 +687,11 @@ export function TradeTicket({
                         {m}
                       </span>
                       <span className="market-price">
-                        {prices[m] !== undefined ? formatUsdc(prices[m] as bigint) : "…"}
+                        {prices[m] !== undefined ? (
+                          <Num mode="fade" value={formatUsdc(prices[m] as bigint)} />
+                        ) : (
+                          "…"
+                        )}
                       </span>
                       {change !== undefined ? (
                         <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>
@@ -492,88 +714,7 @@ export function TradeTicket({
             </>
           ) : null}
 
-          {cannotBorrow !== undefined ? (
-            <p className="error" role="alert">
-              {cannotBorrow}
-            </p>
-          ) : (
-            <>
-              <div className="amount-row">
-                <label className="amount-field">
-                  <span className="visually-hidden">Amount to borrow in dollars</span>
-                  <span className="amount-sign" aria-hidden="true">
-                    $
-                  </span>
-                  <input
-                    className="amount-input"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={amountText}
-                    disabled={busy}
-                    aria-invalid={!inRange}
-                    onChange={(e) => setAmountText(e.target.value)}
-                  />
-                </label>
-                <div className="quick-picks">
-                  {(
-                    [
-                      ["25%", 0.25],
-                      ["50%", 0.5],
-                      ["Max", 1],
-                    ] as const
-                  ).map(([label, share]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
-                      className={
-                        range !== undefined && inRange && chipActive(range, principal, share)
-                          ? "quick-pick on"
-                          : "quick-pick"
-                      }
-                      disabled={busy || !range || chipBelowMinimum(range, share)}
-                      onClick={() =>
-                        range && setAmountText(dollars(quickAmount(range, share)).replace(/\.00$/, ""))
-                      }
-                    >
-                      {label}
-                      {range && chipBelowMinimum(range, share) ? (
-                        <span className="quick-min">Min {formatUsdc(range.min)}</span>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {range ? (
-                <input
-                  type="range"
-                  className="amount-slider"
-                  aria-label="Amount to borrow"
-                  min={0}
-                  max={sliderSteps(range)}
-                  step={1}
-                  value={principal !== undefined ? stepOfAmount(range, principal) : 0}
-                  disabled={busy}
-                  style={{
-                    ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
-                  }}
-                  onChange={(e) =>
-                    setAmountText(dollars(amountAtStep(range, Number(e.target.value))).replace(/\.00$/, ""))
-                  }
-                />
-              ) : null}
-              {!range ? (
-                <p className="error">
-                  This Card is too small to borrow against: the smallest amount to borrow is{" "}
-                  {formatUsdc(limits.minDraw)}.
-                </p>
-              ) : !inRange ? (
-                <p className="muted amount-note" role="status">
-                  Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
-                </p>
-              ) : null}
-            </>
-          )}
+          {tab === "perps" || cannotBorrow !== undefined ? amountArea : null}
 
           {tab === "predictions" ? (
             <div className={selected ? "predict-split has-event" : "predict-split"}>
@@ -591,82 +732,95 @@ export function TradeTicket({
               <div className="predict-detail">
                 {selected ? (
                   <>
-                    <button
-                      type="button"
-                      className="predict-back"
-                      disabled={busy}
-                      onClick={() => selectEvent(undefined)}
-                    >
-                      ‹ All events
-                    </button>
+                    <div className="predict-nav">
+                      <button
+                        type="button"
+                        className="predict-back"
+                        disabled={busy}
+                        onClick={() => selectEvent(undefined)}
+                      >
+                        ‹ All events
+                      </button>
+                      {roundWindow(selected.title) ? (
+                        <span className="predict-window">{roundWindow(selected.title)}</span>
+                      ) : null}
+                    </div>
                     <PredictionOutcomes
                       choice={selected}
                       strikeId={strikeId}
                       outcomeKey={outcomeKey}
+                      closes={closesIn(selected.closeTime, now)}
                       disabled={busy}
                       onStrike={(id) => {
                         setStrikeId(id);
                         setOutcomeKey(undefined);
                       }}
-                      onOutcome={setOutcomeKey}
+                      onOutcome={(key) => {
+                        // the strike an answer was picked on stays the one shown, whatever the prices do next
+                        if (eventMode(selected) === "strikes")
+                          setStrikeId(key.slice(0, key.lastIndexOf(":")));
+                        setOutcomeKey(key);
+                      }}
                     />
-                    {quoting ? (
-                      <p className="predict-note" role="status">
-                        Getting the exact figures
+                    {/* round 19 pick 1: the amount appears once a side is picked (or to say why there is none) */}
+                    {chosen || cannotBorrow !== undefined ? amountArea : null}
+                    <div className="predict-receipt" aria-live="polite">
+                      {chosen && principal !== undefined ? (
+                        <p className="receipt-small">You bet {formatUsdc(principal)}</p>
+                      ) : null}
+                      <p className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}>
+                        {quoting ? (
+                          <>
+                            <span className="visually-hidden" role="status">
+                              Getting the exact figures
+                            </span>
+                            <SkLine width="10em" />
+                          </>
+                        ) : figures && chosen ? (
+                          paysLine(chosen.label, formatUsdc(figures.payout))
+                        ) : (
+                          `Pick ${outcomesOf(selected, strikeId)
+                            .map((o) => o.label)
+                            .join(" or ")}`
+                        )}
+                        {figures && chosen && !quoting ? (
+                          <Info label="what the bet buys">
+                            About {contractsText(figures.contracts)}
+                            {figures.fee === null ? " before the fee" : ""}; each pays $1 if the market
+                            settles on {chosen.label}.
+                          </Info>
+                        ) : null}
                       </p>
-                    ) : figures && chosen ? (
-                      <p className="predict-buys">
-                        {formatUsdc(principal ?? 0n)} buys about {contractsText(figures.contracts)}
-                        {figures.fee === null ? " before the fee" : ""}, pays {formatUsdc(figures.payout)} if{" "}
-                        {chosen.label === "Yes" || chosen.label === "No"
-                          ? chosen.label.toLowerCase()
-                          : "it wins"}
+                      {minPayout !== undefined && chosen && !quoting ? (
+                        <p className="receipt-line receipt-min">
+                          At least {formatUsdc(minPayout)}, or we ask you first
+                          <Info label="the least it pays">
+                            The price can move before your bet is placed. If it would then pay less than{" "}
+                            {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
+                            agreed.
+                          </Info>
+                        </p>
+                      ) : null}
+                      <p className="receipt-line">
+                        {figures && !quoting
+                          ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
+                          : ""}
+                        {summary?.deadline.ok
+                          ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
+                          : "Too little time left to repay"}
+                        {deadlineInfo}
                       </p>
-                    ) : (
-                      <p className="predict-note">Pick an outcome to see what the amount buys.</p>
-                    )}
-                    <div className="stat-row">
-                      <Tile
-                        label="Fee"
-                        wide
-                        value={
-                          quoting
-                            ? "…"
-                            : figures?.fee != null
-                              ? formatUsdc(figures.fee)
-                              : "Shown before you approve"
-                        }
-                      />
-                      <Tile
-                        label="Market closes"
-                        value={formatDeadline(selected.closeTime)}
-                        chip={closesIn(selected.closeTime, now).replace("closes in ", "")}
-                      />
-                      <Tile
-                        label="Repay by"
-                        value={
-                          summary?.deadline.ok
-                            ? formatDeadline(summary.deadline.deadline)
-                            : "Too little time left"
-                        }
-                        chip={
-                          summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
-                        }
-                      />
+                      {!realRoute && chosen && principal !== undefined ? (
+                        <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
+                      ) : null}
                     </div>
-                    {wide ? (
-                      <div className="predict-detail-actions">
-                        {ruleLine}
-                        {betButton}
-                      </div>
-                    ) : null}
                   </>
                 ) : (
                   <p className="predict-note predict-pick">Pick an event to bet on.</p>
                 )}
               </div>
             </div>
-          ) : (
+          ) : perpsTooSmall ? null : (
             <>
               <Segmented
                 label="Leverage"
@@ -678,9 +832,14 @@ export function TradeTicket({
 
               <div className="stat-row">
                 <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
-                <Tile label="Entry price" value={price !== undefined ? formatUsdc(price) : "…"} />
+                <Tile
+                  label="Entry price"
+                  loading={price === undefined}
+                  value={price !== undefined ? formatUsdc(price) : ""}
+                />
                 <Tile
                   label="Liquidation price"
+                  loading={!(quote && quoteShort)}
                   value={
                     quote && quoteShort ? (
                       <span className="liq-pair">
@@ -692,9 +851,10 @@ export function TradeTicket({
                     )
                   }
                 />
-                <Tile label="Fee" value={summary ? formatUsdc(summary.fee) : "—"} />
+                <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
                 <Tile
                   label="Repay by"
+                  info={deadlineInfo}
                   wide
                   value={
                     summary?.deadline.ok ? formatDeadline(summary.deadline.deadline) : "Too little time left"
@@ -702,14 +862,23 @@ export function TradeTicket({
                   chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
                 />
               </div>
+              {principal !== undefined ? (
+                <p className="sim-note">
+                  {simulatedTicketNote("trade", formatUsdc(principal), NETWORK !== "mainnet")}
+                </p>
+              ) : null}
             </>
           )}
-          {tab === "perps" || (selected && !wide) ? ruleLine : null}
           {capabilities.email ? (
             <div className="email-field">
-              <label className="email-label" htmlFor="ticket-email">
-                Email (optional)
-              </label>
+              <div className="email-head">
+                <label className="email-label" htmlFor="ticket-email">
+                  Email (optional)
+                </label>
+                <Info label="the email" id="ticket-email-note">
+                  Used for one message if the automatic sale fails, and deleted when the Loan closes.
+                </Info>
+              </div>
               <input
                 id="ticket-email"
                 className="email-input"
@@ -724,37 +893,36 @@ export function TradeTicket({
                 aria-describedby="ticket-email-note"
                 onChange={(e) => setEmailText(e.target.value)}
               />
-              <p id="ticket-email-note" className="muted email-note">
-                Used for one message if the automatic sale fails, and deleted when the Loan closes.
-              </p>
             </div>
           ) : null}
-          <PinnedBar className="ticket-bar">
-            {progress ? (
-              <p className="progress" aria-live="polite">
-                {progress}
-              </p>
-            ) : null}
-            {error ? (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            {tab === "perps" ? (
-              <div className="ticket-actions">
-                <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
-                  Long
-                </button>
-                <button type="button" className="btn-short" disabled={!canAct} onClick={() => start("short")}>
-                  Short
-                </button>
-              </div>
-            ) : selected && !wide ? (
-              <div className="ticket-actions single">{betButton}</div>
-            ) : selected ? null : choices.length > 0 ? (
-              <p className="predict-note predict-choose">Choose an event</p>
-            ) : null}
-          </PinnedBar>
+          {perpsTooSmall && !error ? null : (
+            <PinnedBar className="ticket-bar">
+              {error ? (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              {perpsTooSmall ? null : tab === "perps" ? (
+                <div className="ticket-actions">
+                  <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
+                    Long
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-short"
+                    disabled={!canAct}
+                    onClick={() => start("short")}
+                  >
+                    Short
+                  </button>
+                </div>
+              ) : selected ? (
+                <div className="ticket-actions single">{betButton}</div>
+              ) : choices.length > 0 ? (
+                <p className="predict-note predict-choose">Choose an event</p>
+              ) : null}
+            </PinnedBar>
+          )}
         </div>
       </div>
     </div>

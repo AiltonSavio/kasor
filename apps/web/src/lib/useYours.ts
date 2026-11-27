@@ -178,10 +178,13 @@ export async function readCardInfo(
     };
   }
   if (found.owner === TOKEN_PROGRAM_ADDRESS) {
+    // The holder does not depend on the Metadata, so it is asked at the same time instead of after the image.
+    const holder = readers.holder(card, viewer);
+    holder.catch(() => undefined);
     const metadata = await readers.metadata(card);
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
-    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), readers.holder(card, viewer)]);
+    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), holder]);
     return {
       standard: "pnft",
       borrowable: pnft.borrowable,
@@ -230,16 +233,19 @@ export async function loadYours(player: Address): Promise<Yours> {
 
 /** Loads `loadYours` for a connected wallet, and again when `refresh` is called. */
 export function useYours(player: string | undefined) {
-  const [yours, setYours] = useState<Yours>();
+  // What was read is kept with the wallet it was read for: after a switch of wallet the last one's Cards are not shown (nor
+  // counted against the new wallet's bets) while the new one's are still loading.
+  const [read, setRead] = useState<{ player: string; yours: Yours }>();
   const [error, setError] = useState<string>();
   const refresh = useCallback(async () => {
     if (!player) {
-      setYours(undefined);
+      setRead(undefined);
       return;
     }
     try {
       setError(undefined);
-      setYours(await loadYours(address(player)));
+      const yours = await loadYours(address(player));
+      setRead({ player, yours });
     } catch {
       setError("Could not read your Cards. Try again in a moment.");
     }
@@ -247,5 +253,5 @@ export function useYours(player: string | undefined) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  return { yours, error, refresh };
+  return { yours: read && read.player === player ? read.yours : undefined, error, refresh };
 }

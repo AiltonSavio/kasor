@@ -1,8 +1,7 @@
 import { type Address, address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
-import { approvalLine } from "./approval";
 import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
-import { deadlineFor, drawRange, feeFor } from "./borrow";
+import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
 import type { LimitsRead } from "./chain";
 import { NETWORK } from "./config";
@@ -11,17 +10,33 @@ import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawC
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
-import { type BetFigures, runBet, saveBet } from "./predictRun";
-import { saveReceipt } from "./receipts";
-import { fetchMarketPrice, fillTrade, requestSimulatedTrade, saveTrade } from "./trade";
+import { formatUsdc } from "./money";
+import type { StoredBet } from "./predict/store";
+import {
+  type BetPick,
+  type ConfirmBet,
+  checkBetBeforeLoan,
+  type RunDeps,
+  runBet,
+  saveBet,
+} from "./predictRun";
+import { saveLoanReceipt } from "./receipts";
+import { fetchMarketPrice, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import { type CardInfo, fetchCardInfo } from "./useYours";
+import type { WaitProgress } from "./wait";
 import type { AppWallet } from "./wallet/types";
 
 export type BorrowOutcome =
-  | { ok: true }
-  /** `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. */
-  | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean };
+  /** The Loan paid out: the trade it opened, or the bet it placed. */
+  | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined }
+  /** The Loan paid out but the bet was not placed: `retry` is what placing it again needs. */
+  | { ok: true; betFailed: string; retry: { loanNumber: bigint; pick: BetPick; title: string } }
+  /**
+   * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
+   * was shown a bet's new terms before the Loan and said no, so nothing was borrowed.
+   */
+  | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean; cancelled?: boolean };
 
 /** The window end of a Card whose Reveal does not carry one, from Collector Crypt's own availability answer. */
 async function defaultWindowEnd(card: string): Promise<Date | undefined> {
@@ -63,6 +78,12 @@ export async function preflight(input: {
   const range = drawRange(reveal.buyback, limits.limits);
   if (!range || choice.principal < range.min || choice.principal > range.max) {
     return { ok: false, message: "That amount is not one this Card allows. Go back and choose another." };
+  }
+  if ("side" in choice && choice.principal < PERPS_MIN_COLLATERAL) {
+    return {
+      ok: false,
+      message: `A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}. Choose a larger amount.`,
+    };
   }
   if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
     return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
@@ -165,15 +186,20 @@ export async function runBorrow(input: {
   reveal: Reveal;
   resume: boolean;
   choice: TicketChoice;
-  onProgress: (line: string) => void;
+  /** The step the run is on and whether the wallet is asked right now: the wait's three dots follow it. */
+  onProgress: (progress: WaitProgress) => void;
   loadDeps?: (card: Address, standard: "core" | "pnft") => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
   readCard?: (card: Address) => Promise<CardInfo>;
-  /** Asked when a prediction's own figures differ from the ones shown; no stops the bet before anything is signed. */
-  confirmBet?: (figures: BetFigures) => Promise<boolean>;
+  /** Asked when a prediction's terms are not the ones the ticket showed; no stops before anything is signed or placed. */
+  confirmBet?: ConfirmBet;
+  /** The bet's own seams, replaced in tests. */
+  betDeps?: RunDeps;
 }): Promise<BorrowOutcome> {
-  const { wallet, limits, reveal, resume, choice, onProgress } = input;
+  const { wallet, limits, reveal, resume, onProgress } = input;
+  let { choice } = input;
+  const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
   const card = address(reveal.card.address);
   let deposited = resume;
   try {
@@ -190,12 +216,26 @@ export async function runBorrow(input: {
       readCard: input.readCard,
     });
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
+    if ("pick" in choice) {
+      // The bet is what the Player borrows for, so its terms are asked for again while nothing is owed: if the payout has
+      // fallen below the minimum the ticket showed, they see the new terms and decide before the Card is deposited.
+      const checked = await checkBetBeforeLoan({
+        pick: choice.pick,
+        network,
+        confirm: input.confirmBet,
+        deps: input.betDeps,
+      });
+      if (!checked.ok) {
+        return { ok: false, deposited, message: checked.message, cancelled: checked.cancelled };
+      }
+      choice = { ...choice, pick: checked.pick };
+    }
     if (!resume) {
-      onProgress(approvalLine(wallet.name, true));
+      onProgress({ step: "secure", approving: true });
       await deposit(wallet, card, { standard: early.standard, ruleSet: early.ruleSet });
       deposited = true;
     }
-    onProgress("Getting your loan ready");
+    onProgress({ step: "borrow", approving: false });
     const quote = await requestCustodyQuote(card);
     const range = drawRange(BigInt(quote.price), limits.limits);
     if (!range || choice.principal > range.max) {
@@ -243,32 +283,48 @@ export async function runBorrow(input: {
       early.deps,
     );
     if (!verdict.ok) throw new Error(verdict.message);
-    onProgress(approvalLine(wallet.name, false));
+    onProgress({ step: "borrow", approving: true });
     const borrowSignature = await signAndSendDraw(
       wallet,
       attested.transaction,
       BigInt(attested.lastValidBlockHeight),
     );
-    saveReceipt(card, "borrow", borrowSignature);
+    const ref = { card, loanNumber: loan.loanNumber };
+    saveLoanReceipt(ref, "borrow", borrowSignature);
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.
       const placed = await runBet({
         wallet,
         card,
+        loanNumber: loan.loanNumber,
+        cardSeen: { name: reveal.card.name, imageUrl: reveal.card.imageUrl },
         pick: choice.pick,
         title: choice.title,
-        network: NETWORK === "mainnet" ? "mainnet" : "devnet",
+        network,
         available: choice.principal,
         onProgress,
         confirm: input.confirmBet,
+        deps: input.betDeps,
       });
-      if (!placed.ok) saveBet({ kind: "failed", card, owner: wallet.address, message: placed.message });
-      return { ok: true };
+      if (!placed.ok) {
+        (input.betDeps?.save ?? saveBet)({
+          kind: "failed",
+          ...ref,
+          owner: wallet.address,
+          message: placed.message,
+        });
+        return {
+          ok: true,
+          betFailed: placed.message,
+          retry: { loanNumber: loan.loanNumber, pick: choice.pick, title: choice.title },
+        };
+      }
+      return { ok: true, bet: placed.bet };
     }
-    onProgress("Placing the trade");
+    onProgress({ step: "place", approving: false });
     const requested = requestSimulatedTrade({
-      card,
+      ...ref,
       market: choice.market,
       side: choice.side,
       leverage: choice.leverage,
@@ -277,11 +333,13 @@ export async function runBorrow(input: {
     });
     saveTrade(requested);
     try {
-      saveTrade(fillTrade(requested, await fetchMarketPrice(choice.market), Date.now()));
+      const filled = fillTrade(requested, await fetchMarketPrice(choice.market), Date.now());
+      saveTrade(filled);
+      return { ok: true, trade: filled };
     } catch {
       // the Card screen fills the order when it can read a price
     }
-    return { ok: true };
+    return { ok: true, trade: requested };
   } catch (e) {
     return { ok: false, deposited, message: describeError(e) };
   }

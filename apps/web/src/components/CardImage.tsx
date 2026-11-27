@@ -24,6 +24,7 @@ function Slab({ url, name, dim }: { url: string; name: string; dim?: boolean }) 
         className={dim ? "slab dim" : "slab"}
         src={url}
         alt={name}
+        draggable={false}
         onLoad={() => setState("ready")}
         onError={() => setState("failed")}
         style={state === "ready" ? undefined : { position: "absolute", inset: 0, opacity: 0 }}

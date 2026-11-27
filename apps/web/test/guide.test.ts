@@ -132,19 +132,63 @@ describe("the first-time guide on the first purchase", () => {
   });
 });
 
-describe("the steps", () => {
-  it("are six, in the ticket's order, each with a heading and one line", () => {
-    expect(GUIDE_STEPS).toHaveLength(6);
+describe("the steps (round 19, B · Story)", () => {
+  it("are six titles from the brief, each short enough for one line, with at most one short line under it", () => {
+    expect(GUIDE_STEPS.map((s) => s.title)).toEqual([
+      "Rip a pack, get one Card",
+      "Keep it, sell it or borrow",
+      "Borrow up to 75%",
+      "Repay, keep the Card",
+      "Don't repay? It's sold",
+      "If it can't be sold back",
+    ]);
     for (const step of GUIDE_STEPS) {
-      expect(step.heading.length).toBeGreaterThan(3);
-      expect(step.line.length).toBeGreaterThan(20);
+      expect(step.title.length).toBeLessThanOrEqual(26);
+      expect((step.line ?? "").length).toBeLessThanOrEqual(64);
     }
   });
-  it("state the forfeiture rule in step 6: seven days after the window, the Card becomes ours, nothing more", () => {
-    const last = GUIDE_STEPS[5]?.line ?? "";
-    expect(last).toMatch(/seven days/i);
-    expect(last).toMatch(/becomes ours/i);
-    expect(last).toMatch(/nothing more/i);
+
+  it("tells it with figures and their numbers, not a story about someone", () => {
+    const all = JSON.stringify(GUIDE_STEPS);
+    expect(all).not.toMatch(/\bAna\b|Eevee|\bshe\b|\bher\b/);
+    expect(GUIDE_STEPS[0]?.figure).toEqual({
+      kind: "pack",
+      price: "$50",
+      caption: "$50 pack → 1 graded Card",
+    });
+    expect(GUIDE_STEPS[2]?.figure).toMatchObject({
+      kind: "borrow",
+      price: "$51",
+      upTo: "Up to $38.25",
+      borrowed: "$30 borrowed",
+      notes: ["Fee 1% · $0.30", "Repay $30.30 by the Deadline"],
+    });
+    expect(GUIDE_STEPS[4]?.figure).toMatchObject({
+      kind: "split",
+      price: "$51",
+      loan: "$30.30",
+      rest: "$20.70",
+    });
+    expect(GUIDE_STEPS[4]?.line).toBe("Or do it yourself any time: Give up the Card.");
+  });
+
+  it("step 2's choices are quiet icons with labels, not buttons", () => {
+    expect(GUIDE_STEPS[1]?.figure).toEqual({
+      kind: "choices",
+      options: [
+        { icon: "keep", label: "Keep" },
+        { icon: "sell", label: "Sell for $51" },
+        { icon: "borrow", label: "Borrow" },
+      ],
+    });
+  });
+
+  it("step 6 states the rule: seven days after the window the Card is ours, nothing more", () => {
+    expect(GUIDE_STEPS[5]?.figure).toEqual({
+      kind: "timeline",
+      points: ["Window ends", "+7 days", "The Card is ours"],
+    });
+    expect(GUIDE_STEPS[5]?.line).toBe("If you have not repaid by then, you receive nothing more.");
   });
 });
 
@@ -172,9 +216,12 @@ describe("moving through the guide", () => {
     s.skip();
     expect(s.done).toBe("skipped");
   });
-  it("tells which step of how many it is on", () => {
+  it("tells which step of how many it is on, and fills the segments up to it", () => {
     const s = guideStepper(6);
     s.next();
     expect(s.counter).toBe("Step 2 of 6");
+    expect(s.segments).toEqual(["done", "now", "todo", "todo", "todo", "todo"]);
+    while (s.next() === "continue");
+    expect(s.segments).toEqual(["done", "done", "done", "done", "done", "now"]);
   });
 });

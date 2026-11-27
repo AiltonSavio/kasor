@@ -4,22 +4,27 @@ import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
+import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
+import { isJustRipped } from "@/lib/justRipped";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
+import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
 import { fetchCardInfo } from "@/lib/useYours";
+import { CardBets } from "./BetReceipt";
 import { CardData } from "./CardData";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
+import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
 
 type Loaded =
   | { kind: "loan"; loan: OpenLoan }
   | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
-  | { kind: "sold"; name: string; imageUrl?: string; refund: bigint }
+  | { kind: "sold"; name: string; imageUrl?: string; price?: bigint; received: bigint; signature?: string }
   | { kind: "other" };
 
 /**
@@ -33,6 +38,8 @@ export function CardScreen({ card }: { card: string }) {
   const [failed, setFailed] = useState(false);
 
   const latest = useRef(0);
+  /** The screen is showing the Card from what the rip knew; a read that fails must not take it away. */
+  const fromRip = useRef(false);
   const load = useCallback(async () => {
     const ticket = ++latest.current; // a slower, older read must not replace a newer one
     const setLoaded = (next: Loaded) => {
@@ -48,17 +55,25 @@ export function CardScreen({ card }: { card: string }) {
         // asked again below
       }
     }
-    if (ticket === latest.current) setFailed(true);
+    if (ticket === latest.current && !fromRip.current) setFailed(true);
 
     async function read() {
       const cardAddress = address(card);
+      // The three reads do not depend on each other, so they start together; a Drawn Loan answers without the other two.
+      const infoRead = fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined);
+      const buybackRead = fetchBuyback(card);
+      infoRead.catch(() => undefined);
+      buybackRead.catch(() => undefined);
       const loan = await fetchLoanForCard(cardAddress);
       if (loan?.state === "drawn") return setLoaded({ kind: "loan", loan });
-      const info = await fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined);
+      const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
-      const buyback = await fetchBuyback(card);
+      // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
       const mine = isMine({ loan, info, stashed: stashed !== undefined, viewer });
       if (!mine || !buyback?.available) {
+        // Straight after a rip a node that has not caught up yet can still show the Card with the machine: ask again
+        // rather than take the Card's screen away, and keep what the rip knew if the reads never agree.
+        if (fromRip.current) throw new Error("the chain has not caught up with the rip");
         // Sold from this browser: the record says what was received. Otherwise the loan view says what it can.
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
         if (sale)
@@ -66,10 +81,13 @@ export function CardScreen({ card }: { card: string }) {
             kind: "sold",
             name: sale.name,
             imageUrl: sale.imageUrl,
-            refund: BigInt(sale.refund),
+            price: sale.price === undefined ? undefined : BigInt(sale.price),
+            received: BigInt(sale.refund),
+            signature: sale.signature,
           });
         return setLoaded({ kind: "other" });
       }
+      ripMark("screen-read");
       setLoaded({
         kind: "owned",
         resume: loan?.state === "deposited",
@@ -91,9 +109,28 @@ export function CardScreen({ card }: { card: string }) {
   }, [card, viewer]);
 
   useEffect(() => {
-    setLoadedNow(undefined);
+    // Straight after a rip the Card's screen opens on what the rip already knows (its name, image, Buyback Price and window,
+    // from Collector Crypt's own answers a moment ago), so the pack can land on it at once; the chain is read behind it and
+    // corrects the screen if anything differs. Every other visit reads the chain first. Borrowing and selling check the Card
+    // again themselves before anything is signed.
+    const ripped = viewer && isJustRipped(sessionStorage, card) ? stashedReveal(card) : undefined;
+    fromRip.current = ripped !== undefined;
+    if (ripped) ripMark("screen-read");
+    setLoadedNow(
+      ripped
+        ? {
+            kind: "owned",
+            resume: false,
+            borrowable: true,
+            reveal: { ...ripped, packType: packOf(card) ?? "" },
+          }
+        : undefined,
+    );
     void load();
-  }, [load]);
+  }, [load, card, viewer]);
+
+  // A Card this browser saw sold opens on the sold screen's shape while the chain is read.
+  const knownSale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
 
   return (
     <div className="page">
@@ -109,21 +146,29 @@ export function CardScreen({ card }: { card: string }) {
           </div>
         </main>
       ) : !loaded ? (
-        <main className="screen">
-          <h1 className="title">Card</h1>
-          <p className="subtitle" aria-live="polite">
-            Opening your Card
-          </p>
-        </main>
+        knownSale ? (
+          <SoldSkeleton lines={knownSale.price === undefined ? 1 : 3} />
+        ) : (
+          <CardScreenSkeleton label="Opening your Card" />
+        )
       ) : loaded.kind === "owned" ? (
         <OwnedCard
           reveal={loaded.reveal}
           resume={loaded.resume}
           borrowable={loaded.borrowable}
-          onChanged={() => void load()}
+          onChanged={() => load()}
+          bets={<CardBets card={card} />}
         />
       ) : loaded.kind === "sold" ? (
-        <SoldView name={loaded.name} imageUrl={loaded.imageUrl} refund={loaded.refund} />
+        <SoldView
+          name={loaded.name}
+          imageUrl={loaded.imageUrl}
+          price={loaded.price}
+          received={loaded.received}
+          receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
+        >
+          <CardBets card={card} />
+        </SoldView>
       ) : (
         <LoanView card={card} />
       )}

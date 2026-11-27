@@ -1,19 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { packArtFor } from "@/lib/packArt";
+import { packFaceUrl } from "@/lib/packFace";
+import type { TierKey } from "@/lib/packs";
+import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
+import { ripStage } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
+import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Floor } from "../Floor";
+import { PackFace } from "../PackArt";
 
 type Entry = typeof import("./entry");
 
 /** Starts fetching the 3D code. Call it when a rip is likely (the pack screen shows); the rip itself waits for it. */
 export const preloadRip3D = (): Promise<Entry> => import("./entry");
 
-type Detail = { label: "Year" | "Condition" | "Rarity"; value: string };
+type Detail = { label: "Year" | "Condition" | "Rarity"; value: string; tier?: TierKey };
 export type RipCard = { imageUrl?: string; name: string; details: readonly Detail[] };
 export type FrameSample = {
   at: number;
@@ -30,10 +36,14 @@ export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: Frame
 
 export type Rip3DProps = {
   price: number;
+  /** The franchise name set on the pack ("Pokémon"); the art itself carries no lettering. */
+  category?: string;
   /** The pack's band colour as a hex string. */
   accent: string;
   /** The real Card. It may arrive while the pack is being torn; the burst waits for it. */
   card: RipCard | undefined;
+  /** The Card's image, known before the Card is handed over: its texture is read meanwhile, so the burst does not wait for it. */
+  expectImage?: string;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
   /** One plain line of what is happening while the pack is held (for example the wallet approval). */
@@ -81,6 +91,7 @@ export function Rip3D(p: Rip3DProps) {
   );
   const [closing, setClosing] = useState(false);
   const [hinting, setHinting] = useState(true);
+  const [sceneReady, setSceneReady] = useState(false);
   const skip = useRef<() => void>(() => {});
   const art = packArtFor(p.price);
   const cardReady = Boolean(p.card);
@@ -138,15 +149,32 @@ export function Rip3D(p: Rip3DProps) {
 
     (async () => {
       let mod: Entry;
+      let at = performance.now();
+      const step = (name: string) => {
+        const now = performance.now();
+        ripSceneStep(name, now - at);
+        at = now;
+      };
       try {
         mod = await preloadRip3D();
         if (cancelled) return;
-        const url = (name: string) => `/${name}`;
-        const pack = await mod.loadTexture(art ?? url("packs/pack-50.webp"));
+        step("code");
+        const face = await packFaceUrl(art, latest.current.price, latest.current.category);
         if (cancelled) return;
+        step("pack face");
+        const pack = await mod.loadTexture(face);
+        if (cancelled) return;
+        step("pack texture");
+        // The context, the scene and its warm-up are each a piece of main-thread work; a frame passes between them, so the
+        // opening screen never stands still for all three at once.
+        const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         renderer = mod.createRenderer(el);
+        step("WebGL context");
+        await frame();
+        if (cancelled) return;
         const size = () => ({ width: window.innerWidth, height: window.innerHeight });
         scene = new mod.RipScene({
+          deferWarm: true,
           renderer,
           ...size(),
           textures: { packFront: pack.texture, packBack: pack.texture },
@@ -155,6 +183,7 @@ export function Rip3D(p: Rip3DProps) {
           getTickerText: () => latest.current.getTickerText?.() ?? "",
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
+            if (phase === "torn" || phase === "burst" || phase === "done") ripMark(phase);
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;
             if (phase !== "idle") setHinting(false);
@@ -164,6 +193,17 @@ export function Rip3D(p: Rip3DProps) {
         console.error("rip3d: the scene could not start", error);
         return fallBack();
       }
+      step("scene built");
+      try {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        await scene.warmUp();
+      } catch (error) {
+        console.error("rip3d: the scene could not warm up", error);
+        return fallBack();
+      }
+      if (cancelled) return;
+      step("warm-up");
+      ripSceneStep("of which held the page", scene.warmMs);
       const sc = scene;
       const rd = renderer;
       let handedAt: number | undefined;
@@ -175,6 +215,7 @@ export function Rip3D(p: Rip3DProps) {
         sc.resize(w, h);
       };
       fitView();
+      setSceneReady(true);
       window.addEventListener("resize", fitView);
       const lost = (e: Event) => {
         e.preventDefault();
@@ -241,7 +282,8 @@ export function Rip3D(p: Rip3DProps) {
 
       let fadeStarted = false;
       let whiteOn = true;
-      let cardLoading: string | undefined;
+      let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
+      let cardSet: string | undefined;
       let cardFailed = false;
       let last = performance.now();
       let closed = false;
@@ -251,14 +293,22 @@ export function Rip3D(p: Rip3DProps) {
         const frameMs = now - last;
         last = now;
         // The real Card's image becomes the slab's face as soon as it is there. A face that cannot be read: plain fade.
-        if (cur.card?.imageUrl && cardLoading !== cur.card.imageUrl && !cardFailed) {
-          cardLoading = cur.card.imageUrl;
-          const imageUrl = cardLoading;
+        // Its texture is read as soon as the image is known, which is before the Card itself is handed over.
+        const wanted = cur.card?.imageUrl ?? cur.expectImage;
+        if (wanted && cardLoading?.url !== wanted && !cardFailed) {
+          const texture = mod.loadTexture(cardTextureSrc(wanted));
+          texture.catch(() => undefined);
+          cardLoading = { url: wanted, texture };
+        }
+        if (cur.card?.imageUrl && cardSet !== cur.card.imageUrl && cardLoading?.url === cur.card.imageUrl) {
+          const imageUrl = cur.card.imageUrl;
+          cardSet = imageUrl;
           const count = cur.card.details.length;
-          mod
-            .loadTexture(cardTextureSrc(imageUrl))
+          cardLoading.texture
             .then((t) => {
-              if (!cancelled && cardLoading === imageUrl) sc.setCard(t.texture, t.width, t.height, count);
+              if (cancelled || cardSet !== imageUrl) return;
+              sc.setCard(t.texture, t.width, t.height, count);
+              ripMark("texture");
             })
             .catch(() => {
               cardFailed = true;
@@ -372,6 +422,8 @@ export function Rip3D(p: Rip3DProps) {
   }, [mode, art, handOver, done]);
 
   const place = { x: vw / 2, y: vh * 0.45, width: Math.min(0.54 * vw, 340, (0.62 * vh) / (1000 / 600)) };
+  // Until the 3D scene is up the flat pack stands in its place, and the tear prompt waits for the pack it talks about.
+  const stage = ripStage({ mode, sceneReady, hinting });
   return (
     // biome-ignore lint/a11y/useSemanticElements: a full-window region, not a form group
     <div
@@ -388,13 +440,12 @@ export function Rip3D(p: Rip3DProps) {
           <Floor />
         </div>
       ) : null}
-      {mode === "fade" && art ? (
-        // biome-ignore lint/performance/noImgElement: static pack art
-        <img
-          className={cardReady ? "rip3d-flat out" : "rip3d-flat"}
+      {stage.flatPack ? (
+        <PackFace
+          className={cardReady && mode === "fade" ? "rip3d-flat out" : "rip3d-flat"}
           src={art}
-          alt=""
-          draggable={false}
+          price={p.price}
+          category={p.category}
           style={{
             left: place.x - place.width / 2,
             top: place.y - place.width * (1000 / 600) * 0.5,
@@ -406,10 +457,18 @@ export function Rip3D(p: Rip3DProps) {
         <>
           <canvas ref={canvas} />
           <div className="rip3d-details" ref={details}>
-            {p.card?.details.map(({ label, value }) => (
-              <div key={label} hidden>
+            {p.card?.details.map(({ label, value, tier }) => (
+              <div
+                key={label}
+                hidden
+                className={tier ? `rip3d-detail fx-${TIERS[tier].effect}` : "rip3d-detail"}
+                style={tier ? tierStyle(tier) : undefined}
+              >
                 <span className="rip3d-detail-label">{label}</span>
-                <strong className="rip3d-detail-value">{value}</strong>
+                <strong className="rip3d-detail-value">
+                  {value}
+                  {tier ? <RarityEffect effect={TIERS[tier].effect} text={value} /> : null}
+                </strong>
               </div>
             ))}
           </div>
@@ -417,7 +476,7 @@ export function Rip3D(p: Rip3DProps) {
         </>
       ) : null}
       {mode === "3d" ? (
-        <p className="rip3d-hint" style={{ opacity: hinting ? 1 : 0 }}>
+        <p className="rip3d-hint" style={{ opacity: stage.hint ? 1 : 0 }}>
           Swipe across the top to tear it open, or tap
         </p>
       ) : null}
@@ -439,5 +498,31 @@ export function Rip3D(p: Rip3DProps) {
         {cardReady ? "Your card is ready" : "Opening your pack"}
       </p>
     </div>
+  );
+}
+
+const SPARKS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+/**
+ * The rarity's effect before the Reveal, larger for a higher tier: a soft breathing glow behind the word (Rare), and for Epic
+ * also a band of light sweeping across the letters and sparks rising from them. Transforms and opacity only; reduced motion
+ * keeps a still glow.
+ */
+export function RarityEffect({ effect, text }: { effect: "none" | "glow" | "shimmer"; text: string }) {
+  if (effect === "none") return null;
+  return (
+    <>
+      <span className="rarity-glow" aria-hidden="true" />
+      {effect === "shimmer" ? (
+        <>
+          <span className="rarity-sheen" aria-hidden="true">
+            <span className="rarity-sheen-text">{text}</span>
+          </span>
+          {SPARKS.map((i) => (
+            <i key={i} className="rarity-spark" style={{ "--i": i } as CSSProperties} aria-hidden="true" />
+          ))}
+        </>
+      ) : null}
+    </>
   );
 }

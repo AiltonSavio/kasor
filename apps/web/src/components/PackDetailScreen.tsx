@@ -2,23 +2,30 @@
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
-import { accentFor, commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { hexToRgb } from "@/lib/carousel";
+import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
-import { CoreNote } from "./CoreNote";
 import { PackArt } from "./PackArt";
+import { PackBorrow } from "./PackBorrow";
+import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
+import { type RipOffer, RipRefusal } from "./RipRefusal";
+import { preloadRip3D } from "./rip3d/Rip3D";
 import { SiteHeader } from "./SiteHeader";
+import { PackPageSkeleton } from "./Skeletons";
+import { VaultStage } from "./VaultStage";
 
 export type PackDetailProps = {
   pack: Pack | undefined;
   loading: boolean;
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
   error?: string;
+  offer?: RipOffer;
 };
 
 /** One pack on its own screen: back arrow, title, the large pack and its Rip button, what's inside. A phone pins the button to the bottom; a wide window keeps it in the page and moves a compact one to the top bar once it has scrolled away. */
-export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps) {
+export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetailProps) {
   const [hero, setHero] = useState<HTMLDivElement | null>(null);
   const [heroSeen, setHeroSeen] = useState(true);
   // On a wide window the Rip button sits under the pack; once it has scrolled away, a compact one appears in the top bar.
@@ -28,13 +35,14 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
     watcher.observe(hero);
     return () => watcher.disconnect();
   }, [hero]);
+  // A rip is likely from here: fetch the 3D code now so the rip does not wait for it (it stays out of every other screen's bundle).
+  useEffect(() => {
+    if (!pack || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    preloadRip3D().catch(() => undefined);
+  }, [pack]);
   const ripControl = pack ? (
     <>
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <RipRefusal error={error} offer={offer} />
       {rip.hint}
       <button
         type="button"
@@ -72,15 +80,13 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
       {pack ? (
         <main className="pack-page-main">
           <h1 className="pack-title">{pack.name}</h1>
-          <p className="pack-facts">
-            A common pull is worth {formatRange(commonRange(pack).from, commonRange(pack).to)}
-            <span aria-hidden="true"> · </span>
-            <span className="nowrap">Epic {formatOdds(epicOdds(pack))}</span>
-          </p>
-          <CoreNote share={pack.coreShare} />
-          <div className="pack-page-art">
-            <PackArt pack={pack} accent={accentFor(pack.price)} />
-          </div>
+          <PackFacts pack={pack} />
+          <PackBorrow pack={pack} />
+          <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+            <div className="pack-page-art">
+              <PackArt pack={pack} accent={accentFor(pack.price)} />
+            </div>
+          </VaultStage>
           <div className="rip-hero" ref={setHero}>
             {ripControl}
           </div>
@@ -89,13 +95,15 @@ export function PackDetailScreen({ pack, loading, rip, error }: PackDetailProps)
         </main>
       ) : (
         <main className="pack-page-main">
-          <p className="packs-empty" aria-live="polite">
-            {loading ? "Finding the pack" : "This pack is not available right now."}
-          </p>
-          {loading ? null : (
-            <Link href={HOME} className="btn secondary">
-              Back to the packs
-            </Link>
+          {loading ? (
+            <PackPageSkeleton />
+          ) : (
+            <>
+              <p className="packs-empty">This pack is not available right now.</p>
+              <Link href={HOME} className="btn secondary">
+                Back to the packs
+              </Link>
+            </>
           )}
         </main>
       )}

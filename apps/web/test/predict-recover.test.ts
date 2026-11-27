@@ -32,6 +32,7 @@ function position(over: Partial<Position> = {}): Position {
 const ask = (positions: Position[], taken: string[] = []) =>
   recoverBet({
     card: "CARD",
+    loanNumber: 7n,
     owner: "OWNER",
     drawnAt: DRAWN,
     principal: PRINCIPAL,
@@ -45,6 +46,7 @@ describe("finding a bet the browser forgot", () => {
     expect(bet).toMatchObject({
       kind: "order",
       card: "CARD",
+      loanNumber: 7n,
       owner: "OWNER",
       marketId: "POLY-1-0",
       title: "Harbor Gulls vs Ridge Wolves",
@@ -99,6 +101,7 @@ describe("the positions other Cards remember", () => {
       encodeBet({
         kind: "order",
         card,
+        loanNumber: 7n,
         owner: "O",
         marketId: "m",
         title: "t",
@@ -116,7 +119,13 @@ describe("the positions other Cards remember", () => {
     const items: Record<string, string> = {
       "card-margin:prediction:A": bet("A", "POS-A"),
       "card-margin:prediction:B": bet("B", null),
-      "card-margin:prediction:C": encodeBet({ kind: "failed", card: "C", owner: "O", message: "x" }),
+      "card-margin:prediction:C": encodeBet({
+        kind: "failed",
+        card: "C",
+        loanNumber: 7n,
+        owner: "O",
+        message: "x",
+      }),
       "card-margin:wallet": "demo",
     };
     const keys = Object.keys(items);

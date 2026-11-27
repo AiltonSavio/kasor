@@ -8,16 +8,40 @@ const DEV_SIGNATURE =
 import { notFound, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
+import { BetReceipt } from "@/components/BetReceipt";
+import { CardData } from "@/components/CardData";
+import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackScreen } from "@/components/PackScreen";
+import { RarityEffect } from "@/components/rip3d/Rip3D";
+import { SaleConfirm } from "@/components/SaleConfirm";
+import { ShareNotice } from "@/components/ShareNotice";
 import { SiteHeader } from "@/components/SiteHeader";
+import {
+  CardScreenSkeleton,
+  ChartSkeleton,
+  GridSkeleton,
+  PacksSkeleton,
+  SoldSkeleton,
+  YoursSkeleton,
+} from "@/components/Skeletons";
+import { SoldRow } from "@/components/SoldRow";
+import { SoldView } from "@/components/SoldView";
 import { Tile } from "@/components/Tile";
 import { TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
 import { SPEC_LIMITS } from "@/lib/borrow";
+import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
-import type { Pack } from "@/lib/packs";
+import { chipsFor } from "@/lib/packFilter";
+import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices } from "@/lib/predict/devData";
+import type { StoredBet } from "@/lib/predict/store";
+import { TIERS, tierStyle } from "@/lib/rarity";
+import { saleOffer } from "@/lib/sale";
+import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
+import type { OwnedRow } from "@/lib/yoursSections";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -36,6 +60,7 @@ const reveal: Reveal = {
 const pack: Pack = {
   code: "onepiece_50",
   name: "One Piece Pack",
+  category: categoryOf("onepiece_50"),
   price: 50,
   buybackPct: 85,
   isPublic: true,
@@ -46,6 +71,62 @@ const pack: Pack = {
     { key: "epic", odds: 0.01, from: 250, to: 5001 },
   ],
 } as Pack;
+
+/** One owned Card per countdown state, from the moment the screen opens: plenty, close, last day, closed. */
+function ownedInEveryState(now: Date): OwnedRow[] {
+  const after = (secs: number) => new Date(now.getTime() + secs * 1000);
+  return [
+    {
+      ...owned,
+      card: "OwnedPlenty11111111111111111111111111111111",
+      windowEndsAt: after(29 * 86_400 + 23 * 3600 + 60),
+    },
+    {
+      ...owned,
+      card: "OwnedClose111111111111111111111111111111111",
+      grade: "PSA 9",
+      windowEndsAt: after(2 * 86_400 + 4 * 3600 + 60),
+    },
+    {
+      ...owned,
+      card: "OwnedLast1111111111111111111111111111111111",
+      grade: "CGC 9",
+      windowEndsAt: after(5 * 3600 + 42 * 60 + 10),
+    },
+    {
+      ...owned,
+      card: "OwnedEnded111111111111111111111111111111111",
+      grade: "PSA 7",
+      windowEndsAt: after(-3600),
+    },
+  ];
+}
+
+/** A sandbox bet for the receipts' fixtures. */
+const devBet: StoredBet = {
+  kind: "stand-in",
+  card: "LooseBetCard1111111111111111111111111111111",
+  loanNumber: 3n,
+  owner: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR",
+  title: "Bitcoin Up or Down - November 26, 7:40PM-7:45PM ET",
+  label: "Down",
+  amount: 5_000_000n,
+  bet: {
+    simulated: true,
+    marketId: "m",
+    isYes: true,
+    placedAt: 0n,
+    fillsAt: 0n,
+    closeTime: 0n,
+    priceUsd: 460_000n,
+    contractsMicro: 10_830_000n,
+    costMicro: 4_980_000n,
+    feeMicro: 130_000n,
+    claimedAt: 0n,
+  },
+  resolvedAt: 0n,
+  result: "yes",
+};
 
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
@@ -68,13 +149,36 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
+  if (name === "ticket-small" || name === "predict-small") {
+    // A pull worth $12.75: bought back at $10.84, of which $8.13 can be borrowed. Too little for a perp, enough for a bet.
+    const smallReveal: Reveal = { ...reveal, buyback: 10_840_000n };
+    return (
+      <TradeTicket
+        reveal={smallReveal}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        onBorrow={() => {}}
+        onBack={() => {}}
+        {...(name === "predict-small"
+          ? {
+              preview: {
+                tab: "predictions" as const,
+                now: BigInt(Math.floor(Date.now() / 1000)),
+                feed: "ready" as const,
+                choices: devChoices(BigInt(Math.floor(Date.now() / 1000))),
+              },
+            }
+          : {})}
+      />
+    );
+  }
   if (name === "ticket") {
     return (
       <TradeTicket
         reveal={reveal}
         limits={SPEC_LIMITS}
         busy={false}
-        progress={undefined}
         error={undefined}
         onBorrow={() => {}}
         onBack={() => {}}
@@ -89,7 +193,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       reveal,
       limits: SPEC_LIMITS,
       busy: false,
-      progress: undefined,
       error: undefined,
       onBorrow: () => {},
       onBack: () => {},
@@ -128,11 +231,21 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           <BetConfirm
             confirm={{
               figures: {
-                contractsMicro: 17_900_000n,
-                payoutUsd: 17_900_000n,
-                feeUsd: 240_000n,
-                costUsd: 10_000_000n,
-                moved: true,
+                amount: 10_000_000n,
+                label: "Down",
+                priceUsd: 580_000n,
+                contractsMicro: 16_780_000n,
+                payoutUsd: 16_780_000n,
+                feeUsd: 260_000n,
+                costUsd: 9_740_000n,
+                accepted: {
+                  priceUsd: 460_000n,
+                  contractsMicro: 21_160_000n,
+                  payoutUsd: 21_160_000n,
+                  feeUsd: 260_000n,
+                  minPayoutUsd: 20_520_000n,
+                },
+                stage: "before-loan",
               },
               answer: () => {},
             }}
@@ -142,6 +255,161 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     }
     const preview = previews[view];
     if (preview) return <TradeTicket {...common} preview={preview} />;
+  }
+  if (name === "sold") {
+    // A Card sold after its Loan: 85% of $25 insured, of which the Loan and its 1% fee took $16.09. `?loading` shows its skeleton.
+    if (new URLSearchParams(window.location.search).has("loading")) {
+      return (
+        <div className="page">
+          <SiteHeader />
+          <SoldSkeleton lines={3} />
+        </div>
+      );
+    }
+    return (
+      <div className="page">
+        <SiteHeader />
+        <SoldView
+          name={reveal.card.name}
+          imageUrl={reveal.card.imageUrl}
+          price={21_250_000n}
+          received={5_160_000n}
+          receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
+        >
+          {new URLSearchParams(window.location.search).has("bet") ? (
+            <BetReceipt
+              bet={devBet}
+              read={{
+                state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
+                canClaim: false,
+                announcedContractsMicro: 10_830_000n,
+                figures: {
+                  entryPriceUsd: 460_000n,
+                  markPriceUsd: null,
+                  valueUsd: null,
+                  pnlUsd: 5_720_000n,
+                  paysIfRightUsd: 10_830_000n,
+                },
+              }}
+            />
+          ) : null}
+        </SoldView>
+        <CardData card={reveal.card.address} />
+      </div>
+    );
+  }
+  if (name === "sale-confirm") {
+    // The question before a Card is given up, with the Seeker run's Slowbro: $73, a 13.8168 USDC debt, 59.1832 USDC left.
+    const quoting = new URLSearchParams(window.location.search).has("quoting");
+    return (
+      <div className="page">
+        <SiteHeader />
+        <SaleConfirm
+          ask={
+            quoting
+              ? { phase: "quoting" }
+              : {
+                  phase: "ready",
+                  offer: saleOffer({ principal: 13_680_000n, fee: 136_800n }, {
+                    price: "73000000",
+                    expiresAt: 0,
+                  } as CustodyQuote),
+                }
+          }
+          selling={false}
+          onConfirm={() => {}}
+          onBack={() => {}}
+        />
+      </div>
+    );
+  }
+  if (name.startsWith("wait-")) {
+    // The wait after Place bet / Open trade at each of its states, over the ticket: wait-<secure|borrow|place|done|failed|lost>[-bet].
+    const [, at, kindWord] = name.split("-");
+    const kind = kindWord === "bet" ? "bet" : "trade";
+    const events: WaitEvent[] =
+      at === "secure"
+        ? [{ type: "progress", step: "secure", approving: true }]
+        : at === "borrow"
+          ? [{ type: "progress", step: "borrow", approving: false }]
+          : at === "place"
+            ? [{ type: "progress", step: "place", approving: true }]
+            : at === "done"
+              ? [{ type: "progress", step: "place", approving: false }, { type: "done" }]
+              : at === "failed"
+                ? [{ type: "failed", borrowed: false, message: "You declined in your wallet." }]
+                : [
+                    { type: "progress", step: "place", approving: true },
+                    { type: "failed", borrowed: true, message: "" },
+                  ];
+    const state = events.reduce(waitReduce, startWait(false));
+    return (
+      <>
+        <TradeTicket
+          reveal={reveal}
+          limits={SPEC_LIMITS}
+          busy
+          error={undefined}
+          onBorrow={() => {}}
+          onBack={() => {}}
+        />
+        <CardWait
+          state={state}
+          kind={kind}
+          amount="$15.61"
+          walletName="Phantom"
+          card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+          plate={kind === "bet" ? "Up · $15.61" : "Long SOL · 3x · $15.61"}
+          figures={kind === "bet" ? ["Pays $24.14 on Up"] : ["Entry $71.21", "Liquidation $47.47"]}
+          owedSplit={at === "lost" ? "$15.61 borrowed + $0.15 fee" : undefined}
+          actions={
+            at === "done"
+              ? [{ label: "See your Card", onClick: () => {} }]
+              : at === "lost"
+                ? [
+                    { label: "Repay $15.76", onClick: () => {} },
+                    { label: "Give up the Card", onClick: () => {} },
+                    { label: "Not now", onClick: () => {}, link: true },
+                  ]
+                : at === "failed"
+                  ? [{ label: "Back", onClick: () => {} }]
+                  : []
+          }
+        />
+      </>
+    );
+  }
+  if (name === "rarity") {
+    // The Rarity line of the rip for each tier, as it shows before the Reveal, side by side.
+    return (
+      <div className="rarity-preview">
+        {TIER_KEYS.map((tier) => (
+          <div key={tier} className={`rip3d-detail fx-${TIERS[tier].effect}`} style={tierStyle(tier)}>
+            <span className="rip3d-detail-label">Rarity</span>
+            <strong className="rip3d-detail-value">
+              {TIERS[tier].name}
+              <RarityEffect effect={TIERS[tier].effect} text={TIERS[tier].name} />
+            </strong>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (name === "packs-share") return <PacksWithShare />;
+  if (name === "skeletons") {
+    // Every loading state, one under the other: for the layout check and for looking at the shapes.
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <PacksSkeleton />
+          <ChartSkeleton />
+          <GridSkeleton />
+          <YoursSkeleton />
+          <CardScreenSkeleton label="Opening your Card" />
+        </main>
+      </div>
+    );
   }
   if (name === "yours") {
     const now = new Date();
@@ -156,13 +424,77 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             <Tile label="Positions" tone="profit" value="+$1.20" />
           </div>
           <YoursList
-            rows={[longRow, shortRow, betRow, owned]}
+            rows={[
+              longRow,
+              shortRow,
+              betRow,
+              {
+                kind: "loose-bet",
+                card: "LooseBetCard1111111111111111111111111111111",
+                loanNumber: 9n,
+                name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
+                imageUrl: "/slab-glimmer-otter.webp",
+                value: 0n,
+                question: "Jacksonville State Gamecocks vs. UC Davis Aggies",
+                outcome: { label: "UC Davis Aggies", tone: "neutral" },
+                pnl: -350_000n,
+                status: "Open",
+                over: false,
+              },
+              ...ownedInEveryState(now),
+            ]}
             now={BigInt(Math.floor(now.getTime() / 1000))}
-            nowDate={now}
           />
+          <section className="yours-section" aria-labelledby="sec-sold">
+            <h2 id="sec-sold" className="yours-heading">
+              Sold<span className="yours-count">1</span>
+            </h2>
+            <ul className="yours-card">
+              <SoldRow
+                row={{
+                  card: "SOLDCARD",
+                  name: "2023 #181 Dragonair PSA 10 Mew EN-151",
+                  imageUrl: "/slab-glimmer-otter.webp",
+                  refund: "20700000",
+                  price: "51000000",
+                  at: 0,
+                  signature: DEV_SIGNATURE,
+                }}
+              />
+            </ul>
+          </section>
         </main>
       </div>
     );
   }
   notFound();
+}
+
+/** The main page with the notice that something waits in Your Cards, over the real packs. */
+function PacksWithShare() {
+  const [packs, setPacks] = useState<Pack[]>();
+  const [index, setIndex] = useState(1);
+  useEffect(() => {
+    fetch("/api/packs")
+      .then((r) => r.json())
+      .then((b: { packs?: Pack[] }) => setPacks(b.packs))
+      .catch(() => undefined);
+  }, []);
+  return (
+    <PackScreen
+      packs={packs}
+      total={packs?.length ?? 0}
+      chips={chipsFor(packs ?? [])}
+      chip="all"
+      onChip={() => {}}
+      packsError={false}
+      onRetryPacks={() => {}}
+      index={index}
+      onIndex={setIndex}
+      onOpen={() => {}}
+      collect={<ShareNotice amount={3_730_000n} />}
+      rip={{ label: "Rip", disabled: false, onRip: () => {} }}
+      leaving={false}
+    />
+  );
 }

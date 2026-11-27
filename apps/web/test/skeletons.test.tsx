@@ -1,0 +1,181 @@
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import {
+  CardScreenSkeleton,
+  ChartSkeleton,
+  GridSkeleton,
+  PackPageSkeleton,
+  PacksSkeleton,
+  SoldSkeleton,
+  YoursSkeleton,
+} from "../src/components/Skeletons";
+import { TicketChart } from "../src/components/TicketChart";
+import { Tile } from "../src/components/Tile";
+
+describe("loading skeletons", () => {
+  it("each is busy, says what it waits for, and draws only decoration", () => {
+    const cases: [string, string][] = [
+      [renderToStaticMarkup(<PacksSkeleton />), "Finding packs"],
+      [renderToStaticMarkup(<CardScreenSkeleton label="Opening your Card" />), "Opening your Card"],
+      [renderToStaticMarkup(<YoursSkeleton />), "Reading your Cards"],
+      [renderToStaticMarkup(<GridSkeleton />), "Loading"],
+      [renderToStaticMarkup(<ChartSkeleton />), "Loading the price history"],
+      [renderToStaticMarkup(<PackPageSkeleton />), "Finding the pack"],
+      [renderToStaticMarkup(<SoldSkeleton lines={3} />), "Opening your Card"],
+    ];
+    for (const [html, words] of cases) {
+      expect(html).toContain('aria-busy="true"');
+      expect(html).toContain(`role="status">${words}<`);
+      expect(html).toContain('class="sk');
+    }
+  });
+
+  it("the chart shows a block of its own height while a range or market is read, never nothing", () => {
+    const html = renderToStaticMarkup(<TicketChart chart={{ status: "loading" }} label="SOL price, 1W" />);
+    expect(html).toContain("sk-chart-box");
+    expect(html).not.toContain("<svg");
+  });
+
+  it("a figure still being read is a shimmer in the tile, not a dash", () => {
+    const html = renderToStaticMarkup(<Tile label="Entry price" loading value="" />);
+    expect(html).toContain("sk-value");
+  });
+
+  it("the shimmer stands still under reduced motion", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.sk::after \{\s*animation: none;/);
+  });
+});
+
+describe("a chart that is replaced by a new range", () => {
+  it("keeps the old line on screen under the shimmer, then draws the new one in", async () => {
+    const { chartLoadingFrom, CHART_LOADING } = await import("../src/lib/chartLoad");
+    const points = [
+      { time: 1, price: 1n },
+      { time: 2, price: 2n },
+    ];
+    const loading = chartLoadingFrom({ status: "ready", points });
+    expect(loading).toEqual({ status: "loading", previous: points });
+    expect(chartLoadingFrom(loading)).toBe(loading);
+    expect(chartLoadingFrom(CHART_LOADING)).toBe(CHART_LOADING);
+    const html = renderToStaticMarkup(<TicketChart chart={loading} label="SOL price, 1W" />);
+    expect(html).toContain("<svg");
+    expect(html).toContain("sk-overlay");
+    expect(html).not.toContain("chart-reveal");
+    expect(renderToStaticMarkup(<TicketChart chart={{ status: "ready", points }} label="x" />)).toContain(
+      "chart-reveal",
+    );
+  });
+
+  it("the sweep runs six passes and then rests; loaded content fades in", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/animation: sk-sweep 1\.4s linear 6;/);
+    expect(css).toMatch(/\.content-in \{\s*animation: content-in var\(--dur-quick\)/);
+  });
+});
+
+describe("a skeleton that has taken too long", () => {
+  it("says nothing at first and waits about 8 s before it says 'Still loading' with a Retry", async () => {
+    const { STILL_LOADING_MS } = await import("../src/components/Skeletons");
+    expect(STILL_LOADING_MS).toBe(8000);
+    for (const html of [
+      renderToStaticMarkup(<PacksSkeleton />),
+      renderToStaticMarkup(<YoursSkeleton />),
+      renderToStaticMarkup(<GridSkeleton />),
+      renderToStaticMarkup(<ChartSkeleton />),
+    ]) {
+      expect(html).not.toContain("Still loading");
+    }
+    const src = readFileSync(new URL("../src/components/Skeletons.tsx", import.meta.url), "utf8");
+    expect(src).toContain("Still loading");
+    expect(src).toContain("Retry");
+  });
+});
+
+describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves when the data arrives", () => {
+  const classes = (html: string) =>
+    new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1]?.split(" ") ?? []));
+
+  it("the main page: carousel, pack info, Rip button, tabs, odds tiles and the card grid", () => {
+    const c = classes(renderToStaticMarkup(<PacksSkeleton />));
+    for (const name of [
+      "chips-row",
+      "chips",
+      "sk-chip",
+      "carousel",
+      "carousel-item",
+      "vault-pack",
+      "dots",
+      "pack-info",
+      "pack-title",
+      "pack-facts",
+      "pack-borrow",
+    ]) {
+      expect(c).toContain(name);
+    }
+    for (const name of [
+      "rip",
+      "pack-tabs",
+      "tabs",
+      "inside-line",
+      "odds-tile",
+      "odds-pct",
+      "card-grid",
+      "grid-slab",
+    ]) {
+      expect(c).toContain(name);
+    }
+  });
+
+  it("Your Cards: the three totals with their labels, then rows in the row's own grid", () => {
+    const html = renderToStaticMarkup(<YoursSkeleton shape={[1, 2]} />);
+    const c = classes(html);
+    for (const name of [
+      "totals3",
+      "stat-tile",
+      "yours-section",
+      "yours-heading",
+      "yours-card",
+      "yours-row",
+    ]) {
+      expect(c).toContain(name);
+    }
+    for (const name of ["yours-thumb", "yours-name", "yours-sub", "yours-tag", "yours-result"])
+      expect(c).toContain(name);
+    for (const label of ["Cards", "Owed", "Positions"]) expect(html).toContain(`>${label}<`);
+    expect(html.match(/class="yours-section"/g)).toHaveLength(2);
+    expect(html.match(/class="yours-row"/g)).toHaveLength(3);
+  });
+
+  it("a Card: the slab on its floor with the back arrow, the head, the tiles, the tiers and the action bar", () => {
+    const html = renderToStaticMarkup(<CardScreenSkeleton label="Opening your Card" />);
+    const c = classes(html);
+    for (const name of [
+      "card-page",
+      "card-page-slab",
+      "floor",
+      "glow-slab",
+      "owned-head",
+      "card-title",
+      "stat-row",
+    ]) {
+      expect(c).toContain(name);
+    }
+    for (const name of ["owned-section", "tier-tile", "window-tile", "action-bar"]) expect(c).toContain(name);
+    expect(html).toContain('aria-label="Back to Your Cards"');
+  });
+
+  it("a word still being read is as tall as the text around it: an inline block sized in em, in a line of its own element", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.sk\.sk-line \{\s*display: inline-block;[^}]*height: 0\.78em;/);
+    expect(renderToStaticMarkup(<Tile label="Entry price" loading value="" />)).toMatch(
+      /<span class="sk-text"><span class="sk sk-line sk-value"/,
+    );
+  });
+
+  it("'Still loading' floats over the page instead of pushing it down", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.sk-still \{\s*position: fixed;/);
+  });
+});

@@ -76,6 +76,12 @@ export function guideStepper(total: number) {
     get counter() {
       return `Step ${state.index + 1} of ${total}`;
     },
+    /** The progress segments at the top: the ones before the step are done, its own is filling now. */
+    get segments(): ("done" | "now" | "todo")[] {
+      return Array.from({ length: total }, (_, i) =>
+        i < state.index ? "done" : i === state.index ? "now" : "todo",
+      );
+    },
     next(): "continue" | "finished" {
       if (state.index >= total - 1) {
         state.done = "finished";

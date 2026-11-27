@@ -1,6 +1,7 @@
 "use client";
 
 import type { PredictChoice } from "@/lib/predict/markets";
+import { outcomeIcon, questionOf, sublineOf } from "@/lib/predict/question";
 import { gapWords } from "@/lib/predict/switches";
 import { closesIn, eventMode, formatCents, leadPrices, type Outcome, outcomesOf } from "@/lib/predict/view";
 
@@ -102,7 +103,7 @@ export function PredictionList({
   return (
     <div className="predict-list">
       <h2 className="predict-heading">Choose an event</h2>
-      <ul className="predict-rows">
+      <ul className="predict-rows stagger">
         {choices.map((c) => (
           <li key={c.eventId}>
             <button
@@ -138,11 +139,31 @@ export function PredictionList({
   );
 }
 
-/** Step two's top: the event's title, a strike selector for a price event, and the two outcomes as large buttons. */
+/** The arrow of an answer key. */
+function KeyArrow({ dir }: { dir: "up" | "down" }) {
+  return (
+    <svg className="answer-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d={dir === "up" ? "M12 20V5M5.5 11.5L12 5l6.5 6.5" : "M12 4v15M5.5 12.5L12 19l6.5-6.5"}
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Step two's top (round 19, "B · The question"): the market asked as a question in the serif, a small line with the series and
+ * when it closes, a strike selector for a price event, and the answers as big stacked keys: a physical pill with an arrow, the
+ * answer and its price, brass with a check when picked. They look nothing like the plain figures under them.
+ */
 export function PredictionOutcomes({
   choice,
   strikeId,
   outcomeKey,
+  closes,
   disabled,
   onStrike,
   onOutcome,
@@ -150,6 +171,8 @@ export function PredictionOutcomes({
   choice: PredictChoice;
   strikeId: string | undefined;
   outcomeKey: string | undefined;
+  /** "closes in 5 min" */
+  closes: string;
   disabled?: boolean;
   onStrike: (marketId: string) => void;
   onOutcome: (key: string) => void;
@@ -157,9 +180,11 @@ export function PredictionOutcomes({
   const strikes = eventMode(choice) === "strikes";
   const outcomes: Outcome[] = outcomesOf(choice, strikeId);
   const activeStrike = outcomes[0]?.marketId ?? strikeId;
+  const strikeLabel = strikes ? choice.options.find((o) => o.marketId === activeStrike)?.label : undefined;
   return (
     <div className="predict-outcomes">
-      <h2 className="predict-heading">{choice.title}</h2>
+      <h2 className="predict-question">{questionOf(choice.title, strikeLabel)}</h2>
+      <p className="predict-subline">{sublineOf(choice.title, choice.kind, closes)}</p>
       {strikes ? (
         <label className="strike-field">
           <span className="stat-label">Price level</span>
@@ -177,22 +202,41 @@ export function PredictionOutcomes({
           </select>
         </label>
       ) : null}
-      <fieldset className="outcome-btns" aria-label="Outcome">
+      <fieldset className="answer-keys" aria-label="Your answer">
         {outcomes.map((o) => {
           const key = `${o.marketId}:${o.side}`;
           const on = key === outcomeKey;
-          const tone = strikes ? o.side : "pick";
+          const icon = outcomeIcon(o.label);
           return (
             <button
               key={key}
               type="button"
               aria-pressed={on}
               disabled={disabled}
-              className={`outcome-btn tone-${tone}${on ? " on" : ""}`}
+              className={on ? "outcome-btn answer-key on" : "outcome-btn answer-key"}
               onClick={() => onOutcome(key)}
             >
-              <span className="outcome-label">{o.label}</span>
-              <span className="outcome-price">{formatCents(o.price)}</span>
+              {icon ? <KeyArrow dir={icon} /> : null}
+              <span className="answer-label">{o.label}</span>
+              {on ? (
+                <svg
+                  className="answer-check"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 12.5l4.5 4.5L19 7.5"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : null}
+              <span className="answer-price">{formatCents(o.price)}</span>
             </button>
           );
         })}

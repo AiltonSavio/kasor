@@ -1,12 +1,22 @@
 import { oneInN } from "@/lib/coreShare";
+import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { Info } from "./Info";
 
-/** One line near the odds when some pulls from a pack cannot be borrowed against: nothing when every pull can. */
-export function CoreNote({ share }: { share: number | undefined }) {
-  const n = oneInN(share);
-  if (n === undefined) return null;
+/**
+ * The info button that ends every pack's facts line: what its common range and Epic odds mean, and, when some pulls cannot be
+ * borrowed against, how often. Every pack has one, so the line looks the same from pack to pack.
+ */
+export function CoreNote({ pack }: { pack: Pack }) {
+  const common = pack.tiers.find((t) => t.key === "common");
+  const { from, to } = commonRange(pack);
+  const n = oneInN(pack.coreShare);
   return (
-    <p className="muted core-note">
-      About 1 in {n} pulls from this pack can be sold back but not borrowed against.
-    </p>
+    <Info label="what these figures mean">
+      Common: {formatOdds(common?.odds ?? 0)} of pulls, worth {formatRange(from, to)} each. Epic:{" "}
+      {formatOdds(epicOdds(pack))} of pulls.
+      {n !== undefined
+        ? ` About 1 in ${n} pulls from this pack can be sold back but not borrowed against.`
+        : ""}
+    </Info>
   );
 }

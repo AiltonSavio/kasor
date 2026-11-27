@@ -6,6 +6,7 @@ import {
   detailsFromRecords,
   factsFromRecords,
   forgetCardFacts,
+  trustedParts,
 } from "../src/server/cardData";
 
 const fixture = (name: string) =>
@@ -73,10 +74,8 @@ describe("what a devnet Card says, from devnet's real record", () => {
     expect(byLabel(facts, "Grade")?.value).toBe("PSA MINT 9");
     expect(byLabel(facts, "Insured value")?.value).toBe("$4,843");
   });
-  it("shows the cert number as plain text, since a test cert is not on PSA's site", () => {
-    const cert = byLabel(facts, "Cert number");
-    expect(cert?.value).toBe("9978436455");
-    expect(cert?.href).toBeUndefined();
+  it("shows no cert number: a devnet record's cert is a test value that cannot be checked against its slab", () => {
+    expect(byLabel(facts, "Cert number")).toBeUndefined();
   });
   it("has no population and no asking price, so shows neither", () => {
     expect(byLabel(facts, "PSA population")).toBeUndefined();
@@ -158,7 +157,7 @@ describe("a record that contradicts the Card itself (Collector Crypt's devnet da
       expect(byLabel(facts, "Year")).toBeUndefined();
       expect(byLabel(facts, "PSA population")).toBeUndefined();
       expect(byLabel(facts, "Grade")?.value).toMatch(/^PSA /);
-      expect(byLabel(facts, "Cert number")?.value).toBeTruthy();
+      expect(byLabel(facts, "Cert number")).toBeUndefined();
       expect(byLabel(facts, "Insured value")?.value).toMatch(/^\$/);
       expect(detailsFromRecords(record, undefined, "devnet").population).toBeUndefined();
     }
@@ -167,6 +166,64 @@ describe("a record that contradicts the Card itself (Collector Crypt's devnet da
   it("shows nothing of the Joe Montana set for the Luffy slab", () => {
     const text = JSON.stringify(factsFromRecords(luffy, undefined, "devnet"));
     expect(text).not.toMatch(/Kaboom|2021|Montana/);
+  });
+});
+
+describe("the Parallel belongs to the catalogue entry, so it is checked against the Card like the set (Seeker run 2026-11-26)", () => {
+  // The record Collector Crypt's devnet API served for the Slowbro of the run, as fetched on 2026-11-27.
+  const slowbro = fixture("dev-cc-mismatch-slowbro.json");
+  // The same catalogue entry on the collectible it belongs to: the 2015 Rangers ticket of Byron Buxton's debut. Constructed
+  // from that entry (devnet has no record of the ticket itself), with the item name in Collector Crypt's own order.
+  const ticket = {
+    ...slowbro,
+    itemName: "2015 Twins-4,Rangers-3 Jun.14 PSA 8 Texas Rangers-Full",
+    category: "Baseball",
+    grade: "NM-MT 8",
+    insuredValue: "120",
+  };
+
+  it("a Pokémon Slowbro never shows the baseball ticket's Parallel, set, year or population", () => {
+    const facts = factsFromRecords(slowbro, undefined, "devnet");
+    expect(byLabel(facts, "Parallel")).toBeUndefined();
+    expect(JSON.stringify(facts)).not.toMatch(/Buxton|Rangers|2015|MLB/);
+    expect(facts.map((f) => f.label)).toEqual(["Grade", "Insured value"]);
+    expect(byLabel(facts, "Grade")?.value).toBe("PSA GEM-MT 10");
+    expect(byLabel(facts, "Insured value")?.value).toBe("$73");
+    expect(detailsFromRecords(slowbro, undefined, "devnet")).toMatchObject({
+      fullName: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
+      insuredValue: 73,
+      population: undefined,
+    });
+  });
+
+  it("the baseball ticket the entry belongs to shows that Parallel, with its set, year and population", () => {
+    const facts = factsFromRecords(ticket, undefined, "mainnet");
+    expect(byLabel(facts, "Parallel")).toMatchObject({
+      value: "Byron Buxton MLB Debut",
+      source: "Collector Crypt",
+    });
+    expect(byLabel(facts, "Set")?.value).toBe("Texas Rangers-Full");
+    expect(byLabel(facts, "Year")?.value).toBe("2015");
+    expect(byLabel(facts, "PSA population")?.value).toBe("2 of 7 graded PSA 8");
+  });
+
+  it("a Pokémon Card whose entry is its own keeps its Parallel", () => {
+    const slurpuff = factsFromRecords(fixture("dev-cc-cert-slurpuff.json"), undefined, "devnet");
+    expect(byLabel(slurpuff, "Parallel")?.value).toBe("Illustration Rare");
+    expect(byLabel(factsFromRecords(mainCard, mainMarket, "mainnet"), "Parallel")?.value).toBe("1st Edition");
+  });
+
+  it("a catalogue entry of another set is not trusted because its year happens to match", () => {
+    const sameYear = { ...slowbro, year: 2023 };
+    const facts = factsFromRecords(sameYear, undefined, "devnet");
+    expect(byLabel(facts, "Parallel")).toBeUndefined();
+    expect(byLabel(facts, "Set")).toBeUndefined();
+    expect(byLabel(facts, "Year")).toBeUndefined();
+  });
+
+  it("the rip's details and the Card's screen read the same checked facts: no Year of another collectible", () => {
+    expect(trustedParts(slowbro)).toEqual({ catalogue: false, population: false });
+    expect(trustedParts(ticket)).toEqual({ catalogue: true, population: true });
   });
 });
 
@@ -179,5 +236,28 @@ describe("a record that agrees with the Card (a real mainnet pull)", () => {
     expect(byLabel(facts, "Set")?.value).toBe("Pokemon Mep EN-Me Black Star Promo");
     expect(byLabel(facts, "PSA population")).toBeDefined();
     expect(detailsFromRecords(record, undefined, "mainnet").population).toBeDefined();
+  });
+});
+
+describe("the cert number is shown only where it can be checked (phone test 2026-11-26, defect 3)", () => {
+  // The app showed Collector Crypt's gradingID; the slab photographs read another number (Chopper 147610161, Slurpuff 163965691),
+  // and Chopper's own front image path names a third (cert/200058590).
+  it("never on devnet, for the two Cards of the phone test", () => {
+    for (const name of ["dev-cc-cert-chopper.json", "dev-cc-cert-slurpuff.json"]) {
+      const facts = factsFromRecords(fixture(name), undefined, "devnet");
+      expect(byLabel(facts, "Cert number")).toBeUndefined();
+      expect(byLabel(facts, "Grade")?.value).toMatch(/^PSA /);
+    }
+  });
+
+  it("on mainnet, linked to PSA's cert page, unless the record's own image names another cert", () => {
+    expect(byLabel(factsFromRecords(mainCard, mainMarket, "mainnet"), "Cert number")?.href).toBe(
+      "https://www.psacard.com/cert/86046287",
+    );
+    const contradicted = {
+      ...(mainCard as object),
+      frontImage: "https://d1htnxwo4o0jhw.cloudfront.net/cert/200058590/q9imm3-p5UW9iVlg29-TSA.jpg",
+    };
+    expect(byLabel(factsFromRecords(contradicted, mainMarket, "mainnet"), "Cert number")).toBeUndefined();
   });
 });

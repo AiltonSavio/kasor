@@ -1,8 +1,10 @@
 import { NETWORK } from "./config";
 import { isSignature } from "./explorer";
+import { type LoanRef, loanKey } from "./loanRef";
 
-/** The transactions behind a Card's screens that this app sent and confirmed. */
-export type ReceiptKind = "purchase" | "sale" | "borrow" | "repay" | "giveup" | "takeback" | "collect";
+/** The transactions behind a Card's screens that this app sent and confirmed: once per Card (or wallet), or once per Loan. */
+export type ReceiptKind = "purchase" | "sale" | "collect";
+export type LoanReceiptKind = "borrow" | "repay" | "giveup" | "takeback";
 export type Receipt = { signature: string; network: "mainnet" | "devnet" };
 
 const key = (card: string, kind: ReceiptKind) => `card-margin:tx:${card}:${kind}`;
@@ -30,6 +32,38 @@ export function loadReceipt(
 ): Receipt | undefined {
   try {
     const raw = storage.getItem(key(card, kind));
+    if (!raw) return undefined;
+    const r = JSON.parse(raw) as Partial<Receipt>;
+    if (!isSignature(r.signature) || (r.network !== "mainnet" && r.network !== "devnet")) return undefined;
+    return { signature: r.signature, network: r.network };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A Loan's own transactions are remembered per Loan: a Card can back several Loans, one after another. */
+export function saveLoanReceipt(
+  ref: LoanRef,
+  kind: LoanReceiptKind,
+  signature: string | undefined,
+  network: Receipt["network"] = NETWORK === "mainnet" ? "mainnet" : "devnet",
+  storage: Pick<Storage, "setItem"> = localStorage,
+): void {
+  if (!isSignature(signature)) return;
+  try {
+    storage.setItem(loanKey(`tx-${kind}`, ref), JSON.stringify({ signature, network }));
+  } catch {
+    // storage can be blocked: the screen then shows no link
+  }
+}
+
+export function loadLoanReceipt(
+  ref: LoanRef,
+  kind: LoanReceiptKind,
+  storage: Pick<Storage, "getItem"> = localStorage,
+): Receipt | undefined {
+  try {
+    const raw = storage.getItem(loanKey(`tx-${kind}`, ref));
     if (!raw) return undefined;
     const r = JSON.parse(raw) as Partial<Receipt>;
     if (!isSignature(r.signature) || (r.network !== "mainnet" && r.network !== "devnet")) return undefined;

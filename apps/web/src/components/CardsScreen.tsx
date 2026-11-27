@@ -4,28 +4,34 @@ import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
-import { collectClaim, readClaimBalance } from "@/lib/claim";
-import { NETWORK } from "@/lib/config";
+import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
+import { refOf } from "@/lib/loanRef";
+import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
-import { betSummary } from "@/lib/predict/store";
-import { loadBet, readBetState } from "@/lib/predictRun";
+import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
+import { betOutcome } from "@/lib/predict/outcome";
+import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
+import { betIsOver, betStatusWord } from "@/lib/predict/words";
+import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
 import { saveReceipt } from "@/lib/receipts";
-import { cardPath, HOME } from "@/lib/routes";
+import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
+import { readShape, saveShape } from "@/lib/yoursShape";
 import { Collect } from "./Collect";
-import { ExplorerLink } from "./ExplorerLink";
-import { GlowSlab } from "./GlowSlab";
-import { Pill } from "./Pill";
+import { Num } from "./Num";
+import { PackFace } from "./PackArt";
 import { SiteHeader } from "./SiteHeader";
+import { YoursSkeleton } from "./Skeletons";
+import { SoldRow } from "./SoldRow";
 import { Tile } from "./Tile";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
@@ -39,7 +45,7 @@ export function CardsScreen() {
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
-  const [collectSignature, setCollectSignature] = useState<string>();
+  const [collected, setCollected] = useState<{ amount: bigint; signature: string }>();
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
   // Each prediction bet's profit or loss, read again every minute.
@@ -69,7 +75,10 @@ export function CardsScreen() {
     try {
       const signature = await collectClaim(wallet);
       saveReceipt(wallet.address, "collect", signature);
-      setCollectSignature(signature);
+      setCollected({
+        amount: (await collectedAmount(signature, wallet.address)) ?? claimable,
+        signature,
+      });
       await refreshClaim();
     } catch (e) {
       setCollectError(describeError(e));
@@ -84,7 +93,7 @@ export function CardsScreen() {
       (yours?.loans ?? [])
         .filter((l) => l.loan.state === "drawn")
         .flatMap((l) => {
-          const trade = loadTrade(l.card.address);
+          const trade = loadTrade(refOf(l.loan));
           return trade ? [trade.market] : [];
         }),
     ),
@@ -110,9 +119,10 @@ export function CardsScreen() {
     };
   }, [marketsInUse]);
 
+  // Each drawn Loan with a bet, as "card:loanNumber:drawnAt", so the effect below runs again only when that set changes.
   const betCards = (yours?.loans ?? [])
-    .filter((l) => l.loan.state === "drawn" && loadBet(l.card.address) !== undefined)
-    .map((l) => l.card.address)
+    .filter((l) => l.loan.state === "drawn" && loadBet(refOf(l.loan)) !== undefined)
+    .map((l) => `${l.card.address}:${l.loan.loanNumber}:${l.loan.drawnAt}`)
     .sort()
     .join(",");
   // The bets' marks are read when the list opens, every minute, and again whenever the Player comes back to it (the tab shows
@@ -122,8 +132,9 @@ export function CardsScreen() {
     if (!betCards) return;
     let cancelled = false;
     const read = async () => {
-      for (const card of betCards.split(",")) {
-        const stored = loadBet(card);
+      for (const entry of betCards.split(",")) {
+        const [card = "", loanNumber = "0", drawnAt = "0"] = entry.split(":");
+        const stored = loadBet({ card, loanNumber: BigInt(loanNumber), drawnAt: BigInt(drawnAt) });
         if (!stored) continue;
         const r = await readBetState(stored);
         if (cancelled) return;
@@ -146,14 +157,72 @@ export function CardsScreen() {
     };
   }, [betCards]);
 
+  // The bets whose Loan is closed (repaid, or the Card sold): nothing on the chain points to them, so they are found in what
+  // this browser remembers and keep a row of their own until they are over.
+  const owner = wallet?.address;
+  const loose: PlacedBet[] = useMemo(
+    () =>
+      owner && yours
+        ? looseBets(
+            listBets(owner),
+            yours.loans.filter((l) => l.loan.state === "drawn").map((l) => refOf(l.loan)),
+          )
+        : [],
+    [owner, yours],
+  );
+  const [looseReads, setLooseReads] = useState<Record<string, { read: BetRead; shown: boolean }>>({});
+  const looseKeys = loose.map((b) => `${b.card}:${b.loanNumber}`).join(",");
+  useEffect(() => {
+    if (!looseKeys) return;
+    let cancelled = false;
+    let reading = false;
+    // a bet that is over is not read again: nothing more will happen to it
+    const over = new Set<string>();
+    const read = async () => {
+      if (reading) return; // the tab showing again and the window's focus both ask; one round at a time
+      reading = true;
+      try {
+        for (const key of looseKeys.split(",")) {
+          if (over.has(key)) continue;
+          const [card = "", loanNumber = "0"] = key.split(":");
+          const stored = loadBet({ card, loanNumber: BigInt(loanNumber) });
+          if (!stored || stored.kind === "failed") continue;
+          const r = await readBetState(stored);
+          if (cancelled) return;
+          if (betIsOver(r.state)) over.add(key);
+          const shown = showsLooseBet(stored, r.state, BigInt(Math.floor(Date.now() / 1000)));
+          setLooseReads((c) => ({ ...c, [key]: { read: r, shown } }));
+          // the venue allows one keyless read in two seconds, and the open Loans' bets are read beside these
+          if (!betIsOver(r.state)) await new Promise((resolve) => setTimeout(resolve, LIVE_READ_GAP_MS));
+          if (cancelled) return;
+        }
+      } finally {
+        reading = false;
+      }
+    };
+    const again = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    void read();
+    const id = setInterval(read, 60_000);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+    };
+  }, [looseKeys]);
+
   const rows: YoursRow[] = useMemo(() => {
     if (!yours) return [];
     const out: YoursRow[] = [];
     for (const item of yours.loans) {
       const value = item.buyback?.available ? item.buyback.price : item.loan.floor;
       const base = { card: item.card.address, name: item.card.name, imageUrl: item.card.imageUrl, value };
-      const trade = item.loan.state === "drawn" ? loadTrade(item.card.address) : undefined;
-      const bet = item.loan.state === "drawn" && !trade ? loadBet(item.card.address) : undefined;
+      const trade = item.loan.state === "drawn" ? loadTrade(refOf(item.loan)) : undefined;
+      const bet = item.loan.state === "drawn" && !trade ? loadBet(refOf(item.loan)) : undefined;
       if (bet && bet.kind !== "failed") {
         const sum = betSummary(bet);
         out.push({
@@ -162,7 +231,7 @@ export function CardsScreen() {
           pnl: betPnl[item.card.address],
           owed: item.loan.principal + item.loan.fee,
           question: sum.title,
-          outcome: sum.isYes ? "yes" : "no",
+          outcome: betOutcome(bet),
           deadline: item.loan.deadline,
         });
       } else if (trade && isFilled(trade)) {
@@ -197,8 +266,29 @@ export function CardsScreen() {
         windowEndsAt: reveal.buybackEndsAt,
       });
     }
+    const sales = owner ? readSold(browserStore(), owner) : [];
+    for (const bet of loose) {
+      const seen = looseReads[`${bet.card}:${bet.loanNumber}`];
+      // Not read yet: listed, with no figure. Read and over for days: no longer listed.
+      if (seen && !seen.shown) continue;
+      const held = out.find((r) => r.card === bet.card);
+      const sale = sales.find((r) => r.card === bet.card);
+      out.push({
+        kind: "loose-bet",
+        card: bet.card,
+        loanNumber: bet.loanNumber,
+        name: bet.cardName ?? held?.name ?? sale?.name ?? "Your Card",
+        imageUrl: bet.cardImage ?? held?.imageUrl ?? sale?.imageUrl,
+        value: 0n,
+        question: betSummary(bet).title,
+        outcome: betOutcome(bet),
+        pnl: seen?.read.figures.pnlUsd ?? undefined,
+        status: seen ? betStatusWord(seen.read.state) : "Reading",
+        over: seen ? betIsOver(seen.read.state) : false,
+      });
+    }
     return out;
-  }, [yours, prices, betPnl]);
+  }, [yours, prices, betPnl, loose, looseReads, owner]);
 
   // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
   // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
@@ -240,11 +330,20 @@ export function CardsScreen() {
 
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
-  const { totals } = buildSections(rows);
+  const { sections, totals } = buildSections(rows);
   const sold = wallet
-    ? readSold(browserStore(), wallet.address).filter((r) => !rows.some((row) => row.card === r.card))
+    ? readSold(browserStore(), wallet.address).filter(
+        // a bet that outlived its sold Card has a row of its own; it does not stand in for the sale
+        (r) => !rows.some((row) => row.kind !== "loose-bet" && row.card === r.card),
+      )
     : [];
   const nowSeconds = BigInt(Math.floor(now.getTime() / 1000));
+  // What the list looked like, for the next visit's skeleton to draw the same sections and rows.
+  const shape = yours ? [...sections.map((sec) => sec.rows.length), sold.length].join() : undefined;
+  useEffect(() => {
+    if (wallet && shape !== undefined)
+      saveShape(browserStore(), wallet.address, shape.split(",").map(Number));
+  }, [wallet, shape]);
   const positions = totals.positions;
   const positionsState = positionState(positions);
 
@@ -253,7 +352,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen">
         <h1 className="terms-title">Your Cards</h1>
-        <Collect amount={claimable} busy={busy} onCollect={collect} signature={collectSignature} />
+        <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
         {collectError ? (
           <p className="error" role="alert">
             {collectError}
@@ -267,19 +366,22 @@ export function CardsScreen() {
             </button>
           </div>
         ) : !yours ? (
-          <p className="muted" aria-live="polite">
-            {error ?? "Reading your Cards"}
-          </p>
+          error ? (
+            <p className="muted" aria-live="polite">
+              {error}
+            </p>
+          ) : (
+            <YoursSkeleton shape={readShape(browserStore(), wallet.address)} />
+          )
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">
             <div className="empty-packs" aria-hidden="true">
               {[25, 50, 100].map((price) => (
-                // biome-ignore lint/performance/noImgElement: static pack art
-                <img
+                <PackFace
                   key={price}
                   className={`empty-pack empty-pack-${price}`}
                   src={`/packs/pack-${price}.webp`}
-                  alt=""
+                  price={price}
                 />
               ))}
             </div>
@@ -291,48 +393,25 @@ export function CardsScreen() {
         ) : (
           <>
             <div className="stat-row totals3">
-              <Tile label="Cards" value={formatUsdc(totals.cards)} />
-              <Tile label="Owed" value={formatUsdc(totals.owed)} />
+              <Tile label="Cards" value={<Num value={formatUsdc(totals.cards)} />} />
+              <Tile label="Owed" value={<Num value={formatOwed(totals.owed)} />} />
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}
                 value={`${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`}
               />
             </div>
-            <YoursList rows={named} now={nowSeconds} nowDate={now} />
+            <div className="content-in">
+              <YoursList rows={named} now={nowSeconds} />
+            </div>
             {sold.length > 0 ? (
               <section className="yours-section" aria-labelledby="sec-sold">
                 <h2 id="sec-sold" className="yours-heading">
                   Sold<span className="yours-count">{sold.length}</span>
                 </h2>
-                <ul className="yours-card">
+                <ul className="yours-card stagger">
                   {sold.map((r) => (
-                    <li key={r.card}>
-                      <Link className="yours-row" href={cardPath(r.card)}>
-                        <GlowSlab url={r.imageUrl} name={r.name} className="yours-thumb" />
-                        <span className="yours-text">
-                          <span className="yours-name" title={r.name}>
-                            {r.name}
-                          </span>
-                          <span className="muted yours-sub">
-                            {r.price !== undefined
-                              ? `Sold for ${formatUsdc(BigInt(r.price))}, you received ${formatUsdc(BigInt(r.refund))}`
-                              : `Sold for ${formatUsdc(BigInt(r.refund))}`}
-                          </span>
-                        </span>
-                        <span className="yours-tag">
-                          <Pill>Sold</Pill>
-                        </span>
-                        <span className="yours-result">
-                          <span className="yours-pnl tone-flat">{formatUsdc(BigInt(r.refund))}</span>
-                        </span>
-                      </Link>
-                      <ExplorerLink
-                        signature={r.signature}
-                        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-                        what="sale"
-                      />
-                    </li>
+                    <SoldRow key={r.card} row={r} />
                   ))}
                 </ul>
               </section>

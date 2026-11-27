@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ruleSentence } from "../src/lib/becomesOurs";
+import { SPEC_LIMITS } from "../src/lib/borrow";
 import { GUIDE_STEPS } from "../src/lib/guideSteps";
+import { formatUsdc } from "../src/lib/money";
 import { MAINNET_RISKS, mainnetTerms } from "../src/lib/termsText";
 
 const names = {
@@ -12,7 +14,8 @@ const names = {
 };
 
 describe("the rule after the Deadline is the same wherever a Player reads it", () => {
-  const guide = GUIDE_STEPS.map((s) => s.line).join(" ");
+  // the story's short lines, and the whole rule behind step 6's (i)
+  const guide = GUIDE_STEPS.map((s) => `${s.line ?? ""} ${s.detail ?? ""}`).join(" ");
   const terms = mainnetTerms(names as never)
     .flatMap((s) => s.paragraphs)
     .join(" ");
@@ -39,5 +42,20 @@ describe("the rule after the Deadline is the same wherever a Player reads it", (
       expect(text).toMatch(/nothing more/);
     }
     expect(ticket).toMatch(/the Card becomes ours on /);
+  });
+});
+
+describe("the Loan limits the copy states are the Config's", () => {
+  const usd = (base: bigint) => formatUsdc(base).replace(/\.00$/, "");
+  const terms = mainnetTerms(names as never)
+    .flatMap((s) => s.paragraphs)
+    .join(" ");
+
+  it("the largest single Loan and the cap on all Loans, in the terms and in How it works", () => {
+    expect(terms).toContain(`A Loan is capped at ${usd(SPEC_LIMITS.maxLoan)}`);
+    expect(terms).toContain(`all Loans together at ${usd(SPEC_LIMITS.maxOutstanding)}`);
+    const step = GUIDE_STEPS.find((s) => s.title.startsWith("Borrow up to"));
+    expect(step?.title).toContain(`${SPEC_LIMITS.maxDrawBps / 100}%`);
+    expect(step?.line).toContain(`at most ${usd(SPEC_LIMITS.maxLoan)} a Loan`);
   });
 });

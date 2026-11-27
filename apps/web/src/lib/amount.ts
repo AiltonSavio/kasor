@@ -72,3 +72,9 @@ export function stepOfAmount(range: AmountRange, amount: bigint): number {
 export function chipBelowMinimum(range: AmountRange, share: number): boolean {
   return share < 1 && shareAmount(range, share) < range.min;
 }
+
+/** An amount as the text field shows it: dollars to the cent, rounded down so it never passes what it names, no trailing ".00". */
+export function formatAmount(units: bigint): string {
+  const cents = units / CENT;
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`.replace(/\.00$/, "");
+}

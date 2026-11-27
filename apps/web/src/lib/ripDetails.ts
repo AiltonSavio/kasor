@@ -1,4 +1,5 @@
 import type { RipCard } from "@/components/rip3d/Rip3D";
+import { tierOf } from "./rarity";
 
 type Fact = { label: string; value: string };
 
@@ -13,8 +14,14 @@ export function ripDetails(facts: readonly Fact[], rarity: string | undefined): 
   return [
     ...(year ? [{ label: "Year" as const, value: year }] : []),
     ...(grade ? [{ label: "Condition" as const, value: grade }] : []),
-    ...(rarity ? [{ label: "Rarity" as const, value: rarity }] : []),
+    ...(rarity ? [rarityDetail(rarity)] : []),
   ];
+}
+
+/** The Rarity line, with its tier when the word names one: the tier colours it and, for Rare and up, adds its effect. */
+function rarityDetail(rarity: string): RipCard["details"][number] {
+  const tier = tierOf(rarity);
+  return tier ? { label: "Rarity", value: rarity, tier } : { label: "Rarity", value: rarity };
 }
 
 /** The Card's facts from our own record route, or none after `ms` (the rip does not wait longer than this). */

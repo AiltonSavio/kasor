@@ -12,13 +12,13 @@
 // dev pages (/dev/screens/*, /dev/forfeit/*, /dev/reveal) with fixed data; Your Cards empty, the dialogs and the guide use a
 // throwaway demo wallet created in the script's own profile. Exits 1 if any check fails.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
-const PORT = 9445;
+const PORT = Number(process.env.CDP_PORT ?? 9445);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -30,6 +30,7 @@ const cleanup = () => {
 };
 process.on("exit", cleanup);
 
+let renderLoops = 0;
 async function connect() {
   for (let i = 0; i < 40; i++) {
     try {
@@ -42,6 +43,9 @@ async function connect() {
         const pending = new Map();
         ws.addEventListener("message", (ev) => {
           const m = JSON.parse(ev.data);
+          // A component that sets its own state in an effect it then reruns (React's "Maximum update depth exceeded"): the screen
+          // can look right while it never settles. The real-route prediction quote did this until 2026-11-27.
+          if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error" && m.params.args.some((a) => String(a.value ?? a.description ?? "").includes("Maximum update depth"))) renderLoops++;
           if (m.id && pending.has(m.id)) {
             const { resolve, reject } = pending.get(m.id);
             pending.delete(m.id);
@@ -56,6 +60,7 @@ async function connect() {
   throw new Error("could not reach Chromium");
 }
 const send = await connect();
+await send("Runtime.enable");
 const js = async (expression) => {
   const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -87,8 +92,9 @@ const ANALYSE = `(() => {
   };
   if (doc.scrollWidth > vw + 1) issues.push("page scrolls sideways (" + doc.scrollWidth + " > " + vw + ")");
 
-  // With a dialog open, only the dialog is on top: the page behind it is not looked at.
-  const dialog = document.querySelector("dialog[open]");
+  // With a dialog or the account menu open, only it is on top: the page behind it is not looked at (the menu is an opaque
+  // dropdown over the page, not a dialog, since the header's wallet menu).
+  const dialog = document.querySelector("dialog[open]") ?? document.querySelector('.account-menu [role="menu"]:not(.closing)');
   const root = dialog ?? document.body;
   const shown = (el) => {
     const s = getComputedStyle(el);
@@ -228,6 +234,11 @@ const SCREENS_ALL = [
   ["bet Card: lost", "/dev/predict/lost"],
   ["bet Card: cancelled", "/dev/predict/cancelled"],
   ["bet Card: not placed", "/dev/predict/failed"],
+  ["bet Card: simulated, open", "/dev/predict/open?sim"],
+  ["bet Card: simulated, won", "/dev/predict/won?sim"],
+  ["bet Card: simulated, claimed", "/dev/predict/paid?sim"],
+  ["sale question", "/dev/screens/sale-confirm"],
+  ["sold, with a bet", "/dev/screens/sold?bet"],
   ["live Card, long", "/dev/forfeit/live"],
   ["live Card, short", "/dev/forfeit/short"],
   ["live Card, overdue", "/dev/forfeit/overdue"],
@@ -235,17 +246,16 @@ const SCREENS_ALL = [
   ["closed: repaid", "/dev/forfeit/repaid"],
   ["closed: ours", "/dev/forfeit/ours"],
   ["Your Cards", "/dev/screens/yours"],
+  ["loading skeletons", "/dev/screens/skeletons"],
   ["Terms", "/terms"],
   ["Reveal", "/dev/reveal"],
 ];
 const SCREENS = ONLY ? SCREENS_ALL.filter(([n]) => ONLY.some((o) => n.includes(o))) : SCREENS_ALL;
 const SIZES = [[360, 640], [393, 852], [412, 915], [430, 932]];
 const MODES = [["default text", "100%"], ["root font 120%", "120%"], ["text 120%", "text"]];
-// The pack's box must not change when only the height changes by this much (the address bar hiding).
-const PACK_BOXES = [
-  ["home carousel pack", "/", ".carousel img.pack-img, .carousel-viewport img"],
-  ["pack page hero", `/packs/${firstPack}`, ".pack-page-art img, .pack-page-art .pack"],
-];
+// The pack's box must not change when only the height changes by this much (the address bar hiding). The pack page's hero is
+// sized by width alone, so it is measured by resizing. The home carousel is not: see CAROUSEL below.
+const PACK_BOXES = [["pack page hero", `/packs/${firstPack}`, ".pack-page-art img, .pack-page-art .pack"]];
 
 let failed = 0;
 const report = (ok, name, detail = "") => {
@@ -266,16 +276,18 @@ async function open(path, w, h, scale) {
 for (const [mode, scale] of MODES) {
   for (const [w, h] of SIZES) {
     for (const [name, path] of SCREENS) {
+      renderLoops = 0;
       await open(path, w, h, scale);
       const issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
+      if (renderLoops > 0) issues.push("the screen never settles: an effect keeps setting its own state (see the browser console)");
       report(issues.length === 0, `${w}x${h}, ${mode}: ${name}`, issues.slice(0, 4).join("; "));
       if (issues.length && SHOTS) await shot(`layout-${name.replace(/[^a-z]+/gi, "-")}-${w}x${h}-${scale}.png`);
     }
   }
 }
 
-// On a wide window the event panel holds everything needed to decide and act, in view without scrolling: the outcomes, what it buys,
-// the fee, the two tiles, the rule sentence and the button.
+// On a wide window everything needed to decide and act is in view without scrolling (round 19, "B · The question"): the question,
+// the answer keys, the amount, the receipt (what it pays, the fee and the Repay by line) and Place bet in the pinned bar.
 if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictions"))) {
   for (const [w, h] of [[1440, 900], [1280, 800]]) {
     for (const page of ["predict-event", "predict-quote"]) {
@@ -283,10 +295,12 @@ if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictio
       const found = JSON.parse(await js(`(() => {
         const panel = document.querySelector(".predict-detail");
         if (!panel) return JSON.stringify({ missing: "event panel" });
-        const need = [".outcome-btns", ".predict-buys, .predict-note", ".stat-row", ".ticket-line-text", ".btn-place"];
+        // the amount appears only once a side is picked (phone test 2026-11-26, defect 8)
+        const picked = !!panel.querySelector(".answer-key.on");
+        const need = [".predict-question", ".answer-keys", ...(picked ? [".amount-row"] : []), ".receipt-big", ".receipt-line", ".btn-place"];
         const out = [];
         for (const sel of need) {
-          const el = panel.querySelector(sel);
+          const el = sel === ".btn-place" ? document.querySelector(sel) : panel.querySelector(sel);
           if (!el) { out.push(sel + " missing"); continue; }
           const r = el.getBoundingClientRect();
           if (r.top < 0 || r.bottom > innerHeight) out.push(sel + " out of view (" + Math.round(r.top) + " to " + Math.round(r.bottom) + " of " + innerHeight + ")");
@@ -297,6 +311,142 @@ if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictio
       report(issues.length === 0, `${w}x${h}: ${page} panel is wholly in view`, issues.join("; "));
     }
   }
+}
+
+// After a chip switch the fan stands at its settled spacing at once: a drag that comes back to the same pack must not move the
+// neighbours (Ailton, 2026-11-26: "when I change to a pack type, the packs are all close together, but then when I drag one of
+// them, they split").
+if (!ONLY || ONLY.includes("chips")) {
+  const GAP = `(() => {
+    const xs = [...document.querySelectorAll(".carousel-item")].map((e) => Number(/translate3d\\(([-\\d.]+)px/.exec(e.style.transform)?.[1] ?? NaN));
+    const sel = xs.findIndex((x) => Math.abs(x) < 1);
+    const next = xs[sel + 1] ?? xs[sel - 1];
+    return sel < 0 || next === undefined ? -1 : Math.round(Math.abs(next) * 10) / 10;
+  })()`;
+  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  // 1900 is Ailton's desktop width, where the bunching showed on every switch.
+  for (const [w, h] of [[1900, 1000], [1440, 900], [390, 844]]) {
+    await open("/", w, h, "100%");
+    // a desktop is not a phone: no touch emulation at desktop widths
+    if (w > 1000) {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      await send("Page.reload", {});
+      await sleep(1500);
+    }
+    await waitFor(`document.querySelectorAll(".chip").length > 2 && !!document.querySelector(".carousel-item")`, 60000);
+    const chips = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll(".chip")].map((c) => c.dataset.chip))`));
+    for (const chip of [...chips.filter((c) => c !== "all").slice(0, 4), "all"]) {
+      // Every frame after the switch is sampled: the fan must stand at its settled spacing in each, never a frame bunched.
+      await js(`(() => {
+        window.__gaps = [];
+        const t0 = performance.now();
+        const gap = ${GAP.replace(/`/g, "")};
+        document.querySelector('.chip[data-chip="${chip}"]').click();
+        const tick = () => {
+          window.__gaps.push(${GAP});
+          if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        return gap;
+      })()`);
+      await sleep(1500);
+      const before = await js(GAP);
+      const frames = JSON.parse(await js("JSON.stringify(window.__gaps)"));
+      const off = frames.filter((g) => g > 0 && Math.abs(g - before) > 1);
+      report(off.length === 0, `${w}: switching to ${chip}, every frame shows the settled spacing`, off.length ? `${off.length} of ${frames.length} frames at ${[...new Set(off)].join(", ")} px, settled ${before} px` : "");
+      const box = JSON.parse(await js(`JSON.stringify((() => { const r = document.querySelector(".carousel-viewport").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })())`));
+      const [cx, cy] = box;
+      await mouse("mousePressed", cx, cy);
+      for (const dx of [10, 20, 30, 20, 10, 0]) {
+        await mouse("mouseMoved", cx + dx, cy);
+        await sleep(60);
+      }
+      await sleep(200);
+      await mouse("mouseReleased", cx, cy);
+      await sleep(1200);
+      const after = await js(GAP);
+      report(before > 0 && Math.abs(before - after) <= 1, `${w}: after switching to ${chip}, the fan's spacing does not change on a drag`, `neighbour at ${before} px, after a drag ${after} px`);
+    }
+  }
+}
+
+// Every route shares one header and one page column (Ailton, 2026-11-26): Your Cards stands left of the wallet, and the header's
+// and the page column's edges are the same on every route. Needs a wallet, so Your Cards is in the header.
+async function checkRoutes() {
+  const firstCard = await (async () => {
+    await open("/cards", 1440, 900, "100%");
+    await waitFor(`!!document.querySelector(".cards-empty, .yours-row")`, 30000);
+    return js(`document.querySelector("a.yours-row")?.getAttribute("href") ?? ""`);
+  })();
+  const ROUTES = [
+    "/",
+    `/packs/${firstPack}`,
+    "/cards",
+    ...(firstCard ? [firstCard] : []),
+    // a Card's own screen (a devnet Card sold back on 2026-11-26: the Card screen with its result)
+    "/cards/8L1nMPC9tUkTzfrjCNDqio5gov5Tiz9CQu7RBXi6FftQ",
+    "/terms",
+    "/dev/screens/yours",
+  ];
+  const EDGES = `(() => {
+    const h = document.querySelector(".site-header");
+    if (!h) return JSON.stringify({ none: true });
+    const r = h.getBoundingClientRect();
+    const col = h.closest(".page, .packs-screen");
+    const cs = col && getComputedStyle(col);
+    const cr = col && col.getBoundingClientRect();
+    const cards = document.querySelector(".site-header .header-cards")?.getBoundingClientRect();
+    const wallet = document.querySelector(".site-header .account-menu, .site-header > .pill")?.getBoundingClientRect();
+    return JSON.stringify({
+      left: Math.round(r.left), right: Math.round(r.right),
+      colLeft: col ? Math.round(cr.left + parseFloat(cs.paddingLeft)) : null,
+      colRight: col ? Math.round(cr.right - parseFloat(cs.paddingRight)) : null,
+      cards: cards ? Math.round(cards.left) : null, wallet: wallet ? Math.round(wallet.left) : null,
+    });
+  })()`;
+  for (const [w, h] of [[1440, 900], [1896, 1000]]) {
+    let reference;
+    for (const route of ROUTES) {
+      await open(route, w, h, "100%");
+      // a desktop browser, scrollbars and all
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      await send("Page.reload", {});
+      await sleep(800);
+      await waitFor(`!!document.querySelector(".site-header")`, 20000);
+      await sleep(1200);
+      const e = JSON.parse(await js(EDGES));
+      if (e.none) {
+        report(false, `${w}: ${route} has the shared header`);
+        continue;
+      }
+      report(e.cards !== null && e.wallet !== null && e.cards < e.wallet, `${w}: ${route}: Your Cards stands left of the wallet`, `Your Cards ${e.cards}, wallet ${e.wallet}`);
+      report(e.colLeft === e.left && e.colRight === e.right, `${w}: ${route}: the header spans the page column`, `header ${e.left}-${e.right}, column ${e.colLeft}-${e.colRight}`);
+      if (route.startsWith("/packs/")) {
+        // no spotlight over a pack's own page (Ailton, 2026-11-26 and 27)
+        const lit = await js(`[...document.querySelectorAll("*")].filter((el) => [getComputedStyle(el), getComputedStyle(el, "::before"), getComputedStyle(el, "::after")].some((st) => /spot\\.webp/.test(st.backgroundImage))).length`);
+        report(lit === 0, `${w}: ${route}: no spotlight over the pack`, `${lit} element(s) paint the spotlight`);
+      }
+      reference ??= e;
+      report(Math.abs(e.left - reference.left) <= 1 && Math.abs(e.right - reference.right) <= 1, `${w}: ${route}: the same edges as the main page`, `${e.left}-${e.right} against ${reference.left}-${reference.right}`);
+    }
+  }
+}
+
+/** A throwaway demo wallet in this profile, made from the header's Connect wallet. */
+async function connectDemoWallet() {
+  await open("/", 1440, 900, "100%");
+  const connected = await js(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`);
+  if (connected) return;
+  await js(`document.querySelector(".site-header .pill").click()`);
+  await waitFor(`!!document.querySelector("dialog[open]")`);
+  await js(`[...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet"))?.click()`);
+  await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`, 60000);
+  await sleep(1500);
+}
+
+if (ONLY?.includes("routes")) {
+  await connectDemoWallet();
+  await checkRoutes();
 }
 
 if (ONLY) {
@@ -333,7 +483,7 @@ for (const [w, h] of SIZES) {
     }
     // account menu
     await js(`document.querySelector(".site-header .pill").click()`);
-    await waitFor(`!!document.querySelector("dialog[open] .account")`, 8000);
+    if (!(await waitFor(`!!document.querySelector('.account-menu [role="menu"]')`, 8000))) report(false, `${w}x${h}, ${mode}: account menu opens`);
     await sleep(700);
     issues = JSON.parse(await js(ANALYSE));
     report(issues.length === 0, `${w}x${h}, ${mode}: account menu`, issues.slice(0, 4).join("; "));
@@ -341,15 +491,21 @@ for (const [w, h] of SIZES) {
     await open("/", w, h, scale);
     await js(`[...document.querySelectorAll("button, a")].find((x) => /How it works/.test(x.textContent))?.click()`);
     if (await waitFor(`!!document.querySelector("dialog[open] .guide")`, 8000)) {
+      // Every step is the same height: Next never moves under the thumb (round 19, B · Story).
+      const nextAt = [];
       for (let step = 1; step <= 6; step++) {
-        await sleep(400);
+        await sleep(450);
         issues = JSON.parse(await js(ANALYSE));
         report(issues.length === 0, `${w}x${h}, ${mode}: guide step ${step}`, issues.slice(0, 4).join("; "));
-        await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => /Next|Done|Continue/.test(b.textContent))?.click()`);
+        nextAt.push(await js(`Math.round(document.querySelector("dialog[open] .story-next")?.getBoundingClientRect().top ?? -1)`));
+        await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => /Next|Got it/.test(b.textContent))?.click()`);
       }
+      report(new Set(nextAt).size === 1, `${w}x${h}, ${mode}: guide's Next stays in place`, nextAt.join(" | "));
     } else report(false, `${w}x${h}, ${mode}: guide opens`);
   }
 }
+
+await checkRoutes();
 
 // A pack's box does not change when only the viewport's height changes.
 for (const [w, h] of SIZES) {
@@ -358,10 +514,44 @@ for (const [w, h] of SIZES) {
     for (const height of [h, h - 65, h - 115]) {
       await open(path, w, height, "100%");
       await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`);
-      boxes.push(await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
+      // A pack that left the list since the run started has no hero: that is "missing", not a crash of the whole check.
+      boxes.push(await js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return "missing"; const r = e.getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
     }
     report(new Set(boxes).size === 1, `${w}: ${name} keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
   }
+}
+
+// The home carousel fits the first screen, so its height follows 100svh. svh is the SMALL viewport: on a phone it does not change
+// when the address bar hides, so the pack cannot jump (the past bug was a vh size, which does). Resizing a headless window
+// cannot show that difference, because it moves svh too: do not turn this back into a resize check. Instead:
+//   1. the size rules of the carousel and its pack use no vh, dvh or lvh and no percentage height, anywhere in the chain;
+//   2. at one window size, the pack keeps its size when only the text scale changes.
+const CAROUSEL = [".carousel", ".carousel-item", ".vault-case", ".vault-pack", ".packs-free .vault-pack", ".pack-img", ".vault-pack .pack-img"];
+{
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  const bad = [];
+  for (const selector of CAROUSEL) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const m of css.matchAll(new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`, "g"))) {
+      for (const line of (m[1] ?? "").split("\n")) {
+        if (/\b\d*\.?\d+(?:d|l)?vh\b/.test(line) || /^\s*(?:min-|max-)?height:\s*[\d.]+%/.test(line)) bad.push(`${selector}: ${line.trim()}`);
+      }
+    }
+  }
+  report(
+    bad.length === 0,
+    "home carousel sizes by svh and width only (svh stays put when a phone's address bar hides; vh, dvh, lvh and % heights do not)",
+    bad.join("; "),
+  );
+}
+for (const [w, h] of SIZES) {
+  const boxes = [];
+  for (const [, scale] of MODES) {
+    await open("/", w, h, scale);
+    await waitFor(`!!document.querySelector(".carousel img.pack-img, .carousel-viewport img")`);
+    boxes.push(await js(`(() => { const r = document.querySelector(".carousel img.pack-img, .carousel-viewport img").getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
+  }
+  report(new Set(boxes).size === 1, `${w}x${h}: home carousel pack keeps its size when only the text scale changes`, boxes.join(" | "));
 }
 
 console.log(failed === 0 ? "all layout checks passed" : `${failed} layout check(s) FAILED`);

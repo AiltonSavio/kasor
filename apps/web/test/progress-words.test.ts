@@ -1,6 +1,30 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { startWait, WAIT_STEPS, waitReduce, waitWords } from "../src/lib/wait";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
+
+/** Every line the wait after Place bet or Open trade can show: each step, each kind, with and without the wallet asked. */
+function waitLines(): { file: string; text: string }[] {
+  const out: string[] = [];
+  for (const kind of ["bet", "trade"] as const) {
+    for (const walletName of ["Phantom", "Demo wallet"]) {
+      const ctx = { kind, amount: "$15.61", walletName };
+      for (const step of WAIT_STEPS) {
+        for (const approving of [false, true]) {
+          const w = waitWords(waitReduce(startWait(false), { type: "progress", step, approving }), ctx);
+          out.push(w.line, ...(w.hint ? [w.hint] : []));
+        }
+      }
+      out.push(waitWords(waitReduce(startWait(false), { type: "done" }), ctx).line);
+      const failed = waitWords(
+        waitReduce(startWait(false), { type: "failed", borrowed: true, message: "" }),
+        ctx,
+      );
+      out.push(failed.line, failed.hint ?? "");
+    }
+  }
+  return out.filter(Boolean).map((text) => ({ file: "src/lib/wait.ts", text }));
+}
 
 // The lines shown while something is in flight say what the Player waits for and when the wallet needs them. They never name
 // our plumbing: the vendors, the services, the accounts or the program's own words. This reads every in-flight string in the
@@ -28,12 +52,12 @@ function inFlightLines(): { file: string; text: string }[] {
 }
 
 describe("the lines shown while something is in flight", () => {
-  const lines = inFlightLines();
+  const lines = [...inFlightLines(), ...waitLines()];
 
   it("finds the lines it is meant to check", () => {
     const texts = lines.map((l) => l.text);
-    expect(texts).toContain("Placing the trade");
-    expect(texts).toContain("Getting your loan ready");
+    expect(texts).toContain("Opening the trade");
+    expect(texts).toContain("Borrowing $15.61");
     expect(texts).toContain("Approve in your wallet");
     expect(texts).toContain("Opening your pack");
   });

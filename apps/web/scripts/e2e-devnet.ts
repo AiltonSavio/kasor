@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { removeKeyFile, saveKeyFile } from "./e2e-keys";
 import { requestCustodyQuote, signAndSendDraw } from "../src/lib/draw";
 import { reclaimWithDebt, playerSettle } from "../src/lib/exits";
+import { CcError } from "../src/lib/cc";
 import { ripPack } from "../src/lib/flow";
 import { fetchLoanForCard } from "../src/lib/loans";
 import { formatUsdc } from "../src/lib/money";
@@ -72,7 +73,17 @@ const funded = await createDripChain({ rpcUrl, funderKeyFile }).send(wallet.addr
 log("starter funds", funded);
 check("USDC arrived", (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n, formatUsdc(await usdcBalance(wallet.address)));
 
-const reveal = await ripPack(wallet, PACK_TYPES, (stage) => log("rip", stage));
+// The first of the known pack types whose machine is not empty; the app itself rips only the machine the Player chose.
+const reveal = await (async () => {
+  for (const code of PACK_TYPES) {
+    try {
+      return await ripPack(wallet, code, (stage) => log("rip", stage));
+    } catch (e) {
+      if (!(e instanceof CcError && e.machineEmpty)) throw e;
+    }
+  }
+  throw new Error("Every known pack machine is empty");
+})();
 log("pack payment", reveal.paymentSignature);
 log("card", `${reveal.card.name} (${reveal.card.address}), Buyback Price ${formatUsdc(reveal.buyback)}`);
 const card = address(reveal.card.address);

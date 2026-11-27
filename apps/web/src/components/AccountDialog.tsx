@@ -6,6 +6,8 @@ import { accountMenuReducer, initialMenu } from "@/lib/accountMenu";
 import { formatUsdc } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
 import { Dialog } from "./Dialog";
+import { Num } from "./Num";
+import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
@@ -55,11 +57,13 @@ export function AccountDialog() {
           <p className="muted account-address">{wallet.address}</p>
           <div className="stat-tile wide account-balance">
             <span className="stat-label">USDC balance</span>
-            <span className="stat-value">{balance !== undefined ? formatUsdc(balance) : "Reading"}</span>
+            <span className="stat-value">
+              {balance !== undefined ? <Num value={formatUsdc(balance)} /> : "Reading"}
+            </span>
           </div>
           {fundingAction === "starter" ? (
             <button type="button" className="btn primary" onClick={starter} disabled={busy}>
-              {busy ? "Getting starter funds" : "Get starter funds"}
+              {busy ? <Pending>Getting starter funds</Pending> : "Get starter funds"}
             </button>
           ) : fundingAction === "faucet" ? (
             <button type="button" className="btn primary" onClick={faucet} disabled={busy}>

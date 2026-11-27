@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   accentFor,
-  candidateGroups,
-  choosePacks,
+  CATEGORIES,
+  candidates,
+  categoryOf,
   commonRange,
   epicOdds,
   formatOdds,
   formatRange,
-  PACK_PRICE_CEILING,
+  offeredPacks,
+  packBorrowUpTo,
   packName,
   packPolicy,
   parseMachines,
@@ -42,39 +44,103 @@ describe("packName", () => {
   });
 });
 
-describe("which packs are offered", () => {
-  const groups = candidateGroups(packs, PACK_PRICE_CEILING, names);
+describe("which packs are offered (the catalogue: every rippable machine, round 21)", () => {
+  const list = candidates(packs, names);
+  const codes = list.map((p) => p.code);
 
-  it("only machines at or below the ceiling", () => {
-    expect(Math.max(...groups.map((g) => g[0]?.price ?? 0))).toBeLessThanOrEqual(250);
-    expect(candidateGroups(packs, 100, names).every((g) => (g[0]?.price ?? 0) <= 100)).toBe(true);
-    expect(groups.flat().some((p) => p.code === "pokemon_1000")).toBe(false);
+  it("every price, no ceiling: the $1000 and $2500 packs are candidates too", () => {
+    expect(codes).toContain("eionepiece_2500");
+    expect(codes).toContain("eibaseball_1000");
   });
-  it("never a machine with an empty tier it can draw from, nor a test machine", () => {
-    const codes = groups.flat().map((p) => p.code);
-    expect(codes).not.toContain("pokemon_25");
-    expect(codes).not.toContain("pokemon_50");
-    expect(codes).not.toContain("test_3");
-    expect(codes).not.toContain("static_65");
+
+  it("never a machine with an empty tier it can draw from, a test machine or compressed NFTs", () => {
+    for (const code of [
+      "pokemon_25",
+      "pokemon_50",
+      "test_3",
+      "static_65",
+      "sweet_99",
+      "pokemon_cnft",
+      "eipokemon_5000",
+    ]) {
+      expect(codes).not.toContain(code);
+    }
   });
-  it("grouped by price, cheapest first", () => {
-    const prices = groups.map((g) => g[0]?.price ?? 0);
-    expect(prices).toEqual([...prices].sort((a, b) => a - b));
-    expect(new Set(prices).size).toBe(prices.length);
+
+  it("several packs at one price: Pokémon, One Piece and the sports at $50 all stay", () => {
+    const at50 = list.filter((p) => p.price === 50).map((p) => p.code);
+    expect(at50).toEqual(
+      expect.arrayContaining(["onepiece_50", "eionepiece_50", "eibaseball_50", "eifootball_50"]),
+    );
   });
-  it("puts Collector Crypt's own public machine first within a price", () => {
-    expect(groups.find((g) => g[0]?.price === 50)?.[0]?.code).toBe("onepiece_50");
+
+  it("sorted by category order, then price; Collector Crypt's own machine first within a price", () => {
+    const keys = list.map((p) => [p.category.order, p.price] as const);
+    expect(keys).toEqual([...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+    const onePiece50 = list.filter((p) => p.category.id === "onepiece" && p.price === 50).map((p) => p.code);
+    expect(onePiece50).toEqual(["onepiece_50", "eionepiece_50"]);
+    expect(list[0]?.category.id).toBe("pokemon");
   });
-  it("offers one pack per price, the first the probe confirmed, and skips a price where none is rippable", () => {
-    const at250 = groups.find((g) => g[0]?.price === 250) ?? [];
-    expect(at250[0]?.code).toBe("pokemon_250");
-    const rippable = new Set(["onepiece_50", at250[1]?.code ?? "", "eibaseball_25"]);
-    const chosen = choosePacks(groups, rippable);
-    expect(chosen.map((p) => p.price)).toEqual([25, 50, 250]);
-    expect(chosen.find((p) => p.price === 250)?.code).toBe(at250[1]?.code);
+
+  it("offers every candidate a probe confirmed, in the same order, and nothing unconfirmed", () => {
+    const rippable = new Set(["eibaseball_50", "onepiece_50", "eipokemon_100", "eionepiece_2500"]);
+    expect(offeredPacks(list, rippable).map((p) => p.code)).toEqual([
+      "eipokemon_100",
+      "onepiece_50",
+      "eionepiece_2500",
+      "eibaseball_50",
+    ]);
+    expect(offeredPacks(list, new Set())).toEqual([]);
   });
-  it("offers nothing when nothing was confirmed", () => {
-    expect(choosePacks(groups, new Set())).toEqual([]);
+});
+
+describe("the category table", () => {
+  it("names each machine's category from its code, never from Collector Crypt's menu", () => {
+    expect(categoryOf("eionepiece_25").id).toBe("onepiece");
+    expect(categoryOf("onepiece_50").id).toBe("onepiece");
+    expect(categoryOf("eipokemon_2500").label).toBe("Pokémon");
+    expect(categoryOf("eibaseball_1000").id).toBe("baseball");
+    expect(categoryOf("eiriftbound_50").id).toBe("riftbound");
+  });
+
+  it("one id per sport, each its own filter chip (Ailton, 2026-11-26)", () => {
+    for (const id of ["baseball", "football", "basketball"]) {
+      const c = CATEGORIES.find((x) => x.id === id);
+      expect(c?.chip).toBe(id);
+    }
+  });
+
+  it("has unique ids and a strict order", () => {
+    expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(CATEGORIES.length);
+    const orders = CATEGORIES.map((c) => c.order);
+    expect(orders).toEqual([...orders].sort((a, b) => a - b));
+    expect(new Set(orders).size).toBe(orders.length);
+  });
+
+  it("a machine of an unknown category is named from its own name and sorts last", () => {
+    const c = categoryOf("eiwidgets_50", "EI Widgets $50");
+    expect(c.label).toBe("EI Widgets");
+    expect(c.order).toBeGreaterThan(Math.max(...CATEGORIES.map((x) => x.order)));
+  });
+});
+
+describe("what a pack lets the Player borrow", () => {
+  const limits = { maxDrawBps: 7500, maxLoan: 500_000_000n };
+  const pack = (price: number, buybackPct: number, commonTo: number) => ({
+    ...(packs.find((p) => p.code === "eionepiece_25") as (typeof packs)[number]),
+    price,
+    buybackPct,
+    tiers: [{ key: "common" as const, odds: 0.75, from: 1, to: commonTo, stock: 1 }],
+  });
+
+  it("is 75% of a common pull's buyback, in whole cents", () => {
+    // $25 pack, commons up to $30, bought back at 85%: 0.75 x 0.85 x $30 = $19.125
+    expect(packBorrowUpTo(pack(25, 85, 30), limits)).toBe(19_120_000n);
+  });
+
+  it("is capped by the largest single Loan, never 75% where the cap binds", () => {
+    // $2500 pack, commons up to $3000 at 100%: 75% would be $2250; the Loan stops at $500
+    expect(packBorrowUpTo(pack(2500, 100, 3000), limits)).toBe(500_000_000n);
   });
 });
 
@@ -86,10 +152,10 @@ describe("formatting", () => {
     expect(formatRange(12.5, 25)).toBe("$12.50 to $25");
   });
   it("one accent per price point", () => {
-    expect(accentFor(25)).toBe("#19b5a5");
-    expect(accentFor(50)).toBe("#fdb52a");
-    expect(accentFor(100)).toBe("#ff6b4a");
-    expect(accentFor(250)).toBe("#8b7bff");
+    expect(accentFor(25)).toBe("#5fae84");
+    expect(accentFor(50)).toBe("#d9a441");
+    expect(accentFor(100)).toBe("#5b8fe0");
+    expect(accentFor(250)).toBe("#9a72d8");
     expect(accentFor(1000)).toBe("#e8c26a");
     expect(accentFor(77)).toMatch(/^#[0-9a-f]{6}$/);
     expect(accentFor(77)).toBe(accentFor(77));
@@ -102,65 +168,9 @@ describe("the rule for each network lives in one place", () => {
     expect(packPolicy("mainnet")).toEqual({ probe: false, partnerMachines: false });
   });
   it("without partner machines only Collector Crypt's own public machines are candidates", () => {
-    const groups = candidateGroups(packs, PACK_PRICE_CEILING, names, false);
-    expect(groups.flat().every((p) => p.isPublic)).toBe(true);
-    expect(groups.flat().map((p) => p.code)).toContain("onepiece_50");
-    expect(groups.flat().map((p) => p.code)).not.toContain("eibaseball_25");
-  });
-});
-
-describe("which category wins a price", () => {
-  const tier = (key: "common" | "uncommon" | "rare" | "epic", odds: number) => ({
-    key,
-    odds,
-    from: 1,
-    to: 2,
-    stock: 5,
-  });
-  const tiers = [tier("common", 0.75), tier("uncommon", 0.2), tier("rare", 0.04), tier("epic", 0.01)];
-  const machine = (code: string, name: string, isPublic: boolean, buybackPct = 100) => ({
-    code,
-    name,
-    price: 250,
-    buybackPct,
-    isPublic,
-    tiers,
-  });
-  const baseball = machine("eibaseball_250", "Baseball Pack", false);
-  const onePiece = machine("eionepiece_250", "One Piece Pack", false);
-  const pokemon = machine("eipokemon_250", "Pokémon Pack", false);
-  const publicPokemon = machine("pokemon_250", "Pokémon Pack", true, 90);
-
-  it("prefers Pokémon, then One Piece, then the rest by name, when public machines are not rippable", () => {
-    const [group] = candidateGroups([baseball, onePiece, pokemon, publicPokemon], 250, {});
-    expect((group ?? []).map((p) => p.code)).toEqual([
-      "pokemon_250",
-      "eipokemon_250",
-      "eionepiece_250",
-      "eibaseball_250",
-    ]);
-    const chosen = choosePacks([group ?? []], new Set(["eibaseball_250", "eionepiece_250", "eipokemon_250"]));
-    expect(chosen.map((p) => p.code)).toEqual(["eipokemon_250"]);
-  });
-
-  it("then One Piece when Pokémon cannot be ripped", () => {
-    const [group] = candidateGroups([baseball, onePiece, pokemon], 250, {});
-    expect(
-      choosePacks([group ?? []], new Set(["eibaseball_250", "eionepiece_250"])).map((p) => p.code),
-    ).toEqual(["eionepiece_250"]);
-  });
-
-  it("still offers Baseball when it is the only one that can be ripped", () => {
-    const [group] = candidateGroups([baseball, onePiece, pokemon], 250, {});
-    expect(choosePacks([group ?? []], new Set(["eibaseball_250"])).map((p) => p.code)).toEqual([
-      "eibaseball_250",
-    ]);
-  });
-
-  it("keeps public before partner, and a better buyback before the category", () => {
-    const betterBaseball = machine("eibaseball2_250", "Baseball Pack", false, 100);
-    const lowerPokemon = machine("eipokemon_250", "Pokémon Pack", false, 90);
-    const [group] = candidateGroups([lowerPokemon, betterBaseball], 250, {});
-    expect((group ?? [])[0]?.code).toBe("eibaseball2_250");
+    const list = candidates(packs, names, false);
+    expect(list.every((p) => p.isPublic)).toBe(true);
+    expect(list.map((p) => p.code)).toContain("onepiece_50");
+    expect(list.map((p) => p.code)).not.toContain("eibaseball_25");
   });
 });

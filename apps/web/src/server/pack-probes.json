@@ -1,0 +1,172 @@
+{
+  "devnet": {
+    "pokemon_25": {
+      "rippable": true,
+      "at": 1795734150176
+    },
+    "eipokemon_25": {
+      "rippable": true,
+      "at": 1795734164967
+    },
+    "pokemon_50": {
+      "rippable": true,
+      "at": 1795734178674
+    },
+    "eipokemon_50": {
+      "rippable": true,
+      "at": 1795734192935
+    },
+    "eipokemon_100": {
+      "rippable": true,
+      "at": 1795734206505
+    },
+    "pokemon_250": {
+      "rippable": false,
+      "at": 1795734219952
+    },
+    "eipokemon_250": {
+      "rippable": true,
+      "at": 1795734233725
+    },
+    "pokemon_1000": {
+      "rippable": false,
+      "at": 1795734247168
+    },
+    "eipokemon_1000": {
+      "rippable": true,
+      "at": 1795734261046
+    },
+    "eipokemon_2500": {
+      "rippable": true,
+      "at": 1795734274700
+    },
+    "eionepiece_25": {
+      "rippable": true,
+      "at": 1795734288232
+    },
+    "onepiece_50": {
+      "rippable": true,
+      "at": 1795734301791
+    },
+    "eionepiece_50": {
+      "rippable": true,
+      "at": 1795734315360
+    },
+    "eionepiece_100": {
+      "rippable": true,
+      "at": 1795734329004
+    },
+    "onepiece_250": {
+      "rippable": false,
+      "at": 1795734342390
+    },
+    "eionepiece_250": {
+      "rippable": true,
+      "at": 1795734355907
+    },
+    "eionepiece_1000": {
+      "rippable": true,
+      "at": 1795734369680
+    },
+    "eionepiece_2500": {
+      "rippable": true,
+      "at": 1795734383158
+    },
+    "eiriftbound_50": {
+      "rippable": true,
+      "at": 1795734396944
+    },
+    "eiriftbound_100": {
+      "rippable": true,
+      "at": 1795734410427
+    },
+    "eiriftbound_250": {
+      "rippable": true,
+      "at": 1795734423921
+    },
+    "eiriftbound_1000": {
+      "rippable": true,
+      "at": 1795734438389
+    },
+    "eilorcana_50": {
+      "rippable": false,
+      "at": 1795734451779
+    },
+    "eilorcana_100": {
+      "rippable": false,
+      "at": 1795734465194
+    },
+    "eilorcana_250": {
+      "rippable": false,
+      "at": 1795734478573
+    },
+    "eidragonball_50": {
+      "rippable": false,
+      "at": 1795734491955
+    },
+    "eidragonball_100": {
+      "rippable": false,
+      "at": 1795734505305
+    },
+    "eidragonball_250": {
+      "rippable": false,
+      "at": 1795734518935
+    },
+    "eibaseball_50": {
+      "rippable": true,
+      "at": 1795734532483
+    },
+    "eibaseball_100": {
+      "rippable": true,
+      "at": 1795734546159
+    },
+    "eibaseball_250": {
+      "rippable": true,
+      "at": 1795734559655
+    },
+    "eibaseball_1000": {
+      "rippable": true,
+      "at": 1795734573344
+    },
+    "eifootball_25": {
+      "rippable": true,
+      "at": 1795734587489
+    },
+    "eifootball_50": {
+      "rippable": true,
+      "at": 1795734601002
+    },
+    "eifootball_100": {
+      "rippable": true,
+      "at": 1795734614613
+    },
+    "eifootball_250": {
+      "rippable": true,
+      "at": 1795734628342
+    },
+    "eifootball_1000": {
+      "rippable": true,
+      "at": 1795734642060
+    },
+    "eibasketball_25": {
+      "rippable": true,
+      "at": 1795734656161
+    },
+    "eibasketball_50": {
+      "rippable": true,
+      "at": 1795734669653
+    },
+    "eibasketball_100": {
+      "rippable": true,
+      "at": 1795734683142
+    },
+    "eibasketball_250": {
+      "rippable": true,
+      "at": 1795734697189
+    },
+    "eibasketball_1000": {
+      "rippable": true,
+      "at": 1795734710666
+    }
+  }
+}

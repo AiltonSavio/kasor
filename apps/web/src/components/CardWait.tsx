@@ -1,0 +1,156 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { focusQuietly } from "@/lib/quietFocus";
+import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
+import { CardImage } from "./CardImage";
+
+/** A way on from the wait; `link` draws it as a plain text link (the least of three). */
+export type WaitAction = { label: string; onClick: () => void; link?: boolean };
+
+/**
+ * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"). The page blurs and dims, the Card rises
+ * under the spotlight, and the run's real steps tick off under it: a brass seal locks onto the slab once it is secured, a brass
+ * plate under it engraves the position once it is placed, three dots joined by a hairline show where the run is, one line names
+ * the step and a steel hint asks for the wallet only while it waits for it. Success draws a brass check and names the result
+ * with its figures; a failure says what happened and offers the way on, primary first. No step log over a button any more.
+ * Transforms and opacity only; under reduced motion everything fades.
+ */
+export function CardWait({
+  state,
+  kind,
+  amount,
+  walletName,
+  card,
+  plate,
+  figures,
+  owedSplit,
+  actions,
+}: {
+  state: WaitState;
+  kind: "bet" | "trade";
+  /** "$15.61" */
+  amount: string;
+  walletName: string;
+  card: { imageUrl?: string; name: string };
+  /** What the plate under the Card engraves once the position is placed: "Long SOL · 3x · $15.61", "Up · $15.61". */
+  plate: string;
+  /** The result's figures in plain text, shown with success: "Entry $71.21", "Liquidation $47.47". */
+  figures?: string[];
+  /** After a failure that left a Loan: what repaying it is made of, "$15.61 borrowed + $0.15 fee". */
+  owedSplit?: string;
+  /** The ways on once the run has ended, primary first. */
+  actions: WaitAction[];
+}) {
+  const words = waitWords(state, { kind, amount, walletName });
+  const dots = dotsOf(state);
+  const secured = dots[0] === "done";
+  const placed = state.phase === "done";
+  const layer = useRef<HTMLDivElement>(null);
+  const ended = state.phase !== "running";
+  useEffect(() => {
+    // Focus moves to the wait itself, not to a button: a keyboard reaches the actions with Tab, and a touch shows no ring.
+    if (ended && layer.current) focusQuietly(layer.current);
+  }, [ended]);
+  return createPortal(
+    <div
+      ref={layer}
+      tabIndex={-1}
+      className={`card-wait ${state.phase}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={kind === "bet" ? "Placing your bet" : "Opening the trade"}
+    >
+      <div className="card-wait-beam" aria-hidden="true" />
+      <div className="card-wait-stage">
+        <div className={secured && state.phase !== "failed" ? "card-wait-card secured" : "card-wait-card"}>
+          <CardImage url={card.imageUrl} name={card.name} />
+          <span className="card-wait-seal" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2.2" />
+            </svg>
+          </span>
+        </div>
+        {placed ? (
+          <p className="card-wait-plate engraved">{plate}</p>
+        ) : state.phase === "failed" ? (
+          // what was tried, struck through: an empty plate would read as broken
+          <p className="card-wait-plate struck">
+            <s>{plate}</s>
+          </p>
+        ) : (
+          <p className="card-wait-plate" aria-hidden="true">
+            {"\u00a0"}
+          </p>
+        )}
+        <ol className="card-wait-dots" aria-label="Steps">
+          {dots.map((d, i) => (
+            <li key={["secure", "borrow", "place"][i]} className={`wait-dot ${d}`}>
+              <span className="visually-hidden">
+                {["Secure your Card", "Borrow", kind === "bet" ? "Place your bet" : "Open the trade"][i]}:{" "}
+                {d === "done" ? "done" : d === "now" ? "in progress" : d === "failed" ? "stopped" : "to come"}
+              </span>
+              {d === "done" ? (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M5 12.5l4.5 4.5L19 7.5"
+                    stroke="currentColor"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+        {placed ? (
+          <svg
+            className="card-wait-check"
+            width="40"
+            height="40"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              className="card-wait-check-path"
+              d="M5 12.5l4.5 4.5L19 7.5"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : null}
+        <p className="card-wait-line" role="status" aria-live="polite">
+          {words.line}
+        </p>
+        {words.hint ? <p className="card-wait-hint">{words.hint}</p> : null}
+        {state.phase === "failed" && owedSplit ? <p className="card-wait-split">{owedSplit}</p> : null}
+        {placed && figures?.length ? (
+          <p className="card-wait-figures">
+            {figures.map((f) => (
+              <span key={f}>{f}</span>
+            ))}
+          </p>
+        ) : null}
+        {ended && actions.length ? (
+          <div className="card-wait-actions">
+            {actions.map((a, i) => (
+              <button
+                key={a.label}
+                type="button"
+                className={i === 0 ? "btn primary" : a.link ? "link-btn" : "btn-quiet"}
+                onClick={a.onClick}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -9,6 +9,7 @@ export function GlowSlab({
   state,
   className = "",
   ring = false,
+  hero = false,
 }: {
   url?: string;
   name: string;
@@ -16,9 +17,14 @@ export function GlowSlab({
   className?: string;
   /** The ticker ring crowns the slab (the Card's own screen after a rip). */
   ring?: boolean;
+  /** Its picture travels to the Card's own screen when the row is opened (a shared element of the page transition). */
+  hero?: boolean;
 }) {
   return (
-    <div className={`glow-slab ${glowClass(state)} ${ring ? "has-ring" : ""} ${className}`.trim()}>
+    <div
+      className={`glow-slab ${glowClass(state)} ${ring ? "has-ring" : ""} ${className}`.trim()}
+      data-vt-hero={hero ? "" : undefined}
+    >
       <CardImage url={url} name={name} />
       {ring ? <TickerRing /> : null}
     </div>

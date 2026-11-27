@@ -24,3 +24,16 @@ export function accountMenuReducer(
       return { ...state, copied: true };
   }
 }
+
+/** Where focus goes in the open account menu for a key: the next or previous item, wrapping, or the first or last. */
+export function menuFocusTarget(key: string, current: number, count: number): number | undefined {
+  if (count === 0) return undefined;
+  if (key === "ArrowDown") return (current + 1) % count;
+  if (key === "ArrowUp") return (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return undefined;
+}
+
+/** The header offers Your Cards only once a wallet is connected: in the navbar and in the wallet menu, on every screen size. */
+export const headerHasCards = (wallet: { address: string } | undefined): boolean => wallet !== undefined;

@@ -5,23 +5,42 @@ import {
   type PointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
+  beamLevel,
   classifyPointer,
   dragPosition,
   isSettled,
   lightAt,
+  nearness,
   type SpringState,
   settleTarget,
   slotFor,
   springStep,
+  stageGlow,
   tapAction,
 } from "@/lib/carousel";
-import { accentFor, type Pack } from "@/lib/packs";
+import { dotWindow } from "@/lib/dots";
+import { accentFor, formatPrice, type Pack } from "@/lib/packs";
+import { packsVariant } from "@/lib/packsVariant";
 import { PackArt } from "./PackArt";
+import { VaultStage } from "./VaultStage";
+
+const subscribeNothing = () => () => {};
+
+/** `?packs=case` or the default; the server and the first client render both say the default. */
+function usePacksVariant() {
+  return useSyncExternalStore(
+    subscribeNothing,
+    () => packsVariant(window.location.search),
+    () => packsVariant(""),
+  );
+}
 
 function usePrefersReducedMotion() {
   const [reduce, setReduce] = useState(false);
@@ -36,11 +55,15 @@ function usePrefersReducedMotion() {
 }
 
 /**
- * The pack carousel: the centre pack large, neighbours turned away and peeking in from the sides, a light behind it
- * that takes the colour of the pack, an idle float. Works by touch and mouse drag (the pack follows the finger and a
+ * The pack carousel: every pack stands in its own glass case, the centre one large under the spotlight, neighbours turned
+ * away in fainter, dimmer cases peeking in from the sides, a faint bloom on the floor that takes the pack's colour.
+ * The spotlight and the case settle as a pack comes to the front (`--beam` and each case's `--near`). Works by touch and mouse drag (the pack follows the finger and a
  * flick carries on), by arrow keys and by tapping a neighbour. The position is a spring that keeps its velocity when
  * interrupted. Only transforms and opacity move; with reduced motion the packs switch at once.
  */
+/** How many packs on each side of the chosen one are mounted: past 2.6 a slot is fully faded, the rest is room for a flick. */
+const RENDER_SPAN = 4;
+
 export function PackCarousel({
   packs,
   index,
@@ -57,6 +80,7 @@ export function PackCarousel({
   leaving: boolean;
 }) {
   const reduce = usePrefersReducedMotion();
+  const variant = usePacksVariant();
   const viewport = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLDivElement | null)[]>([]);
   const light = useRef<HTMLDivElement>(null);
@@ -89,13 +113,23 @@ export function PackCarousel({
       el.style.opacity = String(s.opacity);
       el.style.zIndex = String(s.z);
       el.style.visibility = s.opacity === 0 ? "hidden" : "visible";
+      // A pack out of sight does not float: thirty packs bobbing at once kept the browser making and dropping thousands of
+      // nodes every few seconds (Bombadil's dom_nodes bound, 2026-11-27), for packs nobody can see.
+      el.classList.toggle("off-stage", s.opacity === 0);
+      el.style.setProperty("--near", nearness(i - pos).toFixed(3));
     });
     if (light.current) {
       const [r, g, b] = lightAt(pos, accents);
-      light.current.style.background = `radial-gradient(closest-side at 50% 46%, rgba(${r},${g},${b},0.5), rgba(${r},${g},${b},0.16) 55%, rgba(${r},${g},${b},0) 100%)`;
+      light.current.style.background = stageGlow([r, g, b]);
+      light.current.parentElement?.style.setProperty("--beam", beamLevel(pos).toFixed(3));
     }
   }, [packs, step, accents]);
 
+  // The frame loop paints with the newest `apply`: a loop started before a re-render (the fan measured its spacing, a new list)
+  // must not paint the old spacing over the new one. It did, after a chip switch: the remounted fan's first loop held the default
+  // spacing and painted it after the measured one, so the packs stood bunched until a drag repainted them (2026-11-26).
+  const applyNow = useRef(apply);
+  applyNow.current = apply;
   const run = useCallback(() => {
     if (frame.current !== null) return;
     last.current = performance.now();
@@ -107,25 +141,26 @@ export function PackCarousel({
         return;
       }
       spring.current = springStep(spring.current, target.current, dt);
-      apply();
+      applyNow.current();
       if (isSettled(spring.current, target.current)) {
         spring.current = { pos: target.current, vel: 0 };
-        apply();
+        applyNow.current();
         frame.current = null;
         return;
       }
       frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
-  }, [apply]);
+  }, []);
 
-  // Measure: the distance between neighbours follows the width of the screen.
-  useEffect(() => {
+  // Measure: the distance between neighbours follows the width of the screen. Before the first paint, so the fan never shows
+  // at a spacing it does not keep.
+  useLayoutEffect(() => {
     const el = viewport.current;
     if (!el) return;
     const measure = () => {
-      const packWidth = el.querySelector<HTMLElement>(".carousel-item")?.offsetWidth ?? 200;
-      setStep(Math.max(130, Math.min(el.clientWidth * 0.5, packWidth * 1.2)));
+      const caseWidth = el.querySelector<HTMLElement>(".carousel-item")?.offsetWidth ?? 200;
+      setStep(Math.max(130, Math.min(el.clientWidth * 0.5, caseWidth * 1.5)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -133,9 +168,12 @@ export function PackCarousel({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  // A pack mounted as the choice moves (only packs near `index` exist) is placed before it is painted.
+  const mounted = useRef(-1);
+  useLayoutEffect(() => {
+    mounted.current = index;
     apply();
-  }, [apply]);
+  }, [apply, index]);
 
   // The parent changed the selected pack (arrow key, tap, dots): move there.
   useEffect(() => {
@@ -228,8 +266,7 @@ export function PackCarousel({
   };
 
   return (
-    <div className={leaving ? "carousel leaving" : "carousel"}>
-      <div className="carousel-light" ref={light} aria-hidden="true" />
+    <VaultStage className={`carousel packs-${variant}${leaving ? " leaving" : ""}`} lightRef={light}>
       <div
         className="carousel-viewport"
         ref={viewport}
@@ -238,7 +275,7 @@ export function PackCarousel({
         aria-valuemin={1}
         aria-valuemax={packs.length}
         aria-valuenow={index + 1}
-        aria-valuetext={packs[index] ? `${packs[index].name}, $${packs[index].price}` : undefined}
+        aria-valuetext={packs[index] ? `${packs[index].name}, ${formatPrice(packs[index].price)}` : undefined}
         tabIndex={0}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -246,40 +283,48 @@ export function PackCarousel({
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
       >
-        {packs.map((pack, i) => (
-          <div
-            key={pack.code}
-            className="carousel-item"
-            data-pack={i}
-            ref={(el) => {
-              items.current[i] = el;
-            }}
-            aria-hidden={i !== index}
-          >
-            <div className={i === index ? "pack-lift selected" : "pack-lift"}>
-              <div className="pack-float">
-                <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
+        {packs.map((pack, i) =>
+          // Only the packs near the chosen one exist: the rest are out of sight (a slot fades out 2.6 packs away), and thirty
+          // mounted packs made the page heavy to remount on every chip switch (Bombadil's dom_nodes bound, 2026-11-27).
+          Math.abs(i - index) > RENDER_SPAN ? null : (
+            <div
+              key={pack.code}
+              className="carousel-item"
+              data-pack={i}
+              ref={(el) => {
+                items.current[i] = el;
+              }}
+              aria-hidden={i !== index}
+            >
+              <div className={i === index ? "pack-lift selected" : "pack-lift"}>
+                <div className="vault-case">
+                  <div className="vault-pack">
+                    <div className="pack-float">
+                      <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          ),
+        )}
       </div>
       <p className="visually-hidden" aria-live="polite">
         {packs[index]
-          ? `Pack ${index + 1} of ${packs.length}: ${packs[index].name}, $${packs[index].price}`
+          ? `Pack ${index + 1} of ${packs.length}: ${packs[index].name}, ${formatPrice(packs[index].price)}`
           : ""}
       </p>
       <div className="dots" aria-hidden="true">
-        {packs.map((p, i) => (
+        {dotWindow(packs.length, index).map(({ index: i, size }) => (
           <button
-            key={p.code}
+            key={packs[i]?.code ?? i}
             type="button"
             tabIndex={-1}
-            className={i === index ? "dot on" : "dot"}
+            className={`dot${i === index ? " on" : ""}${size === "full" ? "" : ` ${size}`}`}
             onClick={() => onIndex(i)}
           />
         ))}
       </div>
-    </div>
+    </VaultStage>
   );
 }

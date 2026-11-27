@@ -10,7 +10,14 @@ export class CcError extends Error {
   }
 
   get machineEmpty() {
-    return /machine is (empty|low|off)/i.test(this.message);
+    return this.refusal !== undefined;
+  }
+
+  /** The machine refused the pack before any payment: it ran out ("empty", "low") or is switched off. */
+  get refusal(): "empty" | "off" | undefined {
+    if (/machine is off/i.test(this.message)) return "off";
+    if (/machine is (empty|low)/i.test(this.message)) return "empty";
+    return undefined;
   }
 }
 
