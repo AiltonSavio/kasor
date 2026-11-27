@@ -1,7 +1,9 @@
-import type { Alert } from "./bot";
-
 /** One POST of the alert as JSON; `text` is there for webhooks that expect it (Slack, Discord-compatible bridges, ntfy). */
-export async function postAlert(url: string, alert: Alert, fetchFn: typeof fetch = fetch): Promise<void> {
+export async function postAlert(
+  url: string,
+  alert: { text: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
   const response = await fetchFn(url, {
     method: "POST",
     headers: { "content-type": "application/json" },

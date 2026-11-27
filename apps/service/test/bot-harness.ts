@@ -1,6 +1,15 @@
-import { type CollectorCryptSettleQuote, findCardMarginPda, type Loan, LoanState } from "@card-margin/sdk";
+import { createHash } from "node:crypto";
+import {
+  type CollectorCryptSettleQuote,
+  findCardMarginPda,
+  findPnftMetadataAddress,
+  type Loan,
+  LoanState,
+  STANDARD_PNFT,
+} from "@card-margin/sdk";
 import {
   type Address,
+  address,
   generateKeyPair,
   generateKeyPairSigner,
   getAddressEncoder,
@@ -12,11 +21,13 @@ import {
 } from "@solana/kit";
 import { type Alert, type BotSettings, SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
-import type { BotChain, LoanExit, SendResult } from "../src/chain";
+import type { BotChain, LoanExit, RawAccount, SendResult, SimulateResult } from "../src/chain";
 import { type EmailStore, type Mailer, memoryEmailStore } from "../src/email";
 import { type LogRecord, recordingLogger } from "../src/log";
+import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
+import { FOUNDATION_RULE_SET_ADDRESS, PNFT_METADATA, PNFT_MINT, PNFT_RULE_SET } from "./pnft-fixtures";
 import {
   CARD,
   CC_PROGRAM,
@@ -61,6 +72,11 @@ export class Harness {
       treasury: REAL_QUOTE.treasury,
     } as unknown as CollectorCryptSettleQuote,
   });
+  /** Every transaction the Bot asked to simulate, and what the cluster says about each. */
+  simulated: { feePayer: unknown; instructions: Instruction[] }[] = [];
+  simulateResult: (input: { instructions: Instruction[] }, n: number) => SimulateResult = () => ({
+    ok: true,
+  });
   sendResult: (n: number) => SendResult = () => ({ ok: true, signature: "SIG" });
   /** Called when a send succeeds: closes the Loan as the program would. */
   discoveryFails = false;
@@ -82,6 +98,18 @@ export class Harness {
   policyMissing = false;
   /** Serve this as the policy account's data instead of one that names the harness's key. */
   policyData?: Uint8Array;
+  /** Accounts the chain serves besides the harness's own, by address: a pNFT's Metadata, say. */
+  accounts = new Map<Address, RawAccount>();
+  /** The key at bytes 1676 of the policy: where `settle_pnft` closes the emptied token account to. */
+  rentDestination: Address = "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR" as Address;
+  /** The reviewed revision the Bot is told to watch for (`undefined`: it watches nothing), and what it told a person. */
+  watchedRevision: number | undefined;
+  notices: { event: string; text: string }[] = [];
+  /** The hash of cc_buyback the Bot was tested against; set with `installCcBuyback`. */
+  expectedCcHash: string | undefined;
+  noticeFails = false;
+  /** Whether the Bot was given our own lookup table for programmable NFTs. */
+  pnftTable = true;
   mailerFails: () => boolean = () => false;
   /** Whether the mailer really delivers; false is the logging sender's answer. */
   mailerDelivers = true;
@@ -124,9 +152,17 @@ export class Harness {
     custody?: Address;
     expiresAt?: number;
     key?: CryptoKeyPair;
+    /** What the Quote says it is for; `null` leaves the field out. Unset keeps the recorded Quote's own. */
+    standard?: string | null;
   }): Promise<CollectorCryptSettleQuote> {
     const key = options.key ?? this.quoteKey;
-    const base = { ...REAL_QUOTE, price: String(options.price) } as unknown as CollectorCryptSettleQuote;
+    const { standard: recorded, ...recordedRest } = REAL_QUOTE as typeof REAL_QUOTE & { standard?: string };
+    const standard = options.standard === undefined ? recorded : (options.standard ?? undefined);
+    const base = {
+      ...recordedRest,
+      price: String(options.price),
+      ...(standard === undefined ? {} : { standard }),
+    } as unknown as CollectorCryptSettleQuote;
     const expiresAt = options.expiresAt ?? this.now + 600;
     const full = { ...base, expiresAt };
     const digest = quoteDigest({
@@ -162,7 +198,57 @@ export class Harness {
     if (this.policyData) return { address: POLICY, owner: CC_PROGRAM, data: this.policyData };
     const data = new Uint8Array(1_932);
     data.set(getAddressEncoder().encode(await getAddressFromPublicKey(this.quoteKey.publicKey)), 72);
+    data.set(getAddressEncoder().encode(this.rentDestination), 1_676);
     return { address: POLICY, owner: CC_PROGRAM, data };
+  }
+
+  /**
+   * A Bot with a pNFT Loan: the real devnet pNFT's Metadata is served, and the Loan is of the programmable standard. Its
+   * Quotes say `pnft`, as Collector Crypt's do for such a Card.
+   */
+  static async createPnft(
+    loanOverrides: Partial<Loan> = {},
+    settings: Partial<BotSettings> = {},
+    watchedRevision?: number,
+  ) {
+    const h = new Harness();
+    h.watchedRevision = watchedRevision;
+    h.quoteKey = await generateKeyPair();
+    h.signer = await generateKeyPairSigner();
+    h.loanAddr = await loanAddress(PNFT_MINT);
+    h.player = (await generateKeyPairSigner()).address;
+    h.loans.set(
+      h.loanAddr,
+      drawnLoan(h.player, { card: PNFT_MINT, standard: STANDARD_PNFT, ...loanOverrides }),
+    );
+    h.cards.set(PNFT_MINT, h.loanAddr);
+    h.accounts.set(await findPnftMetadataAddress(PNFT_MINT), PNFT_METADATA);
+    h.accounts.set(FOUNDATION_RULE_SET_ADDRESS, PNFT_RULE_SET);
+    h.quote = () => ({
+      kind: "quote",
+      quote: {
+        ...REAL_QUOTE,
+        price: "28050000",
+        standard: "pnft",
+      } as unknown as CollectorCryptSettleQuote,
+    });
+    h.bot = h.build(settings);
+    return h;
+  }
+
+  /** Deploys `elf` as cc_buyback on the chain the Bot reads and tells the Bot that this is the program it was tested against. */
+  installCcBuyback(elf: Uint8Array, tested: Uint8Array = elf, settings: Partial<BotSettings> = {}) {
+    const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const program = new Uint8Array(36);
+    program[0] = 2;
+    program.set(getAddressEncoder().encode(data), 4);
+    const programData = new Uint8Array(45 + elf.length + 16);
+    programData[0] = 3;
+    programData.set(elf, 45);
+    this.accounts.set(CC_PROGRAM, { address: CC_PROGRAM, owner: UPGRADEABLE_LOADER, data: program });
+    this.accounts.set(data, { address: data, owner: UPGRADEABLE_LOADER, data: programData });
+    this.expectedCcHash = createHash("sha256").update(tested).digest("hex");
+    this.bot = this.build(settings);
   }
 
   /** The Loan `create` made. */
@@ -189,8 +275,11 @@ export class Harness {
       },
       getAccount: async (a) => {
         if (this.throwingCards.has(a)) throw new Error("the account could not be read");
+        const served = this.accounts.get(a);
+        if (served) return served;
         if (a === POLICY) return this.policyMissing ? null : this.policyAccount();
-        return this.cards.has(a) ? coreAsset(CUSTODY) : null;
+        const core = this.loans.get(this.cards.get(a) as Address)?.standard === STANDARD_PNFT;
+        return this.cards.has(a) && !core ? coreAsset(CUSTODY) : null;
       },
       getLatestBlockhash: async () => ({ blockhash: "x" as never, lastValidBlockHeight: 1n }),
       listDrawnLoans: async () => {
@@ -208,6 +297,10 @@ export class Harness {
       getBalance: async () => this.balance,
       signatureStatus: async (signature) => this.statuses.get(signature) ?? "unknown",
       findAttestedDraw: async (_loan, attestorSignature) => this.landed.has(attestorSignature),
+      simulate: async (input) => {
+        this.simulated.push(input);
+        return this.simulateResult(input, this.simulated.length);
+      },
       send: async (input) => {
         this.sent.push(input);
         const pending = { signature: `BROADCAST${this.sent.length}`, lastValidBlockHeight: 5n };
@@ -237,6 +330,7 @@ export class Harness {
             price: outcome.quote.price,
             card: request.card as Address,
             custody: request.custody as Address,
+            standard: (outcome.quote as { standard?: string }).standard ?? null,
           }),
         };
       },
@@ -251,6 +345,29 @@ export class Harness {
       random: () => 0.5,
       emails: this.emails,
       settleState: this.settleState,
+      pnftLookupTable: this.pnftTable,
+      ...(this.expectedCcHash === undefined
+        ? {}
+        : {
+            ccBuybackWatch: {
+              expectedHash: this.expectedCcHash,
+              notify: async (notice: { event: string; text: string }) => {
+                if (this.noticeFails) throw new Error("webhook answered 500");
+                this.notices.push(notice);
+              },
+            },
+          }),
+      ...(this.watchedRevision === undefined
+        ? {}
+        : {
+            ruleSetWatch: {
+              reviewedRevision: this.watchedRevision,
+              notify: async (notice: { event: string; text: string }) => {
+                if (this.noticeFails) throw new Error("webhook answered 500");
+                this.notices.push(notice);
+              },
+            },
+          }),
       mailer: {
         name: this.mailerDelivers ? "test sender" : "logging (no email is sent)",
         send: async (message) => {

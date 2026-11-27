@@ -359,7 +359,7 @@ export function Rip3D(p: Rip3DProps) {
         }
         frameHandle = requestAnimationFrame((n) => tick(n));
       }
-    })();
+    })().catch(() => undefined);
 
     return () => {
       cancelled = true;

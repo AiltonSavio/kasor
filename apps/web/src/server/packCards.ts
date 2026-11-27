@@ -3,10 +3,12 @@
 // text/plain, so the body is parsed by hand. Every page is cached for five minutes per machine and cursor, so the
 // pack screen never sends more requests than Collector Crypt's limit allows, and the browser never asks them directly.
 import { address } from "@solana/kit";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { rpc } from "../lib/chain";
 import { CC_API, CORE_PROGRAM } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
+import { chainReaders, chunk, METADATA_BATCH, readPnftCard } from "../lib/pnftCards";
 import { WindowLimiter } from "./rateLimit";
 
 export type PackCard = {
@@ -147,6 +149,21 @@ export function batchesOf(addresses: string[], size = 100): string[][] {
   return out;
 }
 
+/** Which of these mints are Collector Crypt pNFTs the program lends against (verified collection, an accepted rule set). */
+export type PnftSupported = (mints: string[]) => Promise<Set<string>>;
+
+export const pnftSupportedOnChain: PnftSupported = async (mints) => {
+  const found = new Set<string>();
+  for (const batch of chunk(mints, METADATA_BATCH)) {
+    const metadata = await chainReaders.readMetadata(batch.map((m) => address(m)));
+    metadata.forEach((data, i) => {
+      const card = data ? readPnftCard(data) : undefined;
+      if (card?.borrowable && card.mint === batch[i]) found.add(card.mint);
+    });
+  }
+  return found;
+};
+
 export const ownersOnChain: OwnersOf = async (addresses) => {
   const out = new Map<string, string | undefined>();
   for (const batch of batchesOf(addresses)) {
@@ -161,16 +178,24 @@ export const ownersOnChain: OwnersOf = async (addresses) => {
   return out;
 };
 
-/** The standard of each pull in the winners feed: Core, anything else, or not stated. Undefined when the body is no feed. */
-export function parsePullCounts(text: string): PullCounts | undefined {
+/** The pulls of the winners feed by standard: `supported` is Core, `pnft` is counted apart because the feed does not say its rule set. */
+export type FeedCounts = PullCounts & { pnft: number };
+
+/**
+ * The standard of each pull in the winners feed: Core, pNFT (counted apart: the feed does not say which rule set a pNFT is
+ * under, so the on-chain tier sample decides whether it counts), anything else ("cnft-core", for one), or not stated.
+ * Undefined when the body is no feed.
+ */
+export function parsePullCounts(text: string): FeedCounts | undefined {
   const body = parseJson(text);
   if (!Array.isArray(body.data)) return undefined;
-  const counts: PullCounts = { core: 0, notCore: 0, unknown: 0 };
+  const counts: FeedCounts = { supported: 0, pnft: 0, unsupported: 0, unknown: 0 };
   for (const row of body.data) {
     const standard = obj(obj(row).nft).nft_standard;
     if (typeof standard !== "string" || standard.length === 0) counts.unknown++;
-    else if (standard === "core") counts.core++;
-    else counts.notCore++;
+    else if (standard === "core") counts.supported++;
+    else if (standard === "pnft") counts.pnft++;
+    else counts.unsupported++;
   }
   return counts;
 }
@@ -182,7 +207,13 @@ const DAY_MS = 24 * 3_600_000;
 const TIER_SAMPLE = 100;
 
 type CorePack = { code: string; odds: Partial<Record<TierKey, number>> };
-type VerdictDeps = Deps & { owners?: OwnersOf; background?: (work: Promise<unknown>) => void };
+type VerdictDeps = Deps & {
+  owners?: OwnersOf;
+  pnftSupported?: PnftSupported;
+  /** Whether the Attestor lends against pNFTs now; when it does not, a pNFT is a Card the app cannot borrow against. */
+  pnftEnabled?: boolean;
+  background?: (work: Promise<unknown>) => void;
+};
 
 async function fetchText(path: string, deps: Deps): Promise<string | undefined> {
   try {
@@ -203,9 +234,20 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
   const code = encodeURIComponent(pack.code);
   const winnersText = await fetchText(`/api/getAllWinners?packType=${code}&count=50`, deps);
   if (winnersText === undefined) return undefined;
-  const pulls = parsePullCounts(winnersText);
-  const first = coreVerdict({ pulls, odds: pack.odds });
-  if (first.method === "pulls") return first;
+  const feed = parsePullCounts(winnersText);
+  const pnftOn = deps.pnftEnabled === true;
+  const pnftPulls = feed?.pnft ?? 0;
+  // With loans off, a pNFT pull is one the app cannot borrow against. With them on it counts only once the tier sample has
+  // found pNFTs of this pack under the accepted rule set, so the feed alone never decides for one.
+  const pulls: PullCounts | undefined = feed && {
+    supported: feed.supported,
+    unsupported: feed.unsupported + (pnftOn ? 0 : pnftPulls),
+    unknown: feed.unknown,
+  };
+  if (!pnftOn || pnftPulls === 0) {
+    const first = coreVerdict({ pulls, odds: pack.odds });
+    if (first.method === "pulls") return first;
+  }
 
   const samples = await Promise.all(
     TIER_KEYS.map(async (tier) => {
@@ -218,17 +260,29 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
   if (samples.some((s) => s === undefined)) return undefined;
   const found = samples.flatMap((s) => (s ? [s] : []));
   let owners: Map<string, string | undefined>;
+  let pnfts: Set<string>;
   try {
-    owners = await (deps.owners ?? ownersOnChain)(found.flatMap((s) => s.addresses));
+    const all = found.flatMap((s) => s.addresses);
+    owners = await (deps.owners ?? ownersOnChain)(all);
+    // A card the Token program owns is a mint: it counts only when its Metadata makes it a Collector Crypt pNFT we accept.
+    const mints = [...new Set(all)].filter((a) => owners.get(a) === TOKEN_PROGRAM_ADDRESS);
+    pnfts =
+      !pnftOn || mints.length === 0 ? new Set() : await (deps.pnftSupported ?? pnftSupportedOnChain)(mints);
   } catch {
     return undefined;
   }
   const tiers: TierShare[] = found.map((s) => ({
     tier: s.tier,
-    core: s.addresses.filter((a) => owners.get(a) === CORE_PROGRAM).length,
+    supported: s.addresses.filter((a) => owners.get(a) === CORE_PROGRAM || pnfts.has(a)).length,
     n: s.addresses.length,
   }));
-  const verdict = coreVerdict({ pulls, tiers, odds: pack.odds });
+  const confirmed = pnftOn && pnfts.size > 0;
+  const decided: PullCounts | undefined =
+    pulls &&
+    (confirmed
+      ? { ...pulls, supported: pulls.supported + pnftPulls }
+      : { ...pulls, unsupported: pulls.unsupported + (pnftOn ? pnftPulls : 0) });
+  const verdict = coreVerdict({ pulls: decided, tiers, odds: pack.odds });
   return verdict.method === "unknown" ? undefined : verdict;
 }
 
@@ -242,23 +296,24 @@ export async function machineVerdict(
   deps: VerdictDeps = {},
 ): Promise<CoreVerdict | undefined> {
   const now = (deps.now ?? Date.now)();
-  const known = verdicts.get(pack.code);
+  const key = `${pack.code}|${deps.pnftEnabled === true ? "pnft" : "core"}`;
+  const known = verdicts.get(key);
   if (known && now - known.at < DAY_MS) return known.verdict;
   if (known) {
-    if (!refreshing.has(pack.code)) {
-      refreshing.add(pack.code);
+    if (!refreshing.has(key)) {
+      refreshing.add(key);
       const work = evaluate(pack, deps)
         .then((v) => {
-          if (v) verdicts.set(pack.code, { at: now, verdict: v });
+          if (v) verdicts.set(key, { at: now, verdict: v });
         })
         .catch(() => undefined)
-        .finally(() => refreshing.delete(pack.code));
+        .finally(() => refreshing.delete(key));
       (deps.background ?? ((w) => void w))(work);
     }
     return known.verdict;
   }
   const verdict = await evaluate(pack, deps);
-  if (verdict) verdicts.set(pack.code, { at: now, verdict });
+  if (verdict) verdicts.set(key, { at: now, verdict });
   return verdict;
 }
 

@@ -32,6 +32,7 @@ function loan(NOW: bigint, overdue: boolean): OpenLoan {
   return {
     address: CARD as never,
     state: "drawn",
+    standard: "core",
     card: CARD as never,
     player: PLAYER as never,
     loanNumber: 12n,

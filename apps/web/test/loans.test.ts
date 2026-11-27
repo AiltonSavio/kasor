@@ -7,13 +7,13 @@ const player = address("2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow");
 const card = address("9QDAc9bM9n2BuPgTakaE9yTXQZ1Tmkicnfck2MsxUEWu");
 const pool = address("HWHWmyw9qKAisv7W4cjo5wpakoWVA8Nj42WWyjHS3Jyv");
 
-function encode(state: LoanState) {
+function encode(state: LoanState, standard = 0) {
   return getLoanEncoder().encode({
     version: 1,
     bump: 254,
     custodyBump: 253,
     state,
-    standard: 0,
+    standard,
     loanNumber: 7n,
     pool,
     player,
@@ -64,5 +64,11 @@ describe("loanAction: what a reload offers", () => {
       "continue-or-return",
     );
     expect(loanAction(decodeLoanAccount(card, new Uint8Array(encode(LoanState.Drawn))))).toBe("view");
+  });
+
+  it("carries the Card's standard: 0 is Core, 1 is a pNFT, anything else is one the app has no way to handle", () => {
+    expect(decodeLoanAccount(card, new Uint8Array(encode(LoanState.Drawn, 0))).standard).toBe("core");
+    expect(decodeLoanAccount(card, new Uint8Array(encode(LoanState.Drawn, 1))).standard).toBe("pnft");
+    expect(decodeLoanAccount(card, new Uint8Array(encode(LoanState.Drawn, 9))).standard).toBe("unsupported");
   });
 });

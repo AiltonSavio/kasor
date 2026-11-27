@@ -1,10 +1,16 @@
 import {
   type CollectorCryptQuote,
   type Config,
+  FOUNDATION_RULE_SET_ADDRESS,
   findCardMarginPda,
+  findPnftMetadataAddress,
   findPoolTokenAddress,
   getDrawInstructions,
+  getDrawPnftInstructions,
   LoanState,
+  PNFT_SETTLE_MEMO_MAX_LEN,
+  STANDARD_CORE,
+  STANDARD_PNFT,
   TERMS_VERSION,
   verifyDrawTransaction,
 } from "@card-margin/sdk";
@@ -31,6 +37,14 @@ import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { type EmailStore, isEmail } from "./email";
+import {
+  checkRuleSetRevision,
+  custodyHolding,
+  type PnftProblem,
+  readCustodyHolding,
+  readPnftMetadata,
+} from "./pnft-asset";
+import { readProgramHash } from "./program-hash";
 import { expectedQuote, parseQuote, quoteIsForCustody } from "./quote";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
@@ -74,6 +88,11 @@ export interface AttestDeps {
    */
   lookupTables?: Record<Address, Address[]>;
   /**
+   * Our own lookup table for programmable NFTs. A pNFT Draw is compressed with this table alone and a Core Draw with
+   * `lookupTables` alone, so the table the server used is the one the browser, which loads only the Card's own, can read.
+   */
+  pnftLookupTables?: Record<Address, Address[]>;
+  /**
    * Collector Crypt's USDC treasury account, the one `cc_buyback` pays a Settle from as a delegate. When set, the Attestor
    * reads its delegate and delegated amount before co-signing and refuses a Draw the allowance could not pay. Leave it
    * out to switch the check off.
@@ -85,6 +104,23 @@ export interface AttestDeps {
   emails: EmailStore | "off";
   /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
   quoteMinLifetimeSecs?: bigint;
+  /**
+   * Programmable NFTs, required so it cannot be left out. `off` refuses every pNFT Card plainly: use it on a cluster whose
+   * program has no pNFT instructions yet. Otherwise the revision of the Metaplex Foundation rule set that was reviewed for
+   * this cluster: a Card is lent against only while the rule set's latest revision is that number, because a new revision
+   * could make a Card in our Custody impossible to move.
+   */
+  pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
+  /** Unix seconds for the minutes the `cc_buyback` hash is kept; the wall clock when absent. For tests. */
+  hashClock?: () => number;
+  /** Told when something needs a person: a rule set whose latest revision is not the reviewed one. Never awaited by a Draw. */
+  alert?: (alert: AttestorAlert) => void | Promise<void>;
+}
+
+/** An event the Attestor raises for a person, besides refusing the Draw it came with. */
+export interface AttestorAlert {
+  event: "rule-set-revision-unreviewed" | "cc-buyback-changed";
+  text: string;
 }
 
 /** The reasons the Attestor refuses a Draw, named so a client can tell the Player. */
@@ -116,7 +152,16 @@ export type RefusalReason =
   | "terms-version-unsupported"
   | "fee-above-max"
   | "deadline-below-min"
-  | "draw-too-large";
+  | "draw-too-large"
+  | "unsupported-standard"
+  | "pnft-not-enabled"
+  | "card-not-a-pnft"
+  | "card-not-collector-crypts"
+  | "card-encumbered"
+  | "card-not-held"
+  | "quote-memo-too-long"
+  | "rule-set-not-allowed"
+  | "rule-set-revision-unreviewed";
 
 /** The Attestor could not check, which is not a refusal: try again. */
 export type UnavailableReason =
@@ -195,7 +240,7 @@ type ParsedRequest = {
   termsVersion: number;
   maxFee: bigint;
   minDeadline: bigint;
-  quote: CollectorCryptQuote & { treasury?: string };
+  quote: CollectorCryptQuote & { treasury?: string; standard?: string };
   email?: string;
 };
 
@@ -392,6 +437,12 @@ export interface PreflightRequest {
   principal: string | bigint;
   /** The Card's Buyback Price, USDC base units. Without it the share limit and the allowance are not checked. */
   price?: string | bigint;
+  /**
+   * The Card the Player means to deposit. Without it nothing about the Card's kind is checked; with a programmable NFT, the
+   * checks of the real path that need no Custody and no Quote run: pNFTs switched on, Collector Crypt's collection, the
+   * rule set and its reviewed revision.
+   */
+  card?: string;
 }
 
 export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<AttestOutcome, { ok: false }>;
@@ -403,7 +454,7 @@ export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<Atte
  */
 export async function preflightDraw(
   request: PreflightRequest,
-  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance">,
+  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance" | "pnft" | "alert" | "hashClock">,
 ): Promise<PreflightOutcome> {
   let player: Address;
   try {
@@ -432,6 +483,40 @@ export async function preflightDraw(
   if (offList) return result(refuse(offList.reason, offList.message));
   const closed = configRefusal(config);
   if (closed) return result(refuse(closed.reason, closed.message));
+  if (request.card !== undefined) {
+    let card: Address;
+    try {
+      card = address(String(request.card));
+    } catch {
+      return refuse("invalid-request", "card is not an address");
+    }
+    try {
+      const account = await deps.chain.getAccount(card);
+      if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
+        // After the Deposit the Card is in its Custody and the Player's own account is empty, so a borrow that is resumed
+        // (the Draw failed, the page was closed) is judged by the Custody's holding, as the real Draw is. Before it, by the
+        // Player's own. The chain decides which: a Deposited Loan of this Player.
+        const [loanAddress] = await findCardMarginPda("loan", card);
+        const loan = await deps.chain.getLoan(loanAddress);
+        const resumed =
+          loan?.standard === STANDARD_PNFT && loan.state === LoanState.Deposited && loan.player === player;
+        const [custody] = await findCardMarginPda("custody", card);
+        const refusal = await pnftRefusal(
+          deps,
+          resumed
+            ? { card, custody, ccProgram: config.ccProgram }
+            : { card, player, ccProgram: config.ccProgram },
+        );
+        if (refusal) return result(refusal);
+      } else if (account?.owner !== CORE_PROGRAM) {
+        return result(
+          refuse("unsupported-standard", "This Card's kind is not one this service lends against."),
+        );
+      }
+    } catch (error) {
+      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    }
+  }
   if (price !== undefined) {
     const refusal = await checkAllowance(deps, {
       policy: config.ccPolicy,
@@ -442,6 +527,146 @@ export async function preflightDraw(
   const tooBig = sizeRefusal(config, principal, price);
   if (tooBig) return result(refuse(tooBig.reason, tooBig.message));
   return { ok: true, totals };
+}
+
+const PNFT_REFUSALS: Record<PnftProblem, Refusal> = {
+  "metadata-unreadable": {
+    reason: "card-not-a-pnft",
+    message: "The Card's Token Metadata could not be read, so it cannot be lent against.",
+  },
+  "not-a-pnft": { reason: "card-not-a-pnft", message: "The Card is not a programmable NFT." },
+  "not-collector-crypts": {
+    reason: "card-not-collector-crypts",
+    message: "The Card is not in Collector Crypt's verified programmable NFT collection.",
+  },
+  "rule-set-not-allowed": {
+    reason: "rule-set-not-allowed",
+    message: "The Card's transfer rules are not the Metaplex Foundation's, so it cannot be lent against.",
+  },
+  "rule-set-revision-unreviewed": {
+    reason: "rule-set-revision-unreviewed",
+    message:
+      "The rules that govern this Card's transfers changed since we last reviewed them, so no loan is made against Cards of this kind until they are reviewed again.",
+  },
+  "not-in-custody": { reason: "card-not-in-custody", message: "The Card is not held by its Custody." },
+  encumbered: {
+    reason: "card-encumbered",
+    message: "The Card in the Custody is locked or has a delegate, so it could not be sold or returned.",
+  },
+};
+
+const PNFT_OFF = refuse(
+  "pnft-not-enabled",
+  "This service does not lend against programmable NFTs on this network yet.",
+);
+
+type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert" | "hashClock">;
+
+const HASH_KEPT_SECS = 300;
+/**
+ * What was read of a deployed `cc_buyback`, kept for a few minutes so a Draw or a preflight does not read the whole program
+ * each time. Keyed by what does not change between requests (the program and the hash it is compared with), because the web
+ * builds its gate object per request. Only a successful read is kept: a failed one is tried again at the next call.
+ */
+const programHashes = new Map<string, { at: number; hash: string }>();
+
+/** Forgets what was read of `cc_buyback`; only the tests need it. */
+export function resetProgramHashCacheForTests() {
+  programHashes.clear();
+}
+
+/**
+ * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against: `yes`, `no` (a different program) or
+ * `unknown` (it could not be read). No alert; the caller decides what to do with each.
+ */
+async function ccBuybackState(deps: PnftDeps, ccProgram: Address): Promise<"yes" | "no" | "unknown"> {
+  const setting = deps.pnft;
+  if (setting === "off" || setting.ccBuybackHash === undefined) return "yes";
+  const now = deps.hashClock?.() ?? Date.now() / 1_000;
+  const cacheKey = `${ccProgram}:${setting.ccBuybackHash}`;
+  let kept: { at: number; hash: string } | undefined = programHashes.get(cacheKey);
+  if (kept && !(now - kept.at >= 0 && now - kept.at <= HASH_KEPT_SECS)) kept = undefined;
+  if (!kept) {
+    try {
+      kept = { at: now, hash: await readProgramHash((a) => deps.chain.getAccount(a), ccProgram) };
+      programHashes.set(cacheKey, kept);
+    } catch {
+      return "unknown";
+    }
+  }
+  return kept.hash === setting.ccBuybackHash ? "yes" : "no";
+}
+
+/**
+ * Whether a pNFT Draw may be signed as far as `cc_buyback` goes. The Bot sells nothing for a pNFT while the program differs,
+ * so no new pNFT is lent against meanwhile; unreadable counts as different, and either raises an alert.
+ */
+async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<boolean> {
+  const state = await ccBuybackState(deps, ccProgram);
+  if (state === "yes") return true;
+  const setting = deps.pnft;
+  if (setting === "off") return false;
+  const kept = state === "no" ? programHashes.get(`${ccProgram}:${setting.ccBuybackHash}`) : undefined;
+  const text =
+    kept === undefined
+      ? "Card Margin: the deployed cc_buyback program could not be read, so no pNFT Draw is signed: the Bot would not be known to sell it."
+      : `Card Margin: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the pNFT Settle was tested against (${setting.ccBuybackHash}). No new pNFT Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+  Promise.resolve()
+    .then(() => deps.alert?.({ event: "cc-buyback-changed", text }))
+    .catch(() => undefined);
+  return false;
+}
+
+/**
+ * Every check on a programmable NFT that needs no Loan and no Quote, in one place for the Draw and for the preflight: the
+ * service is switched on for pNFTs, the Metadata is Collector Crypt's verified pNFT collection with no rule set or the
+ * Foundation one, the rule set's latest revision is the reviewed one, and, when the Card is meant to be in a Custody, that
+ * the Custody holds it cleanly. A rule set at an unreviewed revision also raises an alert. Throws when the chain cannot be read.
+ */
+async function pnftRefusal(
+  deps: PnftDeps,
+  input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
+): Promise<Extract<AttestOutcome, { ok: false }> | null> {
+  if (deps.pnft === "off") return PNFT_OFF;
+  if (!(await ccBuybackAsTested(deps, input.ccProgram))) return PNFT_OFF;
+  const { chain } = deps;
+  const metadataAddress = await findPnftMetadataAddress(input.card);
+  const decide = (problem: PnftProblem, detail: string) => {
+    if (problem === "rule-set-revision-unreviewed") {
+      const text = `Card Margin: a pNFT Card (${input.card}) was refused because ${detail}. Cards of this kind are refused until the rule set is reviewed and the reviewed revision is raised.`;
+      Promise.resolve()
+        .then(() => deps.alert?.({ event: "rule-set-revision-unreviewed", text }))
+        .catch(() => undefined);
+    }
+    if (input.player && problem === "not-in-custody")
+      return refuse(
+        "card-not-held",
+        "The Card is not in your wallet's own token account, so it cannot be deposited from here.",
+      );
+    if (input.player && problem === "encumbered")
+      return refuse(
+        "card-encumbered",
+        "The Card is locked or has a delegate in your wallet, for example while it is listed for sale. Take it off the listing first.",
+      );
+    const refusal = PNFT_REFUSALS[problem];
+    return refuse(refusal.reason, refusal.message);
+  };
+  const metadata = readPnftMetadata(input.card, await chain.getAccount(metadataAddress));
+  if (!metadata.ok) return decide(metadata.problem, metadata.detail);
+  const ruleSet = metadata.ruleSet === null ? null : await chain.getAccount(metadata.ruleSet);
+  const revision = checkRuleSetRevision(metadata.ruleSet, ruleSet, deps.pnft.reviewedRuleSetRevision);
+  if (!revision.ok) return decide(revision.problem, revision.detail);
+  const holder = input.custody ?? input.player;
+  if (holder) {
+    const holding = await custodyHolding(holder, input.card);
+    const [token, record] = await Promise.all([
+      chain.getAccount(holding.token),
+      chain.getAccount(holding.record),
+    ]);
+    const held = await readCustodyHolding({ card: input.card, custody: holder, token, record });
+    if (!held.ok) return decide(held.problem, held.detail);
+  }
+  return null;
 }
 
 async function attest(
@@ -481,7 +706,14 @@ async function attest(
   const offList = playerRefusal(deps.allowedPlayers, player);
   if (offList) return refuse(offList.reason, offList.message);
 
-  if (!loan) return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
+  if (!loan) {
+    // A mint with no Loan on a network whose program has no pNFT instructions: say so plainly instead of "deposit it first".
+    if (deps.pnft === "off" && cardAccount?.owner === TOKEN_PROGRAM_ADDRESS) return PNFT_OFF;
+    return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
+  }
+  if (loan.standard === STANDARD_PNFT && deps.pnft === "off") return PNFT_OFF;
+  if (loan.standard !== STANDARD_CORE && loan.standard !== STANDARD_PNFT)
+    return refuse("unsupported-standard", "This Card's kind is not one this service lends against.");
   if (loan.state !== LoanState.Deposited)
     return refuse("loan-already-drawn", "This Loan has already been drawn.");
   if (loan.player !== player)
@@ -494,9 +726,23 @@ async function attest(
       "This service's key is not the Attestor named in the Config.",
     );
   }
-  const held = cardAccount && cardAccount.owner === CORE_PROGRAM ? parseCoreAsset(cardAccount.data) : null;
-  if (!held || held.holder !== custody)
+  const pnft = loan.standard === STANDARD_PNFT;
+  const held = pnft
+    ? null
+    : cardAccount && cardAccount.owner === CORE_PROGRAM
+      ? parseCoreAsset(cardAccount.data)
+      : null;
+  if (pnft) {
+    let refusal: Extract<AttestOutcome, { ok: false }> | null;
+    try {
+      refusal = await pnftRefusal(deps, { card, custody, ccProgram: config.ccProgram });
+    } catch (error) {
+      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    }
+    if (refusal) return refusal;
+  } else if (!held || held.holder !== custody) {
     return refuse("card-not-in-custody", "The Card is not held by its Custody.");
+  }
   if (!token.exists)
     return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");
 
@@ -520,6 +766,14 @@ async function attest(
     return refuse(
       "quote-does-not-match",
       "The Quote is not Collector Crypt's offer for this Card's Custody.",
+    );
+  }
+
+  // A pNFT Settle refuses a memo over 100 bytes, so a Card drawn against such a Quote could not be sold or forfeited-for-sale.
+  if (pnft && new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
+    return refuse(
+      "quote-memo-too-long",
+      `The Quote's memo is over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, so this Card could not be sold back: ask Collector Crypt for a new Quote.`,
     );
   }
 
@@ -557,14 +811,12 @@ async function attest(
   if (!lifetime) return unavailable("chain-unreachable", "could not get a blockhash");
 
   const playerSigner = createNoopSigner(player);
-  const instructions = await getDrawInstructions({
+  const drawInputs = {
     player: playerSigner,
     attestor: deps.attestor,
     card,
-    collection: held.collection,
     ccPolicy: config.ccPolicy,
     usdcMint: config.usdcMint,
-    poolToken: await findPoolTokenAddress(config.usdcMint),
     playerToken: token.address,
     expectedLoanNumber: loan.loanNumber,
     termsVersion,
@@ -573,15 +825,22 @@ async function attest(
     principal,
     quote,
     windowEnd,
-  });
+  };
+  const instructions = pnft
+    ? await getDrawPnftInstructions(drawInputs)
+    : await getDrawInstructions({
+        ...drawInputs,
+        collection: (held as NonNullable<typeof held>).collection,
+        poolToken: await findPoolTokenAddress(config.usdcMint),
+      });
+  const tables = pnft ? deps.pnftLookupTables : deps.lookupTables;
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayerSigner(playerSigner, m),
       (m) => setTransactionMessageLifetimeUsingBlockhash(lifetime, m),
       (m) => appendTransactionMessageInstructions(instructions, m),
-      (m) =>
-        deps.lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, deps.lookupTables) : m,
+      (m) => (tables ? compressTransactionMessageUsingAddressLookupTables(m, tables) : m),
     ),
   );
   try {
@@ -594,10 +853,10 @@ async function attest(
   }
   // The bytes about to be signed are checked by the one function the browser runs on the same transaction.
   const verdict = await verifyDrawTransaction(unsigned, {
+    ...(pnft ? { standard: STANDARD_PNFT } : { collection: (held as NonNullable<typeof held>).collection }),
     player,
     attestor: deps.attestor.address,
     card,
-    collection: held.collection,
     ccPolicy: config.ccPolicy,
     usdcMint: config.usdcMint,
     principal,
@@ -607,7 +866,7 @@ async function attest(
     minDeadline,
     windowEnd,
     quote: expectedQuote(quote),
-    lookupTables: deps.lookupTables ?? {},
+    lookupTables: tables ?? {},
   });
   if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
 
@@ -654,4 +913,31 @@ async function attest(
       deadline,
     },
   };
+}
+
+/**
+ * Whether a new pNFT Draw could be signed right now, for what the page offers: pNFTs are on, the Foundation rule set's latest
+ * revision is the reviewed one, and the deployed `cc_buyback` is the tested one. `no` is a definite refusal (pNFTs off, the
+ * revision moved, a different program) and can be kept for a while; `unknown` is a read that failed and should be asked again.
+ * It raises no alert; the Draw and the Bot do.
+ */
+export async function pnftLendable(
+  deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">,
+): Promise<"yes" | "no" | "unknown"> {
+  if (deps.pnft === "off") return "no";
+  try {
+    const config = await deps.chain.getConfig();
+    const hash = await ccBuybackState(deps, config.ccProgram);
+    if (hash === "no") return "no";
+    const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
+    const revision = checkRuleSetRevision(
+      FOUNDATION_RULE_SET_ADDRESS,
+      account,
+      deps.pnft.reviewedRuleSetRevision,
+    );
+    if (!revision.ok) return revision.latest === undefined ? "unknown" : "no";
+    return hash === "yes" ? "yes" : "unknown";
+  } catch {
+    return "unknown";
+  }
 }

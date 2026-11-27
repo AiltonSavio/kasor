@@ -1,10 +1,10 @@
-import { type DrawCheckField, TERMS_VERSION, verifyDrawTransaction } from "@card-margin/sdk";
+import { type DrawCheckField, STANDARD_PNFT, TERMS_VERSION, verifyDrawTransaction } from "@card-margin/sdk";
 import { type Address, address, getTransactionDecoder } from "@solana/kit";
 import { formatDeadline } from "./borrow";
 import type { CustodyQuote } from "./cc";
 import { type DrawConfig, fromBase64, readDrawConfig } from "./chain";
 import { readCardCollection } from "./coreAsset";
-import { loadSettleLookupTable } from "./lookupTable";
+import { loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
 
 /** The terms version this app shows and asks the Attestor to sign. */
 export const DRAW_TERMS_VERSION = TERMS_VERSION;
@@ -36,16 +36,26 @@ export type DrawCheckDeps = {
   lookupTables: Record<Address, Address[]>;
   /** The Card's own collection, read from the Card's account as the Attestor reads it. */
   collection: Address;
+  /** The Card's standard, so the check expects `draw` or `draw_pnft`; Core when absent. */
+  standard?: "core" | "pnft";
 };
 
 /** Reads the Config, the lookup table and the Card's own collection from the chain; throws when either cannot be read. */
-export async function loadDrawCheckDeps(card: Address): Promise<DrawCheckDeps> {
+export async function loadDrawCheckDeps(
+  card: Address,
+  standard: "core" | "pnft" = "core",
+): Promise<DrawCheckDeps> {
+  if (standard === "pnft") {
+    // A pNFT has no collection account of its own: the Draw is checked against its Metadata, derived from the mint.
+    const [config, lookupTables] = await Promise.all([readDrawConfig(), loadPnftLookupTable()]);
+    return { config, lookupTables, collection: card, standard };
+  }
   const [config, lookupTables, collection] = await Promise.all([
     readDrawConfig(),
     loadSettleLookupTable(),
     readCardCollection(card),
   ]);
-  return { config, lookupTables, collection };
+  return { config, lookupTables, collection, standard };
 }
 
 const stop = (
@@ -78,7 +88,7 @@ export async function checkDrawTransaction(
     player: shown.player,
     attestor: deps.config.attestor,
     card: shown.card,
-    collection: deps.collection,
+    ...(deps.standard === "pnft" ? { standard: STANDARD_PNFT } : { collection: deps.collection }),
     ccPolicy: deps.config.ccPolicy,
     usdcMint: deps.config.usdcMint,
     principal: shown.principal,

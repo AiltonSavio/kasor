@@ -1,0 +1,62 @@
+# Riptide guided simulation bootstrap manifest for Card Margin.
+# Executes the real compiled card_margin.so alongside the real checked-in
+# cc_buyback.so and mpl_core.so fixtures from programs/card_margin/tests/fixtures/.
+
+[[sim.programs]]
+address = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF"
+program = "../../programs/card_margin/tests/fixtures/programs/cc_buyback.so"
+loader = "direct"
+
+[[sim.programs]]
+address = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+program = "../../programs/card_margin/tests/fixtures/programs/mpl_core.so"
+loader = "direct"
+
+[[sim.accounts]]
+address = "6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq"
+filename = "../../programs/card_margin/tests/fixtures/accounts/policy.json"
+
+[[sim.accounts]]
+address = "CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac"
+filename = "../../programs/card_margin/tests/fixtures/accounts/collection.json"
+
+[[sim.accounts]]
+address = "G4ZGEWM4VQHczEQ6Ce3QMVvvUW6maED16nLjCct4E5vD"
+filename = "../../programs/card_margin/tests/fixtures/accounts/card.json"
+
+[[sim.accounts]]
+address = "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq"
+filename = "../../programs/card_margin/tests/fixtures/accounts/lane_treasury.json"
+
+[[sim.accounts]]
+address = "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr"
+filename = "../../programs/card_margin/tests/fixtures/accounts/usdc_mint.json"
+
+[[sim.accounts]]
+address = "HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"
+filename = "../../programs/card_margin/tests/fixtures/accounts/rent_vault.json"
+
+# Exogenous stress axis: drop in Collector Crypt's buyback quote price between
+# Draw ($50 opening quote, 75% max draw = $37.50 principal, 1% fee = $37.875 debt)
+# and permissionless settlement across the two-tier window (deadline floor ->
+# recovery_at debt floor -> 10-day forfeit_start).
+[sim.sweep]
+name = "buyback_price_drop_bps"
+values = [0, 500, 1000, 1500, 2000, 2500, 3000, 4000]
+seeds_per_value = 3
+
+[sim.cartography]
+class = "lending.v1"
+risk_objective = "pool unrecovered principal and settlement-tier transition when Collector Crypt buyback quote prices drop between draw and settlement (local Ed25519 quote signer in cc_buyback policy; off-chain attestor availability and pNFT custody out of scope)"
+
+[sim.positive_control]
+value = 0
+
+[sim.lifecycle]
+required_flows = [
+  "deposit_card",
+  "draw",
+  "settle",
+  "forfeit",
+  "claim",
+]

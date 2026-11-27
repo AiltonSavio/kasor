@@ -1,13 +1,15 @@
 // The Attestor as a local HTTP service: `pnpm --filter @card-margin/service attestor`. See README.md.
 
+import { createAttestorAlerts } from "./alerts";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable } from "./chain";
+import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
 import { checkStoreAgreement } from "./email";
 import { ConfigError, loadAttestorConfig } from "./env";
 import { describeGate, gateDepsFrom } from "./gate";
 import { createAttestorServer } from "./http";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
+import { TableError } from "./pnft-table";
 
 const logger = jsonLogger();
 
@@ -30,11 +32,20 @@ try {
   }
   const gate = gateDepsFrom(config);
   const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
+  const pnftLookupTables = config.pnftLookupTable
+    ? await loadOurPnftTable(
+        config.rpcUrl,
+        config.pnftLookupTable,
+        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
+      )
+    : undefined;
   const server = createAttestorServer(
     {
       attestor: signer,
       lookupTables,
+      pnftLookupTables,
       ...gate,
+      alert: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
       chain: createChain({ rpcUrl: config.rpcUrl }),
       cc: createCollectorCrypt({
         baseUrl: config.ccApiBase,
@@ -59,7 +70,7 @@ try {
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
 } catch (error) {
-  if (error instanceof ConfigError || error instanceof KeyFileError) {
+  if (error instanceof ConfigError || error instanceof KeyFileError || error instanceof TableError) {
     logger.error("attestor-not-started", { problem: error.message });
     process.exit(2);
   }

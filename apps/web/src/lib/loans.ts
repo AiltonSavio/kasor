@@ -11,6 +11,8 @@ import { fromBase64, rpc } from "./chain";
 export type OpenLoan = {
   address: Address;
   state: "deposited" | "drawn";
+  /** What the Card is: the Loan's own byte, 0 for a Core asset and 1 for a programmable NFT. */
+  standard: "core" | "pnft" | "unsupported";
   card: Address;
   player: Address;
   loanNumber: bigint;
@@ -33,6 +35,7 @@ export function decodeLoanAccount(loanAddress: Address, data: Uint8Array): OpenL
   return {
     address: loanAddress,
     state: loan.state === LoanState.Drawn ? "drawn" : "deposited",
+    standard: loan.standard === 0 ? "core" : loan.standard === 1 ? "pnft" : "unsupported",
     card: loan.card,
     player: loan.player,
     loanNumber: loan.loanNumber,

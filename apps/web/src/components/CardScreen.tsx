@@ -3,7 +3,7 @@
 import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchBuyback, packOf, stashedReveal } from "@/lib/cardData";
+import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
@@ -54,15 +54,10 @@ export function CardScreen({ card }: { card: string }) {
       const cardAddress = address(card);
       const loan = await fetchLoanForCard(cardAddress);
       if (loan?.state === "drawn") return setLoaded({ kind: "loan", loan });
-      const info = await fetchCardInfo(cardAddress);
+      const info = await fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined);
       const stashed = stashedReveal(card);
       const buyback = await fetchBuyback(card);
-      // A Card that is not a Core asset has no owner we can read here: the Reveal kept after the rip says it is the Player's.
-      const mine = loan
-        ? loan.player === viewer
-        : info.core
-          ? info.owner === viewer
-          : stashed !== undefined && viewer !== undefined;
+      const mine = isMine({ loan, info, stashed: stashed !== undefined, viewer });
       if (!mine || !buyback?.available) {
         // Sold from this browser: the record says what was received. Otherwise the loan view says what it can.
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
@@ -78,7 +73,7 @@ export function CardScreen({ card }: { card: string }) {
       setLoaded({
         kind: "owned",
         resume: loan?.state === "deposited",
-        borrowable: info.core,
+        borrowable: info.borrowable,
         reveal: {
           packType: packOf(card) ?? "",
           buyback: buyback.price,

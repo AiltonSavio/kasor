@@ -1,3 +1,4 @@
+export { createAttestorAlerts } from "./alerts";
 export {
   type AttestDeps,
   type AttestOutcome,
@@ -7,14 +8,16 @@ export {
   type DrawSummary,
   type PreflightOutcome,
   type PreflightRequest,
+  pnftLendable,
   preflightDraw,
   type RefusalReason,
 } from "./attestor";
 export { SettleBot } from "./bot";
 export { type CollectorCrypt, createCollectorCrypt } from "./cc";
-export { type Chain, createChain, loadLookupTable } from "./chain";
+export { type Chain, createChain, loadLookupTable, loadOurPnftTable } from "./chain";
 export { ConfigError } from "./env";
 export { attestorGateFromEnv, describeGate, type GateDeps } from "./gate";
 export { createAttestorServer } from "./http";
 export { loadSigner } from "./keys";
 export { jsonLogger } from "./log";
+export { TableError } from "./pnft-table";

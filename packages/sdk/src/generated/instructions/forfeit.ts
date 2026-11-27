@@ -36,8 +36,9 @@ export function getForfeitInstructionDataCodec(): FixedSizeCodec<ForfeitInstruct
 
 export type ForfeitAsyncInput<TAccountCaller extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountLoan extends InstructionAccountInput = InstructionAccountInput, TAccountPlayer extends InstructionAccountInput = InstructionAccountInput, TAccountCustody extends InstructionAccountInput = InstructionAccountInput, TAccountCard extends InstructionAccountInput = InstructionAccountInput, TAccountCollection extends InstructionAccountInput = InstructionAccountInput, TAccountTreasury extends InstructionAccountInput = InstructionAccountInput, TAccountClaimToken extends InstructionAccountInput = InstructionAccountInput, TAccountCustodyToken extends InstructionAccountInput = InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput, TAccountCoreProgram extends InstructionAccountInput = InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput> =  {
   /**
- * Anyone, the Treasury and the Player included. Pays the transaction fee and no USDC, receives the receipt account's
- * rent, and cannot choose the Card's recipient: the Card goes to the Config's Treasury.
+ * Anyone, the Treasury and the Player included. Pays no USDC; receives the receipt account's rent when that account
+ * is empty, unfrozen and closed here; and cannot choose the Card's recipient: the Card goes to the Config's Treasury.
+ * The transaction's fee payer is whoever the transaction names, not necessarily this account.
  */
 caller: TAccountCaller;
 config?: TAccountConfig;
@@ -98,8 +99,9 @@ return Object.freeze({ accounts: [getAccountMeta("caller", accounts.caller), get
 
 export type ForfeitInput<TAccountCaller extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountLoan extends InstructionAccountInput = InstructionAccountInput, TAccountPlayer extends InstructionAccountInput = InstructionAccountInput, TAccountCustody extends InstructionAccountInput = InstructionAccountInput, TAccountCard extends InstructionAccountInput = InstructionAccountInput, TAccountCollection extends InstructionAccountInput = InstructionAccountInput, TAccountTreasury extends InstructionAccountInput = InstructionAccountInput, TAccountClaimToken extends InstructionAccountInput = InstructionAccountInput, TAccountCustodyToken extends InstructionAccountInput = InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput, TAccountCoreProgram extends InstructionAccountInput = InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput> =  {
   /**
- * Anyone, the Treasury and the Player included. Pays the transaction fee and no USDC, receives the receipt account's
- * rent, and cannot choose the Card's recipient: the Card goes to the Config's Treasury.
+ * Anyone, the Treasury and the Player included. Pays no USDC; receives the receipt account's rent when that account
+ * is empty, unfrozen and closed here; and cannot choose the Card's recipient: the Card goes to the Config's Treasury.
+ * The transaction's fee payer is whoever the transaction names, not necessarily this account.
  */
 caller: TAccountCaller;
 config: TAccountConfig;
@@ -152,8 +154,9 @@ return Object.freeze({ accounts: [getAccountMeta("caller", accounts.caller), get
 export type ParsedForfeitInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
 accounts: {
 /**
- * Anyone, the Treasury and the Player included. Pays the transaction fee and no USDC, receives the receipt account's
- * rent, and cannot choose the Card's recipient: the Card goes to the Config's Treasury.
+ * Anyone, the Treasury and the Player included. Pays no USDC; receives the receipt account's rent when that account
+ * is empty, unfrozen and closed here; and cannot choose the Card's recipient: the Card goes to the Config's Treasury.
+ * The transaction's fee payer is whoever the transaction names, not necessarily this account.
  */
 caller: TAccountMetas[0];
 config: TAccountMetas[1];

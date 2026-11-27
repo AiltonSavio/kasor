@@ -197,3 +197,63 @@ fn a_reclaim_signed_for_one_loan_cannot_repay_a_later_loan_on_the_same_card() {
     assert_eq!(s.w.h.card_owner(), s.custody);
     assert_eq!(s.w.h.token_balance(&s.player_token), 100 * USDC);
 }
+
+/// Baseline for the refactor of ticket 34: the compute units of both Reclaims, printed (run with `--nocapture`).
+#[test]
+fn compute_units_of_a_reclaim() {
+    let mut s = setup_with_player(fixed_player());
+    let player = player_key(&s);
+    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection, 1);
+    let logs = s.w.h.send_logs(&player, &[], &[ix]).unwrap();
+    println!("CU reclaim of a Loan never drawn: {}", program_cu(&logs));
+
+    let mut s = drawn_with_player(fixed_player());
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let logs = reclaim(&mut s).unwrap();
+    println!("CU reclaim of a drawn Loan: {}", program_cu(&logs));
+}
+
+/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
+/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
+fn only_the_first_error(error: &str, first: &str, second: &str) {
+    assert!(error.contains(first), "expected {first}, got\n{error}");
+    assert!(
+        !error.contains(second),
+        "{second} must come after {first}, got\n{error}"
+    );
+}
+
+#[test]
+fn order_reclaim_checks_the_loans_version_before_the_loan_number() {
+    let mut s = drawn();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 9);
+    s.w.h.set_token_amount(&s.player_token, DEBT);
+    let player = player_key(&s);
+    let ix = reclaim_paid_ix(&player.pubkey(), &s.card, &s.collection, 2, &s.player_token);
+    let error = s.w.h.send(&player, &[], &[ix]).expect_err("two faults");
+    only_the_first_error(&error, "UnknownLoanVersion", "LoanNumberMismatch");
+}
+
+#[test]
+fn order_reclaim_checks_the_loan_number_before_the_repayment_accounts() {
+    let mut s = drawn();
+    let player = player_key(&s);
+    let ix = reclaim_ix(&player.pubkey(), &s.card, &s.collection, 2);
+    let error = s.w.h.send(&player, &[], &[ix]).expect_err("two faults");
+    only_the_first_error(&error, "LoanNumberMismatch", "RepaymentAccountsMissing");
+}
+
+/// Core Reclaim refuses a Loan of another standard, drawn here, and leaves the Card, the Loan and the totals alone.
+#[test]
+fn a_loan_of_another_standard_is_not_reclaimed_by_the_core_instruction() {
+    for standard in [1u8, 2, 255] {
+        let mut s = drawn();
+        s.w.h.set_token_amount(&s.player_token, DEBT);
+        s.w.h.patch(&loan_address(&s.card), |d| d[12] = standard);
+        let result = reclaim(&mut s);
+        expect_refused(&mut s, result, "WrongCardStandard");
+        assert_eq!(s.w.h.token_balance(&s.player_token), DEBT);
+        s.w.h.patch(&loan_address(&s.card), |d| d[12] = 0);
+        reclaim(&mut s).expect("a Core Loan is reclaimed");
+    }
+}

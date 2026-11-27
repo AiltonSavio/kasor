@@ -15,10 +15,13 @@ import {
   LoanState,
   RECLAIMED_EVENT_DISCRIMINATOR,
   SETTLED_EVENT_DISCRIMINATOR,
+  STANDARD_PNFT,
+  TransactionTooLargeError,
 } from "@card-margin/sdk";
 import {
   type Address,
   type Blockhash,
+  createSolanaRpc,
   fetchEncodedAccount,
   getBase58Decoder,
   getBase64EncodedWireTransaction,
@@ -30,7 +33,8 @@ import {
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   type TransactionSigner,
 } from "@solana/kit";
-import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
+import { decodeAddressLookupTable, fetchAddressLookupTable } from "@solana-program/address-lookup-table";
+import { checkPnftTable } from "./pnft-table";
 import { createRetryingRpc } from "./rpc-retry";
 
 export interface RawAccount {
@@ -99,13 +103,43 @@ export interface BotChain extends Chain {
    * that the Draw the Player signed is the one that was attested.
    */
   findAttestedDraw(loan: Address, attestorSignature: string): Promise<boolean>;
+  /**
+   * Runs the transaction against the cluster without sending it (signatures are not checked): whether Token Metadata and the
+   * programs under it would accept it right now. The Bot uses it only where it has to choose between two accounts to pass.
+   */
+  simulate(input: {
+    feePayer: TransactionSigner;
+    instructions: Instruction[];
+    standard: number;
+  }): Promise<SimulateResult>;
   /** `beforeBroadcast` runs with the signature just before the transaction is sent; it is where the signature is written down. */
   send(input: {
     feePayer: TransactionSigner;
     instructions: Instruction[];
+    /** The Card's standard: it decides which lookup table the transaction is compressed with. */
+    standard: number;
     beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>;
   }): Promise<SendResult>;
 }
+
+/** `failedProgram` is the program whose log line says it failed first, which is the innermost one: the cause, not its callers. */
+export type SimulateResult =
+  | { ok: true }
+  | { ok: false; error: string; programError?: string; failedProgram?: Address };
+
+/** The innermost program that failed in a transaction's logs: the first `Program <id> failed` line. */
+export function failedProgramFromLogs(logs: readonly string[]): Address | undefined {
+  for (const line of logs) {
+    const m = /^Program (\w{32,44}) failed/.exec(line);
+    if (m?.[1]) return m[1] as Address;
+  }
+  return undefined;
+}
+
+/** The most a transaction can be on the wire. */
+export const PACKET_LIMIT = 1_232;
+/** The `programError` of a send that was refused before anything left this process because the transaction does not fit. */
+export const TRANSACTION_TOO_LARGE = "transaction-too-large";
 
 /** Offset of `state` in a Loan account: the discriminator, then `version`, `bump` and `custody_bump`. */
 export const LOAN_STATE_OFFSET = 8 + 3;
@@ -134,6 +168,30 @@ export async function loadLookupTable(rpcUrl: string, table: Address): Promise<R
     commitment: "confirmed",
   });
   return { [table]: [...account.data.addresses] };
+}
+
+/**
+ * Our own lookup table for programmable NFTs, loaded for use: checked first (it exists, has no authority, is not
+ * deactivated, holds the program's own accounts), so a table anyone can change, such as Collector Crypt's, is refused at start.
+ */
+export async function loadOurPnftTable(
+  rpcUrl: string,
+  table: Address,
+  usdcMint: Address,
+): Promise<Record<Address, Address[]>> {
+  const account = await fetchEncodedAccount(createSolanaRpc(rpcUrl), table, { commitment: "confirmed" });
+  const state = account.exists
+    ? (() => {
+        const { data } = decodeAddressLookupTable(account);
+        return {
+          addresses: [...data.addresses],
+          authority: data.authority.__option === "Some" ? data.authority.value : null,
+          deactivationSlot: data.deactivationSlot,
+        };
+      })()
+    : null;
+  await checkPnftTable(state, { usdcMint });
+  return { [table]: state?.addresses ?? [] };
 }
 
 /**
@@ -187,17 +245,23 @@ export function exitFromHistory(
 
 export function createChain(options: {
   rpcUrl: string;
-  /** Address lookup tables (address to its addresses) the Settle transaction is compressed with. */
+  /** Replaces the RPC client built from `rpcUrl`; for tests. */
+  rpc?: ReturnType<typeof createSolanaRpc>;
+  /** Address lookup tables (address to its addresses) a Core Card's transaction is compressed with. */
   lookupTables?: Record<Address, Address[]>;
+  /** Our own lookup table for programmable NFTs: a pNFT's transaction is compressed with this alone, never with the Core one. */
+  pnftLookupTables?: Record<Address, Address[]>;
   confirmTimeoutMs?: number;
   /** Simulate each transaction instead of sending it; `send` then reports a failure that says what the simulation found. */
   dryRun?: boolean;
   /** Called before each wait after an HTTP 429 from the RPC endpoint (logged, never alerted). */
   onRpcRetry?: (info: { attempt: number; waitMs: number }) => void;
 }): BotChain {
-  const rpc = createRetryingRpc(options.rpcUrl, { onRetry: options.onRpcRetry });
+  const rpc = options.rpc ?? createRetryingRpc(options.rpcUrl, { onRetry: options.onRpcRetry });
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
   const base58 = getBase58Decoder();
+  const tablesFor = (standard: number) =>
+    standard === STANDARD_PNFT ? options.pnftLookupTables : options.lookupTables;
 
   const getAccount = async (address: Address): Promise<RawAccount | null> => {
     const account = await fetchEncodedAccount(rpc, address, { commitment: "confirmed" });
@@ -302,7 +366,39 @@ export function createChain(options: {
       return height > lastValidBlockHeight ? "failed" : "unknown";
     },
 
-    async send({ feePayer, instructions, beforeBroadcast }) {
+    async simulate({ feePayer, instructions, standard }) {
+      try {
+        const lifetime = await this.getLatestBlockhash();
+        const signed = await buildSignedTransaction({
+          feePayer,
+          instructions,
+          blockhash: lifetime,
+          lookupTables: tablesFor(standard),
+        });
+        const { value } = await rpc
+          .simulateTransaction(getBase64EncodedWireTransaction(signed), {
+            encoding: "base64",
+            commitment: "confirmed",
+            sigVerify: false,
+          })
+          .send();
+        if (!value.err) return { ok: true };
+        return {
+          ok: false,
+          error: `simulation failed ${JSON.stringify(value.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+          programError: programErrorName({ logs: value.logs ?? [] }),
+          failedProgram: failedProgramFromLogs(value.logs ?? []),
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+          programError: programErrorName(error),
+        };
+      }
+    },
+
+    async send({ feePayer, instructions, standard, beforeBroadcast }) {
       let signature: Signature;
       let lastValidBlockHeight: bigint;
       let wire: ReturnType<typeof getBase64EncodedWireTransaction>;
@@ -313,7 +409,7 @@ export function createChain(options: {
           feePayer,
           instructions,
           blockhash: lifetime,
-          lookupTables: options.lookupTables,
+          lookupTables: tablesFor(standard),
         });
         signature = getSignatureFromTransaction(signed);
         wire = getBase64EncodedWireTransaction(signed);
@@ -329,6 +425,15 @@ export function createChain(options: {
           };
         }
       } catch (error) {
+        // Measured by the SDK before anything is signed, broadcast or written down: a transaction that does not fit would
+        // fail at the RPC, and for a Settle that is a failure nobody should have to wait for.
+        if (error instanceof TransactionTooLargeError) {
+          return {
+            ok: false,
+            error: `the transaction is ${error.size} bytes, over the ${error.limit} byte limit, and was not sent`,
+            programError: TRANSACTION_TOO_LARGE,
+          };
+        }
         return {
           ok: false,
           error: error instanceof Error ? error.message : String(error),

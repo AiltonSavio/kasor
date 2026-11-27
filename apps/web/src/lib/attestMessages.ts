@@ -15,6 +15,15 @@ const CANNOT_BORROW = new Set([
   "window-ended",
   "window-too-far",
   "too-little-time-left",
+  "unsupported-standard",
+  "pnft-not-enabled",
+  "card-not-a-pnft",
+  "card-not-collector-crypts",
+  "card-encumbered",
+  "card-not-held",
+  "quote-memo-too-long",
+  "rule-set-not-allowed",
+  "rule-set-revision-unreviewed",
 ]);
 
 /** True when a smaller amount cannot help: the Card or the wallet is not borrowable right now. */
@@ -62,6 +71,19 @@ export const PLAIN: Record<string, string> = {
   "window-too-far":
     "Collector Crypt's buyback window for this Card looks wrong, so we will not lend against it.",
   "too-little-time-left": "Too little time is left on this Card's buyback to borrow against it safely.",
+  "unsupported-standard": "This kind of Card cannot be borrowed against yet.",
+  "pnft-not-enabled": "Borrowing against this kind of Card is not open yet.",
+  "card-not-a-pnft": "We could not read this Card's details, so we cannot lend against it.",
+  "card-not-collector-crypts": "This Card is not one we can lend against.",
+  "card-encumbered":
+    "This Card is locked, or someone else has a permission on it, so we cannot lend against it.",
+  "card-not-held":
+    "This Card is not in your wallet's main account for it, so it cannot be deposited from here.",
+  "quote-memo-too-long":
+    "Collector Crypt's offer for this Card cannot be used right now. Try again in a moment.",
+  "rule-set-not-allowed": "This Card's transfer rules are not ones we accept, so we cannot lend against it.",
+  "rule-set-revision-unreviewed":
+    "The rules for this kind of Card changed and we have not checked them yet, so we cannot lend against it right now.",
 };
 
 /**
@@ -82,6 +104,15 @@ export const CARD_TAIL_REASONS = new Set([
   "window-too-far",
   "too-little-time-left",
   "draw-too-large",
+  "unsupported-standard",
+  "pnft-not-enabled",
+  "card-not-a-pnft",
+  "card-not-collector-crypts",
+  "card-encumbered",
+  "card-not-held",
+  "quote-memo-too-long",
+  "rule-set-not-allowed",
+  "rule-set-revision-unreviewed",
 ]);
 
 /** When the refusal came: before the Deposit was signed, or after it. */

@@ -99,6 +99,19 @@ describe("the quote asked for before the Loan", () => {
     expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 
+  it("does not keep a failed read: a quote that could not be asked for is asked for again at once", async () => {
+    let calls = 0;
+    const fetchFn = vi.fn(async () => {
+      calls++;
+      if (calls === 1) throw new Error("network down");
+      return res(200, build);
+    });
+    const deps = { owner: OWNER, fetch: fetchFn as never, sleep: async () => {}, now: () => 1 };
+    expect(await quoteFor(query, deps)).toMatchObject({ available: false });
+    expect(await quoteFor(query, deps)).toMatchObject({ available: true });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
   it("spaces its calls to the API at least two seconds apart", async () => {
     const sleeps: number[] = [];
     let t = 0;

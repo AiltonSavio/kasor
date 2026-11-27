@@ -4,9 +4,14 @@ use anchor_lang::prelude::*;
 use anchor_lang::solana_program::hash::hashv;
 
 pub const MEMO_MAX_LEN: usize = 256;
+/// The longest Quote memo `settle_pnft` accepts. Collector Crypt's buyback memos are `<prefix>-<uuid>:buyback`, 47 to 53 bytes
+/// on the chain data read; 100 is the most that still fits the 1,232-byte packet with a separate payer and our lookup table.
+pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;
 pub const POLICY_LEN: usize = 1_932;
 pub const POLICY_DISCRIMINATOR: [u8; 8] = [0xde, 0x87, 0x07, 0xa3, 0xeb, 0xb1, 0x21, 0x44];
 pub const POLICY_SIGNER_OFFSET: usize = 72;
+/// Where `cc_buyback`'s policy keeps the account that receives the rent of a closed token account.
+pub const POLICY_RENT_DESTINATION_OFFSET: usize = 1_676;
 pub const ED25519_PROGRAM: Pubkey = pubkey!("Ed25519SigVerify111111111111111111111111111");
 
 const MESSAGE_PREFIX: &[u8] = b"cc-buyback-quote-v2";
@@ -62,37 +67,55 @@ pub struct Ed25519Fields {
 /// live in the instruction itself, and that the message is 32 bytes. The precompile already verified
 /// the signature; this fixes which bytes it verified.
 pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
-    require!(
-        data.len() >= OFFSETS_START + OFFSETS_LEN,
-        CardMarginError::Ed25519OutOfBounds
-    );
-    require!(data[0] == 1, CardMarginError::Ed25519WrongSignatureCount);
-    let field = |i: usize| {
-        let at = OFFSETS_START + 2 * i;
-        u16::from_le_bytes([data[at], data[at + 1]])
+    parse_ed25519_data_checked(data).map_err(Into::into)
+}
+
+fn parse_ed25519_data_checked(data: &[u8]) -> std::result::Result<Ed25519Fields, CardMarginError> {
+    if data.len() < OFFSETS_START + OFFSETS_LEN {
+        return Err(CardMarginError::Ed25519OutOfBounds);
+    }
+    if data.first() != Some(&1) {
+        return Err(CardMarginError::Ed25519WrongSignatureCount);
+    }
+    let field = |i: usize| -> std::result::Result<u16, CardMarginError> {
+        let offset = i
+            .checked_mul(2)
+            .and_then(|n| OFFSETS_START.checked_add(n))
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        let end = offset
+            .checked_add(2)
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        let bytes: [u8; 2] = data
+            .get(offset..end)
+            .and_then(|slice| slice.try_into().ok())
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        Ok(u16::from_le_bytes(bytes))
     };
-    let (signature_offset, signature_ix) = (field(0), field(1));
-    let (public_key_offset, public_key_ix) = (field(2), field(3));
-    let (message_offset, message_size, message_ix) = (field(4), field(5), field(6));
-    require!(
-        [signature_ix, public_key_ix, message_ix] == [THIS_INSTRUCTION; 3],
-        CardMarginError::Ed25519ReferencesAnotherInstruction
-    );
-    require!(
-        message_size as usize == MESSAGE_LEN,
-        CardMarginError::Ed25519WrongMessageSize
-    );
+    let (signature_offset, signature_ix) = (field(0)?, field(1)?);
+    let (public_key_offset, public_key_ix) = (field(2)?, field(3)?);
+    let (message_offset, message_size, message_ix) = (field(4)?, field(5)?, field(6)?);
+    if [signature_ix, public_key_ix, message_ix] != [THIS_INSTRUCTION; 3] {
+        return Err(CardMarginError::Ed25519ReferencesAnotherInstruction);
+    }
+    if message_size as usize != MESSAGE_LEN {
+        return Err(CardMarginError::Ed25519WrongMessageSize);
+    }
     let slice = |offset: u16, len: usize| {
         let start = offset as usize;
-        data.get(start..start + len)
+        let end = start
+            .checked_add(len)
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        data.get(start..end)
             .ok_or(CardMarginError::Ed25519OutOfBounds)
     };
     slice(signature_offset, SIGNATURE_LEN)?;
     Ok(Ed25519Fields {
         public_key: slice(public_key_offset, PUBLIC_KEY_LEN)?
             .try_into()
-            .unwrap(),
-        message: slice(message_offset, MESSAGE_LEN)?.try_into().unwrap(),
+            .map_err(|_| CardMarginError::Ed25519OutOfBounds)?,
+        message: slice(message_offset, MESSAGE_LEN)?
+            .try_into()
+            .map_err(|_| CardMarginError::Ed25519OutOfBounds)?,
     })
 }
 
@@ -106,12 +129,47 @@ pub fn policy_signer(policy: &AccountInfo, cc_program: &Pubkey) -> Result<[u8; P
     let data = policy.try_borrow_data()?;
     require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
     require!(
-        data[..8] == POLICY_DISCRIMINATOR,
+        data.get(..8) == Some(POLICY_DISCRIMINATOR.as_slice()),
         CardMarginError::PolicyWrongDiscriminator
     );
-    Ok(
-        data[POLICY_SIGNER_OFFSET..POLICY_SIGNER_OFFSET + PUBLIC_KEY_LEN]
-            .try_into()
-            .unwrap(),
-    )
+    data.get(POLICY_SIGNER_OFFSET..POLICY_SIGNER_OFFSET + PUBLIC_KEY_LEN)
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or_else(|| error!(CardMarginError::PolicyWrongLength))
+}
+
+/// The rent destination in a `cc_buyback` policy account, after the same checks of owner, length and discriminator.
+pub fn policy_rent_destination(policy: &AccountInfo, cc_program: &Pubkey) -> Result<Pubkey> {
+    require_keys_eq!(
+        *policy.owner,
+        *cc_program,
+        CardMarginError::PolicyNotOwnedByCcBuyback
+    );
+    let data = policy.try_borrow_data()?;
+    require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
+    require!(
+        data.get(..8) == Some(POLICY_DISCRIMINATOR.as_slice()),
+        CardMarginError::PolicyWrongDiscriminator
+    );
+    let bytes: [u8; PUBLIC_KEY_LEN] = data
+        .get(POLICY_RENT_DESTINATION_OFFSET..POLICY_RENT_DESTINATION_OFFSET + PUBLIC_KEY_LEN)
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or(CardMarginError::PolicyWrongLength)?;
+    Ok(Pubkey::new_from_array(bytes))
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn proof_parse_ed25519_data_no_panic() {
+        let buf: [u8; 160] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        if parse_ed25519_data_checked(slice).is_ok() {
+            assert!(len >= OFFSETS_START + OFFSETS_LEN);
+            assert_eq!(slice[0], 1);
+        }
+    }
 }

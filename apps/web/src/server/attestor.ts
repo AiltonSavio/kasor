@@ -4,15 +4,22 @@
 import {
   attestorGateFromEnv,
   ConfigError,
+  createChain,
   describeGate,
   jsonLogger,
+  loadOurPnftTable,
   loadSigner,
   type PreflightOutcome,
+  pnftLendable,
   preflightDraw,
   attestDraw as serviceAttestDraw,
+  TableError,
 } from "@card-margin/service";
+import { address } from "@solana/kit";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
+import { definiteCache } from "./definiteCache";
 
 export type AttestInput = {
   /** The Card's address; the Attestor reads its `buybackExpiresAt` itself. */
@@ -99,7 +106,7 @@ const isConfigError = (error: unknown): error is ConfigError =>
  * The gate settings did not parse: say why, once at error level (not once per request), and tell the caller plainly that
  * this server is not configured. Never an exception from a route.
  */
-function notConfigured(error: ConfigError): {
+function notConfigured(error: ConfigError | TableError): {
   ok: false;
   kind: "unavailable";
   reason: "attestor-not-configured";
@@ -119,9 +126,37 @@ function notConfigured(error: ConfigError): {
   };
 }
 
+/** How long a check of our pNFT lookup table is kept: the table is frozen, so it changes only when the setting does. */
+const TABLE_CHECK_MS = 5 * 60_000;
+const tableChecks = definiteCache<string | undefined>(TABLE_CHECK_MS);
+
+/**
+ * Whether the pNFT lookup table this server names is the table it must be (ours, frozen, active): undefined when it is, the
+ * problem when it is not. The preflight asks before the Deposit: a bad table is otherwise found only when the Draw is built,
+ * after the Player has paid for the Deposit. Throws when the chain could not be read, and that is not kept.
+ */
+async function pnftTableProblem(
+  chain: { getConfig(): Promise<{ usdcMint: import("@solana/kit").Address }> },
+  rpcUrl: string,
+): Promise<string | undefined> {
+  const table = process.env.PNFT_LOOKUP_TABLE;
+  if (!table) return "PNFT_LOOKUP_TABLE is not set";
+  return tableChecks.get(table, async () => {
+    try {
+      await loadOurPnftTable(rpcUrl, address(table), (await chain.getConfig()).usdcMint);
+      return undefined;
+    } catch (error) {
+      if (error instanceof TableError) return error.message;
+      throw error;
+    }
+  });
+}
+
 /** Forgets the dependencies built from the environment; only the tests need it. */
 export function resetAttestorDepsForTests() {
   deps = undefined;
+  tableChecks.clear();
+  lendings.clear();
   lastReportedProblem = undefined;
 }
 
@@ -139,6 +174,8 @@ function getDeps(keyFile: string): Promise<Deps> {
       rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
       ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
       gate,
+      ...(process.env.PNFT_LOOKUP_TABLE ? { pnftLookupTable: address(process.env.PNFT_LOOKUP_TABLE) } : {}),
+      alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
     });
     jsonLogger().info("attestor-gate", describeGate(gate));
     return built;
@@ -149,11 +186,73 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** What the sheet may offer: the email field only when a store is configured and the gates parse; `borrowing` is whether this server can sign a Draw at all. */
-export function attestorCapabilities(): { email: boolean; borrowing: boolean } {
+/** How long a yes or a no about pNFT lending is kept: it reads the chain, and a sheet asks often. */
+const LENDABLE_KEPT_MS = 30_000;
+const lendings = definiteCache<"yes" | "no">(LENDABLE_KEPT_MS);
+
+class Unread extends Error {}
+
+/**
+ * Whether pNFT Draws would be signed right now: the gate is on, the Attestor's dependencies build (our lookup table is ours,
+ * the webhook is set), the rule set is at the reviewed revision and the deployed `cc_buyback` is the tested one. The service
+ * answers yes, no (a definite refusal) or unknown (a read that failed); yes and no are kept for a short time, unknown never,
+ * and unknown reads as false for now.
+ */
+async function pnftLending(keyFile: string): Promise<boolean> {
+  try {
+    const answer = await lendings.get("lending", async () => {
+      const result = await pnftLendable(await getDeps(keyFile));
+      if (result === "unknown") throw new Unread();
+      return result;
+    });
+    return answer === "yes";
+  } catch (error) {
+    if (!(error instanceof Unread) && !isConfigError(error)) {
+      jsonLogger().error("pnft-lending-unavailable", {
+        problem: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return false;
+  }
+}
+
+/**
+ * The address of our pNFT lookup table when it is set and is the table it must be (ours, frozen, active), whether or not new
+ * pNFT lending is open: an exit on a Loan already open needs it, and closing lending must never block a way out.
+ */
+async function usablePnftTable(): Promise<string | undefined> {
+  const table = process.env.PNFT_LOOKUP_TABLE;
+  if (!table) return undefined;
+  const rpcUrl = process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com";
+  try {
+    return (await pnftTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined ? table : undefined;
+  } catch {
+    // The chain could not be read just now. The address is named all the same: the browser reads the table itself and the
+    // Draw check compares what it finds, so a table that is not ours still fails there, and an exit is not stopped by a blip.
+    return table;
+  }
+}
+
+/**
+ * What the sheet may offer: `pnft` is whether new pNFT loans can be made now. `pnftTable` is the address of our lookup table
+ * whenever it is set and sound, independent of `pnft`: the browser has no setting of its own for it, and it needs it to give up a
+ * pNFT Loan that is already open. The email field only when a store is configured and the gates parse; `borrowing` is whether
+ * this server can sign a Draw at all.
+ */
+export async function attestorCapabilities(): Promise<{
+  email: boolean;
+  borrowing: boolean;
+  pnft: boolean;
+  pnftTable?: string;
+}> {
+  const pnftTable = await usablePnftTable().catch(() => undefined);
+  const withTable = <T extends object>(answer: T) => ({ ...answer, ...(pnftTable ? { pnftTable } : {}) });
   try {
     const gate = attestorGateFromEnv(process.env);
-    return { email: gate.emails !== "off", borrowing: Boolean(process.env.ATTESTOR_KEY_FILE) };
+    const keyFile = process.env.ATTESTOR_KEY_FILE;
+    const borrowing = Boolean(keyFile);
+    const pnft = borrowing && gate.pnft !== "off" && (await pnftLending(keyFile as string));
+    return withTable({ email: gate.emails !== "off", borrowing, pnft });
   } catch (error) {
     // Absent or malformed settings: the sheet is told plainly that borrowing is not on, and the cause is logged once.
     if (isConfigError(error)) notConfigured(error);
@@ -161,7 +260,7 @@ export function attestorCapabilities(): { email: boolean; borrowing: boolean } {
       console.error(
         JSON.stringify({ level: "error", event: "attestor-capabilities-failed", problem: String(error) }),
       );
-    return { email: false, borrowing: false };
+    return withTable({ email: false, borrowing: false, pnft: false });
   }
 }
 
@@ -179,7 +278,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
   try {
     resolved = await getDeps(keyFile);
   } catch (error) {
-    if (isConfigError(error)) return notConfigured(error);
+    if (isConfigError(error) || error instanceof TableError) return notConfigured(error);
     return {
       ok: false,
       kind: "unavailable",
@@ -227,7 +326,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
 }
 
 /** What the browser asks before the Deposit. `price` is the Card's Buyback Price in USDC base units, when the page knows it. */
-export type PreflightInput = { player: string; principal: string; price?: string };
+export type PreflightInput = { player: string; principal: string; price?: string; card?: string };
 
 export type PreflightResult =
   | { ok: true; totals: { outstandingPrincipal: string; forfeitedUnpaid: string; maxOutstanding: string } }
@@ -245,10 +344,51 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
     if (!isConfigError(error)) throw error;
     return notConfigured(error);
   }
-  const deps = createPreflightDeps({
-    rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
-    gate,
-  });
+  let deps: ReturnType<typeof createPreflightDeps>;
+  try {
+    deps = createPreflightDeps({
+      rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+      gate,
+      alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
+    });
+  } catch (error) {
+    if (!isConfigError(error)) throw error;
+    return notConfigured(error);
+  }
+  // A pNFT cannot be borrowed against with a table that is not ours: say so before the Deposit, name the real problem in the
+  // operator's log, and tell the Player only that this kind of Card is not open yet.
+  if (gate.pnft !== "off" && input.card) {
+    const account = await deps.chain.getAccount(address(input.card)).catch(() => null);
+    if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
+      let problem: string | undefined;
+      try {
+        problem = await pnftTableProblem(
+          deps.chain,
+          process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+        );
+      } catch (error) {
+        // The chain could not be read: that is not a verdict on the table, so nothing is kept and the Player is told to try again.
+        jsonLogger().warn("pnft-table-unread", {
+          problem: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          ok: false,
+          kind: "unavailable",
+          reason: "chain-unreachable",
+          message: "We could not reach the Solana network. Try again in a moment.",
+        };
+      }
+      if (problem) {
+        jsonLogger().error("pnft-table-unusable", { problem });
+        return {
+          ok: false,
+          kind: "refused",
+          reason: "pnft-not-enabled",
+          message: "Borrowing against this kind of Card is not open yet.",
+        };
+      }
+    }
+  }
   const outcome: PreflightOutcome = await preflightDraw(input, deps);
   if (!outcome.ok) {
     // Below the attest route's level so a probing client cannot flood the log.

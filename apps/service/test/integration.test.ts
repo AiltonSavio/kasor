@@ -166,6 +166,9 @@ function svmBotChain(
     async getBalance(a) {
       return svm.getBalance(a) ?? 0n;
     },
+    async simulate() {
+      return { ok: true };
+    },
     async send({ feePayer, instructions }): Promise<SendResult> {
       const transaction = await buildSignedTransaction({
         feePayer,
@@ -386,6 +389,7 @@ maybe("the service against the real program in LiteSVM", () => {
       cc,
       bot,
       logger,
+      pnftLookupTable: false,
       settings: {
         discoveryIntervalSecs: 100_000_000,
         retryBaseSecs: 15,
@@ -449,6 +453,7 @@ maybe("the service against the real program in LiteSVM", () => {
       cc,
       bot,
       logger,
+      pnftLookupTable: false,
       settings: {
         discoveryIntervalSecs: 100_000_000,
         retryBaseSecs: 15,

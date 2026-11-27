@@ -5,6 +5,8 @@ import {
   getSettledEventEncoder,
   LOAN_DISCRIMINATOR,
   LoanState,
+  STANDARD_CORE,
+  STANDARD_PNFT,
 } from "@card-margin/sdk";
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
@@ -164,5 +166,125 @@ describe("only the exit of this Loan number counts", () => {
     expect(exitFromHistory(5n, [{ signature: "m", logs: [settledOf(4n, 1n), soldOf(5n)] }])).toMatchObject({
       kind: "forfeited",
     });
+  });
+});
+
+describe("a transaction that does not fit is not sent", () => {
+  it("is refused with its size, before the broadcast and before the callback that writes its signature down", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain, PACKET_LIMIT, TRANSACTION_TOO_LARGE } = await import("../src/chain");
+    const feePayer = await generateKeyPairSigner();
+    let broadcasts = 0;
+    let written = 0;
+    const rpc = {
+      getLatestBlockhash: () => ({
+        send: async () => ({
+          value: { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k", lastValidBlockHeight: 10n },
+        }),
+      }),
+      sendTransaction: () => ({
+        send: async () => {
+          broadcasts++;
+        },
+      }),
+    };
+    const chain = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpc as never });
+    const memo = (bytes: number) => ({
+      programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+      data: new Uint8Array(bytes),
+    });
+    const refused = await chain.send({
+      feePayer,
+      standard: STANDARD_CORE,
+      instructions: [memo(1_300)],
+      beforeBroadcast: async () => {
+        written++;
+      },
+    });
+    expect(refused).toMatchObject({ ok: false, programError: TRANSACTION_TOO_LARGE });
+    expect(refused.ok === false && refused.error).toMatch(new RegExp(`over the ${PACKET_LIMIT} byte limit`));
+    expect(refused.ok === false && refused.uncertain).toBeUndefined();
+    expect(broadcasts).toBe(0);
+    expect(written).toBe(0);
+    // one that fits goes on to the broadcast
+    const fits = await chain.send({
+      feePayer,
+      standard: STANDARD_CORE,
+      instructions: [memo(100)],
+      beforeBroadcast: async () => {
+        written++;
+      },
+    });
+    expect(written).toBe(1);
+    expect(broadcasts).toBe(1);
+    expect(fits.ok).toBe(false);
+  });
+});
+
+describe("the lookup table a transaction is compressed with follows the Card's standard", () => {
+  it("names our pNFT table alone for a pNFT exit and the Core table alone for a Core one, for sends and simulations", async () => {
+    const { generateKeyPairSigner, getBase64Encoder, getTransactionDecoder } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const { decodeV0Message } = await import("../src/transaction");
+    const feePayer = await generateKeyPairSigner();
+    const shared = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    const CORE = address("9xQeWvG8dTXLtwLMsmCgUdZQCaZtTAHQq5oZVSGeMGKk");
+    const PNFT = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
+    const wires: string[] = [];
+    const rpc = {
+      getLatestBlockhash: () => ({
+        send: async () => ({
+          value: { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k", lastValidBlockHeight: 10n },
+        }),
+      }),
+      sendTransaction: (wire: string) => ({
+        send: async () => {
+          wires.push(wire);
+        },
+      }),
+      simulateTransaction: (wire: string) => ({
+        send: async () => {
+          wires.push(wire);
+          return { value: { err: null, logs: [] } };
+        },
+      }),
+      getSignatureStatuses: () => ({ send: async () => ({ value: [{ confirmationStatus: "confirmed" }] }) }),
+    };
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpc as never,
+      lookupTables: { [CORE]: [shared] },
+      pnftLookupTables: { [PNFT]: [shared] },
+    });
+    const instructions = [
+      {
+        programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+        accounts: [{ address: shared, role: 0 }],
+        data: new Uint8Array(1),
+      },
+    ];
+    const tablesOf = (wire: string) =>
+      decodeV0Message(
+        getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(wire))).messageBytes,
+      ).addressTableLookups?.map((l) => l.lookupTableAddress);
+    await chain.send({ feePayer, instructions, standard: STANDARD_PNFT });
+    await chain.simulate({ feePayer, instructions, standard: STANDARD_PNFT });
+    await chain.send({ feePayer, instructions, standard: STANDARD_CORE });
+    await chain.simulate({ feePayer, instructions, standard: STANDARD_CORE });
+    expect(wires.map(tablesOf)).toEqual([[PNFT], [PNFT], [CORE], [CORE]]);
+  });
+});
+
+describe("which program a simulation failed in", () => {
+  it("names the innermost failing program, the one whose line comes first", async () => {
+    const { failedProgramFromLogs } = await import("../src/chain");
+    const logs = [
+      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh invoke [1]",
+      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s invoke [2]",
+      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s failed: custom program error: 0x1",
+      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh failed: custom program error: 0x1",
+    ];
+    expect(failedProgramFromLogs(logs)).toBe("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
+    expect(failedProgramFromLogs(["Program x invoke [1]", "Program x success"])).toBeUndefined();
   });
 });

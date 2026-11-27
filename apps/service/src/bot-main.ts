@@ -1,12 +1,14 @@
 // The Settle Bot: `pnpm --filter @card-margin/service bot`. See README.md.
 import { setTimeout as delay } from "node:timers/promises";
+import { createAttestorAlerts } from "./alerts";
 import { SettleBot } from "./bot";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable } from "./chain";
+import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
 import { checkStoreAgreement, fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";
 import { jsonLogger } from "./log";
+import { TableError } from "./pnft-table";
 import { fileSettleState } from "./settle-state";
 import { postAlert } from "./webhook";
 
@@ -17,6 +19,13 @@ try {
   const { signer, looseMode } = await loadSigner(config.botKeyFile);
   if (looseMode) logger.warn("key-file-readable-by-others", { path: config.botKeyFile });
   const lookupTables = await loadLookupTable(config.rpcUrl, config.lookupTable);
+  const pnftLookupTables = config.pnftLookupTable
+    ? await loadOurPnftTable(
+        config.rpcUrl,
+        config.pnftLookupTable,
+        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
+      )
+    : undefined;
   if (config.emailStoreDir) {
     const agreement = checkStoreAgreement(config.emailStoreDir, "bot");
     if (!agreement.peerSeen)
@@ -34,6 +43,7 @@ try {
     chain: createChain({
       rpcUrl: config.rpcUrl,
       lookupTables,
+      pnftLookupTables,
       confirmTimeoutMs: config.confirmTimeoutSecs * 1_000,
       onRpcRetry: (retry) => logger.warn("rpc-rate-limited", retry),
     }),
@@ -53,6 +63,23 @@ try {
     now: () => Date.now() / 1_000,
     random: Math.random,
     settleState: fileSettleState(config.stateDir),
+    pnftLookupTable: config.pnftLookupTable !== undefined,
+    ...(config.ccBuybackHash === undefined
+      ? {}
+      : {
+          ccBuybackWatch: {
+            expectedHash: config.ccBuybackHash,
+            notify: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
+          },
+        }),
+    ...(config.pnftRuleSetRevision === undefined
+      ? {}
+      : {
+          ruleSetWatch: {
+            reviewedRevision: config.pnftRuleSetRevision,
+            notify: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
+          },
+        }),
     ...(config.emailStoreDir
       ? { emails: fileEmailStore(config.emailStoreDir), mailer: loggingMailer(logger) }
       : {}),
@@ -67,6 +94,8 @@ try {
     bot: signer.address,
     rpcHost: new URL(config.rpcUrl).host,
     lookupTable: config.lookupTable,
+    pnftLookupTable: config.pnftLookupTable ?? "off",
+    pnftReviewedRuleSetRevision: config.pnftRuleSetRevision ?? "not watched",
     dryRun: config.dryRun,
     stateDir: config.stateDir,
     graceRetrySecs: config.graceRetrySecs,
@@ -78,7 +107,7 @@ try {
     delay(seconds * 1_000, undefined, { signal: controller.signal }).catch(() => undefined),
   );
 } catch (error) {
-  if (error instanceof ConfigError || error instanceof KeyFileError) {
+  if (error instanceof ConfigError || error instanceof KeyFileError || error instanceof TableError) {
     logger.error("bot-not-started", { problem: error.message });
     process.exit(2);
   }

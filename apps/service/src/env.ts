@@ -41,6 +41,12 @@ class Reader {
     }
   }
 
+  /** An address that may be absent; present and malformed is a problem. */
+  optionalAddress(name: string): Address | undefined {
+    if (this.raw(name) === undefined) return undefined;
+    return this.address(name);
+  }
+
   address(name: string): Address {
     const value = this.required(name);
     try {
@@ -49,6 +55,17 @@ class Reader {
       if (value) this.problems.push(`${name} must be a Solana address`);
       return "" as Address;
     }
+  }
+
+  /** A SHA-256 as 64 hexadecimal digits, returned in lower case; undefined when the variable is absent. */
+  optionalHash(name: string): string | undefined {
+    const value = this.raw(name);
+    if (value === undefined) return undefined;
+    if (!/^[0-9a-fA-F]{64}$/.test(value)) {
+      this.problems.push(`${name} must be 64 hexadecimal digits`);
+      return undefined;
+    }
+    return value.toLowerCase();
   }
 
   /** A whole number in range, or undefined when the variable is absent. */
@@ -60,7 +77,7 @@ class Reader {
   int(name: string, fallback: number, min: number, max: number): number {
     const value = this.raw(name);
     if (value === undefined) return fallback;
-    const number = Number(value);
+    const number = /^\d+$/.test(value) ? Number(value) : Number.NaN;
     if (!Number.isInteger(number) || number < min || number > max) {
       this.problems.push(`${name} must be a whole number from ${min} to ${max}`);
       return fallback;
@@ -159,6 +176,24 @@ export interface AttestorGate {
   allowanceTreasury: Address | undefined;
   /** Directory that keeps the optional email of a Draw (`EMAIL_STORE_DIR`); undefined means no email is accepted. */
   emailStoreDir: string | undefined;
+  /**
+   * `PNFT_REVIEWED_RULE_SET_REVISION`: the revision of the Metaplex Foundation rule set that was reviewed for this cluster
+   * (devnet 2, mainnet 8 at the time of review). Absent means programmable NFTs are off: every pNFT Card is refused, which
+   * is the setting for a cluster whose program has no pNFT instructions yet.
+   */
+  pnftRuleSetRevision: number | undefined;
+  /**
+   * `CC_BUYBACK_PROGRAM_HASH`: SHA-256 of the `cc_buyback` program the pNFT Settle was tested against. Required with the
+   * reviewed revision: while the deployed program differs, no new pNFT Draw is signed, because the Bot would not sell it.
+   */
+  ccBuybackHash: string | undefined;
+}
+
+function requireHashWithRevision(r: Reader, gate: AttestorGate) {
+  if (gate.pnftRuleSetRevision !== undefined && gate.ccBuybackHash === undefined)
+    r.problems.push(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_REVIEWED_RULE_SET_REVISION is set: no pNFT Draw is signed while the deployed cc_buyback is not the program the pNFT Settle was tested against (pnpm read-program-hash prints it)",
+    );
 }
 
 function readGate(r: Reader): AttestorGate {
@@ -169,6 +204,8 @@ function readGate(r: Reader): AttestorGate {
     allowedPlayers: r.allowedPlayers("ALLOWED_PLAYERS"),
     allowanceTreasury: treasury || undefined,
     emailStoreDir: r.emailStoreDir(),
+    pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
+    ccBuybackHash: r.optionalHash("CC_BUYBACK_PROGRAM_HASH"),
   };
 }
 
@@ -176,6 +213,7 @@ function readGate(r: Reader): AttestorGate {
 export function loadAttestorGate(env: Env): AttestorGate {
   const r = new Reader(env);
   const gate = readGate(r);
+  requireHashWithRevision(r, gate);
   r.finish();
   return gate;
 }
@@ -187,13 +225,18 @@ export interface AttestorConfig extends CommonConfig, AttestorGate {
   quoteMinLifetimeSecs: bigint;
   /** The lookup table the Draw is built on. */
   lookupTable: Address;
+  /** Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`): required exactly when they are switched on. */
+  pnftLookupTable: Address | undefined;
   rateLimitPerMinute: number;
   ccMaxQueue: number;
+  /** Where the Attestor tells a person about a rule set that changed (`ALERT_WEBHOOK_URL`); absent means the log only. */
+  alertWebhookUrl: string | undefined;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
   const r = new Reader(env);
   const gate = readGate(r);
+  requireHashWithRevision(r, gate);
   const config = {
     ...common(r),
     ...gate,
@@ -202,9 +245,16 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     port: r.int("ATTESTOR_HTTP_PORT", 8787, 1, 65_535),
     quoteMinLifetimeSecs: BigInt(r.int("QUOTE_MIN_LIFETIME_SECS", 60, 0, 600)),
     lookupTable: r.address("LOOKUP_TABLE"),
+    pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
+    alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
   };
+  if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable) {
+    r.problems.push(
+      "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a pNFT Draw does not fit in a transaction without our own table",
+    );
+  }
   r.finish();
   return config;
 }
@@ -212,6 +262,12 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
 export interface BotConfig extends CommonConfig {
   botKeyFile: string;
   lookupTable: Address;
+  /** Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`); without it a pNFT Loan is alerted, not settled. */
+  pnftLookupTable: Address | undefined;
+  /** The revision of the Foundation rule set that was reviewed (`PNFT_REVIEWED_RULE_SET_REVISION`): the Bot alerts when the latest differs. */
+  pnftRuleSetRevision: number | undefined;
+  /** SHA-256 of the `cc_buyback` program the pNFT Settle was tested against (`CC_BUYBACK_PROGRAM_HASH`), lower case hex. */
+  ccBuybackHash: string | undefined;
   discoveryIntervalSecs: number;
   retryBaseSecs: number;
   retryMaxSecs: number;
@@ -255,6 +311,9 @@ export function loadBotConfig(env: Env): BotConfig {
     ...base,
     botKeyFile,
     lookupTable,
+    pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
+    pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
+    ccBuybackHash: r.optionalHash("CC_BUYBACK_PROGRAM_HASH"),
     discoveryIntervalSecs,
     retryBaseSecs,
     retryMaxSecs,
@@ -268,6 +327,18 @@ export function loadBotConfig(env: Env): BotConfig {
     dryRun: r.string("DRY_RUN", "") === "1",
     minBotLamports: BigInt(r.int("BOT_MIN_LAMPORTS", 50_000_000, 0, 10_000_000_000)),
   };
+  if (config.pnftLookupTable && config.pnftRuleSetRevision === undefined)
+    r.problems.push(
+      "PNFT_REVIEWED_RULE_SET_REVISION is required when PNFT_LOOKUP_TABLE is set: the Bot alerts when the rule set's latest revision is not the reviewed one",
+    );
+  if (config.pnftLookupTable && config.ccBuybackHash === undefined)
+    r.problems.push(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_LOOKUP_TABLE is set: the Bot stops sending pNFT transactions when the deployed cc_buyback is not the program they were tested against (see the README for how to read it)",
+    );
+  if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable)
+    r.problems.push(
+      "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: the Bot cannot send a pNFT transaction without our own table",
+    );
   r.finish();
   return config;
 }

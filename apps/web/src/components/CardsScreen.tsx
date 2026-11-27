@@ -214,7 +214,7 @@ export function CardsScreen() {
         let name = "Your Card";
         let imageUrl: string | undefined;
         try {
-          const info = await fetchCardInfo(address(sale.card));
+          const info = await fetchCardInfo(address(sale.card), address(wallet.address));
           name = info.name;
           imageUrl = info.imageUrl;
         } catch {
@@ -232,7 +232,7 @@ export function CardsScreen() {
         changed = true;
       }
       if (changed && !cancelled) setSoldTick((n) => n + 1);
-    })();
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
     };

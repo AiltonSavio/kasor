@@ -1172,3 +1172,94 @@ fn a_settle_fails_on_a_config_that_has_not_been_migrated() {
     assert!(error.contains("AccountDidNotDeserialize"), "{error}");
     assert_eq!(snapshot(&s, &s.card), before);
 }
+
+/// Baseline for the refactor of ticket 34: the compute units of a Player's and of a stranger's Settle, printed.
+#[test]
+fn compute_units_of_a_settle() {
+    let mut s = drawn_with_player(fixed_player());
+    let sale = Sale::by_player(&s, FLOOR);
+    let logs = settle(&mut s, &sale).unwrap();
+    println!("CU settle by the Player: {}", program_cu(&logs));
+
+    let mut s = drawn_with_player(fixed_player());
+    s.w.h.set_time(deadline(&s));
+    let sale = Sale::by_stranger(&mut s, FLOOR);
+    let logs = settle(&mut s, &sale).unwrap();
+    println!("CU settle by a stranger: {}", program_cu(&logs));
+}
+
+/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
+/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
+fn only_the_first_error(error: &str, first: &str, second: &str) {
+    assert!(error.contains(first), "expected {first}, got\n{error}");
+    assert!(
+        !error.contains(second),
+        "{second} must come after {first}, got\n{error}"
+    );
+}
+
+#[test]
+fn order_settle_checks_the_loan_number_before_the_loans_version() {
+    let mut s = drawn();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 9);
+    let mut sale = Sale::by_player(&s, FLOOR);
+    sale.loan_number = Some(2);
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "LoanNumberMismatch", "UnknownLoanVersion");
+}
+
+#[test]
+fn order_settle_checks_the_loans_version_before_its_state() {
+    let mut s = setup();
+    s.w.h.patch(&loan_address(&s.card), |d| d[8] = 9);
+    let sale = Sale::by_player(&s, FLOOR);
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "UnknownLoanVersion", "LoanNotDrawn");
+}
+
+#[test]
+fn order_settle_checks_the_deadline_before_the_floor() {
+    let mut s = drawn();
+    let sale = Sale::by_stranger(&mut s, FLOOR - 1);
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "OnlyPlayerBeforeDeadline", "PriceBelowFloor");
+}
+
+#[test]
+fn order_settle_checks_the_price_before_the_destination() {
+    let mut s = drawn();
+    let mut sale = Sale::by_player(&s, DEBT - 1);
+    sale.tweak = Some(Box::new(|ix| {
+        ix.accounts[account_index("destination_owner")].pubkey = Pubkey::new_unique();
+    }));
+    let error = settle(&mut s, &sale).expect_err("two faults");
+    only_the_first_error(&error, "PriceBelowDebt", "WrongDestination");
+}
+
+/// Core Settle, by the Player and by a stranger, refuses a Loan of another standard; the Card stays in the Custody and
+/// the Loan stays Drawn. The same Loan settles once its standard is Core again.
+#[test]
+fn a_loan_of_another_standard_is_not_settled_by_the_core_instruction() {
+    for standard in [1u8, 2, 255] {
+        for by_player in [true, false] {
+            let mut s = drawn();
+            let at = deadline(&s);
+            s.w.h.set_time(at);
+            s.w.h.patch(&loan_address(&s.card), |d| d[12] = standard);
+            let sale = if by_player {
+                Sale::by_player(&s, FLOOR)
+            } else {
+                Sale::by_stranger(&mut s, FLOOR)
+            };
+            let error = settle(&mut s, &sale).expect_err("another standard");
+            assert!(error.contains("WrongCardStandard"), "{error}");
+            assert_eq!(s.w.h.card_owner(), s.custody);
+            assert_eq!(
+                loan(&s.w, &s.card).unwrap().state,
+                card_margin::state::LoanState::Drawn
+            );
+            s.w.h.patch(&loan_address(&s.card), |d| d[12] = 0);
+            settle(&mut s, &sale).expect("a Core Loan settles");
+        }
+    }
+}

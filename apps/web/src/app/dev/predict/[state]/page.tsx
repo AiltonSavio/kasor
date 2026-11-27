@@ -68,6 +68,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   const loan: OpenLoan = {
     address: CARD as never,
     state: "drawn",
+    standard: "core",
     card: CARD as never,
     player: PLAYER as never,
     loanNumber: 12n,

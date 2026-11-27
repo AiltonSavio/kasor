@@ -67,7 +67,7 @@ export function OwnedScreen({
   const [limits, setLimits] = useState<LimitsRead>();
   const [now] = useState(() => new Date());
   useEffect(() => {
-    readLimits().then(setLimits);
+    readLimits().then(setLimits, () => undefined);
     fetch(`/api/cards/${reveal.card.address}/data`)
       .then((r) => (r.ok ? (r.json() as Promise<CardDetails>) : undefined))
       .then(setDetails)

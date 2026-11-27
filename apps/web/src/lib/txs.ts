@@ -1,10 +1,7 @@
-import {
-  findCustodyPda,
-  getDepositCardInstructionAsync,
-  getReclaimUndrawnInstruction,
-} from "@card-margin/sdk";
+import { findCustodyPda, getReclaimUndrawnInstruction } from "@card-margin/sdk";
 import {
   type Address,
+  address,
   appendTransactionMessageInstructions,
   compileTransaction,
   compressTransactionMessageUsingAddressLookupTables,
@@ -19,7 +16,20 @@ import {
 import { rpc, sendAndConfirm } from "./chain";
 import { COLLECTION } from "./config";
 import { fetchLoanForCard } from "./loans";
+import { buildForRuleSet } from "./ruleSet";
+import { depositInstructions, reclaimInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
+
+/** The largest transaction the network carries, in bytes. */
+export const MAX_TRANSACTION_BYTES = 1_232;
+
+/** A transaction that does not fit is refused here, before a wallet is asked to sign what could never be sent. */
+export function assertFits(bytes: Uint8Array): Uint8Array {
+  if (bytes.length > MAX_TRANSACTION_BYTES) {
+    throw new Error("This transaction is too large to send, so nothing was signed. Try again in a moment.");
+  }
+  return bytes;
+}
 
 export async function unsignedTransaction(
   payer: Address,
@@ -34,17 +44,17 @@ export async function unsignedTransaction(
     (m) => appendTransactionMessageInstructions(instructions, m),
     (m) => (lookupTables ? compressTransactionMessageUsingAddressLookupTables(m, lookupTables) : m),
   );
-  return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
+  return assertFits(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
 }
 
-/** First approval: `deposit_card` moves the Card into its Custody and opens the Loan with nothing owed. */
-export async function deposit(wallet: AppWallet, card: Address): Promise<string> {
-  const instruction = await getDepositCardInstructionAsync({
-    player: createNoopSigner(wallet.address),
-    card,
-    collection: COLLECTION,
-  });
-  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, [instruction]));
+/** First approval: the Deposit moves the Card into its Custody and opens the Loan with nothing owed. */
+export async function deposit(
+  wallet: AppWallet,
+  card: Address,
+  target: { standard: "core" | "pnft" | "unsupported"; ruleSet: Address | null },
+): Promise<string> {
+  const instructions = await depositInstructions({ ...target, player: address(wallet.address), card });
+  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions));
   return sendAndConfirm(signed);
 }
 
@@ -61,13 +71,17 @@ export function undrawnReclaimInstruction(player: Address, card: Address, expect
   });
 }
 
-/** `reclaim` for a Loan that was never drawn: the Card comes back and nothing is paid. */
+/** Take back a Card that was never drawn against: the Card returns and nothing is paid. */
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");
-  const instruction = await undrawnReclaimInstruction(wallet.address, card, loan.loanNumber);
-  const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, [instruction]));
-  return sendAndConfirm(signed);
+  const build = async (ruleSet: Address | null) =>
+    unsignedTransaction(
+      wallet.address,
+      await reclaimInstructions({ loan, player: address(wallet.address), ruleSet }),
+    );
+  const bytes = loan.standard === "pnft" ? await buildForRuleSet(card, build) : await build(null);
+  return sendAndConfirm(await wallet.signTransaction(bytes));
 }
 
 export async function custodyOf(card: Address): Promise<Address> {

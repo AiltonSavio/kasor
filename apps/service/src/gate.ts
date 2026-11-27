@@ -3,13 +3,15 @@ import { type EmailStore, fileEmailStore } from "./email";
 import { type AttestorGate, loadAttestorGate } from "./env";
 
 /**
- * The three gates an Attestor must decide about, in the form `attestDraw` takes. Every field is required there, so a
+ * The gates an Attestor must decide about, in the form `attestDraw` takes. Every field is required there, so a
  * caller cannot leave one out and have the check switched off by silence.
  */
 export interface GateDeps {
   allowedPlayers: readonly Address[] | "everyone";
   allowance: { treasury: Address } | "off";
   emails: EmailStore | "off";
+  /** Programmable NFTs: `off`, or the reviewed revision of the Foundation rule set. */
+  pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
 }
 
 export function gateDepsFrom(gate: AttestorGate): GateDeps {
@@ -17,10 +19,17 @@ export function gateDepsFrom(gate: AttestorGate): GateDeps {
     allowedPlayers: gate.allowedPlayers,
     allowance: gate.allowanceTreasury ? { treasury: gate.allowanceTreasury } : "off",
     emails: gate.emailStoreDir ? fileEmailStore(gate.emailStoreDir) : "off",
+    pnft:
+      gate.pnftRuleSetRevision === undefined
+        ? "off"
+        : {
+            reviewedRuleSetRevision: gate.pnftRuleSetRevision,
+            ...(gate.ccBuybackHash === undefined ? {} : { ccBuybackHash: gate.ccBuybackHash }),
+          },
   };
 }
 
-/** The gates from the environment (`ALLOWED_PLAYERS`, `CC_ALLOWANCE_CHECK`, `CC_TREASURY_ACCOUNT`, `EMAIL_STORE_DIR`). Throws `ConfigError`. */
+/** The gates from the environment (`ALLOWED_PLAYERS`, `CC_ALLOWANCE_CHECK`, `CC_TREASURY_ACCOUNT`, `EMAIL_STORE_DIR`, `PNFT_REVIEWED_RULE_SET_REVISION`). Throws `ConfigError`. */
 export function attestorGateFromEnv(env: Record<string, string | undefined>): GateDeps {
   return gateDepsFrom(loadAttestorGate(env));
 }
@@ -31,5 +40,6 @@ export function describeGate(gate: GateDeps) {
     allowedPlayers: gate.allowedPlayers === "everyone" ? "everyone" : `list of ${gate.allowedPlayers.length}`,
     allowanceCheck: gate.allowance === "off" ? "off" : gate.allowance.treasury,
     email: gate.emails === "off" ? "off" : "kept",
+    pnft: gate.pnft === "off" ? "off" : `rule set revision ${gate.pnft.reviewedRuleSetRevision} reviewed`,
   };
 }

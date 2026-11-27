@@ -178,6 +178,114 @@ describe("the Bot's state directory and sender", () => {
   });
 });
 
+describe("programmable NFT settings", () => {
+  const PNFT_TABLE = "HKv5pvGESQB7EQyzrypGyhJvP1YSn74uVx9mQWqEH9B8";
+
+  it("are off unless the reviewed revision is set, and the Attestor then needs our own table", () => {
+    expect(loadAttestorConfig(attestorEnv)).toMatchObject({
+      pnftRuleSetRevision: undefined,
+      pnftLookupTable: undefined,
+    });
+    expect(
+      loadAttestorConfig({
+        ...attestorEnv,
+        PNFT_REVIEWED_RULE_SET_REVISION: "2",
+        PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        CC_BUYBACK_PROGRAM_HASH: "cd".repeat(32),
+      }),
+    ).toMatchObject({ pnftRuleSetRevision: 2, pnftLookupTable: PNFT_TABLE });
+    expect(
+      problems(() => loadAttestorConfig({ ...attestorEnv, PNFT_REVIEWED_RULE_SET_REVISION: "2" })).join(),
+    ).toContain("PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set");
+    expect(
+      problems(() => loadAttestorConfig({ ...attestorEnv, PNFT_LOOKUP_TABLE: "nope" })).join(),
+    ).toContain("PNFT_LOOKUP_TABLE must be a Solana address");
+  });
+
+  it("make the Attestor check the cc_buyback it was tested against too: the hash is required with the reviewed revision", () => {
+    const hash = "cd".repeat(32);
+    const on = { ...attestorEnv, PNFT_REVIEWED_RULE_SET_REVISION: "2", PNFT_LOOKUP_TABLE: PNFT_TABLE };
+    expect(loadAttestorConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: hash }).ccBuybackHash).toBe(hash);
+    expect(problems(() => loadAttestorConfig(on)).join()).toContain(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_REVIEWED_RULE_SET_REVISION is set",
+    );
+    expect(loadAttestorConfig(attestorEnv).ccBuybackHash).toBeUndefined();
+  });
+
+  it("read whole numbers only: no hex, no exponent, no sign, no fraction", () => {
+    for (const wrong of ["0x2", "2e0", "+2", "-0", "2.0", "two"]) {
+      expect(
+        problems(() =>
+          loadAttestorConfig({
+            ...attestorEnv,
+            PNFT_REVIEWED_RULE_SET_REVISION: wrong,
+            PNFT_LOOKUP_TABLE: PNFT_TABLE,
+          }),
+        ).join(),
+        JSON.stringify(wrong),
+      ).toContain("PNFT_REVIEWED_RULE_SET_REVISION must be a whole number");
+    }
+    expect(
+      loadAttestorConfig({
+        ...attestorEnv,
+        PNFT_REVIEWED_RULE_SET_REVISION: "08",
+        PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        CC_BUYBACK_PROGRAM_HASH: "cd".repeat(32),
+      }).pnftRuleSetRevision,
+    ).toBe(8);
+  });
+
+  it("make the Bot watch the rule set's revision: the reviewed number is required with a table, and is optional without", () => {
+    expect(loadBotConfig(botEnv).pnftRuleSetRevision).toBeUndefined();
+    expect(
+      loadBotConfig({
+        ...botEnv,
+        PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        PNFT_REVIEWED_RULE_SET_REVISION: "2",
+        CC_BUYBACK_PROGRAM_HASH: "ab".repeat(32),
+      }).pnftRuleSetRevision,
+    ).toBe(2);
+    expect(problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE })).join()).toContain(
+      "PNFT_REVIEWED_RULE_SET_REVISION is required when PNFT_LOOKUP_TABLE is set",
+    );
+    expect(
+      problems(() => loadBotConfig({ ...botEnv, PNFT_REVIEWED_RULE_SET_REVISION: "2" })).join(),
+    ).toContain("PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set");
+  });
+
+  it("make the Bot check the cc_buyback it was tested against: a 64-digit hash, required with a table", () => {
+    const hash = "ab".repeat(32);
+    const on = { ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE, PNFT_REVIEWED_RULE_SET_REVISION: "2" };
+    expect(loadBotConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: hash }).ccBuybackHash).toBe(hash);
+    expect(loadBotConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: hash.toUpperCase() }).ccBuybackHash).toBe(hash);
+    expect(problems(() => loadBotConfig(on)).join()).toContain(
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_LOOKUP_TABLE is set",
+    );
+    for (const wrong of ["abc", "zz".repeat(32), `0x${hash}`, "ab".repeat(31)]) {
+      expect(
+        problems(() => loadBotConfig({ ...on, CC_BUYBACK_PROGRAM_HASH: wrong })).join(),
+        wrong,
+      ).toContain("CC_BUYBACK_PROGRAM_HASH must be 64 hexadecimal digits");
+    }
+    expect(loadBotConfig(botEnv).ccBuybackHash).toBeUndefined();
+  });
+
+  it("give the Bot an optional table of its own", () => {
+    expect(loadBotConfig(botEnv).pnftLookupTable).toBeUndefined();
+    expect(
+      loadBotConfig({
+        ...botEnv,
+        PNFT_LOOKUP_TABLE: PNFT_TABLE,
+        PNFT_REVIEWED_RULE_SET_REVISION: "2",
+        CC_BUYBACK_PROGRAM_HASH: "ab".repeat(32),
+      }).pnftLookupTable,
+    ).toBe(PNFT_TABLE);
+    expect(problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: "nope" })).join()).toContain(
+      "PNFT_LOOKUP_TABLE must be a Solana address",
+    );
+  });
+});
+
 describe("Settle Bot configuration", () => {
   it("reads a valid environment and fills the defaults", () => {
     expect(loadBotConfig(botEnv)).toMatchObject({

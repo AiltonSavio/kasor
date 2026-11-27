@@ -62,6 +62,7 @@ export async function quoteFor(query: QuoteQuery, deps: QuoteDeps): Promise<Quot
   const hit = cache.get(key);
   if (hit && now - hit.at < TTL_SECONDS) return hit.answer;
   const owner = deps.owner;
+  let unread = false;
   const run = async (): Promise<QuoteAnswer> => {
     const clock = deps.clock ?? (() => Date.now());
     const wait = lastCall + MIN_GAP_MS - clock();
@@ -86,7 +87,11 @@ export async function quoteFor(query: QuoteQuery, deps: QuoteDeps): Promise<Quot
       amount: query.amount,
     });
     const built = await postOrder(request, deps.fetch);
-    if (!built.ok) return { available: false, reason: built.refusal.kind };
+    // A read that failed ("try again") is not an answer about the market: it is not kept.
+    if (!built.ok) {
+      if (built.refusal.kind === "try-again") unread = true;
+      return { available: false, reason: built.refusal.kind };
+    }
     const { placed } = built;
     if (
       placed.contractsMicro === null ||
@@ -105,7 +110,11 @@ export async function quoteFor(query: QuoteQuery, deps: QuoteDeps): Promise<Quot
   };
   const answer = queue.then(run, run) as Promise<QuoteAnswer>;
   queue = answer.catch(() => undefined);
-  const out = await answer.catch((): QuoteAnswer => ({ available: false }));
-  cache.set(key, { at: now, answer: out });
+  let failed = false;
+  const out = await answer.catch((): QuoteAnswer => {
+    failed = true;
+    return { available: false };
+  });
+  if (!failed && !unread) cache.set(key, { at: now, answer: out });
   return out;
 }

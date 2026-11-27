@@ -140,6 +140,19 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
   it("has none of the devnet lines", () => {
     expect(all).not.toMatch(/15-minute|simulated|sandbox|devnet|mainnet/i);
   });
+
+  it("carries the transfer-rule sentence the owner approved, with the vault company's name from the settings", () => {
+    expect(MAINNET_RISKS(names)).toContain(
+      "Some Cards can only be moved under a transfer rule that Collector Crypt, or the company that publishes the rule, can change at any time. If a change stopped our program from moving your Card, you could not take it back, repay to get it back or give it up until the change was undone, and the dates of your Loan would not wait: once it is undone, a Card whose grace period has ended can become ours at once.",
+    );
+  });
+
+  it("does not say the program pins no collection without saying it does for Cards held under a transfer rule", () => {
+    const line = MAINNET_RISKS(names).find((r) => r.includes("signature ties a Card")) ?? "";
+    expect(line).toContain("held under a transfer rule");
+    expect(line).toContain("Collector Crypt's verified collection");
+    expect(line).not.toMatch(/The program pins no card collection:/);
+  });
 });
 
 describe("the operator in the config file", () => {

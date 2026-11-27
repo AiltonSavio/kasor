@@ -1,0 +1,121 @@
+{
+  "name": "kasor",
+  "baseUrl": "http://localhost:3111",
+  "viewports": ["390x844", "360x640"],
+  "hide": ["[data-ticker]"],
+  "clock": "2026-11-27T12:00:00Z",
+  "screens": [
+    {
+      "name": "owned",
+      "path": "/dev/screens/owned"
+    },
+    {
+      "name": "predict-list",
+      "path": "/dev/screens/predict-list"
+    },
+    {
+      "name": "predict-event",
+      "path": "/dev/screens/predict-event"
+    },
+    {
+      "name": "predict-strikes",
+      "path": "/dev/screens/predict-strikes"
+    },
+    {
+      "name": "predict-loading",
+      "path": "/dev/screens/predict-loading"
+    },
+    {
+      "name": "predict-none",
+      "path": "/dev/screens/predict-none"
+    },
+    {
+      "name": "predict-moved",
+      "path": "/dev/screens/predict-moved"
+    },
+    {
+      "name": "predict-quote",
+      "path": "/dev/screens/predict-quote"
+    },
+    {
+      "name": "predict-noquote",
+      "path": "/dev/screens/predict-noquote"
+    },
+    {
+      "name": "bet-placing",
+      "path": "/dev/predict/placing"
+    },
+    {
+      "name": "bet-unfilled",
+      "path": "/dev/predict/unfilled"
+    },
+    {
+      "name": "bet-open",
+      "path": "/dev/predict/open"
+    },
+    {
+      "name": "bet-loss",
+      "path": "/dev/predict/loss"
+    },
+    {
+      "name": "bet-waiting",
+      "path": "/dev/predict/waiting"
+    },
+    {
+      "name": "bet-won",
+      "path": "/dev/predict/won"
+    },
+    {
+      "name": "bet-paid",
+      "path": "/dev/predict/paid"
+    },
+    {
+      "name": "bet-lost",
+      "path": "/dev/predict/lost"
+    },
+    {
+      "name": "bet-cancelled",
+      "path": "/dev/predict/cancelled"
+    },
+    {
+      "name": "bet-failed",
+      "path": "/dev/predict/failed"
+    },
+    {
+      "name": "card-live",
+      "path": "/dev/forfeit/live"
+    },
+    {
+      "name": "card-short",
+      "path": "/dev/forfeit/short"
+    },
+    {
+      "name": "card-overdue",
+      "path": "/dev/forfeit/overdue"
+    },
+    {
+      "name": "closed-sold",
+      "path": "/dev/forfeit/sold"
+    },
+    {
+      "name": "closed-repaid",
+      "path": "/dev/forfeit/repaid"
+    },
+    {
+      "name": "closed-ours",
+      "path": "/dev/forfeit/ours"
+    },
+    {
+      "name": "yours",
+      "path": "/dev/screens/yours"
+    },
+    {
+      "name": "terms",
+      "path": "/terms"
+    },
+    {
+      "name": "reveal",
+      "path": "/dev/reveal"
+    }
+  ]
+}

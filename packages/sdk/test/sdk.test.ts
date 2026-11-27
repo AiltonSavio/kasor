@@ -223,6 +223,7 @@ async function sizeOf(
     instructions,
     blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
     lookupTables,
+    skipSizeCheck: true,
   });
   return transactionSize(tx);
 }
