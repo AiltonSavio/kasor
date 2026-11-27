@@ -1,7 +1,12 @@
 /**
  * The art for the prices that have it (`public/packs/`, round 19's engraved packs), with the ink its lettering is set
  * in: the engraving's own ink on the bright foils, ivory or brass on the dark ones. Other prices get the CSS pack.
+ *
+ * A category with a scene of its own (round 29) wears the same pouch with its oval engraved by Astra and printed in the
+ * pouch's ink: `public/packs/scene/<category>-<pouch price>.webp`, written by `design/round-29-illustrated-ovals/bake-all.sh`.
  */
+import { CATEGORIES, MIXED } from "./packs";
+
 type PackArtEntry = { src: string; ink: string; shadow: string };
 
 const ON_BRIGHT = "rgb(255 255 255 / 0.55)";
@@ -29,7 +34,24 @@ const pouchFor = (price: number): PackArtEntry => {
   return PACK_ART[at ?? 25] as PackArtEntry;
 };
 
-export const packArtFor = (price: number): string => pouchFor(price).src;
+/** The categories whose packs show their engraved scene in the oval. */
+export const SCENE_CATEGORIES: readonly string[] = [
+  "pokemon",
+  "onepiece",
+  "baseball",
+  "football",
+  "basketball",
+  "riftbound",
+  "mixed",
+];
+
+/** The pouch a pack wears: its category's scene printed in that pouch, else the pouch's own engraving. */
+export const packArtFor = (price: number, category?: string): string => {
+  const pouch = pouchFor(price);
+  const id = [...CATEGORIES, MIXED].find((c) => c.label === category)?.id;
+  if (!id || !SCENE_CATEGORIES.includes(id)) return pouch.src;
+  return pouch.src.replace(/pack-(\d+)\.webp$/, `scene/${id}-$1.webp`);
+};
 
 /** The lettering's ink and the shadow that lifts it off the foil: the pouch's own. */
 export const packInkFor = (price: number): { ink: string; shadow: string } => pouchFor(price);
