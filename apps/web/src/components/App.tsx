@@ -12,10 +12,9 @@ import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
-import { packArtFor } from "@/lib/packArt";
+import { pouchFor } from "@/lib/packEngrave";
 import { packFaceUrl } from "@/lib/packFace";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { centreStyle, hasCentre } from "@/lib/packObject";
 import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
@@ -152,12 +151,9 @@ export function App({
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(
-        packArtFor(warmPrice, hasCentre(warmCategory, warmPrice)) ?? "/packs/pack-50.webp",
-        warmPrice,
-        warmCategory,
-        hasCentre(warmCategory, warmPrice) ? centreStyle() : undefined,
-      ).catch(() => undefined);
+      packFaceUrl(pouchFor(warmPrice, warmCategory) ?? "/packs/pack-50.webp", warmPrice, warmCategory).catch(
+        () => undefined,
+      );
     }, 600);
     return () => clearTimeout(t);
   }, [warmPrice, warmCategory]);

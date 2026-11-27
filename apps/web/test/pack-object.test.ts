@@ -103,11 +103,13 @@ describe("the centre object of a pack", () => {
     expect(centreStyle("glitter")).toBeUndefined();
   });
 
-  it("has a blank pouch for every price with art", () => {
+  it("has a blank and an emptied-oval pouch for every price with art", () => {
     for (const price of PACK_ART_PRICES) {
-      const src = packArtFor(price, true) ?? "";
-      expect(src).toContain("/packs/blank/");
-      expect(existsSync(join(__dirname, "..", "public", src)), src).toBe(true);
+      const src = packArtFor(price) ?? "";
+      for (const dir of ["/packs/blank/", "/packs/oval/"]) {
+        const file = join(__dirname, "..", "public", src.replace("/packs/", dir));
+        expect(existsSync(file), file).toBe(true);
+      }
     }
   });
 });

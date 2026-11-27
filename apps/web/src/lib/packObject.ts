@@ -79,8 +79,8 @@ const shellMark = (side: -1 | 1) => {
 const shellBar = (x0: number, x1: number) =>
   `M${pt(C + x0, C - BAND)}L${pt(C + x0, topY(C + x0))}A${R} ${R} 0 0 1 ${pt(C + x1, topY(C + x1))}L${pt(C + x1, C - BAND)}Z`;
 
-type Tone = "dark" | "mid" | "light";
-type Part = { d: string; colour: string; tone: Tone; stroke?: number; evenodd?: boolean };
+export type Tone = "dark" | "mid" | "light";
+export type Part = { d: string; colour: string; tone: Tone; stroke?: number; evenodd?: boolean };
 
 const WHITE = "#F4F1EA";
 const BLACK = "#1B1B1D";
@@ -209,12 +209,20 @@ export function baseballSeams(bx: number, by: number, br: number) {
 
 // ---- the baseball and bat ------------------------------------------------------------------------------------------
 
+/** Where the baseball and bat sit: the bat from its knob at (ox, oy), `len` long at `angle`; the ball at (bx, by), radius br. */
+export const BASEBALL_LAYOUT = {
+  len: 2.3 * R,
+  angle: (-38 * Math.PI) / 180,
+  ox: C - 0.95 * R,
+  oy: C + 0.95 * R,
+  bx: C + 0.42 * R,
+  by: C + 0.36 * R,
+  br: 0.62 * R,
+} as const;
+
 function baseballAndBat(): { parts: Part[]; silhouette: string[]; light: string; shade: string } {
   // the bat, drawn along the x axis from its knob (0) to its end (1), then laid at an angle across the view
-  const len = 2.3 * R;
-  const angle = (-38 * Math.PI) / 180;
-  const ox = C - 0.95 * R;
-  const oy = C + 0.95 * R;
+  const { len, angle, ox, oy } = BASEBALL_LAYOUT;
   const place = (u: number, v: number): [number, number] => [
     ox + u * len * Math.cos(angle) - v * len * Math.sin(angle),
     oy + u * len * Math.sin(angle) + v * len * Math.cos(angle),
@@ -234,9 +242,7 @@ function baseballAndBat(): { parts: Part[]; silhouette: string[]; light: string;
   const [kx, ky] = place(0.015, 0);
   const knob = circle(kx, ky, 0.045 * len);
   // the ball, at the lower right, in front of the bat
-  const bx = C + 0.42 * R;
-  const by = C + 0.36 * R;
-  const br = 0.62 * R;
+  const { bx, by, br } = BASEBALL_LAYOUT;
 
   const stitches = (pts: [number, number][], side: 1 | -1): Part[] =>
     pts
@@ -275,7 +281,7 @@ function baseballAndBat(): { parts: Part[]; silhouette: string[]; light: string;
 
 // ---- which object a pack gets ----------------------------------------------------------------------------------------
 
-type ObjectDef = { parts: Part[]; silhouette: string[]; light: string; shade: string };
+export type ObjectDef = { parts: Part[]; silhouette: string[]; light: string; shade: string };
 
 /** The Pokémon ball for a price: each tier its own ball, a price between tiers takes the one below. */
 export function pokemonBall(price: number): keyof typeof BALLS {
@@ -286,7 +292,7 @@ export function pokemonBall(price: number): keyof typeof BALLS {
   return "poke";
 }
 
-function objectFor(category: string | undefined, price: number): ObjectDef | undefined {
+export function objectFor(category: string | undefined, price: number): ObjectDef | undefined {
   if (category === "Pokémon") {
     const parts = BALLS[pokemonBall(price)]?.() ?? [];
     return { parts, silhouette: ballSilhouette(), light: ballLight(), shade: ballShade() };

@@ -23,6 +23,8 @@ export const ICON_STROKE = 15;
 
 export type IconShape =
   | { d: string; kind: "accent"; colour: string }
+  /** An accent fill with a shape cut out of it (even-odd), like the seal with its K. */
+  | { d: string; kind: "accent-knock"; colour: string }
   | { d: string; kind: "accent-line"; colour: string }
   | { d: string; kind: "line" }
   | { d: string; kind: "solid" };
@@ -218,7 +220,26 @@ const ICONS: Record<string, () => IconShape[]> = {
 export const categoryIcon = (id: string): IconShape[] => (ICONS[id] ?? CARD_ICON)();
 
 /** How much an icon is enlarged in its chip: a wide, flat object (the hat, the football) fills more of the 18 px square. */
-export const ICON_ZOOM: Record<string, number> = { onepiece: 1.3, football: 1.1, riftbound: 1.05 };
+export const ICON_ZOOM: Record<string, number> = { onepiece: 1.04, football: 1.1, riftbound: 1.05 };
+
+/** The points a path passes through (an arc's end points, not its radii or flags), for checking an icon stays in view. */
+export function pathPoints(d: string): [number, number][] {
+  const points: [number, number][] = [];
+  let last: [number, number] = [0, 0];
+  for (const [, cmd, args] of d.matchAll(/([MLQAHVZ])([^MLQAHVZ]*)/g)) {
+    const n = (args ?? "")
+      .trim()
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map(Number);
+    if (cmd === "A") for (let i = 0; i + 7 <= n.length; i += 7) points.push([n[i + 5] ?? 0, n[i + 6] ?? 0]);
+    else if (cmd === "H") for (const x of n) points.push([x, last[1]]);
+    else if (cmd === "V") for (const y of n) points.push([last[0], y]);
+    else if (cmd !== "Z") for (let i = 0; i + 1 < n.length; i += 2) points.push([n[i] ?? 0, n[i + 1] ?? 0]);
+    last = points.at(-1) ?? last;
+  }
+  return points;
+}
 
 /** Every chip id with its own icon. */
 export const ICON_IDS: readonly string[] = Object.keys(ICONS);

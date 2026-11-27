@@ -5,7 +5,8 @@
  */
 
 import { packInkFor } from "./packArt";
-import { type CentreStyle, centreShapes, OBJECT_VIEW, PACK_CENTRE, type Shape } from "./packObject";
+import { engraveLayers, engraveStyle, engraveTransform, hasEngraving, type Layer, OVAL } from "./packEngrave";
+import { centreShapes, centreStyle, hasCentre, OBJECT_VIEW, PACK_CENTRE, type Shape } from "./packObject";
 import { faceKey } from "./rip3d/stage";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
 
@@ -92,34 +93,57 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
   ctx.globalAlpha = 1;
 }
 
+/**
+ * Draws an engraving's layers on the art's canvas exactly as the page's SVG does: each layer on its own sheet, clipped to its
+ * region with the later regions cut out, then laid down inside the oval.
+ */
+export function drawEngraving(ctx: CanvasRenderingContext2D, scale: number, layers: Layer[]) {
+  const t = engraveTransform();
+  const sheet = document.createElement("canvas");
+  sheet.width = ctx.canvas.width;
+  sheet.height = ctx.canvas.height;
+  const s = sheet.getContext("2d");
+  if (!s) return;
+  for (const layer of layers) {
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.globalCompositeOperation = "source-over";
+    s.clearRect(0, 0, sheet.width, sheet.height);
+    s.setTransform(scale * t.scale, 0, 0, scale * t.scale, scale * t.x, scale * t.y);
+    s.save();
+    if (layer.clip) s.clip(new Path2D(layer.clip));
+    drawShapes(s, layer.shapes);
+    s.restore();
+    if (layer.knock.length > 0) {
+      s.globalCompositeOperation = "destination-out";
+      for (const d of layer.knock) s.fill(new Path2D(d));
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(OVAL.cx * scale, OVAL.cy * scale, OVAL.rx * scale, OVAL.ry * scale, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(sheet, 0, 0);
+    ctx.restore();
+  }
+}
+
 const faces = new Map<string, Promise<string>>();
 
 /**
  * The pack art with its lettering set on it, as a data URL, for the 3D pack's texture. Waits for the page's fonts so the
  * lettering uses the same faces as the page. Drawn once per face: the main page warms it for the chosen pack before the tap.
  */
-export function packFaceUrl(
-  src: string,
-  price: number,
-  category?: string,
-  centre?: CentreStyle,
-): Promise<string> {
-  const key = `${faceKey(src, price, category)}|${centre ? `${centre.treatment}${centre.ring ? "-ring" : ""}` : ""}`;
+export function packFaceUrl(src: string, price: number, category?: string): Promise<string> {
+  const key = faceKey(src, price, category);
   let face = faces.get(key);
   if (!face) {
-    face = drawFace(src, price, category, centre);
+    face = drawFace(src, price, category);
     faces.set(key, face);
     face.catch(() => faces.delete(key));
   }
   return face;
 }
 
-async function drawFace(
-  src: string,
-  price: number,
-  category?: string,
-  centre?: CentreStyle,
-): Promise<string> {
+async function drawFace(src: string, price: number, category?: string): Promise<string> {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;
@@ -138,7 +162,12 @@ async function drawFace(
     sans: `${css.getPropertyValue("--font-sans").trim() || "sans-serif"}`,
   };
   const { ink, shadow } = packInkFor(price);
-  if (centre) {
+  const engrave = engraveStyle();
+  if (engrave && hasEngraving(category, price)) {
+    drawEngraving(ctx, scale, engraveLayers(category, price, engrave, ink));
+  }
+  const centre = centreStyle();
+  if (centre && hasCentre(category, price)) {
     const t = packCentreTransform();
     ctx.save();
     ctx.scale(scale, scale);
