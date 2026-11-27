@@ -164,8 +164,6 @@ export class RipScene {
   private readonly stripMaterial: THREE.MeshStandardMaterial;
   private readonly seam: THREE.Sprite;
   private readonly hintDot: THREE.Sprite;
-  private readonly spill: THREE.Sprite;
-  private readonly spillLight: THREE.PointLight;
   private readonly motes: THREE.Points;
   private readonly moteMaterial: THREE.ShaderMaterial;
   private readonly card = new THREE.Group();
@@ -342,16 +340,11 @@ export class RipScene {
     this.hintDot = sprite(0, 0.16);
     this.seam = sprite(0, 0.3, accent.clone().lerp(new THREE.Color(0xffffff), 0.5).getHex());
     this.seam.renderOrder = 5;
-    this.spill = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xffffff), 0.25).getHex());
-    this.spill.material.depthTest = false;
-    this.spill.renderOrder = 5;
-    this.spill.position.set(0, TEAR_Y + 0.03, 0.12);
-    this.spillLight = new THREE.PointLight(accent.clone().lerp(new THREE.Color(0xffffff), 0.15), 0, 4, 1.4);
-    this.spillLight.position.set(0, TEAR_Y + 0.1, 0.5);
-    this.pack.add(this.hintDot, this.seam, this.spill);
+    // No light in the pack's open mouth: Ailton, 2026-11-26, "when I open the pack, there's a small glow that goes on top of the
+    // card. Can you remove that?" (it was a sprite and a point light at the tear line, lit once the seal was open).
+    this.pack.add(this.hintDot, this.seam);
     // The light is in the scene, not in the pack: when the pack goes, the number of lights must not change, or every lit
     // material is compiled again in the middle of the sequence.
-    this.scene.add(this.spillLight);
     this.pack.position.set(0, PACK_Y, 0);
     this.pack.scale.setScalar(PACK_SCALE);
     this.scene.add(this.pack);
@@ -760,19 +753,13 @@ export class RipScene {
     this.stripMaterial.opacity = drop.opacity;
     this.strip.mesh.visible = (torn ? drop.opacity > 0.01 : true) && (torn || this.tear.front > 0 || whole);
 
-    // Where the seal is splitting, a thread of light shows; once open, a little light shows in the mouth until the pack is gone.
+    // Where the seal is splitting, a thread of light shows under the finger; it is gone once the seal is open.
     const seamX = (this.tear.side === "left" ? this.tear.front - 0.5 : 0.5 - this.tear.front) * POUCH.width;
     this.seam.position.set(seamX, TEAR_Y + 0.02, 0.05);
     (this.seam.material as THREE.SpriteMaterial).opacity = torn
       ? 0
       : 0.7 * smooth(0.02, 0.15, this.tear.front);
     const charge = smooth(1250, HOLD_AT_MS, e);
-    const open = torn && !burst.started ? 0.45 * smooth(0, 300, e) + 0.55 * charge : 0;
-    (this.spill.material as THREE.SpriteMaterial).opacity = 0.5 * open;
-    this.spill.scale.set(1.1, 0.55, 1);
-    this.spill.visible = open > 0.01;
-    this.spillLight.intensity = 5 * open;
-    this.pack.localToWorld(this.spillLight.position.set(0, TEAR_Y + 0.1, 0.5));
 
     // A hint dot sweeps the seal while nothing has begun.
     const hinting = whole && this.tear.mode === "idle" && !this.finger;
