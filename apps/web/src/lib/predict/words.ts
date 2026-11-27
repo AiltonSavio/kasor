@@ -39,7 +39,10 @@ export function describeBet(
     case "unfilled":
       return {
         label: "Waiting for the order to fill",
-        line: "Your bet is placed and has not filled yet. The money is held for it, not lost.",
+        // a simulated bet holds no money: the stake never left the wallet
+        line: simulated
+          ? "Your bet is placed and has not filled yet."
+          : "Your bet is placed and has not filled yet. The money is held for it, not lost.",
       };
     case "partly-filled":
       return {

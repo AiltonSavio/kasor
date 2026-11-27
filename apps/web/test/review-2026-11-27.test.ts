@@ -6,9 +6,11 @@ vi.mock("../src/lib/chain", async (importOriginal) => ({
   confirmSignature: async () => undefined,
 }));
 
+import { fetchCardImage } from "../src/lib/cards";
 import { usdcChange } from "../src/lib/claim";
 import { SalePriceChanged, sellCard } from "../src/lib/flow";
 import { formatOwed, owedToTheCent } from "../src/lib/money";
+import { describeBet } from "../src/lib/predict/words";
 import { SIMULATED_RESULT_LINE, simulatedTicketNote } from "../src/lib/simulated";
 import { type BetRow, buildSections } from "../src/lib/yoursSections";
 import { factsFromRecords, trustedParts } from "../src/server/cardData";
@@ -149,5 +151,58 @@ describe("a catalogue entry is the Card's own only when its card name is too", (
     const facts = factsFromRecords(record, undefined, "mainnet");
     expect(facts.find((f) => f.label === "Set")?.value).toBe("Pokemon Japanese Sword & Shield Vmax Climax");
     expect(facts.find((f) => f.label === "Parallel")?.value).toBe("Holo");
+  });
+});
+
+describe("a Card's picture never holds its row back", () => {
+  const URI = "https://arweave.net/qjuCjdAwkF2yk_X9y9BzGyfHZiZ4HyBYHTj-jA4kEcc";
+  const memory = () => {
+    const data = new Map<string, string>();
+    return {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    };
+  };
+
+  it("metadata that does not answer in time gives no picture instead of an endless wait (78 s on the Seeker)", async () => {
+    const never = ((_: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      })) as never;
+    const started = Date.now();
+    expect(await fetchCardImage(URI, { fetch: never, storage: memory(), timeoutMs: 40 })).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("Arweave metadata is read once per browser; another host's is read each time", async () => {
+    const storage = memory();
+    const fetchFn = vi.fn(async () => json({ image: "https://nft-dev.collectorcrypt.com/front/1" }));
+    expect(await fetchCardImage(URI, { fetch: fetchFn as never, storage })).toBe(
+      "https://nft-dev.collectorcrypt.com/front/1",
+    );
+    expect(await fetchCardImage(URI, { fetch: fetchFn as never, storage })).toBe(
+      "https://nft-dev.collectorcrypt.com/front/1",
+    );
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await fetchCardImage("https://example.com/meta.json", { fetch: fetchFn as never, storage });
+    await fetchCardImage("https://example.com/meta.json", { fetch: fetchFn as never, storage });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+  });
+
+  it("a failed read is not remembered", async () => {
+    const storage = memory();
+    const down = vi.fn(async () => new Response("no", { status: 502 }));
+    expect(await fetchCardImage(URI, { fetch: down as never, storage })).toBeUndefined();
+    const up = vi.fn(async () => json({ image: "https://x/y.png" }));
+    expect(await fetchCardImage(URI, { fetch: up as never, storage })).toBe("https://x/y.png");
+  });
+});
+
+describe("a simulated bet that has not filled holds no money", () => {
+  it("says so only for a real order", () => {
+    expect(describeBet({ kind: "unfilled" }, null, { simulated: true }).line).toBe(
+      "Your bet is placed and has not filled yet.",
+    );
+    expect(describeBet({ kind: "unfilled" }, null).line).toContain("The money is held for it, not lost.");
   });
 });

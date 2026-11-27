@@ -98,10 +98,47 @@ export function parseCardImage(metadata: unknown): string | undefined {
   return typeof image === "string" && image.length > 0 ? image : undefined;
 }
 
-export async function fetchCardImage(uri: string): Promise<string | undefined> {
+/** How long a Card's metadata may take before its row is drawn without a picture. */
+export const CARD_IMAGE_TIMEOUT_MS = 6_000;
+const IMAGE_OF = (uri: string) => `card-margin:image:${uri}`;
+
+/**
+ * The address of a Card's image, from the metadata its `uri` names. Metadata on Arweave never changes (its address names its
+ * content), so that answer is kept in this browser and a second visit does not ask again; and any host is given six seconds, after which the
+ * Card is shown without its picture rather than not at all. (Seeker run 2026-11-27: one metadata read took 78 s, and Your
+ * Cards showed nothing but its loading rows for all of it.) Never throws.
+ */
+export async function fetchCardImage(
+  uri: string,
+  deps: {
+    fetch?: typeof fetch;
+    storage?: Pick<Storage, "getItem" | "setItem">;
+    timeoutMs?: number;
+  } = {},
+): Promise<string | undefined> {
+  // only an address that names its own content is remembered: what another host serves at an address can change
+  const storage = uri.startsWith("https://arweave.net/")
+    ? (deps.storage ?? (typeof localStorage === "undefined" ? undefined : localStorage))
+    : undefined;
   try {
-    const res = await fetch(uri);
-    return res.ok ? parseCardImage(await res.json()) : undefined;
+    const kept = storage?.getItem(IMAGE_OF(uri));
+    if (kept) return kept;
+  } catch {
+    // storage can be blocked: the metadata is read each time
+  }
+  try {
+    const res = await (deps.fetch ?? fetch)(uri, {
+      signal: AbortSignal.timeout(deps.timeoutMs ?? CARD_IMAGE_TIMEOUT_MS),
+    });
+    const image = res.ok ? parseCardImage(await res.json()) : undefined;
+    if (image) {
+      try {
+        storage?.setItem(IMAGE_OF(uri), image);
+      } catch {
+        // not remembered
+      }
+    }
+    return image;
   } catch {
     return undefined;
   }

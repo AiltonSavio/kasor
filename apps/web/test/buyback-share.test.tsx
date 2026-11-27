@@ -35,6 +35,13 @@ describe("the Buyback Price's percentage names what it is a share of", () => {
     expect(buybackShare({ buyback: 13_000_000n, insured: 16.25 })?.info).toContain("$13 ÷ $16.25 = 80%");
   });
 
+  // Seeker run 2026-11-27: Don!! Card showed "Insured value $22" beside "Buyback Price $22 · 98% of insured value".
+  it("when the tile beside it rounds the insured value to dollars, the share names the exact figure", () => {
+    expect(buybackShare({ buyback: 22_000_000n, insured: 22.37, packPct: 100 })?.text).toBe(
+      "98% of the $22.37 insured value",
+    );
+  });
+
   it("says nothing when there is no insured value to be a share of", () => {
     expect(buybackShare({ buyback: 13_000_000n, insured: undefined, packPct: 100 })).toBeUndefined();
     expect(buybackShare({ buyback: 13_000_000n, insured: 0, packPct: 100 })).toBeUndefined();
