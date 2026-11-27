@@ -180,8 +180,15 @@ export function App({
     rip.setStatus(payingLine(wallet.name));
     setLeaving(false);
     try {
-      const reveal = await ripPack(wallet, chosen.code, (stage) =>
-        rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+      const reveal = await ripPack(
+        wallet,
+        chosen.code,
+        (stage) => rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+        (card) => {
+          // While Collector Crypt prices the Card: its facts for the rip's three lines, and its screen's code and data.
+          rip.expect(card);
+          router.prefetch(cardPath(card.address));
+        },
       );
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);

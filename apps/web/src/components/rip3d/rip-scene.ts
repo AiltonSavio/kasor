@@ -59,6 +59,11 @@ export interface RipSceneOptions {
   getTickerText?: () => string;
   font?: string;
   onPhase?: (phase: Phase) => void;
+  /**
+   * Leave the warm-up draw to `warmUp()`. Building the scene and warming it in one go is one long frame on a phone (about
+   * 0.75 to 1.1 s on a Seeker); a caller that builds, lets a frame pass, and then warms keeps each piece short.
+   */
+  deferWarm?: boolean;
 }
 
 const CAMERA_Z = CAMERA.z;
@@ -192,6 +197,7 @@ export class RipScene {
    * slab has been built (never inside the sequence). Nothing is created in the frame loop after this.
    */
   private warm(): void {
+    const startedAt = performance.now();
     const parts: THREE.Object3D[] = [
       this.fragments.group,
       this.card,
@@ -213,7 +219,11 @@ export class RipScene {
       o.visible = was[i] ?? false;
     });
     this.glass.visible = glassWas;
+    this.warmMs = performance.now() - startedAt;
   }
+
+  /** How long the last warm-up draw took, for the profile of the opening screen. */
+  warmMs = 0;
 
   /** The scene's own clock: it advances a little at a time while rendering. */
   private timeMs = 0;
@@ -415,6 +425,36 @@ export class RipScene {
 
     this.resize(options.width, options.height);
     this.writePouch(restState(0));
+    if (!options.deferWarm) this.warm();
+  }
+
+  /**
+   * The warm-up, for a scene built with `deferWarm`: the programs are compiled first without holding the main thread where the
+   * browser can do that (it compiles them beside the page and says when they are ready), then everything is drawn once as
+   * `warm` does, which by then only uploads the textures and buffers.
+   */
+  async warmUp(): Promise<void> {
+    const parts: THREE.Object3D[] = [
+      this.fragments.group,
+      this.card,
+      this.ribbon.group,
+      this.cardGlow,
+      this.pack,
+    ];
+    const was = parts.map((o) => o.visible);
+    const glassWas = this.glass.visible;
+    for (const o of parts) o.visible = true;
+    this.glass.visible = true;
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      // a renderer that cannot compile ahead compiles in the warm-up draw below, as before
+    } finally {
+      parts.forEach((o, i) => {
+        o.visible = was[i] ?? false;
+      });
+      this.glass.visible = glassWas;
+    }
     this.warm();
   }
 

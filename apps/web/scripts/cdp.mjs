@@ -10,8 +10,29 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 export async function openTab(cdpUrl, url) {
   const res = await fetch(`${cdpUrl}/json/new?${encodeURIComponent(url)}`, { method: "PUT" });
-  if (!res.ok) throw new Error(`could not open a tab at ${cdpUrl}: ${res.status}`);
-  return attach(cdpUrl, await res.json());
+  if (res.ok) return attach(cdpUrl, await res.json());
+  // Chrome on Android does not open tabs over HTTP: ask the browser itself, then find the tab it made.
+  const version = await (await fetch(`${cdpUrl}/json/version`)).json();
+  const browser = new WebSocket(version.webSocketDebuggerUrl.replace(/^ws:\/\/[^/]+/, `ws://${new URL(cdpUrl).host}`));
+  await new Promise((resolve, reject) => {
+    browser.addEventListener("open", resolve);
+    browser.addEventListener("error", () => reject(new Error(`could not reach the browser at ${cdpUrl}`)));
+  });
+  const targetId = await new Promise((resolve, reject) => {
+    browser.addEventListener("message", (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id !== 1) return;
+      m.error ? reject(new Error(JSON.stringify(m.error))) : resolve(m.result.targetId);
+    });
+    browser.send(JSON.stringify({ id: 1, method: "Target.createTarget", params: { url } }));
+  });
+  browser.close();
+  for (let i = 0; i < 20; i++) {
+    const target = (await (await fetch(`${cdpUrl}/json`)).json()).find((t) => t.id === targetId);
+    if (target) return attach(cdpUrl, target);
+    await sleep(200);
+  }
+  throw new Error(`the browser at ${cdpUrl} opened a tab that cannot be found`);
 }
 
 /** Attaches to the tab already open whose address starts with `prefix` (the newest one), without reloading it. */

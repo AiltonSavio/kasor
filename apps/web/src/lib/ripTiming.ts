@@ -38,7 +38,18 @@ export const RIP_MARKS = [
 export type RipMark = (typeof RIP_MARKS)[number];
 export type RipMarks = Partial<Record<RipMark, number>>;
 
-type Holder = { __ripTiming?: RipMarks };
+type Holder = { __ripTiming?: RipMarks; __ripScene?: Record<string, number> };
+
+/**
+ * How long each part of bringing the 3D scene up took, in milliseconds, kept on `window.__ripScene`: its code, the pack's
+ * face, the texture, the WebGL context, building the scene, and the warm-up draw inside that. They run one after another on
+ * the main thread while the flat pack stands in, and together they are the one long frame of the opening screen.
+ */
+export function ripSceneStep(step: string, ms: number): void {
+  if (typeof window === "undefined") return;
+  const holder = window as Holder;
+  holder.__ripScene = { ...holder.__ripScene, [step]: Math.round(ms) };
+}
 
 /** Starts a run: earlier marks are dropped. */
 export function ripTimingStart(now: number = performance.now()): void {

@@ -7,6 +7,7 @@ import { fetchBuyback, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
+import { isJustRipped } from "@/lib/justRipped";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
@@ -37,6 +38,8 @@ export function CardScreen({ card }: { card: string }) {
   const [failed, setFailed] = useState(false);
 
   const latest = useRef(0);
+  /** The screen is showing the Card from what the rip knew; a read that fails must not take it away. */
+  const fromRip = useRef(false);
   const load = useCallback(async () => {
     const ticket = ++latest.current; // a slower, older read must not replace a newer one
     const setLoaded = (next: Loaded) => {
@@ -52,7 +55,7 @@ export function CardScreen({ card }: { card: string }) {
         // asked again below
       }
     }
-    if (ticket === latest.current) setFailed(true);
+    if (ticket === latest.current && !fromRip.current) setFailed(true);
 
     async function read() {
       const cardAddress = address(card);
@@ -72,6 +75,9 @@ export function CardScreen({ card }: { card: string }) {
           ? info.owner === viewer
           : stashed !== undefined && viewer !== undefined;
       if (!mine || !buyback?.available) {
+        // Straight after a rip a node that has not caught up yet can still show the Card with the machine: ask again
+        // rather than take the Card's screen away, and keep what the rip knew if the reads never agree.
+        if (fromRip.current) throw new Error("the chain has not caught up with the rip");
         // Sold from this browser: the record says what was received. Otherwise the loan view says what it can.
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
         if (sale)
@@ -107,9 +113,25 @@ export function CardScreen({ card }: { card: string }) {
   }, [card, viewer]);
 
   useEffect(() => {
-    setLoadedNow(undefined);
+    // Straight after a rip the Card's screen opens on what the rip already knows (its name, image, Buyback Price and window,
+    // from Collector Crypt's own answers a moment ago), so the pack can land on it at once; the chain is read behind it and
+    // corrects the screen if anything differs. Every other visit reads the chain first. Borrowing and selling check the Card
+    // again themselves before anything is signed.
+    const ripped = viewer && isJustRipped(sessionStorage, card) ? stashedReveal(card) : undefined;
+    fromRip.current = ripped !== undefined;
+    if (ripped) ripMark("screen-read");
+    setLoadedNow(
+      ripped
+        ? {
+            kind: "owned",
+            resume: false,
+            borrowable: true,
+            reveal: { ...ripped, packType: packOf(card) ?? "" },
+          }
+        : undefined,
+    );
     void load();
-  }, [load]);
+  }, [load, card, viewer]);
 
   // A Card this browser saw sold opens on the sold screen's shape while the chain is read.
   const knownSale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;

@@ -20,19 +20,21 @@ const TEAR = process.env.TEAR !== "0";
 
 const tab = await openTab(CDP, `${BASE}/packs/${PACK}`);
 const { js, waitFor, tap, button, shot } = tab;
+// The pack's page has a Rip button for each layout; the one on screen is the one a Player presses.
+const RIP = `[...document.querySelectorAll(".btn.primary.rip")].find((b) => b.getBoundingClientRect().width > 0)`;
 const fail = async (why) => {
   console.error(`profile-rip: ${why}`);
   await tab.close();
   process.exit(1);
 };
 
-if (!(await waitFor(`!!document.querySelector(".btn.primary.rip") && /Balance \\$/.test(document.body.innerText)`, 90_000))) {
+if (!(await waitFor(`!!${RIP} && /Balance \\$/.test(document.body.innerText)`, 90_000))) {
   await fail("the pack's page did not show a Rip button and a balance (is a demo wallet connected in this browser?)");
 }
 // the guide of a first purchase is not what is measured
 await js(`localStorage.setItem("card-margin:guide-seen", "1")`);
-if (!(await waitFor(`(() => { const b = document.querySelector(".btn.primary.rip"); return b && !b.disabled && /Rip/.test(b.textContent); })()`, 30_000))) {
-  await fail(`Rip cannot be pressed: ${await js(`document.querySelector(".btn.primary.rip")?.textContent`)}`);
+if (!(await waitFor(`(() => { const b = ${RIP}; return b && !b.disabled && /Rip/.test(b.textContent); })()`, 30_000))) {
+  await fail(`Rip cannot be pressed: ${await js(`${RIP}?.textContent`)}`);
 }
 // let the pack's page finish what it loads by itself (the 3D code and the pack's face are warmed 600 ms after it shows)
 await sleep(4000);
@@ -82,7 +84,7 @@ await js(`(() => {
   requestAnimationFrame(frame);
 })()`);
 
-await tap(`document.querySelector(".btn.primary.rip")`);
+await tap(RIP);
 await js(`window.__prof.tap = performance.now()`);
 
 // Tear as soon as the pack asks to be torn, as a Player who is not waiting would.
@@ -101,7 +103,7 @@ if (!landed) {
 await sleep(1500);
 if (process.env.SHOT) await shot(process.env.SHOT);
 
-const prof = JSON.parse(await js(`JSON.stringify({ ...window.__prof, marks: window.__ripTiming ?? null, card: location.pathname.split("/").pop(), name: document.querySelector(".card-title")?.textContent, ua: navigator.userAgent, w: innerWidth, h: innerHeight })`));
+const prof = JSON.parse(await js(`JSON.stringify({ ...window.__prof, marks: window.__ripTiming ?? null, scene: window.__ripScene ?? null, card: location.pathname.split("/").pop(), name: document.querySelector(".card-title")?.textContent, ua: navigator.userAgent, w: innerWidth, h: innerHeight })`));
 await tab.close();
 
 const t0 = prof.tap;
@@ -179,9 +181,10 @@ const report = {
   pointsMsAfterRip: points,
   stagesMs: stages,
   appMarksMsAfterRip: prof.marks ? Object.fromEntries(Object.entries(prof.marks).map(([k, v]) => [k, rel(v)])) : null,
+  sceneStartMs: prof.scene,
   polls: { openPack: opens.length, buybackAvailable: prices.length },
   frames: { count: frames.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), over50: gaps.length, gaps },
   requests: prof.fetches.map((f) => ({ url: f.url.replace(/\?.*/, ""), method: f.method, startMs: rel(f.start), ms: f.end === undefined ? undefined : Math.round(f.end - f.start), status: f.status, body: /solana/.test(f.url) ? /"method":"(\w+)"/.exec(f.body ?? "")?.[1] : undefined })),
 };
 if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(report, null, 2));
-console.log(JSON.stringify({ card: report.name, stagesMs: stages, frames: { ...report.frames, gaps: report.frames.gaps.slice(0, 12) }, polls: report.polls, appMarksMsAfterRip: report.appMarksMsAfterRip }, null, 2));
+console.log(JSON.stringify({ card: report.name, stagesMs: stages, frames: { ...report.frames, gaps: report.frames.gaps.slice(0, 12) }, polls: report.polls, appMarksMsAfterRip: report.appMarksMsAfterRip, sceneStartMs: report.sceneStartMs }, null, 2));

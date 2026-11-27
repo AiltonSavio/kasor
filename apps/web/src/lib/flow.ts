@@ -68,6 +68,8 @@ export async function ripPack(
   wallet: AppWallet,
   packType: string,
   onStage: (stage: RipStage) => void,
+  /** The Card is known (its price is not yet): what its screen and the rip will need can start loading now. */
+  onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string }> {
   onStage("paying");
   const { status, body } = await ccPost("generatePack", {
@@ -91,8 +93,9 @@ export async function ripPack(
   }
   if (!card) throw new CcError("Collector Crypt did not open the pack in time", 504);
   ripMark("opened");
-  // The price can take a few seconds to appear; the image downloads meanwhile.
+  // The price can take a few seconds to appear; the image, the Card's facts and its screen load meanwhile.
   warmCardImage(card.imageUrl);
+  onCard?.(card);
 
   onStage("pricing");
   let availability: BuybackAvailability = { available: false };
