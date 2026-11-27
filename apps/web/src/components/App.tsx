@@ -155,7 +155,7 @@ export function App({
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(packArtFor(warmPrice), warmPrice, warmCategory).catch(() => undefined);
+      packFaceUrl(packArtFor(warmPrice, warmCategory), warmPrice, warmCategory).catch(() => undefined);
     }, 600);
     return () => clearTimeout(t);
   }, [warmPrice, warmCategory]);

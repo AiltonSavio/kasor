@@ -93,7 +93,7 @@ export function Rip3D(p: Rip3DProps) {
   const [hinting, setHinting] = useState(true);
   const [sceneReady, setSceneReady] = useState(false);
   const skip = useRef<() => void>(() => {});
-  const art = packArtFor(p.price);
+  const art = packArtFor(p.price, p.category);
   const cardReady = Boolean(p.card);
   const finished = useRef(false);
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));
