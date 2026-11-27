@@ -40,11 +40,13 @@ import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { fetchPredictFeed, fetchQuote, type Quote } from "@/lib/predict/client";
+import { type LivePrices, watchMarkets, withLivePrices } from "@/lib/predict/livePrices";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { selectChoices } from "@/lib/predict/markets";
 import { paysLine, roundWindow } from "@/lib/predict/question";
 import { placeSimulatedBet } from "@/lib/predict/sim";
 import { gapSecondsFor, shortSeriesFor } from "@/lib/predict/switches";
+import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
 import {
   betRange,
   closesIn,
@@ -55,6 +57,7 @@ import {
 } from "@/lib/predict/view";
 import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
+import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
@@ -306,7 +309,23 @@ export function TradeTicket({
           }),
     [preview, feed.events, now, loanDeadline],
   );
-  const selected = choices.find((c) => c.eventId === eventId);
+  const listed = choices.find((c) => c.eventId === eventId);
+  // The chosen event's markets are read again while the Player looks at them: the list can be over a minute old, and the
+  // price they accept must be the one on screen when they press Place bet.
+  const [live, setLive] = useState<LivePrices>({});
+  const watched = listed
+    ? [...new Set(outcomesOf(listed, strikeId).map((o) => o.marketId))].sort().join(",")
+    : "";
+  useEffect(() => {
+    if (!watched || preview || busy) return;
+    return watchMarkets(watched.split(","), (id, market) =>
+      setLive((current) => ({
+        ...current,
+        [id]: { yesPriceUsd: market.yesPriceUsd, noPriceUsd: market.noPriceUsd },
+      })),
+    );
+  }, [watched, preview, busy]);
+  const selected = useMemo(() => (listed ? withLivePrices(listed, live) : undefined), [listed, live]);
   const chosen = selected
     ? outcomesOf(selected, strikeId).find((o) => `${o.marketId}:${o.side}` === outcomeKey)
     : undefined;
@@ -358,7 +377,6 @@ export function TradeTicket({
           contracts: bet.contractsMicro,
           payout: bet.contractsMicro,
           fee: bet.feeMicro as bigint | null,
-          shown: undefined,
         };
       } catch {
         return undefined;
@@ -370,11 +388,10 @@ export function TradeTicket({
         contracts: v.contractsMicro,
         payout: v.payoutUsd,
         fee: v.feeUsd as bigint | null,
-        shown: { contractsMicro: v.contractsMicro, feeUsd: v.feeUsd as bigint | null },
       };
     }
     const c = contractsAtPrice(principal, chosen.price);
-    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null, shown: undefined };
+    return { contracts: c.contractsMicro, payout: c.payoutUsd, fee: null as bigint | null };
   })();
   const canBet =
     !busy &&
@@ -386,6 +403,8 @@ export function TradeTicket({
     chosen !== undefined &&
     figures !== undefined &&
     !quoting;
+  // The least the bet pays without the Player being asked again; only for terms that carry the bet's own fee.
+  const minPayout = figures && figures.fee !== null ? minPayoutFor(figures.payout) : undefined;
   const selectEvent = (id: string | undefined) => {
     setEventId(id);
     setStrikeId(undefined);
@@ -403,7 +422,16 @@ export function TradeTicket({
         option: chosenOption,
         side: chosen.side,
         amount: principal,
-        ...(figures?.shown ? { shown: figures.shown } : {}),
+        ...(figures && figures.fee !== null
+          ? {
+              accepted: acceptTerms({
+                priceUsd: chosen.price,
+                contractsMicro: figures.contracts,
+                payoutUsd: figures.payout,
+                feeUsd: figures.fee,
+              }),
+            }
+          : {}),
         outcomeLabel:
           eventMode(selected) === "strikes" ? `${chosen.label} ${chosenOption.label}` : chosen.label,
       },
@@ -746,6 +774,16 @@ export function TradeTicket({
                           </Info>
                         ) : null}
                       </p>
+                      {minPayout !== undefined && chosen && !quoting ? (
+                        <p className="receipt-line receipt-min">
+                          At least {formatUsdc(minPayout)}, or we ask you first
+                          <Info label="the least it pays">
+                            The price can move before your bet is placed. If it would then pay less than{" "}
+                            {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
+                            agreed.
+                          </Info>
+                        </p>
+                      ) : null}
                       <p className="receipt-line">
                         {figures && !quoting
                           ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
@@ -755,6 +793,9 @@ export function TradeTicket({
                           : "Too little time left to repay"}
                         {deadlineInfo}
                       </p>
+                      {!realRoute && chosen && principal !== undefined ? (
+                        <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
+                      ) : null}
                     </div>
                   </>
                 ) : (
@@ -804,6 +845,9 @@ export function TradeTicket({
                   chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
                 />
               </div>
+              {NETWORK !== "mainnet" && principal !== undefined ? (
+                <p className="sim-note">{simulatedTicketNote("trade", formatUsdc(principal))}</p>
+              ) : null}
             </>
           )}
           {capabilities.email ? (

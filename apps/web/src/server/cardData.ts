@@ -30,20 +30,44 @@ const day = (iso: string) =>
 
 const gradeNumber = (v: unknown) => /(\d+(?:\.\d+)?)\s*$/.exec(text(v))?.[1];
 
+const words = (v: unknown) =>
+  text(v)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
 /**
- * Collector Crypt's devnet records can carry the set, year and population of another card (a Luffy slab with a 2021
- * football set and a grade 9 population). A field is trusted only when it agrees with the Card itself: the year when
- * it appears in the item name, the set when the year passed, the population when its grade is the Card's own grade.
- * The grade, cert number and insured value are the Card's own and are always kept.
+ * Whether a record's set is the Card's own: at least two thirds of the set's words (the category's own words aside, which
+ * the item name often leaves out) appear in the item name. "Pokemon Asc EN-Ascended Heroes" is the set of "2026 #236
+ * Slurpuff PSA 9 Asc EN-Ascended Heroes"; "Texas Rangers-Full" is not the set of "2023 #080 Slowbro PSA 10 Japanese Sv2a-
+ * 151 Pokemon".
  */
-export function trustedParts(record: unknown): { yearAndSet: boolean; population: boolean } {
+function setIsTheCards(record: Rec): boolean {
+  const category = new Set(words(record.category));
+  const set = words(record.set).filter((w) => !category.has(w));
+  if (set.length === 0) return true;
+  const name = new Set(words(record.itemName));
+  return set.filter((w) => name.has(w)).length * 3 >= set.length * 2;
+}
+
+/**
+ * Collector Crypt's records can carry the catalogue entry of another collectible: the set, year, parallel and population all
+ * come from one grading-catalogue lookup, and on devnet that lookup is often another card's (a Luffy slab with a 2021
+ * football set and a grade 9 population; a Pokémon Slowbro with the 2015 "Texas Rangers-Full" ticket set and the parallel
+ * "Byron Buxton MLB Debut", Seeker run 2026-11-26). A catalogue field is trusted only when the entry agrees with the Card
+ * itself: its year appears in the item name and its set is the Card's own. The population also needs its grade to be the
+ * Card's own grade. The grade, cert number and insured value are the Card's own and are always kept. A field that is not
+ * trusted is left out: nothing is shown rather than another collectible's fact.
+ */
+export function trustedParts(record: unknown): { catalogue: boolean; population: boolean } {
   const r = rec(record);
   const year = text(r.year);
   const pop = rec(r.population);
   const popGrade = gradeNumber(pop.grade);
+  const catalogue = year !== "" && text(r.itemName).includes(year) && setIsTheCards(r);
   return {
-    yearAndSet: year !== "" && text(r.itemName).includes(year),
-    population: popGrade !== undefined && popGrade === gradeNumber(r.grade),
+    catalogue,
+    population: catalogue && popGrade !== undefined && popGrade === gradeNumber(r.grade),
   };
 }
 
@@ -56,10 +80,10 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
   };
 
   const trust = trustedParts(record);
-  add("Set", trust.yearAndSet ? text(r.set) : "", CC);
-  add("Year", trust.yearAndSet ? text(r.year) : "", CC);
+  add("Set", trust.catalogue ? text(r.set) : "", CC);
+  add("Year", trust.catalogue ? text(r.year) : "", CC);
   const parallel = text(r.parallel);
-  add("Parallel", parallel === "Base" ? "" : parallel, CC);
+  add("Parallel", trust.catalogue && parallel !== "Base" ? parallel : "", CC);
   const grader = text(r.gradingCompany);
   const grade = text(r.grade);
   add("Grade", grade ? [grader, grade].filter(Boolean).join(" ") : "", CC);

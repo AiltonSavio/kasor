@@ -1,10 +1,8 @@
-import { useState } from "react";
 import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
 import { titleSize } from "@/lib/cardName";
-import { giveUpSentence } from "@/lib/giveUp";
 import type { OpenLoan } from "@/lib/loans";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { pnlText, positionWord } from "@/lib/position";
 import type { Receipt } from "@/lib/receipts";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
@@ -14,7 +12,6 @@ import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
 import { DeadlineInfo } from "./DeadlineInfo";
-import { Dialog } from "./Dialog";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
@@ -48,8 +45,6 @@ type Props = {
 
 /** A Card on loan with a perp: slab with its glow, what is owed, the Deadline, the position, profit or loss, the chart. */
 export function PerpLoan(p: Props) {
-  // Giving up sells the Card at once and cannot be undone: one tap asks, a second confirms.
-  const [confirming, setConfirming] = useState(false);
   const nameOf = useCardNames([{ card: p.loan.card, name: p.name }]);
   const name = nameOf(p.loan.card, p.name);
   const { loan, trade, mark } = p;
@@ -116,7 +111,7 @@ export function PerpLoan(p: Props) {
           <div className="stat-row">
             <Tile
               label="Owed"
-              value={formatUsdc(owed)}
+              value={formatOwed(owed)}
               info={
                 <ExplorerLink
                   signature={p.receipt?.signature}
@@ -153,7 +148,7 @@ export function PerpLoan(p: Props) {
                 The automatic sale has not gone through
               </h2>
               <p className="overdue-text">
-                You owe {formatUsdc(owed)}. Repay it to keep the Card, or give the Card up and it is sold for
+                You owe {formatOwed(owed)}. Repay it to keep the Card, or give the Card up and it is sold for
                 what Collector Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
               </p>
             </section>
@@ -175,39 +170,19 @@ export function PerpLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
-              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatUsdc(owed)}`}
+              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
             </button>
             <button
               type="button"
               className={left <= 0n ? "btn secondary" : "btn-quiet"}
               disabled={!p.isPlayer || p.busy !== undefined}
-              onClick={() => setConfirming(true)}
+              onClick={p.onGiveUp}
             >
               {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
             </button>
           </PinnedBar>
         </div>
       </div>
-      <Dialog open={confirming} title="Give up the Card?" onClose={() => setConfirming(false)}>
-        <div className="giveup-confirm">
-          <p className="giveup-text">{giveUpSentence(loan.floor, owed)}</p>
-          <div className="giveup-actions">
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => {
-                setConfirming(false);
-                p.onGiveUp();
-              }}
-            >
-              Give up the Card
-            </button>
-            <button type="button" className="btn secondary" onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      </Dialog>
     </div>
   );
 }

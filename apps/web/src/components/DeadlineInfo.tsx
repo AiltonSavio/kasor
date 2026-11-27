@@ -1,5 +1,5 @@
 import { NETWORK } from "@/lib/config";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { Info } from "./Info";
 
 /**
@@ -26,7 +26,7 @@ export function DeadlineInfo({
       {overdue ? null : (
         <span>
           At the Deadline the Card is sold back to Collector Crypt for {formatUsdc(floor)} and you receive
-          what is left after {formatUsdc(owed)}. If Collector Crypt does not buy it and you do not repay, the
+          what is left after {formatOwed(owed)}. If Collector Crypt does not buy it and you do not repay, the
           Card becomes ours on {oursOn}.
         </span>
       )}

@@ -472,6 +472,17 @@ describe("the Deposit follows what the Card is", () => {
 
   it("a Predictions borrow on a pNFT takes the same path: deposited as a pNFT, with the rule set its Metadata names", async () => {
     const RULE_SET = "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9";
+    const rainPrice = { yesPriceUsd: 500_000n, noPriceUsd: 500_000n };
+    const rainYes = { marketId: "RAIN", label: "Yes", closeTime: NOW + 3600n, ...rainPrice };
+    const rain = {
+      eventId: "rain",
+      title: "Will it rain?",
+      kind: "crypto",
+      closeTime: NOW + 3600n,
+      fill: "keeper",
+      minOrder: 5_000_000n,
+      maxOrder: null,
+    };
     const outcome = await runBorrow({
       wallet,
       limits,
@@ -481,12 +492,23 @@ describe("the Deposit follows what the Card is", () => {
         market: undefined,
         side: undefined,
         leverage: undefined,
-        pick: "yes",
+        pick: {
+          choice: { ...rain, options: [rainYes] },
+          option: rainYes,
+          side: "yes",
+          amount: 30_000_000n,
+        },
         title: "Will it rain?",
       }),
       onProgress: () => undefined,
       loadDeps: deps,
       ask: allowed,
+      // the bet's own terms are settled before the Deposit: here the Player agrees to the ones on offer
+      confirmBet: async () => true,
+      betDeps: {
+        now: () => NOW,
+        getMarket: async () => ({ open: true, closeTime: NOW + 3600n, ...rainPrice, result: null }),
+      },
       readCard: async () =>
         ({ address: "x", name: "Card", standard: "pnft", borrowable: true, ruleSet: RULE_SET }) as never,
     });

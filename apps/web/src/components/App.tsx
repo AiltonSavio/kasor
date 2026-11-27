@@ -20,6 +20,7 @@ import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
+import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
 import { useGuide } from "./GuideProvider";
@@ -171,6 +172,7 @@ export function App({
     // Closing the guide without a step that says so (the X, Escape, a tap beside it, Back) cancels the purchase: nothing is spent.
     if ((await guide.beforePurchase()) === "cancel") return;
     // The chosen pack lifts and the others fade (a moment), then the rip screen takes over with the same pack.
+    ripTimingStart();
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
     // The 3D rip takes the window: the Player tears the pack while the payment goes through.

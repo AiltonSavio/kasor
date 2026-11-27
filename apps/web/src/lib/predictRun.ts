@@ -10,14 +10,22 @@ import {
   postExecute,
   postOrder,
 } from "./predict/api";
+import { fetchQuote } from "./predict/client";
 import { type BetFiguresRead, computeFigures } from "./predict/figures";
 import type { PredictChoice, PredictOption } from "./predict/markets";
 import { buildOrderRequest, type OrderRefusal } from "./predict/order";
 import { checkClaimTransaction, checkOrderTransaction, checkRoundTransaction } from "./predict/orderCheck";
-import { claimSimulated, placeSimulatedBet, type SimMarket, simulatedState } from "./predict/sim";
+import {
+  claimSimulated,
+  placeSimulatedBet,
+  type SimBet,
+  type SimMarket,
+  simulatedState,
+} from "./predict/sim";
 import { type BetState, betState, type Position } from "./predict/state";
 import { loadBet, type StoredBet, saveBet } from "./predict/store";
 import { ROUNDS_ENABLED } from "./predict/switches";
+import { type AcceptedTerms, acceptTerms, type BetTerms, simTerms, termsHold } from "./predict/terms";
 import type { WaitProgress } from "./wait";
 import type { AppWallet } from "./wallet/types";
 
@@ -30,30 +38,44 @@ export type BetPick = {
   amount: bigint;
   /** The outcome as the Player chose it (a team, "Yes 56,000"), kept with the bet; the market's own title when absent. */
   outcomeLabel?: string;
-  /** What the screen showed before approval, when it showed contracts and a fee from the order itself. */
-  shown?: { contractsMicro: bigint; feeUsd: bigint | null };
+  /** The terms the ticket showed when Place bet was pressed; absent when it could show none, and the Player is then asked. */
+  accepted?: AcceptedTerms;
 };
 
-/** The order's own figures, put to the Player again when they differ from what was shown. */
+/** The terms on offer now, put to the Player because they are not the ones accepted. Nothing is committed until they answer. */
 export type BetFigures = {
+  /** The stake and the outcome it is on, for the question's own words. */
+  amount: bigint;
+  label: string;
+  priceUsd: bigint | null;
   contractsMicro: bigint | null;
   payoutUsd: bigint | null;
   feeUsd: bigint | null;
   costUsd: bigint | null;
-  moved: boolean;
+  /** What the ticket showed, when it showed terms. */
+  accepted?: AcceptedTerms;
+  /** Before the Loan nothing is owed yet; after it the borrowed USDC is in the Player's wallet whatever they answer. */
+  stage: "before-loan" | "after-loan";
 };
 
-/** Whether the build's figures differ from the ones shown: contracts by more than 1%, a fee more than a cent higher, or nothing was shown. */
-export function figuresMoved(
-  shown: BetPick["shown"],
-  built: { contractsMicro: bigint | null; feeUsd: bigint | null },
+/** Asked with the terms on offer; false stops before anything is signed or placed. */
+export type ConfirmBet = (figures: BetFigures) => Promise<boolean>;
+
+const NOT_PLACED = "The bet was not placed. The USDC you borrowed is in your wallet.";
+
+/** Whether an order's own figures are the terms the Player accepted; figures the order does not give never are. */
+function orderHolds(
+  accepted: AcceptedTerms | undefined,
+  built: { contractsMicro: bigint | null; payoutUsd: bigint | null; feeUsd: bigint | null },
 ): boolean {
-  if (!shown || shown.feeUsd === null || built.contractsMicro === null || built.feeUsd === null) return true;
-  const diff =
-    built.contractsMicro > shown.contractsMicro
-      ? built.contractsMicro - shown.contractsMicro
-      : shown.contractsMicro - built.contractsMicro;
-  return diff * 100n > shown.contractsMicro || built.feeUsd > shown.feeUsd + 10_000n;
+  const payoutUsd = built.payoutUsd ?? built.contractsMicro;
+  if (payoutUsd === null || built.contractsMicro === null) return false;
+  return termsHold(accepted, {
+    priceUsd: null,
+    contractsMicro: built.contractsMicro,
+    payoutUsd,
+    feeUsd: built.feeUsd,
+  });
 }
 export type BetOutcome = { ok: true; bet: StoredBet } | { ok: false; message: string };
 
@@ -84,30 +106,153 @@ const REFUSALS: Record<OrderRefusal["kind"], string> = {
   unknown: "We could not place the bet. Try again in a moment.",
 };
 
+type SandboxQuote = { ok: true; bet: SimBet; terms: BetTerms } | { ok: false; message: string };
+
+/**
+ * The sandbox bet as it would be placed this second: bought at the real market's price now (the listed price when the market
+ * cannot be read), or a refusal when the market has closed.
+ */
+async function sandboxQuote(pick: BetPick, now: bigint, deps: RunDeps): Promise<SandboxQuote> {
+  let live: LiveMarket | undefined;
+  try {
+    live = await (deps.getMarket ?? ((id: string) => getMarket(id, deps.fetch)))(pick.option.marketId);
+  } catch {
+    live = undefined;
+  }
+  const closeTime = live?.closeTime ?? pick.option.closeTime;
+  if (live?.result != null || live?.open === false || closeTime <= now) {
+    return { ok: false, message: REFUSALS["market-closed"] };
+  }
+  const bet = placeSimulatedBet({
+    market: {
+      marketId: pick.option.marketId,
+      closeTime,
+      yesPriceUsd: live?.yesPriceUsd ?? pick.option.yesPriceUsd,
+      noPriceUsd: live?.noPriceUsd ?? pick.option.noPriceUsd,
+    },
+    side: pick.side,
+    amount: pick.amount,
+    now,
+    instant: pick.choice.fill === "instant",
+  });
+  return { ok: true, bet, terms: simTerms(bet) };
+}
+
+export type BetCheck =
+  /** The bet may go ahead on `pick`: its accepted terms are the ticket's, or the ones the Player has just agreed to. */
+  | { ok: true; pick: BetPick }
+  /** `cancelled`: the Player was shown the new terms and said no. Nothing was borrowed and nothing was placed. */
+  | { ok: false; cancelled: boolean; message: string };
+
+/**
+ * Before the Loan: the terms on offer now against the ones the ticket showed. When they no longer hold the Player sees the new
+ * ones and decides, while nothing is owed yet. Yes makes the new terms the accepted ones; no stops the borrow. Where no quote can
+ * be had before the Loan (the real route without one) the check after the Loan is the only one.
+ */
+export async function checkBetBeforeLoan(input: {
+  pick: BetPick;
+  network: "mainnet" | "devnet";
+  confirm?: ConfirmBet;
+  deps?: RunDeps;
+}): Promise<BetCheck> {
+  const { pick } = input;
+  const deps = input.deps ?? {};
+  const asked = {
+    amount: pick.amount,
+    label: pick.outcomeLabel ?? pick.option.label,
+    accepted: pick.accepted,
+    stage: "before-loan" as const,
+  };
+  let offered: BetFigures;
+  try {
+    if (input.network === "devnet") {
+      const quote = await sandboxQuote(pick, (deps.now ?? nowSeconds)(), deps);
+      if (!quote.ok) return { ok: false, cancelled: false, message: quote.message };
+      offered = { ...asked, ...quote.terms, costUsd: quote.bet.costMicro };
+    } else {
+      const quote = await fetchQuote(
+        { marketId: pick.option.marketId, side: pick.side, amount: pick.amount },
+        deps.fetch,
+      );
+      if (!quote) return { ok: true, pick };
+      offered = {
+        ...asked,
+        priceUsd: null,
+        contractsMicro: quote.contractsMicro,
+        payoutUsd: quote.payoutUsd,
+        feeUsd: quote.feeUsd,
+        costUsd: quote.costUsd,
+      };
+    }
+  } catch {
+    // no price for this side, or an amount the market cannot take: stop while nothing is owed
+    return { ok: false, cancelled: false, message: REFUSALS["market-unavailable"] };
+  }
+  if (orderHolds(pick.accepted, offered)) return { ok: true, pick };
+  const agreed = input.confirm ? await input.confirm(offered) : false;
+  if (!agreed) {
+    return { ok: false, cancelled: true, message: "No bet was placed and nothing was borrowed." };
+  }
+  return {
+    ok: true,
+    pick: {
+      ...pick,
+      accepted: acceptTerms({
+        priceUsd: offered.priceUsd,
+        contractsMicro: offered.contractsMicro ?? 0n,
+        payoutUsd: offered.payoutUsd ?? offered.contractsMicro ?? 0n,
+        feeUsd: offered.feeUsd,
+      }),
+    },
+  };
+}
+
 /**
  * The bet, after the Loan has paid out. On the real route: build the order, check the transaction it returns, ask the wallet, send,
  * remember. In the sandbox (devnet) there is no order to build: the bet is placed at the real market's price now and followed through
- * the same states. A refusal at any step is a sentence for the Player, and nothing is signed after a failed check.
+ * the same states. Either way the terms on offer are held against the ones the Player accepted: when the payout has fallen below
+ * their minimum (or nothing was accepted) they are shown the new terms and nothing is placed unless they agree. A refusal at any
+ * step is a sentence for the Player, and nothing is signed after a failed check.
  */
 export async function runBet(input: {
   wallet: Pick<AppWallet, "name" | "address" | "signTransaction">;
   card: string;
   /** The Loan that paid for the bet: the bet is remembered under it. */
   loanNumber: bigint;
+  /** The Card's name and image, kept with the bet for its own screen once the Loan is closed. */
+  cardSeen?: { name: string; imageUrl?: string };
   pick: BetPick;
   title: string;
   network: "mainnet" | "devnet";
   /** What the Loan paid out; a bet may not be larger. */
   available?: bigint;
   onProgress: (progress: WaitProgress) => void;
-  /** Asked with the order's own figures when they moved; false stops before anything is signed. */
-  confirm?: (figures: BetFigures) => Promise<boolean>;
+  /** Asked with the terms on offer when they are not the accepted ones; without it such a bet is not placed. */
+  confirm?: ConfirmBet;
   deps?: RunDeps;
 }): Promise<BetOutcome> {
   const { wallet, pick, onProgress } = input;
   const deps = input.deps ?? {};
   const save = deps.save ?? saveBet;
   const now = (deps.now ?? nowSeconds)();
+  const seen = input.cardSeen
+    ? {
+        cardName: input.cardSeen.name,
+        ...(input.cardSeen.imageUrl ? { cardImage: input.cardSeen.imageUrl } : {}),
+      }
+    : {};
+  const ask = async (
+    figures: Pick<BetFigures, "priceUsd" | "contractsMicro" | "payoutUsd" | "feeUsd" | "costUsd">,
+  ) =>
+    input.confirm
+      ? input.confirm({
+          ...figures,
+          amount: pick.amount,
+          label: pick.outcomeLabel ?? pick.option.label,
+          accepted: pick.accepted,
+          stage: "after-loan",
+        })
+      : false;
   try {
     if (input.available !== undefined && pick.amount > input.available) {
       return { ok: false, message: "That is more than your loan paid out. Choose a smaller bet." };
@@ -132,33 +277,23 @@ export async function runBet(input: {
     }
     if (input.network === "devnet") {
       onProgress({ step: "place", approving: false });
-      let live: LiveMarket | undefined;
-      try {
-        live = await (deps.getMarket ?? ((id: string) => getMarket(id, deps.fetch)))(pick.option.marketId);
-      } catch {
-        live = undefined;
+      const quote = await sandboxQuote(pick, now, deps);
+      if (!quote.ok) return { ok: false, message: `${quote.message} ${NOT_PLACED}` };
+      if (!termsHold(pick.accepted, quote.terms)) {
+        if (!(await ask({ ...quote.terms, costUsd: quote.bet.costMicro }))) {
+          return { ok: false, message: NOT_PLACED };
+        }
       }
-      const bet = placeSimulatedBet({
-        market: {
-          marketId: pick.option.marketId,
-          closeTime: live?.closeTime ?? pick.option.closeTime,
-          yesPriceUsd: live?.yesPriceUsd ?? pick.option.yesPriceUsd,
-          noPriceUsd: live?.noPriceUsd ?? pick.option.noPriceUsd,
-        },
-        side: pick.side,
-        amount: pick.amount,
-        now,
-        instant: pick.choice.fill === "instant",
-      });
       const stored: StoredBet = {
         kind: "stand-in",
+        ...seen,
         card: input.card,
         loanNumber: input.loanNumber,
         owner: wallet.address,
         title: input.title,
         label: pick.outcomeLabel ?? pick.option.label,
         amount: pick.amount,
-        bet,
+        bet: quote.bet,
         resolvedAt: null,
         result: null,
       };
@@ -176,21 +311,15 @@ export async function runBet(input: {
         ? checkRoundTransaction(placed.transaction, shown)
         : await checkOrderTransaction(placed.transaction, shown, placed);
     if (!verdict.ok) return { ok: false, message: verdict.message };
-    const moved = figuresMoved(pick.shown, placed);
-    if (moved && input.confirm) {
-      const agreed = await input.confirm({
+    if (!orderHolds(pick.accepted, placed)) {
+      const agreed = await ask({
+        priceUsd: placed.maxBuyPriceUsd,
         contractsMicro: placed.contractsMicro,
         payoutUsd: placed.payoutUsd,
         feeUsd: placed.feeUsd,
         costUsd: placed.costUsd,
-        moved,
       });
-      if (!agreed) {
-        return {
-          ok: false,
-          message: "The bet was not placed. The USDC you borrowed is in your wallet. Try again, or repay it.",
-        };
-      }
+      if (!agreed) return { ok: false, message: NOT_PLACED };
     }
     onProgress({ step: "place", approving: true });
     const signed = await wallet.signTransaction(
@@ -210,6 +339,7 @@ export async function runBet(input: {
     }
     const stored: StoredBet = {
       kind: "order",
+      ...seen,
       card: input.card,
       loanNumber: input.loanNumber,
       owner: wallet.address,

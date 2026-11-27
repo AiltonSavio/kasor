@@ -8,8 +8,10 @@ import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
+import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
 import { fetchCardInfo } from "@/lib/useYours";
+import { CardBets } from "./BetReceipt";
 import { CardData } from "./CardData";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
@@ -83,6 +85,7 @@ export function CardScreen({ card }: { card: string }) {
           });
         return setLoaded({ kind: "other" });
       }
+      ripMark("screen-read");
       setLoaded({
         kind: "owned",
         resume: loan?.state === "deposited",
@@ -136,6 +139,7 @@ export function CardScreen({ card }: { card: string }) {
           resume={loaded.resume}
           borrowable={loaded.borrowable}
           onChanged={() => load()}
+          bets={<CardBets card={card} />}
         />
       ) : loaded.kind === "sold" ? (
         <SoldView
@@ -144,7 +148,9 @@ export function CardScreen({ card }: { card: string }) {
           price={loaded.price}
           received={loaded.received}
           receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
-        />
+        >
+          <CardBets card={card} />
+        </SoldView>
       ) : (
         <LoanView card={card} />
       )}

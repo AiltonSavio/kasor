@@ -15,6 +15,7 @@ import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, PACK_TYPES } from "./config";
 import type { Pack } from "./packs";
 import { warmCardImage } from "./rip3d/cardImage";
+import { ripMark } from "./ripTiming";
 import type { AppWallet } from "./wallet/types";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -45,10 +46,13 @@ export async function loadMachines(): Promise<Machine[]> {
 
 async function signAndSubmit(wallet: AppWallet, transactionBase64: string): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
+  ripMark("signed");
   const { status, body } = await ccPost("submitTransaction", { signedTransaction: toBase64(signed) });
   const { signature } = parseSubmit(status, body);
+  ripMark("submitted");
   // Collector Crypt's server sent it: wait for it to confirm, which also refreshes the balance on screen.
   await confirmSignature(signature as Signature);
+  ripMark("confirmed");
   return signature;
 }
 
@@ -73,6 +77,7 @@ export async function ripPack(
   });
   // Exactly the machine the Player chose: an empty one is an error for the Player, never a quiet switch to another machine.
   const generated = { ...parseGeneratePack(status, body), packType };
+  ripMark("pack-built");
 
   const paymentSignature = await signAndSubmit(wallet, generated.transaction);
 
@@ -85,6 +90,7 @@ export async function ripPack(
     else await sleep(1500);
   }
   if (!card) throw new CcError("Collector Crypt did not open the pack in time", 504);
+  ripMark("opened");
   // The price can take a few seconds to appear; the image downloads meanwhile.
   warmCardImage(card.imageUrl);
 
@@ -96,6 +102,7 @@ export async function ripPack(
     if (!availability.available) await sleep(1000);
   }
   if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
+  ripMark("priced");
 
   return {
     card,

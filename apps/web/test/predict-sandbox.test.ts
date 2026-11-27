@@ -63,9 +63,13 @@ describe("a sandbox bet on an Up-or-Down market, end to end", () => {
     const option = choice.options[0];
     const saved: StoredBet[] = [];
     const asked: string[] = [];
+    // open while the bet is placed; closed with its real result once it is read after the close
+    let closed = false;
     const getMarket = (async (id: string) => {
       asked.push(id);
-      return { open: false, closeTime: option.closeTime, yesPriceUsd: null, noPriceUsd: null, result: "yes" };
+      return closed
+        ? { open: false, closeTime: option.closeTime, yesPriceUsd: null, noPriceUsd: null, result: "yes" }
+        : { open: true, closeTime: option.closeTime, yesPriceUsd: null, noPriceUsd: null, result: null };
     }) as never;
     const out = await runBet({
       wallet: {
@@ -79,9 +83,11 @@ describe("a sandbox bet on an Up-or-Down market, end to end", () => {
       title: choice.title,
       network: "devnet",
       onProgress: () => undefined,
+      confirm: async () => true,
       deps: { now: () => NOW, getMarket, save: (b: StoredBet) => saved.push(b) } as never,
     });
     expect(out.ok).toBe(true);
+    closed = true;
     const bet = saved[0];
     expect(bet.kind === "stand-in" && bet.bet.marketId).toBe(option.marketId);
     const read = await readBetState(bet, {

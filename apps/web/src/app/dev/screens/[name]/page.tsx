@@ -8,11 +8,13 @@ const DEV_SIGNATURE =
 import { notFound, useRouter } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
+import { BetReceipt } from "@/components/BetReceipt";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
+import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareNotice } from "@/components/ShareNotice";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
@@ -29,12 +31,15 @@ import { Tile } from "@/components/Tile";
 import { TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
 import { SPEC_LIMITS } from "@/lib/borrow";
+import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
 import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices } from "@/lib/predict/devData";
+import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
+import { saleOffer } from "@/lib/sale";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
@@ -96,6 +101,32 @@ function ownedInEveryState(now: Date): OwnedRow[] {
     },
   ];
 }
+
+/** A sandbox bet for the receipts' fixtures. */
+const devBet: StoredBet = {
+  kind: "stand-in",
+  card: "LooseBetCard1111111111111111111111111111111",
+  loanNumber: 3n,
+  owner: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR",
+  title: "Bitcoin Up or Down - November 26, 7:40PM-7:45PM ET",
+  label: "Down",
+  amount: 5_000_000n,
+  bet: {
+    simulated: true,
+    marketId: "m",
+    isYes: true,
+    placedAt: 0n,
+    fillsAt: 0n,
+    closeTime: 0n,
+    priceUsd: 460_000n,
+    contractsMicro: 10_830_000n,
+    costMicro: 4_980_000n,
+    feeMicro: 130_000n,
+    claimedAt: 0n,
+  },
+  resolvedAt: 0n,
+  result: "yes",
+};
 
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
@@ -200,11 +231,21 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           <BetConfirm
             confirm={{
               figures: {
-                contractsMicro: 17_900_000n,
-                payoutUsd: 17_900_000n,
-                feeUsd: 240_000n,
-                costUsd: 10_000_000n,
-                moved: true,
+                amount: 10_000_000n,
+                label: "Down",
+                priceUsd: 580_000n,
+                contractsMicro: 16_780_000n,
+                payoutUsd: 16_780_000n,
+                feeUsd: 260_000n,
+                costUsd: 9_740_000n,
+                accepted: {
+                  priceUsd: 460_000n,
+                  contractsMicro: 21_160_000n,
+                  payoutUsd: 21_160_000n,
+                  feeUsd: 260_000n,
+                  minPayoutUsd: 20_520_000n,
+                },
+                stage: "before-loan",
               },
               answer: () => {},
             }}
@@ -234,8 +275,51 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           price={21_250_000n}
           received={5_160_000n}
           receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
-        />
+        >
+          {new URLSearchParams(window.location.search).has("bet") ? (
+            <BetReceipt
+              bet={devBet}
+              read={{
+                state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
+                canClaim: false,
+                announcedContractsMicro: 10_830_000n,
+                figures: {
+                  entryPriceUsd: 460_000n,
+                  markPriceUsd: null,
+                  valueUsd: null,
+                  pnlUsd: 5_720_000n,
+                  paysIfRightUsd: 10_830_000n,
+                },
+              }}
+            />
+          ) : null}
+        </SoldView>
         <CardData card={reveal.card.address} />
+      </div>
+    );
+  }
+  if (name === "sale-confirm") {
+    // The question before a Card is given up, with the Seeker run's Slowbro: $73, a 13.8168 USDC debt, 59.1832 USDC left.
+    const quoting = new URLSearchParams(window.location.search).has("quoting");
+    return (
+      <div className="page">
+        <SiteHeader />
+        <SaleConfirm
+          ask={
+            quoting
+              ? { phase: "quoting" }
+              : {
+                  phase: "ready",
+                  offer: saleOffer({ principal: 13_680_000n, fee: 136_800n }, {
+                    price: "73000000",
+                    expiresAt: 0,
+                  } as CustodyQuote),
+                }
+          }
+          selling={false}
+          onConfirm={() => {}}
+          onBack={() => {}}
+        />
       </div>
     );
   }
@@ -340,7 +424,25 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             <Tile label="Positions" tone="profit" value="+$1.20" />
           </div>
           <YoursList
-            rows={[longRow, shortRow, betRow, ...ownedInEveryState(now)]}
+            rows={[
+              longRow,
+              shortRow,
+              betRow,
+              {
+                kind: "loose-bet",
+                card: "LooseBetCard1111111111111111111111111111111",
+                loanNumber: 9n,
+                name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
+                imageUrl: "/slab-glimmer-otter.webp",
+                value: 0n,
+                question: "Jacksonville State Gamecocks vs. UC Davis Aggies",
+                outcome: { label: "UC Davis Aggies", tone: "neutral" },
+                pnl: -350_000n,
+                status: "Open",
+                over: false,
+              },
+              ...ownedInEveryState(now),
+            ]}
             now={BigInt(Math.floor(now.getTime() / 1000))}
           />
           <section className="yours-section" aria-labelledby="sec-sold">

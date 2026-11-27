@@ -10,6 +10,7 @@ import type { Rect } from "@/lib/rip3d/handover";
 import { ripStage } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
+import { ripMark } from "@/lib/ripTiming";
 import { Floor } from "../Floor";
 import { PackFace } from "../PackArt";
 
@@ -164,6 +165,7 @@ export function Rip3D(p: Rip3DProps) {
           getTickerText: () => latest.current.getTickerText?.() ?? "",
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
+            if (phase === "torn" || phase === "burst" || phase === "done") ripMark(phase);
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;
             if (phase !== "idle") setHinting(false);
@@ -268,7 +270,9 @@ export function Rip3D(p: Rip3DProps) {
           mod
             .loadTexture(cardTextureSrc(imageUrl))
             .then((t) => {
-              if (!cancelled && cardLoading === imageUrl) sc.setCard(t.texture, t.width, t.height, count);
+              if (cancelled || cardLoading !== imageUrl) return;
+              sc.setCard(t.texture, t.width, t.height, count);
+              ripMark("texture");
             })
             .catch(() => {
               cardFailed = true;

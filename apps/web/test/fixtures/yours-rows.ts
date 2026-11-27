@@ -44,7 +44,7 @@ export const betRow: BetRow = {
   pnl: 4_600_000n,
   owed: 40_400_000n,
   question: "BTC above $100k on Friday",
-  outcome: "yes",
+  outcome: { label: "Yes", tone: "profit" },
   deadline: 1_795_449_000n,
   spark: [0, 1, 1, 2],
 };

@@ -9,11 +9,14 @@ import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
+import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
-import { betSummary } from "@/lib/predict/store";
-import { loadBet, readBetState } from "@/lib/predictRun";
+import { betOutcome } from "@/lib/predict/outcome";
+import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
+import { betIsOver, betStatusWord } from "@/lib/predict/words";
+import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
 import { saveReceipt } from "@/lib/receipts";
 import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
@@ -150,6 +153,50 @@ export function CardsScreen() {
     };
   }, [betCards]);
 
+  // The bets whose Loan is closed (repaid, or the Card sold): nothing on the chain points to them, so they are found in what
+  // this browser remembers and keep a row of their own until they are over.
+  const owner = wallet?.address;
+  const loose: PlacedBet[] = useMemo(
+    () =>
+      owner && yours
+        ? looseBets(
+            listBets(owner),
+            yours.loans.filter((l) => l.loan.state === "drawn").map((l) => refOf(l.loan)),
+          )
+        : [],
+    [owner, yours],
+  );
+  const [looseReads, setLooseReads] = useState<Record<string, { read: BetRead; shown: boolean }>>({});
+  const looseKeys = loose.map((b) => `${b.card}:${b.loanNumber}`).join(",");
+  useEffect(() => {
+    if (!looseKeys) return;
+    let cancelled = false;
+    const read = async () => {
+      for (const key of looseKeys.split(",")) {
+        const [card = "", loanNumber = "0"] = key.split(":");
+        const stored = loadBet({ card, loanNumber: BigInt(loanNumber) });
+        if (!stored || stored.kind === "failed") continue;
+        const r = await readBetState(stored);
+        if (cancelled) return;
+        const shown = showsLooseBet(stored, r.state, BigInt(Math.floor(Date.now() / 1000)));
+        setLooseReads((c) => ({ ...c, [key]: { read: r, shown } }));
+      }
+    };
+    const again = () => {
+      if (document.visibilityState === "visible") void read();
+    };
+    void read();
+    const id = setInterval(read, 60_000);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+    };
+  }, [looseKeys]);
+
   const rows: YoursRow[] = useMemo(() => {
     if (!yours) return [];
     const out: YoursRow[] = [];
@@ -166,7 +213,7 @@ export function CardsScreen() {
           pnl: betPnl[item.card.address],
           owed: item.loan.principal + item.loan.fee,
           question: sum.title,
-          outcome: sum.isYes ? "yes" : "no",
+          outcome: betOutcome(bet),
           deadline: item.loan.deadline,
         });
       } else if (trade && isFilled(trade)) {
@@ -201,8 +248,29 @@ export function CardsScreen() {
         windowEndsAt: reveal.buybackEndsAt,
       });
     }
+    const sales = owner ? readSold(browserStore(), owner) : [];
+    for (const bet of loose) {
+      const seen = looseReads[`${bet.card}:${bet.loanNumber}`];
+      // Not read yet: listed, with no figure. Read and over for days: no longer listed.
+      if (seen && !seen.shown) continue;
+      const held = out.find((r) => r.card === bet.card);
+      const sale = sales.find((r) => r.card === bet.card);
+      out.push({
+        kind: "loose-bet",
+        card: bet.card,
+        loanNumber: bet.loanNumber,
+        name: bet.cardName ?? held?.name ?? sale?.name ?? "Your Card",
+        imageUrl: bet.cardImage ?? held?.imageUrl ?? sale?.imageUrl,
+        value: 0n,
+        question: betSummary(bet).title,
+        outcome: betOutcome(bet),
+        pnl: seen?.read.figures.pnlUsd ?? undefined,
+        status: seen ? betStatusWord(seen.read.state) : "Reading",
+        over: seen ? betIsOver(seen.read.state) : false,
+      });
+    }
     return out;
-  }, [yours, prices, betPnl]);
+  }, [yours, prices, betPnl, loose, looseReads, owner]);
 
   // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
   // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
@@ -246,7 +314,10 @@ export function CardsScreen() {
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
   const { sections, totals } = buildSections(rows);
   const sold = wallet
-    ? readSold(browserStore(), wallet.address).filter((r) => !rows.some((row) => row.card === r.card))
+    ? readSold(browserStore(), wallet.address).filter(
+        // a bet that outlived its sold Card has a row of its own; it does not stand in for the sale
+        (r) => !rows.some((row) => row.kind !== "loose-bet" && row.card === r.card),
+      )
     : [];
   const nowSeconds = BigInt(Math.floor(now.getTime() / 1000));
   // What the list looked like, for the next visit's skeleton to draw the same sections and rows.
@@ -305,7 +376,7 @@ export function CardsScreen() {
           <>
             <div className="stat-row totals3">
               <Tile label="Cards" value={<Num value={formatUsdc(totals.cards)} />} />
-              <Tile label="Owed" value={<Num value={formatUsdc(totals.owed)} />} />
+              <Tile label="Owed" value={<Num value={formatOwed(totals.owed)} />} />
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}

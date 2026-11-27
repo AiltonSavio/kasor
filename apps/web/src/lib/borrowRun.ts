@@ -12,7 +12,14 @@ import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
 import { formatUsdc } from "./money";
 import type { StoredBet } from "./predict/store";
-import { type BetFigures, runBet, saveBet } from "./predictRun";
+import {
+  type BetPick,
+  type ConfirmBet,
+  checkBetBeforeLoan,
+  type RunDeps,
+  runBet,
+  saveBet,
+} from "./predictRun";
 import { saveLoanReceipt } from "./receipts";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
@@ -21,10 +28,15 @@ import type { WaitProgress } from "./wait";
 import type { AppWallet } from "./wallet/types";
 
 export type BorrowOutcome =
-  /** The Loan paid out: the trade it opened, or the bet it placed; `betFailed` when the bet could not be placed after the Loan. */
-  | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: string }
-  /** `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. */
-  | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean };
+  /** The Loan paid out: the trade it opened, or the bet it placed. */
+  | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined }
+  /** The Loan paid out but the bet was not placed: `retry` is what placing it again needs. */
+  | { ok: true; betFailed: string; retry: { loanNumber: bigint; pick: BetPick; title: string } }
+  /**
+   * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
+   * was shown a bet's new terms before the Loan and said no, so nothing was borrowed.
+   */
+  | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean; cancelled?: boolean };
 
 /** The window end of a Card whose Reveal does not carry one, from Collector Crypt's own availability answer. */
 async function defaultWindowEnd(card: string): Promise<Date | undefined> {
@@ -178,10 +190,14 @@ export async function runBorrow(input: {
   ask?: typeof askPreflight;
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
   readCard?: (card: Address) => Promise<CardInfo>;
-  /** Asked when a prediction's own figures differ from the ones shown; no stops the bet before anything is signed. */
-  confirmBet?: (figures: BetFigures) => Promise<boolean>;
+  /** Asked when a prediction's terms are not the ones the ticket showed; no stops before anything is signed or placed. */
+  confirmBet?: ConfirmBet;
+  /** The bet's own seams, replaced in tests. */
+  betDeps?: RunDeps;
 }): Promise<BorrowOutcome> {
-  const { wallet, limits, reveal, resume, choice, onProgress } = input;
+  const { wallet, limits, reveal, resume, onProgress } = input;
+  let { choice } = input;
+  const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
   const card = address(reveal.card.address);
   let deposited = resume;
   try {
@@ -198,6 +214,20 @@ export async function runBorrow(input: {
       readCard: input.readCard,
     });
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
+    if ("pick" in choice) {
+      // The bet is what the Player borrows for, so its terms are asked for again while nothing is owed: if the payout has
+      // fallen below the minimum the ticket showed, they see the new terms and decide before the Card is deposited.
+      const checked = await checkBetBeforeLoan({
+        pick: choice.pick,
+        network,
+        confirm: input.confirmBet,
+        deps: input.betDeps,
+      });
+      if (!checked.ok) {
+        return { ok: false, deposited, message: checked.message, cancelled: checked.cancelled };
+      }
+      choice = { ...choice, pick: checked.pick };
+    }
     if (!resume) {
       onProgress({ step: "secure", approving: true });
       await deposit(wallet, card, { standard: early.standard, ruleSet: early.ruleSet });
@@ -266,16 +296,27 @@ export async function runBorrow(input: {
         wallet,
         card,
         loanNumber: loan.loanNumber,
+        cardSeen: { name: reveal.card.name, imageUrl: reveal.card.imageUrl },
         pick: choice.pick,
         title: choice.title,
-        network: NETWORK === "mainnet" ? "mainnet" : "devnet",
+        network,
         available: choice.principal,
         onProgress,
         confirm: input.confirmBet,
+        deps: input.betDeps,
       });
       if (!placed.ok) {
-        saveBet({ kind: "failed", ...ref, owner: wallet.address, message: placed.message });
-        return { ok: true, betFailed: placed.message };
+        (input.betDeps?.save ?? saveBet)({
+          kind: "failed",
+          ...ref,
+          owner: wallet.address,
+          message: placed.message,
+        });
+        return {
+          ok: true,
+          betFailed: placed.message,
+          retry: { loanNumber: loan.loanNumber, pick: choice.pick, title: choice.title },
+        };
       }
       return { ok: true, bet: placed.bet };
     }
