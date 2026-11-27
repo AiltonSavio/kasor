@@ -409,6 +409,11 @@ async function checkRoutes() {
       }
       report(e.cards !== null && e.wallet !== null && e.cards < e.wallet, `${w}: ${route}: Your Cards stands left of the wallet`, `Your Cards ${e.cards}, wallet ${e.wallet}`);
       report(e.colLeft === e.left && e.colRight === e.right, `${w}: ${route}: the header spans the page column`, `header ${e.left}-${e.right}, column ${e.colLeft}-${e.colRight}`);
+      if (route.startsWith("/packs/")) {
+        // no spotlight over a pack's own page (Ailton, 2026-11-26 and 27)
+        const lit = await js(`[...document.querySelectorAll("*")].filter((el) => [getComputedStyle(el), getComputedStyle(el, "::before"), getComputedStyle(el, "::after")].some((st) => /spot\\.webp/.test(st.backgroundImage))).length`);
+        report(lit === 0, `${w}: ${route}: no spotlight over the pack`, `${lit} element(s) paint the spotlight`);
+      }
       reference ??= e;
       report(Math.abs(e.left - reference.left) <= 1 && Math.abs(e.right - reference.right) <= 1, `${w}: ${route}: the same edges as the main page`, `${e.left}-${e.right} against ${reference.left}-${reference.right}`);
     }
