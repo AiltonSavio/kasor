@@ -232,7 +232,7 @@ export function CardsScreen() {
         changed = true;
       }
       if (changed && !cancelled) setSoldTick((n) => n + 1);
-    })();
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
     };

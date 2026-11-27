@@ -72,7 +72,10 @@ fn a_quote_cannot_be_spent_twice() {
     ];
     h.send(&seller, &[], &ixs).unwrap();
     h.place_card(&seller.pubkey());
-    assert!(h.send(&seller, &[], &ixs).is_err());
+    let error = h
+        .send_logs(&seller, &[], &ixs)
+        .expect_err("replayed quote must fail");
+    assert!(error.contains("QuoteAlreadyUsed"), "{error}");
     assert_eq!(h.token_balance(&seller_token), 29_750_000);
 }
 

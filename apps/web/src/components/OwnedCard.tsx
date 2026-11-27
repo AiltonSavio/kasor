@@ -71,7 +71,7 @@ export function OwnedCard({
       .catch(() => undefined);
   }, [reveal.packType, reveal.card.address]);
   useEffect(() => {
-    readLimits().then(setLimits);
+    readLimits().then(setLimits, () => undefined);
   }, []);
 
   const card = reveal.card.address;

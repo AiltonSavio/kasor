@@ -26,13 +26,14 @@ pub fn read_token_account(account: &AccountInfo) -> Option<TokenView> {
         return None;
     }
     let data = account.try_borrow_data().ok()?;
-    if data.len() != TokenAccount::LEN || data[108] == 0 {
+    let state = *data.get(108)?;
+    if data.len() != TokenAccount::LEN || state == 0 {
         return None;
     }
     Some(TokenView {
-        mint: Pubkey::new_from_array(data[0..32].try_into().unwrap()),
-        owner: Pubkey::new_from_array(data[32..64].try_into().unwrap()),
-        amount: u64::from_le_bytes(data[64..72].try_into().unwrap()),
-        frozen: data[108] == 2,
+        mint: Pubkey::new_from_array(data.get(0..32)?.try_into().ok()?),
+        owner: Pubkey::new_from_array(data.get(32..64)?.try_into().ok()?),
+        amount: u64::from_le_bytes(data.get(64..72)?.try_into().ok()?),
+        frozen: state == 2,
     })
 }

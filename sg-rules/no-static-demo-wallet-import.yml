@@ -1,0 +1,29 @@
+id: no-static-demo-wallet-import-ts
+language: typescript
+severity: error
+files:
+  - apps/web/src/**/*.ts
+message: >-
+  Mainnet bundle boundary: never statically import `wallet/demo`. Use
+  dynamic `await import("@/lib/wallet/demo")` behind a devnet check so
+  `NEXT_PUBLIC_NETWORK=mainnet` compiles out the demo wallet.
+rule:
+  kind: import_statement
+  has:
+    kind: string
+    regex: "wallet/demo"
+---
+id: no-static-demo-wallet-import-tsx
+language: tsx
+severity: error
+files:
+  - apps/web/src/**/*.tsx
+message: >-
+  Mainnet bundle boundary: never statically import `wallet/demo`. Use
+  dynamic `await import("@/lib/wallet/demo")` behind a devnet check so
+  `NEXT_PUBLIC_NETWORK=mainnet` compiles out the demo wallet.
+rule:
+  kind: import_statement
+  has:
+    kind: string
+    regex: "wallet/demo"

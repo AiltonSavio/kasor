@@ -67,5 +67,9 @@ fn the_payout_requires_an_increase_of_exactly_the_price_and_sweeps_what_was_ther
 fn the_payout_never_pays_the_pool_less_than_the_debt() {
     let p = payout(0, DEBT, DEBT, DEBT).unwrap();
     assert_eq!((p.to_pool, p.to_player_side), (DEBT, 0));
-    assert!(payout(0, DEBT - 1, DEBT - 1, DEBT).is_err());
+    let error = payout(0, DEBT - 1, DEBT - 1, DEBT)
+        .err()
+        .expect("price below debt")
+        .to_string();
+    assert!(error.contains("PriceDoesNotCoverDebt"), "{error}");
 }

@@ -24,7 +24,10 @@ export function useMarketPrices(): Quotes {
           (p) => !cancelled && setPrices((c) => ({ ...c, [m]: p })),
           () => undefined,
         );
-        fetchStats(m).then((s) => s && !cancelled && setStats((c) => ({ ...c, [m]: s })));
+        fetchStats(m).then(
+          (s) => s && !cancelled && setStats((c) => ({ ...c, [m]: s })),
+          () => undefined,
+        );
       }
     };
     read();

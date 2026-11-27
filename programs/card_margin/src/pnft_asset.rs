@@ -57,7 +57,7 @@ impl<'a> Reader<'a> {
     }
 
     fn u8(&mut self) -> Option<u8> {
-        Some(self.take(1)?[0])
+        self.take(1)?.first().copied()
     }
 
     fn u32(&mut self) -> Option<u32> {
@@ -271,8 +271,10 @@ pub fn token_record_address(mint: &Pubkey, token: &Pubkey) -> Pubkey {
 
 /// Reads a classic SPL `COption<Pubkey>` at `at`: a `u32` tag of 0 or 1, then the key.
 fn coption(data: &[u8], at: usize) -> Option<Option<Pubkey>> {
-    let tag = u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?);
-    let key = Pubkey::new_from_array(data.get(at + 4..at + 36)?.try_into().ok()?);
+    let key_start = at.checked_add(4)?;
+    let key_end = at.checked_add(36)?;
+    let tag = u32::from_le_bytes(data.get(at..key_start)?.try_into().ok()?);
+    let key = Pubkey::new_from_array(data.get(key_start..key_end)?.try_into().ok()?);
     match tag {
         0 => Some(None),
         1 => Some(Some(key)),
@@ -292,11 +294,15 @@ pub fn verify_pnft(
     require_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongPnftAccount);
     {
         let data = mint.try_borrow_data()?;
-        if data.len() != MINT_LEN || data[45] != 1 {
+        if data.len() != MINT_LEN || data.get(45) != Some(&1) {
             return Err(wrong());
         }
-        let supply = u64::from_le_bytes(data[36..44].try_into().unwrap());
-        if supply != 1 || data[44] != 0 {
+        let supply_bytes: [u8; 8] = data
+            .get(36..44)
+            .and_then(|slice| slice.try_into().ok())
+            .ok_or_else(wrong)?;
+        let supply = u64::from_le_bytes(supply_bytes);
+        if supply != 1 || data.get(44) != Some(&0) {
             return Err(wrong());
         }
         if coption(&data, 46).flatten() != Some(edition.key()) {
@@ -510,13 +516,13 @@ fn read_token(account: &AccountInfo) -> Option<TokenFacts> {
         return None;
     }
     let data = account.try_borrow_data().ok()?;
-    if data.len() != TOKEN_ACCOUNT_LEN || data[108] == 0 {
+    if data.len() != TOKEN_ACCOUNT_LEN || data.get(108) == Some(&0) {
         return None;
     }
     Some(TokenFacts {
-        mint: Pubkey::new_from_array(data[0..32].try_into().ok()?),
-        owner: Pubkey::new_from_array(data[32..64].try_into().ok()?),
-        amount: u64::from_le_bytes(data[64..72].try_into().ok()?),
+        mint: Pubkey::new_from_array(data.get(0..32)?.try_into().ok()?),
+        owner: Pubkey::new_from_array(data.get(32..64)?.try_into().ok()?),
+        amount: u64::from_le_bytes(data.get(64..72)?.try_into().ok()?),
         has_delegate: coption(&data, 72)?.is_some(),
         has_close_authority: coption(&data, 129)?.is_some(),
     })
@@ -781,23 +787,41 @@ pub fn close_custody_token<'info>(
 
 /// The number of the latest revision in a rule set account's data, or why the data is not a rule set this reader knows.
 pub fn latest_rule_set_revision(data: &[u8]) -> std::result::Result<u64, &'static str> {
-    if data.len() < 9 || data[0] != 1 {
+    if data.len() < 9 || data.first() != Some(&1) {
         return Err("not a rule set account: wrong key or too short");
     }
-    let map = u64::from_le_bytes(data[1..9].try_into().unwrap()) as usize;
+    let map_bytes: [u8; 8] = data
+        .get(1..9)
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or("not a rule set account: wrong key or too short")?;
+    let map = usize::try_from(u64::from_le_bytes(map_bytes))
+        .map_err(|_| "the revision map is past the end of the account")?;
     let map_data = data
         .get(map..)
         .ok_or("the revision map is past the end of the account")?;
-    if map_data.len() < 5 || map_data[0] != 1 {
+    if map_data.len() < 5 || map_data.first() != Some(&1) {
         return Err("the revision map has the wrong key or is cut short");
     }
-    let count = u32::from_le_bytes(map_data[1..5].try_into().unwrap()) as usize;
-    if count == 0 || map_data.len() != 5 + 8 * count {
+    let count_bytes: [u8; 4] = map_data
+        .get(1..5)
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or("the revision map has the wrong key or is cut short")?;
+    let count_u32 = u32::from_le_bytes(count_bytes);
+    let count = count_u32 as usize;
+    let expected_len = count.checked_mul(8).and_then(|bytes| bytes.checked_add(5));
+    if count == 0 || expected_len != Some(map_data.len()) {
         return Err("the revision map's length does not match its count");
     }
+    let entries = map_data
+        .get(5..)
+        .ok_or("the revision map's length does not match its count")?;
     let mut last = None;
-    for i in 0..count {
-        let at = u64::from_le_bytes(map_data[5 + 8 * i..13 + 8 * i].try_into().unwrap()) as usize;
+    for (i, chunk) in entries.chunks_exact(8).enumerate() {
+        let at_bytes: [u8; 8] = chunk
+            .try_into()
+            .map_err(|_| "the revision map's length does not match its count")?;
+        let at = usize::try_from(u64::from_le_bytes(at_bytes))
+            .map_err(|_| "the revision offsets are not ascending inside the account")?;
         if at < 9 || at >= map || last.is_some_and(|l| at <= l) {
             return Err("the revision offsets are not ascending inside the account");
         }
@@ -806,5 +830,7 @@ pub fn latest_rule_set_revision(data: &[u8]) -> std::result::Result<u64, &'stati
         }
         last = Some(at);
     }
-    Ok(count as u64 - 1)
+    u64::from(count_u32)
+        .checked_sub(1)
+        .ok_or("the revision map's length does not match its count")
 }

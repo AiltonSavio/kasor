@@ -367,7 +367,11 @@ fn a_second_deposit_of_the_same_mint_is_refused() {
     let player = s.player_key();
     let ix = deposit_pnft_ix(&s.k);
     let result = s.w.h.send_logs(&player, &[], &[budget(), ix]);
-    result.expect_err("a second Deposit of a mint already in the Custody");
+    assert_refused(
+        result,
+        "already in use",
+        "a second Deposit of a mint already in the Custody",
+    );
     assert_eq!(s.loan().unwrap().loan_number, 1);
     assert_eq!(config(&s.w).next_loan_number, 2);
 }

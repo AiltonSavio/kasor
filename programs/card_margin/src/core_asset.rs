@@ -29,27 +29,47 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        let end = self.at.checked_add(n).filter(|end| *end <= self.data.len());
-        let end = end.ok_or(CardMarginError::MalformedCard)?;
-        let bytes = &self.data[self.at..end];
+        let end = self
+            .at
+            .checked_add(n)
+            .ok_or(CardMarginError::MalformedCard)?;
+        let bytes = self
+            .data
+            .get(self.at..end)
+            .ok_or(CardMarginError::MalformedCard)?;
         self.at = end;
         Ok(bytes)
     }
 
     fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+        self.take(1)?
+            .first()
+            .copied()
+            .ok_or_else(|| error!(CardMarginError::MalformedCard))
     }
 
     fn u32(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        let bytes: [u8; 4] = self
+            .take(4)?
+            .try_into()
+            .map_err(|_| CardMarginError::MalformedCard)?;
+        Ok(u32::from_le_bytes(bytes))
     }
 
     fn u64(&mut self) -> Result<u64> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        let bytes: [u8; 8] = self
+            .take(8)?
+            .try_into()
+            .map_err(|_| CardMarginError::MalformedCard)?;
+        Ok(u64::from_le_bytes(bytes))
     }
 
     fn pubkey(&mut self) -> Result<Pubkey> {
-        Ok(Pubkey::new_from_array(self.take(32)?.try_into().unwrap()))
+        let bytes: [u8; 32] = self
+            .take(32)?
+            .try_into()
+            .map_err(|_| CardMarginError::MalformedCard)?;
+        Ok(Pubkey::new_from_array(bytes))
     }
 }
 

@@ -1,0 +1,29 @@
+id: no-mainnet-rpc-in-src-ts
+language: typescript
+severity: error
+files:
+  - apps/web/src/**/*.ts
+  - apps/service/src/**/*.ts
+  - packages/sdk/src/**/*.ts
+ignores:
+  - packages/sdk/src/generated/**
+message: >-
+  Safety guardrail: never hardcode `api.mainnet-beta.solana.com` in
+  application or SDK source files. Read the RPC endpoint from explicit network
+  configuration instead.
+rule:
+  kind: string
+  regex: "api\\.mainnet-beta\\.solana\\.com"
+---
+id: no-mainnet-rpc-in-src-tsx
+language: tsx
+severity: error
+files:
+  - apps/web/src/**/*.tsx
+message: >-
+  Safety guardrail: never hardcode `api.mainnet-beta.solana.com` in
+  application or SDK source files. Read the RPC endpoint from explicit network
+  configuration instead.
+rule:
+  kind: string
+  regex: "api\\.mainnet-beta\\.solana\\.com"

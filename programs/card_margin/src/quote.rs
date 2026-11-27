@@ -71,14 +71,27 @@ pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
         data.len() >= OFFSETS_START + OFFSETS_LEN,
         CardMarginError::Ed25519OutOfBounds
     );
-    require!(data[0] == 1, CardMarginError::Ed25519WrongSignatureCount);
-    let field = |i: usize| {
-        let at = OFFSETS_START + 2 * i;
-        u16::from_le_bytes([data[at], data[at + 1]])
+    require!(
+        data.first() == Some(&1),
+        CardMarginError::Ed25519WrongSignatureCount
+    );
+    let field = |i: usize| -> Result<u16> {
+        let offset = i
+            .checked_mul(2)
+            .and_then(|n| OFFSETS_START.checked_add(n))
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        let end = offset
+            .checked_add(2)
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        let bytes: [u8; 2] = data
+            .get(offset..end)
+            .and_then(|slice| slice.try_into().ok())
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        Ok(u16::from_le_bytes(bytes))
     };
-    let (signature_offset, signature_ix) = (field(0), field(1));
-    let (public_key_offset, public_key_ix) = (field(2), field(3));
-    let (message_offset, message_size, message_ix) = (field(4), field(5), field(6));
+    let (signature_offset, signature_ix) = (field(0)?, field(1)?);
+    let (public_key_offset, public_key_ix) = (field(2)?, field(3)?);
+    let (message_offset, message_size, message_ix) = (field(4)?, field(5)?, field(6)?);
     require!(
         [signature_ix, public_key_ix, message_ix] == [THIS_INSTRUCTION; 3],
         CardMarginError::Ed25519ReferencesAnotherInstruction
@@ -89,15 +102,20 @@ pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
     );
     let slice = |offset: u16, len: usize| {
         let start = offset as usize;
-        data.get(start..start + len)
+        let end = start
+            .checked_add(len)
+            .ok_or(CardMarginError::Ed25519OutOfBounds)?;
+        data.get(start..end)
             .ok_or(CardMarginError::Ed25519OutOfBounds)
     };
     slice(signature_offset, SIGNATURE_LEN)?;
     Ok(Ed25519Fields {
         public_key: slice(public_key_offset, PUBLIC_KEY_LEN)?
             .try_into()
-            .unwrap(),
-        message: slice(message_offset, MESSAGE_LEN)?.try_into().unwrap(),
+            .map_err(|_| CardMarginError::Ed25519OutOfBounds)?,
+        message: slice(message_offset, MESSAGE_LEN)?
+            .try_into()
+            .map_err(|_| CardMarginError::Ed25519OutOfBounds)?,
     })
 }
 
@@ -111,14 +129,12 @@ pub fn policy_signer(policy: &AccountInfo, cc_program: &Pubkey) -> Result<[u8; P
     let data = policy.try_borrow_data()?;
     require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
     require!(
-        data[..8] == POLICY_DISCRIMINATOR,
+        data.get(..8) == Some(POLICY_DISCRIMINATOR.as_slice()),
         CardMarginError::PolicyWrongDiscriminator
     );
-    Ok(
-        data[POLICY_SIGNER_OFFSET..POLICY_SIGNER_OFFSET + PUBLIC_KEY_LEN]
-            .try_into()
-            .unwrap(),
-    )
+    data.get(POLICY_SIGNER_OFFSET..POLICY_SIGNER_OFFSET + PUBLIC_KEY_LEN)
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or_else(|| error!(CardMarginError::PolicyWrongLength))
 }
 
 /// The rent destination in a `cc_buyback` policy account, after the same checks of owner, length and discriminator.
@@ -131,12 +147,12 @@ pub fn policy_rent_destination(policy: &AccountInfo, cc_program: &Pubkey) -> Res
     let data = policy.try_borrow_data()?;
     require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
     require!(
-        data[..8] == POLICY_DISCRIMINATOR,
+        data.get(..8) == Some(POLICY_DISCRIMINATOR.as_slice()),
         CardMarginError::PolicyWrongDiscriminator
     );
-    Ok(Pubkey::new_from_array(
-        data[POLICY_RENT_DESTINATION_OFFSET..POLICY_RENT_DESTINATION_OFFSET + PUBLIC_KEY_LEN]
-            .try_into()
-            .unwrap(),
-    ))
+    let bytes: [u8; PUBLIC_KEY_LEN] = data
+        .get(POLICY_RENT_DESTINATION_OFFSET..POLICY_RENT_DESTINATION_OFFSET + PUBLIC_KEY_LEN)
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or(CardMarginError::PolicyWrongLength)?;
+    Ok(Pubkey::new_from_array(bytes))
 }

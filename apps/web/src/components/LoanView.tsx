@@ -243,22 +243,29 @@ export function LoanView({ card }: { card: string }) {
   useEffect(() => {
     if (loan !== null) return;
     let cancelled = false;
-    fetchLastExit(address(card), wallet?.address).then((found) => {
-      if (cancelled) return;
-      // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too.
-      if (found?.kind === "settled" && wallet && info && !soldRecord(browserStore(), wallet.address, card)) {
-        recordSold(browserStore(), wallet.address, {
-          card,
-          name: info.name,
-          imageUrl: info.imageUrl,
-          refund: found.toPlayer.toString(),
-          price: found.price.toString(),
-          at: Date.now(),
-        });
-      }
-      setExit(found);
-      setExitRead(true);
-    });
+    fetchLastExit(address(card), wallet?.address)
+      .then((found) => {
+        if (cancelled) return;
+        // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too.
+        if (
+          found?.kind === "settled" &&
+          wallet &&
+          info &&
+          !soldRecord(browserStore(), wallet.address, card)
+        ) {
+          recordSold(browserStore(), wallet.address, {
+            card,
+            name: info.name,
+            imageUrl: info.imageUrl,
+            refund: found.toPlayer.toString(),
+            price: found.price.toString(),
+            at: Date.now(),
+          });
+        }
+        setExit(found);
+        setExitRead(true);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };

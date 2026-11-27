@@ -1,0 +1,675 @@
+{
+  "format": "solana-security-standard-baseline",
+  "version": 1,
+  "tool": "solana-security-standard",
+  "toolVersion": "1.12.1",
+  "findingCount": 111,
+  "fingerprints": {
+    "61e652e4f9e48e750f8386a70753e59c": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 143,
+      "match": "AccountInfo<"
+    },
+    "8da6edd04ec1aa5b8176b5d69c59cd59": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 144,
+      "match": "AccountInfo<"
+    },
+    "4047dd28c29d279f1899cdcb3677195c": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 145,
+      "match": "AccountInfo<"
+    },
+    "00f200f767619bd8aa3eb28b06cb9d25": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 146,
+      "match": "AccountInfo<"
+    },
+    "a1900785a3ec518c10ef51b46ea32439": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 147,
+      "match": "AccountInfo<"
+    },
+    "649251417f4a11bf193cdd9255978e11": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 148,
+      "match": "AccountInfo<"
+    },
+    "e7e3576b2a39c43480ef6790a15c6d3d": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 149,
+      "match": "AccountInfo<"
+    },
+    "a137d6ea73d458448dfd3498985b315d": {
+      "rule": "sol_009_invoke_signed",
+      "file": "programs/card_margin/src/core_asset.rs",
+      "line": 180,
+      "match": "invoke_signed("
+    },
+    "d15cb03ac27c3a6e08304134dc91c840": {
+      "rule": "sol_035_instructions_sysvar_substitution",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 20,
+      "match": "load_instruction_at_checked"
+    },
+    "a14117e5ae734f43c7e18ef6c446a57d": {
+      "rule": "sol_035_instructions_sysvar_substitution",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 123,
+      "match": "load_instruction_at_checked"
+    },
+    "4e46733be9c185cd445434074e7a6316": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 234,
+      "match": "AccountInfo<"
+    },
+    "cb479732a4c6419187b6b1c61433bbe4": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 235,
+      "match": "AccountInfo<"
+    },
+    "212e5bc311c91a1cf4565e6fc6971dfc": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 236,
+      "match": "AccountInfo<"
+    },
+    "9e5dddde72e3f0c704c8a7807817f744": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 237,
+      "match": "AccountInfo<"
+    },
+    "23ab45cb09d2a2ee10f52d6295712120": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 238,
+      "match": "AccountInfo<"
+    },
+    "d8cbb437cf64e3440e22d92b3c03cb2c": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 240,
+      "match": "AccountInfo<"
+    },
+    "8afb041626cae27749f65ff7378451e3": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 241,
+      "match": "AccountInfo<"
+    },
+    "49cf9281727bc67956d88340f541c326": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 242,
+      "match": "AccountInfo<"
+    },
+    "6536f38e4cfa96ab204f707230656dd1": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 243,
+      "match": "AccountInfo<"
+    },
+    "85b5576721302fec66e4905a1e517a13": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 244,
+      "match": "AccountInfo<"
+    },
+    "75ea8fa8d0be9eed3ce2195ae54ac000": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 301,
+      "match": "AccountInfo<"
+    },
+    "56d19c07c74dd34bf34b745e6fbb1784": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 305,
+      "match": "AccountInfo<"
+    },
+    "bec160472d7508542dfe93c438bc145e": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 401,
+      "match": "AccountInfo<"
+    },
+    "ae64f393a607c33b7d2d7e851acec6fe": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 403,
+      "match": "AccountInfo<"
+    },
+    "93616085a55ad6e079a7191292fbde4a": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 405,
+      "match": "AccountInfo<"
+    },
+    "99b7264ab5c4da352c847a403b179431": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 406,
+      "match": "AccountInfo<"
+    },
+    "ac5bea4717aa40c130ca486d35378857": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 407,
+      "match": "AccountInfo<"
+    },
+    "795c58cc42df14c061ad6dc70fe54e8b": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 408,
+      "match": "AccountInfo<"
+    },
+    "6b3bab6a2f037d384e80cd27d93fbc28": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 409,
+      "match": "AccountInfo<"
+    },
+    "7928e875fe1690610be18c0171184857": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 410,
+      "match": "AccountInfo<"
+    },
+    "96509e1cc88f78591c3d0bd73971976d": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 411,
+      "match": "AccountInfo<"
+    },
+    "64f64c930ed5a9e8fca034ccd1edb0ac": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 413,
+      "match": "AccountInfo<"
+    },
+    "1a41bc1726866889200c91c82941c7b5": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 414,
+      "match": "AccountInfo<"
+    },
+    "e1ea949dd260ffd97a1bb900acb83b47": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 415,
+      "match": "AccountInfo<"
+    },
+    "3a70f6a01676fe073b1436100afcc7aa": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 416,
+      "match": "AccountInfo<"
+    },
+    "fc9905e0940099816479562382259b03": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 417,
+      "match": "AccountInfo<"
+    },
+    "11f4a47bb22c72fce36b6c69f0bd88f9": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 418,
+      "match": "AccountInfo<"
+    },
+    "37f60bf90e75aff63191995afe6011a5": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 419,
+      "match": "AccountInfo<"
+    },
+    "9a18dc3d9053b0a7dbfe0de78eef7de7": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 420,
+      "match": "AccountInfo<"
+    },
+    "fa049945194747c813e40807329a1345": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 421,
+      "match": "AccountInfo<"
+    },
+    "170bf66717622e9280edd5ed1129869e": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 422,
+      "match": "AccountInfo<"
+    },
+    "4b699d74cc842b7794805291f61a5581": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 423,
+      "match": "AccountInfo<"
+    },
+    "5e3aee047088e8884ff9a45b86f5fdd8": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 425,
+      "match": "AccountInfo<"
+    },
+    "2e42044e289d6c46a34eee16ed3f46e4": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 506,
+      "match": "AccountInfo<"
+    },
+    "fc059fb83604f3c5d035a9c097283be2": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 533,
+      "match": "AccountInfo<"
+    },
+    "14558e9400e86e68dd2200ca367ad27d": {
+      "rule": "sol_009_invoke_signed",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 602,
+      "match": "invoke_signed("
+    },
+    "e4e39eb9ada9414c6c675e3a73c48803": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 638,
+      "match": "AccountInfo<"
+    },
+    "913b772d9609a80520405b657f147032": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 639,
+      "match": "AccountInfo<"
+    },
+    "87cadf6f87bbfed09630a376f5a464d4": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 640,
+      "match": "AccountInfo<"
+    },
+    "cfb17a39ed8901828ab1d4fe2bc8510b": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 641,
+      "match": "AccountInfo<"
+    },
+    "dd6cc91a0bbd78838d647acebbbcbbd0": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 643,
+      "match": "AccountInfo<"
+    },
+    "efeecb07a276e49387587579143fc142": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/engine.rs",
+      "line": 644,
+      "match": "AccountInfo<"
+    },
+    "5331627e6bcfb4473499dfd02f71e870": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/claim.rs",
+      "line": 11,
+      "match": ".bump)"
+    },
+    "6bd0ed54173ab8d816f4acd51c54bd70": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/deposit_card.rs",
+      "line": 11,
+      "match": ".bump)"
+    },
+    "263a9b9d231170eab49757b42f9ba25c": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/deposit_pnft.rs",
+      "line": 19,
+      "match": ".bump)"
+    },
+    "92a9a6e12ef51afafe9dba57fe2566cb": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/draw.rs",
+      "line": 19,
+      "match": ".bump)"
+    },
+    "c002688d85e6a29585906308c2b2ac65": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/draw.rs",
+      "line": 33,
+      "match": ".bump,"
+    },
+    "256ad8fa02d128093cbb92aa0215f73b": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/draw_pnft.rs",
+      "line": 22,
+      "match": ".bump)"
+    },
+    "468c388a7ef2302cbafaee1ba61fedf2": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/draw_pnft.rs",
+      "line": 36,
+      "match": ".bump,"
+    },
+    "1bcabc2cb51c1ac8ae8707f364b75e6f": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/forfeit.rs",
+      "line": 17,
+      "match": ".bump)"
+    },
+    "875d70d87db839ca5cbc2feef723841e": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/card_margin/src/instructions/forfeit.rs",
+      "line": 19,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "2f57f2423e0f6d75451b8f7f9ad5ada6": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/forfeit.rs",
+      "line": 23,
+      "match": ".bump,"
+    },
+    "0a3424729cc4442074749eae9e356651": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/forfeit_pnft.rs",
+      "line": 21,
+      "match": ".bump)"
+    },
+    "37dacdfc7296f5fa9722ba39075ab898": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/card_margin/src/instructions/forfeit_pnft.rs",
+      "line": 23,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "e3658bee8b61ac5a2ff7f7f9fce002c6": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/forfeit_pnft.rs",
+      "line": 27,
+      "match": ".bump,"
+    },
+    "7496646082c8b4bdd6adfe38327b7e92": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/fund_pool.rs",
+      "line": 10,
+      "match": ".bump,"
+    },
+    "54e11ec0b46039f7a5fbcdd927e819de": {
+      "rule": "sol_005_realloc_no_guard",
+      "file": "programs/card_margin/src/instructions/migrate_config.rs",
+      "line": 68,
+      "match": ".realloc("
+    },
+    "ae12a9be351d88937cab4327c5271409": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/migrate_config.rs",
+      "line": 71,
+      "match": ".bump,"
+    },
+    "91a35b0797f303427fe805179249a627": {
+      "rule": "sol_010_init_if_needed",
+      "file": "programs/card_margin/src/instructions/migrate_config.rs",
+      "line": 86,
+      "match": "try_borrow_mut_data"
+    },
+    "acd62b0aa167b33150770337a8f1cd85": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/card_margin/src/instructions/reclaim.rs",
+      "line": 16,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "a7d7af7f0fc131414adbb4e2b26cd92e": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/reclaim.rs",
+      "line": 20,
+      "match": ".bump,"
+    },
+    "c6795bac0b7a50c2a60f45bd739cc3ee": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/card_margin/src/instructions/reclaim_pnft.rs",
+      "line": 26,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "bae9336c6a0c9c58fd1cb48e51b76176": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/reclaim_pnft.rs",
+      "line": 30,
+      "match": ".bump,"
+    },
+    "6ed65812bd4a0fe327ed1a89fb5ffec9": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/repay_forfeited.rs",
+      "line": 11,
+      "match": ".bump,"
+    },
+    "96d636a7418a2c0f5d89c156ebaf6e00": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/set_paused.rs",
+      "line": 7,
+      "match": ".bump,"
+    },
+    "1a49c20050b1f2bb31b51abbad78f295": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/set_treasury.rs",
+      "line": 11,
+      "match": ".bump,"
+    },
+    "ee19a7656d47981b731034096fc74095": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/settle.rs",
+      "line": 18,
+      "match": ".bump)"
+    },
+    "409b2663b99c2839416a15bbc539efb9": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/card_margin/src/instructions/settle.rs",
+      "line": 20,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "790a10be3a9726b1959417997fa0398f": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/settle.rs",
+      "line": 24,
+      "match": ".bump,"
+    },
+    "ec57979b67a63eae093b9870a9fbe583": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/settle_pnft.rs",
+      "line": 28,
+      "match": ".bump)"
+    },
+    "bf12ddad37e653871169f9e57db745ab": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/card_margin/src/instructions/settle_pnft.rs",
+      "line": 30,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "7098af0a011e8172bd7c96e9485c46a3": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/settle_pnft.rs",
+      "line": 34,
+      "match": ".bump,"
+    },
+    "96228a4a6b603fb1c1b2f4a7ea31e2b3": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/update_config.rs",
+      "line": 7,
+      "match": ".bump,"
+    },
+    "38f6e7ba26f4d922cce24d662de5085a": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/card_margin/src/instructions/withdraw_pool.rs",
+      "line": 10,
+      "match": ".bump,"
+    },
+    "52ce5110140fdf0dc4535e234fc04e8d": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 630,
+      "match": "AccountInfo<"
+    },
+    "9ededabf62461d6bcdcbc1ec3060726a": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 631,
+      "match": "AccountInfo<"
+    },
+    "daf2f6efd267f9248657e7e2efff42e9": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 632,
+      "match": "AccountInfo<"
+    },
+    "a293353a2ccce9785ce63fa852cf3bcd": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 633,
+      "match": "AccountInfo<"
+    },
+    "0a4b892afa17559adc911e527a725f6f": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 634,
+      "match": "AccountInfo<"
+    },
+    "6b5444b4c3016d5909f25f2df05cf624": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 635,
+      "match": "AccountInfo<"
+    },
+    "2e5d5a5eb0d39828f0cbe0092a9595e0": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 636,
+      "match": "AccountInfo<"
+    },
+    "7cf097cd19b275d0bdc9eac3b7e7d20e": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 637,
+      "match": "AccountInfo<"
+    },
+    "2f230ce5f9c2b6f1537f7c7de320ecf4": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 638,
+      "match": "AccountInfo<"
+    },
+    "1c5d7c4f1d55f1a8ee176d0ddb408786": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 640,
+      "match": "AccountInfo<"
+    },
+    "6327dbb76000e31ee0c861f2edc1ba46": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 642,
+      "match": "AccountInfo<"
+    },
+    "e3cabdba7262c445462889ab04e1747e": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 643,
+      "match": "AccountInfo<"
+    },
+    "374c23ef62505927f87f33ad6f57da6e": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 644,
+      "match": "AccountInfo<"
+    },
+    "c273705405e677f6bbbe811f9fd72c3e": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 645,
+      "match": "AccountInfo<"
+    },
+    "ce47f124736be2cafb808a31c32b51bc": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 646,
+      "match": "AccountInfo<"
+    },
+    "d16e98135be054cde81f98446d7f0f40": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 647,
+      "match": "AccountInfo<"
+    },
+    "958edeb3d2b9e01bbd39bc82e8144468": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 648,
+      "match": "AccountInfo<"
+    },
+    "78138383cfbb1e1c1dbde4ac55f03fcc": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 649,
+      "match": "AccountInfo<"
+    },
+    "c977d55e287d91e6d86dd1de41c79934": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 741,
+      "match": "AccountInfo<"
+    },
+    "4d77a18f52d2d776ff464a9186e114c0": {
+      "rule": "sol_009_invoke_signed",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 764,
+      "match": "invoke_signed("
+    },
+    "fff762f8398e19b8c6ffa8b372e4a410": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 771,
+      "match": "AccountInfo<"
+    },
+    "9376a5e6f998ef2d9a2f82e02aa2d8ed": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 772,
+      "match": "AccountInfo<"
+    },
+    "bd5c3528a28405b7e66173f1d2ba165b": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 773,
+      "match": "AccountInfo<"
+    },
+    "f97507085783065c9fb49314a065fb19": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/card_margin/src/pnft_asset.rs",
+      "line": 774,
+      "match": "AccountInfo<"
+    },
+    "7cf91d70fa1c3cc7cc2e1451c5f89712": {
+      "rule": "sol_014_unchecked_arithmetic",
+      "file": "programs/card_margin/src/state.rs",
+      "line": 13,
+      "match": "u64 = 500 * USDC;"
+    },
+    "88bbedcaa186bbc07a0086c9fc64ba42": {
+      "rule": "sol_014_unchecked_arithmetic",
+      "file": "programs/card_margin/src/state.rs",
+      "line": 14,
+      "match": "u64 = 5_000 * USDC;"
+    },
+    "f385d879e2eedef0c4382bbabc22c8de": {
+      "rule": "sol_014_unchecked_arithmetic",
+      "file": "programs/card_margin/src/state.rs",
+      "line": 15,
+      "match": "i64 = 31 * 86_400;"
+    }
+  }
+}

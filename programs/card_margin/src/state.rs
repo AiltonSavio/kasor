@@ -44,12 +44,12 @@ pub const VERSION_WITH_FORFEIT: u8 = 3;
 pub const SUPPORTED_VERSIONS: [u8; 2] = [VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];
 
 pub const fn is_supported_version(version: u8) -> bool {
-    let mut i = 0;
-    while i < SUPPORTED_VERSIONS.len() {
-        if SUPPORTED_VERSIONS[i] == version {
+    let mut remaining: &[u8] = &SUPPORTED_VERSIONS;
+    while let Some((&supported, rest)) = remaining.split_first() {
+        if supported == version {
             return true;
         }
-        i += 1;
+        remaining = rest;
     }
     false
 }

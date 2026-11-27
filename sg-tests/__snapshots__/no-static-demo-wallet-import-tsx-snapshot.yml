@@ -1,0 +1,12 @@
+id: no-static-demo-wallet-import-tsx
+snapshots:
+  "import { demoWallet } from \"@/lib/wallet/demo\"; export function C() { return <div>{String(demoWallet)}</div>; }":
+    labels:
+    - source: import { demoWallet } from "@/lib/wallet/demo";
+      style: primary
+      start: 0
+      end: 47
+    - source: "\"@/lib/wallet/demo\""
+      style: secondary
+      start: 27
+      end: 46
