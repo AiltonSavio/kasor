@@ -15,7 +15,8 @@ describe("a page transition skipped by the next one", () => {
       documentElement: { dataset },
       startViewTransition: (update: () => Promise<void>) => {
         void update();
-        return { ready: skipped(), finished: skipped() };
+        // every promise a transition carries can reject when it is skipped (Bombadil, 2026-11-27: "Uncaught (in promise) AbortError")
+        return { ready: skipped(), finished: skipped(), updateCallbackDone: skipped() };
       },
     });
     runPageTransition(() => {});

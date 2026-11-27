@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riptide — Brief: Card Margin</title>
+<style>@page { size: A4; margin: 12mm 13mm; }
+*{box-sizing:border-box}
+body{margin:0;color:#1a1a2e;background:#fff;font:13px/1.5 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:26px 28px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.dot{width:11px;height:11px;border-radius:50%;background:#14B8B6}
+.brand b{font-size:12px;letter-spacing:.5px;color:#0E7490;text-transform:uppercase}
+h1{font-size:22px;margin:5px 0 2px}
+.sub{color:#6b7280;margin:0 0 16px;font-size:12.5px}
+.sub b{color:#0E7490}
+h2{font-size:15px;margin:16px 0 6px;color:#111}
+h2 .n{color:#14B8B6;font-weight:800;margin-right:8px}
+p{margin:5px 0}
+ul{margin:4px 0 4px 2px;padding:0;list-style:none}
+li{margin:6px 0;padding-left:24px;position:relative}
+li .ic{position:absolute;left:0;top:0;font-weight:700}
+.ok{color:#15803d}.warn{color:#b45309}.key{color:#0E7490}
+.mut{color:#6b7280}
+code{background:#ecfbfa;color:#0E7490;padding:1px 5px;border-radius:5px;font-size:11.5px}
+.repro{background:#0f1117;color:#e6edf3;border-radius:10px;padding:10px 14px;font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow-x:auto}
+.hashes{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.foot{margin-top:16px;border-top:1px solid #eee;padding-top:9px;color:#6b7280;font-size:11.5px}
+b{color:#111}
+@media print{.wrap{padding:0;max-width:none}body{font-size:12.4px;line-height:1.42}h2{margin:11px 0 5px}li{margin:4px 0}.sub{margin-bottom:12px}.foot{margin-top:10px}}</style>
+</head>
+<body>
+<div class="wrap">
+<div class="brand"><span class="dot"></span><b>Riptide</b></div>
+<h1>Protocol assessment — Card Margin</h1>
+<p class="sub">Executive brief · simulation evidence over the declared region · Verdict: <b>ready_to_send</b> (declared)</p>
+<h2><span class="n">1</span>What we did</h2>
+<p>We ran <b>Riptide</b> — an economic stress-testing tool for Solana programs — as a guided-simulation sweep against <b>Card Margin</b>: <code>buyback_price_drop_bps sweep</code> (lending.v1) completed 24 of 24 swept iteration(s) under a fixed-seed policy.</p>
+<ul>
+<li><span class="ic mut">›</span>Risk objective: pool unrecovered principal and settlement-tier transition when Collector Crypt buyback quote prices drop between draw and settlement (local Ed25519 quote signer in cc_buyback policy; off-chain attestor availability and pNFT custody out of scope)</li>
+<li><span class="ic mut">›</span>Swept <code>buyback_price_drop_bps</code> (buyback price drop in basis points; 100 bps = 1.00%) across 0–4000.</li>
+<li><span class="ic mut">›</span>This was a custom guided-simulation stress sweep, not a catalog scenario: Riptide varied the named axis as an applied stress across 8 stress cell(s) (3 iteration(s) per cell), then reported invariant failure rates from 24 completed iteration(s).</li>
+<li><span class="ic mut">›</span>Lifecycle under test: <code>deposit_card</code>, <code>draw</code>, <code>settle</code>, <code>forfeit</code>, <code>claim</code>.</li>
+<li><span class="ic mut">›</span>A fired invariant is the declared risk signal for that stress cell; it is not audit signoff or a claim about untested flows.</li>
+<li><span class="ic mut">›</span>Deterministic execution under a fixed-seed policy — reproduce byte-for-byte with the commands in section 5.</li>
+</ul>
+<h2><span class="n">2</span>What we found</h2>
+<ul>
+<li><span class="ic ok">✓</span><b>Held — recommended parameter region (<code>buyback_price_drop_bps</code> in {0, 500, 1000, 1500, 2000}).</b> No declared invariant fired under the inputs that fell inside the recommended bounds. <span class="mut">Holds only within <code>buyback_price_drop_bps</code> in {0, 500, 1000, 1500, 2000} at or under the 5% failure-rate threshold; cells outside it are covered by the finding below.</span></li>
+<li><span class="ic warn">▲</span><b>Invariant failures rise with <code>buyback_price_drop_bps</code>.</b> 9 of 24 completed run(s) (37.5%) fired a declared invariant; the worst surface cell reached a 100% invariant-failure rate.</li>
+</ul>
+<h2><span class="n">3</span>What to do</h2>
+<ul>
+<li><span class="ic key">1</span>The declared invariant held while <code>buyback_price_drop_bps</code> stayed at or below 2000 and began to fire beyond that bound. This bounds the protocol's observed resilience to <code>buyback_price_drop_bps</code> under the tested configuration: a safe region observed at or under the 5% failure-rate threshold within the declared, fixed-seed swept region — an observed boundary, not a parameter to set.</li>
+</ul>
+<h2><span class="n">4</span>Scope &amp; limits</h2>
+<p class="mut">This assessment records simulation evidence observed within the campaign's declared, fixed-seed parameter region and run budget. It is evidence over that region only — not audit signoff, formal verification, complete protocol safety, or a prediction of mainnet behavior.</p>
+<ul>
+<li><span class="ic mut">›</span>Collector Crypt buyback quotes are signed deterministically by a local Ed25519 keypair installed at offset 72 of the checked-in cc_buyback policy fixture; Collector Crypt's off-chain quoting availability, attestor liveness, and mainnet market liquidity are out of scope.</li>
+<li><span class="ic mut">›</span>The sweep holds fixed a single Core Card loan (50 USDC opening quote, 7500 bps max_draw_bps = 37.50 USDC principal, 100 bps fee_bps = 0.375 USDC fee, 72-hour buyback window, 4-hour buffer, 1-hour recovery window, 7-day grace period) against a 300 USDC pool on one exogenous axis (buyback_price_drop_bps in {0, 500, 1000, 1500, 2000, 2500, 3000, 4000}).</li>
+<li><span class="ic mut">›</span>Simulation evidence covers the declared fixed-seed region only, not a mainnet prediction or audit signoff.</li>
+<li><span class="ic mut">›</span>pnft_lifecycle / reclaim / repay_forfeited / cc_stub_short_pay is out of scope: Out of scope for this single-axis Riptide Core lending surface; covered by Card Margin's LiteSVM integration and stateful proptest suites.</li>
+</ul>
+<h2><span class="n">5</span>Reproduce</h2>
+<div class="repro">riptide assess .riptide/assess-root</div>
+<p class="mut hashes">risk-surface.json sha256 afde9f41537321f000a4ed075ba4e613a38d7bc2b29744ca08dcd0f6c18fc785 · campaign digest b5171d4bde8c4e741130a6343c97249a89d8adf300123aa0610cefafb7851711</p>
+<p class="mut">The full technical report (<code>assessment.md</code>, <code>assessment.json</code>) accompanies this brief.</p>
+<div class="foot">Riptide · economic stress testing for Solana protocols · simulation evidence over the declared region, not an audit.</div>
+</div>
+</body>
+</html>

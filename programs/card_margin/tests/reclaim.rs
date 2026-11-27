@@ -165,7 +165,7 @@ fn a_reclaim_for_another_loan_number_is_refused_before_any_payment() {
     assert_eq!(s.w.h.token_balance(&s.player_token), DEBT);
 }
 
-/// Audit finding 3: Ana signs a Reclaim for Loan 1; another transaction closes that Loan; she deposits the Card again and
+/// Ana signs a Reclaim for Loan 1; another transaction closes that Loan; she deposits the Card again and
 /// draws Loan 2. The first Reclaim, still valid, used to repay Loan 2.
 #[test]
 fn a_reclaim_signed_for_one_loan_cannot_repay_a_later_loan_on_the_same_card() {

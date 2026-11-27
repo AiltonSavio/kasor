@@ -11,6 +11,7 @@
     "test": "vitest run",
     "verify": "biome check --error-on-warnings . && tsc --noEmit && vitest run",
     "e2e": "tsx scripts/e2e-devnet.ts",
+    "bombadil": "bash scripts/run-bombadil.sh",
     "check:dialogs": "node scripts/check-dialogs.mjs",
     "pack-core": "tsx scripts/pack-core-report.ts"
   },
@@ -29,6 +30,7 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "0.8.0",
     "@biomejs/biome": "^2.6.8",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

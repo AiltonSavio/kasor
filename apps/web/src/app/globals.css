@@ -1104,6 +1104,10 @@ a.btn {
   animation-duration: 4.2s;
 }
 
+.off-stage .pack-float {
+  animation: none;
+}
+
 @keyframes float {
   from {
     transform: translateY(2px);

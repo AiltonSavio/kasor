@@ -1,0 +1,33 @@
+id: no-mainnet-rpc-in-src-ts
+valid:
+  - 'const rpc = process.env.SOLANA_RPC_URL;'
+  - 'const devnet = "https://api.devnet.solana.com";'
+invalid:
+  - 'const rpc = "https://api.mainnet-beta.solana.com";'
+---
+id: no-mainnet-rpc-in-src-tsx
+valid:
+  - 'export function Rpc({ url }: { url: string }) { return <span>{url}</span>; }'
+invalid:
+  - 'export function Rpc() { return <span>{"https://api.mainnet-beta.solana.com"}</span>; }'
+---
+id: no-static-demo-wallet-import-ts
+valid:
+  - 'export async function load() { return await import("@/lib/wallet/demo"); }'
+invalid:
+  - 'import { demoWallet } from "@/lib/wallet/demo";'
+---
+id: no-static-demo-wallet-import-tsx
+valid:
+  - 'export function C() { const load = () => import("@/lib/wallet/demo"); return <button onClick={load} />; }'
+invalid:
+  - 'import { demoWallet } from "@/lib/wallet/demo"; export function C() { return <div>{String(demoWallet)}</div>; }'
+---
+id: refusal-tests-assert-error-name
+valid:
+  - 'assert_refused(res, "ForfeitNotOpen", "reason");'
+  - 'let err = res.unwrap_err(); assert!(err.contains("BadQuote"));'
+invalid:
+  - 'assert!(res.is_err());'
+  - 'res.unwrap_err();'
+  - 'res.expect_err("failed");'

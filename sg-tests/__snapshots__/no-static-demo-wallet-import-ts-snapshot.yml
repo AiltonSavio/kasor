@@ -1,0 +1,12 @@
+id: no-static-demo-wallet-import-ts
+snapshots:
+  "import { demoWallet } from \"@/lib/wallet/demo\";":
+    labels:
+    - source: import { demoWallet } from "@/lib/wallet/demo";
+      style: primary
+      start: 0
+      end: 47
+    - source: "\"@/lib/wallet/demo\""
+      style: secondary
+      start: 27
+      end: 46

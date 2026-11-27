@@ -22,11 +22,12 @@ pub fn migrate_config_handler(ctx: Context<MigrateConfig>) -> Result<()> {
     let new_len = 8 + Config::INIT_SPACE;
     let old = {
         let data = info.try_borrow_data()?;
-        require!(
-            data.len() >= 9 && data[..8] == *Config::DISCRIMINATOR,
-            CardMarginError::UnknownConfigLayout
-        );
-        match (data[8], data.len()) {
+        let version = data
+            .get(8)
+            .copied()
+            .filter(|_| data.get(..8) == Some(Config::DISCRIMINATOR))
+            .ok_or(CardMarginError::UnknownConfigLayout)?;
+        match (version, data.len()) {
             (CONFIG_VERSION, len) if len == new_len => {
                 let current = Config::try_deserialize(&mut &data[..])?;
                 require_keys_eq!(
@@ -36,8 +37,11 @@ pub fn migrate_config_handler(ctx: Context<MigrateConfig>) -> Result<()> {
                 );
                 return Ok(());
             }
-            (1, CONFIG_V1_LEN) => ConfigV1::deserialize(&mut &data[8..])
-                .map_err(|_| error!(CardMarginError::UnknownConfigLayout))?,
+            (1, CONFIG_V1_LEN) => {
+                let mut body = data.get(8..).ok_or(CardMarginError::UnknownConfigLayout)?;
+                ConfigV1::deserialize(&mut body)
+                    .map_err(|_| error!(CardMarginError::UnknownConfigLayout))?
+            }
             _ => return err!(CardMarginError::UnknownConfigLayout),
         }
     };
@@ -80,7 +84,10 @@ pub fn migrate_config_handler(ctx: Context<MigrateConfig>) -> Result<()> {
         forfeited_unpaid: 0,
     };
     let mut data = info.try_borrow_mut_data()?;
-    data[8..].fill(0);
-    migrated.serialize(&mut &mut data[8..])?;
+    let mut body = data
+        .get_mut(8..)
+        .ok_or(CardMarginError::UnknownConfigLayout)?;
+    body.fill(0);
+    migrated.serialize(&mut body)?;
     Ok(())
 }

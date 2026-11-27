@@ -3,7 +3,7 @@
 import { address } from "@solana/kit";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchBuyback, packOf, stashedReveal } from "@/lib/cardData";
+import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
@@ -60,7 +60,7 @@ export function CardScreen({ card }: { card: string }) {
     async function read() {
       const cardAddress = address(card);
       // The three reads do not depend on each other, so they start together; a Drawn Loan answers without the other two.
-      const infoRead = fetchCardInfo(cardAddress);
+      const infoRead = fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined);
       const buybackRead = fetchBuyback(card);
       infoRead.catch(() => undefined);
       buybackRead.catch(() => undefined);
@@ -69,11 +69,7 @@ export function CardScreen({ card }: { card: string }) {
       const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
       // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
-      const mine = loan
-        ? loan.player === viewer
-        : info.standard !== "unsupported"
-          ? info.owner === viewer
-          : stashed !== undefined && viewer !== undefined;
+      const mine = isMine({ loan, info, stashed: stashed !== undefined, viewer });
       if (!mine || !buyback?.available) {
         // Straight after a rip a node that has not caught up yet can still show the Card with the machine: ask again
         // rather than take the Card's screen away, and keep what the rip knew if the reads never agree.

@@ -9,3 +9,9 @@ AGENTS.md
 CLAUDE.md
 **/*-keypair.json
 apps/service/.vitest/
+
+# Riptide run state (auto-added by riptide init)
+.riptide/runs/
+.riptide/last-run.json
+.riptide/sim/target/
+.riptide/sim/artifacts/*/rerun.sh

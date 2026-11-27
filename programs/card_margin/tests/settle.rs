@@ -780,7 +780,7 @@ fn spl_transfer(
     }
 }
 
-/// Audit finding 1 (Opus, Astra): anyone sends one base unit of USDC to the Custody's account. The sale pays
+/// Anyone sends one base unit of USDC to the Custody's account. The sale pays
 /// exactly the price and the account used to be closed with the unit still in it, which SPL Token refuses.
 #[test]
 fn one_unit_of_usdc_in_the_custody_account_does_not_block_a_settle() {
@@ -853,7 +853,7 @@ fn set_account_owner(
     }
 }
 
-/// Audit finding 2 (Opus, Astra): the Player hands their USDC account to another key with SPL Token's
+/// The Player hands their USDC account to another key with SPL Token's
 /// `SetAuthority`, which made the Settle Bot's account creation fail. The Bot now never touches that account.
 #[test]
 fn a_player_who_reassigns_their_usdc_account_cannot_block_the_settle_bot_and_claims_later() {
@@ -945,7 +945,7 @@ fn the_same_double_paying_exactly_settles() {
     assert!(loan(&s.w, &s.card).is_none());
 }
 
-/// Re-audit (Opus): a stranger who passes the Player's own USDC account, here frozen, as `player_destination` still
+/// A stranger who passes the Player's own USDC account, here frozen, as `player_destination` still
 /// pays the Claim account. The program never reads what a stranger passes there.
 #[test]
 fn a_stranger_who_passes_the_players_own_account_still_pays_the_claim_account() {
@@ -992,7 +992,7 @@ fn a_stranger_settles_after_the_forfeiture_opened_and_a_later_forfeit_finds_no_l
     assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
 }
 
-/// Audit (Opus) coverage: a version 1 Loan keeps Settle as well as Reclaim.
+/// A version 1 Loan keeps Settle as well as Reclaim.
 #[test]
 fn a_version_1_loan_can_still_be_settled_by_its_player() {
     let mut s = drawn();

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c777798f92334576468fee8705e6703fb7c226c694042584f031ea195f8bd0ad # shrinks to ops = [Deposit { slot: 0 }, Draw { slot: 0, principal_usdc: 12, price_usdc: 28, window_hours: 62 }, Draw { slot: 2, principal_usdc: 20, price_usdc: 86, window_hours: 38 }, Settle { slot: 1, by_player: false, price_usdc: 51 }, Claim { player_idx: 1 }, FundPool { amount_usdc: 16 }, Draw { slot: 2, principal_usdc: 18, price_usdc: 73, window_hours: 56 }, WarpTime { delta_secs: 244800 }, WithdrawPool { amount_usdc: 46 }, Settle { slot: 0, by_player: false, price_usdc: 67 }]

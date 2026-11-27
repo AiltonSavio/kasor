@@ -166,7 +166,7 @@ fn the_refusals_name_their_reason_and_change_nothing() {
     let payer = s.funded(1_000_000_000);
     s.w.h.set_token_amount(&s.player_usdc, DEBT - 1);
     let result = s.reclaim(&payer, 1);
-    result.expect_err("a debt that cannot be paid");
+    assert_refused(result, "insufficient funds", "a debt that cannot be paid");
     assert!(pnft_is_with(&s, &s.k.custody_token.clone()));
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 }

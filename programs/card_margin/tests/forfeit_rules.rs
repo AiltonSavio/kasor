@@ -29,8 +29,14 @@ fn a_loan_can_be_forfeited_seven_days_after_the_later_of_the_window_end_and_72_h
 #[test]
 fn the_opening_time_uses_checked_arithmetic() {
     let drawn = 1_000_000;
-    assert!(forfeit_start(i64::MAX, drawn).is_err());
-    assert!(forfeit_start(0, i64::MAX).is_err());
+    let err_window = forfeit_start(i64::MAX, drawn)
+        .expect_err("window_end overflow")
+        .to_string();
+    assert!(err_window.contains("ForfeitNotOpen"), "{err_window}");
+    let err_drawn = forfeit_start(0, i64::MAX)
+        .expect_err("drawn_at overflow")
+        .to_string();
+    assert!(err_drawn.contains("ForfeitNotOpen"), "{err_drawn}");
     assert_eq!(
         forfeit_start(i64::MAX - 604_800, drawn).unwrap(),
         i64::MAX,

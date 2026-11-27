@@ -840,7 +840,7 @@ fn a_forfeiture_still_works_when_the_players_account_has_become_executable() {
     assert_eq!(lamports(&f.s, &f.s.player.pubkey()), player + rent);
 }
 
-// ---------------------------------------------------------------- audit additions
+// ---------------------------------------------------------------- further cases
 
 /// Removing `has_one = player` would pass every other test: a stranger's account named as the Player is refused.
 #[test]
@@ -970,7 +970,7 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     assert_eq!(loan(&f.s.w, &f.s.card).unwrap().state, LoanState::Drawn);
 }
 
-/// Row 1 of the recheck: an executable, loader-owned Player account together with a receipt account that can be closed.
+/// an executable, loader-owned Player account together with a receipt account that can be closed.
 /// The receipt account closes to the caller and only the Loan's rent reaches the Player, so nothing is ever credited to
 /// the Player's wallet by a call into another program (the runtime does not copy an executable account's balance back
 /// after such a call, which made the first version fail with `UnbalancedInstruction`).

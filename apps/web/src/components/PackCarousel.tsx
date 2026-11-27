@@ -61,6 +61,9 @@ function usePrefersReducedMotion() {
  * flick carries on), by arrow keys and by tapping a neighbour. The position is a spring that keeps its velocity when
  * interrupted. Only transforms and opacity move; with reduced motion the packs switch at once.
  */
+/** How many packs on each side of the chosen one are mounted: past 2.6 a slot is fully faded, the rest is room for a flick. */
+const RENDER_SPAN = 4;
+
 export function PackCarousel({
   packs,
   index,
@@ -110,6 +113,9 @@ export function PackCarousel({
       el.style.opacity = String(s.opacity);
       el.style.zIndex = String(s.z);
       el.style.visibility = s.opacity === 0 ? "hidden" : "visible";
+      // A pack out of sight does not float: thirty packs bobbing at once kept the browser making and dropping thousands of
+      // nodes every few seconds (Bombadil's dom_nodes bound, 2026-11-27), for packs nobody can see.
+      el.classList.toggle("off-stage", s.opacity === 0);
       el.style.setProperty("--near", nearness(i - pos).toFixed(3));
     });
     if (light.current) {
@@ -162,9 +168,12 @@ export function PackCarousel({
     return () => observer.disconnect();
   }, []);
 
+  // A pack mounted as the choice moves (only packs near `index` exist) is placed before it is painted.
+  const mounted = useRef(-1);
   useLayoutEffect(() => {
+    mounted.current = index;
     apply();
-  }, [apply]);
+  }, [apply, index]);
 
   // The parent changed the selected pack (arrow key, tap, dots): move there.
   useEffect(() => {
@@ -274,27 +283,31 @@ export function PackCarousel({
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
       >
-        {packs.map((pack, i) => (
-          <div
-            key={pack.code}
-            className="carousel-item"
-            data-pack={i}
-            ref={(el) => {
-              items.current[i] = el;
-            }}
-            aria-hidden={i !== index}
-          >
-            <div className={i === index ? "pack-lift selected" : "pack-lift"}>
-              <div className="vault-case">
-                <div className="vault-pack">
-                  <div className="pack-float">
-                    <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
+        {packs.map((pack, i) =>
+          // Only the packs near the chosen one exist: the rest are out of sight (a slot fades out 2.6 packs away), and thirty
+          // mounted packs made the page heavy to remount on every chip switch (Bombadil's dom_nodes bound, 2026-11-27).
+          Math.abs(i - index) > RENDER_SPAN ? null : (
+            <div
+              key={pack.code}
+              className="carousel-item"
+              data-pack={i}
+              ref={(el) => {
+                items.current[i] = el;
+              }}
+              aria-hidden={i !== index}
+            >
+              <div className={i === index ? "pack-lift selected" : "pack-lift"}>
+                <div className="vault-case">
+                  <div className="vault-pack">
+                    <div className="pack-float">
+                      <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        ))}
+          ),
+        )}
       </div>
       <p className="visually-hidden" aria-live="polite">
         {packs[index]
