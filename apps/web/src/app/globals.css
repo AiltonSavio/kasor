@@ -2203,12 +2203,6 @@ html.dialog-open {
   width: var(--art-w);
 }
 
-/* the spotlight starts at the stage's top: the pack's name and facts above it stay clear */
-.pack-stage .vault-beam {
-  top: -8px;
-  height: calc(var(--stage-h) + 8px);
-}
-
 .pack-stage .pack-face {
   -webkit-box-reflect: below 6px linear-gradient(transparent 80%, rgb(0 0 0 / 0.35));
 }

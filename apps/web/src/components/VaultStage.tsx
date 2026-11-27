@@ -11,9 +11,12 @@ export function VaultStage({
   className,
   glow,
   lightRef,
+  spotlight = true,
   children,
 }: {
   className?: string;
+  /** The overhead spotlight; a pack's own page has none (Ailton, 2026-11-26: "remove the little light above the pack"). */
+  spotlight?: boolean;
   glow?: Rgb;
   lightRef?: Ref<HTMLDivElement>;
   children: ReactNode;
@@ -22,7 +25,7 @@ export function VaultStage({
     <div className={className ? `vault-stage ${className}` : "vault-stage"}>
       <div className="stage-door" aria-hidden="true" />
       <div className="stage-floor" aria-hidden="true" />
-      <div className="vault-beam" aria-hidden="true" />
+      {spotlight ? <div className="vault-beam" aria-hidden="true" /> : null}
       <div
         className="stage-light"
         ref={lightRef}

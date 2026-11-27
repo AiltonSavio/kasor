@@ -82,7 +82,7 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
           <h1 className="pack-title">{pack.name}</h1>
           <PackFacts pack={pack} />
           <PackBorrow pack={pack} />
-          <VaultStage className="pack-stage" glow={hexToRgb(accentFor(pack.price))}>
+          <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
             <div className="pack-page-art">
               <PackArt pack={pack} accent={accentFor(pack.price)} />
             </div>

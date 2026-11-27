@@ -231,7 +231,7 @@ export function PackPageSkeleton() {
       <p className="pack-borrow">
         <SkLine width="17em" />
       </p>
-      <VaultStage className="pack-stage">
+      <VaultStage className="pack-stage" spotlight={false}>
         <div className="pack-page-art">
           <Skeleton className="sk-pack" />
         </div>

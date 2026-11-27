@@ -31,4 +31,20 @@ describe("the vault stage", () => {
       expect(src).toContain("<VaultStage");
     }
   });
+
+  it("a pack's own page has no spotlight; the main page keeps its own", () => {
+    const html = renderToStaticMarkup(
+      <VaultStage className="pack-stage" spotlight={false} glow={[1, 2, 3]}>
+        <span />
+      </VaultStage>,
+    );
+    expect(html).not.toContain("vault-beam");
+    for (const layer of ["stage-door", "stage-floor", "stage-light"]) expect(html).toContain(layer);
+    for (const file of ["PackDetailScreen.tsx", "Skeletons.tsx"]) {
+      const src = readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
+      expect(src).toMatch(/<VaultStage className="pack-stage" spotlight=\{false\}/);
+    }
+    const carousel = readFileSync(new URL("../src/components/PackCarousel.tsx", import.meta.url), "utf8");
+    expect(carousel).not.toContain("spotlight={false}");
+  });
 });
