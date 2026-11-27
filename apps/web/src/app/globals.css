@@ -4029,6 +4029,17 @@ body:has(.pinned-bar) {
   grid-column: 2;
   grid-row: 2;
   justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* a long outcome (a team's name) is cut with an ellipsis inside its own column; it never runs under the figure beside it */
+.yours-tag .pill-tag {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
 }
 
 .yours-result {
@@ -6246,6 +6257,11 @@ html[data-vt="back"]::view-transition-new(root) {
   margin: 0;
   font-weight: 600;
   font-size: 17px;
+}
+
+/* the explorer icon's larger touch area stays inside its row: it ends the row, so it grows to the left and no further than the row's own height */
+.sale-split .explorer-icon::after {
+  inset: -8px 0 -8px -16px;
 }
 
 .sale-split .sale-received {
