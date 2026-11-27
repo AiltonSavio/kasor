@@ -43,9 +43,17 @@ describe("the Card's image is fetched while the Buyback Price is still being pri
         throw new Error(`unexpected ${url}`);
       }),
     );
-    const rip = ripPack(wallet, "pokemon_25", () => undefined);
+    const known: string[] = [];
+    const rip = ripPack(
+      wallet,
+      "pokemon_25",
+      () => undefined,
+      (card) => known.push(card.address),
+    );
     await vi.waitFor(() => expect(calls.some((u) => u.includes("/buyback/available"))).toBe(true));
     expect(calls.some((u) => u.includes(`/api/card-image?url=${encodeURIComponent(IMAGE)}`))).toBe(true);
+    // The Card is handed on while its price is still awaited, so its facts and its screen load during that wait, not after it.
+    expect(known).toEqual(["Card1111111111111111111111111111111111111111"]);
     releasePrice(json({ available: true, amount: 51_000_000 }));
     // The Reveal names the machine that was ripped (phone test 2026-11-26, defect 4: its ranges are that machine's own).
     expect((await rip).packType).toBe("pokemon_25");

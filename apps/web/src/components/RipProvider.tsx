@@ -13,6 +13,7 @@ import {
 import type { Reveal } from "@/lib/flow";
 import { accentFor, type Pack } from "@/lib/packs";
 import { fetchRipFacts, ripDetails } from "@/lib/ripDetails";
+import { ripMark } from "@/lib/ripTiming";
 import { tickerLine } from "@/lib/ticker";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import { Rip3D, type RipCard } from "./rip3d/Rip3D";
@@ -21,6 +22,8 @@ import { Rip3D, type RipCard } from "./rip3d/Rip3D";
 export type RipController = {
   /** One plain line while the pack is held ("Approve in your wallet"). */
   setStatus: (line: string) => void;
+  /** The Card is known before it is delivered: its facts and its texture are read now, so the rip does not wait for them later. */
+  expect: (card: { address: string; imageUrl?: string }) => void;
   /** The Card has arrived: the Card's own screen is opened (`open`), and the rip hands over to it when it is drawn. */
   deliver: (reveal: Reveal, open: () => void) => void;
   /** The purchase failed: the rip ends at once. */
@@ -41,6 +44,8 @@ type Active = {
   pack: Pack;
   status: string;
   reveal?: Reveal;
+  /** The Card's image, known before the Reveal. */
+  image?: string;
   facts?: { label: string; value: string }[];
 };
 
@@ -64,11 +69,24 @@ export function RipProvider({ children }: { children: ReactNode }) {
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setActive({ id, pack, status: "" });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
+    let asked: string | undefined;
+    const askFacts = (card: string) => {
+      if (asked === card) return;
+      asked = card;
+      void fetchRipFacts(card).then((facts) => {
+        ripMark("facts");
+        mine((a) => ({ ...a, facts }));
+      });
+    };
     return {
       setStatus: (line) => mine((a) => ({ ...a, status: line })),
+      expect: (card) => {
+        mine((a) => ({ ...a, image: card.imageUrl }));
+        askFacts(card.address);
+      },
       deliver: (reveal, open) => {
         mine((a) => ({ ...a, reveal }));
-        void fetchRipFacts(reveal.card.address).then((facts) => mine((a) => ({ ...a, facts })));
+        askFacts(reveal.card.address);
         open();
       },
       fail: () => setActive((a) => (a?.id === id ? undefined : a)),
@@ -98,7 +116,11 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
   // The Card is handed to the rip only when its own screen has drawn the slab, so the rip knows exactly where to land.
   useEffect(() => {
     if (!active.reveal || onScreen) return;
-    const t = setInterval(() => slabOnScreen() && setOnScreen(true), 80);
+    const t = setInterval(() => {
+      if (!slabOnScreen()) return;
+      ripMark("slab-shown");
+      setOnScreen(true);
+    }, 80);
     return () => clearInterval(t);
   }, [active.reveal, onScreen]);
   const factsSettled = active.facts !== undefined;
@@ -116,6 +138,7 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
       category={active.pack.category.label}
       accent={accentFor(active.pack.price)}
       card={card}
+      expectImage={active.reveal?.card.imageUrl ?? active.image}
       status={active.status}
       reducedMotion={reduced}
       getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}

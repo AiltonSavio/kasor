@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CcError } from "../src/lib/cc";
-import { emptyPackMessage, ripPack } from "../src/lib/flow";
+import { nextInCategory, refusalMessage, ripPack } from "../src/lib/flow";
+import { candidates, parseMachines } from "../src/lib/packs";
+import machines from "./fixtures/pack-core-machines-devnet.json";
 
 const wallet = {
   name: "test",
@@ -36,8 +38,51 @@ describe("ripping the chosen pack", () => {
     expect((error as CcError).machineEmpty).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+});
 
-  it("the plain message names the pack", () => {
-    expect(emptyPackMessage("One Piece Pack")).toBe("The One Piece Pack just ran out. Choose another pack.");
+describe("a rip the machine refuses: no money moves, the Player reads why and is offered the next pack", () => {
+  for (const [details, kind] of [
+    ["Machine is empty", "empty"],
+    ["Machine is low", "empty"],
+    ["Machine is off", "off"],
+  ] as const) {
+    it(`"${details}" stops before the wallet is asked to sign or anything is submitted`, async () => {
+      const urls: string[] = [];
+      const signTransaction = vi.fn(async (tx: Uint8Array) => tx);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          urls.push(String(url));
+          return new Response(JSON.stringify({ error: "Internal server error", details }), { status: 500 });
+        }),
+      );
+      const error = await ripPack(
+        { ...(wallet as object), signTransaction } as never,
+        "pokemon_250",
+        () => undefined,
+      ).catch((e) => e);
+      expect(error).toBeInstanceOf(CcError);
+      expect((error as CcError).refusal).toBe(kind);
+      expect(signTransaction).not.toHaveBeenCalled();
+      expect(urls.every((u) => u.includes("generatePack"))).toBe(true);
+    });
+  }
+
+  it("says the pack sold out or is paused, never a raw error", () => {
+    expect(refusalMessage("empty", "One Piece Pack")).toBe("This One Piece Pack just sold out.");
+    expect(refusalMessage("off", "One Piece Pack")).toBe("This One Piece Pack is paused for now.");
+  });
+
+  it("offers the next pack of the same category: the next price up, else the nearest below, never itself", () => {
+    const list = candidates(parseMachines(machines));
+    const onePiece = list.filter((p) => p.category.id === "onepiece");
+    const from = onePiece[1];
+    const next = nextInCategory(list, from?.code ?? "");
+    expect(next?.category.id).toBe("onepiece");
+    expect(next?.code).not.toBe(from?.code);
+    expect(next?.code).toBe(onePiece[2]?.code);
+    const last = onePiece.at(-1);
+    expect(nextInCategory(list, last?.code ?? "")?.code).toBe(onePiece.at(-2)?.code);
+    expect(nextInCategory([], "x")).toBeUndefined();
   });
 });

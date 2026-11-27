@@ -1,18 +1,15 @@
 import { becomesOursAt, formatDay } from "@/lib/becomesOurs";
 import { formatDeadline } from "@/lib/borrow";
 import { titleSize } from "@/lib/cardName";
-import { NETWORK } from "@/lib/config";
-import { formatCountdown } from "@/lib/live";
 import type { OpenLoan } from "@/lib/loans";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { positionState } from "@/lib/position";
 import { betSummary, type StoredBet } from "@/lib/predict/store";
-import { formatCents } from "@/lib/predict/view";
-import { describeBet } from "@/lib/predict/words";
+import { claimLabel } from "@/lib/predict/words";
 import type { BetRead } from "@/lib/predictRun";
 import type { Receipt } from "@/lib/receipts";
 import { useCardNames } from "@/lib/useCardNames";
-import { BigNumber } from "./BigNumber";
+import { BetPanel, isSimulated, MarketClosesTile } from "./BetPanel";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
@@ -20,7 +17,6 @@ import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pending } from "./Pending";
-import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 
@@ -43,8 +39,6 @@ type Props = {
   onGiveUp: () => void;
 };
 
-const cents = (price: bigint | null) => (price === null ? "—" : formatCents(price));
-
 /** A Card on loan with a bet on a prediction market: the same page as a perp's, with the bet's own facts and states. */
 export function PredictionLoan(p: Props) {
   const nameOf = useCardNames([{ card: p.loan.card, name: p.name }]);
@@ -53,12 +47,8 @@ export function PredictionLoan(p: Props) {
   const owed = loan.principal + loan.fee;
   const left = loan.deadline - p.now;
   const oursAt = becomesOursAt(loan.windowEnd, loan.drawnAt);
-  const words = describeBet(read.state, read.figures.pnlUsd);
   const glow = read.figures.pnlUsd === null ? undefined : positionState(read.figures.pnlUsd);
-  const summary = bet.kind === "failed" ? undefined : betSummary(bet);
   const f = read.figures;
-  /** Only a bet placed through the API has a transaction of its own; a sandbox stand-in has none, so no link is shown for it. */
-  const betSignature = bet.kind === "order" && bet.signature !== "" ? bet.signature : undefined;
 
   return (
     <div className="card-page">
@@ -74,52 +64,12 @@ export function PredictionLoan(p: Props) {
             {name}
           </h1>
 
-          {words.big ? (
-            <BigNumber label={words.big.label} value={words.big.text} tone={words.big.tone} />
-          ) : (
-            <BigNumber label={words.label} value="—" />
-          )}
-          <p className="bet-state" aria-live="polite">
-            <strong>{words.label}.</strong> {bet.kind === "failed" ? bet.message : words.line}
-          </p>
-
-          {summary ? (
-            <div className="perp-tags">
-              <Pill tone={summary.isYes ? "profit" : "loss"}>{summary.label}</Pill>
-              <span className="bet-title">{summary.title}</span>
-            </div>
-          ) : null}
-
-          {summary ? (
-            <div className="stat-row">
-              <Tile
-                label="Stake"
-                value={formatUsdc(summary.amount)}
-                info={
-                  <ExplorerLink
-                    signature={betSignature}
-                    network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-                    what="bet"
-                  />
-                }
-              />
-              <Tile label="Entry price" value={cents(f.entryPriceUsd)} />
-              <Tile label="Price now" value={cents(f.markPriceUsd)} />
-              <Tile
-                label="Pays if right"
-                value={f.paysIfRightUsd === null ? "—" : formatUsdc(f.paysIfRightUsd)}
-              />
-            </div>
-          ) : null}
+          <BetPanel bet={bet} read={read} now={p.now} loanOpen />
 
           <div className="stat-row">
-            {summary ? (
-              <Tile
-                label="Market closes"
-                value={formatDeadline(summary.closeTime)}
-                chip={summary.closeTime > p.now ? formatCountdown(summary.closeTime - p.now) : undefined}
-              />
-            ) : null}
+            {bet.kind === "failed" ? null : (
+              <MarketClosesTile closeTime={betSummary(bet).closeTime} now={p.now} />
+            )}
             <Tile
               label="Repay by"
               value={formatDeadline(loan.deadline)}
@@ -143,7 +93,7 @@ export function PredictionLoan(p: Props) {
             <Tile
               label="Owed"
               wide
-              value={formatUsdc(owed)}
+              value={formatOwed(owed)}
               info={
                 <ExplorerLink
                   signature={p.receipt?.signature}
@@ -160,7 +110,7 @@ export function PredictionLoan(p: Props) {
                 The automatic sale has not gone through
               </h2>
               <p className="overdue-text">
-                You owe {formatUsdc(owed)}. Repay it to keep the Card, or give the Card up and it is sold for
+                You owe {formatOwed(owed)}. Repay it to keep the Card, or give the Card up and it is sold for
                 what Collector Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
               </p>
             </section>
@@ -183,7 +133,11 @@ export function PredictionLoan(p: Props) {
                 disabled={!p.isPlayer || p.busy !== undefined}
                 onClick={p.onClaim}
               >
-                {p.busy === "claim" ? "Claiming" : `Claim ${formatUsdc(f.paysIfRightUsd ?? 0n)}`}
+                {p.busy === "claim" ? (
+                  <Pending>Claiming</Pending>
+                ) : (
+                  claimLabel(formatUsdc(f.paysIfRightUsd ?? 0n), isSimulated(bet))
+                )}
               </button>
             ) : null}
             <button
@@ -192,7 +146,7 @@ export function PredictionLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
-              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatUsdc(owed)}`}
+              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
             </button>
             <button
               type="button"

@@ -163,16 +163,19 @@ export async function loadYours(player: Address): Promise<Yours> {
 
 /** Loads `loadYours` for a connected wallet, and again when `refresh` is called. */
 export function useYours(player: string | undefined) {
-  const [yours, setYours] = useState<Yours>();
+  // What was read is kept with the wallet it was read for: after a switch of wallet the last one's Cards are not shown (nor
+  // counted against the new wallet's bets) while the new one's are still loading.
+  const [read, setRead] = useState<{ player: string; yours: Yours }>();
   const [error, setError] = useState<string>();
   const refresh = useCallback(async () => {
     if (!player) {
-      setYours(undefined);
+      setRead(undefined);
       return;
     }
     try {
       setError(undefined);
-      setYours(await loadYours(address(player)));
+      const yours = await loadYours(address(player));
+      setRead({ player, yours });
     } catch {
       setError("Could not read your Cards. Try again in a moment.");
     }
@@ -180,5 +183,5 @@ export function useYours(player: string | undefined) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  return { yours, error, refresh };
+  return { yours: read && read.player === player ? read.yours : undefined, error, refresh };
 }

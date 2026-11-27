@@ -34,7 +34,6 @@ const PRESSABLE = [
   ".predict-back",
   ".link",
   ".link-btn",
-  ".wordmark",
   ".menu-item",
   ".explorer-icon",
   ".yours-row",
@@ -48,7 +47,16 @@ const PRESSABLE = [
   ".chip",
 ];
 
+/** Pressable but deliberately still under the pointer: the header's seal and "Kasor" (Ailton, 2026-11-26: "the logo on the top left
+ * doesn't need to have a hover effect"). It keeps its keyboard focus ring. */
+const STILL = [".wordmark", ".wordmark-seal"];
+
 describe("on a desktop, everything pressable answers the pointer", () => {
+  it.each(STILL)("%s has no hover style at all", (cls) => {
+    const named = hoverSelectors.split("\n").filter((sel) => sel.includes(cls));
+    expect(named).toEqual([]);
+  });
+
   it.each(PRESSABLE)("%s has a hover state", (cls) => {
     expect(hoverSelectors).toContain(cls);
   });

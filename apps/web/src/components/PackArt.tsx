@@ -1,7 +1,9 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { type CSSProperties, useState } from "react";
 import { packArtFor, packInkFor } from "@/lib/packArt";
 import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
-import type { Pack } from "@/lib/packs";
+import { formatPrice, type Pack } from "@/lib/packs";
 import { SEAL_KNOCKOUT } from "@/lib/seal";
 
 const TEETH = 22;
@@ -19,20 +21,29 @@ const CRIMP = (() => {
 })();
 
 /**
- * Our own pack art, drawn in CSS and tinted by the pack's accent: foil, a crimped edge, a sheen, the category and the
- * price. One look per price point; a PNG per price replaces the drawing once the art exists in `public/packs/`.
+ * A pack: its pouch art (every price wears one, `packArtFor`) with its own lettering. The CSS foil, tinted by the pack's accent,
+ * stands in only when the image cannot be loaded.
  */
 export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
-  const art = packArtFor(pack.price);
-  const style = { "--accent": accent, clipPath: art ? undefined : CRIMP } as CSSProperties;
+  const [failed, setFailed] = useState(false);
   const category = pack.category.label;
-  if (art) return <PackFace src={art} price={pack.price} category={category} />;
+  if (!failed) {
+    return (
+      <PackFace
+        src={packArtFor(pack.price)}
+        price={pack.price}
+        category={category}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  const style = { "--accent": accent, clipPath: CRIMP } as CSSProperties;
   return (
     <div className="pack" style={style} aria-hidden="true">
       <span className="pack-foil" />
       <span className="pack-sheen" />
       <span className="pack-category">{category}</span>
-      <span className="pack-price">${pack.price}</span>
+      <span className="pack-price">{formatPrice(pack.price)}</span>
       <span className="pack-label">Pack</span>
     </div>
   );
@@ -48,7 +59,10 @@ export function PackFace({
   category,
   className,
   style,
+  onError,
 }: {
+  /** The image could not be loaded. */
+  onError?: () => void;
   src: string;
   price: number;
   category?: string;
@@ -64,7 +78,7 @@ export function PackFace({
       aria-hidden="true"
     >
       {/* biome-ignore lint/performance/noImgElement: static pack art, sized by its container */}
-      <img src={src} alt="" draggable={false} />
+      <img src={src} alt="" draggable={false} onError={onError} />
       <svg
         viewBox={`0 0 ${PACK_W} ${PACK_H}`}
         aria-hidden="true"

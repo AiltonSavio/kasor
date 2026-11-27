@@ -1,11 +1,11 @@
-// The pack list: Collector Crypt's machines, narrowed to the ones that can be ripped right now. A machine's stock does
-// not say so (devnet's pokemon_250 lists 424 common cards and answers "Machine is empty"), so the server asks
-// `generatePack` with a throwaway address, in the background and under the probes' own share of Collector Crypt's limit
-// (`probeLimiter`), and caches the answer: a success for two hours, a refusal for thirty minutes. Devnet only: a mainnet build
-// sends no made-up pack requests and decides by stock (see `packPolicy`). A rip that finds a machine empty drops it at once
-// (`markEmpty`).
-import { generateKeyPairSigner } from "@solana/kit";
-import { CC_API, NETWORK } from "../lib/config";
+// The pack list: Collector Crypt's machines, narrowed to the ones that can be ripped right now.
+// - Switched off: read-only, from GET /api/status (a machine "closed" there answers generatePack with "Machine is off").
+// - Empty: no read-only signal exists (devnet's pokemon_250 is "open" with stock in every tier and answers "Machine is empty"), so
+//   a machine with no known answer, or one last found empty more than six hours ago, is asked with an unpaid `generatePack` from
+//   one fixed address, in the background, at most three times an hour (`probeLimiter`). A machine known to rip is never asked
+//   again: a rip that finds it empty or off says so before any payment and records it (`markEmpty`).
+// Answers persist across restarts (probeStore). Devnet only: a mainnet build sends no made-up pack requests (see `packPolicy`).
+import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
 import {
   candidates,
@@ -19,28 +19,31 @@ import {
 import { attestorCapabilities } from "./attestor";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
 import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";
+import { logProbe, type Probe, saveProbes, startingProbes } from "./probeStore";
 
-type Probe = { rippable: boolean; at: number };
-const cache = new Map<string, Probe>();
+/** The probes' answers, seeded from the last known ones (checked-in and saved) so a restart offers what was known to rip. */
+let cache: Map<string, Probe> = startingProbes(NETWORK);
+/** Whether answers are kept for the next start; a test's own answers never are. */
+let persist = NETWORK === "devnet";
+const remember = (code: string, probe: Probe) => {
+  cache.set(code, probe);
+  if (persist) saveProbes(NETWORK, cache);
+};
 /** Machines with a probe under way, so one machine is never asked twice at once. */
 const probing = new Set<string>();
-const OK_MS = 2 * 3_600_000;
-const REFUSED_MS = 30 * 60_000;
+/** A machine last found empty is asked again after this long: restocks are rare, and an empty answer makes no pending pack. */
+const EMPTY_RECHECK_MS = 6 * 3_600_000;
 /** How many machines are checked at once: enough for a quick list, few enough not to burst the service's limit. */
 const AT_ONCE = 4;
 
-const fresh = (p: Probe | undefined, now: number) => p && now - p.at < (p.rippable ? OK_MS : REFUSED_MS);
+/** Whether a machine should be asked: never answered, or last found empty long enough ago. A machine known to rip never is. */
+export const needsProbe = (p: Probe | undefined, now: number) =>
+  p === undefined || (!p.rippable && now - p.at >= EMPTY_RECHECK_MS);
 
 /**
- * A fresh address with no funds and no kept key, for one probe: `generatePack` for it builds an unpaid pack that is never paid.
- * One fixed probe address collected those until Collector Crypt refused it ("Too many pending packs"), and every probe was then
- * unknown, so no machine could be found empty or switched off.
+ * True when generatePack answers with a transaction; false when the machine says it is empty, low or off; undefined when it could
+ * not be asked, including "Too many pending packs" (the fixed address's unpaid packs not yet expired): the last known answer stands.
  */
-async function throwawayAddress(): Promise<string> {
-  return (await generateKeyPairSigner()).address;
-}
-
-/** True when generatePack answers with a transaction; false when the machine says it is empty, low or off; undefined when it could not be asked. */
 export async function probeMachine(
   code: string,
   fetchFn: typeof fetch = fetch,
@@ -51,7 +54,7 @@ export async function probeMachine(
     const res = await fetchFn(`${CC_API}/api/generatePack`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ playerAddress: await throwawayAddress(), packType: code, turbo: false }),
+      body: JSON.stringify({ playerAddress: PROBE_ADDRESS, packType: code, turbo: false }),
       cache: "no-store",
     });
     const body = (await res.json().catch(() => ({}))) as {
@@ -63,6 +66,21 @@ export async function probeMachine(
     const text = `${String(body.details ?? "")} ${String(body.error ?? "")}`;
     if (/machine is (empty|low|off)/i.test(text)) return false;
     return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The machines Collector Crypt marks "closed" in GET /api/status (switched off); undefined when the status cannot be read. */
+export async function readClosed(fetchFn: typeof fetch = fetch): Promise<Set<string> | undefined> {
+  try {
+    const res = await fetchFn(`${CC_API}/api/status`, { cache: "no-store" });
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { gachas?: { code?: unknown; status?: unknown }[] };
+    if (!Array.isArray(body.gachas)) return undefined;
+    return new Set(
+      body.gachas.flatMap((g) => (typeof g.code === "string" && g.status === "closed" ? [g.code] : [])),
+    );
   } catch {
     return undefined;
   }
@@ -122,6 +140,8 @@ export async function evaluatePacks(
             )
           );
         });
+  // Which machines are switched off, from one read-only request; unknown (undefined) when it could not be read.
+  const closed = await readClosed(fetchFn);
   const shares = new Map<string, number>();
   let complete = true;
   const rippable = new Set<string>();
@@ -135,26 +155,25 @@ export async function evaluatePacks(
     }
     if (!verdict.shown) return;
     if (verdict.share !== undefined) shares.set(pack.code, verdict.share);
-    if (!policy.probe) {
-      // No probe request goes to the service: stock decides, and a machine reported empty is skipped for a while.
-      const reported = cache.get(pack.code);
-      if (!(reported && !reported.rippable && fresh(reported, now))) rippable.add(pack.code);
-      return;
-    }
-    // The list never waits for a probe. A machine a probe answered for lately is offered by that answer. One not asked lately is
-    // offered on its stock (a machine it last found empty stays out) and asked in the background, under the probes' own limit; an
-    // empty answer drops it from the list at once. A rip that finds a machine empty says so before any payment (`markEmpty`).
+    // Switched off, read-only from /api/status: hidden, and never probed.
+    if (closed?.has(pack.code)) return;
     const known = cache.get(pack.code);
-    if (known && fresh(known, now)) {
-      if (known.rippable) rippable.add(pack.code);
+    if (!policy.probe) {
+      // No probe request goes to the service: stock decides, and a machine a rip found empty is skipped for a while.
+      if (!(known && !known.rippable && !needsProbe(known, now))) rippable.add(pack.code);
       return;
     }
-    if (!(known && !known.rippable)) rippable.add(pack.code);
+    // The list never waits for a probe: a machine is offered by its last known answer, and one never probed stays hidden until a
+    // probe says it rips. A machine with no answer, or found empty six hours ago, is asked in the background (at most three an hour).
+    if (known?.rippable) rippable.add(pack.code);
+    if (!needsProbe(known, now)) return;
     if (!probing.has(pack.code)) {
       probing.add(pack.code);
       const work = probeMachine(pack.code, fetchFn, options.limiter)
         .then((answer) => {
-          if (answer === true) cache.set(pack.code, { rippable: true, at: now });
+          if (persist)
+            logProbe(network, pack.code, answer === undefined ? "unknown" : answer ? "rips" : "empty or off");
+          if (answer === true) markRippable(pack.code, now);
           if (answer === false) markEmpty(pack.code, now);
         })
         .finally(() => probing.delete(pack.code));
@@ -216,9 +235,23 @@ export function forgetPackList(): void {
   probing.clear();
 }
 
+/** Tests: start from these answers (none by default) instead of the last known ones. */
+export function forgetProbes(answers: Record<string, Probe> = {}): void {
+  persist = false;
+  cache = new Map(Object.entries(answers));
+  probing.clear();
+}
+
+/** A probe found the machine can be ripped: a machine that was not on the list joins it at the next answer. */
+function markRippable(code: string, now: number): void {
+  const before = cache.get(code);
+  remember(code, { rippable: true, at: now });
+  if (good && !before?.rippable) good = { ...good, at: 0 };
+}
+
 /** Forgets what was learnt about a machine, for example after a rip found it empty. */
 export function markEmpty(code: string, now = Date.now()): void {
-  cache.set(code, { rippable: false, at: now });
+  remember(code, { rippable: false, at: now });
   // The row drops it at once; the next answer is a fresh evaluation that may bring another machine in at that price.
   if (good) good = { packs: good.packs.filter((p) => p.code !== code), at: 0 };
 }

@@ -6,6 +6,7 @@ import { DEFAULT_SHAPE } from "@/lib/yoursShape";
 import { CardStage } from "./CardStage";
 import { PinnedBar } from "./PinnedBar";
 import { Stage } from "./Stage";
+import { VaultStage } from "./VaultStage";
 
 export const STILL_LOADING_MS = 8000;
 
@@ -187,8 +188,7 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
           ))}
         </div>
       </div>
-      <div className="carousel packs-free sk-carousel">
-        <div className="vault-beam" aria-hidden="true" />
+      <VaultStage className="carousel packs-free sk-carousel">
         <div className="carousel-viewport" aria-hidden="true">
           <PackSlot />
           <PackSlot neighbour />
@@ -198,7 +198,7 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
             <span key={i} className={i === 0 ? "dot on" : "dot"} />
           ))}
         </div>
-      </div>
+      </VaultStage>
       <PackInfoSkeleton />
       <PackTabsSkeleton />
     </Busy>
@@ -226,14 +226,16 @@ export function PackPageSkeleton() {
       </h1>
       <p className="pack-facts">
         <SkLine width="18.5em" />
+        <SkInfo />
       </p>
-      <SkInfo />
       <p className="pack-borrow">
         <SkLine width="17em" />
       </p>
-      <div className="pack-page-art">
-        <Skeleton className="sk-pack" />
-      </div>
+      <VaultStage className="pack-stage" spotlight={false}>
+        <div className="pack-page-art">
+          <Skeleton className="sk-pack" />
+        </div>
+      </VaultStage>
       <div className="rip-hero">
         <RipButtonSkeleton />
       </div>

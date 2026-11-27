@@ -21,7 +21,7 @@ const bet = (card: string, value: bigint, pnl: bigint, owed: bigint): YoursRow =
   pnl,
   owed,
   question: "BTC above $100k on Friday",
-  outcome: "yes",
+  outcome: { label: "Yes", tone: "profit" },
 });
 
 describe("Your Cards in three sections", () => {

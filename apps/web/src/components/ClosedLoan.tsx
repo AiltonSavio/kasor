@@ -2,7 +2,8 @@ import Link from "next/link";
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
-import { formatUsdc } from "@/lib/money";
+import { formatExact, formatUsdc } from "@/lib/money";
+import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
 import { CardImage } from "./CardImage";
 import { ExplorerLink } from "./ExplorerLink";
 import { Check } from "./Pending";
@@ -69,23 +70,29 @@ export function ClosedLoan(p: {
             what={exitWhat(p.exit)}
           />
         </p>
-        {p.steps}
         {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
         {p.collected !== undefined && p.claimable === 0n ? (
-          <p className="collected" role="status">
-            <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
-            <ExplorerLink
-              signature={p.collectSignature}
-              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-              what="collection"
-            />
-          </p>
+          <>
+            <p className="collected" role="status">
+              <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
+              <ExplorerLink
+                signature={p.collectSignature}
+                network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+                what="collection"
+              />
+            </p>
+            <p className="paid-line">
+              <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
+              <span className="confirm-exact">{formatExact(p.collected)}</span>
+            </p>
+          </>
         ) : null}
         {p.error ? (
           <p className="error" role="alert">
             {p.error}
           </p>
         ) : null}
+        {p.steps}
       </div>
       <div className="actions">
         {p.claimable > 0n ? (

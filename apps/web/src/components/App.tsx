@@ -7,7 +7,7 @@ import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claim";
-import { describeError, emptyPackMessage, type RipStage, ripPack } from "@/lib/flow";
+import { describeError, nextInCategory, type RipStage, refusalMessage, ripPack } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
@@ -17,8 +17,10 @@ import { packFaceUrl } from "@/lib/packFace";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
+import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
+import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
 import { useGuide } from "./GuideProvider";
@@ -48,6 +50,8 @@ export function App({
   const guide = useGuide();
   const ripper = useRip();
   const [error, setError] = useState<string>();
+  /** After a pack sold out or paused at Rip: the next pack of its category, offered under the message. */
+  const [offer, setOffer] = useState<Pack>();
   const [leaving, setLeaving] = useState(false);
   /** What waits for the Player; undefined while it is read. */
   const [claimable, setClaimable] = useState<bigint>();
@@ -151,9 +155,7 @@ export function App({
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(packArtFor(warmPrice) ?? "/packs/pack-50.webp", warmPrice, warmCategory).catch(
-        () => undefined,
-      );
+      packFaceUrl(packArtFor(warmPrice), warmPrice, warmCategory).catch(() => undefined);
     }, 600);
     return () => clearTimeout(t);
   }, [warmPrice, warmCategory]);
@@ -165,10 +167,12 @@ export function App({
   const ripPackNow = async (chosen: Pack) => {
     if (!wallet) return openConnect();
     setError(undefined);
+    setOffer(undefined);
     // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
     // Closing the guide without a step that says so (the X, Escape, a tap beside it, Back) cancels the purchase: nothing is spent.
     if ((await guide.beforePurchase()) === "cancel") return;
     // The chosen pack lifts and the others fade (a moment), then the rip screen takes over with the same pack.
+    ripTimingStart();
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
     // The 3D rip takes the window: the Player tears the pack while the payment goes through.
@@ -176,8 +180,15 @@ export function App({
     rip.setStatus(payingLine(wallet.name));
     setLeaving(false);
     try {
-      const reveal = await ripPack(wallet, chosen.code, (stage) =>
-        rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+      const reveal = await ripPack(
+        wallet,
+        chosen.code,
+        (stage) => rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+        (card) => {
+          // While Collector Crypt prices the Card: its facts for the rip's three lines, and its screen's code and data.
+          rip.expect(card);
+          router.prefetch(cardPath(card.address));
+        },
       );
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
@@ -186,12 +197,15 @@ export function App({
       rip.deliver(reveal, () => runPageTransition(() => router.push(cardPath(reveal.card.address))));
     } catch (e) {
       rip.fail();
-      if (e instanceof CcError && e.machineEmpty) {
-        setError(emptyPackMessage(chosen.name));
+      if (e instanceof CcError && e.refusal) {
+        // The machine refused before any payment: the Player reads that it sold out or is paused, and is offered the next pack of
+        // its category. The server remembers the answer, so the pack stays off the list.
+        setError(refusalMessage(e.refusal, chosen.name));
+        setOffer(packs ? nextInCategory(packs, chosen.code) : undefined);
         void fetch("/api/packs", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code: chosen.code }),
+          body: JSON.stringify({ code: chosen.code, refusal: e.refusal }),
         }).catch(() => undefined);
         void loadPacks();
       } else {
@@ -204,14 +218,14 @@ export function App({
     label: pack
       ? wallet && needMore !== undefined
         ? `Need ${formatUsdc(needMore)} more`
-        : `Rip · $${pack.price}`
+        : `Rip · ${formatPrice(pack.price)}`
       : "Rip",
     disabled: leaving || (wallet !== undefined && !afford),
     onRip: ripPackNow,
     hint:
       wallet && needMore !== undefined ? (
         <p className="muted pack-hint">
-          This pack costs ${pack?.price}. Your balance is{" "}
+          This pack costs {pack ? formatPrice(pack.price) : ""}. Your balance is{" "}
           {balance !== undefined ? formatUsdc(balance) : "unknown"}.
         </p>
       ) : undefined,
@@ -221,7 +235,24 @@ export function App({
     // The pack's own address names the pack; the list only supplies its facts.
     const named = packs?.find((p) => p.code === initialPackCode);
     return (
-      <PackDetailScreen pack={named} loading={packs === undefined && !packsError} rip={rip} error={error} />
+      <PackDetailScreen
+        pack={named}
+        loading={packs === undefined && !packsError}
+        rip={rip}
+        error={error}
+        offer={
+          offer
+            ? {
+                pack: offer,
+                onTake: () => {
+                  setError(undefined);
+                  setOffer(undefined);
+                  router.push(packPath(offer.code));
+                },
+              }
+            : undefined
+        }
+      />
     );
   }
 
@@ -247,6 +278,19 @@ export function App({
       collect={<ShareNotice amount={claimable} expected={shareExpected} />}
       rip={rip}
       error={error}
+      offer={
+        offer
+          ? {
+              pack: offer,
+              onTake: () => {
+                setError(undefined);
+                setOffer(undefined);
+                chosenByPlayer.current = true;
+                setSelected(offer.code);
+              },
+            }
+          : undefined
+      }
       leaving={leaving}
     />
   );

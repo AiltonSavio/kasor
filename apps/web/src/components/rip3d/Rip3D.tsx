@@ -10,6 +10,7 @@ import type { Rect } from "@/lib/rip3d/handover";
 import { ripStage } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
+import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Floor } from "../Floor";
 import { PackFace } from "../PackArt";
 
@@ -41,6 +42,8 @@ export type Rip3DProps = {
   accent: string;
   /** The real Card. It may arrive while the pack is being torn; the burst waits for it. */
   card: RipCard | undefined;
+  /** The Card's image, known before the Card is handed over: its texture is read meanwhile, so the burst does not wait for it. */
+  expectImage?: string;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
   /** One plain line of what is happening while the pack is held (for example the wallet approval). */
@@ -146,21 +149,32 @@ export function Rip3D(p: Rip3DProps) {
 
     (async () => {
       let mod: Entry;
+      let at = performance.now();
+      const step = (name: string) => {
+        const now = performance.now();
+        ripSceneStep(name, now - at);
+        at = now;
+      };
       try {
         mod = await preloadRip3D();
         if (cancelled) return;
-        const url = (name: string) => `/${name}`;
-        const face = await packFaceUrl(
-          art ?? url("packs/pack-50.webp"),
-          latest.current.price,
-          latest.current.category,
-        );
+        step("code");
+        const face = await packFaceUrl(art, latest.current.price, latest.current.category);
         if (cancelled) return;
+        step("pack face");
         const pack = await mod.loadTexture(face);
         if (cancelled) return;
+        step("pack texture");
+        // The context, the scene and its warm-up are each a piece of main-thread work; a frame passes between them, so the
+        // opening screen never stands still for all three at once.
+        const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         renderer = mod.createRenderer(el);
+        step("WebGL context");
+        await frame();
+        if (cancelled) return;
         const size = () => ({ width: window.innerWidth, height: window.innerHeight });
         scene = new mod.RipScene({
+          deferWarm: true,
           renderer,
           ...size(),
           textures: { packFront: pack.texture, packBack: pack.texture },
@@ -169,6 +183,7 @@ export function Rip3D(p: Rip3DProps) {
           getTickerText: () => latest.current.getTickerText?.() ?? "",
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
+            if (phase === "torn" || phase === "burst" || phase === "done") ripMark(phase);
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;
             if (phase !== "idle") setHinting(false);
@@ -178,6 +193,17 @@ export function Rip3D(p: Rip3DProps) {
         console.error("rip3d: the scene could not start", error);
         return fallBack();
       }
+      step("scene built");
+      try {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        await scene.warmUp();
+      } catch (error) {
+        console.error("rip3d: the scene could not warm up", error);
+        return fallBack();
+      }
+      if (cancelled) return;
+      step("warm-up");
+      ripSceneStep("of which held the page", scene.warmMs);
       const sc = scene;
       const rd = renderer;
       let handedAt: number | undefined;
@@ -256,7 +282,8 @@ export function Rip3D(p: Rip3DProps) {
 
       let fadeStarted = false;
       let whiteOn = true;
-      let cardLoading: string | undefined;
+      let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
+      let cardSet: string | undefined;
       let cardFailed = false;
       let last = performance.now();
       let closed = false;
@@ -266,14 +293,22 @@ export function Rip3D(p: Rip3DProps) {
         const frameMs = now - last;
         last = now;
         // The real Card's image becomes the slab's face as soon as it is there. A face that cannot be read: plain fade.
-        if (cur.card?.imageUrl && cardLoading !== cur.card.imageUrl && !cardFailed) {
-          cardLoading = cur.card.imageUrl;
-          const imageUrl = cardLoading;
+        // Its texture is read as soon as the image is known, which is before the Card itself is handed over.
+        const wanted = cur.card?.imageUrl ?? cur.expectImage;
+        if (wanted && cardLoading?.url !== wanted && !cardFailed) {
+          const texture = mod.loadTexture(cardTextureSrc(wanted));
+          texture.catch(() => undefined);
+          cardLoading = { url: wanted, texture };
+        }
+        if (cur.card?.imageUrl && cardSet !== cur.card.imageUrl && cardLoading?.url === cur.card.imageUrl) {
+          const imageUrl = cur.card.imageUrl;
+          cardSet = imageUrl;
           const count = cur.card.details.length;
-          mod
-            .loadTexture(cardTextureSrc(imageUrl))
+          cardLoading.texture
             .then((t) => {
-              if (!cancelled && cardLoading === imageUrl) sc.setCard(t.texture, t.width, t.height, count);
+              if (cancelled || cardSet !== imageUrl) return;
+              sc.setCard(t.texture, t.width, t.height, count);
+              ripMark("texture");
             })
             .catch(() => {
               cardFailed = true;
@@ -408,7 +443,7 @@ export function Rip3D(p: Rip3DProps) {
       {stage.flatPack ? (
         <PackFace
           className={cardReady && mode === "fade" ? "rip3d-flat out" : "rip3d-flat"}
-          src={art ?? "/packs/pack-50.webp"}
+          src={art}
           price={p.price}
           category={p.category}
           style={{

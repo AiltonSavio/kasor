@@ -68,6 +68,11 @@ export function hexToRgb(hex: string): Rgb {
 }
 
 /** The colour of the light behind the carousel at a position between two packs' accents. */
+/** The pack's light on the stage: its colour, brightest a little below the middle, fading to nothing at the edge. */
+export function stageGlow([r, g, b]: Rgb): string {
+  return `radial-gradient(closest-side at 50% var(--glow-y), rgba(${r},${g},${b},0.5), rgba(${r},${g},${b},0.16) 55%, rgba(${r},${g},${b},0) 100%)`;
+}
+
 export function lightAt(pos: number, accents: string[]): Rgb {
   if (accents.length === 0) return [255, 255, 255];
   const lo = Math.max(0, Math.min(accents.length - 1, Math.floor(pos)));

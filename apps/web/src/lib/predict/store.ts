@@ -1,6 +1,9 @@
 import { type LoanRef, loanKey, rememberLastLoan } from "../loanRef";
 import type { SimBet } from "./sim";
 
+/** The Card a bet was placed with, kept with the bet so it can still be shown once the Loan is closed and the Card is gone. */
+type CardSeen = { cardName?: string; cardImage?: string };
+
 /** A bet the Player placed, remembered in this browser per Loan so a reload finds it again. */
 export type StoredBet =
   | {
@@ -12,7 +15,7 @@ export type StoredBet =
       owner: string;
       message: string;
     }
-  | {
+  | (CardSeen & {
       kind: "order";
       card: string;
       loanNumber: bigint;
@@ -31,8 +34,8 @@ export type StoredBet =
       contractsMicro: bigint | null;
       feeUsd: bigint | null;
       signature: string;
-    }
-  | {
+    })
+  | (CardSeen & {
       kind: "stand-in";
       card: string;
       loanNumber: bigint;
@@ -44,7 +47,10 @@ export type StoredBet =
       /** The first time the market was seen with a result, as Unix seconds. */
       resolvedAt: bigint | null;
       result: "yes" | "no" | null;
-    };
+    });
+
+/** A bet that was placed: every kind but the one that was not. */
+export type PlacedBet = Exclude<StoredBet, { kind: "failed" }>;
 
 /** Where an earlier build remembered a bet, per Card. */
 const LEGACY_KEY = (card: string) => `card-margin:prediction:${card}`;
@@ -108,7 +114,7 @@ export function loadBet(
 }
 
 /** What every kind of bet shares for the screens: its question, its outcome, what was put in, when it closes, and whether it is a Yes. */
-export function betSummary(bet: Exclude<StoredBet, { kind: "failed" }>): {
+export function betSummary(bet: PlacedBet): {
   title: string;
   label: string;
   isYes: boolean;
@@ -142,4 +148,31 @@ export function takenPositions(
     // unreadable storage: nothing is taken
   }
   return taken;
+}
+
+/**
+ * Every bet this browser remembers for a wallet, newest first: the list a bet stays on after its Loan is repaid or its Card is
+ * sold, when no Loan is left on the chain to find it by. A bet that was not placed is not one.
+ */
+export function listBets(
+  owner: string,
+  storage: Pick<Storage, "length" | "key" | "getItem"> = localStorage,
+): PlacedBet[] {
+  const bets: PlacedBet[] = [];
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (!key?.startsWith("card-margin:prediction:")) continue;
+      try {
+        const bet = decodeBet(storage.getItem(key) ?? "");
+        if (bet.kind !== "failed" && bet.owner === owner) bets.push(bet);
+      } catch {
+        // an entry of an earlier build, kept per Card: it moves to its Loan when that Loan is read
+      }
+    }
+  } catch {
+    // unreadable storage: nothing is listed
+  }
+  const at = (bet: PlacedBet) => (bet.kind === "order" ? bet.placedAt : bet.bet.placedAt);
+  return bets.sort((a, b) => (at(a) > at(b) ? -1 : at(a) < at(b) ? 1 : 0));
 }

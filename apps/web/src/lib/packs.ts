@@ -232,6 +232,9 @@ export function formatOdds(odds: number): string {
 const usd = (n: number) => `$${Number.isInteger(n) ? n.toLocaleString("en-US") : n.toFixed(2)}`;
 export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(to)}`;
 
+/** A pack's price as the Player reads it: "$25", "$2,500". */
+export const formatPrice = (n: number) => usd(n);
+
 /** The light behind a pack and its coloured edge: one accent per price point, the ink of its engraved art. */
 const ACCENTS: Record<number, string> = {
   25: "#5fae84",

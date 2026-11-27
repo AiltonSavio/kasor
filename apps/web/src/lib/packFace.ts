@@ -5,6 +5,7 @@
  */
 
 import { packInkFor } from "./packArt";
+import { formatPrice } from "./packs";
 import { faceKey } from "./rip3d/stage";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
 
@@ -30,7 +31,7 @@ const PRICE_SIZE = 124;
 const PRICE_GLYPH_W = 0.6;
 
 export function packLettering(price: number, category?: string): PackLine[] {
-  const priceText = `$${price}`;
+  const priceText = formatPrice(price);
   const priceSize = Math.min(PRICE_SIZE, Math.floor(PRICE_MAX_W / (priceText.length * PRICE_GLYPH_W)));
   const lines: PackLine[] = [];
   if (category) {

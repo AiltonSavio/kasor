@@ -2,13 +2,13 @@
 
 import type { ReactNode } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
-import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
-import { TIERS, tierStyle } from "@/lib/rarity";
-import { CoreNote } from "./CoreNote";
+import type { Pack } from "@/lib/packs";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
+import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
+import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
 import { PacksSkeleton } from "./Skeletons";
 
@@ -31,6 +31,8 @@ export type PackScreenProps = {
   /** The rip button's state. */
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
   error?: string;
+  /** After a pack sold out or paused at Rip: the next pack of its category. */
+  offer?: RipOffer;
   leaving: boolean;
 };
 
@@ -77,25 +79,9 @@ export function PackScreen(p: PackScreenProps) {
             />
             <div className="pack-info" key={`info-${pack.code}`}>
               <h1 className="pack-title">{pack.name}</h1>
-              <p className="pack-facts">
-                <span className="facts-long">A common pull is worth </span>
-                <span className="facts-short">Common pull </span>
-                {formatRange(commonRange(pack).from, commonRange(pack).to)}
-                <span aria-hidden="true"> · </span>
-                <span className="nowrap">
-                  <span className="tier-word" style={tierStyle("epic")}>
-                    {TIERS.epic.name}
-                  </span>{" "}
-                  {formatOdds(epicOdds(pack))}
-                  <CoreNote pack={pack} />
-                </span>
-              </p>
+              <PackFacts pack={pack} />
               <PackBorrow pack={pack} />
-              {p.error ? (
-                <p className="error" role="alert">
-                  {p.error}
-                </p>
-              ) : null}
+              <RipRefusal error={p.error} offer={p.offer} />
               <button
                 type="button"
                 className="btn primary rip"

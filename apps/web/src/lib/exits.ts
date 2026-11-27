@@ -6,6 +6,7 @@ import {
   getCreateAssociatedTokenIdempotentInstructionAsync,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
+import type { CustodyQuote } from "./cc";
 import { fromBase64, rpc, sendAndConfirm } from "./chain";
 import { USDC_MINT } from "./config";
 import { requestCustodyQuote } from "./draw";
@@ -55,15 +56,17 @@ export async function currentRentDestination(): Promise<Address> {
 }
 
 /**
- * Give up the Card: the Player's own Settle. A fresh Quote naming the Custody is fetched, the Player's USDC account is
- * created if missing, and the Player's share is paid straight to it. The Player is the caller and, for a pNFT, the payer.
- * Returns the signature and the Quote's price.
+ * Give up the Card: the Player's own Settle. It sells at the Quote it is given, the one whose price the Player was shown
+ * (a fresh one naming the Custody is fetched when none is given), the Player's USDC account is created if missing, and the
+ * Player's share is paid straight to it. The Player is the caller and, for a pNFT, the payer. Returns the signature and the
+ * Quote's price.
  */
 export async function playerSettle(
   wallet: AppWallet,
   loan: OpenLoan,
+  shown?: CustodyQuote,
 ): Promise<{ signature: string; price: bigint }> {
-  const quote = (await requestCustodyQuote(loan.card)) as unknown as CollectorCryptSettleQuote;
+  const quote = (shown ?? (await requestCustodyQuote(loan.card))) as unknown as CollectorCryptSettleQuote;
   // A pNFT Settle accepts a note of at most 100 bytes on the price offer; the SDK refuses a longer one before anything is signed,
   // and this says so in words a Player can read, before any account is read or created.
   if (loan.standard === "pnft" && new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {

@@ -1,10 +1,17 @@
 import Link from "next/link";
 import { WINDOW_SECS } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { pnlText, positionState, positionWord } from "@/lib/position";
-import { cardPath } from "@/lib/routes";
-import { type BetRow, buildSections, type OwnedRow, type PerpRow, type YoursRow } from "@/lib/yoursSections";
+import { betPath, cardPath } from "@/lib/routes";
+import {
+  type BetRow,
+  buildSections,
+  type LooseBetRow,
+  type OwnedRow,
+  type PerpRow,
+  type YoursRow,
+} from "@/lib/yoursSections";
 import { Countdown } from "./Countdown";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
@@ -16,8 +23,11 @@ function Frame({
   sub,
   tag,
   result,
+  href,
 }: {
   row: YoursRow;
+  /** Where the row leads when not to the Card's own screen. */
+  href?: string;
   glow?: "profit" | "loss" | "flat";
   sub?: React.ReactNode;
   tag: React.ReactNode;
@@ -25,7 +35,7 @@ function Frame({
 }) {
   return (
     <li>
-      <Link className="yours-row" href={cardPath(row.card)}>
+      <Link className="yours-row" href={href ?? cardPath(row.card)}>
         <GlowSlab url={row.imageUrl} name={row.name} state={glow} className="yours-thumb" hero />
         <span className="yours-text">
           <span className="yours-name" title={row.name}>
@@ -57,7 +67,7 @@ function Perp({ row, now }: { row: PerpRow; now: bigint }) {
       glow={positionState(row.pnl)}
       sub={
         <>
-          <MarketLogo market={row.market} size={20} /> {row.market} · Owed {formatUsdc(row.owed)}
+          <MarketLogo market={row.market} size={20} /> {row.market} · Owed {formatOwed(row.owed)}
           {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
         </>
       }
@@ -74,22 +84,40 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
       glow={row.pnl === undefined ? undefined : positionState(row.pnl)}
       sub={
         <>
-          {row.question} · Owed {formatUsdc(row.owed)}
+          {row.question} · Owed {formatOwed(row.owed)}
           {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
         </>
       }
-      tag={
-        <Pill tone={row.outcome === "yes" ? "profit" : "loss"}>{row.outcome === "yes" ? "Yes" : "No"}</Pill>
+      tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
+      result={<BetResult pnl={row.pnl} />}
+    />
+  );
+}
+
+function BetResult({ pnl }: { pnl: bigint | undefined }) {
+  return pnl === undefined ? (
+    <span className="yours-pnl tone-flat">
+      <span className="visually-hidden">Reading the marks of the bet </span>…
+    </span>
+  ) : (
+    <PnlText pnl={pnl} />
+  );
+}
+
+/** A bet whose Loan has closed: the row opens the bet's own screen, where it is followed to its result and claimed. */
+function LooseBet({ row }: { row: LooseBetRow }) {
+  return (
+    <Frame
+      row={row}
+      href={betPath(row)}
+      glow={row.pnl === undefined ? undefined : positionState(row.pnl)}
+      sub={
+        <>
+          {row.question} · {row.status}
+        </>
       }
-      result={
-        row.pnl === undefined ? (
-          <span className="yours-pnl tone-flat">
-            <span className="visually-hidden">Reading the marks of the bet </span>…
-          </span>
-        ) : (
-          <PnlText pnl={row.pnl} />
-        )
-      }
+      tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
+      result={<BetResult pnl={row.pnl} />}
     />
   );
 }
@@ -116,7 +144,7 @@ function Owned({ row }: { row: OwnedRow }) {
   );
 }
 
-/** The rows of Your Cards in their sections: On a perp, On a prediction market, Owned; a section without rows is not drawn. */
+/** The rows of Your Cards in their sections: On a perp, On a prediction market, Bets from closed Loans, Owned; a section without rows is not drawn. */
 export function YoursList({ rows, now }: { rows: YoursRow[]; now: bigint }) {
   const { sections } = buildSections(rows);
   return (
@@ -133,6 +161,8 @@ export function YoursList({ rows, now }: { rows: YoursRow[]; now: bigint }) {
                 <Perp key={row.card} row={row} now={now} />
               ) : row.kind === "bet" ? (
                 <Bet key={row.card} row={row} now={now} />
+              ) : row.kind === "loose-bet" ? (
+                <LooseBet key={`${row.card}:${row.loanNumber}`} row={row} />
               ) : (
                 <Owned key={row.card} row={row} />
               ),

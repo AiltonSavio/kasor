@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { candidates, parseMachines } from "../src/lib/packs";
 import {
   currentPacks,
   evaluatePacks,
   forgetPackList,
+  forgetProbes,
   listPacks as listPacksFor,
   markEmpty,
   probeMachine,
@@ -45,6 +47,8 @@ function fakeCc(emptyCodes: Set<string>) {
   return { fetchFn, probed };
 }
 
+beforeEach(() => forgetProbes());
+
 describe("listPacks", () => {
   it("offers every confirmed machine, by category then price, at every price, with its category", async () => {
     const cc = fakeCc(new Set(["pokemon_250", "onepiece_250"]));
@@ -64,14 +68,13 @@ describe("listPacks", () => {
     expect(new Set(cc.probed).size).toBe(cc.probed.length);
   });
 
-  it("does not ask again within the cache time (two hours for a pack that rips), and asks again after it", async () => {
-    const cc = fakeCc(new Set());
+  it("never asks again about a machine known to rip; asks again about one found empty after six hours", async () => {
+    const cc = fakeCc(new Set(["eibaseball_50"]));
     await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 });
     const first = cc.probed.length;
-    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 119 * 60_000 });
-    expect(cc.probed.length).toBe(first);
-    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 121 * 60_000 });
-    expect(cc.probed.length).toBe(2 * first);
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 30 * 86_400_000 });
+    // a month later only the empty machine is asked again, once
+    expect(cc.probed.slice(first)).toEqual(["eibaseball_50"]);
   });
 
   it("leaves out a machine reported empty at rip time, until the short cache runs out", async () => {
@@ -89,14 +92,18 @@ describe("probeMachine", () => {
   it("says true for a transaction, false for empty, low or off, and unknown for anything else", async () => {
     const answer = (status: number, body: unknown) =>
       (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
-    expect(await probeMachine("x", answer(200, { memo: "cc-1", transaction: "AAAA" }))).toBe(true);
-    expect(await probeMachine("x", answer(500, { details: "Machine is empty" }))).toBe(false);
-    expect(await probeMachine("x", answer(500, { details: "Machine is off" }))).toBe(false);
-    expect(await probeMachine("x", answer(429, { error: "Too many requests" }))).toBeUndefined();
+    expect(await probeMachine("x", answer(200, { memo: "cc-1", transaction: "AAAA" }), free)).toBe(true);
+    expect(await probeMachine("x", answer(500, { details: "Machine is empty" }), free)).toBe(false);
+    expect(await probeMachine("x", answer(500, { details: "Machine is off" }), free)).toBe(false);
+    expect(await probeMachine("x", answer(429, { error: "Too many requests" }), free)).toBeUndefined();
     expect(
-      await probeMachine("x", (async () => {
-        throw new Error("offline");
-      }) as unknown as typeof fetch),
+      await probeMachine(
+        "x",
+        (async () => {
+          throw new Error("offline");
+        }) as unknown as typeof fetch,
+        free,
+      ),
     ).toBeUndefined();
   });
 });
@@ -121,7 +128,7 @@ describe("listPacks on mainnet", () => {
     const after = await listPacks({
       fetchFn: cc.fetchFn,
       limiter: free,
-      now: () => t + 30 * 60_000 + 1000,
+      now: () => t + 6 * 3_600_000 + 1000,
       network: "mainnet",
     });
     expect(after.map((p) => p.code)).toContain(code);
@@ -198,7 +205,15 @@ describe("a machine whose Core check could not be read", () => {
 });
 
 describe("currentPacks: never a partial row", () => {
-  beforeEach(() => forgetPackList());
+  beforeEach(() => {
+    forgetPackList();
+    // every machine known to rip, as after a first round of probes
+    forgetProbes(
+      Object.fromEntries(
+        candidates(parseMachines(machines)).map((p) => [p.code, { rippable: true, at: 100_000_000_000 }]),
+      ),
+    );
+  });
   const gate = () => {
     let release: () => void = () => undefined;
     const open = new Promise<void>((resolve) => {
@@ -368,22 +383,28 @@ describe("the probes share Collector Crypt's limit with every other read", () =>
     expect(asked).toBeGreaterThan(20);
   });
 
-  it("a probe that could not be asked (refused, offline) leaves the pack offered on its stock", async () => {
+  it("a probe that could not be asked (refused, offline) keeps the last known answer, and hides a machine never known", async () => {
+    forgetProbes({ eionepiece_25: { rippable: true, at: 40_000_000_000 } });
     const machinesOnly = (async (url: string) =>
       String(url).endsWith("/api/machines")
         ? new Response(JSON.stringify(machines), { status: 200 })
         : new Response(JSON.stringify({ error: "Too many requests" }), {
             status: 429,
           })) as unknown as typeof fetch;
-    const packs = await listPacks({ fetchFn: machinesOnly, now: () => 41_000_000_000 });
-    expect(packs.map((p) => p.code)).toContain("eionepiece_25");
+    const codes = (await listPacks({ fetchFn: machinesOnly, now: () => 41_000_000_000 })).map((p) => p.code);
+    expect(codes).toContain("eionepiece_25");
+    expect(codes).not.toContain("eibaseball_100");
   });
 });
 
 describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", () => {
-  it("a cold list answers at once, with unprobed packs on their stock, while the probes wait for their limit", async () => {
+  it("a cold list answers at once from the last known answers, while the probes wait for their limit", async () => {
     forgetPackList();
-    const cc = fakeCc(new Set(["pokemon_250"]));
+    forgetProbes({
+      eionepiece_25: { rippable: true, at: 41_000_000_000 },
+      eidragonball_50: { rippable: false, at: 41_000_000_000 },
+    });
+    const cc = fakeCc(new Set());
     const never = { acquire: () => new Promise<void>(() => undefined) };
     const result = await evaluatePacks({
       fetchFn: cc.fetchFn,
@@ -391,9 +412,19 @@ describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", (
       isCoreMachine: async () => true,
       limiter: never,
     });
-    expect(result.complete).toBe(true);
-    expect(result.packs.map((p) => p.code)).toContain("eionepiece_25");
+    const codes = result.packs.map((p) => p.code);
+    expect(codes).toContain("eionepiece_25");
+    // never probed: hidden until a probe says it rips
+    expect(codes).not.toContain("eibaseball_50");
     expect(cc.probed).toEqual([]);
+  });
+
+  it("a machine never probed shows once its first probe passes, and one switched off never shows", async () => {
+    forgetPackList();
+    const cc = fakeCc(new Set(["eibaseball_50"]));
+    const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 44_000_000_000 });
+    expect(packs.map((p) => p.code)).toContain("eibaseball_100");
+    expect(packs.map((p) => p.code)).not.toContain("eibaseball_50");
   });
 
   it("a probe that finds a machine empty drops it from the list", async () => {
@@ -404,27 +435,27 @@ describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", (
     expect(packs.map((p) => p.code)).toContain("eibaseball_100");
   });
 
-  it("probes and card pages have separate budgets that together stay under Collector Crypt's 50 in ten minutes", async () => {
-    const { ccLimiter, PAGE_BUDGET, PROBE_BUDGET, probeLimiter } = await import("../src/server/packCards");
+  it("probes have their own budget, at most three an hour, apart from the card pages'", async () => {
+    const { ccLimiter, PAGE_BUDGET, PROBES_PER_HOUR, probeLimiter } = await import("../src/server/packCards");
     expect(probeLimiter).not.toBe(ccLimiter);
-    expect(PAGE_BUDGET + PROBE_BUDGET).toBeLessThanOrEqual(46);
+    expect(PROBES_PER_HOUR).toBeLessThanOrEqual(3);
+    expect(PAGE_BUDGET).toBeLessThanOrEqual(40);
   });
 });
 
-describe("each probe asks from a fresh throwaway address (2026-11-26)", () => {
-  // The one fixed probe address collected unpaid packs until Collector Crypt answered every probe with "Too many pending packs.
-  // Complete a purchase to continue.": no machine could ever be found empty or off, so switched-off machines stayed offered.
-  it("never sends the same player address twice, and never the old fixed one", async () => {
+describe("every probe asks from the one fixed address (2026-11-26)", () => {
+  // A fresh address per probe got around Collector Crypt's guard ("Too many pending packs") and left an abandoned pending pack in
+  // their system per successful probe. One fixed address, few probes, and the guard's answer means "unknown".
+  it("sends the fixed PROBE_ADDRESS every time", async () => {
+    const { PROBE_ADDRESS } = await import("../src/lib/config");
     const players: string[] = [];
     const fetchFn = (async (_url: string, init?: RequestInit) => {
       players.push(JSON.parse(String(init?.body)).playerAddress);
-      return new Response(JSON.stringify({ details: "Machine is off" }), { status: 500 });
+      return new Response(JSON.stringify({ details: "Machine is empty" }), { status: 500 });
     }) as unknown as typeof fetch;
-    expect(await probeMachine("eidragonball_50", fetchFn, free)).toBe(false);
-    expect(await probeMachine("eilorcana_50", fetchFn, free)).toBe(false);
-    expect(new Set(players).size).toBe(2);
-    expect(players).not.toContain("6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8");
-    for (const p of players) expect(p).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    await probeMachine("pokemon_250", fetchFn, free);
+    await probeMachine("onepiece_250", fetchFn, free);
+    expect(players).toEqual([PROBE_ADDRESS, PROBE_ADDRESS]);
   });
 
   it("an answer about pending packs is unknown, not a verdict on the machine", async () => {
@@ -437,5 +468,56 @@ describe("each probe asks from a fresh throwaway address (2026-11-26)", () => {
         { status: 403 },
       )) as unknown as typeof fetch;
     expect(await probeMachine("x", pending, free)).toBeUndefined();
+  });
+});
+
+describe("probe answers outlive a restart", () => {
+  it("a server starts from the newest answer per machine, of the checked-in table and its own saved file", async () => {
+    const { mergeProbes } = await import("../src/server/probeStore");
+    const merged = mergeProbes(
+      { a: { rippable: true, at: 10 }, b: { rippable: true, at: 10 } },
+      { b: { rippable: false, at: 20 }, c: { rippable: true, at: 5 }, d: { nope: 1 } as never },
+    );
+    expect(Object.fromEntries(merged)).toEqual({
+      a: { rippable: true, at: 10 },
+      b: { rippable: false, at: 20 },
+      c: { rippable: true, at: 5 },
+    });
+  });
+});
+
+describe("switched-off machines come from Collector Crypt's read-only status (2026-11-26)", () => {
+  const status = {
+    gachas: [
+      { code: "eibaseball_50", status: "closed", isOpen: null },
+      { code: "eibaseball_100", status: "open", isOpen: true },
+    ],
+  };
+  const withStatus = (base: typeof fetch) =>
+    (async (url: string, init?: RequestInit) =>
+      String(url).endsWith("/api/status")
+        ? new Response(JSON.stringify(status), { status: 200 })
+        : base(url as never, init)) as unknown as typeof fetch;
+
+  it("reads which machines are closed", async () => {
+    const { readClosed } = await import("../src/server/packs");
+    expect(await readClosed(withStatus(fetch))).toEqual(new Set(["eibaseball_50"]));
+    expect(
+      await readClosed((async () => new Response("no", { status: 500 })) as unknown as typeof fetch),
+    ).toBeUndefined();
+  });
+
+  it("a closed machine is hidden and never probed, even when it was last known to rip", async () => {
+    forgetPackList();
+    forgetProbes({
+      eibaseball_50: { rippable: true, at: 50_000_000_000 },
+      eibaseball_100: { rippable: true, at: 50_000_000_000 },
+    });
+    const cc = fakeCc(new Set());
+    const packs = await listPacks({ fetchFn: withStatus(cc.fetchFn), now: () => 50_000_000_001 });
+    const codes = packs.map((p) => p.code);
+    expect(codes).toContain("eibaseball_100");
+    expect(codes).not.toContain("eibaseball_50");
+    expect(cc.probed).not.toContain("eibaseball_50");
   });
 });

@@ -13,7 +13,9 @@ import {
 } from "./cc";
 import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, PACK_TYPES } from "./config";
+import type { Pack } from "./packs";
 import { warmCardImage } from "./rip3d/cardImage";
+import { ripMark } from "./ripTiming";
 import type { AppWallet } from "./wallet/types";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,10 +46,13 @@ export async function loadMachines(): Promise<Machine[]> {
 
 async function signAndSubmit(wallet: AppWallet, transactionBase64: string): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
+  ripMark("signed");
   const { status, body } = await ccPost("submitTransaction", { signedTransaction: toBase64(signed) });
   const { signature } = parseSubmit(status, body);
+  ripMark("submitted");
   // Collector Crypt's server sent it: wait for it to confirm, which also refreshes the balance on screen.
   await confirmSignature(signature as Signature);
+  ripMark("confirmed");
   return signature;
 }
 
@@ -63,6 +68,8 @@ export async function ripPack(
   wallet: AppWallet,
   packType: string,
   onStage: (stage: RipStage) => void,
+  /** The Card is known (its price is not yet): what its screen and the rip will need can start loading now. */
+  onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string }> {
   onStage("paying");
   const { status, body } = await ccPost("generatePack", {
@@ -72,6 +79,7 @@ export async function ripPack(
   });
   // Exactly the machine the Player chose: an empty one is an error for the Player, never a quiet switch to another machine.
   const generated = { ...parseGeneratePack(status, body), packType };
+  ripMark("pack-built");
 
   const paymentSignature = await signAndSubmit(wallet, generated.transaction);
 
@@ -84,8 +92,10 @@ export async function ripPack(
     else await sleep(1500);
   }
   if (!card) throw new CcError("Collector Crypt did not open the pack in time", 504);
-  // The price can take a few seconds to appear; the image downloads meanwhile.
+  ripMark("opened");
+  // The price can take a few seconds to appear; the image, the Card's facts and its screen load meanwhile.
   warmCardImage(card.imageUrl);
+  onCard?.(card);
 
   onStage("pricing");
   let availability: BuybackAvailability = { available: false };
@@ -95,6 +105,7 @@ export async function ripPack(
     if (!availability.available) await sleep(1000);
   }
   if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
+  ripMark("priced");
 
   return {
     card,
@@ -105,16 +116,31 @@ export async function ripPack(
   };
 }
 
-/** A normal Collector Crypt buyback: no sellerProgram, so the API returns a transaction the Player signs. */
+/** What a Player reads when Collector Crypt's offer for the Card is no longer the one the Sell button named. */
+export class SalePriceChanged extends Error {
+  constructor(readonly offered: bigint) {
+    super(
+      "Collector Crypt's price for this Card has changed. Nothing was sold. Check the new price and try again.",
+    );
+    this.name = "SalePriceChanged";
+  }
+}
+
+/**
+ * A normal Collector Crypt buyback: no sellerProgram, so the API returns a transaction the Player signs. `atLeast` is the price
+ * the Sell button named: an offer below it is not signed, so one tap never sells a Card for less than the Player was shown.
+ */
 export async function sellCard(
   wallet: AppWallet,
   cardAddress: string,
+  atLeast?: bigint,
 ): Promise<{ signature: string; refund: bigint }> {
   const { status, body } = await ccPost("buyback", {
     playerAddress: wallet.address,
     nftAddress: cardAddress,
   });
   const { transaction, refund } = parseBuyback(status, body);
+  if (atLeast !== undefined && refund < atLeast) throw new SalePriceChanged(refund);
   const signature = await signAndSubmit(wallet, transaction);
   return { signature, refund };
 }
@@ -125,7 +151,18 @@ export function describeError(error: unknown): string {
   return "Something went wrong";
 }
 
-/** What to tell the Player when the pack they chose ran out between the list and the rip. */
-export function emptyPackMessage(packName: string): string {
-  return `The ${packName} just ran out. Choose another pack.`;
+/** What the Player reads when the machine refused the pack (before any payment): sold out, or paused. */
+export function refusalMessage(refusal: "empty" | "off", packName: string): string {
+  return refusal === "off" ? `This ${packName} is paused for now.` : `This ${packName} just sold out.`;
+}
+
+/**
+ * The pack to offer instead of one that just sold out or paused: the next price up in the same category, else the nearest below.
+ * Undefined when the category has no other pack.
+ */
+export function nextInCategory(list: readonly Pack[], code: string): Pack | undefined {
+  const from = list.find((p) => p.code === code);
+  if (!from) return undefined;
+  const same = list.filter((p) => p.category.id === from.category.id && p.code !== code);
+  return same.find((p) => p.price >= from.price) ?? same.at(-1);
 }
