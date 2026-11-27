@@ -27,7 +27,7 @@ export const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr")
 export const CC_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 export const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 export const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
-/** The Card and Custody of the real devnet Quote in `fixtures/quote-custody.json` (ticket 05). */
+/** The Card and Custody of the real devnet Quote in `fixtures/quote-custody.json` (recorded on devnet). */
 export const CARD = address("4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h");
 export const CUSTODY = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
 
@@ -38,7 +38,7 @@ export const REAL_PRICE = BigInt(availableFixture.response.amount);
 /** Five minutes before the real Quote expires. */
 export const NOW = BigInt(REAL_QUOTE.expiresAt) - 300n;
 
-/** The devnet limits ticket 05 initialized the program with. */
+/** The limits the devnet program was initialized with. */
 export function devnetConfig(attestor: Address, overrides: Partial<Config> = {}): Config {
   return {
     discriminator: new Uint8Array(8),

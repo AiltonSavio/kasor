@@ -45,6 +45,7 @@ try {
       lookupTables,
       pnftLookupTables,
       confirmTimeoutMs: config.confirmTimeoutSecs * 1_000,
+      onRpcRetry: (retry) => logger.warn("rpc-rate-limited", retry),
     }),
     cc: createCollectorCrypt({ baseUrl: config.ccApiBase, minGapMs: config.ccMinGapMs }),
     bot: signer,

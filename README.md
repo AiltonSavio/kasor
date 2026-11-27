@@ -2,14 +2,16 @@
 
 Risk the card, not your cash. At the moment a Player pulls a Collector Crypt card, Card Margin offers a third choice beside keep and sell: borrow USDC against the card's buyback price and trade a perp with it.
 
-One Solana program (`card_margin`), a TypeScript SDK, a small service and a web app. Terms are in [GLOSSARY.md](GLOSSARY.md).
+One Solana program (`card_margin`), a TypeScript SDK and the Settle Bot, which anyone can run to Settle a Loan after its Deadline. Terms are in [GLOSSARY.md](GLOSSARY.md).
 
-| Path | What it is |
-|---|---|
-| `programs/card_margin` | Anchor program: Config, Pool, Loans, Custody |
-| `packages/sdk` | TypeScript client generated from the IDL, plus transaction builders |
-| `apps/service` | Attestor endpoint and Settle Bot |
-| `apps/web` | Next.js web app |
+| Path | What it is | Licence |
+|---|---|---|
+| `programs/card_margin` | Anchor program: Config, Pool, Loans, Custody | Business Source License 1.1 ([programs/LICENSE](programs/LICENSE)) |
+| `programs/cc_stub` | Test double for Collector Crypt's buyback program; never deployed | Business Source License 1.1 |
+| `packages/sdk` | TypeScript client generated from the IDL, plus transaction builders | MIT ([packages/sdk/LICENSE](packages/sdk/LICENSE)) |
+| `apps/service` | The Settle Bot | MIT |
+
+Anyone may read, build, test and verify the program. Running it as a lending service for real funds needs the Licensor's permission until the Change Date in `programs/LICENSE`, when it becomes MIT. The SDK and the Settle Bot are MIT from the start. The reasoning is in [docs/adr/0001-program-under-business-source-license.md](docs/adr/0001-program-under-business-source-license.md).
 
 ## Build and test
 

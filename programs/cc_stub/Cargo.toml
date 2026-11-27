@@ -1,6 +1,7 @@
 [package]
 name = "cc_stub"
 version = "0.1.0"
+license-file = "../LICENSE"
 description = "Test double for cc_buyback that pays a chosen wrong amount; never deployed"
 edition = "2021"
 
