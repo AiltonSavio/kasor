@@ -37,3 +37,32 @@ pub fn read_token_account(account: &AccountInfo) -> Option<TokenView> {
         frozen: state == 2,
     })
 }
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn proof_read_token_account_no_panic() {
+        let key = Pubkey::new_from_array([0u8; 32]);
+        let owner = token::ID;
+        let mut lamports = 0u64;
+        let mut buf: [u8; 170] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let info = AccountInfo::new(
+            &key,
+            false,
+            false,
+            &mut lamports,
+            &mut buf[..len],
+            &owner,
+            false,
+            0,
+        );
+        if let Some(view) = read_token_account(&info) {
+            assert_eq!(len, TokenAccount::LEN);
+            assert_eq!(view.frozen, buf[108] == 2);
+        }
+    }
+}

@@ -92,6 +92,9 @@ impl<'a> Reader<'a> {
         if len > max {
             return None;
         }
+        if len == 0 {
+            return Some(());
+        }
         std::str::from_utf8(self.take(len)?).ok().map(|_| ())
     }
 }
@@ -833,4 +836,121 @@ pub fn latest_rule_set_revision(data: &[u8]) -> std::result::Result<u64, &'stati
     u64::from(count_u32)
         .checked_sub(1)
         .ok_or("the revision map's length does not match its count")
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn proof_latest_rule_set_revision_no_panic() {
+        let buf: [u8; 64] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        if let Ok(rev) = latest_rule_set_revision(slice) {
+            assert!(len >= 22);
+            assert!(rev < (len as u64) / 8);
+        }
+    }
+
+    #[kani::proof]
+    fn proof_coption_no_panic() {
+        let buf: [u8; 64] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let at: usize = kani::any();
+        let slice = &buf[..len];
+        if let Some(opt) = coption(slice, at) {
+            assert!(at <= len - 36);
+            let tag = u32::from_le_bytes([slice[at], slice[at + 1], slice[at + 2], slice[at + 3]]);
+            assert!(tag == 0 || tag == 1);
+            assert_eq!(opt.is_some(), tag == 1);
+        }
+    }
+
+    #[kani::proof]
+    fn proof_decode_token_record_no_panic() {
+        let buf: [u8; 84] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        if let Some(facts) = decode_token_record(slice) {
+            assert!(len == TOKEN_RECORD_LEN || len == TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER);
+            assert!(facts.state <= 2);
+            assert!(facts.delegate_role.is_none_or(|r| r <= 6));
+            if len == TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER {
+                assert!(facts.locked_transfer.is_none());
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn proof_decode_named_rule_set_no_panic() {
+        let buf: [u8; 160] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let _ = decode_named_rule_set(&buf[..len]);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn proof_reader_skip_string_no_panic() {
+        // 4-byte length prefix + up to 4 UTF-8 bytes (covers all 1..=4-byte UTF-8 encodings + len > max).
+        let buf: [u8; 8] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let max: usize = kani::any();
+        kani::assume(max <= 4);
+        let mut r = Reader::new(&buf[..len]);
+        let _ = r.skip_string(max);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(3)]
+    fn proof_decode_metadata_no_panic() {
+        // Bounded buffer covering full Metadata header + 0 or 1 creator + all optional tail fields
+        // (edition_nonce, token_standard, collection, uses, collection_details, programmable_config, rule_set).
+        // Non-empty UTF-8 string validation is verified by `proof_reader_skip_string_no_panic`, and
+        // variable-length string skipping is verified by `proof_decode_named_rule_set_no_panic`.
+        let mut buf: [u8; 136] = kani::any();
+        buf[65..77].copy_from_slice(&[0u8; 12]);
+        let creators: u32 = kani::any();
+        kani::assume(creators <= 1);
+        buf[80..84].copy_from_slice(&creators.to_le_bytes());
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        if let Some(facts) = decode_metadata(slice) {
+            assert!(facts.token_standard.is_none_or(|s| s <= MAX_TOKEN_STANDARD));
+            if !facts.has_programmable_config {
+                assert!(facts.rule_set.is_none());
+            }
+        }
+    }
+
+    #[kani::proof]
+    fn proof_read_token_no_panic() {
+        let key = Pubkey::new_from_array([0u8; 32]);
+        let owner = token::ID;
+        let mut lamports = 0u64;
+        let mut buf: [u8; 170] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let info = AccountInfo::new(
+            &key,
+            false,
+            false,
+            &mut lamports,
+            &mut buf[..len],
+            &owner,
+            false,
+            0,
+        );
+        if read_token(&info).is_some() {
+            assert_eq!(len, TOKEN_ACCOUNT_LEN);
+        }
+    }
 }

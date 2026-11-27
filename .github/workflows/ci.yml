@@ -51,6 +51,8 @@ jobs:
           --test pnft_decode
           --test quote
           --test harness
+      - name: Run Rust non-SBF pure property tests
+        run: cargo test -p card_margin --test stateful_proptest pure_
       - name: Verify web package
         run: pnpm --filter @card-margin/web verify
       - name: Run service tests

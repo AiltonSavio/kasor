@@ -67,15 +67,17 @@ pub struct Ed25519Fields {
 /// live in the instruction itself, and that the message is 32 bytes. The precompile already verified
 /// the signature; this fixes which bytes it verified.
 pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
-    require!(
-        data.len() >= OFFSETS_START + OFFSETS_LEN,
-        CardMarginError::Ed25519OutOfBounds
-    );
-    require!(
-        data.first() == Some(&1),
-        CardMarginError::Ed25519WrongSignatureCount
-    );
-    let field = |i: usize| -> Result<u16> {
+    parse_ed25519_data_checked(data).map_err(Into::into)
+}
+
+fn parse_ed25519_data_checked(data: &[u8]) -> std::result::Result<Ed25519Fields, CardMarginError> {
+    if data.len() < OFFSETS_START + OFFSETS_LEN {
+        return Err(CardMarginError::Ed25519OutOfBounds);
+    }
+    if data.first() != Some(&1) {
+        return Err(CardMarginError::Ed25519WrongSignatureCount);
+    }
+    let field = |i: usize| -> std::result::Result<u16, CardMarginError> {
         let offset = i
             .checked_mul(2)
             .and_then(|n| OFFSETS_START.checked_add(n))
@@ -92,14 +94,12 @@ pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
     let (signature_offset, signature_ix) = (field(0)?, field(1)?);
     let (public_key_offset, public_key_ix) = (field(2)?, field(3)?);
     let (message_offset, message_size, message_ix) = (field(4)?, field(5)?, field(6)?);
-    require!(
-        [signature_ix, public_key_ix, message_ix] == [THIS_INSTRUCTION; 3],
-        CardMarginError::Ed25519ReferencesAnotherInstruction
-    );
-    require!(
-        message_size as usize == MESSAGE_LEN,
-        CardMarginError::Ed25519WrongMessageSize
-    );
+    if [signature_ix, public_key_ix, message_ix] != [THIS_INSTRUCTION; 3] {
+        return Err(CardMarginError::Ed25519ReferencesAnotherInstruction);
+    }
+    if message_size as usize != MESSAGE_LEN {
+        return Err(CardMarginError::Ed25519WrongMessageSize);
+    }
     let slice = |offset: u16, len: usize| {
         let start = offset as usize;
         let end = start
@@ -155,4 +155,21 @@ pub fn policy_rent_destination(policy: &AccountInfo, cc_program: &Pubkey) -> Res
         .and_then(|slice| slice.try_into().ok())
         .ok_or(CardMarginError::PolicyWrongLength)?;
     Ok(Pubkey::new_from_array(bytes))
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn proof_parse_ed25519_data_no_panic() {
+        let buf: [u8; 160] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        if parse_ed25519_data_checked(slice).is_ok() {
+            assert!(len >= OFFSETS_START + OFFSETS_LEN);
+            assert_eq!(slice[0], 1);
+        }
+    }
 }
