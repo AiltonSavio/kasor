@@ -1,35 +1,71 @@
 /**
- * The pack filter's category icons, drawn from the same geometry as the packs' centre objects (`packObject.ts`): the chip's
- * Poké Ball is the pack's Poké Ball, simplified. A 240 view like the objects, so a shape can be shared as is.
- *
- * Two tones that read at 16-18 px: the outline and details in `currentColor` (steel on a chip, ink on the chosen brass chip)
- * and one accent fill, the object's own colour.
+ * The pack filter's category icons: the object each franchise is known by (a Poké Ball, the straw hat, a starred orb),
+ * drawn in a 240 view as parametric shapes in two tones that read at 16-18 px: the outline and details in `currentColor` (steel
+ * on a chip, ink on the chosen brass chip) and one accent fill, the object's own colour.
  */
-import {
-  BALL_R,
-  baseballSeams,
-  OBJECT_CENTRE as C,
-  circle,
-  line,
-  OBJECT_VIEW,
-  poly,
-  strawHatShapes,
-  upperShell,
-} from "./packObject";
 
-export const ICON_VIEW = OBJECT_VIEW;
+const f = (v: number) => Number(v.toFixed(2));
+const pt = (x: number, y: number) => `${f(x)} ${f(y)}`;
+
+const C = 120;
+const R = 80;
+
+/** A full circle as two arcs. */
+export const circle = (cx: number, cy: number, r: number) =>
+  `M${pt(cx - r, cy)}A${f(r)} ${f(r)} 0 1 0 ${pt(cx + r, cy)}A${f(r)} ${f(r)} 0 1 0 ${pt(cx - r, cy)}Z`;
+
+/** A closed polygon through the points. */
+const poly = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}Z`;
+
+/** An open polyline (for strokes). */
+const line = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}`;
+
+/** A ball's top shell, above its band. */
+const upperShell = () => {
+  const band = 0.11 * R;
+  const x = Math.sqrt(R * R - band * band);
+  return `M${pt(C - x, C - band)}A${R} ${R} 0 0 1 ${pt(C + x, C - band)}Z`;
+};
+
+/** The straw hat's three shapes: the brim, the crown and the ribbon round the crown. */
+function strawHatShapes() {
+  const brimY = C + 0.32 * R;
+  const brim = `M${pt(C - 1.32 * R, brimY)}A${f(1.32 * R)} ${f(0.36 * R)} 0 1 0 ${pt(C + 1.32 * R, brimY)}A${f(1.32 * R)} ${f(0.36 * R)} 0 1 0 ${pt(C - 1.32 * R, brimY)}Z`;
+  const a = 0.66 * R;
+  const b = 0.78 * R;
+  const baseY = brimY - 0.04 * R;
+  const crown = `M${pt(C - a, baseY)}A${f(a)} ${f(b)} 0 0 1 ${pt(C + a, baseY)}Z`;
+  const h = 0.2 * R;
+  const xAt = a * Math.sqrt(1 - (h / b) ** 2);
+  const ribbon = `M${pt(C - a, baseY)}A${f(a)} ${f(b)} 0 0 1 ${pt(C - xAt, baseY - h)}L${pt(C + xAt, baseY - h)}A${f(a)} ${f(b)} 0 0 1 ${pt(C + a, baseY)}Z`;
+  return { brim, crown, ribbon };
+}
+
+/** A baseball's two seams, as points: arcs of circles beside the ball, curving in. */
+function baseballSeams(bx: number, by: number, br: number) {
+  const seam = (side: 1 | -1) => {
+    const cx = bx + side * 1.45 * br;
+    const rr = 1.08 * br;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = Math.PI + (side === 1 ? 0 : Math.PI) + (-0.62 + (i / 20) * 1.24);
+      pts.push([cx + rr * Math.cos(t), by + rr * Math.sin(t)]);
+    }
+    return pts;
+  };
+  return { left: seam(1), right: seam(-1) };
+}
+
+export const ICON_VIEW = 240;
 /** The outline's width in the 240 view: about 1.4 px at 18 px. */
 export const ICON_STROKE = 15;
 
 export type IconShape =
   | { d: string; kind: "accent"; colour: string }
-  /** An accent fill with a shape cut out of it (even-odd), like the seal with its K. */
-  | { d: string; kind: "accent-knock"; colour: string }
   | { d: string; kind: "accent-line"; colour: string }
   | { d: string; kind: "line" }
   | { d: string; kind: "solid" };
 
-const R = BALL_R;
 const polar = (r: number, deg: number, cx = C, cy = C): [number, number] => [
   cx + r * Math.cos((deg * Math.PI) / 180),
   cy - r * Math.sin((deg * Math.PI) / 180),

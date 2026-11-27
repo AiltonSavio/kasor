@@ -12,7 +12,7 @@ import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
-import { pouchFor } from "@/lib/packEngrave";
+import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { chosenPack } from "@/lib/packSelection";
@@ -151,7 +151,7 @@ export function App({
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(pouchFor(warmPrice, warmCategory) ?? "/packs/pack-50.webp", warmPrice, warmCategory).catch(
+      packFaceUrl(packArtFor(warmPrice) ?? "/packs/pack-50.webp", warmPrice, warmCategory).catch(
         () => undefined,
       );
     }, 600);

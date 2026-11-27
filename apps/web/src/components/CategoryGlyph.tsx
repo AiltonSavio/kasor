@@ -86,14 +86,7 @@ export function IconSvg({
           <path
             key={`${s.kind}${s.d}`}
             d={s.d}
-            fill={
-              s.kind === "accent" || s.kind === "accent-knock"
-                ? s.colour
-                : s.kind === "solid"
-                  ? "currentColor"
-                  : "none"
-            }
-            fillRule={s.kind === "accent-knock" ? "evenodd" : undefined}
+            fill={s.kind === "accent" ? s.colour : s.kind === "solid" ? "currentColor" : "none"}
             stroke={s.kind === "line" ? "currentColor" : s.kind === "accent-line" ? s.colour : undefined}
             strokeWidth={s.kind === "line" || s.kind === "accent-line" ? ICON_STROKE / zoom : undefined}
             strokeLinecap="round"

@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
-import { pouchFor } from "@/lib/packEngrave";
+import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -90,7 +90,7 @@ export function Rip3D(p: Rip3DProps) {
   const [hinting, setHinting] = useState(true);
   const [sceneReady, setSceneReady] = useState(false);
   const skip = useRef<() => void>(() => {});
-  const art = pouchFor(p.price, p.category);
+  const art = packArtFor(p.price);
   const cardReady = Boolean(p.card);
   const finished = useRef(false);
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));

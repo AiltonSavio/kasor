@@ -26,19 +26,17 @@ describe("the pack filter's category icons", () => {
   });
 });
 
-describe("the Your Cards icon options", () => {
-  it("each stays inside its view, stroke included, and has one brass accent", async () => {
-    const { CARDS_ICONS } = await import("../src/lib/cardsIcon");
+describe("the Your Cards icon", () => {
+  it("stays inside its view, stroke included, and has one brass accent", async () => {
+    const { cardsIcon } = await import("../src/lib/cardsIcon");
     const half = ICON_VIEW / 2;
-    for (const [name, make] of Object.entries(CARDS_ICONS)) {
-      const shapes = make();
-      expect(shapes.filter((s) => s.kind.startsWith("accent")).length, name).toBeGreaterThan(0);
-      for (const s of shapes) {
-        const pad = s.kind === "line" ? ICON_STROKE / 2 : 0;
-        for (const [x, y] of pathPoints(s.d)) {
-          expect(Math.abs(x - half) + pad, `${name} x`).toBeLessThanOrEqual(half);
-          expect(Math.abs(y - half) + pad, `${name} y`).toBeLessThanOrEqual(half);
-        }
+    const shapes = cardsIcon();
+    expect(shapes.filter((s) => s.kind === "accent")).toHaveLength(1);
+    for (const s of shapes) {
+      const pad = s.kind === "line" ? ICON_STROKE / 2 : 0;
+      for (const [x, y] of pathPoints(s.d)) {
+        expect(Math.abs(x - half) + pad).toBeLessThanOrEqual(half);
+        expect(Math.abs(y - half) + pad).toBeLessThanOrEqual(half);
       }
     }
   });

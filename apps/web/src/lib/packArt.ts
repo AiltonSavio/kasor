@@ -15,7 +15,6 @@ const PACK_ART: Record<number, PackArtEntry> = {
   1000: { src: "/packs/pack-1000.webp", ink: "#E6C98A", shadow: ON_DARK },
 };
 
-/** The production pouch for a price (`pouchFor` in packEngrave picks the emptied or blank one when a build draws its centre). */
 export const packArtFor = (price: number): string | undefined => PACK_ART[price]?.src;
 
 /** The lettering's ink and the shadow that lifts it off the foil; ivory on a dark shadow where a price has no art. */

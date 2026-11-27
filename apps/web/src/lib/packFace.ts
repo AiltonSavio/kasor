@@ -5,8 +5,6 @@
  */
 
 import { packInkFor } from "./packArt";
-import { engraveLayers, engraveStyle, engraveTransform, hasEngraving, type Layer, OVAL } from "./packEngrave";
-import { centreShapes, centreStyle, hasCentre, OBJECT_VIEW, PACK_CENTRE, type Shape } from "./packObject";
 import { faceKey } from "./rip3d/stage";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
 
@@ -67,65 +65,6 @@ export const packSealTransform = () => {
   return { x: PACK_SEAL.cx - PACK_SEAL.size / 2, y: PACK_SEAL.cy - PACK_SEAL.size / 2, scale: s };
 };
 
-/** The transform that places the centre object's view at `PACK_CENTRE`, in art units. */
-export const packCentreTransform = () => {
-  const s = PACK_CENTRE.size / OBJECT_VIEW;
-  return { x: PACK_CENTRE.cx - PACK_CENTRE.size / 2, y: PACK_CENTRE.cy - PACK_CENTRE.size / 2, scale: s };
-};
-
-/** Draws shapes on a canvas exactly as the page's SVG draws them (round joins and caps, even-odd where asked). */
-export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  for (const s of shapes) {
-    const path = new Path2D(s.d);
-    ctx.globalAlpha = s.opacity ?? 1;
-    if (s.fill) {
-      ctx.fillStyle = s.fill;
-      ctx.fill(path, s.evenodd ? "evenodd" : "nonzero");
-    }
-    if (s.stroke) {
-      ctx.strokeStyle = s.stroke;
-      ctx.lineWidth = s.width ?? 1;
-      ctx.stroke(path);
-    }
-  }
-  ctx.globalAlpha = 1;
-}
-
-/**
- * Draws an engraving's layers on the art's canvas exactly as the page's SVG does: each layer on its own sheet, clipped to its
- * region with the later regions cut out, then laid down inside the oval.
- */
-export function drawEngraving(ctx: CanvasRenderingContext2D, scale: number, layers: Layer[]) {
-  const t = engraveTransform();
-  const sheet = document.createElement("canvas");
-  sheet.width = ctx.canvas.width;
-  sheet.height = ctx.canvas.height;
-  const s = sheet.getContext("2d");
-  if (!s) return;
-  for (const layer of layers) {
-    s.setTransform(1, 0, 0, 1, 0, 0);
-    s.globalCompositeOperation = "source-over";
-    s.clearRect(0, 0, sheet.width, sheet.height);
-    s.setTransform(scale * t.scale, 0, 0, scale * t.scale, scale * t.x, scale * t.y);
-    s.save();
-    if (layer.clip) s.clip(new Path2D(layer.clip));
-    drawShapes(s, layer.shapes);
-    s.restore();
-    if (layer.knock.length > 0) {
-      s.globalCompositeOperation = "destination-out";
-      for (const d of layer.knock) s.fill(new Path2D(d));
-    }
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(OVAL.cx * scale, OVAL.cy * scale, OVAL.rx * scale, OVAL.ry * scale, 0, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.drawImage(sheet, 0, 0);
-    ctx.restore();
-  }
-}
-
 const faces = new Map<string, Promise<string>>();
 
 /**
@@ -162,20 +101,6 @@ async function drawFace(src: string, price: number, category?: string): Promise<
     sans: `${css.getPropertyValue("--font-sans").trim() || "sans-serif"}`,
   };
   const { ink, shadow } = packInkFor(price);
-  const engrave = engraveStyle();
-  if (engrave && hasEngraving(category, price)) {
-    drawEngraving(ctx, scale, engraveLayers(category, price, engrave, ink));
-  }
-  const centre = centreStyle();
-  if (centre && hasCentre(category, price)) {
-    const t = packCentreTransform();
-    ctx.save();
-    ctx.scale(scale, scale);
-    ctx.translate(t.x, t.y);
-    ctx.scale(t.scale, t.scale);
-    drawShapes(ctx, centreShapes(category, price, centre, ink));
-    ctx.restore();
-  }
   ctx.textAlign = "center";
   ctx.fillStyle = ink;
   ctx.shadowColor = shadow;

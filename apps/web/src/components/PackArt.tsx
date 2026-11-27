@@ -1,15 +1,6 @@
-import { type CSSProperties, useId } from "react";
-import { packInkFor } from "@/lib/packArt";
-import {
-  engraveLayers,
-  engraveStyle,
-  engraveTransform,
-  hasEngraving,
-  OVAL,
-  pouchFor,
-} from "@/lib/packEngrave";
-import { PACK_H, PACK_W, packCentreTransform, packLettering, packSealTransform } from "@/lib/packFace";
-import { centreShapes, centreStyle } from "@/lib/packObject";
+import type { CSSProperties } from "react";
+import { packArtFor, packInkFor } from "@/lib/packArt";
+import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
 import type { Pack } from "@/lib/packs";
 import { SEAL_KNOCKOUT } from "@/lib/seal";
 
@@ -32,9 +23,9 @@ const CRIMP = (() => {
  * price. One look per price point; a PNG per price replaces the drawing once the art exists in `public/packs/`.
  */
 export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
-  const category = pack.category.label;
-  const art = pouchFor(pack.price, category);
+  const art = packArtFor(pack.price);
   const style = { "--accent": accent, clipPath: art ? undefined : CRIMP } as CSSProperties;
+  const category = pack.category.label;
   if (art) return <PackFace src={art} price={pack.price} category={category} />;
   return (
     <div className="pack" style={style} aria-hidden="true">
@@ -66,9 +57,6 @@ export function PackFace({
 }) {
   const { ink, shadow } = packInkFor(price);
   const seal = packSealTransform();
-  const centre = centreStyle();
-  const object = centre ? centreShapes(category, price, centre, ink) : [];
-  const at = packCentreTransform();
   return (
     <div
       className={className ? `pack-img pack-face ${className}` : "pack-img pack-face"}
@@ -77,30 +65,11 @@ export function PackFace({
     >
       {/* biome-ignore lint/performance/noImgElement: static pack art, sized by its container */}
       <img src={src} alt="" draggable={false} />
-      <Engraving price={price} category={category} ink={ink} />
       <svg
         viewBox={`0 0 ${PACK_W} ${PACK_H}`}
         aria-hidden="true"
         style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}
       >
-        {object.length > 0 ? (
-          <g transform={`translate(${at.x} ${at.y}) scale(${at.scale})`} className="pack-centre">
-            {object.map((s, i) => (
-              <path
-                // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list in draw order
-                key={i}
-                d={s.d}
-                fill={s.fill ?? "none"}
-                fillRule={s.evenodd ? "evenodd" : undefined}
-                stroke={s.stroke}
-                strokeWidth={s.width}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                opacity={s.opacity}
-              />
-            ))}
-          </g>
-        ) : null}
         <path
           fill={ink}
           fillRule="evenodd"
@@ -123,71 +92,5 @@ export function PackFace({
         ))}
       </svg>
     </div>
-  );
-}
-
-/**
- * The engraving inside the pack's oval (round 28), in the pack's ink: each layer clipped to its region with the later regions
- * masked out, the whole clipped to the oval. Its own SVG, so the lettering's shadow never softens its lines.
- */
-function Engraving({ price, category, ink }: { price: number; category?: string; ink: string }) {
-  const id = useId().replace(/:/g, "");
-  const style = engraveStyle();
-  const layers = style && hasEngraving(category, price) ? engraveLayers(category, price, style, ink) : [];
-  if (layers.length === 0) return null;
-  const t = engraveTransform();
-  const far = { x: -400, y: -400, width: 1040, height: 1040 };
-  return (
-    <svg viewBox={`0 0 ${PACK_W} ${PACK_H}`} aria-hidden="true" className="pack-engraving">
-      <defs>
-        <clipPath id={`${id}o`}>
-          <ellipse cx={OVAL.cx} cy={OVAL.cy} rx={OVAL.rx} ry={OVAL.ry} />
-        </clipPath>
-        {layers.map((l, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list in draw order
-          <g key={i}>
-            {l.clip ? (
-              <clipPath id={`${id}c${i}`}>
-                <path d={l.clip} />
-              </clipPath>
-            ) : null}
-            {l.knock.length > 0 ? (
-              <mask id={`${id}m${i}`} maskUnits="userSpaceOnUse" {...far}>
-                <rect {...far} fill="#fff" />
-                {l.knock.map((d) => (
-                  <path key={d} d={d} fill="#000" />
-                ))}
-              </mask>
-            ) : null}
-          </g>
-        ))}
-      </defs>
-      <g clipPath={`url(#${id}o)`}>
-        <g transform={`translate(${t.x} ${t.y}) scale(${t.scale})`}>
-          {layers.map((l, i) => (
-            <g
-              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list in draw order
-              key={i}
-              clipPath={l.clip ? `url(#${id}c${i})` : undefined}
-              mask={l.knock.length > 0 ? `url(#${id}m${i})` : undefined}
-            >
-              {l.shapes.map((s, j) => (
-                <path
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list in draw order
-                  key={j}
-                  d={s.d}
-                  fill={s.fill ?? "none"}
-                  stroke={s.stroke}
-                  strokeWidth={s.width}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={s.opacity}
-                />
-              ))}
-            </g>
-          ))}
-        </g>
-      </g>
-    </svg>
   );
 }
