@@ -1,6 +1,13 @@
 import { type CSSProperties, useId } from "react";
 import { packInkFor } from "@/lib/packArt";
-import { engraveLayers, engraveStyle, engraveTransform, OVAL, pouchFor } from "@/lib/packEngrave";
+import {
+  engraveLayers,
+  engraveStyle,
+  engraveTransform,
+  hasEngraving,
+  OVAL,
+  pouchFor,
+} from "@/lib/packEngrave";
 import { PACK_H, PACK_W, packCentreTransform, packLettering, packSealTransform } from "@/lib/packFace";
 import { centreShapes, centreStyle } from "@/lib/packObject";
 import type { Pack } from "@/lib/packs";
@@ -126,7 +133,7 @@ export function PackFace({
 function Engraving({ price, category, ink }: { price: number; category?: string; ink: string }) {
   const id = useId().replace(/:/g, "");
   const style = engraveStyle();
-  const layers = style ? engraveLayers(category, price, style, ink) : [];
+  const layers = style && hasEngraving(category, price) ? engraveLayers(category, price, style, ink) : [];
   if (layers.length === 0) return null;
   const t = engraveTransform();
   const far = { x: -400, y: -400, width: 1040, height: 1040 };

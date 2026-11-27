@@ -23,6 +23,7 @@ import {
   strawHatShapes,
   type Tone,
 } from "./packObject";
+import { sceneHero, scenePouch } from "./packScene";
 
 export type EngraveStyle = "line" | "contour" | "medal";
 
@@ -328,15 +329,17 @@ export function engraveStyle(setting = process.env.NEXT_PUBLIC_PACK_ENGRAVE): En
 
 /** Whether a pack is drawn with an engraved centre over its emptied oval in this build. */
 export const hasEngraving = (category: string | undefined, price: number): boolean =>
-  engraveStyle() !== undefined && engravingFor(category, price) !== undefined;
+  engraveStyle() !== undefined && sceneHero() === undefined && engravingFor(category, price) !== undefined;
 
 /**
- * The pouch a pack is drawn on in this build: its oval emptied when an engraving fills it (round 28), the whole face blank
+ * The pouch a pack is drawn on in this build: its baked scene (round 29), its oval emptied when an engraving fills it (round 28), the whole face blank
  * when a round 27 centre sits on it, else the production art.
  */
 export function pouchFor(price: number, category: string | undefined): string | undefined {
   const src = packArtFor(price);
   if (!src) return undefined;
+  const scene = scenePouch(src, price, category);
+  if (scene) return scene;
   if (hasEngraving(category, price)) return src.replace("/packs/", "/packs/oval/");
   if (hasCentre(category, price)) return src.replace("/packs/", "/packs/blank/");
   return src;
