@@ -32,10 +32,11 @@ const listPacks = async (options: Options = {}) => {
 };
 
 /** A fake Collector Crypt: the machine list, and generatePack answering by code. */
-function fakeCc(emptyCodes: Set<string>) {
+function fakeCc(emptyCodes: Set<string>, machineList: unknown = machines) {
   const probed: string[] = [];
   const fetchFn = (async (url: string, init?: RequestInit) => {
-    if (String(url).endsWith("/api/machines")) return new Response(JSON.stringify(machines), { status: 200 });
+    if (String(url).endsWith("/api/machines"))
+      return new Response(JSON.stringify(machineList), { status: 200 });
     const { packType } = JSON.parse(String(init?.body)) as { packType: string };
     probed.push(packType);
     return emptyCodes.has(packType)
@@ -344,6 +345,20 @@ describe("the checked-in Core verdicts", () => {
     expect(checkedInVerdict("devnet", "eipokemon_50", true, table)?.share).toBe(0.98);
     expect(checkedInVerdict("devnet", "eiwidgets_50", true, table)).toBeUndefined();
     expect(checkedInVerdict("mainnet", "eipokemon_50", true, table)).toBeUndefined();
+  });
+
+  it("serves the observed compressed Pokémon pull without publishing 100% or losing the Mixed Pack estimate", async () => {
+    const { checkedInVerdict } = await import("../src/server/packCoreVerdicts");
+    const stocked = (await import("./fixtures/pack-core-machines-devnet.json")).default;
+    const packs = await listPacks({
+      fetchFn: fakeCc(new Set(), stocked).fetchFn,
+      coreVerdict: async (pack) => checkedInVerdict("devnet", pack.code, true),
+      now: () => 1,
+    });
+    const pokemon = packs.find((pack) => pack.code === "eipokemon_250");
+    expect(pokemon).toMatchObject({ unsupportedObserved: true });
+    expect(pokemon?.coreShare).toBeUndefined();
+    expect(packs.find((pack) => pack.code === "eipokemon_25")?.coreShare).toBeCloseTo(0.9999, 6);
   });
 
   it("lists every devnet machine the app could offer when it was written, so a cold start sends no Core check", async () => {

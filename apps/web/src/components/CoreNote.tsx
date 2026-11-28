@@ -14,9 +14,9 @@ export function CoreNote({ pack }: { pack: Pack }) {
     <Info label="what these figures mean">
       Common: {formatOdds(common?.odds ?? 0)} of pulls, worth {formatRange(from, to)} each. Epic:{" "}
       {formatOdds(epicOdds(pack))} of pulls.
-      {n !== undefined
-        ? ` About 1 in ${n} pulls from this pack can be sold back but not borrowed against.`
-        : ""}
+      {pack.unsupportedObserved && " This pack has included Cards you can’t borrow against."}
+      {n !== undefined &&
+        ` Based on the sample, about 1 in ${n} pulls may yield a Card you can’t borrow against.`}
     </Info>
   );
 }
