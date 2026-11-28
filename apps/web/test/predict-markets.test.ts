@@ -97,17 +97,22 @@ describe("the markets offered on a Loan", () => {
 
   it("offers crypto price markets with every strike that has a price, and drops a market with none", () => {
     const events = [
-      event("btc", "crypto", [
-        market("a", 10, {
-          sportsMarketType: null,
-          pricing: { buyYesPriceUsd: 900000, buyNoPriceUsd: 110000 },
-        }),
-        market("c", 10, {
-          sportsMarketType: null,
-          pricing: { buyYesPriceUsd: 400000, buyNoPriceUsd: 610000 },
-        }),
-        market("b", 10, { sportsMarketType: null, pricing: { buyYesPriceUsd: 0, buyNoPriceUsd: 0 } }),
-      ]),
+      event(
+        "btc",
+        "crypto",
+        [
+          market("a", 10, {
+            sportsMarketType: null,
+            pricing: { buyYesPriceUsd: 900000, buyNoPriceUsd: 110000 },
+          }),
+          market("c", 10, {
+            sportsMarketType: null,
+            pricing: { buyYesPriceUsd: 400000, buyNoPriceUsd: 610000 },
+          }),
+          market("b", 10, { sportsMarketType: null, pricing: { buyYesPriceUsd: 0, buyNoPriceUsd: 0 } }),
+        ],
+        "Bitcoin above ___ on Friday?",
+      ),
     ];
     const [choice] = selectChoices(events, { now: NOW, deadline: DEADLINE });
     expect(choice.kind).toBe("crypto");
@@ -142,6 +147,7 @@ describe("the price band: nothing priced at 97 cents or above, or 3 cents or bel
       prices.map((p, i) =>
         market(`s${i}`, 10, { sportsMarketType: null, pricing: { buyYesPriceUsd: p, buyNoPriceUsd: 0 } }),
       ),
+      "Bitcoin above ___ on Friday?",
     );
   const offered = (e: ReturnType<typeof strikes>) =>
     selectChoices([e], { now: NOW, deadline: DEADLINE })[0]?.options.map((o) => o.marketId) ?? [];
@@ -170,16 +176,21 @@ describe("the price band: nothing priced at 97 cents or above, or 3 cents or bel
   });
 
   it("drops a side priced out of the band but keeps the other side of the same market", () => {
-    const e = event("btc", "crypto", [
-      market("a", 10, {
-        sportsMarketType: null,
-        pricing: { buyYesPriceUsd: 980_000, buyNoPriceUsd: 400_000 },
-      }),
-      market("b", 10, {
-        sportsMarketType: null,
-        pricing: { buyYesPriceUsd: 500_000, buyNoPriceUsd: 500_000 },
-      }),
-    ]);
+    const e = event(
+      "btc",
+      "crypto",
+      [
+        market("a", 10, {
+          sportsMarketType: null,
+          pricing: { buyYesPriceUsd: 980_000, buyNoPriceUsd: 400_000 },
+        }),
+        market("b", 10, {
+          sportsMarketType: null,
+          pricing: { buyYesPriceUsd: 500_000, buyNoPriceUsd: 500_000 },
+        }),
+      ],
+      "Bitcoin above ___ on Friday?",
+    );
     const [choice] = selectChoices([e], { now: NOW, deadline: DEADLINE });
     expect(choice.options[0].yesPriceUsd).toBeNull();
     expect(choice.options[0].noPriceUsd).toBe(400_000n);
