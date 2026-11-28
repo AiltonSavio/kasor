@@ -59,6 +59,7 @@ export function outcomeIcon(label: string): "up" | "down" | undefined {
 }
 
 /** "Pays $23.19 on Eagles": the same neutral words for a team, Up or Down, and Yes or No, so a team name never needs grammar. */
-export function paysLine(label: string, payout: string): string {
-  return `Pays ${payout} on ${label}`;
+export function paysLine(label: string, payout: string, estimate = false): string {
+  // Without a quote the fee is not known, so the amount is an estimate from the listed price and says so on the line.
+  return estimate ? `Pays about ${payout} on ${label}, before fees` : `Pays ${payout} on ${label}`;
 }

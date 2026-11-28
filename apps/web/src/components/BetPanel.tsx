@@ -4,7 +4,7 @@ import { formatCountdown } from "@/lib/live";
 import { formatUsdc } from "@/lib/money";
 import { betOutcome } from "@/lib/predict/outcome";
 import { betSummary, type StoredBet } from "@/lib/predict/store";
-import { formatCents } from "@/lib/predict/view";
+import { formatCents, formatContracts } from "@/lib/predict/view";
 import { describeBet } from "@/lib/predict/words";
 import type { BetRead } from "@/lib/predictRun";
 import { SIMULATED_POSITION_NOTE, SIMULATED_TAG } from "@/lib/simulated";
@@ -15,6 +15,10 @@ import { Pill } from "./Pill";
 import { Tile } from "./Tile";
 
 const cents = (price: bigint | null) => (price === null ? "—" : formatCents(price));
+
+/** A bet whose market has settled shows its result only: no live price and no payout that depends on the result. */
+const isResolved = (state: BetRead["state"]) =>
+  state.kind === "won" || state.kind === "lost" || state.kind === "cancelled";
 
 /** The sandbox's bets are simulated; a bet placed through the venue is not. */
 export const isSimulated = (bet: StoredBet) => bet.kind === "stand-in";
@@ -88,11 +92,19 @@ export function BetPanel({
             }
           />
           <Tile label="Entry price" value={cents(f.entryPriceUsd)} />
-          <Tile label="Price now" value={cents(f.markPriceUsd)} />
-          <Tile
-            label="Pays if right"
-            value={f.paysIfRightUsd === null ? "—" : formatUsdc(f.paysIfRightUsd)}
-          />
+          {f.paysIfRightUsd === null ? null : (
+            // each contract pays a dollar, so the payout and the contracts held are the same number
+            <Tile label="Contracts" value={formatContracts(f.paysIfRightUsd)} />
+          )}
+          {isResolved(read.state) ? null : (
+            <>
+              <Tile label="Price now" value={cents(f.markPriceUsd)} />
+              <Tile
+                label="Pays if right"
+                value={f.paysIfRightUsd === null ? "—" : formatUsdc(f.paysIfRightUsd)}
+              />
+            </>
+          )}
           {loanOpen ? null : <MarketClosesTile closeTime={summary.closeTime} now={now} wide />}
         </div>
       ) : null}

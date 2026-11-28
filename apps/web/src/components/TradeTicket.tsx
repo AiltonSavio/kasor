@@ -354,14 +354,7 @@ export function TradeTicket({
   // started over each time it set its own state, so the quote was never asked for and Place bet never became pressable.
   useEffect(() => {
     if (!realRoute || !quoteKey) return;
-    if (previewQuote !== undefined) {
-      setBetQuote({
-        key: quoteKey,
-        state: previewQuote === "none" ? "none" : "ready",
-        value: previewQuote === "none" ? undefined : previewQuote,
-      });
-      return;
-    }
+    if (previewQuote !== undefined) return;
     const [marketId = "", side, amount = "0"] = quoteKey.split(":");
     let cancelled = false;
     setBetQuote({ key: quoteKey, state: "loading" });
@@ -377,7 +370,18 @@ export function TradeTicket({
       clearTimeout(timer);
     };
   }, [realRoute, quoteKey, previewQuote]);
-  const quoteNow = realRoute && betQuote?.key === quoteKey ? betQuote : undefined;
+  // A fixture's quote is known at once; a real one is read by the effect above.
+  const previewState: typeof betQuote =
+    previewQuote === undefined || !quoteKey
+      ? undefined
+      : {
+          key: quoteKey,
+          state: previewQuote === "none" ? "none" : "ready",
+          value: previewQuote === "none" ? undefined : previewQuote,
+        };
+  const quoteNow = realRoute
+    ? (previewState ?? (betQuote?.key === quoteKey ? betQuote : undefined))
+    : undefined;
   const quoting =
     realRoute && quoteKey !== undefined && (quoteNow === undefined || quoteNow.state === "loading");
   const figures = (() => {
@@ -777,7 +781,7 @@ export function TradeTicket({
                             <SkLine width="10em" />
                           </>
                         ) : figures && chosen ? (
-                          paysLine(chosen.label, formatUsdc(figures.payout))
+                          paysLine(chosen.label, formatUsdc(figures.payout), figures.fee === null)
                         ) : (
                           `Pick ${outcomesOf(selected, strikeId)
                             .map((o) => o.label)
