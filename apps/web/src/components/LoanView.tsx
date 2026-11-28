@@ -43,6 +43,7 @@ import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
 import { ExplorerLink } from "./ExplorerLink";
+import { Pending } from "./Pending";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
 import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
@@ -145,11 +146,37 @@ export function LoanView({ card }: { card: string }) {
     setBet(r ? loadBet(r) : undefined);
   }, [card, viewer]);
 
+  // A read the network turns away is asked again behind the screen until it lands: the Loan keeps running meanwhile, so its
+  // exits must come back without a reload. `readNow` asks at once (Try again, or Repay pressed while the read failed).
+  const readNow = useRef<() => void>(() => undefined);
   useEffect(() => {
-    load().catch(() => setFailed(true));
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = (n: number) => {
+      clearTimeout(timer);
+      load().then(
+        () => {
+          if (!stopped) setFailed(false);
+        },
+        () => {
+          if (stopped) return;
+          setFailed(true);
+          timer = setTimeout(() => attempt(n + 1), loanReadRetryMs(n));
+        },
+      );
+    };
+    readNow.current = () => attempt(0);
+    attempt(0);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [load]);
+
+  useEffect(() => {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);
     return () => clearInterval(id);
-  }, [load]);
+  }, []);
 
   // A Loan this browser remembers no bet for: on mainnet the bet is looked for among the Player's positions at Jupiter, so a real bet is
   // never lost from view when storage was cleared or the Card is opened on another device. Elsewhere, or when none is found, the Card
@@ -506,7 +533,7 @@ export function LoanView({ card }: { card: string }) {
 
   // Arriving from the wait's failure with Repay or Give up the Card chosen there (`?then=`): the choice runs once the Loan is
   // read, as if pressed here, and the address loses the parameter so a reload does not run it again.
-  const [then] = useState(() =>
+  const [then, setThen] = useState(() =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("then"),
   );
   const thenRan = useRef(false);
@@ -520,12 +547,21 @@ export function LoanView({ card }: { card: string }) {
     if (then === "giveup") void openSale();
   }, [then, loan, isPlayer]);
 
-  if (failed) {
+  if (failed && loan === undefined) {
+    // Repay and Give up stay in reach: pressed now, the Loan is read again and the choice runs as soon as it is.
+    const readThen = (choice: "repay" | "giveup") => {
+      thenRan.current = false;
+      setThen(choice);
+      readNow.current();
+    };
     return (
-      <main className="screen">
-        <h1 className="title">Could not read the Loan</h1>
-        <p className="subtitle">Try again in a moment.</p>
-      </main>
+      <LoanUnread
+        canAct={wallet !== undefined}
+        pending={then === "repay" || then === "giveup" ? then : undefined}
+        onRetry={() => readNow.current()}
+        onRepay={() => readThen("repay")}
+        onGiveUp={() => readThen("giveup")}
+      />
     );
   }
   if (loan === undefined || !info) {
@@ -686,5 +722,53 @@ export function LoanView({ card }: { card: string }) {
       />
       {saleDialog}
     </>
+  );
+}
+
+/** The wait before the Loan is read again after a failed read: 2, 4, 8 then every 15 seconds. */
+export function loanReadRetryMs(failures: number): number {
+  return Math.min(15_000, 2000 * 2 ** failures);
+}
+
+/** The Loan could not be read just now: it is read again behind this, and its exits stay one tap away. */
+export function LoanUnread({
+  canAct,
+  pending,
+  onRetry,
+  onRepay,
+  onGiveUp,
+}: {
+  canAct: boolean;
+  /** The exit pressed while the read failed: it runs once the Loan is read. */
+  pending?: "repay" | "giveup";
+  onRetry: () => void;
+  onRepay: () => void;
+  onGiveUp: () => void;
+}) {
+  return (
+    <main className="screen">
+      <h1 className="title">Could not read the Loan</h1>
+      <p className="subtitle">The Solana network did not answer. We keep asking.</p>
+      <div className="actions">
+        {canAct ? (
+          <>
+            <button type="button" className="btn primary" disabled={pending !== undefined} onClick={onRepay}>
+              {pending === "repay" ? <Pending>Reading the Loan</Pending> : "Repay"}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={pending !== undefined}
+              onClick={onGiveUp}
+            >
+              {pending === "giveup" ? <Pending>Reading the Loan</Pending> : "Give up the Card"}
+            </button>
+          </>
+        ) : null}
+        <button type="button" className="btn-quiet" onClick={onRetry}>
+          Try again
+        </button>
+      </div>
+    </main>
   );
 }

@@ -2,11 +2,11 @@
 // one transaction per wallet: devnet SOL, plus devnet USDC from the faucet program the Collector Crypt docs name.
 // The key is never logged or returned.
 import { loadSigner } from "@card-margin/service";
+import { createRetryingRpc } from "@card-margin/service/rpc-retry";
 import {
   AccountRole,
   address,
   appendTransactionMessageInstructions,
-  createSolanaRpc,
   createTransactionMessage,
   getBase64EncodedWireTransaction,
   type Instruction,
@@ -60,7 +60,7 @@ export async function faucetAirdrop(
 }
 
 export function createDripChain(options: { rpcUrl: string; funderKeyFile: string }): DripChain {
-  const rpc = createSolanaRpc(options.rpcUrl);
+  const rpc = createRetryingRpc(options.rpcUrl);
   let signer: ReturnType<typeof loadSigner> | undefined;
   const funder = () => {
     signer ??= loadSigner(options.funderKeyFile);

@@ -40,10 +40,15 @@ export function CardScreen({ card }: { card: string }) {
   const latest = useRef(0);
   /** The screen is showing the Card from what the rip knew; a read that fails must not take it away. */
   const fromRip = useRef(false);
+  /** Something is on screen already: a later read that fails (the Solana network busy) leaves it there. */
+  const shown = useRef(false);
   const load = useCallback(async () => {
     const ticket = ++latest.current; // a slower, older read must not replace a newer one
     const setLoaded = (next: Loaded) => {
-      if (ticket === latest.current) setLoadedNow(next);
+      if (ticket !== latest.current) return;
+      shown.current = true;
+      setFailed(false);
+      setLoadedNow(next);
     };
     // Right after a rip the devnet RPC can lag behind the transaction: ask a few times before giving up.
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -55,7 +60,7 @@ export function CardScreen({ card }: { card: string }) {
         // asked again below
       }
     }
-    if (ticket === latest.current && !fromRip.current) setFailed(true);
+    if (ticket === latest.current && !fromRip.current && !shown.current) setFailed(true);
 
     async function read() {
       const cardAddress = address(card);
@@ -115,6 +120,8 @@ export function CardScreen({ card }: { card: string }) {
     // again themselves before anything is signed.
     const ripped = viewer && isJustRipped(sessionStorage, card) ? stashedReveal(card) : undefined;
     fromRip.current = ripped !== undefined;
+    shown.current = false;
+    setFailed(false);
     if (ripped) ripMark("screen-read");
     setLoadedNow(
       ripped
@@ -138,8 +145,18 @@ export function CardScreen({ card }: { card: string }) {
       {failed ? (
         <main className="screen">
           <h1 className="title">Could not read this Card</h1>
-          <p className="subtitle">Try again in a moment.</p>
+          <p className="subtitle">The Solana network did not answer.</p>
           <div className="actions">
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                setFailed(false);
+                void load();
+              }}
+            >
+              Try again
+            </button>
             <Link className="btn secondary" href={CARDS}>
               Your Cards
             </Link>

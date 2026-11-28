@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc-retry": "./src/rpc-retry.ts"
+  },
   "scripts": {
     "attestor": "tsx src/attestor-main.ts",
     "bot": "tsx src/bot-main.ts",
