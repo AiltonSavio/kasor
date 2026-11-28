@@ -80,6 +80,20 @@ export function isShortSeries(event: Raw): boolean {
   return /(^|-)updown(-|$)/.test(slug);
 }
 
+const PRICE_TAG = "crypto-prices";
+/** Tags of crypto events that are bets on something other than an asset's price: token launches, sale totals, pre-market valuations. */
+const NOT_A_PRICE_TAGS = ["pre-market", "public-sales", "token-launch", "stablecoins", "protocol-risk"];
+/** "What price will X hit", "X above ___", "X price on", "X Up or Down": the shapes of an asset price question. */
+const PRICE_TITLE = /^(what price will .+ hit|[\w. ]+ (above|price on|up or down))\b/i;
+
+/** Whether a crypto event asks about an asset's price (Polymarket tags those `crypto-prices`; some daily series lack the tag). */
+export function isCryptoPriceEvent(event: Raw): boolean {
+  const tags = Array.isArray(event.tags) ? event.tags.filter((t): t is string => typeof t === "string") : [];
+  if (tags.some((t) => NOT_A_PRICE_TAGS.includes(t))) return false;
+  if (tags.includes(PRICE_TAG)) return true;
+  return PRICE_TITLE.test((str(obj(event.metadata)?.title) ?? "").trim());
+}
+
 function kindOf(
   event: Raw,
   market: Raw,
@@ -95,7 +109,8 @@ function kindOf(
   }
   if (market.provider !== "polymarket" || (isShortSeries(event) && !shortSeries)) return undefined;
   if (event.category === "sports") return market.sportsMarketType === "moneyline" ? "sports" : undefined;
-  if (event.category === "crypto") return market.sportsMarketType ? undefined : "crypto";
+  if (event.category === "crypto")
+    return market.sportsMarketType || !isCryptoPriceEvent(event) ? undefined : "crypto";
   return undefined;
 }
 
