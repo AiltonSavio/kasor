@@ -8,7 +8,7 @@ import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
-import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
+import { fetchLoanForCard } from "@/lib/loans";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
 import { fetchCardInfo } from "@/lib/useYours";
@@ -22,7 +22,8 @@ import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
 
 type Loaded =
-  | { kind: "loan"; loan: OpenLoan }
+  /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
+  | { kind: "loan"; opened?: { then?: "repay" | "giveup" } }
   | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
   | { kind: "sold"; name: string; imageUrl?: string; price?: bigint; received: bigint; signature?: string }
   | { kind: "other" };
@@ -70,7 +71,7 @@ export function CardScreen({ card }: { card: string }) {
       infoRead.catch(() => undefined);
       buybackRead.catch(() => undefined);
       const loan = await fetchLoanForCard(cardAddress);
-      if (loan?.state === "drawn") return setLoaded({ kind: "loan", loan });
+      if (loan?.state === "drawn") return setLoaded({ kind: "loan" });
       const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
       // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
@@ -174,6 +175,12 @@ export function CardScreen({ card }: { card: string }) {
           resume={loaded.resume}
           borrowable={loaded.borrowable}
           onChanged={() => load()}
+          onLoanOpen={(then) => {
+            latest.current++; // a read still under way saw the Card before the Loan: it must not land
+            shown.current = true;
+            setFailed(false);
+            setLoadedNow({ kind: "loan", opened: { then } });
+          }}
           bets={<CardBets card={card} />}
         />
       ) : loaded.kind === "sold" ? (
@@ -187,7 +194,7 @@ export function CardScreen({ card }: { card: string }) {
           <CardBets card={card} />
         </SoldView>
       ) : (
-        <LoanView card={card} />
+        <LoanView card={card} opened={loaded?.kind === "loan" ? loaded.opened : undefined} />
       )}
       {loaded?.kind === "sold" || loaded?.kind === "other" ? <CardData card={card} /> : null}
     </div>

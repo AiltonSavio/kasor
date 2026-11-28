@@ -97,6 +97,19 @@ export async function handOverToCard(steps: {
   steps.closeWait();
 }
 
+/**
+ * After a Loan paid out: the screen becomes the live Card from that confirmed fact, never from a read of the Card, which a
+ * node that has not caught up yet (or a busy network) can answer with the Card as it was before, Keep, Sell and Borrow.
+ */
+export function handOverToLoan(steps: {
+  closeTicket: () => void;
+  navigate: () => void;
+  showLoan: () => void;
+  closeWait: () => void;
+}): Promise<void> {
+  return handOverToCard({ ...steps, reload: async () => steps.showLoan() });
+}
+
 export type WaitAction = "see-card" | "retry-bet" | "repay" | "give-up" | "not-now" | "continue" | "back";
 
 /**

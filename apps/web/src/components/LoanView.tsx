@@ -100,7 +100,14 @@ const PLACING_READ: BetRead = {
  * The Loan for one Card, read from the chain: the live Card while it is drawn, the result of an exit, or what a Player
  * finds when someone else settled while they were away.
  */
-export function LoanView({ card }: { card: string }) {
+export function LoanView({
+  card,
+  opened,
+}: {
+  card: string;
+  /** The Loan has just paid out on this screen (and the exit chosen on the wait, if any): it is open, whatever a lagging read says. */
+  opened?: { then?: "repay" | "giveup" };
+}) {
   const { wallet } = useWallet();
   const [loan, setLoan] = useState<OpenLoan | null>();
   const [info, setInfo] = useState<CardInfo>();
@@ -131,12 +138,20 @@ export function LoanView({ card }: { card: string }) {
   const borrowReceipt = useLoanReceipt(ref, "borrow");
 
   const viewer = wallet?.address;
+  // A Loan that just paid out is open: a read that does not find it drawn is a node that has not caught up, asked again
+  // (a few times) rather than shown as a closed Loan.
+  const catchUpsLeft = useRef(opened ? LAGGING_READS : 0);
   const load = useCallback(async () => {
     const cardAddress = address(card);
     const [l, c] = await Promise.all([
       fetchLoanForCard(cardAddress),
       fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined),
     ]);
+    if (l?.state !== "drawn" && catchUpsLeft.current > 0) {
+      catchUpsLeft.current--;
+      throw new NotCaughtUp();
+    }
+    catchUpsLeft.current = 0;
     setLoan(l ?? null);
     setInfo(c);
     // Trades and bets are remembered per Loan: a Card that backed an earlier Loan must not show that Loan's trade.
@@ -158,10 +173,11 @@ export function LoanView({ card }: { card: string }) {
         () => {
           if (!stopped) setFailed(false);
         },
-        () => {
+        (error: unknown) => {
           if (stopped) return;
-          setFailed(true);
-          timer = setTimeout(() => attempt(n + 1), loanReadRetryMs(n));
+          // a node catching up with a Loan that just paid out keeps the skeleton; anything else says the read failed
+          if (!(error instanceof NotCaughtUp)) setFailed(true);
+          timer = setTimeout(() => attempt(n + 1), error instanceof NotCaughtUp ? 1500 : loanReadRetryMs(n));
         },
       );
     };
@@ -533,8 +549,10 @@ export function LoanView({ card }: { card: string }) {
 
   // Arriving from the wait's failure with Repay or Give up the Card chosen there (`?then=`): the choice runs once the Loan is
   // read, as if pressed here, and the address loses the parameter so a reload does not run it again.
-  const [then, setThen] = useState(() =>
-    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("then"),
+  const [then, setThen] = useState(
+    () =>
+      opened?.then ??
+      (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("then")),
   );
   const thenRan = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the Loan is read
@@ -723,6 +741,15 @@ export function LoanView({ card }: { card: string }) {
       {saleDialog}
     </>
   );
+}
+
+/** How many reads in a row may miss a Loan that just paid out before the screen believes them (about 12 seconds). */
+const LAGGING_READS = 8;
+
+class NotCaughtUp extends Error {
+  constructor() {
+    super("the chain has not caught up with the Loan yet");
+  }
 }
 
 /** The wait before the Loan is read again after a failed read: 2, 4, 8 then every 15 seconds. */

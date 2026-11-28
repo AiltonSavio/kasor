@@ -26,6 +26,7 @@ import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
 import {
   handOverToCard,
+  handOverToLoan,
   startWait,
   type WaitAction,
   type WaitEvent,
@@ -53,6 +54,7 @@ export function OwnedCard({
   resume,
   borrowable,
   onChanged,
+  onLoanOpen,
   bets,
 }: {
   reveal: Reveal;
@@ -63,6 +65,8 @@ export function OwnedCard({
   borrowable: boolean;
   /** Read the Card again; resolves once its screen shows what it read. */
   onChanged: () => void | Promise<void>;
+  /** A Loan on this Card has just paid out: its screen shows the live Card, then Repay or Give up when one was chosen. */
+  onLoanOpen: (then?: "repay" | "giveup") => void;
 }) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
@@ -188,7 +192,12 @@ export function OwnedCard({
     const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
     if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
       setBusy(false);
-      goToCard();
+      void handOverToCard({
+        closeTicket: () => setSheet(false),
+        navigate: () => router.replace(cardPath(card)),
+        reload: async () => onChanged(),
+        closeWait: () => setWait(undefined),
+      });
       return;
     }
     const placed = await runBet({
@@ -289,11 +298,12 @@ export function OwnedCard({
     }
   };
 
+  /** The Loan paid out: on to the live Card, with Repay or Give up when the Player chose one on the wait. */
   const goToCard = (then?: "repay" | "giveup") =>
-    void handOverToCard({
+    void handOverToLoan({
       closeTicket: () => setSheet(false),
-      navigate: () => router.replace(then ? `${cardPath(card)}?then=${then}` : cardPath(card)),
-      reload: async () => onChanged(),
+      navigate: () => router.replace(cardPath(card)),
+      showLoan: () => onLoanOpen(then),
       closeWait: () => setWait(undefined),
     });
   // A result stays on the stage long enough to be read, then the screen becomes the live Card; a tap goes at once.

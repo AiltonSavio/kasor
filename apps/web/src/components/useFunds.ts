@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { buildFaucetTransaction, sendAndConfirm, solBalance, usdcBalance } from "@/lib/chain";
 import { FAUCET_USDC } from "@/lib/config";
 import { describeError } from "@/lib/flow";
+import { onPlayerReturns } from "@/lib/onReturn";
 import { withRetries } from "@/lib/rpcRetry";
 import { useWallet } from "./WalletContext";
 
@@ -50,6 +51,9 @@ export function useFunds() {
   useEffect(() => {
     read().catch(() => undefined);
   }, [read, fundedTick]);
+
+  // Back from another tab or app: the balances may have moved there, so they are read again.
+  useEffect(() => onPlayerReturns(window, document, () => void read().catch(() => undefined)), [read]);
 
   const run = async (job: () => Promise<void>) => {
     setBusy(true);
