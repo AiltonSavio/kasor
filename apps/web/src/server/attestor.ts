@@ -18,8 +18,12 @@ import {
 import { address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";
+import { NET } from "@/lib/config";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 import { definiteCache } from "./definiteCache";
+
+/** The chain the Attestor reads: its own RPC when set, else the public one of the network this build is for. */
+const attestorRpcUrl = () => process.env.ATTESTOR_RPC_URL ?? NET.rpc;
 
 export type AttestInput = {
   /** The Card's address; the Attestor reads its `buybackExpiresAt` itself. */
@@ -172,8 +176,8 @@ function getDeps(keyFile: string): Promise<Deps> {
     const { signer } = await loadSigner(keyFile);
     const built = await createAttestorDeps({
       signer,
-      rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
-      ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? "https://dev-gacha.collectorcrypt.com",
+      rpcUrl: attestorRpcUrl(),
+      ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? NET.ccApi,
       gate,
       ...(process.env.PNFT_LOOKUP_TABLE ? { pnftLookupTable: address(process.env.PNFT_LOOKUP_TABLE) } : {}),
       alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
@@ -224,7 +228,7 @@ async function pnftLending(keyFile: string): Promise<boolean> {
 async function usablePnftTable(): Promise<string | undefined> {
   const table = process.env.PNFT_LOOKUP_TABLE;
   if (!table) return undefined;
-  const rpcUrl = process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com";
+  const rpcUrl = attestorRpcUrl();
   try {
     return (await pnftTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined ? table : undefined;
   } catch {
@@ -348,7 +352,7 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
   let deps: ReturnType<typeof createPreflightDeps>;
   try {
     deps = createPreflightDeps({
-      rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+      rpcUrl: attestorRpcUrl(),
       gate,
       alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
     });
@@ -363,10 +367,7 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
     if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
       let problem: string | undefined;
       try {
-        problem = await pnftTableProblem(
-          deps.chain,
-          process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
-        );
+        problem = await pnftTableProblem(deps.chain, attestorRpcUrl());
       } catch (error) {
         // The chain could not be read: that is not a verdict on the table, so nothing is kept and the Player is told to try again.
         jsonLogger().warn("pnft-table-unread", {

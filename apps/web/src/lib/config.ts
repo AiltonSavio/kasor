@@ -1,9 +1,40 @@
 import { address } from "@solana/kit";
 
-export const CC_API = "https://dev-gacha.collectorcrypt.com";
-export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? "https://api.devnet.solana.com";
-export const CHAIN = "solana:devnet";
-export const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
+export type Network = "devnet" | "mainnet";
+
+/** Devnet unless `NEXT_PUBLIC_NETWORK=mainnet` at build time. */
+export const NETWORK: Network = process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
+
+/**
+ * Everything that differs between the two clusters. Every default the app falls back to comes from this table, picked by
+ * NETWORK, so a mainnet build cannot reach a devnet endpoint, chain or mint by leaving a setting out.
+ */
+export const NETWORKS = {
+  devnet: {
+    rpc: "https://api.devnet.solana.com",
+    chain: "solana:devnet",
+    ccApi: "https://dev-gacha.collectorcrypt.com",
+    marketApi: "https://dev-api.collectorcrypt.com",
+    usdcMint: "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+  },
+  mainnet: {
+    rpc: "https://api.mainnet-beta.solana.com",
+    chain: "solana:mainnet",
+    ccApi: "https://gacha.collectorcrypt.com",
+    marketApi: "https://api.collectorcrypt.com",
+    usdcMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  },
+} as const satisfies Record<
+  Network,
+  { rpc: string; chain: `solana:${string}`; ccApi: string; marketApi: string; usdcMint: string }
+>;
+
+export const NET = NETWORKS[NETWORK];
+export const CC_API = NET.ccApi;
+export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? NET.rpc;
+export const CHAIN = NET.chain;
+export const USDC_MINT = address(NET.usdcMint);
+/** The devnet USDC faucet; the mainnet build compiles its button out. */
 export const USDC_FAUCET_PROGRAM = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNtxM8RBK6A");
 
 /** Pack types tried in order; the first whose machine is not empty is ripped. Stocked on devnet on 2026-11-22. */
@@ -14,10 +45,6 @@ export const FAUCET_USDC = 100n;
 
 export const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
 export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
-/** Devnet unless `NEXT_PUBLIC_NETWORK=mainnet` at build time; the Jupiter path is for mainnet and untested live. */
-export const NETWORK: "devnet" | "mainnet" =
-  process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
-
 /**
  * The one address the server's pack probes ask `generatePack` from. It holds nothing; the unpaid pack each successful probe makes
  * stays pending on Collector Crypt's side until it expires (under two hours, seen 2026-11-26). Keep it ONE fixed address: a fresh

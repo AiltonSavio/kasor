@@ -20,12 +20,14 @@ import {
   findAssociatedTokenPda,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
+import { NETWORKS, USDC_FAUCET_PROGRAM } from "../lib/config";
 import type { DripChain, DripConfig } from "./drip";
 
 const SYSTEM = address("11111111111111111111111111111111");
 const RENT = address("SysvarRent111111111111111111111111111111111");
-const FAUCET = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNtxM8RBK6A");
-const USDC = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
+const FAUCET = USDC_FAUCET_PROGRAM;
+/** The faucet mints devnet USDC only, whatever network the build is for. */
+const USDC = address(NETWORKS.devnet.usdcMint);
 /** Anchor discriminator of the faucet's `airdrop`, and the bump of its `["faucet-mint"]` PDA (the devnet USDC mint). */
 const AIRDROP = [113, 173, 36, 238, 38, 152, 22, 117];
 const MINT_BUMP = 255;

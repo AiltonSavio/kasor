@@ -1,8 +1,9 @@
 // The Core verdicts the app serves without asking Collector Crypt: `scripts/pack-core-report.ts` reads each machine's last
 // pulls and a sample of its cards on chain and writes them here, decided by the same rule as a live check (`coreVerdict`).
 // Refresh by rerunning the script (`pnpm pack-core`) and committing the JSON. A machine missing from it is checked live.
+
+import type { Network } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import type { Network } from "../lib/packs";
 import verdicts from "./pack-core.json";
 
 /** One machine's verdicts: `core` when the Attestor lends against Core assets only, `pnft` when it also takes accepted pNFTs. */

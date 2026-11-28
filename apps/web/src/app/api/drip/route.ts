@@ -1,5 +1,7 @@
 // Starter funds for the devnet sandbox. Absent from a mainnet build: the handler answers 404 and the module that reads
 // the funder's key is never imported.
+import { NETWORKS } from "@/lib/config";
+
 export const dynamic = "force-dynamic";
 
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
         ? mod.createFileStore(process.env.DRIP_STATE_FILE)
         : mod.createMemoryStore(),
       chain: dripChain.createDripChain({
-        rpcUrl: process.env.ATTESTOR_RPC_URL ?? "https://api.devnet.solana.com",
+        rpcUrl: process.env.ATTESTOR_RPC_URL ?? NETWORKS.devnet.rpc,
         funderKeyFile: keyFile,
       }),
     });
