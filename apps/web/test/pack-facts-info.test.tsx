@@ -15,12 +15,10 @@ describe("every pack's facts line has its (i)", () => {
     const html = renderToStaticMarkup(<CoreNote pack={{ ...pack, coreShare: 1 }} />);
     expect(html).toContain("info-btn");
     expect(text(html)).toMatch(/Common: \d+% of pulls, worth \$[\d.,]+ to \$[\d.,]+ each/);
-    expect(text(html)).not.toMatch(/not borrowed against/);
+    expect(text(html)).not.toMatch(/you can’t borrow against/);
   });
   it("one with pulls that cannot be borrowed against says so too", () => {
     const html = renderToStaticMarkup(<CoreNote pack={{ ...pack, coreShare: 0.98 }} />);
-    expect(text(html)).toMatch(
-      /About 1 in 50 pulls from this pack can be sold back but not borrowed against/,
-    );
+    expect(text(html)).toMatch(/about 1 in 50 pulls may yield a Card you can’t borrow against/);
   });
 });
