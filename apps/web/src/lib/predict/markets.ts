@@ -83,8 +83,13 @@ export function isShortSeries(event: Raw): boolean {
 const PRICE_TAG = "crypto-prices";
 /** Tags of crypto events that are bets on something other than an asset's price: token launches, sale totals, pre-market valuations. */
 const NOT_A_PRICE_TAGS = ["pre-market", "public-sales", "token-launch", "stablecoins", "protocol-risk"];
+/** The assets whose price series the feed carries. An untagged title counts only when it names one of them. */
+const ASSET = "(?:bitcoin|btc|ethereum|eth|solana|sol|xrp|bnb|dogecoin|doge|hyperliquid|hype)";
 /** "What price will X hit", "X above ___", "X price on", "X Up or Down": the shapes of an asset price question. */
-const PRICE_TITLE = /^(what price will .+ hit|[\w. ]+ (above|price on|up or down))\b/i;
+const PRICE_TITLE = new RegExp(
+  `^(?:what price will ${ASSET} hit|${ASSET} (?:above|price on|up or down))\\b`,
+  "i",
+);
 
 /** Whether a crypto event asks about an asset's price (Polymarket tags those `crypto-prices`; some daily series lack the tag). */
 export function isCryptoPriceEvent(event: Raw): boolean {

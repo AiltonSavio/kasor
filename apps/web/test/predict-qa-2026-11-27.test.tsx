@@ -133,6 +133,19 @@ describe("#5 crypto means asset prices", () => {
     expect(feed.events.some((e) => e.eventId === "POLY-1272833")).toBe(true);
     expect(choices.map((c) => c.eventId)).not.toContain("POLY-1272833");
   });
+  it("an untagged title counts only when it names a known asset", () => {
+    for (const title of ["Total commitments above $5M", "FDV above $1B one day after launch"])
+      expect(isCryptoPriceEvent({ category: "crypto", tags: ["crypto"], metadata: { title } }), title).toBe(
+        false,
+      );
+    expect(
+      isCryptoPriceEvent({
+        category: "crypto",
+        tags: ["crypto"],
+        metadata: { title: "Bitcoin above ___ on Friday?" },
+      }),
+    ).toBe(true);
+  });
   it("of every crypto event in the archive, keeps price questions and drops the rest", () => {
     const isPrice = (id: string) => {
       const e = feed.events.find((x) => x.eventId === id);
