@@ -11,7 +11,7 @@ import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
-import { browserStore, recordSold, soldRecord } from "@/lib/history";
+import { browserStore, recordSold, saleRecordFromExit, soldRecord } from "@/lib/history";
 import { reclaimOutcome } from "@/lib/live";
 import { type LoanRef, lastLoan, refOf } from "@/lib/loanRef";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
@@ -299,22 +299,19 @@ export function LoanView({
     fetchLastExit(address(card), wallet?.address)
       .then((found) => {
         if (cancelled) return;
-        // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too.
-        if (
-          found?.kind === "settled" &&
-          wallet &&
-          info &&
-          !soldRecord(browserStore(), wallet.address, card)
-        ) {
-          recordSold(browserStore(), wallet.address, {
-            card,
-            name: info.name,
-            imageUrl: info.imageUrl,
-            refund: found.toPlayer.toString(),
-            price: found.price.toString(),
-            at: Date.now(),
-          });
-        }
+        // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too, with its link.
+        const record =
+          wallet && info
+            ? saleRecordFromExit({
+                exit: found,
+                card,
+                name: info.name,
+                imageUrl: info.imageUrl,
+                existing: soldRecord(browserStore(), wallet.address, card),
+                at: Date.now(),
+              })
+            : undefined;
+        if (wallet && record) recordSold(browserStore(), wallet.address, record);
         setExit(found);
         setExitRead(true);
       })
