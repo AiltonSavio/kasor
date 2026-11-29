@@ -17,10 +17,10 @@ export function formatCountdown(seconds: bigint): string {
 export type ReclaimOutcome = { headline: string; line: string; net: bigint };
 
 /**
- * What the Player ends with after Reclaim: the Card back, the borrow fee paid, and the trade's result. The trade is simulated,
+ * What the Player ends with after Reclaim: the Card back, the borrow fee paid, and the trade's result. The trade is practice,
  * so its profit is not money the Player keeps and its loss is not money they lost: the sentence says the result and that it was
- * not paid, never "you keep $5.70". The walk-through: a $6.00 simulated gain and a $0.30 fee read "You keep Glimmer Otter. The
- * borrow fee was $0.30. The simulated trade ended at +$6.00, which is not paid to your wallet."
+ * not paid, never "you keep $5.70". The walk-through: a $6.00 practice gain and a $0.30 fee read "You keep Glimmer Otter. The
+ * borrow fee was $0.30. The practice trade ended at +$6.00, which is not paid to your wallet."
  */
 export function reclaimOutcome(input: {
   cardName: string;
@@ -37,7 +37,7 @@ export function reclaimOutcome(input: {
     net: input.pnl - input.fee,
     line:
       input.pnl >= 0n
-        ? `${kept} The simulated trade ended at +${formatUsdc(pnl)}, which is not paid to your wallet.`
-        : `${kept} The simulated trade ended at −${formatUsdc(pnl)}, which is not taken from your wallet.`,
+        ? `${kept} The practice trade ended at +${formatUsdc(pnl)}, which is not paid to your wallet.`
+        : `${kept} The practice trade ended at −${formatUsdc(pnl)}, which is not taken from your wallet.`,
   };
 }

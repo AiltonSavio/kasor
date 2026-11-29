@@ -69,10 +69,10 @@ export function describeBet(
           label: "You won",
           line:
             state.claim === "claimed"
-              ? "This win is simulated. Nothing was paid to your wallet."
+              ? "This was a practice bet. Nothing was paid to your wallet."
               : state.claim === "claim-needed"
-                ? "This win is simulated. Claiming records it; nothing is paid to your wallet."
-                : "The result is in. This win is simulated; nothing is paid to your wallet.",
+                ? "This was a practice bet. Claiming records it; nothing is paid to your wallet."
+                : "The result is in. This was a practice bet; nothing is paid to your wallet.",
           big: big(pnl),
         };
       }
@@ -92,7 +92,7 @@ export function describeBet(
       return {
         label: "You lost",
         line: simulated
-          ? `The bet lost. It was simulated, so nothing was taken from your wallet.${keep}`
+          ? `The bet lost. It was a practice bet, so nothing was taken from your wallet.${keep}`
           : `The bet lost, so there is no payout.${keep}`,
         big: big(pnl),
       };
@@ -125,7 +125,7 @@ export function receiptBetLine(
       return "Your bet is waiting for the result.";
     case "won":
       if (simulated)
-        return `Your simulated bet won ${formatUsd(state.payoutMicro)}. It is not paid to your wallet.`;
+        return `Your practice bet won ${formatUsd(state.payoutMicro)}. It is not paid to your wallet.`;
       return state.claim === "claimed"
         ? `Your bet won ${formatUsd(state.payoutMicro)}, paid to your wallet.`
         : state.claim === "claim-needed"
@@ -133,7 +133,7 @@ export function receiptBetLine(
           : `Your bet won ${formatUsd(state.payoutMicro)}. Your winnings can be claimed soon.`;
     case "lost":
       return simulated
-        ? "Your simulated bet lost. Nothing was taken from your wallet."
+        ? "Your practice bet lost. Nothing was taken from your wallet."
         : "Your bet lost, so there is no payout.";
     case "cancelled":
       return "The market was cancelled and your stake is returned.";
@@ -142,9 +142,9 @@ export function receiptBetLine(
   }
 }
 
-/** The claim button: a real claim names the money it moves; a simulated one says it is simulated. */
+/** The claim button: a real claim names the money it moves; a practice one says it is practice. */
 export function claimLabel(payout: string, simulated: boolean): string {
-  return simulated ? `Claim ${payout} (simulated)` : `Claim ${payout}`;
+  return simulated ? `Claim ${payout} (practice)` : `Claim ${payout}`;
 }
 
 /** One or two words for a bet's state, for its row in Your Cards. */

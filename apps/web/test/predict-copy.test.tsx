@@ -60,9 +60,9 @@ describe("the receipt after repaying a Loan with a bet", () => {
   it("the Perps receipt names the fee that was paid and never counts a simulated result as money", () => {
     const loss = reclaimOutcome({ cardName: "Brook", pnl: -2_000_000n, fee: 110_000n }).line;
     expect(loss).toContain("The borrow fee was $0.11.");
-    expect(loss).toContain("simulated trade ended at −$2, which is not taken from your wallet");
+    expect(loss).toContain("practice trade ended at −$2, which is not taken from your wallet");
     const gain = reclaimOutcome({ cardName: "Otter", pnl: 6_000_000n, fee: 300_000n }).line;
-    expect(gain).toContain("simulated trade ended at +$6, which is not paid to your wallet");
+    expect(gain).toContain("practice trade ended at +$6, which is not paid to your wallet");
     expect(gain).not.toMatch(/keep Otter and \$/);
   });
   it("the bet is its own line in each state", () => {
@@ -86,10 +86,10 @@ describe("the receipt after repaying a Loan with a bet", () => {
     const sim = (s: Parameters<typeof receiptBetLine>[0]) => receiptBetLine(s, formatUsdc, true);
     for (const claim of ["claim-needed", "waiting", "claimed"] as const) {
       const text = sim({ kind: "won", payoutMicro: 10_830_000n, claim });
-      expect(text).toBe("Your simulated bet won $10.83. It is not paid to your wallet.");
+      expect(text).toBe("Your practice bet won $10.83. It is not paid to your wallet.");
       expect(text).not.toMatch(/, paid to your wallet|winnings/);
     }
-    expect(sim({ kind: "lost" })).toBe("Your simulated bet lost. Nothing was taken from your wallet.");
+    expect(sim({ kind: "lost" })).toBe("Your practice bet lost. Nothing was taken from your wallet.");
     expect(sim({ kind: "open", contractsMicro: 1n })).toBe(
       "Your bet is still open. Its result is not in yet.",
     );

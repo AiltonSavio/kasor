@@ -330,16 +330,16 @@ describe("4. a simulated win is never said to be paid", () => {
     ({ kind: "won", payoutMicro: 10_830_000n, claim }) as const;
 
   it("the claim button of a simulated bet says so; a real one names the money", () => {
-    expect(claimLabel("$10.83", true)).toBe("Claim $10.83 (simulated)");
+    expect(claimLabel("$10.83", true)).toBe("Claim $10.83 (practice)");
     expect(claimLabel("$10.83", false)).toBe("Claim $10.83");
   });
 
   it("after Claim a simulated bet says nothing was paid; a real bet says its winnings are paid", () => {
     expect(describeBet(won("claimed"), 5_720_000n, { simulated: true }).line).toBe(
-      "This win is simulated. Nothing was paid to your wallet.",
+      "This was a practice bet. Nothing was paid to your wallet.",
     );
     expect(describeBet(won("claim-needed"), 5_720_000n, { simulated: true }).line).toBe(
-      "This win is simulated. Claiming records it; nothing is paid to your wallet.",
+      "This was a practice bet. Claiming records it; nothing is paid to your wallet.",
     );
     expect(describeBet(won("claimed"), 5_720_000n).line).toBe("Your winnings are paid to your wallet.");
     expect(describeBet({ kind: "lost" }, -5_110_000n, { simulated: true }).line).toContain(
@@ -357,11 +357,11 @@ describe("4. a simulated win is never said to be paid", () => {
     const panel = renderToStaticMarkup(
       <BetPanel bet={down} read={read(won("claimed"), 5_720_000n)} now={T0} loanOpen={false} />,
     );
-    expect(panel).toContain('<span class="sim-tag">Simulated</span>');
-    expect(text(panel)).toContain("This win is simulated. Nothing was paid to your wallet.");
+    expect(panel).toContain('<span class="sim-tag">PRACTICE</span>');
+    expect(text(panel)).toContain("This was a practice bet. Nothing was paid to your wallet.");
     const receipt = renderToStaticMarkup(<BetReceipt bet={down} read={read(won("claimed"))} />);
-    expect(receipt).toContain('<span class="sim-tag">Simulated</span>');
-    expect(text(receipt)).toContain("Your simulated bet won $10.83. It is not paid to your wallet.");
+    expect(receipt).toContain('<span class="sim-tag">PRACTICE</span>');
+    expect(text(receipt)).toContain("Your practice bet won $10.83. It is not paid to your wallet.");
     const real: PlacedBet = {
       kind: "order",
       card: SHANKS,
@@ -393,8 +393,8 @@ describe("4. a simulated win is never said to be paid", () => {
     );
     const words = text(html);
     expect(words).toContain("You received $5.90 Paid to your wallet 5.9 USDC");
-    expect(words).toContain("Your bet Simulated");
-    expect(words).toContain("Your simulated bet won $10.83. It is not paid to your wallet.");
+    expect(words).toContain("Your bet PRACTICE");
+    expect(words).toContain("Your practice bet won $10.83. It is not paid to your wallet.");
     expect(html.indexOf("paid-tag")).toBeLessThan(html.indexOf("sim-tag"));
   });
 
@@ -431,7 +431,7 @@ describe("4. a simulated win is never said to be paid", () => {
     expect(words).toMatch(/Pays \$[\d.]+ on /);
     expect(words).toMatch(/At least \$[\d.]+, or we ask you first/);
     expect(words).toMatch(
-      /Simulated on devnet: the \$[\d.]+ you borrow stays in your wallet and a win is not paid out\./,
+      /Practice trade on devnet: no order is placed\. The \$[\d.]+ you borrow stays in your wallet and a win is not paid out\./,
     );
   });
 });

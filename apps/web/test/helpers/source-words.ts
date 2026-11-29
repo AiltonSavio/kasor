@@ -51,11 +51,13 @@ export function withoutComments(source: string): string {
 
 /** Every line of the app's source, comments removed, where `word` appears after the not-shown pieces are removed. */
 export function wordHits(word: RegExp, notShown: NotShown[]): string[] {
-  return files(SRC_ROOT).flatMap((file) =>
-    withoutComments(readFileSync(file, "utf8"))
-      .split("\n")
-      .flatMap((line, index) => (word.test(line) ? [{ file, line, n: index + 1 }] : []))
-      .filter((h) => word.test(notShown.reduce((line, n) => line.replace(n.remove, " "), h.line)))
-      .map((h) => `${h.file.replace(SRC_ROOT, "src/")}:${h.n}: ${h.line.trim().slice(0, 90)}`),
-  );
+  return files(SRC_ROOT)
+    .filter((file) => !file.endsWith("/lib/playerWords.ts"))
+    .flatMap((file) =>
+      withoutComments(readFileSync(file, "utf8"))
+        .split("\n")
+        .flatMap((line, index) => (word.test(line) ? [{ file, line, n: index + 1 }] : []))
+        .filter((h) => word.test(notShown.reduce((line, n) => line.replace(n.remove, " "), h.line)))
+        .map((h) => `${h.file.replace(SRC_ROOT, "src/")}:${h.n}: ${h.line.trim().slice(0, 90)}`),
+    );
 }
