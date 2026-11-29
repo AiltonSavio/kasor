@@ -4472,8 +4472,15 @@ body:has(.pinned-bar) {
   line-height: 1.1;
 }
 
-.rip3d-flat {
+/* the flat pack's place; it travels here from the pack the Player pressed (a transform from its top left) */
+.rip3d-flat-move {
   position: absolute;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.rip3d-flat {
+  position: relative;
   height: auto;
   pointer-events: none;
   filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
@@ -4505,32 +4512,33 @@ body:has(.pinned-bar) {
   transition: opacity 140ms linear 240ms;
 }
 
-.rip3d-hint {
+/* the purchase's steps and one line, standing right above the pack's top edge (its seal and dotted line) */
+.rip3d-words {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 17%;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  transform: translateY(calc(-100% - 14px));
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.rip3d-line {
   margin: 0;
   text-align: center;
   color: var(--ink);
   font-size: 15px;
   font-weight: 500;
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
-  pointer-events: none;
   transition: opacity 200ms var(--ease-out);
 }
 
-/* above the pack, under the hint, so it never lies on the pack's seal or price */
-.rip3d-status {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(17% + 30px);
+.card-wait-dots.rip3d-steps {
   margin: 0;
-  text-align: center;
-  color: var(--muted);
-  font-size: 14px;
-  pointer-events: none;
+  gap: 26px;
 }
 
 .rip3d-skip {
@@ -4552,6 +4560,15 @@ body:has(.pinned-bar) {
 .rip3d-skip:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 2px;
+}
+
+/* reduced motion: the still pack's plain Open, where the Rip button stood */
+.btn.rip3d-open {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  width: min(320px, calc(100vw - 40px));
+  transform: translateX(-50%);
 }
 
 .rip3d-dev-bar {

@@ -3,11 +3,13 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { burstAt } from "@/lib/rip3d/burst";
 import { flipMotion } from "@/lib/rip3d/flip";
 import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
+import { foilGlint, idleMotion } from "@/lib/rip3d/idle";
 import {
   buildGrid,
   type Grid,
   POUCH,
   type PouchState,
+  pouchVertex,
   recoilAt,
   restState,
   stripFall,
@@ -15,6 +17,7 @@ import {
   TEAR_Y,
   writeSheet,
 } from "@/lib/rip3d/pouch";
+import { PACK_REST } from "@/lib/rip3d/stage";
 import {
   beginDrag,
   dragTo,
@@ -25,6 +28,13 @@ import {
   type TearControl,
   tap,
 } from "@/lib/rip3d/tear-control";
+import {
+  canStartTear,
+  type TearLineState,
+  tearLineHint,
+  tearLineOpacity,
+  tearLineState,
+} from "@/lib/rip3d/tear-line";
 import {
   advanceAfterTear,
   BURST_MS,
@@ -54,11 +64,15 @@ export interface RipSceneOptions {
   textures: RipTextures;
   /** The pack's band colour: the glow behind it, the light inside it, the back of the slab. */
   accent: string;
+  /** The ink of the pack's lettering: the dotted line across its seal is printed in it. */
+  ink?: string;
   /** Where the Reveal draws its slab, in pixels; read every frame. The slab turns onto exactly that place. */
   getSlabRect?: () => Rect | undefined;
   getTickerText?: () => string;
   font?: string;
   onPhase?: (phase: Phase) => void;
+  /** The dotted line across the seal changed state (hidden, shown, gone). */
+  onTearLine?: (state: TearLineState) => void;
   /**
    * Leave the warm-up draw to `warmUp()`. Building the scene and warming it in one go is one long frame on a phone (about
    * 0.75 to 1.1 s on a Seeker); a caller that builds, lets a frame pass, and then warms keeps each piece short.
@@ -72,14 +86,20 @@ const FOV = CAMERA.fov;
 const SLAB_THICKNESS = 0.09;
 const SLAB_CORNER = 0.05;
 const ART_Z = 0.03;
-const PACK_SCALE = 1.21;
-const PACK_Y = -0.5;
+const PACK_SCALE = PACK_REST.scale;
+const PACK_Y = PACK_REST.y;
 const MAX_FRAME_S = 0.25;
 const MOTES = 26;
 const COLS = 28;
 const ROWS = 44;
 const STRIP_COLS = 56;
 const STRIP_ROWS = 4;
+/** The dotted line: just under the torn edge's teeth, this thick (scene units), across this much of the seal. */
+const LINE_V = POUCH.tearV - 0.03 / POUCH.height;
+const LINE_HALF_V = 0.0095 / POUCH.height;
+const LINE_SPAN = 0.94;
+const LINE_SEGMENTS = COLS;
+const LINE_LIFT = 0.006;
 
 /** Sets one number uniform of a shader material. */
 const setUniform = (m: THREE.ShaderMaterial, name: string, value: number) => {
@@ -173,6 +193,11 @@ export class RipScene {
   private readonly environment: THREE.Texture;
   private readonly glass: THREE.MeshStandardMaterial;
   private readonly raycaster = new THREE.Raycaster();
+  private readonly tearLine: { mesh: THREE.Mesh; positions: Float32Array; material: THREE.ShaderMaterial };
+  private readonly onTearLine: (state: TearLineState) => void;
+  private lineState: TearLineState = "hidden";
+  private lineOpacity = 0;
+  private readonly glint = { at: { value: -1 }, strength: { value: 0 } };
   private foilMaps: THREE.Texture[] = [];
 
   private readonly cardGlow: THREE.Sprite;
@@ -234,10 +259,17 @@ export class RipScene {
   private finger: { u: number; v: number; press: number } | undefined;
   private fingerPress = 0;
   private tilt = { x: 0, y: 0, targetX: 0, targetY: 0 };
+  /** The pack can be torn: it has been paid for. Until then a swipe or a tap tears nothing and the dotted line is hidden. */
+  private tearable = true;
+  /** Brings the waiting pack's movement in from rest once it is on screen (0 to 1). */
+  private awake = 0;
+  private awakening = false;
+  private calm = 0;
 
   constructor(options: RipSceneOptions) {
     this.renderer = options.renderer;
     this.onPhase = options.onPhase ?? (() => {});
+    this.onTearLine = options.onTearLine ?? (() => {});
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
@@ -320,13 +352,23 @@ export class RipScene {
       m.roughnessMap = surface;
       m.bumpMap = emboss;
       m.bumpScale = 0.3;
+      // The glint: a soft band of light crossing the waiting foil (foilGlint), strongest on the metal.
       m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <opaque_fragment>",
-          `float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2);
+        shader.uniforms.glintAt = this.glint.at;
+        shader.uniforms.glintStrength = this.glint.strength;
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nuniform float glintAt; uniform float glintStrength;",
+          )
+          .replace(
+            "#include <opaque_fragment>",
+            `float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2);
+          float glintD = vMapUv.x * 0.55 + (1.0 - vMapUv.y) * 0.45;
+          outgoingLight += vec3(1.0, 0.98, 0.94) * glintStrength * (0.35 + 0.65 * metalnessFactor) * exp(-pow((glintD - glintAt) / 0.08, 2.0));
           outgoingLight *= 1.0 - 0.65 * rim;
           #include <opaque_fragment>`,
-        );
+          );
       };
     }
 
@@ -354,6 +396,11 @@ export class RipScene {
     this.pack.position.set(0, PACK_Y, 0);
     this.pack.scale.setScalar(PACK_SCALE);
     this.scene.add(this.pack);
+
+    // The dotted line across the seal (ticket 57): printed in the pack's ink on the front sheet, following its surface as it
+    // breathes and dents. Dark dashes, never a light. Visible at the warm-up so its program is compiled before the tear.
+    this.tearLine = tearLineMesh(new THREE.Color(options.ink ?? "#0d1117"));
+    this.pack.add(this.tearLine.mesh);
 
     // A few motes in the band's colour, drifting.
     const moteGeometry = new THREE.BufferGeometry();
@@ -608,6 +655,21 @@ export class RipScene {
     return hit?.uv ? { u: hit.uv.x, v: hit.uv.y } : undefined;
   }
 
+  /** The pack has been paid for and can be torn (or not yet): the dotted line shows, a swipe or a tap tears it. */
+  setTearable(on: boolean): void {
+    this.tearable = on;
+  }
+
+  /** The pack is on screen (the flat pack it replaces has gone): its waiting movement comes in from rest. */
+  wake(): void {
+    this.awakening = true;
+  }
+
+  /** The dotted line's state and opacity, for the checks. */
+  get tearLineView(): { state: TearLineState; opacity: number } {
+    return { state: this.lineState, opacity: this.lineOpacity };
+  }
+
   /** A finger is on the pack at (x, y): the foil dents toward it and the pack leans to it. */
   press(x: number, y: number): void {
     this.tilt.targetX = clamp01(x) * 2 - 1;
@@ -625,7 +687,7 @@ export class RipScene {
 
   /** A swipe began: the seal will unzip from the corner it came from (a swipe to the right starts at the left). */
   swipeBegin(dx: number): void {
-    if (this.rippedAtMs !== null || this.tear.mode === "finish") return;
+    if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
     this.tear = beginDrag(sideOfSwipe(dx));
   }
 
@@ -643,7 +705,7 @@ export class RipScene {
 
   /** Tears the whole seal for the Player (a tap, or the keyboard). */
   ripForPlayer(): void {
-    if (this.rippedAtMs !== null || this.tear.mode === "finish") return;
+    if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
     this.tear = tap();
   }
 
@@ -760,6 +822,8 @@ export class RipScene {
     const torn = this.rippedAtMs !== null;
     const whole = phase === "idle";
     this.fingerPress = lerp(this.fingerPress, this.finger ? 1 : 0, 1 - Math.exp(-dt * 14));
+    this.calm = lerp(this.calm, this.finger || this.tear.mode !== "idle" ? 1 : 0, 1 - Math.exp(-dt * 8));
+    if (this.awakening) this.awake = Math.min(1, this.awake + dt / 1.4);
     this.tilt.x = lerp(this.tilt.x, this.tilt.targetX, 1 - Math.exp(-dt * 7));
     this.tilt.y = lerp(this.tilt.y, this.tilt.targetY, 1 - Math.exp(-dt * 7));
     const burst = burstAt(e);
@@ -770,6 +834,7 @@ export class RipScene {
     const state = this.pouchState(e, torn);
     this.front.mesh.visible = this.back.mesh.visible = !burst.started;
     if (!burst.started) this.writePouch(state);
+    this.drawTearLine(state, torn, dt);
 
     // The seal: the strip is free behind the finger, hinged at it, and falls once the tear is across.
     const fallMs = torn ? sinceMs : 0;
@@ -799,23 +864,47 @@ export class RipScene {
     const shiver = this.fingerPress * 0.006 * Math.sin(s * 47);
     const launch = smooth(320, 1430, e);
     const strain = charge * (1 - smooth(HOLD_AT_MS, HOLD_AT_MS + 120, e));
+    const awake = smooth(0, 1, this.awake);
+    const idle = idleMotion(s, awake * (1 - launch), this.calm);
     pack.position.set(
       0.03 * leanX + shiver + 0.09 * Math.sin(Math.PI * launch),
-      PACK_Y + Math.sin(s * 0.8) * 0.02 + 0.05 * state.recoil + 0.52 * launch,
+      PACK_Y + idle.y + 0.05 * state.recoil + 0.52 * launch,
       0.12 * this.fingerPress - 2.45 * launch + 0.16 * charge,
     );
     pack.rotation.set(
-      Math.sin(s * 0.5 + 1) * 0.03 + this.tilt.y * 0.14 - 0.1 * this.fingerPress + 0.17 * launch,
-      Math.sin(s * 0.62) * 0.07 + this.tilt.x * 0.3 + 0.54 * Math.sin(Math.PI * launch) - 0.22 * launch,
+      idle.rotX + awake * (this.tilt.y * 0.14 - 0.1 * this.fingerPress) + 0.17 * launch,
+      idle.rotY + awake * this.tilt.x * 0.3 + 0.54 * Math.sin(Math.PI * launch) - 0.22 * launch,
       (dragging ? side * 0.07 * this.tear.front : 0) +
         0.06 * state.recoil -
         0.19 * launch +
         0.025 * strain * Math.sin(s * 34),
     );
     for (const m of this.packMaterials) m.emissiveIntensity = 0.32 + 0.18 * charge;
+    const glint = whole && !this.finger ? foilGlint(s) : { at: -1, strength: 0 };
+    this.glint.at.value = glint.at;
+    this.glint.strength.value = glint.strength * awake * (1 - this.calm);
     this.impactGlow.visible = burst.light > 0 || strain > 0;
     this.impactGlow.scale.setScalar(1.65 + 3.1 * burst.progress);
     this.impactGlow.material.opacity = 0.27 * strain + burst.light;
+  }
+
+  /** The dotted line: on the front sheet just under the seal, its dashes darker where the hint is, faded in or out. */
+  private drawTearLine(state: PouchState, torn: boolean, dt: number): void {
+    const now = tearLineState({ tearable: this.tearable, tear: this.tear, torn });
+    if (now !== this.lineState) {
+      this.lineState = now;
+      this.onTearLine(now);
+    }
+    this.lineOpacity = tearLineOpacity(this.lineOpacity, now, dt * 1000);
+    const { mesh, positions, material } = this.tearLine;
+    mesh.visible = this.lineOpacity > 0.001;
+    if (!mesh.visible) return;
+    const hint = tearLineHint(this.seconds, this.finger?.u);
+    setUniform(material, "opacity", this.lineOpacity * smooth(0, 1, this.awake));
+    setUniform(material, "hintAt", (hint.at - (1 - LINE_SPAN) / 2) / LINE_SPAN);
+    setUniform(material, "hintStrength", hint.strength);
+    writeTearLine(state, positions);
+    (mesh.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
   }
 
   /** The stage: the glow swells a little with the light, a few motes drift, the foil catches light as it flies back. */
@@ -1128,4 +1217,77 @@ function embossTexture(): THREE.CanvasTexture {
   t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(9, 15);
   return t;
+}
+
+/** The dotted line's strip: two rows of vertices across the seal, rewritten each frame on the front sheet's surface. */
+function tearLineMesh(ink: THREE.Color): {
+  mesh: THREE.Mesh;
+  positions: Float32Array;
+  material: THREE.ShaderMaterial;
+} {
+  const n = (LINE_SEGMENTS + 1) * 2;
+  const positions = new Float32Array(n * 3);
+  const uvs = new Float32Array(n * 2);
+  const indices: number[] = [];
+  for (let c = 0; c <= LINE_SEGMENTS; c++) {
+    for (let r = 0; r < 2; r++) {
+      const i = c * 2 + r;
+      uvs[i * 2] = c / LINE_SEGMENTS;
+      uvs[i * 2 + 1] = r;
+    }
+    if (c < LINE_SEGMENTS) {
+      const a = c * 2;
+      indices.push(a, a + 2, a + 3, a, a + 3, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  const attribute = new THREE.BufferAttribute(positions, 3);
+  attribute.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("position", attribute);
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    uniforms: {
+      ink: { value: ink },
+      opacity: { value: 0 },
+      hintAt: { value: -1 },
+      hintStrength: { value: 0 },
+    },
+    vertexShader:
+      "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    // About 26 dashes. Where the hint is, the dashes are darker and a little thicker; the ends fade into the foil's edges.
+    fragmentShader: `uniform vec3 ink; uniform float opacity; uniform float hintAt; uniform float hintStrength; varying vec2 vUv;
+      void main() {
+        float k = hintStrength * exp(-pow((vUv.x - hintAt) / 0.08, 2.0));
+        float along = fract(vUv.x * 26.0);
+        float dash = smoothstep(0.0, 0.06, along) * (1.0 - smoothstep(0.52, 0.58, along));
+        float across = abs(vUv.y - 0.5) * 2.0;
+        float body = 1.0 - smoothstep(0.5 + 0.3 * k, 0.62 + 0.38 * k, across);
+        float ends = smoothstep(0.0, 0.04, vUv.x) * (1.0 - smoothstep(0.96, 1.0, vUv.x));
+        gl_FragColor = vec4(ink, dash * body * ends * opacity * (0.78 + 0.22 * k));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  writeTearLine(restState(0), positions);
+  return { mesh, positions, material };
+}
+
+/** The line's vertices on the front sheet for `state`, lifted a hair off the foil so it is never inside it. */
+function writeTearLine(state: PouchState, out: Float32Array): void {
+  for (let c = 0; c <= LINE_SEGMENTS; c++) {
+    const u = (1 - LINE_SPAN) / 2 + (LINE_SPAN * c) / LINE_SEGMENTS;
+    for (let r = 0; r < 2; r++) {
+      const at = (c * 2 + r) * 3;
+      pouchVertex(u, LINE_V + (r === 0 ? -LINE_HALF_V : LINE_HALF_V), 1, state, out, at);
+      out[at + 2] = (out[at + 2] ?? 0) + LINE_LIFT;
+    }
+  }
 }
