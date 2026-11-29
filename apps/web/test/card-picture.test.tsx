@@ -14,7 +14,7 @@ import {
   subscribePictures,
   waitsForRetry,
 } from "../src/lib/cardPicture";
-import { fetchCardImage } from "../src/lib/cards";
+import { fetchCardImage, fetchRecordPicture } from "../src/lib/cards";
 
 // The Card of the desktop run that reproduced ticket 54 on main f851b81 (devnet, a Core asset, 2026-11-29): what the
 // pull gave for its picture, and what its Arweave metadata names.
@@ -43,6 +43,26 @@ describe("ticket 54: the picture after the borrow", () => {
         headers: { "retry-after": "80" },
       })) as typeof fetch;
     expect(await fetchCardImage(METADATA, { fetch: refused, storage: memoryStorage() })).toBeUndefined();
+  });
+
+  it("Collector Crypt's record, through our own route, names the picture a Card new to this browser asks for", async () => {
+    const asked: string[] = [];
+    const answer = (body: unknown, status = 200) =>
+      (async (url: RequestInfo | URL) => {
+        asked.push(String(url));
+        return new Response(JSON.stringify(body), { status });
+      }) as typeof fetch;
+    expect(await fetchRecordPicture(CARD, { fetch: answer({ facts: [], imageUrl: FROM_PULL }) })).toBe(
+      FROM_PULL,
+    );
+    expect(asked).toEqual([`/api/cards/${CARD}/data`]);
+    expect(await fetchRecordPicture(CARD, { fetch: answer({ facts: [] }) })).toBeUndefined();
+    expect(await fetchRecordPicture(CARD, { fetch: answer({ imageUrl: 7 }) })).toBeUndefined();
+    expect(await fetchRecordPicture(CARD, { fetch: answer({ error: "Not found" }, 404) })).toBeUndefined();
+    const down = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    expect(await fetchRecordPicture(CARD, { fetch: down })).toBeUndefined();
   });
 
   it("a Card whose data comes back without the address keeps the picture this browser already loaded for it", () => {

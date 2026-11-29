@@ -10,6 +10,7 @@ import {
   type BulkBuyback,
   fetchCardImage,
   fetchOwnedCards,
+  fetchRecordPicture,
   parseBulkAvailable,
   parseCoreAsset,
   selectHeld,
@@ -52,10 +53,26 @@ export type CardInfoReaders = {
   metadata: (mint: Address) => Promise<Uint8Array | null>;
   /** Who holds a mint's one token: the wallet that owns it, or the Custody. `viewer` is the wallet asking, when there is one. */
   holder: (mint: Address, viewer?: Address) => Promise<Address | undefined>;
+  /** The picture address the metadata at `uri` names (on Arweave, which does not always answer). */
   image: (uri: string) => Promise<string | undefined>;
-  /** The picture address this browser already loaded for a Card (see `cardPicture`); the browser's own memory when left out. */
+  /** The picture address this browser already loaded for the Card (see `cardPicture`). */
   kept?: (card: Address) => string | undefined;
+  /** The picture address Collector Crypt's record of the Card names. */
+  record?: (card: Address) => Promise<string | undefined>;
 };
+
+/**
+ * The address of a Card's picture, from the most dependable source that has one: this browser (it loaded there before),
+ * Collector Crypt's record (its CDN, the address a pull gives), and last the Card's metadata on Arweave. A Card read again
+ * after a borrow lost its picture when Arweave was the only source and did not answer (phone test of 2026-11-29).
+ */
+export async function findCardPicture(
+  card: Address,
+  uri: string,
+  readers: Pick<CardInfoReaders, "image" | "kept" | "record">,
+): Promise<string | undefined> {
+  return readers.kept?.(card) ?? (await readers.record?.(card)) ?? (await readers.image(uri));
+}
 
 /** How `findPnftHolder` reads the chain. Each token account comes back as at least its first 72 bytes. */
 export type HolderReads = {
@@ -147,6 +164,8 @@ const chainCardReaders: CardInfoReaders = {
       },
     }),
   image: fetchCardImage,
+  kept: keptPicture,
+  record: fetchRecordPicture,
 };
 
 /**
@@ -159,8 +178,6 @@ export async function readCardInfo(
   viewer?: Address,
 ): Promise<CardInfo> {
   const found = await readers.account(card);
-  // A Card whose picture this browser already has is not asked of its metadata again: that read can go unanswered.
-  const picture = async (uri: string) => (readers.kept ?? keptPicture)(card) ?? (await readers.image(uri));
   const unsupported: CardInfo = {
     standard: "unsupported",
     borrowable: false,
@@ -178,7 +195,7 @@ export async function readCardInfo(
       borrowable: true,
       address: card,
       name: asset.name,
-      imageUrl: await picture(asset.uri),
+      imageUrl: await findCardPicture(card, asset.uri, readers),
       owner: asset.owner,
     };
   }
@@ -189,7 +206,7 @@ export async function readCardInfo(
     const metadata = await readers.metadata(card);
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
-    const [imageUrl, owner] = await Promise.all([picture(pnft.uri), holder]);
+    const [imageUrl, owner] = await Promise.all([findCardPicture(card, pnft.uri, readers), holder]);
     return {
       standard: "pnft",
       borrowable: pnft.borrowable,
@@ -226,7 +243,7 @@ export async function loadYours(player: Address): Promise<Yours> {
         card: {
           address: asset.address,
           name: asset.name,
-          imageUrl: keptPicture(asset.address) ?? (await fetchCardImage(asset.uri)),
+          imageUrl: await findCardPicture(asset.address, asset.uri, chainCardReaders),
           insuredValue: undefined,
           rarity: undefined,
         },

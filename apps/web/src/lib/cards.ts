@@ -144,6 +144,26 @@ export async function fetchCardImage(
   }
 }
 
+/**
+ * The address of a Card's picture from Collector Crypt's own record of it, read through our server (which keeps a record
+ * for a few minutes): the address a pull gives, on Collector Crypt's CDN. Undefined when the record names none or cannot be
+ * read. Never throws.
+ */
+export async function fetchRecordPicture(
+  card: string,
+  deps: { fetch?: typeof fetch; timeoutMs?: number } = {},
+): Promise<string | undefined> {
+  try {
+    const res = await (deps.fetch ?? fetch)(`/api/cards/${card}/data`, {
+      signal: AbortSignal.timeout(deps.timeoutMs ?? CARD_IMAGE_TIMEOUT_MS),
+    });
+    const image = res.ok ? ((await res.json()) as { imageUrl?: unknown }).imageUrl : undefined;
+    return typeof image === "string" && image.length > 0 ? image : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export type BulkBuyback =
   | { available: true; price: bigint; expiresAt: Date | undefined }
   | { available: false };

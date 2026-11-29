@@ -6,12 +6,12 @@
 // beside it (ticket 54: Arweave answered 429 to the metadata read after the borrow).
 //
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote
-//   adb reverse tcp:3142 tcp:3142
-//   CDP_URL=http://localhost:9444 BASE_URL=http://localhost:3142 PACK=eipokemon_250 RUNS=5 OUT=<folder> ADB_SHOTS=1 \
+//   CDP_URL=http://localhost:9444 BASE_URL=https://<tailnet host>:<port> PACK=eipokemon_250 RUNS=5 OUT=<folder> ADB_SHOTS=1 \
 //     node scripts/check-card-picture.mjs
 //
-// The demo wallet is made on first use and topped up with "Get 100 devnet USDC" until it can pay for the pack. Exits 1 when
-// a picture is missing at any step, 2 when a run could not be driven to its end.
+// The demo wallet is made on first use and topped up with "Get 100 devnet USDC" until it can pay for the pack. With
+// ADB_SHOTS=1 the screenshots are the phone's own screen, and the phone is kept awake while the check runs. Exits 1 when a
+// picture is missing at any step, 2 when a run could not be driven to its end.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +25,10 @@ const OUT = process.env.OUT ?? ".";
 const LABEL = process.env.LABEL ?? PACK;
 const ADB_SHOTS = process.env.ADB_SHOTS === "1";
 mkdirSync(OUT, { recursive: true });
+// A phone that falls asleep stops drawing the page; the taps this script sends do not count as someone using it.
+const awake = ADB_SHOTS
+  ? setInterval(() => execFileSync("adb", ["shell", "input", "keyevent", "KEYCODE_WAKEUP"]), 15_000)
+  : undefined;
 
 // In the page: every request for a picture or a Card's metadata with its answer, and every picture that loads or fails.
 const RECORDER = `(() => {
@@ -188,6 +192,7 @@ for (let n = 1; n <= RUNS; n++) {
     break;
   }
 }
+clearInterval(awake);
 const browser = await js(`navigator.userAgent`).catch(() => "unknown");
 await tab.close();
 

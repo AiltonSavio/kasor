@@ -261,3 +261,24 @@ describe("the cert number is shown only where it can be checked (phone test 2026
     expect(byLabel(factsFromRecords(contradicted, mainMarket, "mainnet"), "Cert number")).toBeUndefined();
   });
 });
+
+// Ticket 54: the address a pull gives for a Card's picture is the record's `images.frontM` (the same for the three devnet
+// Cards compared on 2026-11-29: Bi9ACD…6WNx, BfR29t…eUnE and the pNFT DAGoHe…6p6g), on Collector Crypt's CDN, which answered
+// the Seeker in under a second while Arweave did not answer at all.
+describe("the picture Collector Crypt's record names for a Card", () => {
+  it("is the record's front image at the size a pull gives, on devnet and on mainnet", () => {
+    expect(detailsFromRecords(devCard, devMarket, "devnet").imageUrl).toBe(devCard.images.frontM);
+    expect(devCard.images.frontM).toMatch(/^https:\/\/dq63y5568o1bp\.cloudfront\.net\//);
+    expect(detailsFromRecords(mainCard, mainMarket, "mainnet").imageUrl).toBe(mainCard.images.frontM);
+    expect(mainCard.images.frontM).toMatch(/^https:\/\/d1xpxki1g4htqu\.cloudfront\.net\//);
+  });
+
+  it("is left out when the record has none, or names a host the app does not show pictures from", () => {
+    const none = { ...(devCard as object), images: undefined };
+    expect(detailsFromRecords(none, devMarket, "devnet").imageUrl).toBeUndefined();
+    for (const frontM of ["https://elsewhere.example/a.jpg", "http://dq63y5568o1bp.cloudfront.net/a", 7]) {
+      const other = { ...(devCard as object), images: { frontM } };
+      expect(detailsFromRecords(other, devMarket, "devnet").imageUrl).toBeUndefined();
+    }
+  });
+});

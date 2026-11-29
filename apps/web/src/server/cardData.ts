@@ -4,6 +4,7 @@
 // no price history and no chart, because nothing we can read has sales: the insured value is Collector Crypt's own
 // figure, and the asking price is what a seller asks on its marketplace.
 import { NETWORK, NETWORKS, type Network } from "../lib/config";
+import { isAllowedCardImage } from "../lib/rip3d/cardImage";
 
 export type CardFact = { label: string; value: string; source: string; href?: string };
 
@@ -126,6 +127,8 @@ export type CardDetails = {
   facts: CardFact[];
   /** Collector Crypt's full item name; the on-chain name is cut at 32 characters. */
   fullName?: string;
+  /** The Card's picture on Collector Crypt's CDN: the address a pull gives, so a Card read later asks for the same one. */
+  imageUrl?: string;
   /** Collector Crypt's insured value in dollars. */
   insuredValue?: number;
   /** What a seller asks on Collector Crypt's marketplace, in dollars, when the Card is listed. */
@@ -149,6 +152,7 @@ export function detailsFromRecords(record: unknown, market: unknown, network: Ne
   return {
     facts: factsFromRecords(record, market, network),
     fullName: text(r.itemName) || undefined,
+    imageUrl: recordPicture(r),
     insuredValue: positive(r.insuredValue),
     askPrice: positive(rec(rec(market).listing).price),
     population:
@@ -160,6 +164,12 @@ export function detailsFromRecords(record: unknown, market: unknown, network: Ne
         ? { atGrade, total, updated: updated || undefined }
         : undefined,
   };
+}
+
+/** The record's front image at the size a pull gives (`images.frontM`), only from a host the app shows pictures from. */
+function recordPicture(record: Rec): string | undefined {
+  const front = rec(record.images).frontM;
+  return typeof front === "string" && isAllowedCardImage(front) ? front : undefined;
 }
 
 type Deps = { now?: () => number; fetchFn?: typeof fetch; network?: Network };

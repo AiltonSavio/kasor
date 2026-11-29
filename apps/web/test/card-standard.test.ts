@@ -278,51 +278,82 @@ describe("whether a Card is the viewer's", () => {
 });
 
 // Ticket 54: on the Seeker, requests to arweave.net did not answer (three metadata reads without an answer in 12 s each,
-// 2026-11-29), and a Card read again after the borrow came back with no picture. A Card this browser already has a picture
-// for is not asked of Arweave again.
+// 2026-11-29), and a Card read again after the borrow came back with no picture. A Card's picture address comes from the
+// most dependable source that has one: this browser, then Collector Crypt's record, and Arweave only when neither has it.
 describe("the address of a Card's picture", () => {
   const KEPT = "https://dq63y5568o1bp.cloudfront.net/kept";
-  const noAnswer = async (): Promise<string | undefined> => {
-    throw new Error("the metadata must not be asked for");
+  const RECORD = "https://dq63y5568o1bp.cloudfront.net/from-the-record";
+  const METADATA_IMAGE = "https://arweave.net/from-metadata";
+  const core = { account: async () => ({ owner: CORE_PROGRAM, data: coreAsset("Brook") }) };
+  const notAsked = async (): Promise<string | undefined> => {
+    throw new Error("must not be asked for");
   };
 
-  it("a Core Card's is the one this browser keeps for it, without asking its metadata", async () => {
+  it("a Core Card's is the one this browser keeps for it, without asking anyone", async () => {
     const info = await readCardInfo(
       HOLDER,
       readers({
-        account: async () => ({ owner: CORE_PROGRAM, data: coreAsset("Brook") }),
-        image: noAnswer,
+        ...core,
         kept: (card) => (card === HOLDER ? KEPT : undefined),
+        record: notAsked,
+        image: notAsked,
       }),
     );
     expect(info.imageUrl).toBe(KEPT);
   });
 
-  it("a pNFT's is the one this browser keeps for it, without asking its metadata", async () => {
-    const info = await readCardInfo(MINT.pubkey, readers({ image: noAnswer, kept: () => KEPT }));
+  it("a pNFT's is the one this browser keeps for it, without asking anyone", async () => {
+    const info = await readCardInfo(
+      MINT.pubkey,
+      readers({ kept: () => KEPT, record: notAsked, image: notAsked }),
+    );
     expect(info.imageUrl).toBe(KEPT);
     expect(info.owner).toBe(HOLDER);
   });
 
-  it("is read from the metadata when this browser keeps none, and missing when that read gets no answer", async () => {
-    const core = { account: async () => ({ owner: CORE_PROGRAM, data: coreAsset("Brook") }) };
+  it("a Card new to this browser gets Collector Crypt's own address, and its metadata on Arweave is not asked", async () => {
+    const asked: string[] = [];
+    const record = async (card: string) => {
+      asked.push(card);
+      return RECORD;
+    };
+    const coreInfo = await readCardInfo(
+      HOLDER,
+      readers({ ...core, kept: () => undefined, record, image: notAsked }),
+    );
+    expect(coreInfo.imageUrl).toBe(RECORD);
+    const pnftInfo = await readCardInfo(
+      MINT.pubkey,
+      readers({ kept: () => undefined, record, image: notAsked }),
+    );
+    expect(pnftInfo.imageUrl).toBe(RECORD);
+    expect(asked).toEqual([HOLDER, MINT.pubkey]);
+  });
+
+  it("falls back to the metadata when the record names no picture, and has none when that gets no answer either", async () => {
     const asked: string[] = [];
     const read = await readCardInfo(
       HOLDER,
       readers({
         ...core,
         kept: () => undefined,
+        record: async () => undefined,
         image: async (uri) => {
           asked.push(uri);
-          return "https://arweave.net/from-metadata";
+          return METADATA_IMAGE;
         },
       }),
     );
-    expect(read.imageUrl).toBe("https://arweave.net/from-metadata");
+    expect(read.imageUrl).toBe(METADATA_IMAGE);
     expect(asked).toEqual(["https://x"]);
     const unanswered = await readCardInfo(
       HOLDER,
-      readers({ ...core, kept: () => undefined, image: async () => undefined }),
+      readers({
+        ...core,
+        kept: () => undefined,
+        record: async () => undefined,
+        image: async () => undefined,
+      }),
     );
     expect(unanswered.imageUrl).toBeUndefined();
   });
