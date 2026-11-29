@@ -73,6 +73,14 @@ const waitFor = async (expression, timeout = 15000) => {
   }
   return false;
 };
+// A wait whose failure is a failed check, never a silent pass-through to measurements of a page that is not there.
+const must = async (name, expression, timeout = 15000) => {
+  const ok = await waitFor(expression, timeout);
+  if (!ok) check(name, false, "timed out");
+  return ok;
+};
+// React has attached to a node once it has hydrated: its props are stored on the DOM node. A click before then does nothing.
+const hydrated = (selector) => `(() => { const e = document.querySelector(${JSON.stringify(selector)}); return !!e && Object.keys(e).some((k) => k.startsWith("__reactProps")); })()`;
 const key = async (k, code) => {
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, windowsVirtualKeyCode: code });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, windowsVirtualKeyCode: code });
@@ -111,9 +119,10 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     check(`${label}: the first screen loads`, false);
     continue;
   }
-  // the header shows a placeholder wallet until the page has hydrated and found no saved wallet
-  await waitFor(`/Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000);
-  await sleep(1200);
+  // What is measured is the page behind a dialog, so it is measured once the page is ready: hydrated (the header's button answers
+  // a click), the pack's real content in place of its skeleton, and its entrance finished. The skeleton-to-content swap is not
+  // this check's business (ticket 59 covers the first paint).
+  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar .pill")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
   for (const [name, opener] of Object.entries(OPENERS)) {
     const tag = `${label} ${name}`;
     const before = await js(PAGE);
@@ -145,7 +154,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     }
     check(`${tag}: Tab cannot leave the dialog`, stayed);
     const during = await js(PAGE);
-    check(`${tag}: nothing in the page moved`, during === before, during === before ? "" : `${before} -> ${during}`);
+    check(`${tag}: nothing in the page behind moves while it is open`, during === before, during === before ? "" : `${before} -> ${during}`);
     // Escape closes and gives focus back
     await key("Escape", 27);
     const closedByEscape = await waitFor(`document.querySelectorAll("dialog[open]").length === 0`);
@@ -197,14 +206,9 @@ const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[ari
 for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Page.navigate", { url: BASE });
-  await waitFor(`!!document.querySelector(".pack-title") && !!document.querySelector(".site-foot button")`, 45000);
-  await sleep(800);
-  // a click before the page has hydrated does nothing: ask again until the guide opens
-  let opened = false;
-  for (let i = 0; i < 5 && !opened; i++) {
-    await js(`[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`);
-    opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 3000);
-  }
+  if (!(await must(`${label} guide: the page hydrates`, `!!document.querySelector(".pack-title") && ${hydrated(".site-foot button")}`, 45000))) continue;
+  await js(`[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`);
+  const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 5000);
   check(`${label} guide: "How it works" in the footer opens it`, opened);
   if (!opened) continue;
   await sleep(500);
@@ -231,8 +235,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await send("Page.navigate", { url: BASE });
-  await waitFor(`!!document.querySelector(".pack-title") && !!document.querySelector(".site-foot button")`, 45000);
-  await sleep(800);
+  const touchReady = await must("390x844 guide, real touch: the page hydrates", `!!document.querySelector(".pack-title") && ${hydrated(".site-foot button")}`, 45000);
   const tap = async (matcher) => {
     const rectOf = () => js(`(() => { const b = [...document.querySelectorAll("dialog[open] button")].find((b) => ${matcher}); if (!b) return null; const r = b.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]); })()`);
     let at = await rectOf();
@@ -254,11 +257,11 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   const opener = `[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`;
   const counter = () => js(GUIDE_COUNTER);
   let touchOpened = false;
-  for (let i = 0; i < 5 && !touchOpened; i++) {
+  if (touchReady) {
     await js(opener);
-    touchOpened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 3000);
+    touchOpened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 5000);
+    check("390x844 guide, real touch: it opens", touchOpened);
   }
-  check("390x844 guide, real touch: it opens", touchOpened);
   await tap(`b.textContent === "Next"`);
   check("390x844 guide, real touch: a tap on Next goes to step 2", (await counter()) === "Step 2 of 6", String(await counter()));
   await tap(`b.getAttribute("aria-label") === "Back"`);
@@ -378,12 +381,12 @@ if (process.env.WITH_WALLET) {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Page.navigate", { url: BASE });
   ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
-  // the header shows a placeholder wallet while the saved one is restored: wait for the settled Connect wallet button
-  await waitFor(`/Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000);
+  // the header shows a placeholder wallet until the page has hydrated and found no saved wallet
+  ok("wallet: the page hydrates with a Connect wallet button", await waitFor(`${hydrated(".site-header .pill")} && /Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000));
   ok("wallet: before connecting, the header has no Your Cards", await js(`!/Your Cards/.test(document.querySelector(".site-header").innerText)`));
   // a throwaway demo wallet, created in this profile's storage by the app itself, with its starter funds
   await js(`document.querySelector(".site-header .pill").click()`);
-  await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
+  ok("wallet: Connect wallet offers the demo wallet", await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`));
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   // The footer no longer shows the balance, so funds are read from the account dialog's USDC balance, opened from the menu.
   const usdcInAccount = async () => {

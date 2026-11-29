@@ -8,7 +8,12 @@ import { Pending } from "./Pending";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
+/** Nothing on mainnet: no starter funds, no devnet USDC, no demo wallet, so no element and no funds read. */
 export function DevnetStrip() {
+  return MAINNET ? null : <DevnetLine />;
+}
+
+function DevnetLine() {
   const { wallet, chooseWallet } = useWallet();
   const { busy, error, starter, faucet, fundingAction, faucetAmount } = useFunds();
 
@@ -35,7 +40,7 @@ export function DevnetStrip() {
           {error}
         </p>
       ) : null}
-      {!MAINNET && wallet.name === "Demo wallet" ? (
+      {wallet.name === "Demo wallet" ? (
         <p className="muted demo-note">
           Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
           <button type="button" className="link" onClick={forget}>

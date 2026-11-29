@@ -61,9 +61,13 @@ export function outcomeIcon(label: string): "up" | "down" | undefined {
 
 /**
  * The colour of an answer key: Up and Yes are the gain green, Down and No the loss red, chosen or not, the same as the placed
- * bet's tag (`outcomeTone`). A team or any other label stays neutral.
+ * bet's tag (`outcomeTone`) for Up and Down. A team or any other label stays neutral.
  */
 export function answerTone(label: string): "profit" | "loss" | undefined {
+  // A key reads exactly "Yes" or "No" (a price event); a label that merely starts with those words is a team or an outcome of its own.
+  if (/^yes$/i.test(label.trim())) return "profit";
+  if (/^no$/i.test(label.trim())) return "loss";
+  if (/^(yes|no)\b/i.test(label.trim())) return undefined;
   const tone = outcomeTone(label);
   return tone === "neutral" ? undefined : tone;
 }

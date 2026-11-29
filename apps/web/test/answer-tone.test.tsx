@@ -28,7 +28,8 @@ describe("answer key tones", () => {
     expect(answerTone("Yes")).toBe("profit");
     expect(answerTone("Down")).toBe("loss");
     expect(answerTone("No")).toBe("loss");
-    for (const l of ["Eagles", "Over 3.5", "Upton Rovers", "Nova FC"]) expect(answerTone(l)).toBeUndefined();
+    for (const l of ["Eagles", "Over 3.5", "Upton Rovers", "Nova FC", "No Limit FC", "Yes Men", "Noah FC"])
+      expect(answerTone(l)).toBeUndefined();
   });
   it("gives a key the same tone as the placed bet's tag, for any label that tag colours", () => {
     for (const l of ["Up ", "Up (BTC)", "Down", "Down (ETH)", "Yes", "No"])

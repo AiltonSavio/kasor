@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useState } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
 import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
@@ -40,9 +40,13 @@ export type PackScreenProps = {
 /** The first screen: a pack to choose and rip. No cards, no landing text. */
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
-  const entrance = useRef<EntranceState>({});
-  const animate = pack ? nextEntrance(entrance.current, pack.code) : undefined;
-  if (animate) entrance.current = animate.state;
+  // Which pack was shown before, to tell a move to another pack from the first pack replacing its skeleton: state adjusted while
+  // rendering (React's pattern for a value derived from the last render), never a ref written during render.
+  const [entrance, setEntrance] = useState<EntranceState>({});
+  const animate = pack ? nextEntrance(entrance, pack.code) : undefined;
+  if (animate && (animate.state.prev !== entrance.prev || animate.state.animFor !== entrance.animFor)) {
+    setEntrance(animate.state);
+  }
 
   return (
     <div className={p.leaving ? "packs-screen leaving" : "packs-screen"}>
