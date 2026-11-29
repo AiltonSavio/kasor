@@ -2,7 +2,34 @@
 const { readFileSync } = require("node:fs");
 const { AnchorProvider, Wallet } = require("@anchor-lang/core");
 const { PmAmmClient } = require("@pm-amm/sdk");
+const { getBase58Decoder } = require("@solana/kit");
 const { Connection, Keypair, PublicKey } = require("@solana/web3.js");
+
+// SDK send helpers use the provider for submission. Record the signature before the RPC call
+// and poll over HTTP so a missing WebSocket cannot hide a confirmed market or cause a duplicate.
+class OperatorProvider extends AnchorProvider {
+  async sendAndConfirm(tx, signers = []) {
+    const lifetime = await this.connection.getLatestBlockhash("confirmed");
+    tx.recentBlockhash = lifetime.blockhash;
+    tx.feePayer = this.wallet.publicKey;
+    if (signers.length) tx.partialSign(...signers);
+    const signed = await this.wallet.signTransaction(tx);
+    const signature = getBase58Decoder().decode(signed.signature);
+    console.error(`Transaction ${signature}. Check this signature before repeating the command.`);
+    await this.connection.sendRawTransaction(signed.serialize(), { preflightCommitment: "confirmed" });
+    for (;;) {
+      const {
+        value: [status],
+      } = await this.connection.getSignatureStatuses([signature], { searchTransactionHistory: true });
+      if (status?.err) throw new Error(`Transaction failed: ${JSON.stringify(status.err)}`);
+      if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
+        return signature;
+      if ((await this.connection.getBlockHeight("confirmed")) > lifetime.lastValidBlockHeight)
+        throw new Error(`Confirmation unknown for ${signature}. Check the receipt before retrying.`);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+  }
+}
 
 async function main() {
   const [network, action, ...args] = process.argv.slice(2);
@@ -24,7 +51,7 @@ async function main() {
   const file = process.env.PM_CREATOR_KEY_FILE;
   if (!file) throw new Error("Set PM_CREATOR_KEY_FILE to the market operator's signer file.");
   const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(file, "utf8"))));
-  const provider = new AnchorProvider(conn, new Wallet(key), {
+  const provider = new OperatorProvider(conn, new Wallet(key), {
     commitment: "confirmed",
     preflightCommitment: "confirmed",
   });
