@@ -2,7 +2,7 @@
 
 import { formatUsdc } from "@/lib/money";
 /**
- * The sandbox line at the foot of every screen: the Devnet tag, the wallet's USDC balance, a button for starter funds
+ * The sandbox line at the foot of every screen: the wallet's USDC balance (mainnet only), a button for starter funds
  * or devnet USDC, and a note on the demo wallet. Absent without a wallet.
  */
 import { Pending } from "./Pending";
@@ -22,8 +22,9 @@ export function DevnetStrip() {
   if (!wallet) return null;
   return (
     <div className="devnet">
-      {MAINNET ? null : <span className="tag">Devnet</span>}
-      <span>{balance !== undefined ? `Balance ${formatUsdc(balance)}` : "Reading balance"}</span>
+      {MAINNET ? (
+        <span>{balance !== undefined ? `Balance ${formatUsdc(balance)}` : "Reading balance"}</span>
+      ) : null}
       {fundingAction === "starter" ? (
         <button type="button" className="btn secondary small" onClick={starter} disabled={busy}>
           {busy ? <Pending>Getting starter funds</Pending> : "Get starter funds"}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { PredictChoice } from "@/lib/predict/markets";
-import { outcomeIcon, questionOf, sublineOf } from "@/lib/predict/question";
+import { answerTone, outcomeIcon, questionOf, sublineOf } from "@/lib/predict/question";
 import { gapWords } from "@/lib/predict/switches";
 import { closesIn, eventMode, formatCents, leadPrices, type Outcome, outcomesOf } from "@/lib/predict/view";
 
@@ -207,13 +207,14 @@ export function PredictionOutcomes({
           const key = `${o.marketId}:${o.side}`;
           const on = key === outcomeKey;
           const icon = outcomeIcon(o.label);
+          const tone = answerTone(o.label);
           return (
             <button
               key={key}
               type="button"
               aria-pressed={on}
               disabled={disabled}
-              className={on ? "outcome-btn answer-key on" : "outcome-btn answer-key"}
+              className={`outcome-btn answer-key${on ? " on" : ""}${tone ? ` tone-${tone}` : ""}`}
               onClick={() => onOutcome(key)}
             >
               {icon ? <KeyArrow dir={icon} /> : null}

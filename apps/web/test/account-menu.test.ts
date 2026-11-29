@@ -26,12 +26,12 @@ describe("the account menu's state", () => {
     s = accountMenuReducer(s, { type: "copied" });
     expect(s.copied).toBe(true);
     s = accountMenuReducer(s, { type: "close" });
-    expect(s).toEqual({ open: false, copied: false });
+    expect(s).toEqual({ open: false, copied: false, blocked: false });
     s = accountMenuReducer(s, { type: "open" });
     expect(s.copied).toBe(false);
   });
   it("closes when the wallet is disconnected", () => {
-    const s = accountMenuReducer({ open: true, copied: true }, { type: "disconnect" });
-    expect(s).toEqual({ open: false, copied: false });
+    const s = accountMenuReducer({ open: true, copied: true, blocked: true }, { type: "disconnect" });
+    expect(s).toEqual({ open: false, copied: false, blocked: false });
   });
 });

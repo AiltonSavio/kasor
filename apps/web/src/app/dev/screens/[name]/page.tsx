@@ -38,7 +38,7 @@ import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
 import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
-import { devChoices } from "@/lib/predict/devData";
+import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { saleOffer } from "@/lib/sale";
@@ -205,6 +205,14 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       list: { ...base, feed: "ready", choices },
       event: { ...base, feed: "ready", choices, eventId: "g1", outcomeKey: "g1-a:yes" },
       strikes: { ...base, feed: "ready", choices, eventId: "c1", outcomeKey: "c1-$100k:yes" },
+      up: { ...base, feed: "ready", choices: [devUpDown(nowSec)], eventId: "u1", outcomeKey: "u1-up:yes" },
+      down: {
+        ...base,
+        feed: "ready",
+        choices: [devUpDown(nowSec)],
+        eventId: "u1",
+        outcomeKey: "u1-down:yes",
+      },
       loading: { ...base, feed: "loading", choices: [] },
       none: { ...base, feed: "ready", choices: [] },
       error: { ...base, feed: "error", choices: [] },

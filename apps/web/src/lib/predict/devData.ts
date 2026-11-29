@@ -74,3 +74,21 @@ export function devChoices(now: bigint): PredictChoice[] {
     ]),
   ];
 }
+
+/** An Up-or-Down event for the dev pages: two outcomes named Up and Down, the shape of the five-minute and fifteen-minute rounds. */
+export function devUpDown(now: bigint): PredictChoice {
+  const closeTime = now + 9n * 60n;
+  return {
+    eventId: "u1",
+    title: "Bitcoin Up or Down - November 29, 10:00AM-10:15AM ET",
+    kind: "crypto",
+    closeTime,
+    options: [
+      { marketId: "u1-up", label: "Up", yesPriceUsd: 360_000n, noPriceUsd: null, closeTime },
+      { marketId: "u1-down", label: "Down", yesPriceUsd: 650_000n, noPriceUsd: null, closeTime },
+    ],
+    fill: "keeper",
+    minOrder: 5_000_000n,
+    maxOrder: null,
+  };
+}

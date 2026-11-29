@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { type KeyboardEvent, useEffect, useId, useReducer, useRef } from "react";
-import { accountMenuReducer, initialMenu, menuFocusTarget, shortAddress } from "@/lib/accountMenu";
+import {
+  accountMenuReducer,
+  copyFromMenu,
+  initialMenu,
+  menuFocusTarget,
+  shortAddress,
+} from "@/lib/accountMenu";
 import { CARDS } from "@/lib/routes";
 import { usePresence } from "@/lib/usePresence";
 import { useToast } from "./Toasts";
@@ -63,13 +69,8 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
   };
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(address);
-      close(true);
-      toast("Address copied");
-    } catch {
-      close(true); // clipboard blocked: the full address is in the balance dialog to select
-    }
+    close(true);
+    await copyFromMenu(address, navigator.clipboard, { toast, showAddress: () => openAccount(true) });
   };
 
   return (
