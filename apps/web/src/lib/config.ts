@@ -16,6 +16,7 @@ export const NETWORKS = {
     ccApi: "https://dev-gacha.collectorcrypt.com",
     marketApi: "https://dev-api.collectorcrypt.com",
     usdcMint: "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+    limits: { maxDrawBps: 7500, feeBps: 100, maxLoan: 500_000_000n, maxOutstanding: 1_000_000_000n },
   },
   mainnet: {
     rpc: "https://api.mainnet-beta.solana.com",
@@ -23,10 +24,23 @@ export const NETWORKS = {
     ccApi: "https://gacha.collectorcrypt.com",
     marketApi: "https://api.collectorcrypt.com",
     usdcMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    // the launch Config (ticket 16, decided 2026-11-29: "90/1"): 90% of the Buyback Price, a 1% fee, $35 a Loan, $100 in all
+    limits: { maxDrawBps: 9000, feeBps: 100, maxLoan: 35_000_000n, maxOutstanding: 100_000_000n },
   },
 } as const satisfies Record<
   Network,
-  { rpc: string; chain: `solana:${string}`; ccApi: string; marketApi: string; usdcMint: string }
+  {
+    rpc: string;
+    chain: `solana:${string}`;
+    ccApi: string;
+    marketApi: string;
+    usdcMint: string;
+    /**
+     * The Loan limits the cluster's Config is set to (`max_draw_bps`, `fee_bps`, `max_loan`, `max_outstanding`; USDC in base
+     * units). Screens state them until the live Config is read (`useLoanLimits`), which then replaces them.
+     */
+    limits: { maxDrawBps: number; feeBps: number; maxLoan: bigint; maxOutstanding: bigint };
+  }
 >;
 
 export const NET = NETWORKS[NETWORK];

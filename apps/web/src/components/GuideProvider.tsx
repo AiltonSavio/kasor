@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   createContext,
   type ReactNode,
+  type TouchEvent,
   useCallback,
   useContext,
   useEffect,
@@ -12,14 +13,26 @@ import {
   useRef,
   useState,
 } from "react";
-import { browserStorage, createGuide, type GuideEnd, guideStepper, runWithGuide } from "@/lib/guideState";
-import { GUIDE_STEPS, type GuideFigure } from "@/lib/guideSteps";
-import { accentFor, categoryOf, type Pack } from "@/lib/packs";
+import { preload } from "react-dom";
+import type { LoanTerms } from "@/lib/borrow";
+import {
+  browserStorage,
+  createGuide,
+  type GuideEnd,
+  guideStepper,
+  guideSwipe,
+  runWithGuide,
+  sidewaysMove,
+} from "@/lib/guideState";
+import { type GuideFigure, guideSteps } from "@/lib/guideSteps";
+import { packInkFor } from "@/lib/packArt";
+import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
+import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
+import { useLoanLimits } from "@/lib/useLoanLimits";
 import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
-import { PackArt } from "./PackArt";
 
 type GuideApi = {
   /** Shows the guide now (from "How it works"); resolves when it is finished or skipped. */
@@ -39,92 +52,128 @@ const GuideContext = createContext<GuideApi>({
 
 export const useGuide = () => useContext(GuideContext);
 
-const EXAMPLE_PACK = {
-  code: "example",
-  name: "Pokémon Pack",
-  category: categoryOf("pokemon_50"),
-  price: 50,
-} as Pack;
+const SLAB = "/slab-glimmer-otter.webp";
+const TORN_PACK = "/guide/pack-torn.webp";
+const SEAL = "/guide/seal.webp";
+const K_SEAL = "/guide/seal-k.webp";
+const NODE = "/guide/node.webp";
 
-/** A sample Card, marked as one so it never reads as the Player's own. */
-function ExampleCard({ check }: { check?: boolean }) {
+/** The art each step shows: the next step's is fetched while this one is read. */
+const ART: Record<GuideFigure["kind"], string[]> = {
+  pack: [TORN_PACK, SLAB],
+  choices: [SLAB],
+  borrow: [SLAB, SEAL],
+  repay: [SLAB, SEAL],
+  split: [K_SEAL],
+  timeline: [NODE],
+};
+
+/** The sample Card in its slab, on the vault's floor; marked Example where it could read as the Player's own. */
+function Slab({
+  example,
+  reflect,
+  children,
+}: {
+  example?: boolean;
+  reflect?: boolean;
+  children?: ReactNode;
+}) {
   return (
-    <span className="story-card">
+    <span className="g-slab">
       {/* biome-ignore lint/performance/noImgElement: a static sample slab */}
-      <img src="/slab-glimmer-otter.webp" alt="" draggable={false} />
-      <span className="story-example">Example</span>
-      {check ? (
-        <span className="story-card-check" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
-          </svg>
-        </span>
-      ) : null}
+      <img className={reflect ? "g-reflect" : undefined} src={SLAB} alt="" draggable={false} />
+      {example ? <span className="story-example">Example</span> : null}
+      {children}
     </span>
   );
 }
 
-const CHOICE_ICON: Record<"keep" | "sell" | "borrow", string> = {
-  keep: "M4 8h16v12H4zM8 8V6a4 4 0 0 1 8 0v2",
-  sell: "M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.5s2 2.7 5 3.3 5 1.6 5 3.6-2.2 3.1-5 3.1-5-1.2-5-3.1",
-  borrow: "M3 12h13M12 7l5 5-5 5M20 5v14",
-};
+/** The torn pack's lettering, set over its art as the pack screen sets it: the seal, the franchise and the price. */
+function TornPackFace({ price }: { price: number }) {
+  const { ink, shadow } = packInkFor(price);
+  const seal = 74;
+  return (
+    <svg viewBox="0 0 520 900" aria-hidden="true" style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}>
+      <path
+        fill={ink}
+        fillRule="evenodd"
+        d={SEAL_KNOCKOUT}
+        transform={`translate(${260 - seal / 2} 196) scale(${seal / SEAL_VIEW})`}
+      />
+      <text x="260" y="318" textAnchor="middle" fill={ink} className="pack-face-sans g-pack-category">
+        {categoryOf("pokemon_50").label.toUpperCase()}
+      </text>
+      <text x="260" y="760" textAnchor="middle" fill={ink} className="pack-face-sans g-pack-price">
+        {formatPrice(price)}
+      </text>
+    </svg>
+  );
+}
 
-/** The one figure of a step, with its numbers big in ivory. Never a button: nothing here is pressed. */
+/** A brass seal with words engraved on it by code (the art is blank), in the seal's own units so they scale with it. */
+function Seal({ children }: { children?: ReactNode }) {
+  return (
+    <span className="g-seal">
+      {/* biome-ignore lint/performance/noImgElement: static seal art */}
+      <img src={SEAL} alt="" draggable={false} />
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        {children}
+      </svg>
+    </span>
+  );
+}
+
+/** The one object of a step under the spotlight, with its numbers. Never a button: nothing here is pressed. */
 function Figure({ figure }: { figure: GuideFigure }) {
   switch (figure.kind) {
     case "pack":
       return (
-        <div className="story-fig fig-pack">
-          <div className="fig-row">
-            <span className="story-pack">
-              <PackArt pack={EXAMPLE_PACK} accent={accentFor(50)} />
+        <div className="story-fig g-pack">
+          <div className="g-rise">
+            {/* biome-ignore lint/performance/noImgElement: static pack art */}
+            <img className="g-pack-back" src={TORN_PACK} alt="" draggable={false} />
+            <Slab example />
+            <span className="g-pack-front">
+              {/* biome-ignore lint/performance/noImgElement: static pack art */}
+              <img src={TORN_PACK} alt="" draggable={false} />
+              <TornPackFace price={figure.price} />
             </span>
-            <span className="fig-arrow" aria-hidden="true">
-              →
-            </span>
-            <ExampleCard />
           </div>
-          <p className="fig-caption">{figure.caption}</p>
+          <p className="g-caption">{figure.caption}</p>
         </div>
       );
     case "choices":
       return (
-        <ul className="story-fig fig-choices">
-          {figure.options.map((o) => (
-            <li key={o.label} className="fig-choice">
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d={CHOICE_ICON[o.icon]}
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span>{o.label}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="story-fig g-choices">
+          <Slab reflect />
+          <ul className="g-labels">
+            {figure.options.map((label) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ul>
+        </div>
       );
     case "borrow":
       return (
-        <div className="story-fig fig-borrow">
-          <p className="fig-big">
-            {figure.price}
-            <span className="fig-big-label">Buyback Price</span>
-          </p>
-          <div
-            className="fig-bar-wrap"
-            style={{ "--cap": figure.cap, "--fill": figure.fill } as CSSProperties}
-          >
-            <span className="fig-mark-label">{figure.upTo}</span>
-            <div className="fig-bar capped">
-              <span className="fig-fill" />
-            </div>
+        <div className="story-fig g-borrow">
+          <Slab reflect>
+            <Seal>
+              <text x="50" y="55" textAnchor="middle" className="g-seal-price">
+                {figure.price}
+              </text>
+              <text x="50" y="72" textAnchor="middle" className="g-seal-label">
+                Buyback Price
+              </text>
+            </Seal>
+          </Slab>
+          <div className="g-gauge" style={{ "--cap": figure.cap, "--fill": figure.fill } as CSSProperties}>
+            <span className="g-gauge-mark">{figure.upTo}</span>
+            <span className="g-gauge-bar">
+              <span className="g-gauge-fill" />
+            </span>
           </div>
-          <p className="fig-under">{figure.borrowed}</p>
-          <p className="fig-notes">
+          <p className="g-under">{figure.borrowed}</p>
+          <p className="g-notes">
             <span>{figure.notes[0]}</span>
             <span>{figure.notes[1]}</span>
           </p>
@@ -132,32 +181,43 @@ function Figure({ figure }: { figure: GuideFigure }) {
       );
     case "repay":
       return (
-        <div className="story-fig fig-repay">
-          <p className="fig-big">
+        <div className="story-fig g-repay">
+          <Slab example>
+            <span className="g-plaque">
+              <span className="g-check" aria-hidden="true">
+                {/* biome-ignore lint/performance/noImgElement: static seal art */}
+                <img src={SEAL} alt="" draggable={false} />
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M6 12.5l4 4L18 8" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                </svg>
+              </span>
+              {figure.caption}
+            </span>
+          </Slab>
+          <p className="g-big g-paid">
             {figure.amount}
-            <span className="fig-big-label">paid back</span>
+            <span className="g-big-label">paid back</span>
           </p>
-          <ExampleCard check />
-          <p className="fig-caption">The Card stays yours</p>
         </div>
       );
     case "split":
       return (
-        <div className="story-fig fig-split">
-          <p className="fig-big">
+        <div className="story-fig g-split" style={{ "--cut": figure.fraction } as CSSProperties}>
+          <p className="g-big g-price">
             {figure.price}
-            <span className="fig-big-label">Buyback Price</span>
+            <span className="g-big-label">Buyback Price</span>
           </p>
-          <div className="fig-bar-wrap no-label" style={{ "--fill": figure.fraction } as CSSProperties}>
-            <div className="fig-bar split">
-              <span className="fig-fill" />
-            </div>
-          </div>
-          <p className="fig-split-labels">
-            <span>
+          <span className="g-kseal" aria-hidden="true">
+            {/* biome-ignore lint/performance/noImgElement: static seal art */}
+            <img className="g-kseal-loan" src={K_SEAL} alt="" draggable={false} />
+            {/* biome-ignore lint/performance/noImgElement: static seal art */}
+            <img className="g-kseal-rest" src={K_SEAL} alt="" draggable={false} />
+          </span>
+          <p className="g-split-labels">
+            <span className="g-split-part">
               <strong>{figure.loan}</strong> Loan
             </span>
-            <span>
+            <span className="g-split-part">
               <strong>{figure.rest}</strong> to you
             </span>
           </p>
@@ -165,35 +225,155 @@ function Figure({ figure }: { figure: GuideFigure }) {
       );
     case "timeline":
       return (
-        <div className="story-fig fig-timeline">
-          <span className="fig-point">{figure.points[0]}</span>
-          <span className="fig-point big">{figure.points[1]}</span>
-          <span className="fig-point end">{figure.points[2]}</span>
-          <span className="fig-line" aria-hidden="true">
-            <span className="fig-line-mid" />
-          </span>
-        </div>
+        <ol className="story-fig g-timeline">
+          {figure.points.map((point, i) => (
+            <li key={point} className={i === 1 ? "g-point big" : "g-point"}>
+              {/* biome-ignore lint/performance/noImgElement: static node art */}
+              <img src={NODE} alt="" draggable={false} />
+              <span>{point}</span>
+            </li>
+          ))}
+        </ol>
       );
   }
 }
 
 /**
- * "How it works" told as a full-screen story (round 19, B): six progress bars and one X at the top, one figure under the
- * spotlight with a one-line title, Next fixed at the bottom with a quiet Back from step 2, Got it on the last step. Before a
- * first purchase it also offers Skip (go on to the pack); the X cancels. Mounted once in the layout.
+ * "How it works" (round 31, G1 · Spotlit object): six progress bars, "How it works", Skip (before a purchase) and one X at the
+ * top; one real object under the spotlight with its numbers, the title and at most one line, centred between the bars and
+ * Next; Next fixed at the bottom with a quiet Back from step 2, Got it on the last. A sideways swipe is Next or Back.
  */
+export function GuideStory({
+  purchase,
+  startAt = 0,
+  limits: fixed,
+  onEnd,
+}: {
+  /** Before a first purchase: Skip goes on to it, the X cancels it. */
+  purchase: boolean;
+  /** The step to open on, from 0 (the dev screens open each step). */
+  startAt?: number;
+  /** Terms to state instead of the Config's (the dev screens' fixed figures). */
+  limits?: LoanTerms;
+  onEnd: (how: GuideEnd) => void;
+}) {
+  // the network's declared terms until its Config is read, then the Config's: the same read the borrow screens use
+  const live = useLoanLimits();
+  const limits = fixed ?? live;
+  const steps = useMemo(() => guideSteps(limits), [limits]);
+  const stepper = useRef<ReturnType<typeof guideStepper> | undefined>(undefined);
+  if (!stepper.current) {
+    stepper.current = guideStepper(steps.length);
+    for (let i = 0; i < startAt; i++) stepper.current.next();
+  }
+  const [, rerender] = useState(0);
+  const touch = useRef<{ x: number; y: number } | undefined>(undefined);
+
+  const s = stepper.current;
+  const step = steps[s.index] ?? steps[0];
+  const last = s.index === steps.length - 1;
+  const coming = steps[s.index + 1];
+  if (coming) for (const src of ART[coming.figure.kind]) preload(src, { as: "image" });
+  const close = () => onEnd(purchase ? "cancelled" : "skipped");
+  const next = () => {
+    if (s.next() === "finished") onEnd("finished");
+    else rerender((n) => n + 1);
+  };
+  const back = () => {
+    s.back();
+    rerender((n) => n + 1);
+  };
+  if (!step) return null;
+
+  return (
+    <StoryDialog
+      onCancel={close}
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        touch.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : undefined;
+      }}
+      onTouchEnd={(e) => {
+        const from = touch.current;
+        const t = e.changedTouches[0];
+        touch.current = undefined;
+        if (!from || !t) return;
+        const swipe = guideSwipe(t.clientX - from.x, t.clientY - from.y);
+        // a swipe never finishes the guide: on the last step only Got it does, since it may go on to a purchase
+        if (swipe === "next" && !last) next();
+        else if (swipe === "back" && s.index > 0) back();
+      }}
+    >
+      <div className="story-top">
+        <ol className="story-bars" aria-hidden="true">
+          {s.segments.map((seg, i) => (
+            <li key={steps[i]?.title} className={`story-bar ${seg}`}>
+              <span className="story-bar-fill" />
+            </li>
+          ))}
+        </ol>
+        <div className="story-head">
+          <h2 className="story-name">How it works</h2>
+          <span className="visually-hidden" aria-live="polite">
+            {s.counter}: {step.title}
+          </span>
+          {purchase ? (
+            <Button variant="quiet" size="text" className="story-skip" onClick={() => onEnd("skipped")}>
+              Skip
+            </Button>
+          ) : null}
+          <button type="button" className="story-x" aria-label="Close" onClick={close}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div className="story-beam" aria-hidden="true" />
+      <div className="story-body guide">
+        <div className={`story-block g-step-${s.index + 1}`} key={s.index}>
+          <div className="story-figure">
+            <Figure figure={step.figure} />
+          </div>
+          <h3 className="story-title">{step.title}</h3>
+          {step.line ? (
+            <p className="story-line">
+              {step.detail ? (
+                <InfoTail text={step.line}>
+                  <Info label="the rule">{step.detail}</Info>
+                </InfoTail>
+              ) : (
+                step.line
+              )}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <div className="story-actions guide-actions">
+        {s.index > 0 ? (
+          <button type="button" className="story-back" aria-label="Back" onClick={back}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          </button>
+        ) : null}
+        <Button variant="primary" className="story-next" onClick={next}>
+          {last ? "Got it" : "Next"}
+        </Button>
+      </div>
+    </StoryDialog>
+  );
+}
+
+/** Mounted once in the layout: opens the guide from "How it works" and before a first purchase. */
 export function GuideProvider({ children }: { children: ReactNode }) {
   const guide = useRef(createGuide(browserStorage()));
-  const stepper = useRef(guideStepper(GUIDE_STEPS.length));
   const finish = useRef<((end: GuideEnd) => void) | undefined>(undefined);
-  const [open, setOpen] = useState(false);
-  const [, rerender] = useState(0);
+  const [open, setOpen] = useState(0);
   const [purchase, setPurchase] = useState(false);
 
   const show = useCallback((forPurchase: boolean) => {
-    stepper.current = guideStepper(GUIDE_STEPS.length);
     setPurchase(forPurchase);
-    setOpen(true);
+    setOpen((n) => n + 1);
     return new Promise<GuideEnd>((resolve) => {
       finish.current = resolve;
     });
@@ -202,7 +382,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   const end = (how: GuideEnd) => {
     // Only a step the Player took counts as seen; closing the purchase guide without one cancels the purchase.
     if (how !== "cancelled") guide.current.markSeen();
-    setOpen(false);
+    setOpen(0);
     finish.current?.(how);
     finish.current = undefined;
   };
@@ -236,93 +416,10 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of page matters
   }, [pathname, purchase, open, end]);
 
-  const s = stepper.current;
-  const step = GUIDE_STEPS[s.index] ?? GUIDE_STEPS[0];
-  const last = s.index === GUIDE_STEPS.length - 1;
-  const close = () => end(purchase ? "cancelled" : "skipped");
-
   return (
     <GuideContext.Provider value={api}>
       {children}
-      {open && step ? (
-        <StoryDialog onCancel={close}>
-          <div className="story-top">
-            <ol className="story-bars" aria-hidden="true">
-              {s.segments.map((seg, i) => (
-                <li key={GUIDE_STEPS[i]?.title} className={`story-bar ${seg}`}>
-                  <span className="story-bar-fill" />
-                </li>
-              ))}
-            </ol>
-            <div className="story-head">
-              <h2 className="story-name">How it works</h2>
-              <span className="visually-hidden" aria-live="polite">
-                {s.counter}: {step.title}
-              </span>
-              {purchase ? (
-                <Button variant="quiet" size="text" className="story-skip" onClick={() => end("skipped")}>
-                  Skip
-                </Button>
-              ) : null}
-              <button type="button" className="story-x" aria-label="Close" onClick={close}>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-          </div>
-          <div className="story-beam" aria-hidden="true" />
-          <div className="story-body guide" key={s.index}>
-            <div className="story-figure">
-              <Figure figure={step.figure} />
-            </div>
-            <h3 className="story-title">{step.title}</h3>
-            <p className="story-line">
-              {step.detail ? (
-                <InfoTail text={step.line ?? ""}>
-                  <Info label="the rule">{step.detail}</Info>
-                </InfoTail>
-              ) : (
-                (step.line ?? "\u00a0")
-              )}
-            </p>
-          </div>
-          <div className="story-actions guide-actions">
-            {s.index > 0 ? (
-              <button
-                type="button"
-                className="story-back"
-                aria-label="Back"
-                onClick={() => {
-                  s.back();
-                  rerender((n) => n + 1);
-                }}
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-                </svg>
-              </button>
-            ) : (
-              <span className="story-back-slot" />
-            )}
-            <Button
-              variant="primary"
-              className="story-next"
-              onClick={() => {
-                if (s.next() === "finished") end("finished");
-                else rerender((n) => n + 1);
-              }}
-            >
-              {last ? "Got it" : "Next"}
-            </Button>
-          </div>
-        </StoryDialog>
-      ) : null}
+      {open ? <GuideStory key={open} purchase={purchase} onEnd={end} /> : null}
     </GuideContext.Provider>
   );
 }
@@ -331,13 +428,39 @@ export function GuideProvider({ children }: { children: ReactNode }) {
  * The full screen the story is told on: a modal dialog (focus stays in it, Escape closes it) over the Vault's dark ground, so
  * the page behind is not seen and does not compete. The page keeps its scroll: it is only locked while the story is open.
  */
-function StoryDialog({ onCancel, children }: { onCancel: () => void; children: ReactNode }) {
+function StoryDialog({
+  onCancel,
+  onTouchStart,
+  onTouchEnd,
+  children,
+}: {
+  onCancel: () => void;
+  onTouchStart: (e: TouchEvent) => void;
+  onTouchEnd: (e: TouchEvent) => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
     if (d) showQuietly(d);
     document.documentElement.classList.add("dialog-open");
+    // a sideways move is the guide's swipe: the browser must not treat it as its own gesture (React's touch handlers are
+    // passive, so this one is added by hand)
+    let from: { x: number; y: number } | undefined;
+    const start = (e: globalThis.TouchEvent) => {
+      const t = e.touches[0];
+      from = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : undefined;
+    };
+    const move = (e: globalThis.TouchEvent) => {
+      const t = e.touches[0];
+      if (from && t && e.cancelable && sidewaysMove(t.clientX - from.x, t.clientY - from.y))
+        e.preventDefault();
+    };
+    d?.addEventListener("touchstart", start, { passive: true });
+    d?.addEventListener("touchmove", move, { passive: false });
     return () => {
+      d?.removeEventListener("touchstart", start);
+      d?.removeEventListener("touchmove", move);
       document.documentElement.classList.remove("dialog-open");
       if (d?.open) d.close();
     };
@@ -351,6 +474,8 @@ function StoryDialog({ onCancel, children }: { onCancel: () => void; children: R
         e.preventDefault();
         onCancel();
       }}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
     >
       {children}
     </dialog>
