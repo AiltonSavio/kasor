@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createGuide, guideStepper, runWithGuide } from "../src/lib/guideState";
-import { GUIDE_STEPS } from "../src/lib/guideSteps";
+import { LAUNCH_LIMITS, SPEC_LIMITS } from "../src/lib/borrow";
+import { centreOffset } from "../src/lib/guideCentre";
+import { createGuide, guideStepper, guideSwipe, runWithGuide } from "../src/lib/guideState";
+import { GUIDE_STEPS, guideSteps } from "../src/lib/guideSteps";
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -132,12 +134,12 @@ describe("the first-time guide on the first purchase", () => {
   });
 });
 
-describe("the steps (round 19, B · Story)", () => {
+describe("the steps (round 31, G1 · Spotlit object)", () => {
   it("are six titles from the brief, each short enough for one line, with at most one short line under it", () => {
     expect(GUIDE_STEPS.map((s) => s.title)).toEqual([
       "Rip a pack, get one Card",
       "Keep it, sell it or borrow",
-      "Borrow up to 75%",
+      "Borrow up to 90%",
       "Repay, keep the Card",
       "Don't repay? It's sold",
       "If it can't be sold back",
@@ -153,15 +155,20 @@ describe("the steps (round 19, B · Story)", () => {
     expect(all).not.toMatch(/\bAna\b|Eevee|\bshe\b|\bher\b/);
     expect(GUIDE_STEPS[0]?.figure).toEqual({
       kind: "pack",
-      price: "$50",
+      price: 50,
       caption: "$50 pack → 1 graded Card",
     });
     expect(GUIDE_STEPS[2]?.figure).toMatchObject({
       kind: "borrow",
       price: "$51",
-      upTo: "Up to $38.25",
+      upTo: "Up to $35",
       borrowed: "$30 borrowed",
       notes: ["Fee 1% · $0.30", "Repay $30.30 by the Deadline"],
+    });
+    expect(GUIDE_STEPS[3]?.figure).toEqual({
+      kind: "repay",
+      amount: "$30.30",
+      caption: "The Card stays yours",
     });
     expect(GUIDE_STEPS[4]?.figure).toMatchObject({
       kind: "split",
@@ -172,15 +179,8 @@ describe("the steps (round 19, B · Story)", () => {
     expect(GUIDE_STEPS[4]?.line).toBe("Or do it yourself any time: Give up the Card.");
   });
 
-  it("step 2's choices are quiet icons with labels, not buttons", () => {
-    expect(GUIDE_STEPS[1]?.figure).toEqual({
-      kind: "choices",
-      options: [
-        { icon: "keep", label: "Keep" },
-        { icon: "sell", label: "Sell for $51" },
-        { icon: "borrow", label: "Borrow" },
-      ],
-    });
+  it("step 2's choices are three engraved labels, not buttons or stock icons", () => {
+    expect(GUIDE_STEPS[1]?.figure).toEqual({ kind: "choices", options: ["Keep", "Sell for $51", "Borrow"] });
   });
 
   it("step 6 states the rule: seven days after the window the Card is ours, nothing more", () => {
@@ -189,6 +189,60 @@ describe("the steps (round 19, B · Story)", () => {
       points: ["Window ends", "+7 days", "The Card is ours"],
     });
     expect(GUIDE_STEPS[5]?.line).toBe("If you have not repaid by then, you receive nothing more.");
+  });
+});
+
+// Ticket 50: the guide's figures are the launch Config's (ticket 16, decided 2026-11-29: 90% share, 1% fee, $35 a Loan),
+// from one shared source, never the devnet fallback's 75%.
+describe("the figures follow the launch settings", () => {
+  it("says the launch share and the launch cap, and never 75%", () => {
+    expect(LAUNCH_LIMITS).toMatchObject({ maxDrawBps: 9000, feeBps: 100, maxLoan: 35_000_000n });
+    const borrow = GUIDE_STEPS[2];
+    expect(borrow?.title).toBe(`Borrow up to ${LAUNCH_LIMITS.maxDrawBps / 100}%`);
+    expect(borrow?.line).toBe("Of the Buyback Price, and at most $35 a Loan.");
+    expect(JSON.stringify(GUIDE_STEPS)).not.toContain("75%");
+  });
+
+  it("marks the most a $51 Card can borrow (the share, or the Loan cap when it is lower) where the gauge says", () => {
+    const at = (limits: typeof LAUNCH_LIMITS) => guideSteps(limits)[2]?.figure;
+    // 90% of $51 is $45.90, above the $35 cap: the cap is the most
+    expect(at(LAUNCH_LIMITS)).toMatchObject({ upTo: "Up to $35", cap: 35 / 51, fill: 30 / 51 });
+    // with no lower cap the mark is the share itself
+    expect(at({ ...LAUNCH_LIMITS, maxLoan: 500_000_000n })).toMatchObject({ upTo: "Up to $45.90", cap: 0.9 });
+    expect(at(SPEC_LIMITS)).toMatchObject({ upTo: "Up to $38.25", cap: 0.75 });
+  });
+
+  it("works the fee, what is repaid and the split out of the settings, so a new fee changes every step at once", () => {
+    const steps = guideSteps({ ...LAUNCH_LIMITS, feeBps: 50 });
+    expect(steps[2]?.figure).toMatchObject({ notes: ["Fee 0.5% · $0.15", "Repay $30.15 by the Deadline"] });
+    expect(steps[3]?.figure).toMatchObject({ amount: "$30.15" });
+    expect(steps[4]?.figure).toMatchObject({ loan: "$30.15", rest: "$20.85", fraction: 30.15 / 51 });
+  });
+
+  it("borrows no more than the most allowed when the cap is under the example's $30", () => {
+    const steps = guideSteps({ ...LAUNCH_LIMITS, maxLoan: 25_000_000n });
+    expect(steps[2]?.figure).toMatchObject({ upTo: "Up to $25", borrowed: "$25 borrowed" });
+  });
+});
+
+describe("swiping between steps", () => {
+  it("a swipe to the left is Next and to the right is Back", () => {
+    expect(guideSwipe(-80, 4)).toBe("next");
+    expect(guideSwipe(90, -10)).toBe("back");
+  });
+  it("a short or mostly vertical move is not a swipe", () => {
+    expect(guideSwipe(-30, 0)).toBeUndefined();
+    expect(guideSwipe(-80, 70)).toBeUndefined();
+    expect(guideSwipe(0, 200)).toBeUndefined();
+  });
+});
+
+describe("the centring the layout check measures", () => {
+  it("is the distance between the block's middle and the middle of the space between the bar and the button", () => {
+    // bar ends at 15, Next starts at 776: the middle is 395.5
+    expect(centreOffset({ barBottom: 15, nextTop: 776, blockTop: 100, blockBottom: 691 })).toBe(0);
+    expect(centreOffset({ barBottom: 15, nextTop: 776, blockTop: 300, blockBottom: 711 })).toBe(110);
+    expect(centreOffset({ barBottom: 15, nextTop: 776, blockTop: 20, blockBottom: 500 })).toBe(-135.5);
   });
 });
 

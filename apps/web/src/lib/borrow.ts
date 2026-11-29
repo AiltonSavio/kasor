@@ -33,6 +33,18 @@ export const SPEC_LIMITS: Limits = {
   longestLoanSecs: undefined,
 };
 
+/**
+ * The Config Kasor launches with on mainnet (ticket 16, decided 2026-11-29: "90/1"): 90% of the Buyback Price, a 1% fee, $35
+ * a Loan, $100 in all. How it works takes its example's terms from here, so it never states the devnet fallback's 75%.
+ */
+export const LAUNCH_LIMITS: Limits = {
+  ...SPEC_LIMITS,
+  maxDrawBps: 9000,
+  feeBps: 100,
+  maxLoan: 35_000_000n,
+  maxOutstanding: 100_000_000n,
+};
+
 export const LEVERAGES = [2, 3, 5, 10] as const;
 export type Leverage = (typeof LEVERAGES)[number];
 export type Side = "long" | "short";

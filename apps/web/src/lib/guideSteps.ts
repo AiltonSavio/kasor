@@ -1,28 +1,31 @@
-// The words and figures of "How it works", in one place so they are easy to change (round 19, B · Story). Each step is one
-// figure with its numbers and a one-line title, with at most one short line under it. The numbers are one example: a $50 pack,
-// a Card bought back for $51, $30 borrowed at a 1% fee. Step 6 is the rule of ticket 19: seven days after the Buyback Window
-// ends the Card becomes ours.
+import { feeFor, LAUNCH_LIMITS, type Limits } from "./borrow";
+import { formatOwed, formatUsdc, maxDraw } from "./money";
+
+// The words and figures of "How it works", in one place so they are easy to change (round 31, G1 · Spotlit object). Each step
+// is one object under the spotlight with its numbers, a one-line title and at most one short line under it. The numbers are one
+// example: a $50 pack, a Card bought back for $51, $30 borrowed; the share, the cap and the fee are the launch Config's
+// (`LAUNCH_LIMITS`). Step 6 is the rule of ticket 19: seven days after the Buyback Window ends the Card becomes ours.
 
 /** The one figure of a step. */
 export type GuideFigure =
-  /** A pack turning into one graded Card (the sample Card is marked Example). */
-  | { kind: "pack"; price: string; caption: string }
-  /** What can be done with the Card: quiet icons with labels, never buttons. */
-  | { kind: "choices"; options: { icon: "keep" | "sell" | "borrow"; label: string }[] }
-  /** The Buyback Price as a bar, the 75% mark and the part borrowed, with the fee and what is repaid under it. */
+  /** A pack (its price in dollars) with the sample Card rising out of it. */
+  | { kind: "pack"; price: number; caption: string }
+  /** What can be done with the Card: engraved labels under it, never buttons. */
+  | { kind: "choices"; options: string[] }
+  /** The Card with its Buyback Price seal, and a gauge of that price: the most it can borrow marked, the part borrowed filled. */
   | {
       kind: "borrow";
       price: string;
       upTo: string;
       borrowed: string;
-      /** Where the mark sits and how far the bar is filled, as fractions of the price. */
+      /** Where the mark sits and how far the gauge is filled, as fractions of the price. */
       cap: number;
       fill: number;
       notes: [string, string];
     }
   /** What is paid back, and the Card staying. */
-  | { kind: "repay"; amount: string }
-  /** The Buyback Price split into the Loan and what is left. */
+  | { kind: "repay"; amount: string; caption: string }
+  /** The Buyback Price's seal split into the Loan and what is left. */
   | { kind: "split"; price: string; loan: string; rest: string; fraction: number }
   /** A short timeline of three points. */
   | { kind: "timeline"; points: [string, string, string] };
@@ -30,49 +33,67 @@ export type GuideFigure =
 /** `detail`: the full sentence behind the step's (i), for a rule that must be stated whole somewhere the Player can read it. */
 export type GuideStep = { title: string; line?: string; detail?: string; figure: GuideFigure };
 
-export const GUIDE_STEPS: GuideStep[] = [
-  {
-    title: "Rip a pack, get one Card",
-    figure: { kind: "pack", price: "$50", caption: "$50 pack → 1 graded Card" },
-  },
-  {
-    title: "Keep it, sell it or borrow",
-    figure: {
-      kind: "choices",
-      options: [
-        { icon: "keep", label: "Keep" },
-        { icon: "sell", label: "Sell for $51" },
-        { icon: "borrow", label: "Borrow" },
-      ],
+const PACK_PRICE = 50;
+const BUYBACK = 51_000_000n;
+const BORROWED = 30_000_000n;
+
+/** The six steps, their numbers worked out of the Config's share, cap and fee. */
+export function guideSteps(
+  limits: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = LAUNCH_LIMITS,
+): GuideStep[] {
+  const most = maxDraw(BUYBACK, limits.maxDrawBps, limits.maxLoan);
+  const borrowed = most < BORROWED ? most : BORROWED;
+  const fee = feeFor(borrowed, limits.feeBps);
+  const owed = borrowed + fee;
+  const price = formatUsdc(BUYBACK);
+  return [
+    {
+      title: "Rip a pack, get one Card",
+      figure: { kind: "pack", price: PACK_PRICE, caption: `$${PACK_PRICE} pack → 1 graded Card` },
     },
-  },
-  {
-    title: "Borrow up to 75%",
-    line: "Of the Buyback Price, and at most $500 a Loan.",
-    figure: {
-      kind: "borrow",
-      price: "$51",
-      upTo: "Up to $38.25",
-      borrowed: "$30 borrowed",
-      cap: 0.75,
-      fill: 30 / 51,
-      notes: ["Fee 1% · $0.30", "Repay $30.30 by the Deadline"],
+    {
+      title: "Keep it, sell it or borrow",
+      figure: { kind: "choices", options: ["Keep", `Sell for ${price}`, "Borrow"] },
     },
-  },
-  {
-    title: "Repay, keep the Card",
-    figure: { kind: "repay", amount: "$30.30" },
-  },
-  {
-    title: "Don't repay? It's sold",
-    line: "Or do it yourself any time: Give up the Card.",
-    figure: { kind: "split", price: "$51", loan: "$30.30", rest: "$20.70", fraction: 30.3 / 51 },
-  },
-  {
-    title: "If it can't be sold back",
-    line: "If you have not repaid by then, you receive nothing more.",
-    detail:
-      "If Collector Crypt does not buy the Card back and you do not repay, then seven days after its buyback window ends (and at least ten days after you borrowed) the Card becomes ours and you receive nothing more.",
-    figure: { kind: "timeline", points: ["Window ends", "+7 days", "The Card is ours"] },
-  },
-];
+    {
+      title: `Borrow up to ${limits.maxDrawBps / 100}%`,
+      line: `Of the Buyback Price, and at most ${formatUsdc(limits.maxLoan)} a Loan.`,
+      figure: {
+        kind: "borrow",
+        price,
+        upTo: `Up to ${formatUsdc(most)}`,
+        borrowed: `${formatUsdc(borrowed)} borrowed`,
+        cap: Number(most) / Number(BUYBACK),
+        fill: Number(borrowed) / Number(BUYBACK),
+        notes: [
+          `Fee ${limits.feeBps / 100}% · ${formatOwed(fee)}`,
+          `Repay ${formatOwed(owed)} by the Deadline`,
+        ],
+      },
+    },
+    {
+      title: "Repay, keep the Card",
+      figure: { kind: "repay", amount: formatOwed(owed), caption: "The Card stays yours" },
+    },
+    {
+      title: "Don't repay? It's sold",
+      line: "Or do it yourself any time: Give up the Card.",
+      figure: {
+        kind: "split",
+        price,
+        loan: formatOwed(owed),
+        rest: formatUsdc(BUYBACK - owed),
+        fraction: Number(owed) / Number(BUYBACK),
+      },
+    },
+    {
+      title: "If it can't be sold back",
+      line: "If you have not repaid by then, you receive nothing more.",
+      detail:
+        "If Collector Crypt does not buy the Card back and you do not repay, then seven days after its buyback window ends (and at least ten days after you borrowed) the Card becomes ours and you receive nothing more.",
+      figure: { kind: "timeline", points: ["Window ends", "+7 days", "The Card is ours"] },
+    },
+  ];
+}
+
+export const GUIDE_STEPS: GuideStep[] = guideSteps();

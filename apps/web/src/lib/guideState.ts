@@ -99,3 +99,13 @@ export function guideStepper(total: number) {
   };
   return state;
 }
+
+/** How far a finger must travel sideways for a swipe, and how much more sideways than up or down. */
+const SWIPE_MIN_PX = 48;
+const SWIPE_RATIO = 1.5;
+
+/** A finger's move across the guide as a step: to the left is Next, to the right is Back; anything else is not a swipe. */
+export function guideSwipe(dx: number, dy: number): "next" | "back" | undefined {
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return undefined;
+  return dx < 0 ? "next" : "back";
+}

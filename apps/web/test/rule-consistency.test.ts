@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ruleSentence } from "../src/lib/becomesOurs";
-import { SPEC_LIMITS } from "../src/lib/borrow";
+import { LAUNCH_LIMITS, SPEC_LIMITS } from "../src/lib/borrow";
 import { GUIDE_STEPS } from "../src/lib/guideSteps";
 import { formatUsdc } from "../src/lib/money";
 import { MAINNET_RISKS, mainnetTerms } from "../src/lib/termsText";
@@ -51,11 +51,14 @@ describe("the Loan limits the copy states are the Config's", () => {
     .flatMap((s) => s.paragraphs)
     .join(" ");
 
-  it("the largest single Loan and the cap on all Loans, in the terms and in How it works", () => {
+  it("the largest single Loan and the cap on all Loans, in the terms", () => {
     expect(terms).toContain(`A Loan is capped at ${usd(SPEC_LIMITS.maxLoan)}`);
     expect(terms).toContain(`all Loans together at ${usd(SPEC_LIMITS.maxOutstanding)}`);
+  });
+
+  it("How it works states the launch share and the launch cap on a Loan", () => {
     const step = GUIDE_STEPS.find((s) => s.title.startsWith("Borrow up to"));
-    expect(step?.title).toContain(`${SPEC_LIMITS.maxDrawBps / 100}%`);
-    expect(step?.line).toContain(`at most ${usd(SPEC_LIMITS.maxLoan)} a Loan`);
+    expect(step?.title).toContain(`${LAUNCH_LIMITS.maxDrawBps / 100}%`);
+    expect(step?.line).toContain(`at most ${usd(LAUNCH_LIMITS.maxLoan)} a Loan`);
   });
 });
