@@ -229,6 +229,7 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
  */
 function verdictsOf(r: Row) {
   const notCore = Object.values(r.pulls.other).reduce((a, b) => a + b, 0);
+  const compressed = Object.entries(r.pulls.other).reduce((a, [k, v]) => a + (k.startsWith("cnft") ? v : 0), 0);
   const tierKeys = Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[];
   const confirmed = tierKeys.some((t) => (r.tiers[t]?.pnft ?? 0) > 0);
   const decide = (pnftOn: boolean) => {
@@ -238,6 +239,7 @@ function verdictsOf(r: Row) {
         supported: r.pulls.core - pnftPulls,
         unsupported: notCore + (pnftOn ? 0 : pnftPulls),
         unconfirmedPnft: pnftOn ? pnftPulls : 0,
+        ...(compressed > 0 ? { compressed } : {}),
         unknown: r.pulls.unknown,
       },
       tiers: tierKeys.map((tier) => ({

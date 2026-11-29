@@ -2,7 +2,23 @@ import { oneInN } from "@/lib/coreShare";
 import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { Info } from "./Info";
 
-const KEEP_OR_SELL = "You can keep or sell them back, but not borrow against them.";
+/**
+ * The sentence about Cards that cannot be borrowed against. It says "compressed" only when every unsupported pull behind the
+ * figure is a compressed NFT, so with pNFT lending off (when the unsupported Cards are pNFTs) it names no standard.
+ */
+function limitSentence(pack: Pack, n: number | undefined): string | undefined {
+  const some = pack.unsupportedObserved || n !== undefined;
+  if (!some) return undefined;
+  const rated = n !== undefined && pack.coreShareFrom === "pulls";
+  if (pack.compressedOnly) {
+    return rated
+      ? `About 1 in ${n} pulls here is a compressed Card. You can keep or sell it back, but not borrow against it.`
+      : "Some pulls here are compressed Cards. You can keep or sell them back, but not borrow against them.";
+  }
+  return rated
+    ? `About 1 in ${n} pulls here is a Card you can keep or sell back, but not borrow against.`
+    : "Some pulls here are Cards you can keep or sell back, but not borrow against.";
+}
 
 /**
  * The info button that ends every pack's facts line: what its common range and Epic odds mean, and, when some pulls cannot be
@@ -12,15 +28,12 @@ const KEEP_OR_SELL = "You can keep or sell them back, but not borrow against the
 export function CoreNote({ pack }: { pack: Pack }) {
   const common = pack.tiers.find((t) => t.key === "common");
   const { from, to } = commonRange(pack);
-  const n = oneInN(pack.coreShare);
+  const limit = limitSentence(pack, oneInN(pack.coreShare));
   return (
     <Info label="what these figures mean">
       Common: {formatOdds(common?.odds ?? 0)} of pulls, worth {formatRange(from, to)} each. Epic:{" "}
       {formatOdds(epicOdds(pack))} of pulls.
-      {n !== undefined && pack.coreShareFrom === "pulls"
-        ? ` About 1 in ${n} pulls here is a compressed Card. ${KEEP_OR_SELL}`
-        : (pack.unsupportedObserved || n !== undefined) &&
-          ` Some pulls here are compressed Cards. ${KEEP_OR_SELL}`}
+      {limit && ` ${limit}`}
     </Info>
   );
 }

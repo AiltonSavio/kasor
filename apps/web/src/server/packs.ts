@@ -185,6 +185,7 @@ export async function evaluatePacks(
       coreShare: verdict?.share,
       coreShareFrom: verdict?.method === "pulls" || verdict?.method === "odds" ? verdict.method : undefined,
       unsupportedObserved: verdict?.unsupportedObserved,
+      compressedOnly: verdict?.compressedOnly,
     };
   });
   return { packs: chosen, complete };

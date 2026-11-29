@@ -108,6 +108,8 @@ export type Pack = {
   /** What `coreShare` rests on: "pulls" only when at least `MIN_STATED_PULLS` recent pulls state their standard, else the tier sample. */
   coreShareFrom?: "pulls" | "odds";
   unsupportedObserved?: true;
+  /** Every unsupported pull behind the figures is a compressed NFT, which the Player may be told. */
+  compressedOnly?: true;
 };
 
 /** "One Piece Pack", "Baseball Pack": the category's label from the table. */

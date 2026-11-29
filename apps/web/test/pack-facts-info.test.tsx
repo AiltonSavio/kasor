@@ -22,7 +22,7 @@ describe("every pack's facts line has its (i)", () => {
       <CoreNote pack={{ ...pack, coreShare: 0.98, coreShareFrom: "pulls" }} />,
     );
     expect(text(html)).toMatch(
-      /About 1 in 50 pulls here is a compressed Card\. You can keep or sell them back, but not borrow against them/,
+      /About 1 in 50 pulls here is a Card you can keep or sell back, but not borrow against\./,
     );
   });
 });
