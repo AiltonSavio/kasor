@@ -21,10 +21,11 @@ vi.mock("../src/components/useFunds", () => ({
 }));
 
 describe("the footer strip on mainnet", () => {
-  it("keeps the balance and shows no Devnet badge or demo note", async () => {
+  it("shows no balance, no Devnet badge and no demo note", async () => {
     const { DevnetStrip } = await import("../src/components/DevnetStrip");
     const html = renderToStaticMarkup(<DevnetStrip />);
-    expect(html).toContain("Balance $100");
+    expect(html).not.toContain("Balance");
+    expect(html).not.toContain("Reading balance");
     expect(html).not.toContain("Devnet");
     expect(html).not.toContain("Demo wallet");
   });
