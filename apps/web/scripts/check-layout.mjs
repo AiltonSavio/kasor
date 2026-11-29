@@ -11,30 +11,23 @@
 // Starts its own headless Chromium; the dev server must already be running. The screens that need a Card or a Loan are the
 // dev pages (/dev/screens/*, /dev/forfeit/*, /dev/reveal) with fixed data; Your Cards empty, the dialogs and the guide use a
 // throwaway demo wallet created in the script's own profile. Exits 1 if any check fails.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
-const PORT = Number(process.env.CDP_PORT ?? 9445);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const profile = mkdtempSync(join(tmpdir(), "layout-"));
-const chrome = spawn("chromium", ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
-const cleanup = () => {
-  chrome.kill();
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
-};
-process.on("exit", cleanup);
+// its own browser on a free port, with a profile that is removed when the script ends (see startChromium)
+const chromium = await startChromium({ name: "layout" });
 
 let renderLoops = 0;
 async function connect() {
   for (let i = 0; i < 40; i++) {
     try {
-      const targets = await (await fetch(`http://localhost:${PORT}/json`)).json();
+      const targets = await (await fetch(`${chromium.cdpUrl}/json`)).json();
       const page = targets.find((t) => t.type === "page" && !t.url.startsWith("chrome"));
       if (page) {
         const ws = new WebSocket(page.webSocketDebuggerUrl);
