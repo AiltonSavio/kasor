@@ -68,6 +68,13 @@ describe("reduced motion: a still pack and a plain Open button", () => {
     expect(host.textContent).toContain("Approve in your wallet");
   });
 
+  it("gives Open the focus once it can be pressed", () => {
+    reduce(true);
+    render(props({ stage: "paying", walletName: "Phantom" }));
+    render(props({ stage: "opening", walletName: "Phantom" }));
+    expect(document.activeElement).toBe(openButton());
+  });
+
   it("waits for the Player: the Card is ready, nothing happens until Open is pressed", () => {
     reduce(true);
     const onHandOver = vi.fn();

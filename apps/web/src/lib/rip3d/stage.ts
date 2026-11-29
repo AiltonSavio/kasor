@@ -65,15 +65,22 @@ export const STAGE_ART = { width: 860, height: 1535, ringY: 0.43 } as const;
 /** How far above the pack's centre the ring's centre stands, as a fraction of the view's height (as in the mockup). */
 const RING_ABOVE_PACK = 0.12;
 
-/** Where the door art is drawn: it covers the view, with its ring's centre a little above the pack's, as far as covering allows. */
-export function stageArt(view: Viewport): Rect {
-  const scale = Math.max(view.width / STAGE_ART.width, view.height / STAGE_ART.height);
+/** The door never stands taller than this many window heights: on a wide desktop window it is framed, not blown up. */
+const MAX_DOOR_HEIGHTS = 1.25;
+
+/**
+ * Where the door art is drawn: it covers a phone's view, with its ring's centre a little above the pack's, as far as covering
+ * allows. On a wide window it stops growing at `MAX_DOOR_HEIGHTS` and is `framed`: centred, with its sides faded into the ground.
+ */
+export function stageArt(view: Viewport): Rect & { framed: boolean } {
+  const cover = Math.max(view.width / STAGE_ART.width, view.height / STAGE_ART.height);
+  const scale = Math.min(cover, (MAX_DOOR_HEIGHTS * view.height) / STAGE_ART.height);
   const width = STAGE_ART.width * scale;
   const height = STAGE_ART.height * scale;
   const place = packPlace(view);
   const want = place.top + place.height / 2 - RING_ABOVE_PACK * view.height - STAGE_ART.ringY * height;
   const top = Math.min(0, Math.max(view.height - height, want));
-  return { left: (view.width - width) / 2, top, width, height };
+  return { left: (view.width - width) / 2, top, width, height, framed: scale < cover };
 }
 
 /** The transform (origin at the top left) that puts the rip's pack `to` over the pressed pack `from`: the move starts there. */

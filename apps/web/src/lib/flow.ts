@@ -45,9 +45,14 @@ export async function loadMachines(): Promise<Machine[]> {
   return PACK_TYPES.flatMap((code) => machines.filter((m) => m.code === code));
 }
 
-async function signAndSubmit(wallet: AppWallet, transactionBase64: string): Promise<string> {
+async function signAndSubmit(
+  wallet: AppWallet,
+  transactionBase64: string,
+  onSigned: () => void = () => undefined,
+): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
   ripMark("signed");
+  onSigned();
   const { status, body } = await ccPost("submitTransaction", { signedTransaction: toBase64(signed) });
   const { signature } = parseSubmit(status, body);
   ripMark("submitted");
@@ -57,7 +62,13 @@ async function signAndSubmit(wallet: AppWallet, transactionBase64: string): Prom
   return signature;
 }
 
-export type RipStage = "paying" | "opening" | "pricing";
+/**
+ * Where a purchase is, as the rip shows it. "paying": the purchase is built and the wallet is asked. "confirming": the wallet
+ * has signed and the payment is sent, not yet known to have landed. "opening": the payment is confirmed (or the pack is known
+ * to have opened) and Collector Crypt opens the pack. "pricing": the Card is known, its Buyback Price is awaited. The pack can
+ * be torn from "opening" on, never before (`tearableStage`).
+ */
+export type RipStage = "paying" | "confirming" | "opening" | "pricing";
 
 export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefined; packType: string };
 
@@ -82,7 +93,7 @@ export async function ripPack(
   const generated = { ...parseGeneratePack(status, body), packType };
   ripMark("pack-built");
 
-  const paymentSignature = await signAndSubmit(wallet, generated.transaction);
+  const paymentSignature = await signAndSubmit(wallet, generated.transaction, () => onStage("confirming"));
 
   onStage("opening");
   let card: Card | undefined;

@@ -150,3 +150,16 @@ describe("the vault door art is placed around the pack", () => {
     });
   }
 });
+
+describe("on a desktop window the door is framed, not blown up", () => {
+  it("stands no taller than a little over the window, centred, with its edges faded", () => {
+    const view = { width: 1440, height: 900 };
+    const art = stageArt(view);
+    expect(art.height).toBeLessThanOrEqual(view.height * 1.3);
+    expect(art.left + art.width / 2).toBeCloseTo(view.width / 2, 5);
+    expect(art.framed).toBe(true);
+  });
+  it("covers a phone, unframed", () => {
+    expect(stageArt({ width: 400, height: 850 }).framed).toBe(false);
+  });
+});

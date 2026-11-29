@@ -64,6 +64,27 @@ it("passes the purchase's stage and the wallet to the rip", async () => {
   expect(seen.at(-1)?.stage).toBe("pricing");
 });
 
+it("makes the page behind the rip inert until the hand-over, so Enter cannot press its Rip button", async () => {
+  await act(async () =>
+    root.render(
+      <RipProvider>
+        <Grab />
+        <button type="button" id="behind">
+          Rip
+        </button>
+      </RipProvider>,
+    ),
+  );
+  const page = () => host.querySelector("#behind")?.closest("[inert]");
+  expect(page()).toBeNull();
+  await act(async () => {
+    rips.begin(PACK, { walletName: "Demo wallet" });
+  });
+  expect(page()).not.toBeNull();
+  await act(async () => seen.at(-1)?.onHandOver());
+  expect(page()).toBeNull();
+});
+
 it("starts from the pressed pack, hides it while the rip is up, and shows it again when the purchase fails", async () => {
   const pressed = document.createElement("div");
   document.body.appendChild(pressed);

@@ -34,17 +34,25 @@ describe("the one line by the tear line", () => {
 
 describe("the progress line under the pack", () => {
   it("fills as the purchase goes: paying, opening, pricing, the Card handed over", () => {
-    const fills = (["paying", "opening", "pricing", "delivered"] as const).map(
+    const fills = (["paying", "confirming", "opening", "pricing", "delivered"] as const).map(
       (stage) => ripProgress(stage, false, undefined)?.fill ?? 0,
     );
     for (let i = 1; i < fills.length; i++) expect(fills[i]).toBeGreaterThan(fills[i - 1] ?? 0);
     expect(fills[0]).toBeGreaterThan(0);
-    expect(fills[3]).toBeLessThan(1);
+    expect(fills[4]).toBeLessThan(1);
   });
-  it('says "Opening your pack" while it pays, and whenever no instruction is shown', () => {
-    expect(ripProgress("paying", false, "Approve in your wallet")?.label).toBe("Opening your pack");
+  it('says "Opening your pack" whenever no instruction is shown: while the demo wallet pays, while it confirms', () => {
     expect(ripProgress("paying", false, undefined)?.label).toBe("Opening your pack");
+    expect(ripProgress("confirming", false, undefined)?.label).toBe("Opening your pack");
     expect(ripProgress("opening", false, undefined)?.label).toBe("Opening your pack");
+  });
+  it("has no label while a real wallet is asked to approve: one sentence at a time", () => {
+    const line = ripLine({ ...base, stage: "paying", walletName: "Phantom" });
+    expect(line).toBe("Approve in your wallet");
+    expect(ripProgress("paying", false, line)).toEqual({ fill: expect.any(Number) });
+  });
+  it("says nothing by the tear line while the payment confirms", () => {
+    expect(ripLine({ ...base, stage: "confirming", walletName: "Phantom" })).toBeUndefined();
   });
   it("is hidden while the swipe prompt is shown, as in the picked Ready mockup", () => {
     expect(ripProgress("opening", false, TEAR_PROMPT)).toBeUndefined();

@@ -59,6 +59,8 @@ type Active = {
   /** The Card's image, known before the Reveal. */
   image?: string;
   facts?: { label: string; value: string }[];
+  /** The Card's screen under the rip is the Player's: the page is no longer inert. */
+  handedOver?: boolean;
 };
 
 /** The slab of the Card's own screen, once it is drawn with its image loaded: the rip lands on exactly this. */
@@ -111,14 +113,21 @@ export function RipProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({ begin }), [begin]);
+  const handOver = useCallback(() => setActive((a) => (a ? { ...a, handedOver: true } : a)), []);
+  // While the rip covers the window the page behind takes no focus and no keys (Enter must not press its Rip button), until the
+  // rip hands over to the Card's screen. The wrapper takes no box of its own.
+  const inert = Boolean(active && !active.handedOver);
   return (
     <RipContext.Provider value={value}>
-      {children}
+      <div className="rip-page" inert={inert}>
+        {children}
+      </div>
       {active ? (
         <Overlay
           key={active.id}
           active={active}
           reduced={reduced.current}
+          onHandOver={handOver}
           onDone={() => setActive(undefined)}
         />
       ) : null}
@@ -126,7 +135,17 @@ export function RipProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean; onDone: () => void }) {
+function Overlay({
+  active,
+  reduced,
+  onHandOver,
+  onDone,
+}: {
+  active: Active;
+  reduced: boolean;
+  onHandOver: () => void;
+  onDone: () => void;
+}) {
   const quotes = useMarketPrices();
   const line = tickerLine(quotes);
   const [onScreen, setOnScreen] = useState(false);
@@ -175,7 +194,7 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
       reducedMotion={reduced}
       getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
       getTickerText={() => line}
-      onHandOver={() => undefined}
+      onHandOver={onHandOver}
       onDone={onDone}
     />
   );

@@ -12,6 +12,7 @@ import {
   pouchVertex,
   recoilAt,
   restState,
+  type Side,
   stripFall,
   stripPositions,
   TEAR_Y,
@@ -260,8 +261,14 @@ export class RipScene {
   private finger: { u: number; v: number; press: number } | undefined;
   private fingerPress = 0;
   private tilt = { x: 0, y: 0, targetX: 0, targetY: 0 };
-  /** The pack can be torn: it has been paid for. Until then a swipe or a tap tears nothing and the dotted line is hidden. */
+  /**
+   * The pack can be torn: its payment is confirmed. Until then the dotted line is dimmed and nothing tears it: a tap or a whole
+   * swipe is remembered (`queued`) and a swipe still under the finger is held (`heldSwipe`); both act the moment it can be torn.
+   * Skip and the keyboard's Escape do nothing until then.
+   */
   private tearable = true;
+  private queued: "tap" | undefined;
+  private heldSwipe: Side | undefined;
   /** Brings the waiting pack's movement in from rest once it is on screen (0 to 1). */
   private awake = 0;
   private awakening = false;
@@ -658,7 +665,15 @@ export class RipScene {
 
   /** The pack has been paid for and can be torn (or not yet): the dotted line shows, a swipe or a tap tears it. */
   setTearable(on: boolean): void {
+    const opened = on && !this.tearable;
     this.tearable = on;
+    if (!opened) return;
+    const held = this.heldSwipe;
+    const queued = this.queued;
+    this.heldSwipe = undefined;
+    this.queued = undefined;
+    if (held) this.tear = beginDrag(held);
+    else if (queued) this.ripForPlayer();
   }
 
   /** The pack is on screen (the flat pack it replaces has gone): its waiting movement comes in from rest. */
@@ -693,6 +708,10 @@ export class RipScene {
 
   /** A swipe began: the seal will unzip from the corner it came from (a swipe to the right starts at the left). */
   swipeBegin(dx: number): void {
+    if (!this.tearable && this.rippedAtMs === null) {
+      this.heldSwipe = sideOfSwipe(dx);
+      return;
+    }
     if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
     this.tear = beginDrag(sideOfSwipe(dx));
   }
@@ -706,17 +725,27 @@ export class RipScene {
 
   /** The finger lifted after a swipe: past a third it finishes by itself, short of that the seal settles back. */
   swipeEnd(): void {
+    if (this.heldSwipe) {
+      this.heldSwipe = undefined;
+      this.queued = "tap";
+      return;
+    }
     if (this.tear.mode === "drag") this.tear = letGo(this.tear);
   }
 
-  /** Tears the whole seal for the Player (a tap, or the keyboard). */
+  /** Tears the whole seal for the Player (a tap, or the keyboard); before the pack can be torn, remembers it for then. */
   ripForPlayer(): void {
+    if (!this.tearable && this.rippedAtMs === null) {
+      this.queued = "tap";
+      return;
+    }
     if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
     this.tear = tap();
   }
 
-  /** Jumps to the Card face up. Safe before the first frame. */
+  /** Jumps to the Card face up, once the pack can be torn (before that it does nothing). Safe before the first frame. */
   skip(): void {
+    if (!this.tearable) return;
     this.tear = { ...this.tear, front: 1, target: 1, mode: "finish" };
     this.skipRequested = true;
     this.rip();
