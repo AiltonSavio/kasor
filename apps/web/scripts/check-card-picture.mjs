@@ -135,9 +135,25 @@ async function oneRun(n) {
     if (await js(`!!document.querySelector(".rip3d-skip")`)) await tap(`document.querySelector(".rip3d-skip")`).catch(() => undefined);
     await sleep(1500);
   }
-  await must("the Card's screen after the rip", `location.pathname.startsWith("/cards/") && !document.querySelector(".rip3d") && !!${button("Borrow and trade")}`, 120_000);
+  await must("the Card's screen after the rip", `location.pathname.startsWith("/cards/") && !document.querySelector(".rip3d") && !!${button("Sell for")}`, 120_000);
   const card = await js(`location.pathname.split("/").pop()`);
   await look("1-card-after-rip", `document.querySelector(".card-page") ?? document.querySelector("main")`, 5000);
+  const yourCards = async () => {
+    await js(`document.querySelector('a[href="/cards"]').click()`);
+    const row = `document.querySelector('a.yours-row[href="/cards/${card}"]')`;
+    await must("the Card in Your Cards", `location.pathname === "/cards" && !!${row}`, 90_000);
+    await js(`${row}.scrollIntoView({ block: "center", behavior: "instant" })`);
+    await look("5-your-cards", row, 4000);
+    const seen = JSON.parse(await js(`JSON.stringify(window.__pic ?? {})`));
+    // the address this browser now keeps for the Card: the one every later screen asks for first
+    const kept = await js(`localStorage.getItem("card-margin:picture:${card}")`);
+    return { kept, requests: seen.fetches, images: seen.images };
+  };
+  // A Card that cannot be borrowed against has no borrow to check: its picture is looked for on its screen and in Your Cards.
+  if (!(await waitFor(`!!${button("Borrow and trade")}`, 8000))) {
+    console.log(`${id}: this Card cannot be borrowed against`);
+    return { id, card, price, borrowed: false, steps, ...(await yourCards()) };
+  }
 
   await tap(button("Borrow and trade"));
   await must("the trade ticket", `(() => { const b = ${button("Long")}; return !!b; })()`, 60_000);
@@ -169,14 +185,7 @@ async function oneRun(n) {
   await must("the receipt", `[...document.querySelectorAll("h1")].some((h) => /Card returned/.test(h.textContent))`, 120_000);
   await look("4-receipt", `document.querySelector("main")`, 1500);
 
-  await js(`document.querySelector('a[href="/cards"]').click()`);
-  const row = `document.querySelector('a.yours-row[href="/cards/${card}"]')`;
-  await must("the Card in Your Cards", `location.pathname === "/cards" && !!${row}`, 90_000);
-  await js(`${row}.scrollIntoView({ block: "center", behavior: "instant" })`);
-  await look("5-your-cards", row, 4000);
-
-  const seen = JSON.parse(await js(`JSON.stringify(window.__pic ?? {})`));
-  return { id, card, price, steps, requests: seen.fetches, images: seen.images };
+  return { id, card, price, borrowed: true, steps, ...(await yourCards()) };
 }
 
 const runs = [];
@@ -199,6 +208,11 @@ await tab.close();
 const missing = runs.flatMap((r) => Object.entries(r.steps).filter(([, s]) => !s.present).map(([step]) => `${r.id} ${step}`));
 const report = { sampledAt: new Date().toISOString(), base: BASE, pack: PACK, browser, runsAsked: RUNS, runsDone: runs.length, stuck, missing, runs };
 writeFileSync(join(OUT, `${LABEL}-report.json`), JSON.stringify(report, null, 2));
-console.log(`${runs.length} of ${RUNS} borrows done on ${PACK}; pictures missing at ${missing.length} of ${runs.length * 6} checks${missing.length ? `: ${missing.join(", ")}` : ""}`);
+const checks = runs.reduce((n, r) => n + Object.keys(r.steps).length, 0);
+const arweave = runs.flatMap((r) => r.requests.filter((q) => /arweave/.test(q.url))).length;
+const notKept = runs.filter((r) => !r.kept).map((r) => r.id);
+console.log(`requests to Arweave: ${arweave}; Cards with no kept picture address: ${notKept.length ? notKept.join(", ") : "none"}`);
+const borrows = runs.filter((r) => r.borrowed).length;
+console.log(`${runs.length} of ${RUNS} packs ripped on ${PACK}, ${borrows} borrowed against; pictures missing at ${missing.length} of ${checks} checks${missing.length ? `: ${missing.join(", ")}` : ""}`);
 console.log(missing.length || stuck ? "FAIL" : "PASS");
 process.exit(missing.length ? 1 : stuck ? 2 : 0);

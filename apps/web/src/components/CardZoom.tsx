@@ -6,6 +6,7 @@ import { niceName } from "@/lib/cardName";
 import { flipTransform, TAP_SLOP } from "@/lib/cardZoom";
 import { showQuietly } from "@/lib/quietFocus";
 import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
+import { useKeptPicture } from "@/lib/useKeptPicture";
 
 const OPEN_MS = 380;
 /** Exits take about 0.6x of the entrance. */
@@ -17,8 +18,21 @@ const EASE_TRAVEL = "cubic-bezier(0.32, 0.72, 0, 1)";
  * A Card's slab (children) that opens large when tapped: the page dims and the Card lifts out of it to the middle of the
  * screen, as the same object moving (the small one is hidden meanwhile). A tap anywhere, Escape, the phone's back button or a
  * swipe down puts it back. Under reduced motion it cross-fades instead of travelling. A Card with no picture does not open.
+ * The large picture is the one the slab shows: the address this browser keeps for the Card (`card` is its address) before
+ * the one the data names.
  */
-export function CardZoom({ url, name, children }: { url?: string; name: string; children: ReactNode }) {
+export function CardZoom({
+  card,
+  url: named,
+  name,
+  children,
+}: {
+  card: string;
+  url?: string;
+  name: string;
+  children: ReactNode;
+}) {
+  const url = useKeptPicture(card) ?? named;
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const source = useCallback(

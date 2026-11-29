@@ -1,18 +1,21 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CardImage, CardPicture } from "../src/components/CardImage";
 import {
   forgetPicture,
   gaveUp,
   keptPicture,
+  PICTURE_RETRY_MS,
   type PictureState,
   pictureReducer,
   pictureToAsk,
   pictureToShow,
   rememberPicture,
+  retryAfterWait,
   STARTING,
   subscribePictures,
   waitsForRetry,
+  whenShownAgain,
 } from "../src/lib/cardPicture";
 import { fetchCardImage, fetchRecordPicture } from "../src/lib/cards";
 
@@ -36,7 +39,8 @@ const run = (events: Parameters<typeof pictureReducer>[1][], from: PictureState 
   events.reduce(pictureReducer, from);
 
 describe("ticket 54: the picture after the borrow", () => {
-  it("the cause: Arweave refuses the metadata read (429), so the Card's data comes back without its picture's address", async () => {
+  // Not a regression test: the metadata read behaves as it did on main. It records what the cause looks like to the app.
+  it("as before: when Arweave refuses the metadata read (429), that read gives no address for the picture", async () => {
     const refused = (async () =>
       new Response("Rate limit exceeded.", {
         status: 429,
@@ -55,7 +59,7 @@ describe("ticket 54: the picture after the borrow", () => {
     expect(await fetchRecordPicture(CARD, { fetch: answer({ facts: [], imageUrl: FROM_PULL }) })).toBe(
       FROM_PULL,
     );
-    expect(asked).toEqual([`/api/cards/${CARD}/data`]);
+    expect(asked).toEqual([`/api/cards/${CARD}/picture`]);
     expect(await fetchRecordPicture(CARD, { fetch: answer({ facts: [] }) })).toBeUndefined();
     expect(await fetchRecordPicture(CARD, { fetch: answer({ imageUrl: 7 }) })).toBeUndefined();
     expect(await fetchRecordPicture(CARD, { fetch: answer({ error: "Not found" }, 404) })).toBeUndefined();
@@ -100,6 +104,22 @@ describe("the picture a browser keeps for each Card", () => {
     expect(keptPicture(CARD, storage)).toBe(FROM_PULL);
     expect(keptPicture("AnotherCard1111111111111111111111111111111", storage)).toBeUndefined();
     expect(storage.getItem(`card-margin:picture:${CARD}`)).toBe(FROM_PULL);
+  });
+
+  // The dev screens pair real devnet mints with a fixture image of the app's own: kept, it would be shown for the real Card.
+  it("is only ever an https address on a host the app shows Card pictures from", () => {
+    const storage = memoryStorage();
+    const card = "FixtureCard111111111111111111111111111111111";
+    for (const url of [
+      "/slab-glimmer-otter.webp",
+      "https://elsewhere.example/a.jpg",
+      "http://arweave.net/x",
+    ]) {
+      rememberPicture(card, url, storage);
+      expect(keptPicture(card, storage)).toBeUndefined();
+    }
+    rememberPicture(card, "https://arweave.net/x", storage);
+    expect(keptPicture(card, storage)).toBe("https://arweave.net/x");
   });
 
   it("is still kept for this visit when storage is blocked", () => {
@@ -182,7 +202,7 @@ describe("a picture that fails to load", () => {
     const failed = run([{ type: "failed", url: FROM_METADATA }]);
     expect(pictureToAsk(failed, one)).toBeUndefined();
     expect(waitsForRetry(failed, one)).toBe(true);
-    const again = run([{ type: "retry" }], failed);
+    const again = run([{ type: "retry", addresses: one }], failed);
     expect(pictureToAsk(again, one)).toBe(FROM_METADATA);
     expect(again.round).toBe(failed.round + 1);
     expect(pictureToShow(run([{ type: "loaded", url: FROM_METADATA }], again), one)).toBe(FROM_METADATA);
@@ -191,24 +211,36 @@ describe("a picture that fails to load", () => {
   it("is not asked for on a timer a second time: the slab has given up on it until the screen is shown again", () => {
     const once = run([{ type: "failed", url: FROM_METADATA }]);
     expect(gaveUp(once, one)).toBe(false);
-    const twice = run([{ type: "retry" }, { type: "failed", url: FROM_METADATA }], once);
+    const twice = run(
+      [
+        { type: "retry", addresses: one },
+        { type: "failed", url: FROM_METADATA },
+      ],
+      once,
+    );
     expect(gaveUp(twice, one)).toBe(true);
-    expect(gaveUp(run([{ type: "shown-again" }], twice), one)).toBe(false);
+    expect(gaveUp(run([{ type: "shown-again", addresses: one }], twice), one)).toBe(false);
     expect(waitsForRetry(twice, one)).toBe(false);
     expect(pictureToAsk(twice, one)).toBeUndefined();
-    expect(run([{ type: "retry" }], twice)).toEqual(twice);
+    expect(run([{ type: "retry", addresses: one }], twice)).toEqual(twice);
   });
 
   it("is asked for again when the screen is shown again, as often as that happens", () => {
     const twice = run([
       { type: "failed", url: FROM_METADATA },
-      { type: "retry" },
+      { type: "retry", addresses: one },
       { type: "failed", url: FROM_METADATA },
     ]);
-    const shown = run([{ type: "shown-again" }], twice);
+    const shown = run([{ type: "shown-again", addresses: one }], twice);
     expect(pictureToAsk(shown, one)).toBe(FROM_METADATA);
     expect(shown.round).toBe(twice.round + 1);
-    const later = run([{ type: "failed", url: FROM_METADATA }, { type: "shown-again" }], shown);
+    const later = run(
+      [
+        { type: "failed", url: FROM_METADATA },
+        { type: "shown-again", addresses: one },
+      ],
+      shown,
+    );
     expect(pictureToAsk(later, one)).toBe(FROM_METADATA);
   });
 
@@ -219,7 +251,7 @@ describe("a picture that fails to load", () => {
       { type: "failed", url: FROM_METADATA },
     ]);
     expect(waitsForRetry(failed, both)).toBe(true);
-    expect(pictureToAsk(run([{ type: "retry" }], failed), both)).toBe(FROM_PULL);
+    expect(pictureToAsk(run([{ type: "retry", addresses: both }], failed), both)).toBe(FROM_PULL);
   });
 
   it("asks for a new address the data names after the others failed, without waiting", () => {
@@ -231,11 +263,88 @@ describe("a picture that fails to load", () => {
   it("leaves a picture that has loaded alone: no retry, and nothing asked when the screen is shown again", () => {
     const loaded = run([{ type: "loaded", url: FROM_METADATA }]);
     expect(waitsForRetry(loaded, one)).toBe(false);
-    expect(run([{ type: "shown-again" }, { type: "retry" }], loaded)).toEqual(loaded);
+    expect(
+      run(
+        [
+          { type: "shown-again", addresses: one },
+          { type: "retry", addresses: one },
+        ],
+        loaded,
+      ),
+    ).toEqual(loaded);
+  });
+
+  // Review of ddc81d1: with A loaded and the slab's addresses now [B], a failing B was never asked again.
+  it("is asked for again although another address, no longer the Card's, had loaded before", () => {
+    const other = [FROM_PULL];
+    const failed = run([
+      { type: "loaded", url: FROM_METADATA },
+      { type: "failed", url: FROM_PULL },
+    ]);
+    expect(pictureToShow(failed, other)).toBeUndefined();
+    expect(waitsForRetry(failed, other)).toBe(true);
+    const again = run([{ type: "retry", addresses: other }], failed);
+    expect(pictureToAsk(again, other)).toBe(FROM_PULL);
+    expect(again.round).toBe(failed.round + 1);
+    const twice = run([{ type: "failed", url: FROM_PULL }], again);
+    expect(gaveUp(twice, other)).toBe(true);
+    expect(pictureToAsk(run([{ type: "shown-again", addresses: other }], twice), other)).toBe(FROM_PULL);
+  });
+
+  it("stops showing an address that had loaded when its image then fails", () => {
+    const failed = run([
+      { type: "loaded", url: FROM_PULL },
+      { type: "failed", url: FROM_PULL },
+    ]);
+    expect(pictureToShow(failed, [FROM_PULL, FROM_METADATA])).toBeUndefined();
+    expect(pictureToAsk(failed, [FROM_PULL, FROM_METADATA])).toBe(FROM_METADATA);
   });
 
   it("has nothing to retry when there is no address at all", () => {
     expect(waitsForRetry(STARTING, [])).toBe(false);
     expect(pictureToAsk(STARTING, [])).toBeUndefined();
+  });
+});
+
+describe("when a slab asks again", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("the wait after a failure is two seconds, and a slab that has gone from the screen never asks", () => {
+    vi.useFakeTimers();
+    let asked = 0;
+    retryAfterWait(() => asked++);
+    vi.advanceTimersByTime(PICTURE_RETRY_MS - 1);
+    expect(asked).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(asked).toBe(1);
+    expect(PICTURE_RETRY_MS).toBe(2000);
+
+    const cancel = retryAfterWait(() => asked++);
+    cancel();
+    vi.advanceTimersByTime(PICTURE_RETRY_MS * 2);
+    expect(asked).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("the screen is shown again when the page becomes visible, comes back from the browser's history or the connection returns", () => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const win = new EventTarget();
+    let shown = 0;
+    const stop = whenShownAgain(() => shown++, doc, win);
+    doc.dispatchEvent(new Event("visibilitychange"));
+    win.dispatchEvent(new Event("pageshow"));
+    win.dispatchEvent(new Event("online"));
+    expect(shown).toBe(3);
+    // going to the background is not being shown
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    win.dispatchEvent(new Event("online"));
+    expect(shown).toBe(3);
+    doc.visibilityState = "visible";
+    stop();
+    doc.dispatchEvent(new Event("visibilitychange"));
+    win.dispatchEvent(new Event("pageshow"));
+    win.dispatchEvent(new Event("online"));
+    expect(shown).toBe(3);
   });
 });

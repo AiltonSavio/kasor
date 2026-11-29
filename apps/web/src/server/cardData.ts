@@ -4,6 +4,7 @@
 // no price history and no chart, because nothing we can read has sales: the insured value is Collector Crypt's own
 // figure, and the asking price is what a seller asks on its marketplace.
 import { NETWORK, NETWORKS, type Network } from "../lib/config";
+import { shareInFlight } from "../lib/inFlight";
 import { isAllowedCardImage } from "../lib/rip3d/cardImage";
 
 export type CardFact = { label: string; value: string; source: string; href?: string };
@@ -172,21 +173,55 @@ function recordPicture(record: Rec): string | undefined {
   return typeof front === "string" && isAllowedCardImage(front) ? front : undefined;
 }
 
-type Deps = { now?: () => number; fetchFn?: typeof fetch; network?: Network };
+type Deps = { now?: () => number; fetchFn?: typeof fetch; network?: Network; timeoutMs?: number };
 const cache = new Map<string, { at: number; details: CardDetails }>();
+const records = new Map<string, { at: number; record: unknown }>();
+const readingRecords = new Map<string, Promise<unknown>>();
 const TTL_MS = 5 * 60_000;
+/** How long Collector Crypt may take to answer. The browser gives our route six seconds; this ends before that. */
+const UPSTREAM_TIMEOUT_MS = 4_000;
 
 export function forgetCardFacts(): void {
   cache.clear();
+  records.clear();
 }
 
-async function getJson(url: string, fetchFn: typeof fetch): Promise<unknown> {
+async function getJson(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<unknown> {
   try {
-    const res = await fetchFn(url, { cache: "no-store" });
+    const res = await fetchFn(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     return res.ok ? await res.json() : undefined;
   } catch {
     return undefined;
   }
+}
+
+const recordUrl = (card: string, network: Network) =>
+  `${NETWORKS[network].marketApi}/cards/publicNft/${encodeURIComponent(card)}`;
+
+/**
+ * Collector Crypt's record of one Card, kept five minutes; requests that arrive together share one read. Undefined, and
+ * nothing kept, when it cannot be read.
+ */
+async function cardRecord(card: string, deps: Deps): Promise<unknown> {
+  const network = deps.network ?? NETWORK;
+  const key = `${network}|${card}`;
+  const now = (deps.now ?? Date.now)();
+  const hit = records.get(key);
+  if (hit && now - hit.at < TTL_MS) return hit.record;
+  return shareInFlight(readingRecords, key, async () => {
+    const record = await getJson(
+      recordUrl(card, network),
+      deps.fetchFn ?? fetch,
+      deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS,
+    );
+    if (record) records.set(key, { at: now, record });
+    return record;
+  });
+}
+
+/** The address of a Card's picture on Collector Crypt's CDN, from its record alone: the market listing is not read for it. */
+export async function cardPicture(card: string, deps: Deps = {}): Promise<string | undefined> {
+  return recordPicture(rec(await cardRecord(card, deps)));
 }
 
 export async function cardFacts(card: string, deps: Deps = {}): Promise<CardFact[]> {
@@ -199,9 +234,14 @@ export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDe
   const now = (deps.now ?? Date.now)();
   const hit = cache.get(`${network}|${card}`);
   if (hit && now - hit.at < TTL_MS) return hit.details;
-  const fetchFn = deps.fetchFn ?? fetch;
-  const base = `${NETWORKS[network].marketApi}/cards/publicNft/${encodeURIComponent(card)}`;
-  const [record, market] = await Promise.all([getJson(base, fetchFn), getJson(`${base}/market`, fetchFn)]);
+  const [record, market] = await Promise.all([
+    cardRecord(card, deps),
+    getJson(
+      `${recordUrl(card, network)}/market`,
+      deps.fetchFn ?? fetch,
+      deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS,
+    ),
+  ]);
   if (!record) return { facts: [] };
   const details = detailsFromRecords(record, market, network);
   cache.set(`${network}|${card}`, { at: now, details });

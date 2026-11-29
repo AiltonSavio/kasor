@@ -1,20 +1,20 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import {
   forgetPicture,
   gaveUp,
-  keptPicture,
-  PICTURE_RETRY_MS,
   pictureAddresses,
   pictureReducer,
   pictureToAsk,
   pictureToShow,
   rememberPicture,
+  retryAfterWait,
   STARTING,
-  subscribePictures,
   waitsForRetry,
+  whenShownAgain,
 } from "@/lib/cardPicture";
+import { useKeptPicture } from "@/lib/useKeptPicture";
 
 /** The empty slab: an outlined, slab-shaped box. */
 function Empty({ name }: { name: string }) {
@@ -64,30 +64,22 @@ export function CardPicture({
     if (src !== undefined && img.current?.complete) settle(img.current, src);
   }, [element]);
 
+  // The retry and the screen shown again are judged against the addresses the slab has when they happen.
+  const current = useRef(addresses);
+  useEffect(() => {
+    current.current = addresses;
+  });
   const waiting = waitsForRetry(state, addresses);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => dispatch({ type: "retry" }), PICTURE_RETRY_MS);
-    return () => clearTimeout(timer);
+    return retryAfterWait(() => dispatch({ type: "retry", addresses: current.current }));
   }, [waiting]);
   const givenUp = gaveUp(state, addresses);
   // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when the slab gives up
   useEffect(() => {
     if (givenUp) onGaveUp?.(state.failed);
   }, [givenUp]);
-  useEffect(() => {
-    const again = () => {
-      if (document.visibilityState === "visible") dispatch({ type: "shown-again" });
-    };
-    document.addEventListener("visibilitychange", again);
-    window.addEventListener("pageshow", again);
-    window.addEventListener("online", again);
-    return () => {
-      document.removeEventListener("visibilitychange", again);
-      window.removeEventListener("pageshow", again);
-      window.removeEventListener("online", again);
-    };
-  }, []);
+  useEffect(() => whenShownAgain(() => dispatch({ type: "shown-again", addresses: current.current })), []);
 
   if (src === undefined) return <Empty name={name} />;
   return (
@@ -109,8 +101,6 @@ export function CardPicture({
   );
 }
 
-const noPicture = () => undefined;
-
 /**
  * The Player's own Card, shown as Collector Crypt serves it, with nothing drawn around it. Until the image has loaded
  * (the slab comes from Collector Crypt's CDN through a redirect and can take a moment), and if it never does, an
@@ -131,8 +121,7 @@ export function CardImage({
   name: string;
   dim?: boolean;
 }) {
-  // The browser's memory is not the server's: the first render shows what the data names, as the server did.
-  const kept = useSyncExternalStore(subscribePictures, () => keptPicture(card), noPicture);
+  const kept = useKeptPicture(card);
   return (
     <CardPicture
       key={card}

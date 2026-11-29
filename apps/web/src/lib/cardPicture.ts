@@ -1,3 +1,5 @@
+import { isAllowedCardImage } from "./rip3d/cardImage";
+
 /**
  * A Card's picture has more than one address: Collector Crypt's own (given with the pull) and the one its metadata on Arweave
  * names, which is read again on every screen and can be refused (Arweave answered 429 to that read in the run that
@@ -34,13 +36,17 @@ export function keptPicture(
   }
 }
 
-/** Called when a Card's picture has loaded: that address is the one its slabs ask for from now on. */
+/**
+ * Called when a Card's picture has loaded: that address is the one its slabs ask for from now on. Only an address on a host
+ * the app shows Card pictures from is kept: a fixture image of the app's own, shown for a real mint on a dev screen, must
+ * not become that Card's picture.
+ */
 export function rememberPicture(
   card: string,
   url: string,
   storage: PictureStorage | undefined = browserStorage(),
 ): void {
-  if (keptPicture(card, storage) === url) return;
+  if (!isAllowedCardImage(url) || keptPicture(card, storage) === url) return;
   thisVisit.set(card, url);
   try {
     storage?.setItem(KEY(card), url);
@@ -98,23 +104,29 @@ export const STARTING: PictureState = { loaded: undefined, failed: [], round: 0,
 export type PictureEvent =
   | { type: "loaded"; url: string }
   | { type: "failed"; url: string }
-  /** The short wait after a failure is over. */
-  | { type: "retry" }
+  /** The short wait after a failure is over. `addresses` are the slab's own at that moment. */
+  | { type: "retry"; addresses: readonly string[] }
   /** The screen is in front of the Player again (the tab or the phone woke, or the connection came back). */
-  | { type: "shown-again" };
+  | { type: "shown-again"; addresses: readonly string[] };
 
 export function pictureReducer(state: PictureState, event: PictureEvent): PictureState {
   switch (event.type) {
     case "loaded":
       return { ...state, loaded: event.url, failed: [] };
     case "failed":
-      if (state.loaded === event.url || state.failed.includes(event.url)) return state;
-      return { ...state, failed: [...state.failed, event.url] };
+      if (state.failed.includes(event.url)) return state;
+      return {
+        ...state,
+        loaded: state.loaded === event.url ? undefined : state.loaded,
+        failed: [...state.failed, event.url],
+      };
+    // Both start over only when nothing is on screen: an address that loaded earlier but is no longer one of the slab's
+    // shows nothing, and must not stop the slab from asking again.
     case "retry":
-      if (state.loaded || state.failed.length === 0 || state.retried) return state;
+      if (pictureToShow(state, event.addresses) || state.failed.length === 0 || state.retried) return state;
       return { ...state, failed: [], round: state.round + 1, retried: true };
     case "shown-again":
-      if (state.loaded || state.failed.length === 0) return state;
+      if (pictureToShow(state, event.addresses) || state.failed.length === 0) return state;
       return { ...state, failed: [], round: state.round + 1 };
   }
 }
@@ -148,4 +160,35 @@ export function gaveUp(state: PictureState, addresses: readonly string[]): boole
     !pictureToShow(state, addresses) &&
     pictureToAsk(state, addresses) === undefined
   );
+}
+
+/** Runs `ask` once the wait after a failure is over. The returned function cancels it (the slab left the screen). */
+export function retryAfterWait(ask: () => void): () => void {
+  const timer = setTimeout(ask, PICTURE_RETRY_MS);
+  return () => clearTimeout(timer);
+}
+
+type Listens = Pick<EventTarget, "addEventListener" | "removeEventListener">;
+
+/**
+ * Runs `shown` each time the screen is in front of the Player again: the page becomes visible (another tab, the phone
+ * waking), comes back from the browser's history, or the connection returns. Never while the page is in the background.
+ * The returned function stops listening.
+ */
+export function whenShownAgain(
+  shown: () => void,
+  doc: Listens & { visibilityState: string } = document,
+  win: Listens = window,
+): () => void {
+  const again = () => {
+    if (doc.visibilityState === "visible") shown();
+  };
+  doc.addEventListener("visibilitychange", again);
+  win.addEventListener("pageshow", again);
+  win.addEventListener("online", again);
+  return () => {
+    doc.removeEventListener("visibilitychange", again);
+    win.removeEventListener("pageshow", again);
+    win.removeEventListener("online", again);
+  };
 }

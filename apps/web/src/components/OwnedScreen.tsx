@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { buybackShare } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
+import { fetchCardData } from "@/lib/cardDataClient";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { WINDOW_SECS } from "@/lib/config";
@@ -67,10 +68,7 @@ export function OwnedScreen({
   const [now] = useState(() => new Date());
   useEffect(() => {
     readLimits().then(setLimits, () => undefined);
-    fetch(`/api/cards/${reveal.card.address}/data`)
-      .then((r) => (r.ok ? (r.json() as Promise<CardDetails>) : undefined))
-      .then(setDetails)
-      .catch(() => undefined);
+    void fetchCardData(reveal.card.address).then(setDetails);
   }, [reveal.card.address]);
 
   const name = displayName(reveal.card.name, details?.fullName);
@@ -106,7 +104,7 @@ export function OwnedScreen({
     <div className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <CardZoom url={reveal.card.imageUrl} name={name}>
+          <CardZoom card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
             <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
           </CardZoom>
         </CardStage>

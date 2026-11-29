@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type CardFact,
+  cardDetails,
   cardFacts,
+  cardPicture,
   detailsFromRecords,
   factsFromRecords,
   forgetCardFacts,
@@ -280,5 +282,75 @@ describe("the picture Collector Crypt's record names for a Card", () => {
       const other = { ...(devCard as object), images: { frontM } };
       expect(detailsFromRecords(other, devMarket, "devnet").imageUrl).toBeUndefined();
     }
+  });
+});
+
+describe("reading a Card's record when Collector Crypt does not answer", () => {
+  it("gives up after its time limit and says there are no facts, instead of holding the request open", async () => {
+    const hangs = ((_url: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      })) as typeof fetch;
+    const started = Date.now();
+    const details = await cardDetails("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy", {
+      fetchFn: hangs,
+      network: "devnet",
+      timeoutMs: 30,
+    });
+    expect(details).toEqual({ facts: [] });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("the picture address alone", () => {
+  const MINT = "8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy";
+  const reply = (calls: string[], gate?: Promise<void>) =>
+    (async (url: string) => {
+      calls.push(String(url));
+      await gate;
+      return new Response(JSON.stringify(String(url).endsWith("/market") ? devMarket : devCard), {
+        status: 200,
+      });
+    }) as unknown as typeof fetch;
+
+  it("reads the Card's record and not its market listing, once, then answers from what it kept", async () => {
+    const calls: string[] = [];
+    const deps = { fetchFn: reply(calls), now: () => 1_000, network: "devnet" as const };
+    expect(await cardPicture(MINT, deps)).toBe(devCard.images.frontM);
+    expect(calls).toEqual([`https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}`]);
+    expect(await cardPicture(MINT, { ...deps, now: () => 1_000 + 60_000 })).toBe(devCard.images.frontM);
+    expect(calls).toHaveLength(1);
+    // the facts need the listing too, and take the record from what the picture read kept
+    await cardFacts(MINT, deps);
+    expect(calls).toEqual([
+      `https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}`,
+      `https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}/market`,
+    ]);
+  });
+
+  it("shares one read of the record between requests that arrive together", async () => {
+    const calls: string[] = [];
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const deps = { fetchFn: reply(calls, gate), now: () => 1_000, network: "devnet" as const };
+    const together = [cardPicture(MINT, deps), cardPicture(MINT, deps), cardDetails(MINT, deps)];
+    open();
+    const [a, b, details] = await Promise.all(together);
+    expect(a).toBe(devCard.images.frontM);
+    expect(b).toBe(devCard.images.frontM);
+    expect((details as { imageUrl?: string }).imageUrl).toBe(devCard.images.frontM);
+    expect(calls.filter((url) => !url.endsWith("/market"))).toHaveLength(1);
+  });
+
+  it("is missing, and nothing is kept, when the record cannot be read", async () => {
+    const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+    expect(await cardPicture(MINT, { fetchFn: down, now: () => 5, network: "devnet" })).toBeUndefined();
+    const calls: string[] = [];
+    expect(await cardPicture(MINT, { fetchFn: reply(calls), now: () => 6, network: "devnet" })).toBe(
+      devCard.images.frontM,
+    );
+    expect(calls).toHaveLength(1);
   });
 });

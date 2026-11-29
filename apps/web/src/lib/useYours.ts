@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { keptPicture } from "./cardPicture";
 import {
   type BulkBuyback,
+  cachedCardImage,
   fetchCardImage,
   fetchOwnedCards,
   fetchRecordPicture,
@@ -57,21 +58,31 @@ export type CardInfoReaders = {
   image: (uri: string) => Promise<string | undefined>;
   /** The picture address this browser already loaded for the Card (see `cardPicture`). */
   kept?: (card: Address) => string | undefined;
+  /** The picture address this browser already read from the metadata at `uri`. */
+  cached?: (uri: string) => string | undefined;
   /** The picture address Collector Crypt's record of the Card names. */
   record?: (card: Address) => Promise<string | undefined>;
 };
 
 /**
- * The address of a Card's picture, from the most dependable source that has one: this browser (it loaded there before),
- * Collector Crypt's record (its CDN, the address a pull gives), and last the Card's metadata on Arweave. A Card read again
- * after a borrow lost its picture when Arweave was the only source and did not answer (phone test of 2026-11-29).
+ * The address of a Card's picture, from the most dependable source that has one. What this browser already knows needs no
+ * request: the address that loaded there before, then the one it read from the metadata before. Otherwise Collector
+ * Crypt's record (its CDN, the address a pull gives) and the Card's metadata on Arweave are asked together, and the
+ * record's answer is preferred: a Card's screen waits for this, so neither source adds its wait to the other's. A Card
+ * read again after a borrow lost its picture when Arweave was the only source and did not answer (phone test of
+ * 2026-11-29).
  */
 export async function findCardPicture(
   card: Address,
   uri: string,
-  readers: Pick<CardInfoReaders, "image" | "kept" | "record">,
+  readers: Pick<CardInfoReaders, "image" | "kept" | "cached" | "record">,
 ): Promise<string | undefined> {
-  return readers.kept?.(card) ?? (await readers.record?.(card)) ?? (await readers.image(uri));
+  const known = readers.kept?.(card) ?? readers.cached?.(uri);
+  if (known) return known;
+  const fromMetadata = readers.image(uri);
+  // not waited for when the record answers
+  fromMetadata.catch(() => undefined);
+  return (await readers.record?.(card)) ?? (await fromMetadata);
 }
 
 /** How `findPnftHolder` reads the chain. Each token account comes back as at least its first 72 bytes. */
@@ -165,6 +176,7 @@ const chainCardReaders: CardInfoReaders = {
     }),
   image: fetchCardImage,
   kept: keptPicture,
+  cached: cachedCardImage,
   record: fetchRecordPicture,
 };
 

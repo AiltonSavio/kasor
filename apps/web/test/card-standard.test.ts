@@ -311,42 +311,73 @@ describe("the address of a Card's picture", () => {
     expect(info.owner).toBe(HOLDER);
   });
 
-  it("a Card new to this browser gets Collector Crypt's own address, and its metadata on Arweave is not asked", async () => {
+  it("a Card whose metadata this browser read before uses that answer, without asking anyone", async () => {
+    const info = await readCardInfo(
+      HOLDER,
+      readers({
+        ...core,
+        kept: () => undefined,
+        cached: (uri) => (uri === "https://x" ? METADATA_IMAGE : undefined),
+        record: notAsked,
+        image: notAsked,
+      }),
+    );
+    expect(info.imageUrl).toBe(METADATA_IMAGE);
+  });
+
+  it("a Card new to this browser gets Collector Crypt's own address, without waiting for its metadata on Arweave", async () => {
     const asked: string[] = [];
     const record = async (card: string) => {
       asked.push(card);
       return RECORD;
     };
-    const coreInfo = await readCardInfo(
-      HOLDER,
-      readers({ ...core, kept: () => undefined, record, image: notAsked }),
-    );
+    // Arweave never answers
+    const image = () => new Promise<string | undefined>(() => undefined);
+    const coreInfo = await readCardInfo(HOLDER, readers({ ...core, kept: () => undefined, record, image }));
     expect(coreInfo.imageUrl).toBe(RECORD);
-    const pnftInfo = await readCardInfo(
-      MINT.pubkey,
-      readers({ kept: () => undefined, record, image: notAsked }),
-    );
+    const pnftInfo = await readCardInfo(MINT.pubkey, readers({ kept: () => undefined, record, image }));
     expect(pnftInfo.imageUrl).toBe(RECORD);
     expect(asked).toEqual([HOLDER, MINT.pubkey]);
   });
 
-  it("falls back to the metadata when the record names no picture, and has none when that gets no answer either", async () => {
-    const asked: string[] = [];
-    const read = await readCardInfo(
+  it("asks the record and the metadata together, so a record that does not answer costs no time of its own", async () => {
+    const started: string[] = [];
+    let answerRecord: (v: string | undefined) => void = () => undefined;
+    const read = readCardInfo(
       HOLDER,
       readers({
         ...core,
         kept: () => undefined,
-        record: async () => undefined,
-        image: async (uri) => {
-          asked.push(uri);
+        record: () => {
+          started.push("record");
+          return new Promise((resolve) => {
+            answerRecord = resolve;
+          });
+        },
+        image: async () => {
+          started.push("metadata");
           return METADATA_IMAGE;
         },
       }),
     );
-    expect(read.imageUrl).toBe(METADATA_IMAGE);
-    expect(asked).toEqual(["https://x"]);
-    const unanswered = await readCardInfo(
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect([...started].sort()).toEqual(["metadata", "record"]);
+    answerRecord(undefined);
+    expect((await read).imageUrl).toBe(METADATA_IMAGE);
+  });
+
+  it("prefers the record's address when both answer, and has none when neither does", async () => {
+    const both = await readCardInfo(
+      HOLDER,
+      readers({
+        ...core,
+        kept: () => undefined,
+        record: async () => RECORD,
+        image: async () => METADATA_IMAGE,
+      }),
+    );
+    expect(both.imageUrl).toBe(RECORD);
+    const neither = await readCardInfo(
       HOLDER,
       readers({
         ...core,
@@ -355,6 +386,6 @@ describe("the address of a Card's picture", () => {
         image: async () => undefined,
       }),
     );
-    expect(unanswered.imageUrl).toBeUndefined();
+    expect(neither.imageUrl).toBeUndefined();
   });
 });
