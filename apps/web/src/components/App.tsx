@@ -2,12 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { payingLine } from "@/lib/approval";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claim";
-import { describeError, nextInCategory, type RipStage, refusalMessage, ripPack } from "@/lib/flow";
+import { describeError, nextInCategory, refusalMessage, ripPack } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
@@ -31,11 +30,13 @@ import { preloadRip3D } from "./rip3d/Rip3D";
 import { ShareNotice } from "./ShareNotice";
 import { useWallet } from "./WalletContext";
 
-const STAGES: Record<RipStage, string> = {
-  paying: "Approve in your wallet",
-  opening: "Opening your pack",
-  pricing: "Opening your pack",
-};
+/** The pack the Player pressed Rip for, as drawn on this screen (the carousel's chosen pack, or the pack's own page). */
+const pressedPack = (): HTMLElement | undefined =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      ".pack-lift.selected .pack-float > :first-child, .pack-page-art > :first-child",
+    ),
+  ].find((el) => el.getBoundingClientRect().width > 0);
 
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
 export function App({
@@ -176,14 +177,13 @@ export function App({
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
     // The 3D rip takes the window: the Player tears the pack while the payment goes through.
-    const rip = ripper.begin(chosen);
-    rip.setStatus(payingLine(wallet.name));
+    const rip = ripper.begin(chosen, { walletName: wallet.name, from: pressedPack() });
     setLeaving(false);
     try {
       const reveal = await ripPack(
         wallet,
         chosen.code,
-        (stage) => rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+        (stage) => rip.setStage(stage),
         (card) => {
           // While Collector Crypt prices the Card: its facts for the rip's three lines, and its screen's code and data.
           rip.expect(card);

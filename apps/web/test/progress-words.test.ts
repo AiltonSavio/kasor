@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { RIP_PROGRESS_LABEL, ripLine } from "../src/lib/rip3d/words";
 import { startWait, WAIT_STEPS, waitReduce, waitWords } from "../src/lib/wait";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 
@@ -24,6 +25,19 @@ function waitLines(): { file: string; text: string }[] {
     }
   }
   return out.filter(Boolean).map((text) => ({ file: "src/lib/wait.ts", text }));
+}
+
+/** Every line the rip screen can show while the pack is paid for and opened, and its progress label. */
+function ripLines(): { file: string; text: string }[] {
+  const out: string[] = [RIP_PROGRESS_LABEL];
+  for (const stage of ["paying", "opening", "pricing", "delivered", undefined] as const) {
+    for (const walletName of ["Phantom", "Demo wallet"]) {
+      for (const hint of [false, true]) {
+        for (const still of [false, true]) out.push(ripLine({ stage, walletName, hint, still }) ?? "");
+      }
+    }
+  }
+  return out.filter(Boolean).map((text) => ({ file: "src/lib/rip3d/words.ts", text }));
 }
 
 // The lines shown while something is in flight say what the Player waits for and when the wallet needs them. They never name
@@ -52,7 +66,7 @@ function inFlightLines(): { file: string; text: string }[] {
 }
 
 describe("the lines shown while something is in flight", () => {
-  const lines = [...inFlightLines(), ...waitLines()];
+  const lines = [...inFlightLines(), ...waitLines(), ...ripLines()];
 
   it("finds the lines it is meant to check", () => {
     const texts = lines.map((l) => l.text);
@@ -60,6 +74,7 @@ describe("the lines shown while something is in flight", () => {
     expect(texts).toContain("Borrowing $15.61");
     expect(texts).toContain("Approve in your wallet");
     expect(texts).toContain("Opening your pack");
+    expect(texts).toContain("Swipe across to tear it open, or tap");
   });
 
   it("never name the vendors, the services, the accounts or the program's words", () => {
