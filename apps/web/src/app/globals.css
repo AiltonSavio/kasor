@@ -5292,11 +5292,12 @@ html:not([data-wallet]) .site-header .header-hold .header-cards-icon {
   visibility: hidden;
 }
 
-.site-header .pill.header-hold::after {
+/* the held button's text; ::after is the tap area of every header pill */
+.site-header .pill.header-hold::before {
   content: var(--wallet-short, "0000…0000");
 }
 
-html[data-wallet="none"] .site-header .pill.header-hold::after {
+html[data-wallet="none"] .site-header .pill.header-hold::before {
   content: "Connect wallet";
 }
 

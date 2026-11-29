@@ -142,12 +142,17 @@ describe("the held header is drawn as what it becomes", () => {
 
   it("the held wallet button reads the short address, or Connect wallet with no wallet, where Your Cards is absent", () => {
     expect(css).toMatch(
-      /\.site-header \.pill\.header-hold::after \{\s*content: var\(--wallet-short, "0000…0000"\);/,
+      /\.site-header \.pill\.header-hold::before \{\s*content: var\(--wallet-short, "0000…0000"\);/,
     );
     expect(css).toMatch(
-      /html\[data-wallet="none"\] \.site-header \.pill\.header-hold::after \{\s*content: "Connect wallet";/,
+      /html\[data-wallet="none"\] \.site-header \.pill\.header-hold::before \{\s*content: "Connect wallet";/,
     );
     expect(css).toMatch(/html\[data-wallet="none"\] \.site-header \.links \.header-hold \{\s*display: none;/);
+  });
+
+  it("the held button's text is not in ::after, which every header pill uses for its tap area", () => {
+    expect(css).toMatch(/\.site-header \.pill::after \{\s*content: "";\s*position: absolute;/);
+    expect(css).not.toMatch(/header-hold::after/);
   });
 
   it("no rule shows the held chip's icon where the real chip hides it (narrow phones)", () => {

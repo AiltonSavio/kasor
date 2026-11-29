@@ -69,8 +69,8 @@ const WATCH = `(() => {
       .map((el) => {
         const r = el.getBoundingClientRect();
         const s = getComputedStyle(el);
-        const after = getComputedStyle(el, "::after").content;
-        const text = (el.innerText.trim() || (after.startsWith('"') ? after.slice(1, -1) : "")).replace(/\\s+/g, " ");
+        const held = getComputedStyle(el, "::before").content;
+        const text = (el.innerText.trim() || (held.startsWith('"') ? held.slice(1, -1) : "")).replace(/\\s+/g, " ");
         const icon = el.querySelector("svg");
         return { box: [r.left, r.top, r.width, r.height], text, look: [s.color, s.backgroundColor, s.borderTopColor, s.opacity, icon ? getComputedStyle(icon).visibility + " " + getComputedStyle(icon).color : ""].join(" | ") };
       });
