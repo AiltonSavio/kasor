@@ -1,11 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PredictionList } from "../src/components/PredictionPanel";
-import { reclaimOutcome } from "../src/lib/live";
 import { formatUsdc } from "../src/lib/money";
 import { MIN_GAP_SECONDS } from "../src/lib/predict/rule";
 import { gapSecondsFor, gapWords, SANDBOX_GAP_SECONDS } from "../src/lib/predict/switches";
-import { receiptBetLine } from "../src/lib/predict/words";
+import { receiptBetResult } from "../src/lib/predict/words";
 
 const empty = (gapSeconds: bigint) =>
   renderToStaticMarkup(
@@ -46,53 +45,32 @@ describe("the gap the Predictions tab names", () => {
   });
 });
 
-describe("the receipt after repaying a Loan with a bet", () => {
-  it("names the borrow fee only, never a trade cost", () => {
-    const o = reclaimOutcome({ cardName: "Pikachu", pnl: 0n, fee: 200_000n, bet: true });
-    expect(o.line).toBe("You keep Pikachu. The borrow fee was $0.20.");
-    expect(o.line).not.toMatch(/trade/);
-  });
-  it("a bet's result never changes the line, whatever the Perps mark was", () => {
-    expect(reclaimOutcome({ cardName: "P", pnl: -5_000_000n, fee: 200_000n, bet: true }).line).toBe(
-      "You keep P. The borrow fee was $0.20.",
+describe("the Result row of a bet on a receipt", () => {
+  const result = (s: Parameters<typeof receiptBetResult>[0], simulated = false) =>
+    receiptBetResult(s, formatUsdc, simulated);
+  it("is its own row in each state", () => {
+    expect(result({ kind: "open", contractsMicro: 1n })).toEqual({ value: "Still open" });
+    expect(result({ kind: "unfilled" }).value).toBe("Still open");
+    expect(result({ kind: "awaiting-result", contractsMicro: 1n }).value).toBe("Waiting for the result");
+    expect(result({ kind: "won", payoutMicro: 32_040_000n, claim: "claim-needed" })).toEqual({
+      value: "Won · $32.04",
+      detail: "Ready to claim",
+      tone: "profit",
+    });
+    expect(result({ kind: "won", payoutMicro: 32_040_000n, claim: "claimed" }).detail).toBe(
+      "Paid to your wallet",
     );
-  });
-  it("the Perps receipt names the fee that was paid and never counts a simulated result as money", () => {
-    const loss = reclaimOutcome({ cardName: "Brook", pnl: -2_000_000n, fee: 110_000n }).line;
-    expect(loss).toContain("The borrow fee was $0.11.");
-    expect(loss).toContain("practice trade ended at −$2, which is not taken from your wallet");
-    const gain = reclaimOutcome({ cardName: "Otter", pnl: 6_000_000n, fee: 300_000n }).line;
-    expect(gain).toContain("practice trade ended at +$6, which is not paid to your wallet");
-    expect(gain).not.toMatch(/keep Otter and \$/);
-  });
-  it("the bet is its own line in each state", () => {
-    const line = (s: Parameters<typeof receiptBetLine>[0]) => receiptBetLine(s, formatUsdc);
-    expect(line({ kind: "open", contractsMicro: 1n })).toBe(
-      "Your bet is still open. Its result is not in yet.",
-    );
-    expect(line({ kind: "unfilled" })).toContain("still open");
-    expect(line({ kind: "awaiting-result", contractsMicro: 1n })).toBe("Your bet is waiting for the result.");
-    expect(line({ kind: "won", payoutMicro: 32_040_000n, claim: "claim-needed" })).toBe(
-      "Your bet won $32.04. Your winnings are ready to claim.",
-    );
-    expect(line({ kind: "won", payoutMicro: 32_040_000n, claim: "claimed" })).toBe(
-      "Your bet won $32.04, paid to your wallet.",
-    );
-    expect(line({ kind: "lost" })).toBe("Your bet lost, so there is no payout.");
-    expect(line({ kind: "failed" })).toBe("The bet was not placed.");
+    expect(result({ kind: "lost" })).toEqual({ value: "Lost", tone: "loss" });
+    expect(result({ kind: "failed" }).value).toBe("Not placed");
   });
   // Seeker run 2026-11-26: a simulated $10.83 win read "paid to your wallet" beside a real $5.90 Collect; the balance never moved.
-  it("a simulated bet never says its win was paid or its loss was taken, claimed or not", () => {
-    const sim = (s: Parameters<typeof receiptBetLine>[0]) => receiptBetLine(s, formatUsdc, true);
+  it("a simulated bet never says its win was paid, claimed or not", () => {
     for (const claim of ["claim-needed", "waiting", "claimed"] as const) {
-      const text = sim({ kind: "won", payoutMicro: 10_830_000n, claim });
-      expect(text).toBe("Your practice bet won $10.83. It is not paid to your wallet.");
-      expect(text).not.toMatch(/, paid to your wallet|winnings/);
+      expect(result({ kind: "won", payoutMicro: 10_830_000n, claim }, true)).toEqual({
+        value: "Won · $10.83",
+        tone: "profit",
+      });
     }
-    expect(sim({ kind: "lost" })).toBe("Your practice bet lost. Nothing was taken from your wallet.");
-    expect(sim({ kind: "open", contractsMicro: 1n })).toBe(
-      "Your bet is still open. Its result is not in yet.",
-    );
   });
   it("no state turns an unknown result into a cost", () => {
     for (const s of [
@@ -100,7 +78,7 @@ describe("the receipt after repaying a Loan with a bet", () => {
       { kind: "awaiting-result", contractsMicro: 1n },
       { kind: "unfilled" },
     ] as const) {
-      expect(receiptBetLine(s, formatUsdc)).not.toMatch(/cost|fee|\$/);
+      expect(JSON.stringify(result(s))).not.toMatch(/cost|fee|\$/);
     }
   });
 });

@@ -11,9 +11,11 @@ import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { ClosedLoan } from "@/components/ClosedLoan";
 import { PerpLoan } from "@/components/PerpLoan";
+import { receiptTail } from "@/components/Receipt";
 import { exitFromLogs } from "@/lib/exit";
 import type { OpenLoan } from "@/lib/loans";
-import { markTrade, openSimulatedTrade } from "@/lib/trade";
+import type { StoredBet } from "@/lib/predict/store";
+import { closeTrade, markTrade, openSimulatedTrade } from "@/lib/trade";
 
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
@@ -48,6 +50,33 @@ function loan(NOW: bigint, overdue: boolean): OpenLoan {
 }
 
 const price = 73_400_000n;
+
+const BET = {
+  kind: "stand-in",
+  card: CARD,
+  loanNumber: 12n,
+  owner: PLAYER,
+  title: "BTC above $100k on Friday?",
+  label: "Yes",
+  isYes: true,
+  amount: 30_000_000n,
+  closeTime: 0n,
+  placedAt: 0n,
+  bet: { isYes: true, closeTime: 0n, placedAt: 0n },
+} as unknown as StoredBet;
+
+const BET_READ = {
+  state: { kind: "won", payoutMicro: 48_390_000n, claim: "claimed" },
+  canClaim: false,
+  announcedContractsMicro: null,
+  figures: {
+    entryPriceUsd: 620_000n,
+    markPriceUsd: null,
+    valueUsd: null,
+    pnlUsd: null,
+    paysIfRightUsd: null,
+  },
+} as const;
 
 const events = {
   sold: [
@@ -138,19 +167,26 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       />
     );
   }
-  if (state === "sold" || state === "repaid" || state === "ours") {
+  if (state === "sold" || state === "repaid" || state === "repaid-bet" || state === "ours") {
+    const tail =
+      state === "repaid-bet"
+        ? receiptTail({ bet: BET, read: BET_READ })
+        : state === "ours"
+          ? undefined
+          : receiptTail({ trade: closeTrade(trade, state === "sold" ? 68_100_000n : price, Date.now()) });
     return (
       <ClosedLoan
         card={CARD}
         name={NAME}
         imageUrl={IMAGE}
-        mine={state === "repaid"}
+        mine={state === "repaid" || state === "repaid-bet"}
         hadTrade
         exit={(() => {
-          const exit = exitFromLogs(events[state]);
+          const exit = exitFromLogs(events[state === "repaid-bet" ? "repaid" : state]);
           return exit ? { ...exit, signature: DEV_SIGNATURE } : undefined;
         })()}
         exitRead
+        steps={tail}
         claimable={state === "ours" ? 2_000_000n : state === "sold" ? 20_700_000n : 0n}
         busy={false}
         onCollect={() => {}}

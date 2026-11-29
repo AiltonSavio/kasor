@@ -110,6 +110,10 @@
       "path": "/dev/forfeit/repaid"
     },
     {
+      "name": "closed-repaid-bet",
+      "path": "/dev/forfeit/repaid-bet"
+    },
+    {
       "name": "closed-ours",
       "path": "/dev/forfeit/ours"
     },

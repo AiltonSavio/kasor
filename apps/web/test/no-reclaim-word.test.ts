@@ -12,7 +12,7 @@ const NOT_SHOWN: NotShown[] = [
     why: "a local state name and the event kind read from the chain, compared with, never shown",
   },
   { remove: /\bconst reclaim\b|onClick=\{reclaim\}|\bonReclaim\b|=\{reclaim\}/g, why: "local names" },
-  { remove: /\breclaimOutcome\b|\bReclaimOutcome\b|\bRECLAIMED_EVENT_DISCRIMINATOR\b/g, why: "identifiers" },
+  { remove: /\bRECLAIMED_EVENT_DISCRIMINATOR\b/g, why: "identifiers" },
 ];
 
 describe("a Player never reads the word Reclaim", () => {
