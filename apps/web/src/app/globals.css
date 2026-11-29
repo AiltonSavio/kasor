@@ -7528,6 +7528,13 @@ dialog.story {
   background: var(--ground);
   color: var(--ink);
   overflow: hidden;
+  /* a sideways swipe is the guide's Next or Back: the browser neither pans nor goes back a page with it */
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior: none;
+}
+
+html:has(dialog.story[open]) {
+  overscroll-behavior-x: none;
 }
 
 dialog.story[open] {
@@ -7635,7 +7642,8 @@ dialog.story::backdrop {
   justify-items: center;
   width: min(100%, 560px);
   min-height: 0;
-  padding-bottom: var(--head-h);
+  /* the head row's height, less the gap above Next that the body does not reach */
+  padding-bottom: calc(var(--head-h) - 14px);
   text-align: center;
 }
 
@@ -7663,7 +7671,7 @@ dialog.story::backdrop {
   margin: 14px 0 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(30px, 11vw, 46px);
+  font-size: clamp(30px, 11.1vw, 47px);
   line-height: 1.1;
   white-space: nowrap;
   color: var(--ivory);
@@ -7677,22 +7685,25 @@ dialog.story::backdrop {
   line-height: 1.4;
 }
 
+/* Next takes the whole row; from step 2 the quiet Back sits at its left, its chevron on the page's edge */
 .story-actions {
   position: relative;
   z-index: 2;
   margin-top: 14px;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: min(100%, 560px);
 }
 
 .story-next {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 
 .story-back {
+  flex: none;
+  margin-left: -14px;
   display: grid;
   place-items: center;
   width: 48px;
@@ -7709,6 +7720,7 @@ dialog.story::backdrop {
 .story-fig {
   display: grid;
   justify-items: center;
+  width: 100%;
   margin: 0;
   padding: 0;
 }
@@ -7759,17 +7771,18 @@ dialog.story::backdrop {
 
 /* step 1: the slab rises out of the torn pack: the pack's back behind it, its front (cut along the tear) before it */
 .g-rise {
-  --pack-w: calc(var(--fig-h) * 0.43);
+  --rise-h: calc(var(--fig-h) * 1.12);
+  --pack-w: calc(var(--rise-h) * 0.38);
   position: relative;
   width: calc(var(--pack-w) * 1.06);
-  height: var(--fig-h);
+  height: var(--rise-h);
 }
 
 .g-rise > .g-slab {
   position: absolute;
   left: 50%;
   top: 0;
-  width: calc(var(--pack-w) * 0.76);
+  width: calc(var(--pack-w) * 0.86);
   transform: translateX(-50%);
 }
 
@@ -7813,7 +7826,7 @@ dialog.story::backdrop {
 }
 
 .g-caption {
-  margin: calc(var(--fig-h) * 0.1) 0 0;
+  margin: calc(var(--fig-h) * 0.07) 0 0;
   color: var(--ivory);
   font-size: clamp(20px, 6.4vw, 26px);
   font-weight: 700;
@@ -7849,8 +7862,9 @@ dialog.story::backdrop {
 }
 
 /* step 3: the slab with its Buyback Price seal at the corner, and a brass gauge of that price under it */
+/* step 3 has the most words: on a short screen its slab gives way first */
 .g-borrow > .g-slab {
-  height: calc(var(--fig-h) * 0.74);
+  height: clamp(110px, calc(100svh - 500px), calc(var(--fig-h) * 0.74));
 }
 
 .g-seal {
@@ -7961,11 +7975,14 @@ dialog.story::backdrop {
   height: calc(var(--fig-h) * 0.78);
 }
 
+/* inside the slab's foot on a phone, a little wider than it on a short screen, never cut */
 .g-plaque {
   position: absolute;
-  left: 9%;
-  right: 9%;
+  left: 50%;
   bottom: 3.4%;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gutter));
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8106,7 +8123,8 @@ dialog.story::backdrop {
   width: 6px;
   border-radius: 3px;
   background: linear-gradient(90deg, #8a6a2c, #f0d28f 45%, #a07a33);
-  -webkit-box-reflect: below 0 linear-gradient(transparent, rgb(255 255 255 / 0.3));
+  /* the rod runs on into the floor and fades there */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 60px), transparent);
 }
 
 .g-point {

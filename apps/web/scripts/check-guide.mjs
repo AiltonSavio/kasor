@@ -56,6 +56,7 @@ for (const [w, h] of VIEWPORTS) {
   for (const r of rows) {
     check(`${w}x${h} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
     check(`${w}x${h} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
+    check(`${w}x${h} step ${r.step}: the title fits the width`, r.titleFits);
   }
   const tops = new Set(rows.map((r) => r.nextTop));
   check(`${w}x${h}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));

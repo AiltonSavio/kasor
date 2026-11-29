@@ -12,7 +12,15 @@ import { centreOffset, guideEdges } from "@/lib/guideCentre";
 import type { GuideEnd } from "@/lib/guideState";
 import { GUIDE_STEPS } from "@/lib/guideSteps";
 
-type Measured = { step: number; offset: number; titleLines: number; nextTop: number; viewport: string };
+type Measured = {
+  step: number;
+  offset: number;
+  titleLines: number;
+  /** The title is one line by design (no wrap): it must also fit inside the page's column. */
+  titleFits: boolean;
+  nextTop: number;
+  viewport: string;
+};
 
 /** Waits for the step's art and fonts, ends its entrance, and measures it. */
 async function measureStep(step: number): Promise<Measured | undefined> {
@@ -29,6 +37,7 @@ async function measureStep(step: number): Promise<Measured | undefined> {
     step,
     offset: Math.round(centreOffset(edges) * 10) / 10,
     titleLines: Math.round(title.getBoundingClientRect().height / lineHeight),
+    titleFits: title.scrollWidth <= (dialog.querySelector(".story-body")?.clientWidth ?? innerWidth),
     nextTop: Math.round(edges.nextTop),
     viewport: `${innerWidth}x${innerHeight}`,
   };
@@ -68,7 +77,7 @@ export default function Page({ params }: { params: Promise<{ step: string }> }) 
           {results
             .map(
               (r) =>
-                `step ${r.step}: ${r.offset > 0 ? "+" : ""}${r.offset} px, title ${r.titleLines} line, Next at ${r.nextTop}`,
+                `step ${r.step}: ${r.offset > 0 ? "+" : ""}${r.offset} px, title ${r.titleLines} line${r.titleFits ? "" : " TOO WIDE"}, Next at ${r.nextTop}`,
             )
             .join("\n")}
           {`\n${results[0]?.viewport ?? ""}`}

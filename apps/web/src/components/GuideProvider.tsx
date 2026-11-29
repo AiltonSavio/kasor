@@ -337,9 +337,7 @@ export function GuideStory({
               <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
             </svg>
           </button>
-        ) : (
-          <span className="story-back-slot" />
-        )}
+        ) : null}
         <button type="button" className="btn primary story-next" onClick={next}>
           {last ? "Got it" : "Next"}
         </button>
