@@ -1,5 +1,6 @@
 // The rip changes the address to the Card's while it is still on screen (Ailton's Seeker, 2026-11-29: a blink a few seconds
 // into every rip). That change is not a page transition: the rip covers the window and lands on the Card's screen itself.
+// What the mounted rip does to page changes is in rip-covers-page.test.tsx; this is the purchase's own call.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -11,10 +12,5 @@ describe("the rip moves to the Card's screen without a page transition", () => {
     const deliver = app.match(/rip\.deliver\(([\s\S]*?)\);\n/)?.[1] ?? "";
     expect(deliver).toContain("router.push(cardPath(reveal.card.address))");
     expect(deliver).not.toContain("runPageTransition");
-  });
-
-  it("the rip covers the page for as long as it is mounted, so nothing under it is a page transition", () => {
-    const provider = read("../src/components/RipProvider.tsx");
-    expect(provider).toMatch(/function Overlay\([\s\S]*?useEffect\(\(\) => coverPage\(\), \[\]\);/);
   });
 });

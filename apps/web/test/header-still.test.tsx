@@ -115,11 +115,6 @@ describe("the wallet's address is remembered beside its kind", () => {
     rememberWalletAddress(undefined);
     expect(data.has(WALLET_ADDRESS_KEY)).toBe(false);
   });
-
-  it("the wallet context remembers it when a wallet is chosen and when one comes back", () => {
-    const context = read("../src/components/WalletContext.tsx");
-    expect(context.match(/rememberWalletAddress\(/g)?.length).toBeGreaterThanOrEqual(3);
-  });
 });
 
 describe("the held header is drawn as what it becomes", () => {

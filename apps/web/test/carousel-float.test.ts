@@ -2,7 +2,7 @@
 // thousands of DOM nodes every few seconds, enough to fail Bombadil's dom_nodes bound on the main page.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { floatMotion } from "../src/lib/floatMotion";
+import { floatMotion, floatMotionIn } from "../src/lib/floatMotion";
 
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 const carousel = readFileSync(new URL("../src/components/PackCarousel.tsx", import.meta.url), "utf8");
@@ -77,6 +77,18 @@ describe("the float moves a pack by whole device pixels", () => {
     expect(floatMotion(2)).toBeDefined();
   });
 
+  it("only where the browser knows the easing the jumps are written in: elsewhere it would fall back to ease, so nothing is set", () => {
+    const knows = {
+      supports: (property: string, value: string) =>
+        property === "animation-timing-function" && value === "linear(0, 1)",
+    };
+    expect(floatMotionIn({ devicePixelRatio: 3, CSS: knows })).toEqual(floatMotion(3));
+    // Safari before 17.2
+    expect(floatMotionIn({ devicePixelRatio: 3, CSS: { supports: () => false } })).toBeUndefined();
+    expect(floatMotionIn({ devicePixelRatio: 3 })).toBeUndefined();
+    expect(floatMotionIn({ devicePixelRatio: 1, CSS: knows })).toBeUndefined();
+  });
+
   it("the float takes its two ends and its easing from the carousel, and is the old bob without them", () => {
     expect(css).toMatch(
       /@keyframes float \{\s*from \{\s*transform: translateY\(var\(--float-from, 2px\)\);\s*\}\s*to \{\s*transform: translateY\(var\(--float-to, -4px\)\);\s*\}\s*\}/,
@@ -88,7 +100,8 @@ describe("the float moves a pack by whole device pixels", () => {
   });
 
   it("the carousel sets them for the screen's ratio, and again when the ratio changes", () => {
-    expect(carousel).toContain("floatMotion(window.devicePixelRatio)");
+    expect(carousel).toContain("floatMotionIn(window)");
+    expect(carousel).not.toMatch(/\bfloatMotion\(/);
     for (const name of ["--float-from", "--float-to", "--float-ease"])
       expect(carousel).toContain(`"${name}"`);
     expect(carousel).toMatch(/matchMedia\(`\(resolution: \$\{window\.devicePixelRatio\}dppx\)`\)/);

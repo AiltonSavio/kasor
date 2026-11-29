@@ -36,3 +36,16 @@ export function floatMotion(ratio: number | undefined): FloatMotion | undefined 
     easing: `linear(${stops.join(", ")})`,
   };
 }
+
+/**
+ * The float for this browser: `floatMotion` for its screen, where the browser knows the `linear()` easing the jumps are
+ * written in. Where it does not (Safari before 17.2) that easing would be dropped for the default `ease`, so nothing is set
+ * and the float stays the plain `ease-in-out` bob.
+ */
+export function floatMotionIn(browser: {
+  devicePixelRatio: number;
+  CSS?: { supports(property: string, value: string): boolean };
+}): FloatMotion | undefined {
+  if (!browser.CSS?.supports("animation-timing-function", "linear(0, 1)")) return undefined;
+  return floatMotion(browser.devicePixelRatio);
+}

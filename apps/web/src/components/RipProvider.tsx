@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -114,8 +115,9 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
   const quotes = useMarketPrices();
   const line = tickerLine(quotes);
   const [onScreen, setOnScreen] = useState(false);
-  // The rip covers the window until it is gone: no page change under it is a page transition.
-  useEffect(() => coverPage(), []);
+  // The rip covers the window until it is gone: no page change under it is a page transition. A layout effect, so the cover
+  // is in place in the step that draws the rip, before a tap can land.
+  useLayoutEffect(() => coverPage(), []);
   // The Card is handed to the rip only when its own screen has drawn the slab, so the rip knows exactly where to land.
   useEffect(() => {
     if (!active.reveal || onScreen) return;

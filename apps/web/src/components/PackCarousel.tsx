@@ -26,7 +26,7 @@ import {
   tapAction,
 } from "@/lib/carousel";
 import { dotWindow } from "@/lib/dots";
-import { floatMotion } from "@/lib/floatMotion";
+import { floatMotionIn } from "@/lib/floatMotion";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import { packsVariant } from "@/lib/packsVariant";
 import { PackArt } from "./PackArt";
@@ -169,14 +169,14 @@ export function PackCarousel({
     return () => observer.disconnect();
   }, []);
 
-  // The float moves a pack by whole device pixels (`floatMotion`): the packs are given its two ends and its easing for this
+  // The float moves a pack by whole device pixels (`floatMotionIn`): the packs are given its two ends and its easing for this
   // screen, and again when the screen's ratio changes (a zoom, another screen).
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el) return;
     let ratio: MediaQueryList | undefined;
     const set = () => {
-      const motion = floatMotion(window.devicePixelRatio);
+      const motion = floatMotionIn(window);
       for (const [name, value] of [
         ["--float-from", motion?.from],
         ["--float-to", motion?.to],
