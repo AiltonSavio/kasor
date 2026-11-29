@@ -81,8 +81,14 @@ export function parsePulls(text: string): Page<Pull> {
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
 }
 
-export type Limiter = { acquire: () => Promise<void> };
-type Deps = { now?: () => number; fetchFn?: typeof fetch; limiter?: Limiter };
+export type Limiter = { acquire: (maxWaitMs?: number) => Promise<void> };
+type Deps = {
+  now?: () => number;
+  fetchFn?: typeof fetch;
+  limiter?: Limiter;
+  /** Keeps a refresh going after the answer has been sent (Next's `after`); by default it just runs. */
+  background?: (work: Promise<unknown>) => void;
+};
 
 /**
  * Collector Crypt allows about 50 requests in ten minutes. The server splits that budget so one kind of request can never starve
@@ -96,8 +102,59 @@ export const ccLimiter = new WindowLimiter(PAGE_BUDGET, 600_000);
 export const PROBES_PER_HOUR = 3;
 export const probeLimiter = new WindowLimiter(PROBES_PER_HOUR, 3_600_000);
 const TTL_MS = 5 * 60_000;
+/** A page this old is still better than a spinner: it is served at once while a fresh one is fetched. */
+const STALE_MS = 6 * 3_600_000;
+/** The longest a Player waits for a page nothing is known of: a wait for the budget longer than this answers "not now". */
+export const MAX_PLAYER_WAIT_MS = 8_000;
+/** A background refresh that failed is not tried again for this long. */
+const RETRY_MS = 15_000;
+const FETCH_TIMEOUT_MS = 15_000;
 const pages = new Map<string, { at: number; page: Page<PackCard | Pull> }>();
+/** One request per page at a time: a second visit asks the same fetch, not another slot of the budget. */
+const inflight = new Map<string, Promise<Page<PackCard | Pull> | undefined>>();
+const failedAt = new Map<string, number>();
 
+async function fetchPage<T extends PackCard>(
+  key: string,
+  path: string,
+  parse: (text: string) => Page<T>,
+  deps: Deps,
+  maxWaitMs: number | undefined,
+): Promise<Page<T> | undefined> {
+  const running = inflight.get(key);
+  if (running) return running as Promise<Page<T> | undefined>;
+  const now = (deps.now ?? Date.now)();
+  const work = (async () => {
+    try {
+      await (deps.limiter ?? ccLimiter).acquire(maxWaitMs);
+      const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return undefined;
+      const page = parse(await res.text());
+      // Only an answer with something in it is remembered, so a failure is asked again soon.
+      if (page.items.length === 0) return undefined;
+      pages.set(key, { at: now, page });
+      return page;
+    } catch {
+      return undefined;
+    }
+  })().then((page) => {
+    if (page) failedAt.delete(key);
+    else failedAt.set(key, now);
+    inflight.delete(key);
+    return page;
+  });
+  inflight.set(key, work);
+  return work as Promise<Page<T> | undefined>;
+}
+
+/**
+ * A fresh page from the cache; an older one at once, with a refresh behind it; and only when nothing is known, a fetch the Player
+ * waits for, for no longer than MAX_PLAYER_WAIT_MS of budget. (Waiting for the budget behind the Core checks held "Latest pulls"
+ * for 93 seconds to 8.5 minutes in the phone test of 2026-11-27, defect 5.)
+ */
 async function cached<T extends PackCard>(
   key: string,
   path: string,
@@ -107,18 +164,13 @@ async function cached<T extends PackCard>(
   const now = (deps.now ?? Date.now)();
   const hit = pages.get(key);
   if (hit && now - hit.at < TTL_MS) return hit.page as Page<T>;
-  try {
-    await (deps.limiter ?? ccLimiter).acquire();
-    const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, { cache: "no-store" });
-    if (!res.ok) return undefined;
-    const page = parse(await res.text());
-    // Only an answer with something in it is remembered, so a failure is asked again soon.
-    if (page.items.length === 0) return undefined;
-    pages.set(key, { at: now, page });
-    return page;
-  } catch {
-    return undefined;
+  if (hit && now - hit.at < STALE_MS) {
+    const tried = failedAt.get(key);
+    if (!inflight.has(key) && !(tried !== undefined && now - tried < RETRY_MS))
+      (deps.background ?? ((work) => void work))(fetchPage(key, path, parse, deps, undefined));
+    return hit.page as Page<T>;
   }
+  return fetchPage(key, path, parse, deps, MAX_PLAYER_WAIT_MS);
 }
 
 export const PAGE_SIZE = 20;
@@ -328,6 +380,8 @@ export async function machineVerdict(
 
 export function forgetPackPages(): void {
   pages.clear();
+  inflight.clear();
+  failedAt.clear();
   verdicts.clear();
   refreshing.clear();
 }
