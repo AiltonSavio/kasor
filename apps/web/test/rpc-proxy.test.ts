@@ -188,3 +188,12 @@ describe("where the browser and the server read the chain", () => {
     );
   });
 });
+
+describe("the retry helper the browser imports", () => {
+  it("imports only @solana/kit, so no service or node-only code reaches a client chunk", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../../service/src/rpc-retry.ts", import.meta.url), "utf8");
+    const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
+    expect(imports).toEqual(["@solana/kit"]);
+  });
+});
