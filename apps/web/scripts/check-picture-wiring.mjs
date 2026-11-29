@@ -6,14 +6,9 @@
 //   BASE_URL=http://localhost:3142 node scripts/check-picture-wiring.mjs
 //
 // Starts its own headless Chromium; the dev server must already be running. Exits 1 if any check fails.
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { openTab, sleep } from "./cdp.mjs";
+import { openTab, sleep, startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3111";
-const PORT = 9446;
 const SCREEN = `${BASE}/dev/screens/owned`;
 // The fixture screen's Card and the picture its data names. The kept address has to be on a host the app shows Card
 // pictures from, so it is a real slab on Collector Crypt's devnet CDN (the check needs that host to answer).
@@ -22,24 +17,15 @@ const NAMED = `${BASE}/slab-glimmer-otter.webp`;
 const KEPT = "https://dq63y5568o1bp.cloudfront.net/yvK9fkLGPOo5HK7OpVgMznscrqTBarIttBwPdJsvo10";
 const KEY = `card-margin:picture:${CARD}`;
 
-const profile = mkdtempSync(join(tmpdir(), "picture-wiring-"));
-const chrome = spawn(
-  "chromium",
-  ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"],
-  { stdio: "ignore" },
-);
+// its own browser on a free port, with a profile that is removed when the script ends (see startChromium)
+const chromium = await startChromium({ name: "picture-wiring" });
 let failed = 0;
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
   if (!ok) failed++;
 };
 
-let tab;
-for (let i = 0; i < 40 && !tab; i++) {
-  await sleep(250);
-  tab = await openTab(`http://localhost:${PORT}`, SCREEN).catch(() => undefined);
-}
-if (!tab) throw new Error("could not reach Chromium");
+const tab = await openTab(chromium.cdpUrl, SCREEN);
 const { js, waitFor, send } = tab;
 await send("Network.enable");
 
@@ -91,8 +77,5 @@ check("the picture appears when the screen is shown again", await waitFor(`${SHO
 check("without a reload", (await js(`performance.timeOrigin`)) === before);
 
 await tab.close();
-chrome.kill();
-await sleep(500);
-rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(failed ? `${failed} check(s) FAILED` : "all picture wiring checks passed");
 process.exit(failed ? 1 : 0);
