@@ -3179,6 +3179,8 @@ body:has(.pinned-bar) {
 .stat-tile {
   position: relative;
   display: grid;
+  /* one column as wide as the tile: content sized by its own font (a skeleton's line) cannot widen it past the tile's edge */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 12px 16px 14px;
   border: 1px solid var(--tile-line);
@@ -4328,6 +4330,11 @@ body:has(.pinned-bar) {
 }
 
 /* ---- the 3D rip (a full-window overlay over the Reveal) ---- */
+/* the page under the rip (inert while the rip covers it); it takes no box of its own */
+.rip-page {
+  display: contents;
+}
+
 .rip3d {
   position: fixed;
   inset: 0;
@@ -4346,14 +4353,70 @@ body:has(.pinned-bar) {
   transition: opacity 240ms var(--ease-out);
 }
 
-.rip3d-floor {
+/* the stage (round 31, S1): the vault door art, and its glow in the pack's colour through the glow art as a luminance mask */
+.rip3d-door-frame {
   position: absolute;
   pointer-events: none;
 }
 
-.rip3d-floor .floor {
+/* a wide window: the door stops growing and its sides fade into the ground */
+.rip3d-door-frame.framed {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+}
+
+.rip3d-door,
+.rip3d-door-glow {
+  position: absolute;
   inset: 0;
+  width: 100%;
   height: 100%;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.rip3d-door-glow {
+  opacity: 1;
+  -webkit-mask-image: url("/rip/stage-glow.webp");
+  mask-image: url("/rip/stage-glow.webp");
+  mask-mode: luminance;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* the pack's reflection on the polished floor: a mirrored copy fading away from the pack, moved with it each frame */
+.rip3d-reflection {
+  position: absolute;
+  transform-origin: 50% 50%;
+  transform: scale(1, -1);
+  opacity: 0.24;
+  pointer-events: none;
+  will-change: transform;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent 30%);
+  mask-image: linear-gradient(to top, #000, transparent 30%);
+  transition: opacity 260ms var(--ease-out);
+}
+
+.rip3d-reflection.gone,
+.rip3d.closing .rip3d-reflection {
+  opacity: 0;
+}
+
+/* the words and buttons: they come up with the stage and leave with it; only the buttons take touches, until the hand-over */
+.rip3d-chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.rip3d:not(.handover) .rip3d-chrome :is(.rip3d-skip, .rip3d-open) {
+  pointer-events: auto;
+}
+
+.rip3d.closing .rip3d-chrome {
+  opacity: 0;
 }
 
 .rip3d-glow {
@@ -4410,8 +4473,15 @@ body:has(.pinned-bar) {
   line-height: 1.1;
 }
 
-.rip3d-flat {
+/* the flat pack's place; it travels here from the pack the Player pressed (a transform from its top left) */
+.rip3d-flat-move {
   position: absolute;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.rip3d-flat {
+  position: relative;
   height: auto;
   pointer-events: none;
   filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
@@ -4443,32 +4513,65 @@ body:has(.pinned-bar) {
   transition: opacity 140ms linear 240ms;
 }
 
-.rip3d-hint {
+/* the purchase's steps and one line, standing right above the pack's top edge (its seal and dotted line) */
+.rip3d-words {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 17%;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  transform: translateY(calc(-100% - 14px));
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.rip3d-line {
   margin: 0;
   text-align: center;
   color: var(--ink);
   font-size: 15px;
   font-weight: 500;
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
-  pointer-events: none;
   transition: opacity 200ms var(--ease-out);
 }
 
-/* above the pack, under the hint, so it never lies on the pack's seal or price */
-.rip3d-status {
+/* the purchase as a slim brass line under the pack, with one small label */
+.rip3d-progress {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(17% + 30px);
-  margin: 0;
-  text-align: center;
-  color: var(--muted);
-  font-size: 14px;
+  left: 50%;
+  width: min(240px, 60vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
   pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+
+.rip3d-progress-track {
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  background: rgb(201 165 92 / 0.22);
+  overflow: hidden;
+}
+
+.rip3d-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--brass);
+  transform-origin: 0 50%;
+  transition: transform 600ms var(--ease-out);
+}
+
+.rip3d-progress-label {
+  margin: 0;
+  color: #c8c7c3;
+  font-size: 13px;
+  transition: opacity 200ms var(--ease-out);
 }
 
 .btn.rip3d-skip {
@@ -4476,6 +4579,15 @@ body:has(.pinned-bar) {
   top: max(14px, env(safe-area-inset-top));
   right: 14px;
   min-width: 64px;
+}
+
+/* reduced motion: the still pack's plain Open, where the Rip button stood */
+.btn.rip3d-open {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  width: min(320px, calc(100vw - 40px));
+  transform: translateX(-50%);
 }
 
 .rip3d-dev-bar {

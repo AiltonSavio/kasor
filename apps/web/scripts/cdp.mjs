@@ -1,21 +1,27 @@
 // A small Chrome DevTools Protocol client for the scripts that drive a real browser: a headless Chromium started on this
 // machine, or Chrome on a phone reached over `adb forward tcp:<port> localabstract:chrome_devtools_remote`.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Starts a headless Chromium with a throwaway profile in the temp folder (`<name>-…`) and DevTools on `port`. When the
- * script ends, by itself or by a signal such as `timeout`'s, the browser is killed and the profile removed; `stop()` does
- * the same earlier. The temp folder is memory on the laptop, so a profile left behind costs memory until a reboot. A
- * browser that is only asked to quit saves its profile on the way out, and its helper processes outlive it for a moment
- * and write theirs back, so the whole process group is killed and the profile is deleted until it stays deleted.
- * Returns `cdpUrl` for `openTab` and `attachTab`, `ready()` which waits until the browser answers, `profile`, `pid`, `stop`.
+ * Starts a headless Chromium with a throwaway profile in the temp folder (`<name>-…`) and resolves once its DevTools answer.
+ *
+ * The port is one the browser picks itself (`port` 0, the default), read from the `DevToolsActivePort` file it writes into
+ * its profile, and the browser answering there must name the path in that file: a check never attaches to a browser another
+ * script started. With a `port` that is taken, the browser offers no DevTools and this rejects.
+ *
+ * When the script ends, by itself or by a signal such as `timeout`'s, the browser is killed and the profile removed;
+ * `stop()` does the same earlier. The temp folder is memory on the laptop, so a profile left behind costs memory until a
+ * reboot. A browser that is only asked to quit saves its profile on the way out, and its helper processes outlive it for a
+ * moment and write theirs back, so the whole process group is killed and the profile is deleted until it stays deleted.
+ *
+ * Resolves with `cdpUrl` (for `openTab` and `attachTab`), `profile`, `pid` and `stop`.
  */
-export function startChromium({ port, name, command = "chromium" }) {
+export async function startChromium({ name, port = 0, command = "chromium", waitMs = 20_000 }) {
   const profile = mkdtempSync(join(tmpdir(), `${name}-`));
   const browser = spawn(
     command,
@@ -45,25 +51,47 @@ export function startChromium({ port, name, command = "chromium" }) {
     }
   };
   process.on("exit", stop);
-  for (const [signal, code] of [["SIGHUP", 129], ["SIGINT", 130], ["SIGTERM", 143]]) {
+  for (const [signal, code] of [
+    ["SIGHUP", 129],
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ]) {
     process.on(signal, () => {
       stop();
       process.exit(code);
     });
   }
-  const cdpUrl = `http://localhost:${port}`;
-  const ready = async () => {
-    for (let i = 0; i < 60; i++) {
-      try {
-        await fetch(`${cdpUrl}/json`);
-        return;
-      } catch {
-        await sleep(250);
-      }
-    }
-    throw new Error(`Chromium did not answer on ${cdpUrl}`);
+
+  const refuse = (why) => {
+    stop();
+    throw new Error(`${command} ${why}`);
   };
-  return { cdpUrl, ready, profile, pid: browser.pid, stop };
+  // The browser's own word on where its DevTools are: the port, then the path of its browser target.
+  let own;
+  for (const end = Date.now() + waitMs; !own && Date.now() < end; ) {
+    try {
+      const [activePort, path] = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n");
+      if (Number(activePort) > 0 && path) own = { port: Number(activePort), path };
+    } catch {
+      // not written yet
+    }
+    if (!own) await sleep(50);
+  }
+  if (!own) refuse(`did not open DevTools within ${waitMs} ms${port ? ` (is port ${port} taken?)` : ""}`);
+  const cdpUrl = `http://127.0.0.1:${own.port}`;
+  let answer;
+  for (const end = Date.now() + waitMs; !answer && Date.now() < end; ) {
+    try {
+      answer = await (await fetch(`${cdpUrl}/json/version`)).json();
+    } catch {
+      await sleep(50);
+    }
+  }
+  if (!answer) refuse(`did not answer on ${cdpUrl} within ${waitMs} ms`);
+  if (!String(answer.webSocketDebuggerUrl).endsWith(own.path)) {
+    refuse(`is not what answers on ${cdpUrl}: another browser does (${answer.webSocketDebuggerUrl}, expected ${own.path})`);
+  }
+  return { cdpUrl, profile, pid: browser.pid, stop };
 }
 
 /**

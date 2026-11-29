@@ -19,7 +19,7 @@ import { attachTab, sleep, startChromium } from "./cdp.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-const chromium = startChromium({ port: Number(process.env.CDP_PORT ?? 9447), name: "motion" });
+const chromium = await startChromium({ name: "motion" });
 
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -27,7 +27,6 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
 };
 
-await chromium.ready();
 const tab = await attachTab(chromium.cdpUrl, "about:blank");
 await tab.send("Emulation.setDeviceMetricsOverride", { width: 400, height: 700, deviceScaleFactor: 3, mobile: true });
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
