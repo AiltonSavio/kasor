@@ -58,7 +58,7 @@ export function PerpLoan(p: Props) {
       <div className="card-page-grid">
         <CardStage>
           <CardZoom url={p.imageUrl} name={name}>
-            <GlowSlab url={p.imageUrl} name={name} state={pnl?.state} />
+            <GlowSlab card={loan.card} url={p.imageUrl} name={name} state={pnl?.state} />
           </CardZoom>
         </CardStage>
 

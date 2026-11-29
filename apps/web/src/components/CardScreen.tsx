@@ -185,6 +185,7 @@ export function CardScreen({ card }: { card: string }) {
         />
       ) : loaded.kind === "sold" ? (
         <SoldView
+          card={card}
           name={loaded.name}
           imageUrl={loaded.imageUrl}
           price={loaded.price}

@@ -141,6 +141,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   if (state === "sold" || state === "repaid" || state === "ours") {
     return (
       <ClosedLoan
+        card={CARD}
         name={NAME}
         imageUrl={IMAGE}
         mine={state === "repaid"}

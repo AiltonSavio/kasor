@@ -151,7 +151,7 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
         <div className="card-page-grid">
           <CardStage>
             <CardZoom url={seen?.imageUrl} name={name}>
-              <GlowSlab url={seen?.imageUrl} name={name} state={glow} />
+              <GlowSlab card={card} url={seen?.imageUrl} name={name} state={glow} />
             </CardZoom>
           </CardStage>
           <div className="card-page-body perp-body">

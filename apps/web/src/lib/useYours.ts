@@ -5,6 +5,7 @@ import type { Address } from "@solana/kit";
 import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { useCallback, useEffect, useState } from "react";
+import { keptPicture } from "./cardPicture";
 import {
   type BulkBuyback,
   fetchCardImage,
@@ -52,6 +53,8 @@ export type CardInfoReaders = {
   /** Who holds a mint's one token: the wallet that owns it, or the Custody. `viewer` is the wallet asking, when there is one. */
   holder: (mint: Address, viewer?: Address) => Promise<Address | undefined>;
   image: (uri: string) => Promise<string | undefined>;
+  /** The picture address this browser already loaded for a Card (see `cardPicture`); the browser's own memory when left out. */
+  kept?: (card: Address) => string | undefined;
 };
 
 /** How `findPnftHolder` reads the chain. Each token account comes back as at least its first 72 bytes. */
@@ -156,6 +159,8 @@ export async function readCardInfo(
   viewer?: Address,
 ): Promise<CardInfo> {
   const found = await readers.account(card);
+  // A Card whose picture this browser already has is not asked of its metadata again: that read can go unanswered.
+  const picture = async (uri: string) => (readers.kept ?? keptPicture)(card) ?? (await readers.image(uri));
   const unsupported: CardInfo = {
     standard: "unsupported",
     borrowable: false,
@@ -173,7 +178,7 @@ export async function readCardInfo(
       borrowable: true,
       address: card,
       name: asset.name,
-      imageUrl: await readers.image(asset.uri),
+      imageUrl: await picture(asset.uri),
       owner: asset.owner,
     };
   }
@@ -184,7 +189,7 @@ export async function readCardInfo(
     const metadata = await readers.metadata(card);
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
-    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), holder]);
+    const [imageUrl, owner] = await Promise.all([picture(pnft.uri), holder]);
     return {
       standard: "pnft",
       borrowable: pnft.borrowable,
@@ -221,7 +226,7 @@ export async function loadYours(player: Address): Promise<Yours> {
         card: {
           address: asset.address,
           name: asset.name,
-          imageUrl: await fetchCardImage(asset.uri),
+          imageUrl: keptPicture(asset.address) ?? (await fetchCardImage(asset.uri)),
           insuredValue: undefined,
           rarity: undefined,
         },

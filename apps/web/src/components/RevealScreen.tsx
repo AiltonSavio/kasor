@@ -45,7 +45,7 @@ export function RevealScreen({
   return (
     <main className="screen">
       <Stage badge={<Badge label="Buyback Price" amount={price} />}>
-        <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+        <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
       </Stage>
       <div className="below">
         <h1 className={reveal.card.name.length > 18 ? "title long" : "title"}>{reveal.card.name}</h1>

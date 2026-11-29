@@ -338,7 +338,7 @@ export function OwnedCard({
       kind={wait.kind}
       amount={wait.amount}
       walletName={wait.walletName}
-      card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+      card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
       plate={wait.plate}
       figures={wait.figures}
       owedSplit={
@@ -356,6 +356,7 @@ export function OwnedCard({
   if (sold !== undefined) {
     return (
       <SoldView
+        card={reveal.card.address}
         name={reveal.card.name}
         imageUrl={reveal.card.imageUrl}
         received={sold}
@@ -392,7 +393,7 @@ export function OwnedCard({
       <main className="screen">
         {waitLayer}
         <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
-          <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+          <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
         </Stage>
         <div className="below">
           <h1 className="title">Card deposited</h1>

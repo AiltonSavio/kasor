@@ -27,6 +27,7 @@ const text = (html: string) =>
 const screen = (claimLeft?: bigint, exit: object = botSale) =>
   renderToStaticMarkup(
     <ClosedLoan
+      card="c"
       name="Don!!"
       mine={false}
       hadTrade

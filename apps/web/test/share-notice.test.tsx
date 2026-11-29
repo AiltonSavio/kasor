@@ -36,6 +36,7 @@ describe("Your Cards and the Card's screen still offer Collect for everything th
   const closed = (exit: unknown, claimable: bigint) =>
     renderToStaticMarkup(
       <ClosedLoan
+        card="c"
         name="Card"
         mine={false}
         hadTrade
@@ -98,7 +99,7 @@ describe("Your Cards and the Card's screen still offer Collect for everything th
 describe("explorer links sit beside what they prove", () => {
   it("the sale link is inside the 'You received' line", () => {
     const html = renderToStaticMarkup(
-      <SoldView name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
+      <SoldView card="c" name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
     );
     expect(html).toMatch(/<dt>You received<\/dt><dd>\$5<a class="explorer-icon"/);
   });

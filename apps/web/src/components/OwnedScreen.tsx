@@ -107,7 +107,7 @@ export function OwnedScreen({
       <div className="card-page-grid">
         <CardStage>
           <CardZoom url={reveal.card.imageUrl} name={name}>
-            <GlowSlab url={reveal.card.imageUrl} name={name} ring />
+            <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
           </CardZoom>
         </CardStage>
 

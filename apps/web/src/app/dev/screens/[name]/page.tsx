@@ -273,6 +273,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       <div className="page">
         <SiteHeader />
         <SoldView
+          card={reveal.card.address}
           name={reveal.card.name}
           imageUrl={reveal.card.imageUrl}
           price={21_250_000n}
@@ -361,7 +362,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           kind={kind}
           amount="$15.61"
           walletName="Phantom"
-          card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+          card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
           plate={kind === "bet" ? "Up · $15.61" : "Long SOL · 3x · $15.61"}
           figures={kind === "bet" ? ["Pays $24.14 on Up"] : ["Entry $71.21", "Liquidation $47.47"]}
           owedSplit={at === "lost" ? "$15.61 borrowed + $0.15 fee" : undefined}

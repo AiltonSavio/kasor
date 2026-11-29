@@ -33,7 +33,7 @@ export function CardWait({
   /** "$15.61" */
   amount: string;
   walletName: string;
-  card: { imageUrl?: string; name: string };
+  card: { address: string; imageUrl?: string; name: string };
   /** What the plate under the Card engraves once the position is placed: "Long SOL · 3x · $15.61", "Up · $15.61". */
   plate: string;
   /** The result's figures in plain text, shown with success: "Entry $71.21", "Liquidation $47.47". */
@@ -65,7 +65,7 @@ export function CardWait({
       <div className="card-wait-beam" aria-hidden="true" />
       <div className="card-wait-stage">
         <div className={secured && state.phase !== "failed" ? "card-wait-card secured" : "card-wait-card"}>
-          <CardImage url={card.imageUrl} name={card.name} />
+          <CardImage card={card.address} url={card.imageUrl} name={card.name} />
           <span className="card-wait-seal" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />

@@ -585,7 +585,7 @@ export function LoanView({
 
   const art = (badge: React.ReactNode) => (
     <Stage back badge={badge}>
-      <CardImage url={info.imageUrl} name={info.name} />
+      <CardImage card={card} url={info.imageUrl} name={info.name} />
     </Stage>
   );
 
@@ -598,6 +598,7 @@ export function LoanView({
   if (result?.kind === "sold") {
     return (
       <SoldView
+        card={card}
         name={info.name}
         imageUrl={info.imageUrl}
         price={result.price}
@@ -638,6 +639,7 @@ export function LoanView({
   if (loan === null) {
     return (
       <ClosedLoan
+        card={card}
         name={info.name}
         imageUrl={info.imageUrl}
         mine={wallet !== undefined && info.owner === wallet.address}
