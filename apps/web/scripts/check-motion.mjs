@@ -248,8 +248,9 @@ if (process.env.WITH_RIP) {
   await tab.waitFor(`[...document.querySelectorAll("dialog[open] .btn")].some((b) => b.textContent.includes("demo wallet"))`);
   await tab.js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   check("rip: the demo wallet gets starter funds", await tab.waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90_000));
-  // the cheapest pack: the carousel is stepped until Rip names the lowest price on offer
-  const cheapest = await tab.js(`(async () => {
+  // The cheapest pack: the carousel is stepped until Rip names the lowest price on offer. Collector Crypt can refuse a pack
+  // (sold out, paused); the app then takes it off the list, and the next cheapest is tried.
+  const pickCheapest = `(async () => {
     const view = document.querySelector(".carousel-viewport");
     const max = Number(view.getAttribute("aria-valuemax"));
     const price = () => Number((document.querySelector(".btn.rip").textContent.match(/[$]([0-9,]+)/) ?? [])[1]?.replace(/,/g, "") ?? Infinity);
@@ -261,13 +262,24 @@ if (process.env.WITH_RIP) {
     key("Home"); await wait();
     for (let i = 0; i < best.at; i++) { key("ArrowRight"); await wait(); }
     return best.price;
-  })()`);
-  await sleep(1200);
-  const before = (await motion()).transitions.length;
-  await tab.js(`document.querySelector(".btn.rip").click()`);
-  const covered = await tab.waitFor(`!!document.querySelector(".rip3d")`, 20_000);
-  check(`rip: the $${cheapest} pack's rip covers the window`, covered);
-  const landed = await tab.waitFor(`location.pathname.startsWith("/cards/")`, 120_000);
+  })()`;
+  let before = 0;
+  let landed = false;
+  for (let attempt = 1; attempt <= 3 && !landed; attempt++) {
+    const cheapest = await tab.js(pickCheapest);
+    await sleep(1200);
+    before = (await motion()).transitions.length;
+    await tab.js(`document.querySelector(".btn.rip").click()`);
+    const covered = await tab.waitFor(`!!document.querySelector(".rip3d")`, 20_000);
+    check(`rip: the $${cheapest} pack's rip covers the window`, covered);
+    // either the Card arrives, or the pack is refused and the rip ends on the pack screen
+    await tab.waitFor(`location.pathname.startsWith("/cards/") || !document.querySelector(".rip3d")`, 120_000);
+    landed = await tab.js(`location.pathname.startsWith("/cards/")`);
+    if (!landed) {
+      console.log(`      the $${cheapest} pack was refused: ${await tab.js(`document.querySelector(".error")?.textContent ?? "no reason shown"`)}`);
+      await sleep(2500);
+    }
+  }
   check("rip: the address changes to the Card's", landed);
   await sleep(1500);
   await shot("rip-after-address-change.png");
