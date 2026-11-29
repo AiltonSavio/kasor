@@ -1,3 +1,4 @@
+import { outcomeTone } from "./outcome";
 import type { PredictKind } from "./rule";
 
 // The prediction ticket asks its market as a question (round 19, "B · The question"), from the event's own title.
@@ -59,13 +60,13 @@ export function outcomeIcon(label: string): "up" | "down" | undefined {
 }
 
 /**
- * The colour of an answer key: Up is the gain green and Down the loss red, chosen or not. Yes, No and teams stay neutral
- * (Yes and No are left as they were until Ailton decides; a team is never painted).
+ * The colour of an answer key: Up is the gain green and Down the loss red, chosen or not, the same as the placed bet's tag
+ * (`outcomeTone`). Yes, No and teams stay neutral on the key.
  */
 export function answerTone(label: string): "profit" | "loss" | undefined {
-  if (/^up$/i.test(label)) return "profit";
-  if (/^down$/i.test(label)) return "loss";
-  return undefined;
+  if (/^(yes|no)\b/i.test(label.trim())) return undefined;
+  const tone = outcomeTone(label);
+  return tone === "neutral" ? undefined : tone;
 }
 
 /** "Pays $23.19 on Eagles": the same neutral words for a team, Up or Down, and Yes or No, so a team name never needs grammar. */

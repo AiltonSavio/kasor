@@ -161,17 +161,6 @@ a:focus-visible {
   line-height: 1.35;
 }
 
-.tag {
-  background: var(--amber);
-  color: var(--on-accent);
-  font-weight: 800;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-
 /* ---- the scene: floor, ribbon, slab, badge ---- */
 .stage {
   position: relative;
@@ -4195,38 +4184,26 @@ body:has(.pinned-bar) {
 .account-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .account-short {
+  min-width: 0;
   font-weight: 800;
-  font-size: 24px;
+  font-size: min(24px, 5vw);
+  white-space: nowrap;
 }
 
 .account-copy {
-  display: inline-grid;
-  place-items: center;
+  width: auto;
   min-width: 44px;
-  min-height: 44px;
-  margin: -6px -8px -6px auto;
+  margin: 0 -8px 0 auto;
   padding: 0 8px;
-  border: 0;
-  background: none;
+  border-radius: 22px;
   color: var(--steel);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  cursor: pointer;
-}
-
-.account-copy:hover {
-  color: var(--ice);
-}
-
-.account-copy:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: 2px;
-  border-radius: 8px;
 }
 
 .account-copied {
@@ -6723,6 +6700,15 @@ html[data-vt="back"]::view-transition-new(root) {
     background-color: color-mix(in srgb, var(--tile) 88%, var(--ivory));
   }
 
+  /* the Up and Down keys keep their own border colour under the pointer */
+  .outcome-btn.answer-key.tone-profit:not(.on):hover:not(:disabled, :active) {
+    border-color: var(--profit);
+  }
+
+  .outcome-btn.answer-key.tone-loss:not(.on):hover:not(:disabled, :active) {
+    border-color: var(--loss);
+  }
+
   .tab:not(.on):hover {
     color: var(--ink);
     border-bottom-color: rgb(157 177 198 / 0.35);
@@ -7036,11 +7022,13 @@ html[data-vt="back"]::view-transition-new(root) {
 .outcome-btn.answer-key.on.tone-profit {
   background: var(--profit);
   color: var(--ground);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
 }
 
 .outcome-btn.answer-key.on.tone-loss {
   background: var(--loss);
   color: var(--ground);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
 }
 
 .outcome-btn.answer-key:active:not(:disabled) {

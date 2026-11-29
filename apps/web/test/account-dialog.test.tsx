@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AccountHead } from "../src/components/AccountHead";
-import { accountMenuReducer, copyAddress, initialMenu } from "../src/lib/accountMenu";
+import { accountMenuReducer, copyAddress, copyFromMenu, initialMenu } from "../src/lib/accountMenu";
 
 const ADDRESS = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
-const LONGEST = "WWWW...WWWW";
+const LONGEST = "WWWW…WWWW";
 
 const head = (over: Partial<Parameters<typeof AccountHead>[0]> = {}) =>
   renderToStaticMarkup(
@@ -21,7 +21,7 @@ const head = (over: Partial<Parameters<typeof AccountHead>[0]> = {}) =>
 describe("the account dialog's address line", () => {
   it("shows the short address, the Devnet badge and a copy icon, and never the full address", () => {
     const html = head();
-    expect(html).toContain("4swU...KWhR");
+    expect(html).toContain("4swU…KWhR");
     expect(html).toContain("Devnet");
     expect(html).toContain('aria-label="Copy address"');
     expect(html).not.toContain(ADDRESS);
@@ -33,8 +33,16 @@ describe("the account dialog's address line", () => {
   it("says Copied after a copy, and keeps the accessible name", () => {
     const html = head({ copied: true });
     expect(html).toContain("Copied");
+    expect(html).toContain("Address copied");
     expect(html).toContain('aria-label="Copy address"');
     expect(html).not.toContain(ADDRESS);
+  });
+  it("has a status line that is always present, outside the button, empty until a copy", () => {
+    const before = head();
+    expect(before).toMatch(/<span class="visually-hidden" role="status"><\/span>/);
+    expect(before.indexOf('role="status"')).toBeLessThan(before.indexOf("<button"));
+    expect(head({ copied: true })).toMatch(/role="status">Address copied</);
+    expect(head({ copied: true }).match(/<button[\s\S]*<\/button>/)?.[0]).not.toContain('role="status"');
   });
   it("shows the full address only when the clipboard is blocked", () => {
     expect(head({ blocked: true })).toContain(ADDRESS);
@@ -111,7 +119,7 @@ describe("the account dialog", () => {
     expect(html).not.toContain(ADDRESS);
     expect(html).not.toContain("have no real value");
     expect(html).not.toContain("Your Cards");
-    const order = ["4swU...KWhR", "USDC balance", "Get 100 devnet USDC", "Disconnect"].map((t) =>
+    const order = ["4swU…KWhR", "USDC balance", "Get 100 devnet USDC", "Disconnect"].map((t) =>
       html.indexOf(t),
     );
     expect(order.every((i) => i >= 0)).toBe(true);
@@ -129,5 +137,28 @@ describe("the footer strip", () => {
     expect(html).toContain("Get 100 devnet USDC");
     expect(html).toContain("Demo wallet:");
     expect(html).toContain("Forget it");
+  });
+});
+
+describe("the header menu's Copy address", () => {
+  it("confirms with a toast and opens nothing when the copy works", async () => {
+    const toast = vi.fn();
+    const showAddress = vi.fn();
+    await copyFromMenu(ADDRESS, { writeText: () => Promise.resolve() }, { toast, showAddress });
+    expect(toast).toHaveBeenCalledWith("Address copied");
+    expect(showAddress).not.toHaveBeenCalled();
+  });
+  it("opens the Account dialog showing the full address when the clipboard is blocked", async () => {
+    const toast = vi.fn();
+    const showAddress = vi.fn();
+    await copyFromMenu(
+      ADDRESS,
+      { writeText: () => Promise.reject(new Error("denied")) },
+      { toast, showAddress },
+    );
+    expect(showAddress).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+    await copyFromMenu(ADDRESS, undefined, { toast, showAddress });
+    expect(showAddress).toHaveBeenCalledTimes(2);
   });
 });

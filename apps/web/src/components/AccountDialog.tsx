@@ -15,13 +15,14 @@ import { useWallet } from "./WalletContext";
  * button for starter funds, and Disconnect. Opened by the header's wallet button once a wallet is connected.
  */
 export function AccountDialog() {
-  const { wallet, chooseWallet, accountOpen, closeAccount } = useWallet();
+  const { wallet, chooseWallet, accountOpen, accountShowsAddress, closeAccount } = useWallet();
   const { balance, busy, error, starter, faucet, fundingAction, faucetAmount } = useFunds();
   const [menu, dispatch] = useReducer(accountMenuReducer, initialMenu);
 
   useEffect(() => {
     dispatch({ type: accountOpen ? "open" : "close" });
-  }, [accountOpen]);
+    if (accountOpen && accountShowsAddress) dispatch({ type: "blocked" });
+  }, [accountOpen, accountShowsAddress]);
 
   useEffect(() => {
     if (!menu.copied) return;

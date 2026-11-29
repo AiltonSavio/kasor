@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PredictionOutcomes } from "../src/components/PredictionPanel";
+import { outcomeTone } from "../src/lib/predict/outcome";
 import { answerTone } from "../src/lib/predict/question";
 
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
@@ -25,7 +26,19 @@ describe("answer key tones", () => {
   it("Up takes the gain tone and Down the loss tone; teams, Yes and No take none", () => {
     expect(answerTone("Up")).toBe("profit");
     expect(answerTone("Down")).toBe("loss");
-    for (const l of ["Eagles", "Yes", "No", "Over 3.5"]) expect(answerTone(l)).toBeUndefined();
+    for (const l of ["Eagles", "Yes", "No", "Over 3.5", "Upton Rovers"])
+      expect(answerTone(l)).toBeUndefined();
+  });
+  it("gives a key the same tone as the placed bet's tag, for any label that tag colours", () => {
+    for (const l of ["Up ", "Up (BTC)", "Down", "Down (ETH)"]) expect(answerTone(l)).toBe(outcomeTone(l));
+  });
+  it("keeps the tone border under the pointer: a hover rule at least as specific as the generic one", () => {
+    expect(css).toMatch(
+      /\.outcome-btn\.answer-key\.tone-profit:not\(\.on\):hover:not\(:disabled, :active\)\s*\{\s*border-color: var\(--profit\)/,
+    );
+    expect(css).toMatch(
+      /\.outcome-btn\.answer-key\.tone-loss:not\(\.on\):hover:not\(:disabled, :active\)\s*\{\s*border-color: var\(--loss\)/,
+    );
   });
   it("uses the existing --profit and --loss tokens in chosen and unchosen states", () => {
     expect(rule(".outcome-btn.answer-key.tone-profit")).toContain("var(--profit)");

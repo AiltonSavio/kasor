@@ -1,10 +1,10 @@
+import { shortAddress } from "@/lib/accountMenu";
 import { Pill } from "./Pill";
 
-const shortAddress = (a: string) => `${a.slice(0, 4)}...${a.slice(-4)}`;
-
 /**
- * The account dialog's address line: the short address, the Devnet badge and a small copy icon on one row. "Copied" shows
- * beside the icon for a moment. The full address appears only when the clipboard is blocked, so it can be selected by hand.
+ * The account dialog's address line: the short address, the Devnet badge and a small copy icon on one row. After a copy the
+ * icon turns to "Copied" for a moment, and a status line that is always present announces it to a screen reader. The full
+ * address appears only when the clipboard is blocked, so it can be selected by hand.
  */
 export function AccountHead({
   address,
@@ -24,9 +24,12 @@ export function AccountHead({
       <div className="account-head">
         <span className="account-short">{shortAddress(address)}</span>
         {devnet ? <Pill tone="amber">Devnet</Pill> : null}
-        <button type="button" className="account-copy" onClick={onCopy} aria-label="Copy address">
+        <span className="visually-hidden" role="status">
+          {copied ? "Address copied" : ""}
+        </span>
+        <button type="button" className="dialog-x account-copy" onClick={onCopy} aria-label="Copy address">
           {copied ? (
-            <span className="account-copied" role="status">
+            <span className="account-copied" aria-hidden="true">
               Copied
             </span>
           ) : (

@@ -19,7 +19,9 @@ type Ctx = {
   closeConnect: () => void;
   /** The account menu, open from the header's wallet button when a wallet is connected. */
   accountOpen: boolean;
-  openAccount: () => void;
+  /** Opens the Account dialog; `showAddress` opens it with the full address shown, for a blocked clipboard. */
+  openAccount: (showAddress?: boolean) => void;
+  accountShowsAddress: boolean;
   closeAccount: () => void;
   /** Counts up when starter funds arrive, so a screen showing balances reads them again. */
   fundedTick: number;
@@ -35,6 +37,7 @@ const WalletContext = createContext<Ctx>({
   closeConnect: () => undefined,
   accountOpen: false,
   openAccount: () => undefined,
+  accountShowsAddress: false,
   closeAccount: () => undefined,
   fundedTick: 0,
   notifyFunded: () => undefined,
@@ -48,7 +51,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const openConnect = useCallback(() => setConnectOpen(true), []);
   const closeConnect = useCallback(() => setConnectOpen(false), []);
   const [accountOpen, setAccountOpen] = useState(false);
-  const openAccount = useCallback(() => setAccountOpen(true), []);
+  const [accountShowsAddress, setAccountShowsAddress] = useState(false);
+  const openAccount = useCallback((showAddress = false) => {
+    setAccountShowsAddress(showAddress);
+    setAccountOpen(true);
+  }, []);
   const closeAccount = useCallback(() => setAccountOpen(false), []);
   const [fundedTick, setFundedTick] = useState(0);
   const notifyFunded = useCallback(() => setFundedTick((n) => n + 1), []);
@@ -103,6 +110,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       openConnect,
       closeConnect,
       accountOpen,
+      accountShowsAddress,
       openAccount,
       closeAccount,
       fundedTick,
@@ -116,6 +124,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       openConnect,
       closeConnect,
       accountOpen,
+      accountShowsAddress,
       openAccount,
       closeAccount,
       fundedTick,

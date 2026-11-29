@@ -64,3 +64,16 @@ export function menuFocusTarget(key: string, current: number, count: number): nu
 
 /** The header offers Your Cards only once a wallet is connected: in the navbar and in the wallet menu, on every screen size. */
 export const headerHasCards = (wallet: { address: string } | undefined): boolean => wallet !== undefined;
+
+/**
+ * The header menu's Copy address: copies and confirms with a toast; when the clipboard is blocked, opens the Account dialog
+ * already showing the full address so it can be selected.
+ */
+export async function copyFromMenu(
+  address: string,
+  clipboard: { writeText: (text: string) => Promise<void> } | undefined,
+  done: { toast: (text: string) => void; showAddress: () => void },
+): Promise<void> {
+  if ((await copyAddress(address, clipboard)) === "copied") done.toast("Address copied");
+  else done.showAddress();
+}
