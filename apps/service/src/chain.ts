@@ -21,7 +21,6 @@ import {
 import {
   type Address,
   type Blockhash,
-  createSolanaRpc,
   fetchEncodedAccount,
   getBase58Decoder,
   getBase64EncodedWireTransaction,
@@ -179,7 +178,7 @@ export async function loadOurPnftTable(
   table: Address,
   usdcMint: Address,
 ): Promise<Record<Address, Address[]>> {
-  const account = await fetchEncodedAccount(createSolanaRpc(rpcUrl), table, { commitment: "confirmed" });
+  const account = await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "confirmed" });
   const state = account.exists
     ? (() => {
         const { data } = decodeAddressLookupTable(account);
@@ -246,7 +245,7 @@ export function exitFromHistory(
 export function createChain(options: {
   rpcUrl: string;
   /** Replaces the RPC client built from `rpcUrl`; for tests. */
-  rpc?: ReturnType<typeof createSolanaRpc>;
+  rpc?: ReturnType<typeof createRetryingRpc>;
   /** Address lookup tables (address to its addresses) a Core Card's transaction is compressed with. */
   lookupTables?: Record<Address, Address[]>;
   /** Our own lookup table for programmable NFTs: a pNFT's transaction is compressed with this alone, never with the Core one. */

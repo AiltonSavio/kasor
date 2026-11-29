@@ -41,7 +41,7 @@ const reveal = {
   buybackEndsAt: new Date(Number(NOW + 3n * 86_400n) * 1000),
   packType: "x",
 } as never;
-const limits = { limits: SPEC_LIMITS, source: "spec" } as never;
+const limits = { limits: SPEC_LIMITS, source: "chain" } as never;
 const PLAYER = "11111111111111111111111111111111";
 const allowed = async () => ({ refused: false }) as const;
 const deps = async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never });

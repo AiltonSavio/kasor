@@ -96,3 +96,37 @@ export async function handOverToCard(steps: {
   await steps.reload().catch(() => undefined);
   steps.closeWait();
 }
+
+/**
+ * After a Loan paid out: the screen becomes the live Card from that confirmed fact, never from a read of the Card, which a
+ * node that has not caught up yet (or a busy network) can answer with the Card as it was before, Keep, Sell and Borrow.
+ */
+export function handOverToLoan(steps: {
+  closeTicket: () => void;
+  navigate: () => void;
+  showLoan: () => void;
+  closeWait: () => void;
+}): Promise<void> {
+  return handOverToCard({ ...steps, reload: async () => steps.showLoan() });
+}
+
+export type WaitAction = "see-card" | "retry-bet" | "repay" | "give-up" | "not-now" | "continue" | "back";
+
+/**
+ * The buttons under the wait's result. After a Loan paid out: the bet again (when there is one to place), Repay, Give up
+ * and Not now. A failure before the Loan with the Card already in its Custody offers Continue, which runs the borrow again
+ * from there, so a read the network turned away is not a dead end that needs a reload.
+ */
+export function waitActions(
+  state: WaitState,
+  options: { betRetry: boolean; canContinue: boolean },
+): WaitAction[] {
+  if (state.phase === "done") return ["see-card"];
+  if (state.phase !== "failed") return [];
+  if (state.borrowed) {
+    // Three ways on fit under the Card on a phone: with the bet to try again, giving the Card up is left to the Card's own
+    // screen, where "Not now" leads.
+    return options.betRetry ? ["retry-bet", "repay", "not-now"] : ["repay", "give-up", "not-now"];
+  }
+  return options.canContinue ? ["continue", "back"] : ["back"];
+}

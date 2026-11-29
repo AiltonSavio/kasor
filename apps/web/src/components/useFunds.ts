@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { buildFaucetTransaction, sendAndConfirm, solBalance, usdcBalance } from "@/lib/chain";
 import { FAUCET_USDC } from "@/lib/config";
 import { describeError } from "@/lib/flow";
+import { onPlayerReturns } from "@/lib/onReturn";
+import { withRetries } from "@/lib/rpcRetry";
 import { useWallet } from "./WalletContext";
 
 export const MAINNET = process.env.NEXT_PUBLIC_NETWORK === "mainnet";
@@ -15,12 +17,27 @@ export function useFunds() {
   const [sol, setSol] = useState<bigint>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [readError, setReadError] = useState<string>();
 
+  /**
+   * Both balances, asked again while the network turns the read away. When it never lands the figures are cleared, not kept:
+   * after funds arrive the old ones are wrong, and a $0 left up would offer starter funds the wallet already has.
+   */
   const read = useCallback(async () => {
     if (!wallet) return;
-    const [usdc, lamports] = await Promise.all([usdcBalance(wallet.address), solBalance(wallet.address)]);
-    setBalance(usdc);
-    setSol(lamports);
+    try {
+      const [usdc, lamports] = await withRetries(() =>
+        Promise.all([usdcBalance(wallet.address), solBalance(wallet.address)]),
+      );
+      setBalance(usdc);
+      setSol(lamports);
+      setReadError(undefined);
+    } catch (e) {
+      setBalance(undefined);
+      setSol(undefined);
+      setReadError(BALANCE_UNREAD);
+      throw e;
+    }
   }, [wallet]);
 
   // A different wallet starts from nothing; a confirmed transaction (`fundedTick`) reads again and keeps the old figure meanwhile.
@@ -32,15 +49,20 @@ export function useFunds() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
   useEffect(() => {
-    read().catch(() => setError("Could not read your balance. Try again in a moment."));
+    read().catch(() => undefined);
   }, [read, fundedTick]);
+
+  // Back from another tab or app: the balances may have moved there, so they are read again.
+  useEffect(() => onPlayerReturns(window, document, () => void read().catch(() => undefined)), [read]);
 
   const run = async (job: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
     try {
       await job();
-      await read();
+      // the figures before the funds arrived are wrong now: unknown until the read lands, so no button is offered on them
+      setBalance(undefined);
+      setSol(undefined);
       notifyFunded();
     } catch (e) {
       setError(describeError(e));
@@ -64,8 +86,33 @@ export function useFunds() {
       await sendAndConfirm(signed);
     });
 
-  /** Starter funds when the wallet has no SOL for fees, otherwise devnet USDC. Devnet only. */
-  const fundingAction = MAINNET ? undefined : sol !== undefined && sol < 5_000_000n ? "starter" : "faucet";
+  const fundingAction = fundingActionFor(MAINNET, sol);
 
-  return { balance, sol, busy, error, starter, faucet, fundingAction, faucetAmount: FAUCET_USDC };
+  return {
+    balance,
+    sol,
+    busy,
+    error: error ?? readError,
+    starter,
+    faucet,
+    fundingAction,
+    faucetAmount: FAUCET_USDC,
+  };
+}
+
+const BALANCE_UNREAD = "Could not read your balance. Try again in a moment.";
+
+/** Lamports below which a wallet cannot pay its own fees, so it is offered starter funds rather than devnet USDC. */
+const STARTER_BELOW_LAMPORTS = 5_000_000n;
+
+/**
+ * Starter funds when the wallet has no SOL for fees, otherwise devnet USDC; nothing on mainnet, and nothing while the SOL is
+ * unknown (not read yet, or the read failed), so funds are never offered on a guess.
+ */
+export function fundingActionFor(
+  mainnet: boolean,
+  sol: bigint | undefined,
+): "starter" | "faucet" | undefined {
+  if (mainnet || sol === undefined) return undefined;
+  return sol < STARTER_BELOW_LAMPORTS ? "starter" : "faucet";
 }

@@ -53,30 +53,7 @@ export function SoldView({
       </Stage>
       <div className="below center">
         <h1 className="title">Card sold</h1>
-        <dl className="sale-split">
-          {split.repaid > 0n ? (
-            <>
-              <div>
-                <dt>Sold for</dt>
-                <dd>
-                  {text.price}
-                  {link}
-                </dd>
-              </div>
-              <div>
-                <dt>Loan repaid</dt>
-                <dd>{`−${text.repaid}`}</dd>
-              </div>
-            </>
-          ) : null}
-          <div className="sale-received">
-            <dt>You received</dt>
-            <dd>
-              {text.received}
-              {split.repaid > 0n ? null : link}
-            </dd>
-          </div>
-        </dl>
+        <SaleSplitList price={price} received={received} link={link} />
         {split.received > 0n ? (
           <p className="paid-line">
             <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
@@ -91,5 +68,52 @@ export function SoldView({
         </Link>
       </div>
     </main>
+  );
+}
+
+/**
+ * The split of a sale, as every screen with a sale states it: what the Card sold for, the Loan repaid out of it (its fee
+ * included) and what was left for the Player. A direct Sell has no Loan and shows the one line. `receivedLabel` names where
+ * the Player's part went when it is not the wallet (Collect, after the Bot's sale).
+ */
+export function SaleSplitList({
+  price,
+  received,
+  receivedLabel = "You received",
+  link,
+}: {
+  price?: bigint;
+  received: bigint;
+  receivedLabel?: string;
+  /** The sale's explorer link, next to the price (or the one line). */
+  link?: ReactNode;
+}) {
+  const split = saleSplit({ price, received });
+  const text = saleSplitText(split);
+  return (
+    <dl className="sale-split">
+      {split.repaid > 0n ? (
+        <>
+          <div>
+            <dt>Sold for</dt>
+            <dd>
+              {text.price}
+              {link}
+            </dd>
+          </div>
+          <div>
+            <dt>Loan repaid</dt>
+            <dd>{`−${text.repaid}`}</dd>
+          </div>
+        </>
+      ) : null}
+      <div className="sale-received">
+        <dt>{receivedLabel}</dt>
+        <dd>
+          {text.received}
+          {split.repaid > 0n ? null : link}
+        </dd>
+      </div>
+    </dl>
   );
 }

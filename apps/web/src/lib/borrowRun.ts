@@ -38,6 +38,14 @@ export type BorrowOutcome =
    */
   | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean; cancelled?: boolean };
 
+/**
+ * Whether a borrow that stopped can be run again from where it is: the Card is in its Custody and nothing said it cannot be
+ * borrowed against (a read that failed, a busy network). A refusal is not continued: the Card's screen offers taking it back.
+ */
+export function canContinueAfter(outcome: BorrowOutcome): boolean {
+  return !outcome.ok && outcome.deposited && !outcome.cannotBorrow && !outcome.cancelled;
+}
+
 /** The window end of a Card whose Reveal does not carry one, from Collector Crypt's own availability answer. */
 async function defaultWindowEnd(card: string): Promise<Date | undefined> {
   try {

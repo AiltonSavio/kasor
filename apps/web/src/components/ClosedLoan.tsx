@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
-import { claimNote, exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
+import { claimNote, exitMessage, exitTitle, type LoanExit, saleLead, saleShareLabel } from "@/lib/exit";
 import { formatExact, formatUsdc } from "@/lib/money";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
 import { CardImage } from "./CardImage";
 import { ExplorerLink } from "./ExplorerLink";
 import { Check } from "./Pending";
+import { SaleSplitList } from "./SoldView";
 import { Stage } from "./Stage";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
@@ -43,6 +44,15 @@ export function ClosedLoan(p: {
 }) {
   const becameOurs = p.exit?.kind === "forfeited";
   const sold = !p.mine && !becameOurs && (p.hadTrade || p.exit?.kind === "settled");
+  const link = (
+    <ExplorerLink
+      signature={p.exit?.signature}
+      network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+      what={exitWhat(p.exit)}
+    />
+  );
+  // A sale states its whole split: the price, the Loan it repaid with the fee, and the Player's part and where it went.
+  const sale = sold && p.exitRead && p.exit?.kind === "settled" ? p.exit : undefined;
   return (
     <main className="screen">
       <Stage back badge={null}>
@@ -52,24 +62,32 @@ export function ClosedLoan(p: {
         <h1 className="title">
           {becameOurs ? exitTitle(p.exit) : p.mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}
         </h1>
-        <p className="subtitle">
-          {becameOurs
-            ? p.exitRead && exitMessage(p.exit, p.claimLeft)
-            : p.mine
-              ? p.exitRead && p.exit?.kind === "reclaimed"
-                ? exitMessage(p.exit, p.claimLeft)
-                : `You have ${niceName(p.name)} back.`
-              : sold
-                ? p.exitRead
+        {sale ? (
+          <>
+            <p className="subtitle">{saleLead(sale)}</p>
+            <SaleSplitList
+              price={sale.price}
+              received={sale.toPlayer}
+              receivedLabel={saleShareLabel(sale, p.claimLeft)}
+              link={link}
+            />
+          </>
+        ) : (
+          <p className="subtitle">
+            {becameOurs
+              ? p.exitRead && exitMessage(p.exit, p.claimLeft)
+              : p.mine
+                ? p.exitRead && p.exit?.kind === "reclaimed"
                   ? exitMessage(p.exit, p.claimLeft)
-                  : "Checking what happened to this Loan."
-                : "This Card has no Loan: it was returned or sold."}{" "}
-          <ExplorerLink
-            signature={p.exit?.signature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what={exitWhat(p.exit)}
-          />
-        </p>
+                  : `You have ${niceName(p.name)} back.`
+                : sold
+                  ? p.exitRead
+                    ? exitMessage(p.exit, p.claimLeft)
+                    : "Checking what happened to this Loan."
+                  : "This Card has no Loan: it was returned or sold."}{" "}
+            {link}
+          </p>
+        )}
         {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
         {p.collected !== undefined && p.claimable === 0n ? (
           <>

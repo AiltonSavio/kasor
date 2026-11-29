@@ -28,7 +28,7 @@ export function SimulatedTag() {
   return (
     <>
       <span className="sim-tag">{SIMULATED_TAG}</span>
-      <Info label="what simulated means">{SIMULATED_POSITION_NOTE}</Info>
+      <Info label="what practice means">{SIMULATED_POSITION_NOTE}</Info>
     </>
   );
 }

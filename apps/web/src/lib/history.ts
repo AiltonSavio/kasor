@@ -49,3 +49,30 @@ export function browserStore(): Store {
     return { getItem: () => null, setItem: () => undefined };
   }
 }
+
+/**
+ * The record to keep for a sale found on chain (the Bot's after the Deadline, or a give-up from another screen), with its
+ * transaction so the Sold row and its receipt keep the explorer link. Undefined when nothing new is learnt: the sale is
+ * already recorded with its link, or the exit was not a sale.
+ */
+export function saleRecordFromExit(input: {
+  exit: { kind: string; price?: bigint; toPlayer?: bigint; signature?: string } | undefined;
+  card: string;
+  name: string;
+  imageUrl?: string;
+  existing: SoldRecord | undefined;
+  at: number;
+}): SoldRecord | undefined {
+  const { exit, existing } = input;
+  if (exit?.kind !== "settled" || exit.price === undefined || exit.toPlayer === undefined) return undefined;
+  if (existing && (existing.signature !== undefined || exit.signature === undefined)) return undefined;
+  return {
+    card: input.card,
+    name: existing?.name ?? input.name,
+    imageUrl: existing?.imageUrl ?? input.imageUrl,
+    refund: exit.toPlayer.toString(),
+    price: exit.price.toString(),
+    at: existing?.at ?? input.at,
+    ...(exit.signature ? { signature: exit.signature } : {}),
+  };
+}

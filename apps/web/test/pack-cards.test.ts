@@ -4,14 +4,18 @@ import { CORE_PROGRAM } from "../src/lib/config";
 import {
   batchesOf,
   forgetPackPages,
+  type Limiter,
   machineVerdict,
   type OwnersOf,
+  type Page,
+  type Pull,
   packPage,
   parsePackCards,
   parsePullCounts,
   parsePulls,
   pullsPage,
 } from "../src/server/packCards";
+import { LimitBusy } from "../src/server/rateLimit";
 
 const nfts = readFileSync(new URL("./fixtures/getNfts-onepiece_50.json", import.meta.url), "utf8");
 const winners = readFileSync(new URL("./fixtures/getAllWinners-onepiece_50.json", import.meta.url), "utf8");
@@ -80,7 +84,16 @@ describe("paging and the cache", () => {
     await packPage("onepiece_50", "next", { fetchFn: fake(calls), now: () => t + 60_000 });
     expect(calls).toHaveLength(2);
     expect(calls[1]).toContain("cursor=next");
-    await packPage("onepiece_50", undefined, { fetchFn: fake(calls), now: () => t + 6 * 60_000 });
+    // after five minutes the old page is served at once and the fresh one is fetched behind it
+    let refresh: Promise<unknown> | undefined;
+    await packPage("onepiece_50", undefined, {
+      fetchFn: fake(calls),
+      now: () => t + 6 * 60_000,
+      background: (work) => {
+        refresh = work;
+      },
+    });
+    await refresh;
     expect(calls).toHaveLength(3);
   });
   it("pulls come from getAllWinners", async () => {
@@ -98,6 +111,89 @@ describe("paging and the cache", () => {
     expect(await packPage("down_pack", undefined, { fetchFn: down, now: () => 9_000_000 })).toBeUndefined();
     await packPage("down_pack", undefined, { fetchFn: down, now: () => 9_000_001 });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("Latest pulls while the budget is spent (QA 2026-11-27, defect 5: 93 s to 8.5 min)", () => {
+  const ok = (calls: string[]) =>
+    (async (url: string) => {
+      calls.push(String(url));
+      return new Response(winners, { status: 200 });
+    }) as unknown as typeof fetch;
+  /** A budget with no slot left for the rest of the window: it waits for the whole of it, like the real one. */
+  const spent: Limiter = {
+    acquire: (maxWaitMs) =>
+      maxWaitMs !== undefined && maxWaitMs < 300_000
+        ? Promise.reject(new LimitBusy(300_000))
+        : new Promise(() => {}),
+  };
+
+  it("serves the page it has at once when it is older than five minutes, and refreshes it behind", async () => {
+    const calls: string[] = [];
+    await pullsPage("onepiece_50", undefined, { fetchFn: ok(calls), now: () => 0 });
+    const background: Promise<unknown>[] = [];
+    const late = await Promise.race([
+      pullsPage("onepiece_50", undefined, {
+        fetchFn: ok(calls),
+        limiter: spent,
+        now: () => 10 * 60_000,
+        background: (work) => void background.push(work),
+      }),
+      new Promise<"waited">((resolve) => setTimeout(() => resolve("waited"), 200)),
+    ]);
+    expect(late).not.toBe("waited");
+    expect((late as Page<Pull>).items).toHaveLength(24);
+    expect(background).toHaveLength(1);
+  });
+
+  it("asks Collector Crypt once for the same page however many visits arrive while it is out", async () => {
+    const calls: string[] = [];
+    let release: (() => void) | undefined;
+    const slow = (async (url: string) => {
+      calls.push(String(url));
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return new Response(winners, { status: 200 });
+    }) as unknown as typeof fetch;
+    const visits = [1, 2, 3].map(() => pullsPage("onepiece_50", undefined, { fetchFn: slow, now: () => 0 }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release?.();
+    const pages = await Promise.all(visits);
+    expect(calls).toHaveLength(1);
+    expect(pages.every((p) => p?.items.length === 24)).toBe(true);
+  });
+
+  it("says not now, quickly, to a Player when nothing is known and the budget is further away than the wait", async () => {
+    const calls: string[] = [];
+    const answer = await Promise.race([
+      pullsPage("onepiece_50", undefined, { fetchFn: ok(calls), limiter: spent, now: () => 0 }),
+      new Promise<"waited">((resolve) => setTimeout(() => resolve("waited"), 200)),
+    ]);
+    expect(answer).toBeUndefined();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("does not hammer the service when a refresh keeps failing", async () => {
+    const calls: string[] = [];
+    await pullsPage("onepiece_50", undefined, { fetchFn: ok(calls), now: () => 0 });
+    const down = (async (url: string) => {
+      calls.push(String(url));
+      return new Response("", { status: 503 });
+    }) as unknown as typeof fetch;
+    for (const at of [10 * 60_000, 10 * 60_000 + 1_000, 10 * 60_000 + 2_000]) {
+      let refresh: Promise<unknown> | undefined;
+      const page = await pullsPage("onepiece_50", undefined, {
+        fetchFn: down,
+        now: () => at,
+        background: (work) => {
+          refresh = work;
+        },
+      });
+      await refresh;
+      expect(page?.items).toHaveLength(24);
+    }
+    expect(calls.length).toBe(2);
   });
 });
 

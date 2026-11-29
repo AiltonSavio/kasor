@@ -5,17 +5,9 @@
 //   one fixed address, in the background, at most three times an hour (`probeLimiter`). A machine known to rip is never asked
 //   again: a rip that finds it empty or off says so before any payment and records it (`markEmpty`).
 // Answers persist across restarts (probeStore). Devnet only: a mainnet build sends no made-up pack requests (see `packPolicy`).
-import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
+import { CC_API, NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import {
-  candidates,
-  type Network,
-  offeredPacks,
-  type Pack,
-  packPolicy,
-  parseMachines,
-  withContents,
-} from "../lib/packs";
+import { candidates, offeredPacks, type Pack, packPolicy, parseMachines, withContents } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
 import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";

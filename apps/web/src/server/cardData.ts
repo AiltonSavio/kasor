@@ -3,15 +3,10 @@
 // section 5. A field is shown only when its source returned it, with that source named. There is no market value,
 // no price history and no chart, because nothing we can read has sales: the insured value is Collector Crypt's own
 // figure, and the asking price is what a seller asks on its marketplace.
-import { NETWORK } from "../lib/config";
-import type { Network } from "../lib/packs";
+import { NETWORK, NETWORKS, type Network } from "../lib/config";
 
 export type CardFact = { label: string; value: string; source: string; href?: string };
 
-const MARKET_API = {
-  mainnet: "https://api.collectorcrypt.com",
-  devnet: "https://dev-api.collectorcrypt.com",
-} as const;
 const CC = "Collector Crypt";
 
 type Rec = Record<string, unknown>;
@@ -195,7 +190,7 @@ export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDe
   const hit = cache.get(`${network}|${card}`);
   if (hit && now - hit.at < TTL_MS) return hit.details;
   const fetchFn = deps.fetchFn ?? fetch;
-  const base = `${MARKET_API[network]}/cards/publicNft/${encodeURIComponent(card)}`;
+  const base = `${NETWORKS[network].marketApi}/cards/publicNft/${encodeURIComponent(card)}`;
   const [record, market] = await Promise.all([getJson(base, fetchFn), getJson(`${base}/market`, fetchFn)]);
   if (!record) return { facts: [] };
   const details = detailsFromRecords(record, market, network);

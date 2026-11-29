@@ -11,7 +11,7 @@ import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
-import { browserStore, recordSold, soldRecord } from "@/lib/history";
+import { browserStore, recordSold, saleRecordFromExit, soldRecord } from "@/lib/history";
 import { reclaimOutcome } from "@/lib/live";
 import { type LoanRef, lastLoan, refOf } from "@/lib/loanRef";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
@@ -43,6 +43,7 @@ import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
 import { ExplorerLink } from "./ExplorerLink";
+import { Pending } from "./Pending";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
 import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
@@ -99,7 +100,14 @@ const PLACING_READ: BetRead = {
  * The Loan for one Card, read from the chain: the live Card while it is drawn, the result of an exit, or what a Player
  * finds when someone else settled while they were away.
  */
-export function LoanView({ card }: { card: string }) {
+export function LoanView({
+  card,
+  opened,
+}: {
+  card: string;
+  /** The Loan has just paid out on this screen (and the exit chosen on the wait, if any): it is open, whatever a lagging read says. */
+  opened?: { then?: "repay" | "giveup" };
+}) {
   const { wallet } = useWallet();
   const [loan, setLoan] = useState<OpenLoan | null>();
   const [info, setInfo] = useState<CardInfo>();
@@ -130,12 +138,20 @@ export function LoanView({ card }: { card: string }) {
   const borrowReceipt = useLoanReceipt(ref, "borrow");
 
   const viewer = wallet?.address;
+  // A Loan that just paid out is open: a read that does not find it drawn is a node that has not caught up, asked again
+  // (a few times) rather than shown as a closed Loan.
+  const catchUpsLeft = useRef(opened ? LAGGING_READS : 0);
   const load = useCallback(async () => {
     const cardAddress = address(card);
     const [l, c] = await Promise.all([
       fetchLoanForCard(cardAddress),
       fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined),
     ]);
+    if (l?.state !== "drawn" && catchUpsLeft.current > 0) {
+      catchUpsLeft.current--;
+      throw new NotCaughtUp();
+    }
+    catchUpsLeft.current = 0;
     setLoan(l ?? null);
     setInfo(c);
     // Trades and bets are remembered per Loan: a Card that backed an earlier Loan must not show that Loan's trade.
@@ -145,11 +161,38 @@ export function LoanView({ card }: { card: string }) {
     setBet(r ? loadBet(r) : undefined);
   }, [card, viewer]);
 
+  // A read the network turns away is asked again behind the screen until it lands: the Loan keeps running meanwhile, so its
+  // exits must come back without a reload. `readNow` asks at once (Try again, or Repay pressed while the read failed).
+  const readNow = useRef<() => void>(() => undefined);
   useEffect(() => {
-    load().catch(() => setFailed(true));
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = (n: number) => {
+      clearTimeout(timer);
+      load().then(
+        () => {
+          if (!stopped) setFailed(false);
+        },
+        (error: unknown) => {
+          if (stopped) return;
+          // a node catching up with a Loan that just paid out keeps the skeleton; anything else says the read failed
+          if (!(error instanceof NotCaughtUp)) setFailed(true);
+          timer = setTimeout(() => attempt(n + 1), error instanceof NotCaughtUp ? 1500 : loanReadRetryMs(n));
+        },
+      );
+    };
+    readNow.current = () => attempt(0);
+    attempt(0);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [load]);
+
+  useEffect(() => {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);
     return () => clearInterval(id);
-  }, [load]);
+  }, []);
 
   // A Loan this browser remembers no bet for: on mainnet the bet is looked for among the Player's positions at Jupiter, so a real bet is
   // never lost from view when storage was cleared or the Card is opened on another device. Elsewhere, or when none is found, the Card
@@ -256,22 +299,19 @@ export function LoanView({ card }: { card: string }) {
     fetchLastExit(address(card), wallet?.address)
       .then((found) => {
         if (cancelled) return;
-        // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too.
-        if (
-          found?.kind === "settled" &&
-          wallet &&
-          info &&
-          !soldRecord(browserStore(), wallet.address, card)
-        ) {
-          recordSold(browserStore(), wallet.address, {
-            card,
-            name: info.name,
-            imageUrl: info.imageUrl,
-            refund: found.toPlayer.toString(),
-            price: found.price.toString(),
-            at: Date.now(),
-          });
-        }
+        // A sale the Bot made while this screen was open (or before it was opened) is kept in Your Cards too, with its link.
+        const record =
+          wallet && info
+            ? saleRecordFromExit({
+                exit: found,
+                card,
+                name: info.name,
+                imageUrl: info.imageUrl,
+                existing: soldRecord(browserStore(), wallet.address, card),
+                at: Date.now(),
+              })
+            : undefined;
+        if (wallet && record) recordSold(browserStore(), wallet.address, record);
         setExit(found);
         setExitRead(true);
       })
@@ -506,8 +546,10 @@ export function LoanView({ card }: { card: string }) {
 
   // Arriving from the wait's failure with Repay or Give up the Card chosen there (`?then=`): the choice runs once the Loan is
   // read, as if pressed here, and the address loses the parameter so a reload does not run it again.
-  const [then] = useState(() =>
-    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("then"),
+  const [then, setThen] = useState(
+    () =>
+      opened?.then ??
+      (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("then")),
   );
   const thenRan = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the Loan is read
@@ -520,12 +562,21 @@ export function LoanView({ card }: { card: string }) {
     if (then === "giveup") void openSale();
   }, [then, loan, isPlayer]);
 
-  if (failed) {
+  if (failed && loan === undefined) {
+    // Repay and Give up stay in reach: pressed now, the Loan is read again and the choice runs as soon as it is.
+    const readThen = (choice: "repay" | "giveup") => {
+      thenRan.current = false;
+      setThen(choice);
+      readNow.current();
+    };
     return (
-      <main className="screen">
-        <h1 className="title">Could not read the Loan</h1>
-        <p className="subtitle">Try again in a moment.</p>
-      </main>
+      <LoanUnread
+        canAct={wallet !== undefined}
+        pending={then === "repay" || then === "giveup" ? then : undefined}
+        onRetry={() => readNow.current()}
+        onRepay={() => readThen("repay")}
+        onGiveUp={() => readThen("giveup")}
+      />
     );
   }
   if (loan === undefined || !info) {
@@ -686,5 +737,62 @@ export function LoanView({ card }: { card: string }) {
       />
       {saleDialog}
     </>
+  );
+}
+
+/** How many reads in a row may miss a Loan that just paid out before the screen believes them (about 12 seconds). */
+const LAGGING_READS = 8;
+
+class NotCaughtUp extends Error {
+  constructor() {
+    super("the chain has not caught up with the Loan yet");
+  }
+}
+
+/** The wait before the Loan is read again after a failed read: 2, 4, 8 then every 15 seconds. */
+export function loanReadRetryMs(failures: number): number {
+  return Math.min(15_000, 2000 * 2 ** failures);
+}
+
+/** The Loan could not be read just now: it is read again behind this, and its exits stay one tap away. */
+export function LoanUnread({
+  canAct,
+  pending,
+  onRetry,
+  onRepay,
+  onGiveUp,
+}: {
+  canAct: boolean;
+  /** The exit pressed while the read failed: it runs once the Loan is read. */
+  pending?: "repay" | "giveup";
+  onRetry: () => void;
+  onRepay: () => void;
+  onGiveUp: () => void;
+}) {
+  return (
+    <main className="screen">
+      <h1 className="title">Could not read the Loan</h1>
+      <p className="subtitle">The Solana network did not answer. We keep asking.</p>
+      <div className="actions">
+        {canAct ? (
+          <>
+            <button type="button" className="btn primary" disabled={pending !== undefined} onClick={onRepay}>
+              {pending === "repay" ? <Pending>Reading the Loan</Pending> : "Repay"}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={pending !== undefined}
+              onClick={onGiveUp}
+            >
+              {pending === "giveup" ? <Pending>Reading the Loan</Pending> : "Give up the Card"}
+            </button>
+          </>
+        ) : null}
+        <button type="button" className="btn-quiet" onClick={onRetry}>
+          Try again
+        </button>
+      </div>
+    </main>
   );
 }

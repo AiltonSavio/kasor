@@ -16,6 +16,7 @@ import { CC_API, PACK_TYPES } from "./config";
 import type { Pack } from "./packs";
 import { warmCardImage } from "./rip3d/cardImage";
 import { ripMark } from "./ripTiming";
+import { NETWORK_BUSY, rpcTurnedAway } from "./rpcRetry";
 import type { AppWallet } from "./wallet/types";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -147,6 +148,7 @@ export async function sellCard(
 
 export function describeError(error: unknown): string {
   if (error instanceof CcError && error.machineEmpty) return "The pack machine is empty. Try again later.";
+  if (rpcTurnedAway(error)) return NETWORK_BUSY;
   if (error instanceof Error) return error.message;
   return "Something went wrong";
 }

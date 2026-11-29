@@ -14,10 +14,19 @@ export function useLoanLimits(): Limits {
   const [limits, setLimits] = useState<Limits>(SPEC_LIMITS);
   useEffect(() => {
     let live = true;
-    read ??= readLimits().then((r) => r.limits);
-    void read.then((l) => {
-      if (live) setLimits(l);
-    });
+    read ??= readLimits().then(
+      (r) => r.limits,
+      (error: unknown) => {
+        read = undefined; // the next screen that opens asks the chain again
+        throw error;
+      },
+    );
+    read.then(
+      (l) => {
+        if (live) setLimits(l);
+      },
+      () => undefined, // the spec's figures stay up: this hook only states amounts, never a Loan's length
+    );
     return () => {
       live = false;
     };

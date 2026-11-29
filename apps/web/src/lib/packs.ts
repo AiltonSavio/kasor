@@ -1,4 +1,5 @@
 import { CcError } from "./cc";
+import type { Network } from "./config";
 import { maxDraw } from "./money";
 
 const CENT = 10_000n;
@@ -151,8 +152,6 @@ export function parseMachines(body: unknown): Pack[] {
 /** Test machines, and machines of compressed NFTs (which the program cannot hold), are never offered. */
 const notOffered = (code: string, apiName: string | undefined) =>
   /^(test|static|sweet)/i.test(code) || /cnft/i.test(code) || /test/i.test(apiName ?? "");
-
-export type Network = "devnet" | "mainnet";
 
 /**
  * The one place that decides how the pack list is made on each network.

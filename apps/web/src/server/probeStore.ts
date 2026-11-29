@@ -4,7 +4,7 @@
 // running server keeps (.next/cache, where it can write; on a read-only host the checked-in table alone seeds it).
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Network } from "../lib/packs";
+import type { Network } from "../lib/config";
 import checkedIn from "./pack-probes.json";
 
 export type Probe = { rippable: boolean; at: number };

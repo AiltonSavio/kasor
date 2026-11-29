@@ -59,7 +59,7 @@ const accepted = acceptTerms(
 const run = (price: bigint, confirmBet: (f: BetFigures) => Promise<boolean>) =>
   runBorrow({
     wallet: { name: "Test wallet", address: PLAYER as never, signTransaction: vi.fn() } as never,
-    limits: { limits: SPEC_LIMITS, source: "spec" },
+    limits: { limits: SPEC_LIMITS, source: "chain" },
     reveal,
     resume: false,
     choice: {

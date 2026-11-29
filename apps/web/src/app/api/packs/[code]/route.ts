@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { packPage, pullsPage } from "@/server/packCards";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const cursor = url.searchParams.get("cursor") ?? undefined;
   if (cursor && !/^[\w=.|-]{1,200}$/.test(cursor))
     return Response.json({ error: "Bad cursor" }, { status: 400 });
-  const page = await (url.searchParams.get("view") === "pulls" ? pullsPage : packPage)(code, cursor);
-  return Response.json(page ?? { items: [], nextCursor: undefined });
+  const page = await (url.searchParams.get("view") === "pulls" ? pullsPage : packPage)(code, cursor, {
+    background: (work) => after(() => work),
+  });
+  // A page that could not be read is "not now", so the list offers Retry rather than showing itself empty and finished.
+  if (!page)
+    return Response.json({ error: "Not available now" }, { status: 503, headers: { "retry-after": "10" } });
+  return Response.json(page);
 }
