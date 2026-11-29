@@ -18,6 +18,8 @@ type Measured = {
   titleLines: number;
   /** The title is one line by design (no wrap): it must also fit inside the page's column. */
   titleFits: boolean;
+  /** Nothing of the step (a seal or a tag that stands out of its box included) reaches the head row or Next. */
+  clear: boolean;
   nextTop: number;
   viewport: string;
 };
@@ -38,6 +40,11 @@ async function measureStep(step: number): Promise<Measured | undefined> {
     offset: Math.round(centreOffset(edges) * 10) / 10,
     titleLines: Math.round(title.getBoundingClientRect().height / lineHeight),
     titleFits: title.scrollWidth <= (dialog.querySelector(".story-body")?.clientWidth ?? innerWidth),
+    clear: [...dialog.querySelectorAll(".story-block *")].every((el) => {
+      const r = el.getBoundingClientRect();
+      const head = dialog.querySelector(".story-head")?.getBoundingClientRect().bottom ?? 0;
+      return r.height === 0 || (r.top >= head - 0.5 && r.bottom <= edges.nextTop + 0.5);
+    }),
     nextTop: Math.round(edges.nextTop),
     viewport: `${innerWidth}x${innerHeight}`,
   };
@@ -77,7 +84,7 @@ export default function Page({ params }: { params: Promise<{ step: string }> }) 
           {results
             .map(
               (r) =>
-                `step ${r.step}: ${r.offset > 0 ? "+" : ""}${r.offset} px, title ${r.titleLines} line${r.titleFits ? "" : " TOO WIDE"}, Next at ${r.nextTop}`,
+                `step ${r.step}: ${r.offset > 0 ? "+" : ""}${r.offset} px, title ${r.titleLines} line${r.titleFits ? "" : " TOO WIDE"}${r.clear ? "" : " OVERLAPS"}, Next at ${r.nextTop}`,
             )
             .join("\n")}
           {`\n${results[0]?.viewport ?? ""}`}

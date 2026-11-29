@@ -7678,7 +7678,8 @@ dialog.story::backdrop {
 }
 
 .story-line {
-  max-width: 340px;
+  max-width: 380px;
+  text-wrap: balance;
   margin: 8px 0 0;
   color: var(--steel);
   font-size: 17px;
@@ -7769,9 +7770,15 @@ dialog.story::backdrop {
   position: relative;
 }
 
+/* the Example tag stands out above the slab's top edge: its room is part of the step */
+.g-pack,
+.g-repay {
+  padding-top: 12px;
+}
+
 /* step 1: the slab rises out of the torn pack: the pack's back behind it, its front (cut along the tear) before it */
 .g-rise {
-  --rise-h: calc(var(--fig-h) * 1.12);
+  --rise-h: calc(var(--fig-h) * 1.04);
   --pack-w: calc(var(--rise-h) * 0.38);
   position: relative;
   width: calc(var(--pack-w) * 1.06);
@@ -7863,8 +7870,14 @@ dialog.story::backdrop {
 
 /* step 3: the slab with its Buyback Price seal at the corner, and a brass gauge of that price under it */
 /* step 3 has the most words: on a short screen its slab gives way first */
+.g-borrow {
+  --slab-h: clamp(110px, calc(100svh - 500px), calc(var(--fig-h) * 0.72));
+  /* the seal stands out above the slab's corner: its room is part of the step */
+  padding-top: calc(var(--slab-h) * 0.07);
+}
+
 .g-borrow > .g-slab {
-  height: clamp(110px, calc(100svh - 500px), calc(var(--fig-h) * 0.74));
+  height: var(--slab-h);
 }
 
 .g-seal {
@@ -7874,7 +7887,7 @@ dialog.story::backdrop {
 }
 
 .g-borrow .g-seal {
-  top: -6%;
+  top: -7%;
   right: -16%;
   width: 40%;
   filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.55));
