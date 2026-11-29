@@ -194,7 +194,9 @@ export function App({
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
       markJustRipped(sessionStorage, reveal.card.address);
-      rip.deliver(reveal, () => runPageTransition(() => router.push(cardPath(reveal.card.address))));
+      // The rip covers the window and lands on the Card's screen itself: the move there is a plain navigation, never a page
+      // transition, which would cross-fade and shift the rip.
+      rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
     } catch (e) {
       rip.fail();
       if (e instanceof CcError && e.refusal) {

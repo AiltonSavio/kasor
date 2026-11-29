@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { onConfirmed } from "@/lib/confirmed";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import type { AppWallet } from "@/lib/wallet/types";
+import { rememberWalletAddress } from "@/lib/walletHint";
 
 type Ctx = {
   wallet: AppWallet | undefined;
@@ -72,6 +73,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           if (!m.hasDemoWallet()) return done();
           m.openDemoWallet().then((w) => {
             setWallet(w);
+            rememberWalletAddress(w.address);
             done();
           }, done);
         }, done);
@@ -80,6 +82,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (DEV_WALLET_ENABLED && remembered === "dev") {
         connectDevWallet().then((w) => {
           if (w) setWallet(w);
+          rememberWalletAddress(w?.address);
           done();
         }, done);
         return;
@@ -99,6 +102,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } catch {
       // storage can be blocked
     }
+    // only a wallet that comes back after a reload has its address remembered for the next first paint
+    rememberWalletAddress(w?.name === "Dev wallet" || w?.name === "Demo wallet" ? w.address : undefined);
   }, []);
 
   const value = useMemo(

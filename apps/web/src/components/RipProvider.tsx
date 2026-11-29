@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { Reveal } from "@/lib/flow";
 import { accentFor, type Pack } from "@/lib/packs";
+import { coverPage } from "@/lib/pageTransition";
 import { fetchRipFacts, ripDetails } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
 import { tickerLine } from "@/lib/ticker";
@@ -113,6 +114,8 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
   const quotes = useMarketPrices();
   const line = tickerLine(quotes);
   const [onScreen, setOnScreen] = useState(false);
+  // The rip covers the window until it is gone: no page change under it is a page transition.
+  useEffect(() => coverPage(), []);
   // The Card is handed to the rip only when its own screen has drawn the slab, so the rip knows exactly where to land.
   useEffect(() => {
     if (!active.reveal || onScreen) return;
