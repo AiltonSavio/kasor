@@ -63,13 +63,22 @@ check("the data's address is not asked for while the kept one loads", (await ask
 // 3. Nothing loads: each address is asked for twice, two seconds apart, then no more; the kept address is forgotten.
 await send("Network.setBlockedURLs", { urls: [NAMED, KEPT] });
 await load();
-await sleep(7000);
-const kept = await asked(KEPT);
-const named = await asked(NAMED);
-const gap = kept.length === 2 ? kept[1] - kept[0] : NaN;
-check("the kept address is asked for twice and no more", kept.length === 2, `asked at ${kept.join(", ")} ms`);
-check("the data's address is asked for twice and no more", named.length === 2, `asked at ${named.join(", ")} ms`);
-check("the second ask comes two seconds after the first", gap >= 1900 && gap <= 3200, `${gap} ms apart`);
+// The screen mounts its slab twice while it settles (it does on main f851b81 too: two image elements about 0.1 s apart),
+// and a blocked address is asked for by each, so one ask can show as two or three requests. What is checked is the rounds:
+// every ask falls in one of two, the second starting two seconds after the last failure of the first, and none follow.
+const asks = async () =>
+  [...(await asked(KEPT)).map((t) => ({ t, which: "kept" })), ...(await asked(NAMED)).map((t) => ({ t, which: "named" }))].sort((x, y) => x.t - y.t);
+const rounds = (list) => list.reduce((out, ask) => (out.length && ask.t - out[out.length - 1].at(-1).t < 1500 ? (out[out.length - 1].push(ask), out) : [...out, [ask]]), []);
+await waitFor(`performance.getEntriesByName(${JSON.stringify(NAMED)}).length > 0`, 30_000);
+for (let i = 0; i < 40 && rounds(await asks()).length < 2; i++) await sleep(250);
+await sleep(5000);
+const seen = rounds(await asks());
+const times = seen.map((r) => r.map((ask) => `${ask.which}@${ask.t}`).join(" ")).join(" | ");
+const both = (r) => r?.some((ask) => ask.which === "kept") && r.some((ask) => ask.which === "named");
+const wait = seen.length >= 2 ? seen[1][0].t - seen[0].at(-1).t : NaN;
+check("each address is asked for, asked again once, and no more", seen.length === 2 && both(seen[0]) && both(seen[1]), times);
+check("the kept address is asked for before the data's", seen[0]?.[0].which === "kept" && seen[1]?.[0].which === "kept");
+check("the second round starts two seconds after the first has failed", wait >= 1900 && wait <= 4000, `${wait} ms after the first round's last ask`);
 check("the empty slab holds the place meanwhile", (await js(`${SHOWN}.length`)) === 0 && (await js(`document.querySelectorAll(".slab-empty").length`)) > 0);
 check("an address the slab gave up on is kept no longer", (await js(`localStorage.getItem(${JSON.stringify(KEY)})`)) === null);
 
