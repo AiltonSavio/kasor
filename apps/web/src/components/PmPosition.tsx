@@ -7,7 +7,7 @@ import { NETWORK } from "@/lib/config";
 import type { LoanRef } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
 import { balance, readMarket } from "@/lib/pm/client";
-import { type Position, remember, submitOrder } from "@/lib/pm/position";
+import { type Position, remember, remembered, submitOrder } from "@/lib/pm/position";
 import { marketClient } from "@/lib/pm/settings";
 import { ExplorerLink } from "./ExplorerLink";
 import { useWallet } from "./WalletContext";
@@ -15,7 +15,7 @@ import { useWallet } from "./WalletContext";
 export function PmPosition({ position, loan }: { position: Position; loan?: LoanRef }) {
   const { wallet } = useWallet();
   const [read, setRead] = useState<{ title: string; amount: number; winner: number; end: number }>();
-  const [claim, setClaim] = useState(position.claim);
+  const [claim, setClaim] = useState(() => (loan && remembered(loan)?.claim) || position.claim);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fetchPosition = useCallback(async () => {

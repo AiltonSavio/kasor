@@ -19,6 +19,11 @@ describe("formatCountdown", () => {
 });
 
 describe("the exits, with the walk-through's numbers", () => {
+  it("returns a Prediction borrow fee receipt when the Loan has no simulated Perps fill", () => {
+    expect(reclaimOutcome({ cardName: "Luffy", fee: 50_000n }).line).toBe(
+      "You keep Luffy. The borrow fee was $0.05.",
+    );
+  });
   it("Reclaim after a $6.00 simulated gain and a $0.30 fee never says the gain is kept", () => {
     const o = reclaimOutcome({ cardName: "Glimmer Otter", pnl: 6_000_000n, fee: 300_000n });
     expect(o.headline).toBe("Card returned");

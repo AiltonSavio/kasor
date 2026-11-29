@@ -347,7 +347,7 @@ export function LoanView({ card }: { card: string }) {
       if ((await usdcBalance(wallet.address)) < owed) {
         throw new Error(`You need ${formatOwed(owed)} of USDC in this wallet to take the Card back.`);
       }
-      const pnl = mark?.pnl ?? 0n;
+      const pnl = mark?.pnl;
       const signature = await reclaimWithDebt(wallet, loan);
       saveLoanReceipt(refOf(loan), "repay", signature);
       closeSimulated();

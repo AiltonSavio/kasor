@@ -24,13 +24,13 @@ export type ReclaimOutcome = { headline: string; line: string; net: bigint };
  */
 export function reclaimOutcome(input: {
   cardName: string;
-  pnl: bigint;
+  pnl?: bigint;
   fee: bigint;
   /** The Loan carried a bet, whose result is its own block on the receipt: only the borrow fee is said here. */
   bet?: boolean;
 }): ReclaimOutcome {
   const kept = `You keep ${input.cardName}. The borrow fee was ${formatOwed(input.fee)}.`;
-  if (input.bet) return { headline: "Card returned", net: -input.fee, line: kept };
+  if (input.pnl === undefined || input.bet) return { headline: "Card returned", net: -input.fee, line: kept };
   const pnl = input.pnl < 0n ? -input.pnl : input.pnl;
   return {
     headline: "Card returned",
