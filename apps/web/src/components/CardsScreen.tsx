@@ -12,9 +12,10 @@ import { refOf } from "@/lib/loanRef";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
+import { positionsFor, remembered } from "@/lib/pm/position";
 import { cents, positionState } from "@/lib/position";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
-import { betOutcome } from "@/lib/predict/outcome";
+import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
 import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
@@ -223,7 +224,18 @@ export function CardsScreen() {
       const base = { card: item.card.address, name: item.card.name, imageUrl: item.card.imageUrl, value };
       const trade = item.loan.state === "drawn" ? loadTrade(refOf(item.loan)) : undefined;
       const bet = item.loan.state === "drawn" && !trade ? loadBet(refOf(item.loan)) : undefined;
-      if (bet && bet.kind !== "failed") {
+      const pm = item.loan.state === "drawn" ? remembered(refOf(item.loan)) : null;
+      if (pm) {
+        out.push({
+          ...base,
+          kind: "bet",
+          owed: item.loan.principal + item.loan.fee,
+          deadline: item.loan.deadline,
+          pnl: undefined,
+          question: pm.title,
+          outcome: { label: pm.side.toUpperCase(), tone: outcomeTone(pm.side) },
+        });
+      } else if (bet && bet.kind !== "failed") {
         const sum = betSummary(bet);
         out.push({
           ...base,
@@ -267,6 +279,24 @@ export function CardsScreen() {
       });
     }
     const sales = owner ? readSold(browserStore(), owner) : [];
+    for (const { ref, position } of owner ? positionsFor(owner) : []) {
+      if (yours.loans.some((l) => l.loan.card === ref.card && l.loan.loanNumber === ref.loanNumber)) continue;
+      const name =
+        out.find((row) => row.card === ref.card)?.name ??
+        sales.find((r) => r.card === ref.card)?.name ??
+        "Prediction";
+      out.push({
+        kind: "loose-bet",
+        ...ref,
+        name,
+        value: 0n,
+        question: position.title,
+        outcome: { label: position.side.toUpperCase(), tone: outcomeTone(position.side) },
+        pnl: undefined,
+        status: position.claim ? "Claimed" : "View position",
+        over: !!position.claim,
+      });
+    }
     for (const bet of loose) {
       const seen = looseReads[`${bet.card}:${bet.loanNumber}`];
       // Not read yet: listed, with no figure. Read and over for days: no longer listed.
@@ -398,7 +428,16 @@ export function CardsScreen() {
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}
-                value={`${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`}
+                value={
+                  rows.some(
+                    (r) =>
+                      (r.kind === "bet" || r.kind === "loose-bet") &&
+                      r.pnl === undefined &&
+                      !(r.kind === "loose-bet" && r.over),
+                  )
+                    ? "—"
+                    : `${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`
+                }
               />
             </div>
             <div className="content-in">

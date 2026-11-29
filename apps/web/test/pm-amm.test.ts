@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEV_LOAN,
+  DEV_MARKET,
+  eligibleMarket,
+  fundingRoute,
+  MAIN_USDC,
+  marketQuote,
+} from "../src/lib/pm/market";
+
+const market = {
+  start: 100,
+  end: 43300,
+  last: 100,
+  liquidity: 10000000 * Math.sqrt((2 * Math.PI) / 43200),
+  yes: 10000000,
+  no: 10000000,
+  winner: 0,
+  title: "YES or NO",
+  market: "market",
+  mint: DEV_MARKET,
+  creator: "builder",
+};
+describe("Kasor Prediction", () => {
+  it("only spends the same USDC that the Loan supplied", () => {
+    expect(() => fundingRoute("devnet", DEV_LOAN, DEV_MARKET)).toThrow();
+    expect(fundingRoute("devnet", DEV_LOAN, DEV_LOAN)).toBe("direct");
+    expect(fundingRoute("mainnet", MAIN_USDC, MAIN_USDC)).toBe("direct");
+    expect(() => fundingRoute("mainnet", DEV_LOAN, MAIN_USDC)).toThrow();
+  });
+  it("quotes a funded builder market independently of a Loan or its deadline", () => {
+    expect(eligibleMarket(market, "builder", 200)).toBe(true);
+    expect(eligibleMarket(market, "another", 200)).toBe(false);
+    expect(eligibleMarket({ ...market, end: 500 }, "builder", 200)).toBe(false);
+    expect(eligibleMarket(market, "builder", 43300)).toBe(false);
+    const quote = marketQuote(market, "yes", 1000000, 200);
+    expect(quote.fee).toBe(20000);
+    expect(quote.price).toBeCloseTo(0.5);
+    expect(quote.payout).toBeGreaterThan(1000000);
+    expect(quote.payout).toBeLessThan(1960000);
+  });
+});

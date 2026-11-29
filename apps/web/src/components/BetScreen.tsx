@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { titleSize } from "@/lib/cardName";
 import { browserStore, soldRecord } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
+import { type Position, remembered } from "@/lib/pm/position";
 import { positionState } from "@/lib/position";
 import type { StoredBet } from "@/lib/predict/store";
 import { claimLabel } from "@/lib/predict/words";
@@ -20,6 +21,7 @@ import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Pending } from "./Pending";
 import { PinnedBar } from "./PinnedBar";
+import { PmPosition } from "./PmPosition";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton } from "./Skeletons";
 import { useWallet } from "./WalletContext";
@@ -41,6 +43,7 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
   const { wallet } = useWallet();
   const ref = useMemo(() => ({ card, loanNumber: BigInt(loanNumber) }), [card, loanNumber]);
   // undefined: not looked for yet (storage is the browser's); null: this browser remembers no such bet
+  const [pm, setPm] = useState<Position | null>(null);
   const [bet, setBet] = useState<StoredBet | null>();
   const [read, setRead] = useState<BetRead>();
   const [seen, setSeen] = useState<{ name: string; imageUrl?: string }>();
@@ -49,6 +52,7 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
 
   useEffect(() => {
+    setPm(remembered(ref));
     setBet(loadBet(ref) ?? null);
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);
     return () => clearInterval(id);
@@ -112,6 +116,14 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
 
   const nameOf = useCardNames(seen ? [{ card, name: seen.name }] : []);
 
+  if (pm)
+    return (
+      <main className="screen">
+        <SiteHeader />
+        <PmPosition loan={ref} position={pm} />
+        <Link href={CARDS}>Your Cards</Link>
+      </main>
+    );
   if (bet === undefined) {
     return (
       <div className="page">

@@ -195,12 +195,15 @@ export function OwnedCard({
     const isBet = "pick" in choice;
     setWait({
       state: startWait(resume),
-      kind: isBet ? "bet" : "trade",
+      kind: isBet || "pm" in choice ? "bet" : "trade",
       amount,
       walletName: wallet.name,
-      plate: isBet
-        ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
-        : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
+      plate:
+        "pm" in choice
+          ? `${choice.pm.side.toUpperCase()} · ${amount}`
+          : isBet
+            ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
+            : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
       principal: choice.principal,
       owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
     });

@@ -31,7 +31,7 @@ export type BorrowOutcome =
   /** The Loan paid out: the trade it opened, or the bet it placed. */
   | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined }
   /** The Loan paid out but the bet was not placed: `retry` is what placing it again needs. */
-  | { ok: true; betFailed: string; retry: { loanNumber: bigint; pick: BetPick; title: string } }
+  | { ok: true; betFailed: string; retry?: { loanNumber: bigint; pick: BetPick; title: string } }
   /**
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
    * was shown a bet's new terms before the Loan and said no, so nothing was borrowed.
@@ -230,6 +230,24 @@ export async function runBorrow(input: {
       }
       choice = { ...choice, pick: checked.pick };
     }
+    const pmOrder =
+      "pm" in choice
+        ? {
+            kind: "buy" as const,
+            market: choice.pm.market,
+            side: choice.pm.side,
+            owner: wallet.address,
+            amount: Number(choice.principal),
+            minimum: choice.pm.minimum,
+          }
+        : undefined;
+    if (pmOrder) {
+      const { DEV_LOAN, MAIN_USDC } = await import("./pm/market");
+      if (early.deps.config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
+        throw new Error("The Loan currency cannot fund this market.");
+      const { prepare } = await import("./pm/position");
+      await prepare(pmOrder);
+    }
     if (!resume) {
       onProgress({ step: "secure", approving: true });
       await deposit(wallet, card, { standard: early.standard, ruleSet: early.ruleSet });
@@ -291,6 +309,23 @@ export async function runBorrow(input: {
     );
     const ref = { card, loanNumber: loan.loanNumber };
     saveLoanReceipt(ref, "borrow", borrowSignature);
+    if ("pm" in choice) {
+      try {
+        if (!pmOrder) throw new Error("Market details are unavailable.");
+        const { remember, submitOrder } = await import("./pm/position");
+        const position = { ...choice.pm, owner: wallet.address };
+        remember(ref, position);
+        onProgress({ step: "place", approving: true });
+        const signature = await submitOrder(wallet, pmOrder);
+        remember(ref, { ...position, signature });
+        return { ok: true };
+      } catch {
+        return {
+          ok: true,
+          betFailed: "Your Loan is open. Check your wallet position on the Card before placing another bet.",
+        };
+      }
+    }
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.

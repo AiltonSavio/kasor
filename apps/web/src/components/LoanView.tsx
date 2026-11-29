@@ -18,9 +18,8 @@ import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { watchLoan } from "@/lib/loanWatch";
 import { DEFAULT_MARKET } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
-import { getPositions } from "@/lib/predict/api";
-import { recoverBet } from "@/lib/predict/recover";
-import { type StoredBet, saveBet, takenPositions } from "@/lib/predict/store";
+import { type Position, remembered } from "@/lib/pm/position";
+import type { StoredBet } from "@/lib/predict/store";
 import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
@@ -44,6 +43,7 @@ import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
 import { ExplorerLink } from "./ExplorerLink";
 import { PerpLoan } from "./PerpLoan";
+import { PmPosition } from "./PmPosition";
 import { PredictionLoan } from "./PredictionLoan";
 import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
 import { CardScreenSkeleton } from "./Skeletons";
@@ -114,6 +114,7 @@ export function LoanView({ card }: { card: string }) {
   const [collected, setCollected] = useState<bigint>();
   const [collectSignature, setCollectSignature] = useState<string>();
   const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | "claim" | undefined>();
+  const [pm, setPm] = useState<Position | null>(null);
   const [bet, setBet] = useState<StoredBet>();
   const [betRead, setBetRead] = useState<BetRead>();
   const [error, setError] = useState<string>();
@@ -141,6 +142,7 @@ export function LoanView({ card }: { card: string }) {
     // Trades and bets are remembered per Loan: a Card that backed an earlier Loan must not show that Loan's trade.
     const r = l ? (l.state === "drawn" ? refOf(l) : undefined) : lastLoan(card);
     setRef(r);
+    setPm(r ? remembered(r) : null);
     setTrade(r ? loadTrade(r) : undefined);
     setBet(r ? loadBet(r) : undefined);
   }, [card, viewer]);
@@ -150,40 +152,6 @@ export function LoanView({ card }: { card: string }) {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);
     return () => clearInterval(id);
   }, [load]);
-
-  // A Loan this browser remembers no bet for: on mainnet the bet is looked for among the Player's positions at Jupiter, so a real bet is
-  // never lost from view when storage was cleared or the Card is opened on another device. Elsewhere, or when none is found, the Card
-  // shows the Loan alone.
-  const loanDrawnAt = loan?.drawnAt;
-  const loanPrincipal = loan?.principal;
-  const loanNumber = loan?.loanNumber;
-  useEffect(() => {
-    if (NETWORK !== "mainnet" || !wallet || loanDrawnAt === undefined || loanPrincipal === undefined) return;
-    if (loanNumber === undefined) return;
-    const here = { card, loanNumber, drawnAt: loanDrawnAt };
-    if (loadBet(here) || loadTrade(here)) return;
-    let cancelled = false;
-    getPositions(wallet.address)
-      .then((positions) => {
-        if (cancelled || loadBet(here)) return;
-        const found = recoverBet({
-          card,
-          loanNumber,
-          owner: wallet.address,
-          drawnAt: loanDrawnAt,
-          principal: loanPrincipal,
-          positions,
-          taken: takenPositions(),
-        });
-        if (!found) return;
-        saveBet(found);
-        setBet(found);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [card, wallet, loanDrawnAt, loanPrincipal, loanNumber]);
 
   // The bet, if the Player placed one: read now and again as often as its state needs, until nothing more can change.
   const hasBet = bet !== undefined;
@@ -538,11 +506,9 @@ export function LoanView({ card }: { card: string }) {
     </Stage>
   );
 
-  const resultSteps = trade ? (
-    <TradeSteps trade={trade} />
-  ) : bet ? (
-    <BetReceipt bet={bet} read={betRead} />
-  ) : null;
+  const pmPanel = pm && ref ? <PmPosition position={pm} loan={ref} /> : undefined;
+  const resultSteps =
+    pmPanel ?? (trade ? <TradeSteps trade={trade} /> : bet ? <BetReceipt bet={bet} read={betRead} /> : null);
   // A result: after an exit made here. A sale says its price and where the money went.
   if (result?.kind === "sold") {
     return (
@@ -590,7 +556,7 @@ export function LoanView({ card }: { card: string }) {
         name={info.name}
         imageUrl={info.imageUrl}
         mine={wallet !== undefined && info.owner === wallet.address}
-        hadTrade={trade !== undefined || bet !== undefined}
+        hadTrade={!!pm || trade !== undefined || bet !== undefined}
         exit={exit}
         exitRead={exitRead}
         steps={resultSteps ?? undefined}
@@ -672,6 +638,7 @@ export function LoanView({ card }: { card: string }) {
         loan={loan}
         trade={trade}
         receipt={borrowReceipt}
+        position={pmPanel}
         mark={mark}
         price={price}
         now={now}

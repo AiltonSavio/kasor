@@ -1,9 +1,19 @@
 import { address } from "@solana/kit";
 
-export const CC_API = "https://dev-gacha.collectorcrypt.com";
-export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? "https://api.devnet.solana.com";
-export const CHAIN = "solana:devnet";
-export const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
+export const NETWORK: "devnet" | "mainnet" =
+  process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
+
+export const CC_API =
+  NETWORK === "mainnet" ? "https://gacha.collectorcrypt.com" : "https://dev-gacha.collectorcrypt.com";
+export const RPC_URL =
+  process.env.NEXT_PUBLIC_RPC_URL ??
+  (NETWORK === "mainnet" ? "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com");
+export const CHAIN = NETWORK === "mainnet" ? "solana:mainnet" : "solana:devnet";
+export const USDC_MINT = address(
+  NETWORK === "mainnet"
+    ? "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    : "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+);
 export const USDC_FAUCET_PROGRAM = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNtxM8RBK6A");
 
 /** Pack types tried in order; the first whose machine is not empty is ripped. Stocked on devnet on 2026-11-22. */
@@ -14,9 +24,6 @@ export const FAUCET_USDC = 100n;
 
 export const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
 export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
-/** Devnet unless `NEXT_PUBLIC_NETWORK=mainnet` at build time; the Jupiter path is for mainnet and untested live. */
-export const NETWORK: "devnet" | "mainnet" =
-  process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
 
 /**
  * The one address the server's pack probes ask `generatePack` from. It holds nothing; the unpaid pack each successful probe makes
