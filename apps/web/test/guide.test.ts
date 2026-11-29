@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DECLARED_LIMITS, type Limits, SPEC_LIMITS } from "../src/lib/borrow";
 import { NETWORKS } from "../src/lib/config";
 import { centreOffset } from "../src/lib/guideCentre";
-import { createGuide, guideStepper, guideSwipe, runWithGuide } from "../src/lib/guideState";
+import { createGuide, guideStepper, guideSwipe, runWithGuide, sidewaysMove } from "../src/lib/guideState";
 import { GUIDE_STEPS, guideSteps } from "../src/lib/guideSteps";
 
 const memory = () => {
@@ -235,6 +235,13 @@ describe("swiping between steps", () => {
   it("a swipe to the left is Next and to the right is Back", () => {
     expect(guideSwipe(-80, 4)).toBe("next");
     expect(guideSwipe(90, -10)).toBe("back");
+  });
+  it("a finger moving mostly sideways is the guide's, not the browser's (no pan, no fling that would eat the next tap)", () => {
+    expect(sidewaysMove(-20, 3)).toBe(true);
+    expect(sidewaysMove(15, -10)).toBe(true);
+    // a tap's jitter, and a move up or down (a tall step scrolls), stay the browser's
+    expect(sidewaysMove(4, 1)).toBe(false);
+    expect(sidewaysMove(12, 30)).toBe(false);
   });
   it("a short or mostly vertical move is not a swipe", () => {
     expect(guideSwipe(-30, 0)).toBeUndefined();

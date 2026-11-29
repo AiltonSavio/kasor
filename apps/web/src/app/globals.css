@@ -1642,8 +1642,8 @@ html.dialog-open {
 .b-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden auto;
+  overscroll-behavior: none;
   padding: 0 var(--gutter);
 }
 
@@ -7646,8 +7646,8 @@ dialog.story::backdrop {
   /* the head row's height, less the gap above Next that the body does not reach */
   padding-bottom: calc(var(--head-h) - 14px);
   /* a step taller than the screen (a phone on its side, large system text) scrolls between the head row and Next */
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden auto;
+  overscroll-behavior: none;
   text-align: center;
 }
 
@@ -7682,9 +7682,10 @@ dialog.story::backdrop {
   margin: 14px 0 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(30px, 11.1vw, 47px);
+  font-size: clamp(30px, 10.6vw, 45px);
   line-height: 1.1;
-  white-space: nowrap;
+  /* one line at the phone's normal text size; with enlarged text it wraps, balanced, never cut */
+  text-wrap: balance;
   color: var(--ivory);
 }
 
@@ -7848,7 +7849,7 @@ dialog.story::backdrop {
   color: var(--ivory);
   font-size: clamp(20px, 6.4vw, 26px);
   font-weight: 700;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 /* step 2: the slab, and its three choices engraved under it with brass rules between them */
@@ -7858,8 +7859,10 @@ dialog.story::backdrop {
 
 .g-labels {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   margin: calc(var(--fig-h) * 0.13) 0 0;
   padding: 0;
   list-style: none;
@@ -7872,7 +7875,7 @@ dialog.story::backdrop {
 .g-labels li + li::before {
   content: "";
   display: inline-block;
-  width: clamp(28px, 11vw, 46px);
+  width: clamp(18px, 7vw, 46px);
   height: 1px;
   margin-right: 12px;
   vertical-align: middle;

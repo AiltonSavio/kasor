@@ -71,6 +71,34 @@ async function measureStep(step: number): Promise<Measured | undefined> {
 export default function Page({ params }: { params: Promise<{ step: string }> }) {
   if (process.env.NODE_ENV === "production") notFound();
   const at = Number(use(params).step) - 1;
+  // the approved screenshots wait for this mark (ui-baseline.json): the fonts, the step's images and the two images its CSS
+  // paints (the beam, the brass) are ready, so a screenshot never catches the step half drawn
+  useEffect(() => {
+    let live = true;
+    const painted = ["/vault/spot.webp", "/vault/brass.webp"].map((src) => {
+      const img = new Image();
+      img.src = src;
+      return img.decode().catch(() => undefined);
+    });
+    void (async () => {
+      await document.fonts.ready;
+      await Promise.all(painted);
+      await new Promise((r) => requestAnimationFrame(r));
+      const imgs = [...document.querySelectorAll("dialog.story img")] as HTMLImageElement[];
+      await Promise.all(imgs.map((img) => img.decode().catch(() => undefined)));
+      if (live) document.documentElement.dataset.guideReady = "1";
+    })();
+    return () => {
+      live = false;
+      delete document.documentElement.dataset.guideReady;
+    };
+  }, []);
+
+  // for scripts/check-guide.mjs: the open step, measured after it has changed the page (its 120% text pass)
+  useEffect(() => {
+    (window as { measureGuide?: () => Promise<Measured | undefined> }).measureGuide = () =>
+      measureStep(at + 1);
+  }, [at]);
   const [measure, setMeasure] = useState(false);
   const [ended, setEnded] = useState<GuideEnd>();
   const [results, setResults] = useState<Measured[]>();

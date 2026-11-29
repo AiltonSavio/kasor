@@ -43,6 +43,12 @@ const load = async (path) => {
   await send("Page.navigate", { url: `${BASE}${path}` });
   await sleep(300);
 };
+/** The system's enlarged text, as Android applies it: every element's font size, whatever unit it was set in, times 1.2. */
+const SCALE_TEXT = `(() => {
+  const all = [document.documentElement, ...document.body.querySelectorAll("*")];
+  const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+  all.forEach((el, i) => el.style.setProperty("font-size", sizes[i] * 1.2 + "px", "important"));
+})()`;
 const step = () => js(`document.querySelector("dialog.story[open] .visually-hidden")?.textContent ?? null`);
 const ended = () => js(`document.querySelector("#guide-ended")?.textContent ?? null`);
 const settle = () => sleep(450);
@@ -68,6 +74,12 @@ for (const [w, h] of VIEWPORTS) {
   }
   const tops = new Set(rows.map((r) => r.nextTop));
   check(`${w}x${h}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));
+  if (w < h) {
+    await load("/dev/guide/2");
+    await waitFor(`!!document.documentElement.dataset.guideReady`);
+    const lines = await js(`new Set([...document.querySelectorAll(".g-labels li")].map((l) => Math.round(l.getBoundingClientRect().top))).size`);
+    check(`${w}x${h}: Keep, Sell for $51 and Borrow on one line`, lines === 1, `${lines} lines`);
+  }
   if (SHOTS) {
     for (let i = 1; i <= 6; i++) {
       await load(`/dev/guide/${i}`);
@@ -76,6 +88,31 @@ for (const [w, h] of VIEWPORTS) {
       await settle();
       await tab.shot(join(SHOTS, `guide-${i}-${w}x${h}.png`));
     }
+  }
+}
+
+// 1b. the same sizes with the text at 120%: a title may wrap (balanced, at most two lines, never past the column), the head row
+// keeps its X on screen, and a step fits centred or scrolls with both ends reachable; nothing is cut off or overlaps
+for (const [w, h] of VIEWPORTS) {
+  await viewport(w, h);
+  for (let i = 1; i <= 6; i++) {
+    await load(`/dev/guide/${i}`);
+    await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+    await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
+    await settle();
+    await js(SCALE_TEXT);
+    await settle();
+    const r = await js(`window.measureGuide()`);
+    const x = await js(`(() => { const r = document.querySelector(".story-x").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; })()`);
+    const tag = `${w}x${h} at 120% text, step ${i}`;
+    check(`${tag}: the X stays on screen`, x);
+    check(`${tag}: the title fits the width in at most two lines`, r.titleFits && r.titleLines <= 2, `${r.titleLines} lines`);
+    if (r.overflows) check(`${tag}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+    else {
+      check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+      check(`${tag}: nothing reaches the head row or Next`, r.clear);
+    }
+    if (SHOTS && (w === 360 || w === 740)) await tab.shot(join(SHOTS, `guide-${i}-${w}x${h}-text120.png`));
   }
 }
 
@@ -138,6 +175,24 @@ const [x, y] = await js(`(() => { const r = document.querySelector(".g-labels li
 await tapAt(x, y);
 await settle();
 check("a tap on a choice under the Card does nothing (labels, not buttons)", (await step())?.startsWith("Step 2 of 6") && (await ended()) === null);
+// a step taller than a phone on its side scrolls under a finger moving up (the sideways-swipe guard leaves that alone)
+await viewport(740, 360);
+await load("/dev/guide/3");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await settle();
+const [bodyTop, bodyBottom] = await js(`(() => { const r = document.querySelector(".story-body").getBoundingClientRect(); return [r.top, r.bottom]; })()`);
+const fromY = bodyBottom - 10;
+await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 370, y: fromY }] });
+for (let i = 1; i <= 8; i++)
+  await send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 370 + i, y: fromY - ((fromY - bodyTop - 10) * i) / 8 }],
+  });
+await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await sleep(800);
+const scrolled = await js(`document.querySelector(".story-body").scrollTop`);
+check("740x360 step 3: a finger moving up scrolls the step", scrolled > 20, `${scrolled} px`);
+await viewport(400, 850);
 await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
 // 3. reduced motion: only a short fade, nothing that moves
