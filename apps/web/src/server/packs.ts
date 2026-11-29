@@ -180,7 +180,12 @@ export async function evaluatePacks(
   );
   const chosen = offeredPacks(list, rippable).map((p) => {
     const verdict = verdicts.get(p.code);
-    return { ...p, coreShare: verdict?.share, unsupportedObserved: verdict?.unsupportedObserved };
+    return {
+      ...p,
+      coreShare: verdict?.share,
+      coreShareFrom: verdict?.method === "pulls" || verdict?.method === "odds" ? verdict.method : undefined,
+      unsupportedObserved: verdict?.unsupportedObserved,
+    };
   });
   return { packs: chosen, complete };
 }

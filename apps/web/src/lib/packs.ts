@@ -105,6 +105,8 @@ export type Pack = {
   tiers: Tier[];
   /** Estimated share of pulls eligible for borrowing, when the samples support a rate. */
   coreShare?: number;
+  /** What `coreShare` rests on: "pulls" only when at least `MIN_STATED_PULLS` recent pulls state their standard, else the tier sample. */
+  coreShareFrom?: "pulls" | "odds";
   unsupportedObserved?: true;
 };
 

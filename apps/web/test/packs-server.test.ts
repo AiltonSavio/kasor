@@ -359,6 +359,7 @@ describe("the checked-in Core verdicts", () => {
     expect(pokemon).toMatchObject({ unsupportedObserved: true });
     expect(pokemon?.coreShare).toBeUndefined();
     expect(packs.find((pack) => pack.code === "eipokemon_25")?.coreShare).toBeCloseTo(0.9999, 6);
+    expect(packs.find((pack) => pack.code === "eipokemon_25")?.coreShareFrom).toBe("odds");
   });
 
   it("lists every devnet machine the app could offer when it was written, so a cold start sends no Core check", async () => {

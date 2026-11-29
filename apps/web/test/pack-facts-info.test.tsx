@@ -18,7 +18,11 @@ describe("every pack's facts line has its (i)", () => {
     expect(text(html)).not.toMatch(/you can’t borrow against/);
   });
   it("one with pulls that cannot be borrowed against says so too", () => {
-    const html = renderToStaticMarkup(<CoreNote pack={{ ...pack, coreShare: 0.98 }} />);
-    expect(text(html)).toMatch(/about 1 in 50 pulls may yield a Card you can’t borrow against/);
+    const html = renderToStaticMarkup(
+      <CoreNote pack={{ ...pack, coreShare: 0.98, coreShareFrom: "pulls" }} />,
+    );
+    expect(text(html)).toMatch(
+      /About 1 in 50 pulls here is a compressed Card\. You can keep or sell them back, but not borrow against them/,
+    );
   });
 });
