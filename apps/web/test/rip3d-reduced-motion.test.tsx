@@ -13,7 +13,6 @@ const props = (over: Partial<Rip3DProps> = {}): Rip3DProps => ({
   card: undefined,
   accent: "#ffab00",
   getSlabRect: () => undefined,
-  getFloorRect: () => undefined,
   onHandOver: () => {},
   onDone: () => {},
   ...over,

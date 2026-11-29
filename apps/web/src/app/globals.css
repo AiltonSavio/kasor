@@ -4418,7 +4418,7 @@ body:has(.pinned-bar) {
 }
 
 .rip3d-door-glow {
-  opacity: 0.9;
+  opacity: 1;
   -webkit-mask-image: url("/rip/stage-glow.webp");
   mask-image: url("/rip/stage-glow.webp");
   mask-mode: luminance;
@@ -4441,16 +4441,6 @@ body:has(.pinned-bar) {
 
 .rip3d-reflection.gone {
   opacity: 0;
-}
-
-.rip3d-floor {
-  position: absolute;
-  pointer-events: none;
-}
-
-.rip3d-floor .floor {
-  inset: 0;
-  height: 100%;
 }
 
 .rip3d-glow {

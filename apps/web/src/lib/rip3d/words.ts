@@ -28,15 +28,16 @@ export function ripLine(s: {
 const FILL: Record<PurchaseStage, number> = { paying: 0.3, opening: 0.55, pricing: 0.75, delivered: 0.9 };
 
 /**
- * The slim brass progress line under the pack: how far the purchase is, until the Card is ready. Its label shows while the pack
- * is paid for and whenever no instruction is on screen, so there is one instruction at a time.
+ * The slim brass progress line under the pack: how far the purchase is, while it is paid for and, after the tear, while the
+ * Card is still on its way. Hidden while the swipe prompt shows (the picked Ready mockup has none). Its label shows while the
+ * pack is paid for and whenever no instruction is on screen, so there is one instruction at a time.
  */
 export function ripProgress(
   stage: PurchaseStage | undefined,
   cardReady: boolean,
   line: string | undefined,
 ): { fill: number; label?: string } | undefined {
-  if (!stage || cardReady) return undefined;
+  if (!stage || cardReady || line === TEAR_PROMPT) return undefined;
   const labelled = stage === "paying" || line === undefined;
   return labelled ? { fill: FILL[stage], label: RIP_PROGRESS_LABEL } : { fill: FILL[stage] };
 }

@@ -12,7 +12,6 @@ import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
 import { type PurchaseStage, ripLine, ripProgress } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
-import { Floor } from "../Floor";
 import { PackFace } from "../PackArt";
 
 type Entry = typeof import("./entry");
@@ -55,8 +54,6 @@ export type Rip3DProps = {
   from?: Rect;
   /** The live line already displayed by the Reveal. */
   getTickerText?: () => string;
-  /** The Reveal's grid floor in pixels, read every frame: the stage shows the same floor from the start. */
-  getFloorRect: () => Rect | undefined;
   /** The slab is at rest on the Reveal's place: show the Reveal beneath now. */
   onHandOver: () => void;
   /** The overlay has faded: unmount it. */
@@ -88,7 +85,6 @@ export function Rip3D(p: Rip3DProps) {
   const white = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
-  const floor = useRef<HTMLDivElement>(null);
   const flat = useRef<HTMLDivElement>(null);
   const reflection = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<Scene>(undefined);
@@ -340,15 +336,6 @@ export function Rip3D(p: Rip3DProps) {
               fallBack();
             });
         }
-        const fr = cur.getFloorRect();
-        if (fr && floor.current) {
-          const st = floor.current.style;
-          st.left = `${fr.left}px`;
-          st.top = `${fr.top}px`;
-          st.width = `${fr.width}px`;
-          st.height = `${fr.height}px`;
-          st.display = "block";
-        }
         const t0 = performance.now();
         // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
         if (shown.current) sc.update(now);
@@ -411,8 +398,8 @@ export function Rip3D(p: Rip3DProps) {
           // One CSS transition each, started once: no style writes on the page for the rest of the fade.
           if (!fadeStarted) {
             fadeStarted = true;
-            for (const el of [ground.current, floor.current]) {
-              if (!el) continue;
+            const el = ground.current;
+            if (el) {
               el.style.transition = `opacity ${BACKDROP_FADE_MS}ms linear`;
               el.style.opacity = "0";
             }
@@ -534,11 +521,6 @@ export function Rip3D(p: Rip3DProps) {
       >
         <PackFace src={art} price={p.price} category={p.category} />
       </div>
-      {mode === "3d" ? (
-        <div ref={floor} className="rip3d-floor" style={{ display: "none" }}>
-          <Floor />
-        </div>
-      ) : null}
       {stage.flatPack ? (
         <div
           ref={flat}

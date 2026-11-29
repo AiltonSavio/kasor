@@ -174,7 +174,6 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
       from={active.from?.rect}
       reducedMotion={reduced}
       getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
-      getFloorRect={() => undefined}
       getTickerText={() => line}
       onHandOver={() => undefined}
       onDone={onDone}

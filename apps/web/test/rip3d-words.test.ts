@@ -46,8 +46,12 @@ describe("the progress line under the pack", () => {
     expect(ripProgress("paying", false, undefined)?.label).toBe("Opening your pack");
     expect(ripProgress("opening", false, undefined)?.label).toBe("Opening your pack");
   });
-  it("has no label while the swipe prompt is shown: one instruction at a time", () => {
-    expect(ripProgress("opening", false, TEAR_PROMPT)?.label).toBeUndefined();
+  it("is hidden while the swipe prompt is shown, as in the picked Ready mockup", () => {
+    expect(ripProgress("opening", false, TEAR_PROMPT)).toBeUndefined();
+    expect(ripProgress("pricing", false, TEAR_PROMPT)).toBeUndefined();
+  });
+  it("comes back after the tear while the Card is still on its way", () => {
+    expect(ripProgress("pricing", false, undefined)).toEqual({ fill: 0.75, label: "Opening your pack" });
   });
   it("is gone once the Card is ready, and when there is no purchase (the dev screen)", () => {
     expect(ripProgress("delivered", true, undefined)).toBeUndefined();

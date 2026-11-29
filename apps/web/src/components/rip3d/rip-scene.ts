@@ -98,7 +98,7 @@ const STRIP_ROWS = 4;
  */
 const LINE_V = POUCH.tearV - 0.03 / POUCH.height;
 const LINE_HALF_V = 0.028 / POUCH.height;
-const LINE_SPAN = 0.68;
+const LINE_SPAN = 0.72;
 const LINE_SEGMENTS = COLS;
 const LINE_LIFT = 0.006;
 
@@ -1267,26 +1267,27 @@ function tearLineMesh(): {
     },
     vertexShader:
       "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    // About 20 ivory dashes after a chevron at the left end (the way to swipe), each with a dark halo so it reads on light and
-    // dark foils alike. Where the hint is, the dashes are a little thicker and brighter; the right end fades into the foil.
+    // About 13 bold ivory dashes after a chevron at the left end (the way to swipe), as in the picked mockup: each with a dark edge
+    // and a soft shaded band along the line, so it reads on silver and gold alike. Where the hint is, the dashes thicken a little.
     fragmentShader: `uniform vec3 ink; uniform vec3 halo; uniform float opacity; uniform float hintAt; uniform float hintStrength;
       varying vec2 vUv;
       void main() {
         float k = hintStrength * exp(-pow((vUv.x - hintAt) / 0.08, 2.0));
         float y = abs(vUv.y - 0.5) * 2.0;
-        float along = fract((vUv.x - 0.07) * 20.0);
-        float dash = step(0.07, vUv.x) * smoothstep(0.0, 0.06, along) * (1.0 - smoothstep(0.5, 0.56, along));
-        float core = dash * (1.0 - smoothstep(0.24 + 0.08 * k, 0.32 + 0.1 * k, y));
-        float rim = dash * (1.0 - smoothstep(0.36, 0.66, y));
+        float along = fract((vUv.x - 0.07) * 13.0);
+        float dash = step(0.07, vUv.x) * smoothstep(0.0, 0.04, along) * (1.0 - smoothstep(0.58, 0.62, along));
+        float core = dash * (1.0 - smoothstep(0.26 + 0.06 * k, 0.32 + 0.08 * k, y));
+        float rim = dash * (1.0 - smoothstep(0.4, 0.62, y));
+        float band = (1.0 - smoothstep(0.45, 1.0, y)) * step(0.0, vUv.x);
         float cx = (vUv.x - 0.005) / 0.04;
         float inside = step(0.0, cx) * step(cx, 1.0);
         float d = abs(cx - (1.0 - y));
-        float chevron = inside * (1.0 - smoothstep(0.16, 0.26, d)) * (1.0 - smoothstep(0.85, 0.9, y));
-        float chevronRim = inside * (1.0 - smoothstep(0.3, 0.5, d)) * (1.0 - smoothstep(0.9, 0.98, y));
+        float chevron = inside * (1.0 - smoothstep(0.22, 0.3, d)) * (1.0 - smoothstep(0.85, 0.9, y));
+        float chevronRim = inside * (1.0 - smoothstep(0.34, 0.5, d)) * (1.0 - smoothstep(0.9, 0.98, y));
         float c = max(core, chevron);
-        float h = max(rim, chevronRim);
+        float h = max(max(rim, chevronRim) * 0.75, band * 0.24);
         float ends = 1.0 - smoothstep(0.96, 1.0, vUv.x);
-        gl_FragColor = vec4(mix(halo, ink, c), max(c, 0.6 * h) * ends * opacity * (0.85 + 0.15 * k));
+        gl_FragColor = vec4(mix(halo, ink, c), max(c, h) * ends * opacity * (0.9 + 0.1 * k));
         #include <colorspace_fragment>
       }`,
   });
