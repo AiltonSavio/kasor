@@ -92,3 +92,11 @@ export function betRange(range: { min: bigint; max: bigint }): { min: bigint; ma
   const min = range.min > MIN_ORDER ? range.min : MIN_ORDER;
   return min > range.max ? undefined : { min, max: range.max };
 }
+
+/** A number of contracts as the Player reads it: "14.32", at most two decimals, none when whole. */
+export function formatContracts(micro: bigint): string {
+  const hundredths = micro / 10_000n;
+  const whole = hundredths / 100n;
+  const frac = (hundredths % 100n).toString().padStart(2, "0").replace(/0$/, "");
+  return frac === "" || frac === "0" ? `${whole}` : `${whole}.${frac}`;
+}

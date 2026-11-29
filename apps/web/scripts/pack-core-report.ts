@@ -207,13 +207,10 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
     }
     const cell = (t: string) => (r.tiers[t]?.n ? `${r.tiers[t].core}/${r.tiers[t].n}` : "none");
     const other = Object.entries(r.pulls.other).map(([k, v]) => `${k} ${v}`).join(", ") || "-";
-    const notCore = Object.values(r.pulls.other).reduce((a, b) => a + b, 0);
-    const v = coreVerdict({
-      pulls: { supported: r.pulls.core, unsupported: notCore, unknown: r.pulls.unknown },
-      tiers: (Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[]).map((tier) => ({ tier, supported: r.tiers[tier]?.core ?? 0, n: r.tiers[tier]?.n ?? 0 })),
-      odds: r.odds,
-    });
-    const rule = v.shown === undefined ? "unknown" : `${v.shown ? "SHOWN" : "hidden"} ${Math.round((v.share ?? 0) * 100)}% by ${v.method}`;
+    const v = verdictsOf(r).pnft;
+    let rule = "unknown";
+    if (v?.unsupportedObserved) rule = "SHOWN by odds; unsupported pull observed, rate unknown";
+    else if (v?.share !== undefined) rule = `${v.shown ? "SHOWN" : "hidden"} ${pct(v.share, 1)} by ${v.method}`;
     lines.push(
       `| ${r.code} | $${r.price} | ${cell("common")} | ${cell("uncommon")} | ${cell("rare")} | ${cell("epic")} | ${weight ? pct(expected, weight) : "-"} | ${r.pulls.core}/${r.pulls.n} (${pct(r.pulls.core, r.pulls.n)}) | ${other} | ${rule} |`,
     );
@@ -232,7 +229,12 @@ function verdictsOf(r: Row) {
   const decide = (pnftOn: boolean) => {
     const pnftPulls = pnftOn && confirmed ? 0 : r.pulls.pnft;
     const v = coreVerdict({
-      pulls: { supported: r.pulls.core - pnftPulls, unsupported: notCore + pnftPulls, unknown: r.pulls.unknown },
+      pulls: {
+        supported: r.pulls.core - pnftPulls,
+        unsupported: notCore + (pnftOn ? 0 : pnftPulls),
+        unconfirmedPnft: pnftOn ? pnftPulls : 0,
+        unknown: r.pulls.unknown,
+      },
       tiers: tierKeys.map((tier) => ({
         tier,
         supported: (r.tiers[tier]?.core ?? 0) - (pnftOn ? 0 : (r.tiers[tier]?.pnft ?? 0)),

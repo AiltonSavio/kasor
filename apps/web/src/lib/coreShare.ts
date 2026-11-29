@@ -6,14 +6,22 @@ export const CORE_SHARE_MIN = 0.9;
 export const MIN_STATED_PULLS = 20;
 
 /** Pulls by whether the program can hold them: `supported` is a Core asset or a pNFT, `unsupported` is anything else (a compressed NFT, say). */
-export type PullCounts = { supported: number; unsupported: number; unknown: number };
+export type PullCounts = {
+  supported: number;
+  unsupported: number;
+  unknown: number;
+  /** Included in stated pulls for the eligibility threshold. Their rule set was not confirmed. */
+  unconfirmedPnft?: number;
+};
 export type TierShare = { tier: TierKey; supported: number; n: number };
 
 export type CoreVerdict = {
   /** Undefined when nothing could be decided: unknown is neither shown nor hidden. */
   shown: boolean | undefined;
-  /** The share of the pack's pulls the program can hold, 0 to 1. */
-  share: number | undefined;
+  /** Estimated supported share, omitted if the estimate conflicts with an observed unsupported pull. */
+  share?: number;
+  /** A recent unsupported pull is known, but its frequency cannot be estimated from the samples. */
+  unsupportedObserved?: true;
   method: "pulls" | "odds" | "unknown";
 };
 
@@ -34,7 +42,9 @@ export function coreVerdict(input: {
     share,
     method,
   });
-  const stated = input.pulls ? input.pulls.supported + input.pulls.unsupported : 0;
+  const stated = input.pulls
+    ? input.pulls.supported + input.pulls.unsupported + (input.pulls.unconfirmedPnft ?? 0)
+    : 0;
   if (input.pulls && stated >= MIN_STATED_PULLS) return decided(input.pulls.supported / stated, "pulls");
 
   let weighted = 0;
@@ -46,7 +56,13 @@ export function coreVerdict(input: {
       weight += odds;
     }
   }
-  if (weight > 0) return decided(weighted / weight, "odds");
+  if (weight > 0) {
+    // All sampled tier cards qualify, but the sparse winners feed can still prove an exception.
+    if (weighted === weight && input.pulls && input.pulls.unsupported > 0) {
+      return { shown: true, method: "odds", unsupportedObserved: true };
+    }
+    return decided(weighted / weight, "odds");
+  }
   return { shown: undefined, share: undefined, method: "unknown" };
 }
 
