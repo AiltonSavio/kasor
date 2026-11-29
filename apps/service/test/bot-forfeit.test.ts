@@ -751,7 +751,8 @@ describe("the switch counts an unbroken run of unknown answers", () => {
     expect(h.events("loan-forfeit-sent")).toHaveLength(0);
     await advance(h, startOfRun + WAIT);
     expect(h.events("loan-forfeit-sent")).toHaveLength(1);
-  });
+    // it ticks through a simulated week, about 4 s on an idle laptop, so the default 5 s fails it under load
+  }, 30_000);
 
   it("any valid Quote that is not under the debt starts the count again", async () => {
     const h = await discovered({}, { forfeitWhenUnknownAfterSecs: WAIT });
