@@ -8,11 +8,11 @@ const DEV_SIGNATURE =
 import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
-import { BetReceipt } from "@/components/BetReceipt";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackScreen } from "@/components/PackScreen";
+import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareNotice } from "@/components/ShareNotice";
@@ -287,25 +287,27 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           price={21_250_000n}
           received={5_160_000n}
           receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
-        >
-          {new URLSearchParams(window.location.search).has("bet") ? (
-            <BetReceipt
-              bet={devBet}
-              read={{
-                state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
-                canClaim: false,
-                announcedContractsMicro: 10_830_000n,
-                figures: {
-                  entryPriceUsd: 460_000n,
-                  markPriceUsd: null,
-                  valueUsd: null,
-                  pnlUsd: 5_720_000n,
-                  paysIfRightUsd: 10_830_000n,
-                },
-              }}
-            />
-          ) : null}
-        </SoldView>
+          tail={
+            new URLSearchParams(window.location.search).has("bet")
+              ? receiptTail({
+                  bet: devBet,
+                  devnet: true,
+                  read: {
+                    state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
+                    canClaim: false,
+                    announcedContractsMicro: 10_830_000n,
+                    figures: {
+                      entryPriceUsd: 460_000n,
+                      markPriceUsd: null,
+                      valueUsd: null,
+                      pnlUsd: 5_720_000n,
+                      paysIfRightUsd: 10_830_000n,
+                    },
+                  },
+                })
+              : undefined
+          }
+        />
         <CardData card={reveal.card.address} />
       </div>
     );

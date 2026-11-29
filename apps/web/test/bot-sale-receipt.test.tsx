@@ -58,8 +58,7 @@ describe("the Bot's sale states its whole split", () => {
 
   it("a give-up paid to the wallet reads as received", () => {
     const words = text(screen(undefined, { ...botSale, caller: "P", toClaim: false }));
-    expect(words).toContain("You gave up the Card.");
-    expect(words).toContain("You received $17.39");
+    expect(words).toContain("Paid to you $17.39");
   });
 });
 

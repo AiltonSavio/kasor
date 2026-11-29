@@ -82,7 +82,8 @@ export function CardScreen({ card }: { card: string }) {
         if (fromRip.current) throw new Error("the chain has not caught up with the rip");
         // Sold from this browser: the record says what was received. Otherwise the loan view says what it can.
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
-        if (sale)
+        // A sale that repaid a Loan is read from the chain: its share may be waiting in Collect, which the record does not know.
+        if (sale && sale.price === undefined)
           return setLoaded({
             kind: "sold",
             name: sale.name,
@@ -91,7 +92,7 @@ export function CardScreen({ card }: { card: string }) {
             received: BigInt(sale.refund),
             signature: sale.signature,
           });
-        return setLoaded({ kind: "other" });
+        return setLoaded(sale ? { kind: "loan" } : { kind: "other" });
       }
       ripMark("screen-read");
       setLoaded({

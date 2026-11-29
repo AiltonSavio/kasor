@@ -42,7 +42,7 @@ describe("a sold Card says what it sold for and where the money went", () => {
     expect(words).toContain("Sold for $21.25");
     expect(words).not.toContain("Sold for $5.16");
     expect(words).toMatch(/Loan repaid \u2212\$16\.09/);
-    expect(words).toMatch(/You received \$5\.16/);
+    expect(words).toMatch(/Paid to you \$5\.16/);
     expect(html).toContain('aria-label="Back to Your Cards"');
   });
 
@@ -50,6 +50,6 @@ describe("a sold Card says what it sold for and where the money went", () => {
     const words = text(renderToStaticMarkup(<SoldView card="c" name="Slowbro" received={51_000_000n} />));
     expect(words).toContain("Sold for $51");
     expect(words).not.toContain("Loan repaid");
-    expect(words).toMatch(/You received \$51/);
+    expect(words).toMatch(/Paid to you \$51/);
   });
 });
