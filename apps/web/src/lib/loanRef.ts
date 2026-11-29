@@ -21,9 +21,9 @@ export const loanKey = (prefix: string, ref: Pick<LoanRef, "card" | "loanNumber"
 const LAST = (card: string) => `card-margin:last-loan:${card}`;
 
 /** Remembers the latest Loan of a Card, for its screen once the Loan has closed and its account is gone. */
-export function rememberLastLoan(ref: LoanRef, storage: Pick<Storage, "setItem"> = localStorage): void {
+export function rememberLastLoan(ref: LoanRef, storage?: Pick<Storage, "setItem">): void {
   try {
-    storage.setItem(
+    (storage ?? localStorage).setItem(
       LAST(ref.card),
       JSON.stringify({ loanNumber: String(ref.loanNumber), drawnAt: ref.drawnAt?.toString() }),
     );
@@ -32,12 +32,9 @@ export function rememberLastLoan(ref: LoanRef, storage: Pick<Storage, "setItem">
   }
 }
 
-export function lastLoan(
-  card: string,
-  storage: Pick<Storage, "getItem"> = localStorage,
-): LoanRef | undefined {
+export function lastLoan(card: string, storage?: Pick<Storage, "getItem">): LoanRef | undefined {
   try {
-    const raw = storage.getItem(LAST(card));
+    const raw = (storage ?? localStorage).getItem(LAST(card));
     if (!raw) return undefined;
     const r = JSON.parse(raw) as { loanNumber?: string; drawnAt?: string };
     if (r.loanNumber === undefined) return undefined;

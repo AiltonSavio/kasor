@@ -235,6 +235,8 @@ export function CardsScreen() {
           owed: item.loan.principal + item.loan.fee,
           deadline: item.loan.deadline,
           pnl: undefined,
+          over:
+            !!pm.claim || (walletSides?.owner === owner && !!walletSides?.closed[`${pm.market}:${pm.side}`]),
           question: pm.title,
           outcome: { label: pm.side.toUpperCase(), tone: outcomeTone(pm.side) },
         });
@@ -436,10 +438,7 @@ export function CardsScreen() {
                 tone={positionsState === "flat" ? undefined : positionsState}
                 value={
                   rows.some(
-                    (r) =>
-                      (r.kind === "bet" || r.kind === "loose-bet") &&
-                      r.pnl === undefined &&
-                      !(r.kind === "loose-bet" && r.over),
+                    (r) => (r.kind === "bet" || r.kind === "loose-bet") && r.pnl === undefined && !r.over,
                   )
                     ? "—"
                     : `${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`

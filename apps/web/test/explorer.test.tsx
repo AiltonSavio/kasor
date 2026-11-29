@@ -8,7 +8,7 @@ import { PerpLoan } from "../src/components/PerpLoan";
 import { PredictionLoan } from "../src/components/PredictionLoan";
 import { SoldView } from "../src/components/SoldView";
 import { explorerTxUrl } from "../src/lib/explorer";
-import { loadReceipt, saveReceipt } from "../src/lib/receipts";
+import { loadLoanReceipt, loadReceipt, saveLoanReceipt, saveReceipt } from "../src/lib/receipts";
 
 const COLLECT_SIG =
   "3v4E8L51TvbzmQsbCQRGL8Q8UXr9Jf4ceK2jvi9uuq3RJCbCXMuK6xGEhKpTr21xtdFAF7u1Tb29aA63SqnM2fp8";
@@ -73,6 +73,25 @@ describe("the signatures the app keeps for its screens", () => {
     expect(loadReceipt("CARD1", "purchase", store)).toEqual({ signature: SIG, network: "devnet" });
     expect(loadReceipt("CARD1", "sale", store)).toBeUndefined();
     expect(loadReceipt("CARD2", "purchase", store)).toBeUndefined();
+  });
+  it("can continue from a confirmed Borrow when the browser denies access to localStorage itself", () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+    const ref = { card: "C", loanNumber: 1n };
+    try {
+      expect(() => saveLoanReceipt(ref, "borrow", SIG)).not.toThrow();
+      expect(loadLoanReceipt(ref, "borrow")).toBeUndefined();
+      expect(() => saveReceipt("C", "collect", SIG)).not.toThrow();
+      expect(loadReceipt("C", "collect")).toBeUndefined();
+    } finally {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
   });
   it("keeps nothing for a value that is not a signature, and survives unreadable storage", () => {
     const store = memory();

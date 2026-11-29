@@ -22,6 +22,7 @@ export type BetRow = Base &
     kind: "bet";
     /** Undefined until the bet's marks have been read: no figure is shown, rather than a stale or invented one. */
     pnl: bigint | undefined;
+    over?: boolean;
     owed: bigint;
     question: string;
     outcome: RowOutcome;
