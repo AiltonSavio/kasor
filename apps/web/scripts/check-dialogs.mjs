@@ -108,14 +108,23 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Page.navigate", { url: BASE });
-  if (!(await waitFor(`!!document.querySelector(".pack-title") && [...document.querySelectorAll(".pack-img")].every((i) => i.complete)`))) {
+  if (!(await waitFor(`!!document.querySelector(".pack-title") && [...document.querySelectorAll(".pack-img img")].every((i) => i.complete)`))) {
     check(`${label}: the first screen loads`, false);
     continue;
   }
+  // the header shows a placeholder wallet until the page has hydrated and found no saved wallet
+  await waitFor(`/Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000);
   await sleep(1200);
   for (const [name, opener] of Object.entries(OPENERS)) {
     const tag = `${label} ${name}`;
-    const before = await js(PAGE);
+    // live figures and images may still be arriving: measure once the page has stopped moving
+    let before = await js(PAGE);
+    for (let i = 0; i < 20; i++) {
+      await sleep(600);
+      const again = await js(PAGE);
+      if (again === before) break;
+      before = again;
+    }
     await js(`(${opener}).focus()`);
     await js(`(${opener}).click()`);
     const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
@@ -190,8 +199,9 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   }
 }
 
-// The first-time guide, reopened from "How it works" in the footer: six steps, a counter, Back and Next, Skip on every
-// step, fits the window, closes on Skip.
+// The guide ("How it works", a full-screen story), reopened from the footer: six steps announced as "Step N of 6: title",
+// Back and Next, the X on every step, fits the window, closes on the X. (Skip belongs to the purchase's first run only.)
+const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[aria-live]")?.textContent?.match(/^Step \\d of 6/)?.[0] ?? null`;
 for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Page.navigate", { url: BASE });
@@ -202,23 +212,21 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   check(`${label} guide: "How it works" in the footer opens it`, opened);
   if (!opened) continue;
   await sleep(500);
-  if (!mobile) {
-    const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
-    check(`${label} guide: a centred modal on a desktop`, Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0, `${Math.round(m.width)}px wide`);
-  }
+  const full = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ w: r.width, h: r.height, vw: innerWidth, vh: innerHeight }); })()`));
+  check(`${label} guide: a full-screen story (the page's own scrollbar may take up to 20px)`, full.w >= full.vw - 20 && full.h >= full.vh - 1, `${Math.round(full.w)}x${Math.round(full.h)} in ${full.vw}x${full.vh}`);
   let allSteps = true;
   let skipEverywhere = true;
   for (let i = 1; i <= 6; i++) {
-    const st = JSON.parse(await js(`JSON.stringify({ counter: document.querySelector(".guide-counter")?.textContent, skip: !!document.querySelector(".guide-skip"), top: document.querySelector("dialog[open]").getBoundingClientRect().top, bottom: document.querySelector("dialog[open]").getBoundingClientRect().bottom, vh: innerHeight, scrolls: (() => { const b = document.querySelector("dialog[open] .dialog-body"); return b.scrollHeight > b.clientHeight + 1; })() })`));
+    const st = JSON.parse(await js(`JSON.stringify({ counter: ${GUIDE_COUNTER}, skip: !!document.querySelector('dialog[open] .story-x'), top: document.querySelector("dialog[open]").getBoundingClientRect().top, bottom: document.querySelector("dialog[open]").getBoundingClientRect().bottom, vh: innerHeight, scrolls: (() => { const b = document.querySelector("dialog[open] .story-body"); return b.scrollHeight > b.clientHeight + 1; })() })`));
     allSteps &&= st.counter === `Step ${i} of 6` && st.bottom <= st.vh + 0.5 && st.top >= 0;
     skipEverywhere &&= st.skip;
     if (i === 3) await shot(`guide-step-3-${label}.png`);
-    if (i < 6) await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent === "Next").click()`);
+    if (i < 6) await js(`document.querySelector("dialog[open] .story-next").click()`);
   }
   check(`${label} guide: six steps with a counter, each inside the window`, allSteps);
-  check(`${label} guide: Skip is on every step`, skipEverywhere);
-  await js(`[...document.querySelectorAll(".guide-skip")][0].click()`);
-  check(`${label} guide: Skip closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`));
+  check(`${label} guide: the X is on every step`, skipEverywhere);
+  await js(`document.querySelector("dialog[open] .story-x").click()`);
+  check(`${label} guide: the X closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`));
 }
 
 // The guide on a phone, with real touch input: a tap on each of its buttons (Next, Back, the X, Close) does what a click does.
@@ -248,20 +256,15 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     return hit;
   };
   const opener = `[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`;
-  const counter = () => js(`document.querySelector(".guide-counter")?.textContent ?? null`);
+  const counter = () => js(GUIDE_COUNTER);
   await js(opener);
   check("390x844 guide, real touch: it opens", await waitFor(`document.querySelectorAll("dialog[open]").length === 1`));
   await tap(`b.textContent === "Next"`);
   check("390x844 guide, real touch: a tap on Next goes to step 2", (await counter()) === "Step 2 of 6", String(await counter()));
-  await tap(`b.textContent === "Back"`);
+  await tap(`b.getAttribute("aria-label") === "Back"`);
   check("390x844 guide, real touch: a tap on Back returns to step 1", (await counter()) === "Step 1 of 6", String(await counter()));
   await tap(`b.getAttribute("aria-label") === "Close"`);
   check("390x844 guide, real touch: a tap on the X closes it", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 3000));
-  await sleep(400);
-  await js(opener);
-  await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
-  await tap(`b.classList.contains("guide-skip")`);
-  check("390x844 guide, real touch: a tap on Skip (Close) closes it", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 3000));
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 }
 
@@ -297,7 +300,7 @@ if (packs.packs?.[0]) {
     const label = `${w}x${h}`;
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
     await send("Page.navigate", { url: `${BASE}/packs/${packs.packs[0].code}` });
-    const loaded = await waitFor(`document.querySelectorAll(".grid-card").length >= 8`, 45000);
+    const loaded = await waitFor(`document.querySelectorAll(".grid-card[data-address]").length >= 8`, 45000);
     check(`${label} pack grid: loads its cards`, loaded);
     if (!loaded) continue;
     await sleep(1500);
@@ -375,6 +378,8 @@ if (process.env.WITH_WALLET) {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Page.navigate", { url: BASE });
   ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
+  // the header shows a placeholder wallet while the saved one is restored: wait for the settled Connect wallet button
+  await waitFor(`/Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000);
   ok("wallet: before connecting, the header has no Your Cards", await js(`!/Your Cards/.test(document.querySelector(".site-header").innerText)`));
   // a throwaway demo wallet, created in this profile's storage by the app itself, with its starter funds
   await js(`document.querySelector(".site-header .pill").click()`);
@@ -402,7 +407,7 @@ if (process.env.WITH_WALLET) {
   const menuState = `JSON.stringify({ open: !!document.querySelector('[role="menu"]'), dialog: document.querySelectorAll("dialog[open]").length, items: [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent), expanded: ${pill}.getAttribute("aria-expanded"), pillFocused: document.activeElement === ${pill}, navVisible: !!document.querySelector(".site-header nav.links")?.offsetParent })`;
   const menu = async () => JSON.parse(await js(menuState));
   let m = await menu();
-  ok("wallet: on a phone the navbar has no Your Cards, even when connected", !m.navVisible, JSON.stringify(m));
+  ok("wallet: on a phone the navbar shows Your Cards once connected", m.navVisible, JSON.stringify(m));
   await js(`${pill}.click()`);
   await sleep(300);
   m = await menu();
@@ -435,10 +440,10 @@ if (process.env.WITH_WALLET) {
   await js(`document.querySelector(".carousel-viewport").focus()`);
   await js(`document.querySelector(".btn.rip").click()`);
   // the first purchase on this device shows the guide before any approval: step through to the end and carry on
-  ok("wallet: the first purchase shows the guide", await waitFor(`!!document.querySelector("dialog[open] .guide-counter")`));
-  for (let i = 0; i < 5; i++) await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent === "Next").click()`);
-  ok("wallet: the last step offers to continue to the pack", await waitFor(`[...document.querySelectorAll(".guide-actions .btn")].some((b) => b.textContent.includes("Continue to my pack"))`));
-  await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => b.textContent.includes("Continue to my pack")).click()`);
+  ok("wallet: the first purchase shows the guide", await waitFor(`!!document.querySelector("dialog[open] .story-next")`));
+  for (let i = 0; i < 5; i++) await js(`document.querySelector("dialog[open] .story-next").click()`);
+  ok("wallet: the last step offers Got it to carry on with the purchase", await waitFor(`document.querySelector("dialog[open] .story-next")?.textContent === "Got it"`));
+  await js(`document.querySelector("dialog[open] .story-next").click()`);
   const landed = await waitFor(`location.pathname.startsWith("/cards/") && !!document.querySelector(".pinned-bar")`, 120000);
   ok("wallet: a rip lands on the owned Card screen", landed);
   if (landed) {
@@ -447,8 +452,13 @@ if (process.env.WITH_WALLET) {
       await sleep(1500);
       const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed" })`));
       ok(`${label} owned Card: the page's bottom padding is at least the bar's height`, !pad.fixed || pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
-      await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
-      await sleep(600);
+      for (let last = -1, i = 0; i < 20; i++) {
+        await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+        await sleep(600);
+        const h = await js(`document.documentElement.scrollHeight`);
+        if (h === last) break;
+        last = h;
+      }
       const gap = await js(`(() => { const b = document.querySelector(".pinned-bar"); const f = document.querySelector(".site-foot").getBoundingClientRect(); const r = b.getBoundingClientRect(); return getComputedStyle(b).position === "fixed" ? Math.round(r.top - f.bottom) : Math.round(f.top - r.bottom); })()`);
       ok(`${label} owned Card: the end of the page clears the bar`, gap >= 12, `${gap}px`);
       await js(`window.scrollTo({ top: 0, behavior: "instant" })`);

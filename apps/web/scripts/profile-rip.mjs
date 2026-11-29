@@ -28,8 +28,9 @@ const fail = async (why) => {
   process.exit(1);
 };
 
-if (!(await waitFor(`!!${RIP} && /Balance \\$/.test(document.body.innerText)`, 90_000))) {
-  await fail("the pack's page did not show a Rip button and a balance (is a demo wallet connected in this browser?)");
+// The footer no longer shows a balance: a connected wallet shows as its short address in the header button.
+if (!(await waitFor(`!!${RIP} && /…/.test(document.querySelector(".site-header .pill")?.textContent ?? "")`, 90_000))) {
+  await fail("the pack's page did not show a Rip button and a connected wallet (is a demo wallet connected in this browser?)");
 }
 // the guide of a first purchase is not what is measured
 await js(`localStorage.setItem("card-margin:guide-seen", "1")`);
