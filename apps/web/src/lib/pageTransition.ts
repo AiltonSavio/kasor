@@ -13,17 +13,33 @@ export function pathChanged(): void {
   waiting?.();
 }
 
+let covers = 0;
+
+/**
+ * Something covers the whole window (the rip): until the returned function is called, a page change under it is no View
+ * Transition. A transition captures the window, the cover included, and cross-fades and shifts all of it.
+ */
+export function coverPage(): () => void {
+  covers++;
+  let covering = true;
+  return () => {
+    if (covering) covers--;
+    covering = false;
+  };
+}
+
 /**
  * Runs `go` (a navigation) as a View Transition: the old page is captured, `go` runs, and the browser cross-fades to the page
  * that arrives. `hero` is the picture that travels to the next page as the shared element with that name. Where view
- * transitions do not exist, `go` simply runs. The wait for the new path is capped at 1.5 s.
+ * transitions do not exist, or while something covers the page (`coverPage`), `go` simply runs. The wait for the new path is
+ * capped at 1.5 s.
  */
 export function runPageTransition(
   go: () => void,
   opts: { back?: boolean; hero?: { el: HTMLElement; name: string } } = {},
 ): void {
   const doc = document as Doc;
-  if (!doc.startViewTransition) {
+  if (!doc.startViewTransition || covers > 0) {
     go();
     return;
   }

@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
+import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
@@ -39,6 +40,9 @@ export type PackScreenProps = {
 /** The first screen: a pack to choose and rip. No cards, no landing text. */
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
+  const entrance = useRef<EntranceState>({});
+  const animate = pack ? nextEntrance(entrance.current, pack.code) : undefined;
+  if (animate) entrance.current = animate.state;
 
   return (
     <div className={p.leaving ? "packs-screen leaving" : "packs-screen"}>
@@ -77,7 +81,7 @@ export function PackScreen(p: PackScreenProps) {
               onOpen={(i) => p.packs?.[i] && p.onOpen(p.packs[i])}
               leaving={p.leaving}
             />
-            <div className="pack-info" key={`info-${pack.code}`}>
+            <div className={animate?.animate ? "pack-info" : "pack-info still"} key={`info-${pack.code}`}>
               <h1 className="pack-title">{pack.name}</h1>
               <PackFacts pack={pack} />
               <PackBorrow pack={pack} />

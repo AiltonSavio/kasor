@@ -9,9 +9,7 @@
 // drip funder key and a pack that can be ripped). It spends a few dollars of devnet USDC.
 //
 // Starts its own headless Chromium; the dev server must already be running. Exits 1 if any check fails.
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startChromium } from "./cdp.mjs";
 
@@ -20,17 +18,9 @@ const SHOTS = process.env.SHOT_DIR;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-// A free DevTools port, never a fixed one: a fixed port may already be an `adb forward` to a phone's browser, and the script
-// would drive that instead of its own Chromium. The helper kills the browser and removes its profile when the script ends.
-const PORT = await new Promise((resolve, reject) => {
-  const probe = createServer();
-  probe.once("error", reject);
-  probe.listen(0, "127.0.0.1", () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-});
-const chrome = startChromium({ port: PORT, name: "dialogs" });
+// Its own browser on a free port, with a profile that is removed when the script ends; the helper refuses a browser it did
+// not start (see startChromium), so the script can never drive someone's phone.
+const chromium = await startChromium({ name: "dialogs" });
 let failed = 0;
 const consoleErrors = [];
 const check = (name, ok, detail = "") => {
@@ -38,25 +28,10 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
 };
 
-// Refuses to go on unless the process listening on PORT belongs to the Chromium started above (the helper starts it as the
-// leader of its own process group), and the browser is not a phone's Chrome.
-async function assertOwnBrowser() {
-  await chrome.ready();
-  const version = await (await fetch(`http://localhost:${PORT}/json/version`)).json();
-  const listener = execFileSync("ss", ["-ltnpH", `sport = :${PORT}`], { encoding: "utf8" }).match(/pid=(\d+)/)?.[1];
-  const group = listener ? Number(readFileSync(`/proc/${listener}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[2]) : undefined;
-  if (group !== chrome.pid || /Android/i.test(version["User-Agent"] ?? "")) {
-    console.error(`check-dialogs: the browser on port ${PORT} is not the Chromium this script started (${version.Browser}, listener pid ${listener}, group ${group}, started ${chrome.pid}); refusing to drive it`);
-    chrome.stop();
-    process.exit(2);
-  }
-}
-await assertOwnBrowser();
-
 async function connect() {
   for (let i = 0; i < 40; i++) {
     try {
-      const targets = await (await fetch(`http://localhost:${PORT}/json`)).json();
+      const targets = await (await fetch(`${chromium.cdpUrl}/json`)).json();
       const page = targets.find((t) => t.type === "page" && !t.url.startsWith("chrome"));
       if (page) {
         const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -141,15 +116,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await sleep(1200);
   for (const [name, opener] of Object.entries(OPENERS)) {
     const tag = `${label} ${name}`;
-    // web fonts, live figures and images may still be arriving: measure once the page has stopped moving
-    await js(`document.fonts.ready.then(() => true)`);
-    let before = await js(PAGE);
-    for (let i = 0; i < 20; i++) {
-      await sleep(600);
-      const again = await js(PAGE);
-      if (again === before) break;
-      before = again;
-    }
+    const before = await js(PAGE);
     await js(`(${opener}).focus()`);
     await js(`(${opener}).click()`);
     const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
@@ -531,6 +498,6 @@ if (process.env.WITH_WALLET) {
   }
 }
 
-chrome.stop();
+chromium.stop();
 console.log(failed ? `${failed} check(s) FAILED` : "all dialog checks passed");
 process.exit(failed ? 1 : 0);

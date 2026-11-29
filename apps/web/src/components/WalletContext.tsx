@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { onConfirmed } from "@/lib/confirmed";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import type { AppWallet } from "@/lib/wallet/types";
+import { rememberWalletAddress } from "@/lib/walletHint";
 
 type Ctx = {
   wallet: AppWallet | undefined;
@@ -65,23 +66,33 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
     const done = () => setRestoring(false);
+    const back = (w: AppWallet) => {
+      setWallet(w);
+      rememberWalletAddress(w.address);
+      done();
+    };
+    // A remembered wallet that does not come back is forgotten with its address. The next load's first paint reads both
+    // (`headerHintScript`): left in place, every load would draw Your Cards and the address, then drop to Connect wallet.
+    const gone = () => {
+      try {
+        localStorage.removeItem("card-margin:wallet");
+      } catch {
+        // storage can be blocked
+      }
+      rememberWalletAddress(undefined);
+      done();
+    };
     try {
       const remembered = localStorage.getItem("card-margin:wallet");
       if (process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && remembered === "demo") {
         import("@/lib/wallet/demo").then((m) => {
-          if (!m.hasDemoWallet()) return done();
-          m.openDemoWallet().then((w) => {
-            setWallet(w);
-            done();
-          }, done);
-        }, done);
+          if (!m.hasDemoWallet()) return gone();
+          m.openDemoWallet().then(back, gone);
+        }, gone);
         return;
       }
       if (DEV_WALLET_ENABLED && remembered === "dev") {
-        connectDevWallet().then((w) => {
-          if (w) setWallet(w);
-          done();
-        }, done);
+        connectDevWallet().then((w) => (w ? back(w) : gone()), gone);
         return;
       }
     } catch {
@@ -99,6 +110,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } catch {
       // storage can be blocked
     }
+    // only a wallet that comes back after a reload has its address remembered for the next first paint
+    rememberWalletAddress(w?.name === "Dev wallet" || w?.name === "Demo wallet" ? w.address : undefined);
   }, []);
 
   const value = useMemo(

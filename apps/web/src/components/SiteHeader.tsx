@@ -14,7 +14,8 @@ import { useWallet } from "./WalletContext";
 /** The header every screen shares: the name, Your Cards (once a wallet is connected, on every screen size), an optional action and the wallet button. */
 export function SiteHeader({ action }: { action?: ReactNode } = {}) {
   const { wallet, restoring, openConnect } = useWallet();
-  // While a remembered wallet comes back, its two controls are held in place by placeholders of their own size.
+  // Until the app knows whether a remembered wallet comes back, the two controls are held. The page knows before the app
+  // does (`headerHintScript`), so the held controls are drawn as what they become and nothing changes when the app starts.
   const holding = restoring && !wallet;
   return (
     <header className="topbar site-header">
@@ -25,7 +26,7 @@ export function SiteHeader({ action }: { action?: ReactNode } = {}) {
       {holding ? (
         <span className="links" aria-hidden="true">
           <span className="header-cards header-hold">
-            <span className="header-cards-icon" style={{ width: 16, height: 16 }} />
+            <IconSvg className="header-cards-icon" size={16} id="slab" shapes={cardsIcon()} />
             Your Cards
           </span>
         </span>
@@ -41,9 +42,7 @@ export function SiteHeader({ action }: { action?: ReactNode } = {}) {
       )}
       {action}
       {holding ? (
-        <span className="pill header-hold" aria-hidden="true">
-          0000…0000
-        </span>
+        <span className="pill header-hold" aria-hidden="true" />
       ) : pillAction(wallet) === "account" && wallet ? (
         <AccountMenu address={wallet.address} />
       ) : (
