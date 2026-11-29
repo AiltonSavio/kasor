@@ -8251,6 +8251,17 @@ button.rcpt-name {
   font-size: 15px;
 }
 
+/* the buttons stay in view at the bottom; they sit last in the page, so scrolled to the end every row is above them */
 .rcpt-screen .actions {
-  padding-bottom: env(safe-area-inset-bottom);
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--ground) 18%);
+}
+
+/* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */
+html[data-unpinned] .rcpt-screen .actions {
+  position: static;
 }

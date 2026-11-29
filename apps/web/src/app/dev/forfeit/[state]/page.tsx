@@ -132,6 +132,11 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   if (process.env.NODE_ENV === "production") notFound();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // `?unpinned` lets a whole-page screenshot show every row of a receipt, not the pinned buttons over them.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("unpinned"))
+      document.documentElement.setAttribute("data-unpinned", "");
+  }, []);
   // The clock is read after the page has mounted, so the server's render and the browser's agree.
   if (!mounted) return null;
   const NOW = BigInt(Math.floor(Date.now() / 1000));
