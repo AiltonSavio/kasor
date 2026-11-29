@@ -759,6 +759,8 @@ a.btn {
 }
 
 .topbar.site-header {
+  /* its own part of a page change, so the page's fade and rise leave it alone (see ::view-transition-*(site-header)) */
+  view-transition-name: site-header;
   position: relative;
   z-index: 30;
   padding: 16px 0 4px;
@@ -1101,8 +1103,12 @@ a.btn {
   --dim: 1;
 }
 
+/* The float moves a pack by whole device pixels: at a part-pixel offset the browser draws the pack blended between two rows
+   of pixels, and the fine lines of its engraving shimmered as it bobbed (the Seeker, 2026-11-29). The carousel sets the two
+   ends and an easing that jumps from pixel to pixel (lib/floatMotion); without them this is the plain eased bob. */
 .pack-float {
   animation: float 5.5s ease-in-out infinite alternate;
+  animation-timing-function: var(--float-ease, ease-in-out);
 }
 
 .selected .pack-float {
@@ -1115,10 +1121,10 @@ a.btn {
 
 @keyframes float {
   from {
-    transform: translateY(2px);
+    transform: translateY(var(--float-from, 2px));
   }
   to {
-    transform: translateY(-4px);
+    transform: translateY(var(--float-to, -4px));
   }
 }
 
@@ -5264,20 +5270,39 @@ body:has(.pinned-bar) {
   }
 }
 
-/* while a remembered wallet comes back, Your Cards and the account pill keep their places as quiet blocks of the same size */
+/* Until the app knows whether a remembered wallet comes back, Your Cards and the wallet button are held. The page knows
+   before the app does (the script in the body, lib/walletHint): the held controls are drawn as what they become, so nothing
+   in the header changes when the app starts. */
 .site-header .header-hold {
   display: inline-flex;
   align-items: center;
-  border-color: transparent;
-  background: rgb(157 177 198 / 0.07);
-  backdrop-filter: none;
-  color: transparent;
   pointer-events: none;
   user-select: none;
 }
 
-.site-header .header-hold .header-cards-icon {
-  display: inline-block;
+/* only when the page cannot tell (storage blocked, a wallet with no address remembered yet): quiet blocks of the same size */
+html:not([data-wallet]) .site-header .header-hold {
+  border-color: transparent;
+  background: rgb(157 177 198 / 0.07);
+  backdrop-filter: none;
+  color: transparent;
+}
+
+html:not([data-wallet]) .site-header .header-hold .header-cards-icon {
+  visibility: hidden;
+}
+
+/* the held button's text; ::after is the tap area of every header pill */
+.site-header .pill.header-hold::before {
+  content: var(--wallet-short, "0000…0000");
+}
+
+html[data-wallet="none"] .site-header .pill.header-hold::before {
+  content: "Connect wallet";
+}
+
+html[data-wallet="none"] .site-header .links .header-hold {
+  display: none;
 }
 
 @media (max-width: 380px) {
@@ -6153,6 +6178,16 @@ html[data-vt="back"]::view-transition-new(root) {
   html[data-vt="back"]::view-transition-new(root) {
     animation: content-in 120ms linear both;
   }
+}
+
+/* ---- the header is its own part of a page change and has no animation: the new header stands in place at once ---- */
+::view-transition-group(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+::view-transition-old(site-header) {
+  display: none;
 }
 
 /* ---- shared elements: the picture that was tapped travels to the next page ---- */

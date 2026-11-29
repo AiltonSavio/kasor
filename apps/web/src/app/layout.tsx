@@ -13,6 +13,7 @@ import { WalletProvider } from "@/components/WalletContext";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
+import { headerHintScript } from "@/lib/walletHint";
 import "./globals.css";
 
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-sans" });
@@ -23,8 +24,23 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable}`} data-scroll-behavior="smooth">
+    // The script marks the root before React starts (see `headerHintScript`), so the root's attributes differ from the server's.
+    <html
+      lang="en"
+      className={`${sans.variable} ${serif.variable}`}
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <body>
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed script with no input from outside, run before the first paint
+          dangerouslySetInnerHTML={{
+            __html: headerHintScript({
+              demo: process.env.NEXT_PUBLIC_NETWORK !== "mainnet",
+              dev: process.env.NODE_ENV !== "production",
+            }),
+          }}
+        />
         <ToastProvider>
           <WalletProvider>
             <GuideProvider>

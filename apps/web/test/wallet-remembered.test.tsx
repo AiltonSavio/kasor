@@ -1,0 +1,146 @@
+// @vitest-environment happy-dom
+// A remembered wallet that does not come back is forgotten, with its address. Otherwise every reload would draw Your Cards
+// and the address from the first paint (the head's script reads both) and then drop to Connect wallet: a jump of the header
+// on every load.
+import type { Address } from "@solana/kit";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useWallet, WalletProvider } from "../src/components/WalletContext";
+import { headerHintScript, WALLET_ADDRESS_KEY } from "../src/lib/walletHint";
+
+const wallets = vi.hoisted(() => ({
+  dev: (): Promise<unknown> => Promise.resolve(undefined),
+  hasDemo: (): boolean => true,
+  demo: (): Promise<unknown> => Promise.resolve(undefined),
+}));
+vi.mock("../src/lib/wallet/dev", () => ({ DEV_WALLET_ENABLED: true, connectDevWallet: () => wallets.dev() }));
+vi.mock("../src/lib/wallet/demo", () => ({
+  hasDemoWallet: () => wallets.hasDemo(),
+  openDemoWallet: () => wallets.demo(),
+}));
+
+const ADDRESS = "CsAcFh1vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z52QZP" as Address;
+let host: HTMLElement;
+let root: Root;
+let seen: ReturnType<typeof useWallet>;
+
+function Grab() {
+  seen = useWallet();
+  return null;
+}
+
+/** Loads the page with `kind` remembered and waits until the app knows whether the wallet came back. */
+async function load(kind: "demo" | "dev") {
+  localStorage.setItem("card-margin:wallet", kind);
+  localStorage.setItem(WALLET_ADDRESS_KEY, ADDRESS);
+  if (kind === "demo") localStorage.setItem("card-margin:demo-wallet", "[1,2,3]");
+  await act(async () =>
+    root.render(
+      <WalletProvider>
+        <Grab />
+      </WalletProvider>,
+    ),
+  );
+  await vi.waitFor(() => expect(seen.restoring).toBe(false));
+}
+
+/** What the next load's first paint would draw, by the head's script. */
+function nextFirstPaint() {
+  delete document.documentElement.dataset.wallet;
+  new Function(headerHintScript({ demo: true, dev: true }))();
+  return document.documentElement.dataset.wallet;
+}
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear();
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+describe("a remembered wallet that does not come back", () => {
+  it.each([
+    [
+      "the dev wallet's server refuses",
+      "dev",
+      () => (wallets.dev = () => Promise.reject(new Error("no server"))),
+    ],
+    ["the server has no dev wallet", "dev", () => (wallets.dev = () => Promise.resolve(undefined))],
+    [
+      "the demo wallet cannot be opened",
+      "demo",
+      () => (wallets.demo = () => Promise.reject(new Error("bad key"))),
+    ],
+    ["the demo wallet's key is gone", "demo", () => (wallets.hasDemo = () => false)],
+  ] as const)(
+    "%s: the wallet and its address are forgotten, so the next load draws Connect wallet at once",
+    async (_, kind, arrange) => {
+      wallets.hasDemo = () => true;
+      arrange();
+      await load(kind);
+      expect(seen.wallet).toBeUndefined();
+      expect(localStorage.getItem("card-margin:wallet")).toBeNull();
+      expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
+      expect(nextFirstPaint()).toBe("none");
+    },
+  );
+});
+
+describe("a remembered wallet that comes back", () => {
+  it.each([
+    ["dev", () => (wallets.dev = () => Promise.resolve({ name: "Dev wallet", address: ADDRESS }))],
+    ["demo", () => (wallets.demo = () => Promise.resolve({ name: "Demo wallet", address: ADDRESS }))],
+  ] as const)(
+    "the %s wallet stays remembered with its address, so the next load draws it at once",
+    async (kind, arrange) => {
+      wallets.hasDemo = () => true;
+      arrange();
+      localStorage.setItem(WALLET_ADDRESS_KEY, "an older address");
+      await load(kind);
+      expect(seen.wallet?.address).toBe(ADDRESS);
+      expect(localStorage.getItem("card-margin:wallet")).toBe(kind);
+      expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBe(ADDRESS);
+      expect(nextFirstPaint()).toBe("back");
+    },
+  );
+});
+
+describe("a wallet chosen or let go while the app is open", () => {
+  const mount = () =>
+    act(async () =>
+      root.render(
+        <WalletProvider>
+          <Grab />
+        </WalletProvider>,
+      ),
+    );
+  const sign = async (t: Uint8Array) => t;
+
+  it("the demo wallet is remembered with its address, and forgotten with it on disconnect", async () => {
+    await mount();
+    await act(async () =>
+      seen.chooseWallet({ name: "Demo wallet", address: ADDRESS, signTransaction: sign }),
+    );
+    expect(localStorage.getItem("card-margin:wallet")).toBe("demo");
+    expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBe(ADDRESS);
+    await act(async () => seen.chooseWallet(undefined));
+    expect(localStorage.getItem("card-margin:wallet")).toBeNull();
+    expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
+  });
+
+  it("a browser wallet does not come back after a reload, so nothing of it is remembered", async () => {
+    localStorage.setItem(WALLET_ADDRESS_KEY, "an older address");
+    await mount();
+    await act(async () => seen.chooseWallet({ name: "Phantom", address: ADDRESS, signTransaction: sign }));
+    expect(localStorage.getItem("card-margin:wallet")).toBeNull();
+    expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
+    expect(nextFirstPaint()).toBe("none");
+  });
+});
