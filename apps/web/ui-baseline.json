@@ -103,15 +103,23 @@
     },
     {
       "name": "closed-sold",
-      "path": "/dev/forfeit/sold"
+      "path": "/dev/forfeit/sold?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "closed-repaid",
-      "path": "/dev/forfeit/repaid"
+      "path": "/dev/forfeit/repaid?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "closed-repaid-bet",
+      "path": "/dev/forfeit/repaid-bet?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "closed-ours",
-      "path": "/dev/forfeit/ours"
+      "path": "/dev/forfeit/ours?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "yours",

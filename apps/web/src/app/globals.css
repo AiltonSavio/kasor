@@ -8341,3 +8341,226 @@ dialog:focus,
 .card-wait:focus {
   outline: none;
 }
+
+/* ---- a closed Loan's receipt (ticket 55, L1 · Statement): the small slab and title, one panel of labelled rows ---- */
+.rcpt-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 56px var(--gutter) 16px;
+}
+
+.rcpt-slab {
+  position: relative;
+  flex: 0 0 96px;
+  width: 96px;
+}
+
+.rcpt-sold-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--brass-pale);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.rcpt-title {
+  min-width: 0;
+}
+
+.rcpt-title .title {
+  font-size: 32px;
+}
+
+.rcpt-name {
+  display: block;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.rcpt-name {
+  cursor: pointer;
+}
+
+.rcpt-panel {
+  border: 1px solid rgb(157 177 198 / 0.25);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+  padding: 4px 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rcpt-group + .rcpt-group {
+  border-top: 1px solid var(--brass);
+  margin-top: 4px;
+  padding-top: 10px;
+}
+
+.rcpt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 0;
+  color: var(--steel);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.rcpt-lead {
+  margin: 0;
+  padding: 4px 0 10px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.rcpt-bet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.rcpt-pick {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--steel);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.rcpt-pick.profit {
+  background: var(--profit);
+}
+
+.rcpt-pick.loss {
+  background: var(--loss);
+}
+
+.rcpt-rows {
+  margin: 0;
+}
+
+.rcpt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid rgb(157 177 198 / 0.18);
+}
+
+.rcpt-group > .rcpt-rows > .rcpt-row:first-child,
+.rcpt-lead + .rcpt-rows > .rcpt-row:first-child {
+  border-top: 0;
+}
+
+.rcpt-lead + .rcpt-rows > .rcpt-row:first-child {
+  border-top: 1px solid rgb(157 177 198 / 0.18);
+}
+
+.rcpt-label {
+  color: var(--steel);
+  font-size: 17px;
+}
+
+.rcpt-value {
+  margin: 0;
+  text-align: right;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rcpt-value.profit {
+  color: var(--profit);
+}
+
+.rcpt-value.loss {
+  color: var(--loss);
+}
+
+.rcpt-detail {
+  display: block;
+  color: var(--steel);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.rcpt-row.strong .rcpt-label {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.rcpt-row.strong .rcpt-value {
+  font-weight: 800;
+}
+
+.rcpt-link {
+  display: block;
+  padding: 11px 0;
+  border-top: 1px solid rgb(157 177 198 / 0.18);
+  color: var(--steel);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rcpt-group > .rcpt-link:first-child {
+  border-top: 0;
+}
+
+.rcpt-text {
+  margin: 0;
+  padding: 6px 0 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.rcpt-note {
+  margin: 12px 2px 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.rcpt-how {
+  margin: 4px 0 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+/* the buttons stay in view at the bottom; they sit last in the page, so scrolled to the end every row is above them */
+.rcpt-screen .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--ground) 18%);
+}
+
+/* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */
+html[data-unpinned] .rcpt-screen .actions {
+  position: static;
+}

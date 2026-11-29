@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 
 import { BetPanel } from "../src/components/BetPanel";
 import { BetReceipt } from "../src/components/BetReceipt";
+import { receiptTail } from "../src/components/Receipt";
 import { SaleConfirm } from "../src/components/SaleConfirm";
 import { SoldView } from "../src/components/SoldView";
 import { TradeTicket } from "../src/components/TradeTicket";
@@ -204,8 +205,8 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
     const words = text(
       renderToStaticMarkup(<SoldView card="c" name="Slowbro" price={73_000_000n} received={59_183_200n} />),
     );
-    expect(words).toMatch(/Sold for \$73 .*Loan repaid −\$13\.82 You received \$59\.18/);
-    expect(words).toContain("Paid to your wallet 59.1832 USDC");
+    expect(words).toMatch(/Sold for \$73 .*Loan repaid −\$13\.82 Paid to you \$59\.18/);
+    expect(words).toContain("Paid to your wallet · 59.1832 USDC");
     expect(words).not.toContain("$13.81");
   });
 });
@@ -312,9 +313,9 @@ describe("3. a bet stays findable after its Loan is repaid or its Card is sold",
     const html = renderToStaticMarkup(
       <BetReceipt bet={aggies} read={read({ kind: "open", contractsMicro: 1n })} />,
     );
-    expect(text(html)).toContain("Your bet is still open. Its result is not in yet.");
-    expect(text(html)).toContain("UC Davis Aggies · Jacksonville State Gamecocks vs. UC Davis Aggies");
-    expect(html).toContain(`<a class="receipt-link" href="/bets/${SLOWBRO}/9">Follow your bet</a>`);
+    expect(text(html)).toContain("Result Still open");
+    expect(text(html)).toContain("UC Davis Aggies Jacksonville State Gamecocks vs. UC Davis Aggies");
+    expect(html).toContain(`<a class="rcpt-link" href="/bets/${SLOWBRO}/9">Follow your bet`);
   });
 
   it("the words in each state of the row", () => {
@@ -361,7 +362,8 @@ describe("4. a simulated win is never said to be paid", () => {
     expect(text(panel)).toContain("This was a practice bet. Nothing was paid to your wallet.");
     const receipt = renderToStaticMarkup(<BetReceipt bet={down} read={read(won("claimed"))} />);
     expect(receipt).toContain('<span class="sim-tag">PRACTICE</span>');
-    expect(text(receipt)).toContain("Your practice bet won $10.83. It is not paid to your wallet.");
+    expect(text(receipt)).toContain("Result Won · $10.83");
+    expect(text(receipt)).toContain("Practice bet: not paid to your wallet.");
     const real: PlacedBet = {
       kind: "order",
       card: SHANKS,
@@ -382,20 +384,25 @@ describe("4. a simulated win is never said to be paid", () => {
     };
     const realReceipt = renderToStaticMarkup(<BetReceipt bet={real} read={read(won("claimed"))} />);
     expect(realReceipt).not.toContain("sim-tag");
-    expect(text(realReceipt)).toContain("Your bet won $10.83, paid to your wallet.");
+    expect(text(realReceipt)).toContain("Result Won · $10.83 Paid to your wallet");
   });
 
   it("on one receipt the Card's proceeds are tagged as paid and the bet as simulated, each with its own amount", () => {
     const html = renderToStaticMarkup(
-      <SoldView card="c" name="Rob Lucci" price={16_000_000n} received={5_900_000n}>
-        <BetReceipt bet={down} read={read(won("claimed"))} />
-      </SoldView>,
+      <SoldView
+        card="c"
+        name="Rob Lucci"
+        price={16_000_000n}
+        received={5_900_000n}
+        tail={receiptTail({ bet: down, read: read(won("claimed")), devnet: true })}
+      />,
     );
     const words = text(html);
-    expect(words).toContain("You received $5.90 Paid to your wallet 5.9 USDC");
+    expect(words).toContain("Paid to you $5.90 Paid to your wallet · 5.9 USDC");
     expect(words).toContain("Your bet PRACTICE");
-    expect(words).toContain("Your practice bet won $10.83. It is not paid to your wallet.");
-    expect(html.indexOf("paid-tag")).toBeLessThan(html.indexOf("sim-tag"));
+    expect(words).toContain("Result Won · $10.83");
+    expect(words).toContain("Practice bet: not paid to your wallet.");
+    expect(html.indexOf("5.9 USDC")).toBeLessThan(html.indexOf("sim-tag"));
   });
 
   it("the ticket says the bet is simulated before the Player commits, with the least it pays", () => {

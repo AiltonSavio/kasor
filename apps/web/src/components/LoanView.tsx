@@ -12,7 +12,6 @@ import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { browserStore, recordSold, saleRecordFromExit, soldRecord } from "@/lib/history";
-import { reclaimOutcome } from "@/lib/live";
 import { type LoanRef, lastLoan, refOf } from "@/lib/loanRef";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { watchLoan } from "@/lib/loanWatch";
@@ -24,6 +23,7 @@ import { type StoredBet, saveBet, takenPositions } from "@/lib/predict/store";
 import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
+import { ofLoan } from "@/lib/receiptText";
 import { offerExpired, prepareSale, type SaleOffer, singleFlight } from "@/lib/sale";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import {
@@ -38,14 +38,13 @@ import {
 } from "@/lib/trade";
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
-import { BetReceipt } from "./BetReceipt";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
-import { ExplorerLink } from "./ExplorerLink";
 import { Pending } from "./Pending";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
+import { ClosedReceipt, DoneButton, receiptTail } from "./Receipt";
 import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
@@ -54,7 +53,7 @@ import { useLoanReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
 type Result =
-  | { kind: "returned"; headline: string; line: string; signature?: string }
+  | { kind: "returned"; headline: string; repaid: bigint; fee: bigint; signature?: string }
   | { kind: "sold"; price: bigint; receive: bigint; signature?: string };
 
 const STEPS = [
@@ -419,19 +418,15 @@ export function LoanView({
       if ((await usdcBalance(wallet.address)) < owed) {
         throw new Error(`You need ${formatOwed(owed)} of USDC in this wallet to take the Card back.`);
       }
-      const pnl = mark?.pnl ?? 0n;
       const signature = await reclaimWithDebt(wallet, loan);
       saveLoanReceipt(refOf(loan), "repay", signature);
       closeSimulated();
       setResult({
         kind: "returned",
         signature,
-        ...reclaimOutcome({
-          cardName: info?.name ?? "your Card",
-          pnl,
-          fee: loan.fee,
-          bet: bet !== undefined && trade === undefined,
-        }),
+        headline: "Card returned",
+        repaid: owed,
+        fee: loan.fee,
       });
       setLoan(null);
     } catch (e) {
@@ -589,11 +584,10 @@ export function LoanView({
     </Stage>
   );
 
-  const resultSteps = trade ? (
-    <TradeSteps trade={trade} />
-  ) : bet ? (
-    <BetReceipt bet={bet} read={betRead} />
-  ) : null;
+  const resultTail = receiptTail({ trade, bet, read: betRead });
+  const closedTrade = ofLoan(trade, exit);
+  const closedBet = ofLoan(bet, exit);
+  const closedTail = receiptTail({ trade: closedTrade, bet: closedBet, read: betRead });
   // A result: after an exit made here. A sale says its price and where the money went.
   if (result?.kind === "sold") {
     return (
@@ -604,34 +598,29 @@ export function LoanView({
         price={result.price}
         received={result.receive}
         receipt={result.signature ? { signature: result.signature, network: NETWORK } : undefined}
+        tail={resultTail}
+        how="You gave up the Card"
         done="/"
-      >
-        {resultSteps}
-      </SoldView>
+      />
     );
   }
   if (result) {
     return (
-      <main className="screen">
-        {art(null)}
-        <div className="below center">
-          <h1 className="title">{result.headline}</h1>
-          <p className="subtitle">
-            {result.line}{" "}
-            <ExplorerLink
-              signature={result.signature}
-              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-              what="repayment"
-            />
-          </p>
-          {resultSteps}
-        </div>
-        <div className="actions">
-          <Link className="btn primary" href="/">
-            Done
-          </Link>
-        </div>
-      </main>
+      <ClosedReceipt
+        card={card}
+        name={info.name}
+        imageUrl={info.imageUrl}
+        title={result.headline}
+        rows={[
+          { label: "You repaid", value: formatOwed(result.repaid) },
+          { label: "Borrow fee", value: formatOwed(result.fee) },
+        ]}
+        signature={result.signature}
+        network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+        what="repayment"
+        tail={resultTail}
+        actions={<DoneButton href="/" />}
+      />
     );
   }
 
@@ -643,10 +632,11 @@ export function LoanView({
         name={info.name}
         imageUrl={info.imageUrl}
         mine={wallet !== undefined && info.owner === wallet.address}
+        principal={closedTrade?.collateral}
         hadTrade={trade !== undefined || bet !== undefined}
         exit={exit}
         exitRead={exitRead}
-        steps={resultSteps ?? undefined}
+        steps={closedTail}
         error={error}
         claimable={claimable}
         claimLeft={claimRead}

@@ -11,12 +11,24 @@ export function formatUsdc(baseUnits: bigint): string {
   return rest === 0n ? `$${grouped}` : `$${grouped}.${rest.toString().padStart(2, "0")}`;
 }
 
+/** USDC base units as dollars with two decimals always, rounded down to the cent, for a column of amounts: "$72.00", "$0.30". */
+export function formatCents(baseUnits: bigint): string {
+  const cents = baseUnits / CENT;
+  const grouped = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `$${grouped}.${(cents % 100n).toString().padStart(2, "0")}`;
+}
+
 /**
  * An amount the Player pays (what is owed, a fee), rounded up to the cent so a figure never understates a cost: a debt of
  * 13.8168 USDC reads "$13.82". With what is received rounded down, a sale's lines add up to the cent.
  */
 export function formatOwed(baseUnits: bigint): string {
   return formatUsdc(owedToTheCent(baseUnits));
+}
+
+/** `formatOwed` with two decimals always. */
+export function formatOwedCents(baseUnits: bigint): string {
+  return formatCents(owedToTheCent(baseUnits));
 }
 
 /** An amount owed, rounded up to the cent, in base units: what `formatOwed` shows, for totals that must add up to their rows. */
