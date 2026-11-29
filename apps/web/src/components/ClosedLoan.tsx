@@ -22,6 +22,7 @@ function exitWhat(exit: LoanExit | undefined): string {
  * give-up, a repayment, or the Card becoming ours), with Collect when a share is waiting.
  */
 export function ClosedLoan(p: {
+  card: string;
   name: string;
   imageUrl?: string;
   /** The viewer's wallet holds the Card. */
@@ -56,7 +57,7 @@ export function ClosedLoan(p: {
   return (
     <main className="screen">
       <Stage back badge={null}>
-        <CardImage url={p.imageUrl} name={p.name} dim={sold || becameOurs} />
+        <CardImage card={p.card} url={p.imageUrl} name={p.name} dim={sold || becameOurs} />
       </Stage>
       <div className="below center">
         <h1 className="title">

@@ -3,11 +3,17 @@ import { fileURLToPath } from "node:url";
 import { findCustodyPda } from "@card-margin/sdk";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isMine } from "../src/lib/cardData";
 import { fetchOwnedCards } from "../src/lib/cards";
 import { CORE_PROGRAM } from "../src/lib/config";
-import { type CardInfoReaders, findPnftHolder, type HolderReads, readCardInfo } from "../src/lib/useYours";
+import {
+  type CardInfoReaders,
+  findPnftHolder,
+  type HolderReads,
+  RECORD_HEAD_START_MS,
+  readCardInfo,
+} from "../src/lib/useYours";
 
 const fixtures = fileURLToPath(
   new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
@@ -274,5 +280,152 @@ describe("whether a Card is the viewer's", () => {
     const info = { standard: "unsupported" as const, owner: undefined };
     expect(isMine({ loan: undefined, info, stashed: true, viewer: VIEWER })).toBe(true);
     expect(isMine({ loan: undefined, info, stashed: true, viewer: undefined })).toBe(false);
+  });
+});
+
+// Ticket 54: on the Seeker, requests to arweave.net did not answer (three metadata reads without an answer in 12 s each,
+// 2026-11-29), and a Card read again after the borrow came back with no picture. A Card's picture address comes from the
+// most dependable source that has one: this browser, then Collector Crypt's record, and Arweave only when neither has it.
+describe("the address of a Card's picture", () => {
+  const KEPT = "https://dq63y5568o1bp.cloudfront.net/kept";
+  const RECORD = "https://dq63y5568o1bp.cloudfront.net/from-the-record";
+  const METADATA_IMAGE = "https://arweave.net/from-metadata";
+  const core = { account: async () => ({ owner: CORE_PROGRAM, data: coreAsset("Brook") }) };
+  const notAsked = async (): Promise<string | undefined> => {
+    throw new Error("must not be asked for");
+  };
+
+  it("a Core Card's is the one this browser keeps for it, without asking anyone", async () => {
+    const info = await readCardInfo(
+      HOLDER,
+      readers({
+        ...core,
+        kept: (card) => (card === HOLDER ? KEPT : undefined),
+        record: notAsked,
+        image: notAsked,
+      }),
+    );
+    expect(info.imageUrl).toBe(KEPT);
+  });
+
+  it("a pNFT's is the one this browser keeps for it, without asking anyone", async () => {
+    const info = await readCardInfo(
+      MINT.pubkey,
+      readers({ kept: () => KEPT, record: notAsked, image: notAsked }),
+    );
+    expect(info.imageUrl).toBe(KEPT);
+    expect(info.owner).toBe(HOLDER);
+  });
+
+  // Re-review: the cached metadata answer came before the record, and it never expires, so after one give-up a slab fell
+  // back to the 1.1 MB arweave.net picture for good.
+  it("the record's address comes before a metadata answer this browser cached, and Arweave is not asked", async () => {
+    const info = await readCardInfo(
+      HOLDER,
+      readers({
+        ...core,
+        kept: () => undefined,
+        cached: () => METADATA_IMAGE,
+        record: async () => RECORD,
+        image: notAsked,
+      }),
+    );
+    expect(info.imageUrl).toBe(RECORD);
+  });
+
+  it("a cached metadata answer is used when the record names no picture, without asking Arweave", async () => {
+    const info = await readCardInfo(
+      HOLDER,
+      readers({
+        ...core,
+        kept: () => undefined,
+        cached: (uri) => (uri === "https://x" ? METADATA_IMAGE : undefined),
+        record: async () => undefined,
+        image: notAsked,
+      }),
+    );
+    expect(info.imageUrl).toBe(METADATA_IMAGE);
+  });
+
+  it("a record that answers within its head start is all that is asked: Arweave hears nothing", async () => {
+    const asked: string[] = [];
+    const record = async (card: string) => {
+      asked.push(card);
+      return RECORD;
+    };
+    const image = async () => {
+      asked.push("arweave");
+      return METADATA_IMAGE;
+    };
+    const coreInfo = await readCardInfo(HOLDER, readers({ ...core, kept: () => undefined, record, image }));
+    expect(coreInfo.imageUrl).toBe(RECORD);
+    const pnftInfo = await readCardInfo(MINT.pubkey, readers({ kept: () => undefined, record, image }));
+    expect(pnftInfo.imageUrl).toBe(RECORD);
+    expect(asked).toEqual([HOLDER, MINT.pubkey]);
+  });
+
+  it("a record that is slow gets a head start, then Arweave is asked beside it and the record is still preferred", async () => {
+    vi.useFakeTimers();
+    try {
+      const started: string[] = [];
+      let answerRecord: (v: string | undefined) => void = () => undefined;
+      const slow = () =>
+        readers({
+          ...core,
+          kept: () => undefined,
+          record: () => {
+            started.push("record");
+            return new Promise((resolve) => {
+              answerRecord = resolve;
+            });
+          },
+          image: async () => {
+            started.push("metadata");
+            return METADATA_IMAGE;
+          },
+        });
+      const preferred = readCardInfo(HOLDER, slow());
+      await vi.advanceTimersByTimeAsync(RECORD_HEAD_START_MS - 1);
+      expect(started).toEqual(["record"]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(started).toEqual(["record", "metadata"]);
+      answerRecord(RECORD);
+      expect((await preferred).imageUrl).toBe(RECORD);
+
+      const fallback = readCardInfo(HOLDER, slow());
+      await vi.advanceTimersByTimeAsync(RECORD_HEAD_START_MS);
+      answerRecord(undefined);
+      expect((await fallback).imageUrl).toBe(METADATA_IMAGE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the metadata is read when the record names no picture, and there is none when neither has one", async () => {
+    const asked: string[] = [];
+    const read = await readCardInfo(
+      HOLDER,
+      readers({
+        ...core,
+        kept: () => undefined,
+        record: async () => undefined,
+        image: async (uri) => {
+          asked.push(uri);
+          return METADATA_IMAGE;
+        },
+      }),
+    );
+    expect(read.imageUrl).toBe(METADATA_IMAGE);
+    expect(asked).toEqual(["https://x"]);
+    const neither = await readCardInfo(
+      HOLDER,
+      readers({
+        ...core,
+        kept: () => undefined,
+        record: async () => undefined,
+        image: async () => undefined,
+      }),
+    );
+    expect(neither.imageUrl).toBeUndefined();
   });
 });

@@ -202,7 +202,7 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
 
   it("the receipt after the sale reconciles too, and gives the exact transfer to check on the explorer", () => {
     const words = text(
-      renderToStaticMarkup(<SoldView name="Slowbro" price={73_000_000n} received={59_183_200n} />),
+      renderToStaticMarkup(<SoldView card="c" name="Slowbro" price={73_000_000n} received={59_183_200n} />),
     );
     expect(words).toMatch(/Sold for \$73 .*Loan repaid −\$13\.82 You received \$59\.18/);
     expect(words).toContain("Paid to your wallet 59.1832 USDC");
@@ -387,7 +387,7 @@ describe("4. a simulated win is never said to be paid", () => {
 
   it("on one receipt the Card's proceeds are tagged as paid and the bet as simulated, each with its own amount", () => {
     const html = renderToStaticMarkup(
-      <SoldView name="Rob Lucci" price={16_000_000n} received={5_900_000n}>
+      <SoldView card="c" name="Rob Lucci" price={16_000_000n} received={5_900_000n}>
         <BetReceipt bet={down} read={read(won("claimed"))} />
       </SoldView>,
     );

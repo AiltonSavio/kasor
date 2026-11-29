@@ -4,6 +4,7 @@ import { TickerRing } from "./TickerRing";
 
 /** The Card's slab with a soft glow around it: green in profit, red at a loss, none for an owned or flat Card. */
 export function GlowSlab({
+  card,
   url,
   name,
   state,
@@ -11,6 +12,8 @@ export function GlowSlab({
   ring = false,
   hero = false,
 }: {
+  /** The Card's address: its picture is kept under it (see `CardImage`). */
+  card: string;
   url?: string;
   name: string;
   state?: PositionState;
@@ -25,7 +28,7 @@ export function GlowSlab({
       className={`glow-slab ${glowClass(state)} ${ring ? "has-ring" : ""} ${className}`.trim()}
       data-vt-hero={hero ? "" : undefined}
     >
-      <CardImage url={url} name={name} />
+      <CardImage card={card} url={url} name={name} />
       {ring ? <TickerRing /> : null}
     </div>
   );

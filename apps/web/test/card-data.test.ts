@@ -2,10 +2,15 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   type CardFact,
+  cardDetails,
   cardFacts,
+  cardPicture,
   detailsFromRecords,
   factsFromRecords,
   forgetCardFacts,
+  RECORD_ABSENT_TTL_MS,
+  RECORD_UNREAD_TTL_MS,
+  RECORDS_KEPT,
   trustedParts,
 } from "../src/server/cardData";
 
@@ -259,5 +264,137 @@ describe("the cert number is shown only where it can be checked (phone test 2026
       frontImage: "https://d1htnxwo4o0jhw.cloudfront.net/cert/200058590/q9imm3-p5UW9iVlg29-TSA.jpg",
     };
     expect(byLabel(factsFromRecords(contradicted, mainMarket, "mainnet"), "Cert number")).toBeUndefined();
+  });
+});
+
+// Ticket 54: the address a pull gives for a Card's picture is the record's `images.frontM` (the same for the three devnet
+// Cards compared on 2026-11-29: Bi9ACD…6WNx, BfR29t…eUnE and the pNFT DAGoHe…6p6g), on Collector Crypt's CDN, which answered
+// the Seeker in under a second while Arweave did not answer at all.
+describe("the picture Collector Crypt's record names for a Card", () => {
+  it("is the record's front image at the size a pull gives, on devnet and on mainnet", () => {
+    expect(detailsFromRecords(devCard, devMarket, "devnet").imageUrl).toBe(devCard.images.frontM);
+    expect(devCard.images.frontM).toMatch(/^https:\/\/dq63y5568o1bp\.cloudfront\.net\//);
+    expect(detailsFromRecords(mainCard, mainMarket, "mainnet").imageUrl).toBe(mainCard.images.frontM);
+    expect(mainCard.images.frontM).toMatch(/^https:\/\/d1xpxki1g4htqu\.cloudfront\.net\//);
+  });
+
+  it("is left out when the record has none, or names a host the app does not show pictures from", () => {
+    const none = { ...(devCard as object), images: undefined };
+    expect(detailsFromRecords(none, devMarket, "devnet").imageUrl).toBeUndefined();
+    for (const frontM of ["https://elsewhere.example/a.jpg", "http://dq63y5568o1bp.cloudfront.net/a", 7]) {
+      const other = { ...(devCard as object), images: { frontM } };
+      expect(detailsFromRecords(other, devMarket, "devnet").imageUrl).toBeUndefined();
+    }
+  });
+});
+
+describe("reading a Card's record when Collector Crypt does not answer", () => {
+  it("gives up after its time limit and says there are no facts, instead of holding the request open", async () => {
+    const hangs = ((_url: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      })) as typeof fetch;
+    const started = Date.now();
+    const details = await cardDetails("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy", {
+      fetchFn: hangs,
+      network: "devnet",
+      timeoutMs: 30,
+    });
+    expect(details).toEqual({ facts: [] });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("the picture address alone", () => {
+  const MINT = "8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy";
+  const reply = (calls: string[], gate?: Promise<void>) =>
+    (async (url: string) => {
+      calls.push(String(url));
+      await gate;
+      return new Response(JSON.stringify(String(url).endsWith("/market") ? devMarket : devCard), {
+        status: 200,
+      });
+    }) as unknown as typeof fetch;
+
+  it("reads the Card's record and not its market listing, once, then answers from what it kept", async () => {
+    const calls: string[] = [];
+    const deps = { fetchFn: reply(calls), now: () => 1_000, network: "devnet" as const };
+    expect(await cardPicture(MINT, deps)).toBe(devCard.images.frontM);
+    expect(calls).toEqual([`https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}`]);
+    expect(await cardPicture(MINT, { ...deps, now: () => 1_000 + 60_000 })).toBe(devCard.images.frontM);
+    expect(calls).toHaveLength(1);
+    // the facts need the listing too, and take the record from what the picture read kept
+    await cardFacts(MINT, deps);
+    expect(calls).toEqual([
+      `https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}`,
+      `https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}/market`,
+    ]);
+  });
+
+  it("shares one read of the record between requests that arrive together", async () => {
+    const calls: string[] = [];
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const deps = { fetchFn: reply(calls, gate), now: () => 1_000, network: "devnet" as const };
+    const together = [cardPicture(MINT, deps), cardPicture(MINT, deps), cardDetails(MINT, deps)];
+    open();
+    const [a, b, details] = await Promise.all(together);
+    expect(a).toBe(devCard.images.frontM);
+    expect(b).toBe(devCard.images.frontM);
+    expect((details as { imageUrl?: string }).imageUrl).toBe(devCard.images.frontM);
+    expect(calls.filter((url) => !url.endsWith("/market"))).toHaveLength(1);
+  });
+
+  // Re-review: a miss was not kept at all, so a loop over made-up mints made our server ask Collector Crypt every time.
+  it("a Card Collector Crypt does not know (404) is not asked about again for a minute, for its picture or its facts", async () => {
+    const calls: string[] = [];
+    const unknown = (async (url: string) => {
+      calls.push(String(url));
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+    const at = (now: number) => ({ fetchFn: unknown, now: () => now, network: "devnet" as const });
+    expect(await cardPicture(MINT, at(1_000))).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(await cardPicture(MINT, at(1_000 + RECORD_ABSENT_TTL_MS - 1))).toBeUndefined();
+    expect(await cardDetails(MINT, at(1_000 + RECORD_ABSENT_TTL_MS - 1))).toEqual({ facts: [] });
+    expect(calls).toHaveLength(1);
+    expect(RECORD_ABSENT_TTL_MS).toBe(60_000);
+    // after the minute it is asked again, and a Card that has appeared meanwhile is found
+    expect(await cardPicture(MINT, { ...at(1_000 + RECORD_ABSENT_TTL_MS), fetchFn: reply(calls) })).toBe(
+      devCard.images.frontM,
+    );
+  });
+
+  it("a record that could not be read (an error, no answer) is asked for again sooner: after ten seconds", async () => {
+    const calls: string[] = [];
+    const down = (async (url: string) => {
+      calls.push(String(url));
+      return new Response("", { status: 500 });
+    }) as unknown as typeof fetch;
+    const at = (now: number) => ({ fetchFn: down, now: () => now, network: "devnet" as const });
+    expect(await cardPicture(MINT, at(5))).toBeUndefined();
+    expect(await cardPicture(MINT, at(5 + RECORD_UNREAD_TTL_MS - 1))).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(RECORD_UNREAD_TTL_MS).toBe(10_000);
+    const again: string[] = [];
+    expect(await cardPicture(MINT, { ...at(5 + RECORD_UNREAD_TTL_MS), fetchFn: reply(again) })).toBe(
+      devCard.images.frontM,
+    );
+    expect(again).toHaveLength(1);
+  });
+
+  it("keeps the records of the Cards asked for last, and no more than its limit", async () => {
+    const calls: string[] = [];
+    const deps = { fetchFn: reply(calls), now: () => 1_000, network: "devnet" as const };
+    const mint = (i: number) => `Card${String(i).padStart(40, "x")}`;
+    for (let i = 0; i <= RECORDS_KEPT; i++) await cardPicture(mint(i), deps);
+    expect(calls).toHaveLength(RECORDS_KEPT + 1);
+    // the newest is still kept, the oldest was let go and is read again
+    await cardPicture(mint(RECORDS_KEPT), deps);
+    expect(calls).toHaveLength(RECORDS_KEPT + 1);
+    await cardPicture(mint(0), deps);
+    expect(calls).toHaveLength(RECORDS_KEPT + 2);
   });
 });

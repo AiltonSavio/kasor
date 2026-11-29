@@ -2,6 +2,7 @@ import { type Address, address, getAddressDecoder } from "@solana/kit";
 import { CcError, checkBody } from "./cc";
 import { fromBase64, rpc } from "./chain";
 import { COLLECTION, CORE_PROGRAM } from "./config";
+import { shareInFlight } from "./inFlight";
 import { fetchOwnedPnfts, type OwnedPnft } from "./pnftCards";
 
 /** The part of a Metaplex Core asset account the app reads: its owner, collection, name and metadata URI. */
@@ -102,6 +103,23 @@ export function parseCardImage(metadata: unknown): string | undefined {
 export const CARD_IMAGE_TIMEOUT_MS = 6_000;
 const IMAGE_OF = (uri: string) => `card-margin:image:${uri}`;
 
+type ImageStorage = Pick<Storage, "getItem" | "setItem">;
+/** Only an address that names its own content is remembered: what another host serves at an address can change. */
+const imageStorage = (uri: string, given?: ImageStorage): ImageStorage | undefined =>
+  uri.startsWith("https://arweave.net/")
+    ? (given ?? (typeof localStorage === "undefined" ? undefined : localStorage))
+    : undefined;
+
+/** The image address this browser already read from the metadata at `uri`, without asking anyone. */
+export function cachedCardImage(uri: string, storage?: ImageStorage): string | undefined {
+  try {
+    return imageStorage(uri, storage)?.getItem(IMAGE_OF(uri)) ?? undefined;
+  } catch {
+    // storage can be blocked: the metadata is read each time
+    return undefined;
+  }
+}
+
 /**
  * The address of a Card's image, from the metadata its `uri` names. Metadata on Arweave never changes (its address names its
  * content), so that answer is kept in this browser and a second visit does not ask again; and any host is given six seconds, after which the
@@ -112,20 +130,13 @@ export async function fetchCardImage(
   uri: string,
   deps: {
     fetch?: typeof fetch;
-    storage?: Pick<Storage, "getItem" | "setItem">;
+    storage?: ImageStorage;
     timeoutMs?: number;
   } = {},
 ): Promise<string | undefined> {
-  // only an address that names its own content is remembered: what another host serves at an address can change
-  const storage = uri.startsWith("https://arweave.net/")
-    ? (deps.storage ?? (typeof localStorage === "undefined" ? undefined : localStorage))
-    : undefined;
-  try {
-    const kept = storage?.getItem(IMAGE_OF(uri));
-    if (kept) return kept;
-  } catch {
-    // storage can be blocked: the metadata is read each time
-  }
+  const storage = imageStorage(uri, deps.storage);
+  const kept = cachedCardImage(uri, deps.storage);
+  if (kept) return kept;
   try {
     const res = await (deps.fetch ?? fetch)(uri, {
       signal: AbortSignal.timeout(deps.timeoutMs ?? CARD_IMAGE_TIMEOUT_MS),
@@ -142,6 +153,30 @@ export async function fetchCardImage(
   } catch {
     return undefined;
   }
+}
+
+const readingPictures = new Map<string, Promise<string | undefined>>();
+
+/**
+ * The address of a Card's picture from Collector Crypt's own record of it, read through our server (which keeps a record
+ * for a few minutes): the address a pull gives, on Collector Crypt's CDN. Requests for the same Card at the same moment
+ * share one read. Undefined when the record names none or cannot be read. Never throws.
+ */
+export function fetchRecordPicture(
+  card: string,
+  deps: { fetch?: typeof fetch; timeoutMs?: number } = {},
+): Promise<string | undefined> {
+  return shareInFlight(readingPictures, card, async () => {
+    try {
+      const res = await (deps.fetch ?? fetch)(`/api/cards/${card}/picture`, {
+        signal: AbortSignal.timeout(deps.timeoutMs ?? CARD_IMAGE_TIMEOUT_MS),
+      });
+      const image = res.ok ? ((await res.json()) as { imageUrl?: unknown }).imageUrl : undefined;
+      return typeof image === "string" && image.length > 0 ? image : undefined;
+    } catch {
+      return undefined;
+    }
+  });
 }
 
 export type BulkBuyback =
