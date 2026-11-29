@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { NETWORK } from "@/lib/config";
 import { TIER_KEYS } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
-import { DEFAULT_SHAPE } from "@/lib/yoursShape";
+import { DEFAULT_SHAPE, type YoursSizes } from "@/lib/yoursShape";
 import { CardStage } from "./CardStage";
 import { PinnedBar } from "./PinnedBar";
 import { Stage } from "./Stage";
@@ -403,10 +403,17 @@ function TileSkeleton({ wide, label, icon }: { wide?: boolean; label?: string; i
  * Your Cards while they are read: the three totals (their labels are known), then a section of rows, each with the slab's
  * thumbnail, a two-line name (Card names wrap), two lines under it, the tag and the figure in the row's own grid.
  */
-export function YoursSkeleton({ shape = DEFAULT_SHAPE }: { shape?: readonly number[] } = {}) {
+export function YoursSkeleton({
+  shape = DEFAULT_SHAPE,
+  sizes,
+}: {
+  shape?: readonly number[];
+  /** The list's own measured heights at this width, when known: the skeleton's boxes take them exactly. */
+  sizes?: YoursSizes;
+} = {}) {
   return (
     <Busy label="Reading your Cards" className="sk-yours">
-      <div className="stat-row totals3">
+      <div className="stat-row totals3" style={sizes ? { height: sizes.tiles } : undefined}>
         <TileSkeleton label="Cards" />
         <TileSkeleton label="Owed" />
         <TileSkeleton label="Positions" />
@@ -416,7 +423,10 @@ export function YoursSkeleton({ shape = DEFAULT_SHAPE }: { shape?: readonly numb
           <h2 className="yours-heading">
             <SkLine width="5.5em" />
           </h2>
-          <ul className="yours-card">
+          <ul
+            className="yours-card"
+            style={sizes?.cards[section] ? { height: sizes.cards[section], overflow: "hidden" } : undefined}
+          >
             {PLACES.slice(0, rows).map((place) => (
               <li key={place}>
                 <div className="yours-row">

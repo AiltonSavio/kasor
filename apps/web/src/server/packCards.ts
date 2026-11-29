@@ -342,7 +342,7 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
     pulls &&
     (confirmed
       ? { ...pulls, supported: pulls.supported + pnftPulls }
-      : { ...pulls, unsupported: pulls.unsupported + (pnftOn ? pnftPulls : 0) });
+      : { ...pulls, unconfirmedPnft: pnftOn ? pnftPulls : 0 });
   const verdict = coreVerdict({ pulls: decided, tiers, odds: pack.odds });
   return verdict.method === "unknown" ? undefined : verdict;
 }

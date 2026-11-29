@@ -317,6 +317,31 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
       expect(v).toMatchObject({ shown: false, share: 0.86 });
     });
 
+    it("keeps the $250 Pokémon pack eligible and warns without a rate for the compressed pull", async () => {
+      // Devnet winners: 35 pulls, including three pNFTs, one cnft-core, and 31 unstated.
+      const svc = service({ winners: winnersWith(0, 1, 31, 3), tier: tierBody(100) });
+      const verdict = await machineVerdict(pack, {
+        fetchFn: svc.fetchFn,
+        owners: mixedOwners,
+        pnftSupported: async (mints) => new Set(mints),
+        limiter: noLimit,
+        pnftEnabled: true,
+      });
+      expect(verdict).toMatchObject({ shown: true, method: "odds", unsupportedObserved: true });
+      expect(verdict?.share).toBeUndefined();
+    });
+
+    it("does not turn missing pNFT rule-set evidence into an observed unsupported pull", async () => {
+      const svc = service({ winners: winnersWith(0, 0, 32, 3), tier: tierBody(100) });
+      const v = await machineVerdict(pack, {
+        fetchFn: svc.fetchFn,
+        owners: allCore,
+        limiter: noLimit,
+        pnftEnabled: true,
+      });
+      expect(v).toEqual({ shown: true, share: 1, method: "odds" });
+    });
+
     it("keeps one verdict per pack and per setting, so switching loans on is not answered from a day-old verdict", async () => {
       const svc = service({ winners: winnersWith(0, 0, 0, 50), tier: tierBody(100) });
       const deps = {

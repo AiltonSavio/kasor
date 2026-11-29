@@ -134,7 +134,7 @@ export async function evaluatePacks(
         });
   // Which machines are switched off, from one read-only request; unknown (undefined) when it could not be read.
   const closed = await readClosed(fetchFn);
-  const shares = new Map<string, number>();
+  const verdicts = new Map<string, CoreVerdict>();
   let complete = true;
   const rippable = new Set<string>();
   // Every machine is decided on its own; a few at a time, so a cold list is quick without bursting the service's limit.
@@ -146,7 +146,7 @@ export async function evaluatePacks(
       return;
     }
     if (!verdict.shown) return;
-    if (verdict.share !== undefined) shares.set(pack.code, verdict.share);
+    verdicts.set(pack.code, verdict);
     // Switched off, read-only from /api/status: hidden, and never probed.
     if (closed?.has(pack.code)) return;
     const known = cache.get(pack.code);
@@ -179,8 +179,8 @@ export async function evaluatePacks(
     }),
   );
   const chosen = offeredPacks(list, rippable).map((p) => {
-    const coreShare = shares.get(p.code);
-    return coreShare === undefined ? p : { ...p, coreShare };
+    const verdict = verdicts.get(p.code);
+    return { ...p, coreShare: verdict?.share, unsupportedObserved: verdict?.unsupportedObserved };
   });
   return { packs: chosen, complete };
 }

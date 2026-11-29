@@ -103,8 +103,9 @@ export type Pack = {
   /** Collector Crypt's own public machine, as opposed to a partner machine. */
   isPublic: boolean;
   tiers: Tier[];
-  /** The share of this machine's pulls that are Core (0 to 1), when it is known: below 1, some pulls can be sold back but not borrowed against. */
+  /** Estimated share of pulls eligible for borrowing, when the samples support a rate. */
   coreShare?: number;
+  unsupportedObserved?: true;
 };
 
 /** "One Piece Pack", "Baseball Pack": the category's label from the table. */
