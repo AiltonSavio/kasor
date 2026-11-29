@@ -125,5 +125,31 @@
       "name": "reveal",
       "path": "/dev/reveal"
     }
+  ],
+  "allow": [
+    {
+      "rule": "tap-target",
+      "screen": "^predict-(event|quote|strikes)-",
+      "match": "info-btn \"More about the least it pays\"",
+      "why": "the receipt lines are 30 px apart, so two info buttons on neighbouring lines cannot each take 44 px; a mis-tap only opens the neighbouring explanation (Ailton, 2026-11-29)"
+    },
+    {
+      "rule": "tap-target",
+      "screen": "^predict-strikes-",
+      "match": "info-btn \"More about what the bet buys\"",
+      "why": "the receipt lines are 30 px apart, so two info buttons on neighbouring lines cannot each take 44 px; a mis-tap only opens the neighbouring explanation (Ailton, 2026-11-29)"
+    },
+    {
+      "rule": "tap-target",
+      "screen": "^predict-event-390x844$",
+      "match": "info-btn \"More about what the bet buys\"",
+      "why": "\"Pays $34.50 on Harbor Gulls\" fills the line exactly, so its info button ends 3 px from the window edge and takes taps on about 37 px; a side gutter would change every Predictions screen (Ailton, 2026-11-29)"
+    },
+    {
+      "rule": "tap-target",
+      "screen": "^closed-sold-",
+      "match": "explorer-icon",
+      "why": "its tap area stays inside the 37 px row on purpose, because a larger one made the receipt scroll (commit 0ae3f9b; Ailton, 2026-11-29)"
+    }
   ]
 }

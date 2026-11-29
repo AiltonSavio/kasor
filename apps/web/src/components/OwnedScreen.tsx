@@ -20,6 +20,7 @@ import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
+import { InfoTail } from "./InfoTail";
 import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
@@ -164,10 +165,11 @@ export function OwnedScreen({
           {standing && pack ? (
             <section className="owned-section">
               <h2 className="block-title">
-                Where this pull sits in its pack
-                <Info label="where this pull sits">
-                  From the pack's published odds and tier value ranges.
-                </Info>
+                <InfoTail text="Where this pull sits in its pack">
+                  <Info label="where this pull sits">
+                    From the pack's published odds and tier value ranges.
+                  </Info>
+                </InfoTail>
               </h2>
               <div className="tier-tiles">
                 {[...pack.tiers]
