@@ -40,9 +40,12 @@ const STAGES: Record<RipStage, string> = {
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
 export function App({
   initialPackCode,
+  initialPacks,
   view = "carousel",
 }: {
   initialPackCode?: string;
+  /** The catalogue the server already holds, so the first screen is drawn with the first pack in it. */
+  initialPacks?: Pack[];
   view?: "carousel" | "pack";
 } = {}) {
   const { wallet, openConnect, fundedTick } = useWallet();
@@ -60,7 +63,7 @@ export function App({
   useLayoutEffect(() => {
     setShareExpected(expectShare(browserStore(), wallet?.address));
   }, [wallet]);
-  const [packs, setPacks] = useState<Pack[]>();
+  const [packs, setPacks] = useState<Pack[] | undefined>(initialPacks);
   const [packsError, setPacksError] = useState(false);
   /** The chosen pack, by its machine code: a position would name another machine once the list changes under it. */
   const [selected, setSelected] = useState<string>();

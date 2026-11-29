@@ -228,6 +228,11 @@ export async function currentPacks(options: Options = {}): Promise<Pack[]> {
   return (await evaluateOnce(options, now)).packs;
 }
 
+/** The last good list, without waiting for anything: undefined on a cold server (nothing read yet). */
+export function cachedPacks(): Pack[] | undefined {
+  return good?.packs;
+}
+
 export function forgetPackList(): void {
   good = undefined;
   running = undefined;
