@@ -1,8 +1,70 @@
 // A small Chrome DevTools Protocol client for the scripts that drive a real browser: a headless Chromium started on this
 // machine, or Chrome on a phone reached over `adb forward tcp:<port> localabstract:chrome_devtools_remote`.
-import { writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Starts a headless Chromium with a throwaway profile in the temp folder (`<name>-…`) and DevTools on `port`. When the
+ * script ends, by itself or by a signal such as `timeout`'s, the browser is killed and the profile removed; `stop()` does
+ * the same earlier. The temp folder is memory on the laptop, so a profile left behind costs memory until a reboot. A
+ * browser that is only asked to quit saves its profile on the way out, and its helper processes outlive it for a moment
+ * and write theirs back, so the whole process group is killed and the profile is deleted until it stays deleted.
+ * Returns `cdpUrl` for `openTab` and `attachTab`, `ready()` which waits until the browser answers, `profile`, `pid`, `stop`.
+ */
+export function startChromium({ port, name, command = "chromium" }) {
+  const profile = mkdtempSync(join(tmpdir(), `${name}-`));
+  const browser = spawn(
+    command,
+    ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"],
+    // its own process group, so its helpers can be killed with it
+    { stdio: "ignore", detached: true },
+  );
+  browser.unref();
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    try {
+      process.kill(-browser.pid, "SIGKILL");
+    } catch {
+      browser.kill("SIGKILL");
+    }
+    for (let gone = 0, tries = 0; gone < 2 && tries < 40; tries++) {
+      try {
+        rmSync(profile, { recursive: true, force: true });
+      } catch {
+        // a dying process added a file while the folder was being emptied: the next round takes it
+      }
+      Atomics.wait(pause, 0, 0, 25);
+      gone = existsSync(profile) ? 0 : gone + 1;
+    }
+  };
+  process.on("exit", stop);
+  for (const [signal, code] of [["SIGHUP", 129], ["SIGINT", 130], ["SIGTERM", 143]]) {
+    process.on(signal, () => {
+      stop();
+      process.exit(code);
+    });
+  }
+  const cdpUrl = `http://localhost:${port}`;
+  const ready = async () => {
+    for (let i = 0; i < 60; i++) {
+      try {
+        await fetch(`${cdpUrl}/json`);
+        return;
+      } catch {
+        await sleep(250);
+      }
+    }
+    throw new Error(`Chromium did not answer on ${cdpUrl}`);
+  };
+  return { cdpUrl, ready, profile, pid: browser.pid, stop };
+}
 
 /**
  * Opens a new tab at `url` on the browser at `cdpUrl` (for example http://localhost:9222) and attaches to it. Returns the
