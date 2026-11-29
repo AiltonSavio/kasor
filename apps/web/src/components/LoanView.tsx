@@ -23,6 +23,7 @@ import { type StoredBet, saveBet, takenPositions } from "@/lib/predict/store";
 import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
+import { ofLoan } from "@/lib/receiptText";
 import { offerExpired, prepareSale, type SaleOffer, singleFlight } from "@/lib/sale";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import {
@@ -584,6 +585,9 @@ export function LoanView({
   );
 
   const resultTail = receiptTail({ trade, bet, read: betRead });
+  const closedTrade = ofLoan(trade, exit);
+  const closedBet = ofLoan(bet, exit);
+  const closedTail = receiptTail({ trade: closedTrade, bet: closedBet, read: betRead });
   // A result: after an exit made here. A sale says its price and where the money went.
   if (result?.kind === "sold") {
     return (
@@ -595,6 +599,7 @@ export function LoanView({
         received={result.receive}
         receipt={result.signature ? { signature: result.signature, network: NETWORK } : undefined}
         tail={resultTail}
+        how="You gave up the Card"
         done="/"
       />
     );
@@ -627,11 +632,11 @@ export function LoanView({
         name={info.name}
         imageUrl={info.imageUrl}
         mine={wallet !== undefined && info.owner === wallet.address}
-        principal={trade?.collateral}
+        principal={closedTrade?.collateral}
         hadTrade={trade !== undefined || bet !== undefined}
         exit={exit}
         exitRead={exitRead}
-        steps={resultTail}
+        steps={closedTail}
         error={error}
         claimable={claimable}
         claimLeft={claimRead}

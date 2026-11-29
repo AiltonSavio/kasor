@@ -1,5 +1,5 @@
 import { niceName } from "./cardName";
-import { formatSigned } from "./money";
+import { formatCents } from "./money";
 import type { FilledTrade, SimulatedTrade } from "./trade";
 import { isFilled, markTrade } from "./trade";
 
@@ -24,9 +24,29 @@ export function tradeTitle(trade: SimulatedTrade): string {
   return `${trade.market} ${trade.side === "long" ? "Long" : "Short"} ${trade.leverage}x`;
 }
 
-/** A signed result as the receipt writes it: "+$1.75" or "−$4.88" with a true minus sign. */
+/**
+ * A signed result as the receipt writes it: "+$1.75" or "−$4.87" with a true minus sign. A result that rounds to $0.00 is neither a
+ * gain nor a loss: no sign.
+ */
 export function signedResult(baseUnits: bigint): string {
-  return formatSigned(baseUnits).replace("-", "−");
+  const abs = baseUnits < 0n ? -baseUnits : baseUnits;
+  const text = formatCents(abs);
+  if (text === formatCents(0n)) return text;
+  return `${baseUnits < 0n ? "−" : "+"}${text}`;
+}
+
+/** The colour of a result: none when it rounds to nothing. */
+export function resultTone(baseUnits: bigint): "profit" | "loss" | undefined {
+  const text = signedResult(baseUnits);
+  return text.startsWith("+") ? "profit" : text.startsWith("−") ? "loss" : undefined;
+}
+
+/** What a receipt shows of something remembered in this browser: only when it belongs to the Loan the exit closed. */
+export function ofLoan<T extends { loanNumber: bigint }>(
+  item: T | undefined,
+  exit: { loanNumber: bigint } | undefined,
+): T | undefined {
+  return item && exit && item.loanNumber !== exit.loanNumber ? undefined : item;
 }
 
 /** A closed trade's result in USDC base units; undefined until it has an exit price. */

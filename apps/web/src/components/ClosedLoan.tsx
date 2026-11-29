@@ -1,11 +1,10 @@
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
-import { claimNote, exitMessage, exitTitle, type LoanExit, saleShareLabel } from "@/lib/exit";
-import { formatExact, formatOwed, formatUsdc } from "@/lib/money";
+import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
+import { formatExact, formatOwedCents, formatUsdc } from "@/lib/money";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
-import { ExplorerLink } from "./ExplorerLink";
 import { Check } from "./Pending";
-import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
+import { ClosedReceipt, DoneButton, type ReceiptTail, type Row, TransactionRow } from "./Receipt";
 import { saleRows } from "./SoldView";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
@@ -58,9 +57,13 @@ export function ClosedLoan(p: {
       }),
     );
   } else if (p.exit?.kind === "reclaimed" && p.exitRead && p.mine) {
-    rows.push({ label: "You repaid", value: formatOwed(p.exit.paid) });
-    if (p.principal !== undefined && p.exit.paid > p.principal)
-      rows.push({ label: "Borrow fee", value: formatOwed(p.exit.paid - p.principal) });
+    if (p.exit.paid > 0n) {
+      rows.push({ label: "You repaid", value: formatOwedCents(p.exit.paid) });
+      if (p.principal !== undefined && p.exit.paid > p.principal)
+        rows.push({ label: "Borrow fee", value: formatOwedCents(p.exit.paid - p.principal) });
+    } else {
+      note = exitMessage(p.exit, p.claimLeft);
+    }
   } else if (becameOurs && p.exitRead) {
     note = exitMessage(p.exit, p.claimLeft);
   } else if (p.mine) {
@@ -79,6 +82,7 @@ export function ClosedLoan(p: {
       title={becameOurs ? exitTitle(p.exit) : p.mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}
       dim={sold || becameOurs}
       soldFor={sale ? formatUsdc(sale.price) : undefined}
+      how={sale ? saleHow(sale) : undefined}
       rows={rows}
       signature={p.exit?.signature}
       network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
@@ -100,13 +104,14 @@ export function ClosedLoan(p: {
       {p.collected !== undefined && p.claimable === 0n ? (
         <>
           <p className="collected" role="status">
-            <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
-            <ExplorerLink
-              signature={p.collectSignature}
-              network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-              what="collection"
-            />
+            <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.
           </p>
+          <TransactionRow
+            signature={p.collectSignature}
+            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+            what="collection"
+            label="View collection"
+          />
           <p className="paid-line">
             <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
             <span className="confirm-exact">{formatExact(p.collected)}</span>

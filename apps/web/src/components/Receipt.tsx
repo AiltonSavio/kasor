@@ -2,14 +2,22 @@
 
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
-import { formatUsdc } from "@/lib/money";
+import { formatCents } from "@/lib/money";
 import { betOutcome } from "@/lib/predict/outcome";
 import { betSummary, type StoredBet } from "@/lib/predict/store";
 import { receiptBetResult } from "@/lib/predict/words";
 import type { BetRead } from "@/lib/predictRun";
-import { contractCents, shortName, signedResult, tradeResult, tradeTitle } from "@/lib/receiptText";
+import {
+  contractCents,
+  resultTone,
+  shortName,
+  signedResult,
+  tradeResult,
+  tradeTitle,
+} from "@/lib/receiptText";
 import { betPath } from "@/lib/routes";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import type { SimulatedTrade } from "@/lib/trade";
@@ -19,6 +27,7 @@ import { CardImage } from "./CardImage";
 /** The practice trade's line under the panel, and the practice bet's. */
 export const PRACTICE_TRADE_LINE = "Practice result: not paid or taken from your wallet.";
 export const PRACTICE_BET_LINE = "Practice bet: not paid to your wallet.";
+export const PRACTICE_LOST_BET_LINE = "Practice bet: nothing was taken from your wallet.";
 
 export type Tone = "profit" | "loss";
 
@@ -79,22 +88,22 @@ export function ReceiptSection({
   );
 }
 
-/** The trade the Loan paid for: its market and side, where it opened and closed, and its result. */
-export function TradeSection({ trade, devnet }: { trade: SimulatedTrade; devnet: boolean }) {
+/** The trade the Loan paid for (practice on every network in this version): its market and side, where it opened and closed, and its result. */
+export function TradeSection({ trade }: { trade: SimulatedTrade }) {
   const result = tradeResult(trade);
   const rows: Row[] = [];
-  if (trade.entryPrice !== undefined) rows.push({ label: "Opened at", value: formatUsdc(trade.entryPrice) });
-  if (trade.exitPrice !== undefined) rows.push({ label: "Closed at", value: formatUsdc(trade.exitPrice) });
+  if (trade.entryPrice !== undefined) rows.push({ label: "Opened at", value: formatCents(trade.entryPrice) });
+  if (trade.exitPrice !== undefined) rows.push({ label: "Closed at", value: formatCents(trade.exitPrice) });
   if (result !== undefined)
     rows.push({
       label: "Result",
       value: signedResult(result),
-      tone: result > 0n ? "profit" : result < 0n ? "loss" : undefined,
+      tone: resultTone(result),
     });
   return (
     <ReceiptSection
       title="Your trade"
-      practice={devnet}
+      practice
       lead={<p className="rcpt-lead">{tradeTitle(trade)}</p>}
       rows={rows}
     />
@@ -123,9 +132,9 @@ export function BetSection({
   const outcome = betOutcome(bet);
   const entry = read?.figures.entryPriceUsd;
   const result = read
-    ? receiptBetResult(read.state, formatUsdc, bet.kind === "stand-in")
+    ? receiptBetResult(read.state, formatCents, bet.kind === "stand-in")
     : { value: "Reading…" };
-  const rows: Row[] = [{ label: "Stake", value: formatUsdc(summary.amount) }];
+  const rows: Row[] = [{ label: "Stake", value: formatCents(summary.amount) }];
   if (entry !== null && entry !== undefined) rows.push({ label: "Entry price", value: contractCents(entry) });
   rows.push({ label: "Result", ...result });
   return (
@@ -149,8 +158,9 @@ export function BetSection({
 }
 
 /**
- * The trade or bet section of a receipt, with the line that says its result is practice: on devnet only, since on mainnet the
- * result is real money. A trade with nothing recorded and a bet not yet read still have a section.
+ * The trade or bet section of a receipt, with the line that says its result is practice. A trade is practice on every network in
+ * this version; a bet is practice on devnet only, since on mainnet it is a real order. A trade with nothing recorded and a bet
+ * not yet read still have a section.
  */
 export function receiptTail(input: {
   trade?: SimulatedTrade;
@@ -159,17 +169,16 @@ export function receiptTail(input: {
   devnet?: boolean;
 }): ReceiptTail | undefined {
   const devnet = input.devnet ?? NETWORK === "devnet";
-  if (input.trade) {
-    return {
-      section: <TradeSection trade={input.trade} devnet={devnet} />,
-      note: devnet ? PRACTICE_TRADE_LINE : undefined,
-    };
-  }
+  if (input.trade) return { section: <TradeSection trade={input.trade} />, note: PRACTICE_TRADE_LINE };
   if (input.bet) {
     const practice = devnet && input.bet.kind === "stand-in";
     return {
       section: <BetSection bet={input.bet} read={input.read} practice={practice} />,
-      note: practice ? PRACTICE_BET_LINE : undefined,
+      note: practice
+        ? input.read?.state.kind === "lost"
+          ? PRACTICE_LOST_BET_LINE
+          : PRACTICE_BET_LINE
+        : undefined,
     };
   }
   return undefined;
@@ -179,16 +188,17 @@ export function receiptTail(input: {
 function Name({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
   const { short, cut } = shortName(name);
+  const full = niceName(name);
   if (!cut) return <p className="rcpt-name">{short}</p>;
   return (
     <button
       type="button"
       className="rcpt-name"
       aria-expanded={open}
-      aria-label={name}
+      aria-label={full}
       onClick={() => setOpen((o) => !o)}
     >
-      {open ? name : short} <span aria-hidden="true">›</span>
+      {open ? full : short} <span aria-hidden="true">›</span>
     </button>
   );
 }
@@ -201,6 +211,7 @@ function Head({
   title,
   dim,
   soldFor,
+  how,
 }: {
   card: string;
   name: string;
@@ -208,6 +219,7 @@ function Head({
   title: string;
   dim?: boolean;
   soldFor?: string;
+  how?: string;
 }) {
   return (
     <div className="rcpt-top">
@@ -219,21 +231,24 @@ function Head({
       <div className="rcpt-title">
         <h1 className="title">{title}</h1>
         <Name name={name} />
+        {how ? <p className="rcpt-how">{how}</p> : null}
       </div>
     </div>
   );
 }
 
 /** The one row that opens the closing transaction on the explorer. */
-function TransactionRow({
+export function TransactionRow({
   signature,
   network,
   what,
+  label = "View transaction",
 }: {
   signature: string | undefined;
   network: "mainnet" | "devnet";
   /** What the transaction is ("sale", "repayment"), for the link's name. */
   what: string;
+  label?: string;
 }) {
   const href = signature ? explorerTxUrl(signature, network) : undefined;
   if (!href) return null;
@@ -245,7 +260,7 @@ function TransactionRow({
       rel="noopener noreferrer"
       title={`View the ${what} on the explorer`}
     >
-      View transaction <span aria-hidden="true">↗</span>
+      {label} <span aria-hidden="true">↗</span>
     </a>
   );
 }
@@ -270,6 +285,7 @@ export function ClosedReceipt({
   title,
   dim,
   soldFor,
+  how,
   rows,
   signature,
   network,
@@ -284,6 +300,8 @@ export function ClosedReceipt({
   title: string;
   dim?: boolean;
   soldFor?: string;
+  /** Who sold the Card, under its name. */
+  how?: string;
   rows: Row[];
   signature?: string;
   network: "mainnet" | "devnet";
@@ -296,7 +314,7 @@ export function ClosedReceipt({
 }) {
   return (
     <main className="screen rcpt-screen">
-      <Head card={card} name={name} imageUrl={imageUrl} title={title} dim={dim} soldFor={soldFor} />
+      <Head card={card} name={name} imageUrl={imageUrl} title={title} dim={dim} soldFor={soldFor} how={how} />
       <div className="rcpt-panel">
         {rows.length > 0 || signature ? (
           <div className="rcpt-group">

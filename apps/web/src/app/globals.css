@@ -8245,12 +8245,12 @@ button.rcpt-name {
   font-size: 15px;
 }
 
-/* the buttons stay in view on a short screen (Brave on the Seeker shows about 720 px): they pin to the bottom over the page */
+.rcpt-how {
+  margin: 4px 0 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
 .rcpt-screen .actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  margin-top: auto;
-  padding: 14px 0 16px;
-  background: linear-gradient(to bottom, transparent, var(--ground) 18%);
+  padding-bottom: env(safe-area-inset-bottom);
 }

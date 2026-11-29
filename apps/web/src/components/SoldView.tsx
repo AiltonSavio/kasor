@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { NETWORK } from "@/lib/config";
-import { formatExact } from "@/lib/money";
+import { formatCents, formatExact } from "@/lib/money";
 import type { Receipt } from "@/lib/receipts";
 import { CARDS } from "@/lib/routes";
 import { saleSplit, saleSplitText } from "@/lib/saleSplit";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
 import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
+
+const CENT = 10_000n;
 
 /**
  * A Card that was sold: the small slab says the price it sold for, and the panel says where that money went (the Loan it repaid,
@@ -21,6 +23,7 @@ export function SoldView({
   received,
   receipt,
   tail,
+  how,
   children,
   done = CARDS,
 }: {
@@ -32,6 +35,8 @@ export function SoldView({
   receipt?: Receipt;
   /** The closed trade or bet, inside the panel. */
   tail?: ReceiptTail;
+  /** Who sold the Card, when the screen knows. */
+  how?: string;
   /** What else the screen says under the panel. */
   children?: ReactNode;
   /** Where Done goes. */
@@ -50,6 +55,7 @@ export function SoldView({
       signature={receipt?.signature}
       network={receipt?.network ?? (NETWORK === "mainnet" ? "mainnet" : "devnet")}
       what="sale"
+      how={how}
       tail={tail}
       actions={<DoneButton href={done} />}
     >
@@ -76,15 +82,17 @@ export function saleRows({
   exact?: boolean;
 }): Row[] {
   const split = saleSplit({ price, received });
-  const text = saleSplitText(split);
+  const whole = (x: bigint) => (x / CENT) * CENT;
+  const priceShown = whole(split.price);
+  const receivedShown = whole(split.received);
   const rows: Row[] = [];
   if (split.repaid > 0n) {
-    rows.push({ label: "Sold for", value: text.price });
-    rows.push({ label: "Loan repaid", value: `−${text.repaid}` });
+    rows.push({ label: "Sold for", value: formatCents(priceShown) });
+    rows.push({ label: "Loan repaid", value: `−${formatCents(priceShown - receivedShown)}` });
   }
   rows.push({
     label: receivedLabel,
-    value: text.received,
+    value: formatCents(receivedShown),
     strong: true,
     detail:
       exact && split.received > 0n ? `${WALLET_TRANSFER_TAG} · ${formatExact(split.received)}` : undefined,

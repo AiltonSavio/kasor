@@ -135,7 +135,10 @@ export function receiptBetResult(
       return { value: "Not placed" };
     case "awaiting-result":
       return { value: "Waiting for the result" };
-    default:
+    case "placing":
+    case "unfilled":
+    case "partly-filled":
+    case "open":
       return { value: "Still open" };
   }
 }

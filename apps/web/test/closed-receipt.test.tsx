@@ -5,7 +5,7 @@ import { ClosedLoan } from "../src/components/ClosedLoan";
 import { receiptTail } from "../src/components/Receipt";
 import { SoldView } from "../src/components/SoldView";
 import type { StoredBet } from "../src/lib/predict/store";
-import { shortName } from "../src/lib/receiptText";
+import { ofLoan, shortName } from "../src/lib/receiptText";
 import { closeTrade, openSimulatedTrade } from "../src/lib/trade";
 
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
@@ -100,14 +100,84 @@ describe("Card returned", () => {
     expect(returned(receiptTail({ trade: closed(68_100_000n), devnet: true }))).toContain("Result −$4.87");
   });
 
-  it("says the practice result is not paid or taken, on devnet only", () => {
-    expect(returned(receiptTail({ trade: closed(), devnet: true }))).toContain(
-      "Practice result: not paid or taken from your wallet.",
+  // A perp trade is practice on every network in this version, so a mainnet "+$1.16" must never read as money.
+  it("marks a trade as practice and says it is not paid or taken, on every network", () => {
+    for (const devnet of [true, false]) {
+      const words = returned(receiptTail({ trade: closed(), devnet }));
+      expect(words).toContain("Your trade PRACTICE");
+      expect(words).toContain("Practice result: not paid or taken from your wallet.");
+    }
+  });
+
+  it("a bet is practice on devnet only: a real bet has no tag and no line", () => {
+    const real = returned(
+      receiptTail({ bet: { ...(bet as object), kind: "order" } as unknown as StoredBet, devnet: false }),
     );
-    const real = returned(receiptTail({ trade: closed(), devnet: false }));
-    expect(real).not.toContain("Practice");
+    expect(real).toContain("Your bet");
     expect(real).not.toContain("PRACTICE");
-    expect(real).toContain("Your trade");
+    expect(real).not.toContain("Practice bet");
+  });
+
+  it("a result that rounds to zero has no sign and no colour", () => {
+    const html = renderToStaticMarkup(
+      <ClosedLoan
+        card="c"
+        name="x"
+        mine
+        hadTrade
+        exit={reclaimed as never}
+        exitRead
+        steps={receiptTail({ trade: closed(72_000_100n), devnet: true })}
+        claimable={0n}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    );
+    expect(text(html)).toContain("Result $0.00");
+    expect(html).not.toContain("rcpt-value profit");
+    expect(html).not.toContain("rcpt-value loss");
+  });
+
+  it("a lost practice bet says nothing was taken", () => {
+    const words = returned(
+      receiptTail({
+        bet,
+        devnet: true,
+        read: {
+          state: { kind: "lost" },
+          canClaim: false,
+          announcedContractsMicro: null,
+          figures: {
+            entryPriceUsd: null,
+            markPriceUsd: null,
+            valueUsd: null,
+            pnlUsd: null,
+            paysIfRightUsd: null,
+          },
+        },
+      }),
+    );
+    expect(words).toContain("Practice bet: nothing was taken from your wallet.");
+  });
+
+  it("a Loan that owed nothing says so instead of repaying $0", () => {
+    const words = text(
+      renderToStaticMarkup(
+        <ClosedLoan
+          card="c"
+          name="x"
+          mine
+          hadTrade
+          exit={{ ...reclaimed, paid: 0n } as never}
+          exitRead
+          claimable={0n}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
+    );
+    expect(words).toContain("Nothing was owed");
+    expect(words).not.toContain("You repaid");
   });
 
   it("a closed bet is rows: the bet, Stake, Entry price, Result and the way to follow it", () => {
@@ -183,6 +253,59 @@ describe("the borrow fee of a Loan read from the chain", () => {
   });
 });
 
+describe("a trade or bet from another Loan is never shown on this receipt", () => {
+  it("is kept only when it belongs to the Loan the exit closed", () => {
+    const loan3 = { loanNumber: 3n };
+    expect(ofLoan(loan3, { loanNumber: 4n })).toBeUndefined();
+    expect(ofLoan(loan3, { loanNumber: 3n })).toBe(loan3);
+    expect(ofLoan(loan3, undefined)).toBe(loan3);
+  });
+});
+
+describe("who sold the Card", () => {
+  const sold = (exit: object) =>
+    text(
+      renderToStaticMarkup(
+        <ClosedLoan
+          card="c"
+          name="x"
+          mine={false}
+          hadTrade
+          exit={exit as never}
+          exitRead
+          claimable={0n}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
+    );
+  it("says the Player gave it up, or that it sold at the Deadline", () => {
+    expect(sold(settled)).toContain("You gave up the Card");
+    expect(sold({ ...settled, caller: "BOT" })).toContain("Sold at the Deadline");
+  });
+  it("a Bot sale paid into Collect offers Collect and says it is waiting", () => {
+    const words = text(
+      renderToStaticMarkup(
+        <ClosedLoan
+          card="c"
+          name="x"
+          mine={false}
+          hadTrade
+          exit={{ ...settled, caller: "BOT", toClaim: true } as never}
+          exitRead
+          claimable={20_700_000n}
+          claimLeft={20_700_000n}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
+    );
+    expect(words).toContain("Waiting in Collect $20.70");
+    expect(words).toContain("Collect $20.70");
+    expect(words).not.toContain("Paid to your wallet");
+  });
+});
+
 describe("Card sold", () => {
   it("states the price and the split, then the payout as the bottom line", () => {
     const words = text(
@@ -240,7 +363,7 @@ describe("the Card's short name", () => {
     expect("2016 #RC29 Full Art/Pikachu PSA 10 Special Edition Gold"[kept.length]).toBe(" ");
   });
 
-  it("gives the full name on tap", () => {
+  it("gives the full name on tap, in the same case the title uses", () => {
     const html = renderToStaticMarkup(
       <ClosedLoan
         card="c"
@@ -256,5 +379,19 @@ describe("the Card's short name", () => {
     );
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="2016 #RC29 Full Art/Pikachu PSA 10 Special Edition Gold"');
+    const caps = renderToStaticMarkup(
+      <ClosedLoan
+        card="c"
+        name="2024 #CPABM BRADEN MONTGOMERY PSA 9 ROOKIE CARD"
+        mine
+        hadTrade
+        exit={reclaimed as never}
+        exitRead
+        claimable={0n}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    );
+    expect(caps).toContain('aria-label="2024 #CPABM Braden Montgomery PSA 9 Rookie Card"');
   });
 });
