@@ -6,7 +6,10 @@
 //   - something sits under the pinned bar at the end of the page;
 //   - a pack's box changes when only the viewport's height changes (the address bar hiding on a phone).
 //
-//   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] node scripts/check-layout.mjs
+//   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] [ONLY=<names>] [SIZES=412x915,360x640] node scripts/check-layout.mjs
+//
+// ONLY limits the run: screen names from the list below (a part of a name is enough), "sent" (Your Cards as the server
+// sends it), "wallet" (the screens that need a wallet) and "routes". SIZES limits the window sizes.
 //
 // Starts its own headless Chromium; the dev server must already be running. The screens that need a Card or a Loan are the
 // dev pages (/dev/screens/*, /dev/forfeit/*, /dev/reveal) with fixed data; Your Cards empty, the dialogs and the guide use a
@@ -191,11 +194,24 @@ const UNDER_BAR = `(() => {
   return JSON.stringify([...new Set(out)]);
 })()`;
 
-/** The system's enlarged text, as Android applies it: every element's font size, whatever unit it was set in, times 1.2. */
+/**
+ * The system's enlarged text, as Android applies it: every element's font size, whatever unit it was set in, times 1.2.
+ * It scales what is on screen when it runs, so it is run again once a screen has drawn what is measured: what an earlier
+ * run set is taken off first, and the result is 1.2 times the page's own sizes however often it runs.
+ */
 const SCALE_TEXT = `(() => {
+  const own = (window.__ownFontSize ??= new Map());
+  for (const [el, [value, priority]] of own) {
+    if (value) el.style.setProperty("font-size", value, priority);
+    else el.style.removeProperty("font-size");
+  }
+  own.clear();
   const all = [document.documentElement, ...document.body.querySelectorAll("*")];
   const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
-  all.forEach((el, i) => el.style.setProperty("font-size", sizes[i] * 1.2 + "px", "important"));
+  all.forEach((el, i) => {
+    own.set(el, [el.style.getPropertyValue("font-size"), el.style.getPropertyPriority("font-size")]);
+    el.style.setProperty("font-size", sizes[i] * 1.2 + "px", "important");
+  });
 })()`;
 
 const packs = await (await fetch(`${BASE}/api/packs`)).json();
@@ -244,7 +260,9 @@ const SCREENS_ALL = [
   ["Reveal", "/dev/reveal"],
 ];
 const SCREENS = ONLY ? SCREENS_ALL.filter(([n]) => ONLY.some((o) => n.includes(o))) : SCREENS_ALL;
-const SIZES = [[360, 640], [393, 852], [412, 915], [430, 932]];
+const SIZES = process.env.SIZES
+  ? process.env.SIZES.split(",").map((size) => size.split("x").map(Number))
+  : [[360, 640], [393, 852], [412, 915], [430, 932]];
 const MODES = [["default text", "100%"], ["root font 120%", "120%"], ["text 120%", "text"]];
 // The pack's box must not change when only the height changes by this much (the address bar hiding). The pack page's hero is
 // sized by width alone, so it is measured by resizing. The home carousel is not: see CAROUSEL below.
@@ -437,6 +455,106 @@ async function connectDemoWallet() {
   await sleep(1500);
 }
 
+/** Nothing on the page is still being read: no skeleton stands in for content. */
+const NOT_BUSY = `!document.querySelector('[aria-busy="true"]')`;
+/** What is measured is on screen: its fonts are loaded and, in the enlarged-text mode, its text is enlarged now. */
+async function drawn(scale) {
+  await js(`document.fonts.ready.then(() => 1)`);
+  if (scale === "text") await js(SCALE_TEXT);
+  await js(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))`);
+}
+
+// Your Cards as the server sends it, before the app has started: the list's skeleton, which every visit shows first. The
+// app's scripts are kept from loading, so the screen cannot change under the measurement. In the three-column totals its
+// value line was wider than the tile at 120% text (2026-11-29), which no other screen here showed: the skeleton screen of
+// the dev pages is drawn by the app, after the text has been enlarged.
+async function checkServerSent() {
+  await send("Network.enable");
+  await send("Network.setBlockedURLs", { urls: ["*.js", "*.js?*"] });
+  for (const [w, h] of SIZES) {
+    for (const [mode, scale] of MODES) {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+      await send("Page.navigate", { url: `${BASE}/cards` });
+      const name = `${w}x${h}, ${mode}: Your Cards, as the server sends it`;
+      if (!(await waitFor(`document.readyState === "complete" && !!document.querySelector(".sk-yours .stat-tile")`, 60000))) {
+        report(false, name, "the server sent no skeleton of the list");
+        continue;
+      }
+      if (scale !== "text") await js(`document.documentElement.style.fontSize = ${JSON.stringify(scale)}`);
+      if (INJECT_CSS) await js(`(() => { const s = document.createElement("style"); s.textContent = ${JSON.stringify(INJECT_CSS)}; document.head.append(s); })()`);
+      await drawn(scale);
+      const issues = JSON.parse(await js(ANALYSE));
+      report(issues.length === 0, name, issues.slice(0, 4).join("; "));
+      if (issues.length && SHOTS) await shot(`layout-sent-${w}x${h}-${scale}.png`);
+    }
+  }
+  await send("Network.setBlockedURLs", { urls: [] });
+}
+
+// The dialogs and the empty Your Cards need a wallet: a throwaway demo wallet in this profile.
+async function checkWalletScreens() {
+  for (const [w, h] of SIZES) {
+    for (const [mode, scale] of MODES) {
+      await open("/", w, h, scale);
+      // Connect wallet
+      await js(`document.querySelector(".site-header .pill").click()`);
+      await waitFor(`!!document.querySelector("dialog[open]")`);
+      await sleep(500);
+      let issues = JSON.parse(await js(ANALYSE));
+      report(issues.length === 0, `${w}x${h}, ${mode}: Connect wallet dialog`, issues.slice(0, 4).join("; "));
+      const created = await js(`(() => { const b = [...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet")); if (b) b.click(); return !!b; })()`);
+      if (created) await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`, 60000);
+      await sleep(1500);
+      await open("/cards", w, h, scale);
+      // The empty state of a connected wallet, once its list has arrived. Until then the screen is the list's skeleton, which
+      // has rows of its own: "a row or the empty state is there" was true before anything had loaded, and on a busy machine
+      // the skeleton was measured under this name (2026-11-29).
+      if (await waitFor(`!!document.querySelector(".cards-empty .empty-line") && ${NOT_BUSY}`, 60000)) {
+        await drawn(scale);
+        issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
+        report(issues.length === 0, `${w}x${h}, ${mode}: Your Cards, empty`, issues.slice(0, 4).join("; "));
+      } else {
+        const shows = await js(`(document.querySelector('[aria-busy="true"]') ? "still the skeleton" : JSON.stringify((document.querySelector("main")?.innerText ?? "").trim().replace(/\\s+/g, " ").slice(0, 60))) + ", wallet button: " + JSON.stringify(document.querySelector(".site-header .pill")?.textContent ?? "")`);
+        report(false, `${w}x${h}, ${mode}: Your Cards, empty`, `the wallet's empty list did not arrive in 60 s; the screen shows ${shows}`);
+        continue;
+      }
+      if (scale === "100%") {
+        const boxes = [];
+        for (const height of [h, h - 65, h - 115]) {
+          await open("/cards", w, height, "100%");
+          await waitFor(`!!document.querySelector(".empty-pack-50")`, 20000);
+          boxes.push(await js(`(() => { const r = document.querySelector(".empty-pack-50").getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
+        }
+        report(new Set(boxes).size === 1, `${w}: empty Your Cards fan keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
+        await open("/cards", w, h, scale);
+      }
+      // account menu
+      await js(`document.querySelector(".site-header .pill").click()`);
+      if (!(await waitFor(`!!document.querySelector('.account-menu [role="menu"]')`, 8000))) report(false, `${w}x${h}, ${mode}: account menu opens`);
+      await sleep(700);
+      issues = JSON.parse(await js(ANALYSE));
+      report(issues.length === 0, `${w}x${h}, ${mode}: account menu`, issues.slice(0, 4).join("; "));
+      // the guide
+      await open("/", w, h, scale);
+      await js(`[...document.querySelectorAll("button, a")].find((x) => /How it works/.test(x.textContent))?.click()`);
+      if (await waitFor(`!!document.querySelector("dialog[open] .guide")`, 8000)) {
+        // Every step is the same height: Next never moves under the thumb (round 19, B · Story).
+        const nextAt = [];
+        for (let step = 1; step <= 6; step++) {
+          await sleep(450);
+          issues = JSON.parse(await js(ANALYSE));
+          report(issues.length === 0, `${w}x${h}, ${mode}: guide step ${step}`, issues.slice(0, 4).join("; "));
+          nextAt.push(await js(`Math.round(document.querySelector("dialog[open] .story-next")?.getBoundingClientRect().top ?? -1)`));
+          await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => /Next|Got it/.test(b.textContent))?.click()`);
+        }
+        report(new Set(nextAt).size === 1, `${w}x${h}, ${mode}: guide's Next stays in place`, nextAt.join(" | "));
+      } else report(false, `${w}x${h}, ${mode}: guide opens`);
+    }
+  }
+}
+
+if (ONLY?.includes("sent")) await checkServerSent();
+if (ONLY?.includes("wallet")) await checkWalletScreens();
 if (ONLY?.includes("routes")) {
   await connectDemoWallet();
   await checkRoutes();
@@ -447,56 +565,8 @@ if (ONLY) {
   process.exit(failed === 0 ? 0 : 1);
 }
 
-// The dialogs and the empty Your Cards need a wallet: a throwaway demo wallet in this profile.
-for (const [w, h] of SIZES) {
-  for (const [mode, scale] of MODES) {
-    await open("/", w, h, scale);
-    // Connect wallet
-    await js(`document.querySelector(".site-header .pill").click()`);
-    await waitFor(`!!document.querySelector("dialog[open]")`);
-    await sleep(500);
-    let issues = JSON.parse(await js(ANALYSE));
-    report(issues.length === 0, `${w}x${h}, ${mode}: Connect wallet dialog`, issues.slice(0, 4).join("; "));
-    const created = await js(`(() => { const b = [...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet")); if (b) b.click(); return !!b; })()`);
-    if (created) await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`, 60000);
-    await sleep(1500);
-    await open("/cards", w, h, scale);
-    await waitFor(`!!document.querySelector(".cards-empty, .yours-row")`, 30000);
-    issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
-    report(issues.length === 0, `${w}x${h}, ${mode}: Your Cards, empty`, issues.slice(0, 4).join("; "));
-    if (scale === "100%") {
-      const boxes = [];
-      for (const height of [h, h - 65, h - 115]) {
-        await open("/cards", w, height, "100%");
-        await waitFor(`!!document.querySelector(".empty-pack-50")`, 20000);
-        boxes.push(await js(`(() => { const r = document.querySelector(".empty-pack-50").getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
-      }
-      report(new Set(boxes).size === 1, `${w}: empty Your Cards fan keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
-      await open("/cards", w, h, scale);
-    }
-    // account menu
-    await js(`document.querySelector(".site-header .pill").click()`);
-    if (!(await waitFor(`!!document.querySelector('.account-menu [role="menu"]')`, 8000))) report(false, `${w}x${h}, ${mode}: account menu opens`);
-    await sleep(700);
-    issues = JSON.parse(await js(ANALYSE));
-    report(issues.length === 0, `${w}x${h}, ${mode}: account menu`, issues.slice(0, 4).join("; "));
-    // the guide
-    await open("/", w, h, scale);
-    await js(`[...document.querySelectorAll("button, a")].find((x) => /How it works/.test(x.textContent))?.click()`);
-    if (await waitFor(`!!document.querySelector("dialog[open] .guide")`, 8000)) {
-      // Every step is the same height: Next never moves under the thumb (round 19, B · Story).
-      const nextAt = [];
-      for (let step = 1; step <= 6; step++) {
-        await sleep(450);
-        issues = JSON.parse(await js(ANALYSE));
-        report(issues.length === 0, `${w}x${h}, ${mode}: guide step ${step}`, issues.slice(0, 4).join("; "));
-        nextAt.push(await js(`Math.round(document.querySelector("dialog[open] .story-next")?.getBoundingClientRect().top ?? -1)`));
-        await js(`[...document.querySelectorAll(".guide-actions .btn")].find((b) => /Next|Got it/.test(b.textContent))?.click()`);
-      }
-      report(new Set(nextAt).size === 1, `${w}x${h}, ${mode}: guide's Next stays in place`, nextAt.join(" | "));
-    } else report(false, `${w}x${h}, ${mode}: guide opens`);
-  }
-}
+await checkServerSent();
+await checkWalletScreens();
 
 await checkRoutes();
 
