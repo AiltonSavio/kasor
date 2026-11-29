@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ruleSentence } from "../src/lib/becomesOurs";
-import { LAUNCH_LIMITS, SPEC_LIMITS } from "../src/lib/borrow";
+import { DECLARED_LIMITS, SPEC_LIMITS } from "../src/lib/borrow";
+import { NETWORKS } from "../src/lib/config";
 import { GUIDE_STEPS } from "../src/lib/guideSteps";
 import { formatUsdc } from "../src/lib/money";
 import { MAINNET_RISKS, mainnetTerms } from "../src/lib/termsText";
@@ -56,9 +57,20 @@ describe("the Loan limits the copy states are the Config's", () => {
     expect(terms).toContain(`all Loans together at ${usd(SPEC_LIMITS.maxOutstanding)}`);
   });
 
-  it("How it works states the launch share and the launch cap on a Loan", () => {
+  it("the Terms take the share, fee and caps from the network's Config, as How it works does: 90%, 1%, $35, $100 on mainnet", () => {
+    const launch = mainnetTerms(names as never, false, NETWORKS.mainnet.limits)
+      .flatMap((s) => s.paragraphs)
+      .join(" ");
+    expect(launch).toContain("at most 90% of the buyback price");
+    expect(launch).toContain("A fee of 1% of the amount you borrow");
+    expect(launch).toContain("A Loan is capped at $35 and all Loans together at $100.");
+    expect(launch).not.toContain("75%");
+    expect(launch).not.toContain("$500");
+  });
+
+  it("How it works states the network's share and cap on a Loan", () => {
     const step = GUIDE_STEPS.find((s) => s.title.startsWith("Borrow up to"));
-    expect(step?.title).toContain(`${LAUNCH_LIMITS.maxDrawBps / 100}%`);
-    expect(step?.line).toContain(`at most ${usd(LAUNCH_LIMITS.maxLoan)} a Loan`);
+    expect(step?.title).toContain(`${DECLARED_LIMITS.maxDrawBps / 100}%`);
+    expect(step?.line).toContain(`at most ${usd(DECLARED_LIMITS.maxLoan)} a Loan`);
   });
 });

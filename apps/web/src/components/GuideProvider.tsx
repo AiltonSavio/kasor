@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Limits } from "@/lib/borrow";
 import {
   browserStorage,
   createGuide,
@@ -21,11 +22,12 @@ import {
   guideSwipe,
   runWithGuide,
 } from "@/lib/guideState";
-import { GUIDE_STEPS, type GuideFigure } from "@/lib/guideSteps";
+import { type GuideFigure, guideSteps } from "@/lib/guideSteps";
 import { packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
+import { useLoanLimits } from "@/lib/useLoanLimits";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 
@@ -228,25 +230,32 @@ function Figure({ figure }: { figure: GuideFigure }) {
 export function GuideStory({
   purchase,
   startAt = 0,
+  limits: fixed,
   onEnd,
 }: {
   /** Before a first purchase: Skip goes on to it, the X cancels it. */
   purchase: boolean;
   /** The step to open on, from 0 (the dev screens open each step). */
   startAt?: number;
+  /** Terms to state instead of the Config's (the dev screens' fixed figures). */
+  limits?: Limits;
   onEnd: (how: GuideEnd) => void;
 }) {
+  // the network's declared terms until its Config is read, then the Config's: the same read the borrow screens use
+  const live = useLoanLimits();
+  const limits = fixed ?? live;
+  const steps = useMemo(() => guideSteps(limits), [limits]);
   const stepper = useRef<ReturnType<typeof guideStepper> | undefined>(undefined);
   if (!stepper.current) {
-    stepper.current = guideStepper(GUIDE_STEPS.length);
+    stepper.current = guideStepper(steps.length);
     for (let i = 0; i < startAt; i++) stepper.current.next();
   }
   const [, rerender] = useState(0);
   const touch = useRef<{ x: number; y: number } | undefined>(undefined);
 
   const s = stepper.current;
-  const step = GUIDE_STEPS[s.index] ?? GUIDE_STEPS[0];
-  const last = s.index === GUIDE_STEPS.length - 1;
+  const step = steps[s.index] ?? steps[0];
+  const last = s.index === steps.length - 1;
   const close = () => onEnd(purchase ? "cancelled" : "skipped");
   const next = () => {
     if (s.next() === "finished") onEnd("finished");
@@ -279,7 +288,7 @@ export function GuideStory({
       <div className="story-top">
         <ol className="story-bars" aria-hidden="true">
           {s.segments.map((seg, i) => (
-            <li key={GUIDE_STEPS[i]?.title} className={`story-bar ${seg}`}>
+            <li key={steps[i]?.title} className={`story-bar ${seg}`}>
               <span className="story-bar-fill" />
             </li>
           ))}

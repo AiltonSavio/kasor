@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LAUNCH_LIMITS, SPEC_LIMITS } from "../src/lib/borrow";
+import { DECLARED_LIMITS, type Limits, SPEC_LIMITS } from "../src/lib/borrow";
+import { NETWORKS } from "../src/lib/config";
 import { centreOffset } from "../src/lib/guideCentre";
 import { createGuide, guideStepper, guideSwipe, runWithGuide } from "../src/lib/guideState";
 import { GUIDE_STEPS, guideSteps } from "../src/lib/guideSteps";
@@ -139,7 +140,7 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
     expect(GUIDE_STEPS.map((s) => s.title)).toEqual([
       "Rip a pack, get one Card",
       "Keep it, sell it or borrow",
-      "Borrow up to 90%",
+      "Borrow up to 75%",
       "Repay, keep the Card",
       "Don't repay? It's sold",
       "If it can't be sold back",
@@ -161,7 +162,7 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
     expect(GUIDE_STEPS[2]?.figure).toMatchObject({
       kind: "borrow",
       price: "$51",
-      upTo: "Up to $35",
+      upTo: "Up to $38.25",
       borrowed: "$30 borrowed",
       notes: ["Fee 1% · $0.30", "Repay $30.30 by the Deadline"],
     });
@@ -192,35 +193,40 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
   });
 });
 
-// Ticket 50: the guide's figures are the launch Config's (ticket 16, decided 2026-11-29: 90% share, 1% fee, $35 a Loan),
-// from one shared source, never the devnet fallback's 75%.
-describe("the figures follow the launch settings", () => {
-  it("says the launch share and the launch cap, and never 75%", () => {
-    expect(LAUNCH_LIMITS).toMatchObject({ maxDrawBps: 9000, feeBps: 100, maxLoan: 35_000_000n });
-    const borrow = GUIDE_STEPS[2];
-    expect(borrow?.title).toBe(`Borrow up to ${LAUNCH_LIMITS.maxDrawBps / 100}%`);
-    expect(borrow?.line).toBe("Of the Buyback Price, and at most $35 a Loan.");
-    expect(JSON.stringify(GUIDE_STEPS)).not.toContain("75%");
+// Ticket 50: the guide's figures are the network's Config (declared per cluster in NETWORKS, then the live Config), worked
+// out of its share, cap and fee: devnet states 75%, a mainnet build the launch's 90% (ticket 16, decided 2026-11-29).
+describe("the figures follow the Config", () => {
+  const MAINNET: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = NETWORKS.mainnet.limits;
+
+  it("a devnet build states devnet's declared Config, a mainnet build the launch Config, never 75%", () => {
+    expect(DECLARED_LIMITS).toMatchObject(NETWORKS.devnet.limits);
+    expect(GUIDE_STEPS[2]?.title).toBe("Borrow up to 75%");
+    expect(GUIDE_STEPS[2]?.line).toBe("Of the Buyback Price, and at most $500 a Loan.");
+    expect(MAINNET).toMatchObject({ maxDrawBps: 9000, feeBps: 100, maxLoan: 35_000_000n });
+    const mainnet = guideSteps(MAINNET);
+    expect(mainnet[2]?.title).toBe("Borrow up to 90%");
+    expect(mainnet[2]?.line).toBe("Of the Buyback Price, and at most $35 a Loan.");
+    expect(JSON.stringify(mainnet)).not.toContain("75%");
   });
 
   it("marks the most a $51 Card can borrow (the share, or the Loan cap when it is lower) where the gauge says", () => {
-    const at = (limits: typeof LAUNCH_LIMITS) => guideSteps(limits)[2]?.figure;
+    const at = (limits: typeof MAINNET) => guideSteps(limits)[2]?.figure;
     // 90% of $51 is $45.90, above the $35 cap: the cap is the most
-    expect(at(LAUNCH_LIMITS)).toMatchObject({ upTo: "Up to $35", cap: 35 / 51, fill: 30 / 51 });
+    expect(at(MAINNET)).toMatchObject({ upTo: "Up to $35", cap: 35 / 51, fill: 30 / 51 });
     // with no lower cap the mark is the share itself
-    expect(at({ ...LAUNCH_LIMITS, maxLoan: 500_000_000n })).toMatchObject({ upTo: "Up to $45.90", cap: 0.9 });
+    expect(at({ ...MAINNET, maxLoan: 500_000_000n })).toMatchObject({ upTo: "Up to $45.90", cap: 0.9 });
     expect(at(SPEC_LIMITS)).toMatchObject({ upTo: "Up to $38.25", cap: 0.75 });
   });
 
-  it("works the fee, what is repaid and the split out of the settings, so a new fee changes every step at once", () => {
-    const steps = guideSteps({ ...LAUNCH_LIMITS, feeBps: 50 });
+  it("works the fee, what is repaid and the split out of the Config, so a new fee changes every step at once", () => {
+    const steps = guideSteps({ ...MAINNET, feeBps: 50 });
     expect(steps[2]?.figure).toMatchObject({ notes: ["Fee 0.5% · $0.15", "Repay $30.15 by the Deadline"] });
     expect(steps[3]?.figure).toMatchObject({ amount: "$30.15" });
     expect(steps[4]?.figure).toMatchObject({ loan: "$30.15", rest: "$20.85", fraction: 30.15 / 51 });
   });
 
   it("borrows no more than the most allowed when the cap is under the example's $30", () => {
-    const steps = guideSteps({ ...LAUNCH_LIMITS, maxLoan: 25_000_000n });
+    const steps = guideSteps({ ...MAINNET, maxLoan: 25_000_000n });
     expect(steps[2]?.figure).toMatchObject({ upTo: "Up to $25", borrowed: "$25 borrowed" });
   });
 });

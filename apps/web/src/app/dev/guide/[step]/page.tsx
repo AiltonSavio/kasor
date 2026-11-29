@@ -1,11 +1,13 @@
 // DEV ONLY: How it works open on one step (1 to 6) as before a first purchase, for the approved screenshots, the layout check
 // (scripts/check-guide.mjs) and the phone. `?measure` walks all six steps from the one given and then lists, per step, how
-// far its content sits from the middle of the space between the progress bar and Next (ticket 50 allows 24 px).
+// far its content sits from the middle of the space between the progress bar and Next (ticket 50 allows 24 px). The figures
+// are the network's declared Config, not a live read, so the approved screenshots do not depend on the chain.
 "use client";
 
 import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { GuideStory } from "@/components/GuideProvider";
+import { DECLARED_LIMITS } from "@/lib/borrow";
 import { centreOffset, guideEdges } from "@/lib/guideCentre";
 import type { GuideEnd } from "@/lib/guideState";
 import { GUIDE_STEPS } from "@/lib/guideSteps";
@@ -77,5 +79,5 @@ export default function Page({ params }: { params: Promise<{ step: string }> }) 
       </main>
     );
   if (ended) return <p id="guide-ended">{ended}</p>;
-  return <GuideStory purchase startAt={at} onEnd={setEnded} />;
+  return <GuideStory purchase startAt={at} limits={DECLARED_LIMITS} onEnd={setEnded} />;
 }

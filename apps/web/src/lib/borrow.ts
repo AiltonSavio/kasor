@@ -1,4 +1,5 @@
 import { type DrawBinding, type DrawTotals, drawCeiling } from "@card-margin/sdk";
+import { NET, NETWORKS } from "./config";
 import { BPS } from "./money";
 
 const CENT = 10_000n;
@@ -20,30 +21,18 @@ export type Limits = {
   poolFunds?: bigint;
 };
 
-/** What the spec's limits table says, used only when the Config cannot be read. */
+/** What the spec's limits table says: devnet's declared Config with its Loan times. The dev screens and tests use it. */
 export const SPEC_LIMITS: Limits = {
-  maxDrawBps: 7500,
-  feeBps: 100,
+  ...NETWORKS.devnet.limits,
   minDraw: 5_000_000n,
-  maxLoan: 500_000_000n,
-  maxOutstanding: 1_000_000_000n,
   windowBufferSecs: 4n * 3600n,
   minTimeLeftSecs: 2n * 3600n,
   maxWindowSecs: 72n * 3600n,
   longestLoanSecs: undefined,
 };
 
-/**
- * The Config Kasor launches with on mainnet (ticket 16, decided 2026-11-29: "90/1"): 90% of the Buyback Price, a 1% fee, $35
- * a Loan, $100 in all. How it works takes its example's terms from here, so it never states the devnet fallback's 75%.
- */
-export const LAUNCH_LIMITS: Limits = {
-  ...SPEC_LIMITS,
-  maxDrawBps: 9000,
-  feeBps: 100,
-  maxLoan: 35_000_000n,
-  maxOutstanding: 100_000_000n,
-};
+/** This network's declared Config (`NETWORKS` in lib/config): what a screen states until the live Config is read. */
+export const DECLARED_LIMITS: Limits = { ...SPEC_LIMITS, ...NET.limits };
 
 export const LEVERAGES = [2, 3, 5, 10] as const;
 export type Leverage = (typeof LEVERAGES)[number];

@@ -1,10 +1,10 @@
-import { feeFor, LAUNCH_LIMITS, type Limits } from "./borrow";
+import { DECLARED_LIMITS, feeFor, type Limits } from "./borrow";
 import { formatOwed, formatUsdc, maxDraw } from "./money";
 
 // The words and figures of "How it works", in one place so they are easy to change (round 31, G1 · Spotlit object). Each step
 // is one object under the spotlight with its numbers, a one-line title and at most one short line under it. The numbers are one
-// example: a $50 pack, a Card bought back for $51, $30 borrowed; the share, the cap and the fee are the launch Config's
-// (`LAUNCH_LIMITS`). Step 6 is the rule of ticket 19: seven days after the Buyback Window ends the Card becomes ours.
+// example: a $50 pack, a Card bought back for $51, $30 borrowed; the share, the cap and the fee are the network's Config's
+// (declared in lib/config's NETWORKS, then the live Config once read). Step 6 is the rule of ticket 19: seven days after the Buyback Window ends the Card becomes ours.
 
 /** The one figure of a step. */
 export type GuideFigure =
@@ -39,7 +39,7 @@ const BORROWED = 30_000_000n;
 
 /** The six steps, their numbers worked out of the Config's share, cap and fee. */
 export function guideSteps(
-  limits: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = LAUNCH_LIMITS,
+  limits: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = DECLARED_LIMITS,
 ): GuideStep[] {
   const most = maxDraw(BUYBACK, limits.maxDrawBps, limits.maxLoan);
   const borrowed = most < BORROWED ? most : BORROWED;
@@ -96,4 +96,5 @@ export function guideSteps(
   ];
 }
 
+/** The steps with this network's declared terms; the guide itself follows the live Config (`useLoanLimits`). */
 export const GUIDE_STEPS: GuideStep[] = guideSteps();
