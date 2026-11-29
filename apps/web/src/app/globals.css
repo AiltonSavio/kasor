@@ -3124,21 +3124,6 @@ body:has(.pinned-bar) {
   line-height: 1.4;
 }
 
-.account-note {
-  margin: 0;
-}
-
-.account-link {
-  display: block;
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  color: var(--ink);
-  font-weight: 700;
-  font-size: 18px;
-  text-decoration: none;
-}
-
 /* ---- direction C: tiles, pills, the big number, the segmented control, Long and Short ---- */
 .stat-row {
   display: grid;
@@ -4161,7 +4146,6 @@ body:has(.pinned-bar) {
 
 .account-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -4172,7 +4156,33 @@ body:has(.pinned-bar) {
 }
 
 .account-copy {
-  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px -8px -6px auto;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--steel);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-copy:hover {
+  color: var(--ice);
+}
+
+.account-copy:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.account-copied {
+  color: var(--ice);
 }
 
 .stat-tile.wide.account-balance .stat-value {

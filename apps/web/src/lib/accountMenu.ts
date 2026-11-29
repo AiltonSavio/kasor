@@ -7,21 +7,48 @@ export function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-export type MenuState = { open: boolean; copied: boolean };
-export const initialMenu: MenuState = { open: false, copied: false };
+export type MenuState = { open: boolean; copied: boolean; blocked: boolean };
+export const initialMenu: MenuState = { open: false, copied: false, blocked: false };
+
+/** How long "Copied" stays on the copy control. */
+export const COPIED_MS = 1800;
+
+/** Writes the address to the clipboard; "blocked" when the browser refuses or has no clipboard. */
+export async function copyAddress(
+  address: string,
+  clipboard: { writeText: (text: string) => Promise<void> } | undefined,
+): Promise<"copied" | "blocked"> {
+  try {
+    if (!clipboard) return "blocked";
+    await clipboard.writeText(address);
+    return "copied";
+  } catch {
+    return "blocked";
+  }
+}
 
 export function accountMenuReducer(
   state: MenuState,
-  action: { type: "open" } | { type: "close" } | { type: "copied" } | { type: "disconnect" },
+  action:
+    | { type: "open" }
+    | { type: "close" }
+    | { type: "copied" }
+    | { type: "copy-fade" }
+    | { type: "blocked" }
+    | { type: "disconnect" },
 ): MenuState {
   switch (action.type) {
     case "open":
-      return { open: true, copied: false };
+      return { open: true, copied: false, blocked: false };
     case "close":
     case "disconnect":
       return initialMenu;
     case "copied":
-      return { ...state, copied: true };
+      return { ...state, copied: true, blocked: false };
+    case "copy-fade":
+      return { ...state, copied: false };
+    case "blocked":
+      return { ...state, copied: false, blocked: true };
   }
 }
 
