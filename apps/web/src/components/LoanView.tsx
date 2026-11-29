@@ -786,7 +786,9 @@ export function LoanUnread({
             </Button>
           </>
         ) : null}
-        <Button onClick={onRetry}>Try again</Button>
+        <Button size="compact" onClick={onRetry}>
+          Try again
+        </Button>
       </div>
     </main>
   );

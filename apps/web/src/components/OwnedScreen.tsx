@@ -249,11 +249,11 @@ export function OwnedScreen({
             </Button>
             <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
               {keepOffered ? (
-                <Button disabled={selling || kept} onClick={keep}>
+                <Button size="compact" disabled={selling || kept} onClick={keep}>
                   {kept ? "Kept" : "Keep"}
                 </Button>
               ) : null}
-              <Button disabled={selling || !canAct || kept} onClick={onSell}>
+              <Button size="compact" disabled={selling || !canAct || kept} onClick={onSell}>
                 {selling ? <Pending>Selling your Card</Pending> : `Sell for ${price}`}
               </Button>
             </div>

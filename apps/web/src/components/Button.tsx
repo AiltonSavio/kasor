@@ -12,7 +12,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
  * - `destructive`: the one that costs the Player the Card (Give up the Card). Oxblood fill, soft red-ivory label.
  * - `up` and `down`: a Long or Short trade. The two position colours, flat, with no other use.
  *
- * Sizes: `default` is 56 px high (the primary is 64), `small` 40 px with a 44 px tap target, `chip` a 40 px control of a
+ * Sizes: `default` is 56 px high (the primary is 64), `compact` 48 px (a second choice under a primary), `small` 40 px with a 44 px tap target, `chip` a 40 px control of a
  * row (the category chips, the header's Your Cards and wallet), `text` a line of words that sits inside a sentence's row.
  *
  * States: rest, pressed (a darker fill), `disabled` (the fill dimmed) and `pending` (the same fill, a small spinner left of
@@ -20,7 +20,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
  * Pass an `href` for a link that looks like a button.
  */
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "destructive" | "up" | "down";
-export type ButtonSize = "default" | "small" | "chip" | "text";
+export type ButtonSize = "default" | "compact" | "small" | "chip" | "text";
 
 type Look = {
   variant?: ButtonVariant;

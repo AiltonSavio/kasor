@@ -78,7 +78,9 @@ export function PredictionList({
           <Button size="small" onClick={onRetry}>
             Try again
           </Button>
-          <Button onClick={onBackToPerps}>Back to Perps</Button>
+          <Button size="compact" onClick={onBackToPerps}>
+            Back to Perps
+          </Button>
         </div>
       </div>
     );

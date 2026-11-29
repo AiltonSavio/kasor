@@ -123,6 +123,8 @@ ul {
 }
 
 .btn.destructive {
+  min-height: 48px;
+  font-size: 17px;
   --btn-fill: var(--oxblood);
   --btn-fill-pressed: #2b1210;
   --btn-fill-disabled: color-mix(in srgb, var(--oxblood) 50%, var(--ground));
@@ -163,6 +165,11 @@ ul {
   min-height: 48px;
   font-size: 17px;
   font-weight: 600;
+}
+
+.btn.compact {
+  min-height: 48px;
+  font-size: 17px;
 }
 
 .btn.small {
@@ -2059,6 +2066,11 @@ html.dialog-open {
   margin-top: 8px;
 }
 
+/* a quiet text button that starts a line sits on the text edge, its tap padding hanging outside */
+p > .btn.text:first-child {
+  margin-left: -8px;
+}
+
 .terms-list {
   margin: 0;
   padding-left: 22px;
@@ -3276,6 +3288,7 @@ body:has(.pinned-bar) {
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-button);
+  border: 0;
   background: var(--charcoal);
 }
 
@@ -3581,9 +3594,10 @@ body:has(.pinned-bar) {
   gap: 8px;
 }
 
-.quick-pick {
+.btn.chip.quick-pick {
   min-height: 44px;
   font-size: 16px;
+  font-weight: 700;
 }
 
 .amount-note {
@@ -4791,6 +4805,12 @@ body:has(.pinned-bar) {
 
 .btn.predict-back {
   justify-self: start;
+  min-height: 0;
+  padding: 6px 0;
+}
+
+.btn.predict-back::after {
+  inset: -7px 0;
 }
 
 .predict-outcomes,

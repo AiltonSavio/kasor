@@ -142,7 +142,7 @@ export function CardWait({
               <Button
                 key={a.label}
                 variant={i === 0 ? "primary" : a.link ? "quiet" : "secondary"}
-                size={i !== 0 && a.link ? "text" : "default"}
+                size={i === 0 ? "default" : a.link ? "text" : "compact"}
                 onClick={a.onClick}
               >
                 {a.label}

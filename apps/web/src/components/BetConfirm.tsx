@@ -92,7 +92,9 @@ export function BetConfirm({
             <Button variant="primary" onClick={() => confirm?.answer(true)}>
               {words.yes}
             </Button>
-            <Button onClick={() => confirm?.answer(false)}>Don't bet</Button>
+            <Button size="compact" onClick={() => confirm?.answer(false)}>
+              Don't bet
+            </Button>
           </div>
         </div>
       ) : null}
