@@ -5,7 +5,16 @@ import { describe, expect, it } from "vitest";
 import { project } from "@/lib/rip3d/handover";
 import { foilGlint, idleMotion } from "@/lib/rip3d/idle";
 import { POUCH } from "@/lib/rip3d/pouch";
-import { arrivalFrom, PACK_REST, packPlace, ripStage, stillPlace } from "@/lib/rip3d/stage";
+import {
+  arrivalFrom,
+  PACK_REST,
+  packPlace,
+  reflectionOf,
+  ripStage,
+  STAGE_ART,
+  stageArt,
+  stillPlace,
+} from "@/lib/rip3d/stage";
 
 const PHONES = [
   { width: 400, height: 717 },
@@ -104,4 +113,40 @@ describe("the foil catches the light while the pack waits", () => {
   it("never brighter than a sheen", () => {
     for (let s = 0; s < 12; s += 0.01) expect(foilGlint(s).strength).toBeLessThanOrEqual(0.2);
   });
+});
+
+describe("the picked stage (round 31, S1): the pack stands over a polished floor", () => {
+  for (const view of PHONES) {
+    it(`leaves the floor under the pack for its reflection and the progress line at ${view.width}x${view.height}`, () => {
+      const place = packPlace(view);
+      expect(place.top).toBeGreaterThan(view.height * 0.2);
+      expect(place.top + place.height).toBeLessThan(view.height * 0.82);
+    });
+  }
+  it("its reflection mirrors the pack: it moves down as the pack floats up, and narrows as the pack turns", () => {
+    const view = { width: 400, height: 850 };
+    const r = reflectionOf({ y: 0.04, rotY: 0.3 }, view);
+    const still = reflectionOf({ y: 0, rotY: 0 }, view);
+    expect(still).toEqual({ dy: 0, scaleX: 1 });
+    expect(r.dy).toBeGreaterThan(5);
+    expect(r.scaleX).toBeCloseTo(Math.cos(0.3), 5);
+  });
+});
+
+describe("the vault door art is placed around the pack", () => {
+  for (const view of PHONES) {
+    it(`covers the screen and stands its ring's centre above the pack's at ${view.width}x${view.height}`, () => {
+      const art = stageArt(view);
+      expect(art.left).toBeLessThanOrEqual(0);
+      expect(art.top).toBeLessThanOrEqual(0);
+      expect(art.left + art.width).toBeGreaterThanOrEqual(view.width);
+      expect(art.top + art.height).toBeGreaterThanOrEqual(view.height);
+      expect(art.width / art.height).toBeCloseTo(STAGE_ART.width / STAGE_ART.height, 5);
+      const ringY = art.top + art.height * STAGE_ART.ringY;
+      const place = packPlace(view);
+      const packY = place.top + place.height / 2;
+      expect(ringY).toBeLessThan(packY);
+      expect(packY - ringY).toBeLessThan(view.height * 0.2);
+    });
+  }
 });

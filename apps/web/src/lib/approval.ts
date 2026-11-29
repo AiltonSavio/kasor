@@ -14,7 +14,9 @@ export function approvalLine(walletName: string, first: boolean): string {
  * so it says what is happening instead.
  */
 export function payingLine(walletName: string): string {
-  return walletName === "Demo wallet" || walletName === "Dev wallet"
-    ? "Paying for your pack"
-    : "Approve in your wallet";
+  return walletAsks(walletName) ? "Approve in your wallet" : "Paying for your pack";
 }
+
+/** A real wallet asks the Player to approve; the built-in test wallets approve by themselves. */
+export const walletAsks = (walletName: string): boolean =>
+  walletName !== "Demo wallet" && walletName !== "Dev wallet";

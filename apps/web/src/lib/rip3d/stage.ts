@@ -1,8 +1,11 @@
-import { project, type Rect, type Viewport } from "./handover";
+import { project, type Rect, type Viewport, visibleHeight } from "./handover";
 import { POUCH } from "./pouch";
 
-/** Where the 3D pack rests in the scene: its centre's height and its scale. The flat pack is drawn on exactly that place. */
-export const PACK_REST = { y: -0.5, scale: 1.21 } as const;
+/**
+ * Where the 3D pack rests in the scene: its centre's height and its scale. The flat pack is drawn on exactly that place. It
+ * stands high enough to leave the polished floor under it for its reflection and the progress line (round 31, S1).
+ */
+export const PACK_REST = { y: -0.05, scale: 1.15 } as const;
 
 /**
  * What the rip overlay shows around its 3D scene. The flat pack stands where the 3D pack will be until the scene is up and the
@@ -39,6 +42,37 @@ export function stillPlace(view: Viewport): Rect {
   const width = Math.min(view.width - 64, 300, ((view.height - 260) * 600) / 1000);
   const height = (width * 1000) / 600;
   const top = Math.max(view.height * 0.2, (view.height - 120 - height) / 2 + 40);
+  return { left: (view.width - width) / 2, top, width, height };
+}
+
+/**
+ * The pack's reflection on the floor for the pack's pose (how far it has floated up from rest, scene units, and how far it has
+ * turned): it moves down as the pack floats up and narrows as the pack turns. `dy` in pixels.
+ */
+export function reflectionOf(
+  pose: { y: number; rotY: number },
+  view: Viewport,
+): { dy: number; scaleX: number } {
+  const perUnit = view.height / visibleHeight();
+  return { dy: pose.y * perUnit, scaleX: Math.cos(pose.rotY) };
+}
+
+/**
+ * The vault door art behind the pack (round 31, S1: `public/rip/stage-door.webp` and its glow, Astra-made from the picked
+ * mockup): its size, and where its ring's centre is, as a fraction of its height.
+ */
+export const STAGE_ART = { width: 860, height: 1535, ringY: 0.43 } as const;
+/** How far above the pack's centre the ring's centre stands, as a fraction of the view's height (as in the mockup). */
+const RING_ABOVE_PACK = 0.12;
+
+/** Where the door art is drawn: it covers the view, with its ring's centre a little above the pack's, as far as covering allows. */
+export function stageArt(view: Viewport): Rect {
+  const scale = Math.max(view.width / STAGE_ART.width, view.height / STAGE_ART.height);
+  const width = STAGE_ART.width * scale;
+  const height = STAGE_ART.height * scale;
+  const place = packPlace(view);
+  const want = place.top + place.height / 2 - RING_ABOVE_PACK * view.height - STAGE_ART.ringY * height;
+  const top = Math.min(0, Math.max(view.height - height, want));
   return { left: (view.width - width) / 2, top, width, height };
 }
 

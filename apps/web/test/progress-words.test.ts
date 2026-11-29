@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ripLine, STEP_NAMES } from "../src/lib/rip3d/words";
+import { RIP_PROGRESS_LABEL, ripLine } from "../src/lib/rip3d/words";
 import { startWait, WAIT_STEPS, waitReduce, waitWords } from "../src/lib/wait";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 
@@ -27,9 +27,9 @@ function waitLines(): { file: string; text: string }[] {
   return out.filter(Boolean).map((text) => ({ file: "src/lib/wait.ts", text }));
 }
 
-/** Every line the rip screen can show while the pack is paid for and opened, and the names of its steps. */
+/** Every line the rip screen can show while the pack is paid for and opened, and its progress label. */
 function ripLines(): { file: string; text: string }[] {
-  const out: string[] = [...STEP_NAMES];
+  const out: string[] = [RIP_PROGRESS_LABEL];
   for (const stage of ["paying", "opening", "pricing", "delivered", undefined] as const) {
     for (const walletName of ["Phantom", "Demo wallet"]) {
       for (const hint of [false, true]) {
@@ -73,8 +73,8 @@ describe("the lines shown while something is in flight", () => {
     expect(texts).toContain("Opening the trade");
     expect(texts).toContain("Borrowing $15.61");
     expect(texts).toContain("Approve in your wallet");
-    expect(texts).toContain("Paying for your pack");
-    expect(texts).toContain("Swipe along the line to tear it open, or tap");
+    expect(texts).toContain("Opening your pack");
+    expect(texts).toContain("Swipe across to tear it open, or tap");
   });
 
   it("never name the vendors, the services, the accounts or the program's words", () => {

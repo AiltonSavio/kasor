@@ -1,14 +1,15 @@
 import type { TearControl } from "./tear-control";
 
 /**
- * The dotted line across the seal, drawn on the pack (ticket 57, as on MatchPlay): hidden while the pack is still being paid
- * for, so the Player is not invited to tear what will not open; shown once it can be torn; gone the moment the tear starts.
+ * The dotted line across the seal, drawn on the pack (ticket 57, as on MatchPlay): dimmed while the pack is still being paid
+ * for (round 31, S1), so the Player is not invited to tear what will not open; shown once it can be torn; gone the moment the
+ * tear starts.
  */
-export type TearLineState = "hidden" | "shown" | "gone";
+export type TearLineState = "dimmed" | "shown" | "gone";
 
 export function tearLineState(s: { tearable: boolean; tear: TearControl; torn: boolean }): TearLineState {
   if (s.torn || s.tear.mode !== "idle" || s.tear.front > 0) return "gone";
-  return s.tearable ? "shown" : "hidden";
+  return s.tearable ? "shown" : "dimmed";
 }
 
 /** A swipe or a tap may start the tear: the pack is paid for, and it is not already torn or tearing by itself. */
@@ -17,10 +18,13 @@ export const canStartTear = (tearable: boolean, tear: TearControl, torn: boolean
 
 export const TEAR_LINE_FADE_IN_MS = 320;
 const FADE_OUT_MS = 90;
+const DIMMED = 0.28;
 
-/** The line's opacity one step later: it fades in when it shows and leaves at once when the tear starts. */
+/** The line's opacity one step later: faint while dimmed, it fades in when it shows and leaves at once when the tear starts. */
 export function tearLineOpacity(opacity: number, state: TearLineState, dtMs: number): number {
   if (state === "shown") return Math.min(1, opacity + dtMs / TEAR_LINE_FADE_IN_MS);
+  if (state === "dimmed")
+    return opacity < DIMMED ? Math.min(DIMMED, opacity + dtMs / TEAR_LINE_FADE_IN_MS) : DIMMED;
   return Math.max(0, opacity - dtMs / FADE_OUT_MS);
 }
 

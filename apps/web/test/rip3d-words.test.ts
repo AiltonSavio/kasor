@@ -1,7 +1,7 @@
-// Ticket 57, item 4: one instruction at a time, placed by the tear line, instead of two small lines at the top; the payment
-// and the opening are shown as progress (three steps), not as a second sentence.
+// Ticket 57, item 4, as picked (round 31, S1): one instruction at a time, by the tear line, instead of two small lines at the
+// top; the payment and the opening are shown as a slim progress line under the pack, labelled "Opening your pack".
 import { describe, expect, it } from "vitest";
-import { ripLine, ripSteps } from "@/lib/rip3d/words";
+import { ripLine, ripProgress, TEAR_PROMPT } from "@/lib/rip3d/words";
 
 const base = {
   stage: "opening" as const,
@@ -10,17 +10,18 @@ const base = {
   still: false,
 };
 
-describe("the one line on the rip screen", () => {
+describe("the one line by the tear line", () => {
   it("while the pack is paid for with a real wallet, asks for the approval", () => {
     expect(ripLine({ ...base, stage: "paying", walletName: "Phantom" })).toBe("Approve in your wallet");
   });
-  it("while the demo wallet pays by itself, says so", () => {
-    expect(ripLine({ ...base, stage: "paying" })).toBe("Paying for your pack");
+  it("while the demo wallet pays by itself, is empty: the progress line says it", () => {
+    expect(ripLine({ ...base, stage: "paying" })).toBeUndefined();
   });
-  it("once the pack can be torn, tells the Player how, by the dotted line", () => {
-    expect(ripLine({ ...base, hint: true })).toBe("Swipe along the line to tear it open, or tap");
+  it("once the pack can be torn, tells the Player how, in the picked words", () => {
+    expect(ripLine({ ...base, hint: true })).toBe("Swipe across to tear it open, or tap");
+    expect(TEAR_PROMPT).toBe("Swipe across to tear it open, or tap");
   });
-  it("says nothing once the tear has started (the pack is busy, the steps show the rest)", () => {
+  it("says nothing once the tear has started", () => {
     expect(ripLine({ ...base, hint: false })).toBeUndefined();
   });
   it("on the still pack, leaves the instruction to the Open button", () => {
@@ -29,31 +30,27 @@ describe("the one line on the rip screen", () => {
       "Approve in your wallet",
     );
   });
-  it("is never two sentences", () => {
-    for (const stage of ["paying", "opening", "pricing", "delivered", undefined] as const) {
-      for (const hint of [true, false]) {
-        const line = ripLine({ ...base, stage, hint }) ?? "";
-        expect(line.split(/[.!?]\s/).length).toBe(1);
-      }
-    }
-  });
 });
 
-describe("the progress: pay, open, Card", () => {
-  it("pays first", () => {
-    expect(ripSteps("paying", false)).toEqual(["now", "todo", "todo"]);
+describe("the progress line under the pack", () => {
+  it("fills as the purchase goes: paying, opening, pricing, the Card handed over", () => {
+    const fills = (["paying", "opening", "pricing", "delivered"] as const).map(
+      (stage) => ripProgress(stage, false, undefined)?.fill ?? 0,
+    );
+    for (let i = 1; i < fills.length; i++) expect(fills[i]).toBeGreaterThan(fills[i - 1] ?? 0);
+    expect(fills[0]).toBeGreaterThan(0);
+    expect(fills[3]).toBeLessThan(1);
   });
-  it("then Collector Crypt opens the pack and prices the Card", () => {
-    expect(ripSteps("opening", false)).toEqual(["done", "now", "todo"]);
-    expect(ripSteps("pricing", false)).toEqual(["done", "now", "todo"]);
+  it('says "Opening your pack" while it pays, and whenever no instruction is shown', () => {
+    expect(ripProgress("paying", false, "Approve in your wallet")?.label).toBe("Opening your pack");
+    expect(ripProgress("paying", false, undefined)?.label).toBe("Opening your pack");
+    expect(ripProgress("opening", false, undefined)?.label).toBe("Opening your pack");
   });
-  it("then the Card's own screen is read", () => {
-    expect(ripSteps("delivered", false)).toEqual(["done", "done", "now"]);
+  it("has no label while the swipe prompt is shown: one instruction at a time", () => {
+    expect(ripProgress("opening", false, TEAR_PROMPT)?.label).toBeUndefined();
   });
-  it("and the Card is ready", () => {
-    expect(ripSteps("delivered", true)).toEqual(["done", "done", "done"]);
-  });
-  it("is not shown when there is no purchase to follow (the dev screen)", () => {
-    expect(ripSteps(undefined, false)).toBeUndefined();
+  it("is gone once the Card is ready, and when there is no purchase (the dev screen)", () => {
+    expect(ripProgress("delivered", true, undefined)).toBeUndefined();
+    expect(ripProgress(undefined, false, undefined)).toBeUndefined();
   });
 });

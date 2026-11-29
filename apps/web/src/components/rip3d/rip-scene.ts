@@ -64,8 +64,6 @@ export interface RipSceneOptions {
   textures: RipTextures;
   /** The pack's band colour: the glow behind it, the light inside it, the back of the slab. */
   accent: string;
-  /** The ink of the pack's lettering: the dotted line across its seal is printed in it. */
-  ink?: string;
   /** Where the Reveal draws its slab, in pixels; read every frame. The slab turns onto exactly that place. */
   getSlabRect?: () => Rect | undefined;
   getTickerText?: () => string;
@@ -94,10 +92,13 @@ const COLS = 28;
 const ROWS = 44;
 const STRIP_COLS = 56;
 const STRIP_ROWS = 4;
-/** The dotted line: just under the torn edge's teeth, this thick (scene units), across this much of the seal. */
+/**
+ * The dotted line's strip: just under the torn edge's teeth, this tall (scene units, room for its chevron), and across the
+ * foil only (the art is opaque from u 0.11 to 0.88).
+ */
 const LINE_V = POUCH.tearV - 0.03 / POUCH.height;
-const LINE_HALF_V = 0.0095 / POUCH.height;
-const LINE_SPAN = 0.94;
+const LINE_HALF_V = 0.028 / POUCH.height;
+const LINE_SPAN = 0.68;
 const LINE_SEGMENTS = COLS;
 const LINE_LIFT = 0.006;
 
@@ -195,7 +196,7 @@ export class RipScene {
   private readonly raycaster = new THREE.Raycaster();
   private readonly tearLine: { mesh: THREE.Mesh; positions: Float32Array; material: THREE.ShaderMaterial };
   private readonly onTearLine: (state: TearLineState) => void;
-  private lineState: TearLineState = "hidden";
+  private lineState: TearLineState = "dimmed";
   private lineOpacity = 0;
   private readonly glint = { at: { value: -1 }, strength: { value: 0 } };
   private foilMaps: THREE.Texture[] = [];
@@ -397,9 +398,9 @@ export class RipScene {
     this.pack.scale.setScalar(PACK_SCALE);
     this.scene.add(this.pack);
 
-    // The dotted line across the seal (ticket 57): printed in the pack's ink on the front sheet, following its surface as it
-    // breathes and dents. Dark dashes, never a light. Visible at the warm-up so its program is compiled before the tear.
-    this.tearLine = tearLineMesh(new THREE.Color(options.ink ?? "#0d1117"));
+    // The dotted line across the seal (ticket 57, round 31 S1): ivory dashes with a dark halo and a chevron at the left end, on
+    // the front sheet, following its surface as it breathes and dents. Visible at the warm-up so its program is compiled first.
+    this.tearLine = tearLineMesh();
     this.pack.add(this.tearLine.mesh);
 
     // A few motes in the band's colour, drifting.
@@ -665,6 +666,11 @@ export class RipScene {
     this.awakening = true;
   }
 
+  /** How far the waiting pack has floated up from rest and turned: its reflection on the floor follows it. */
+  get packPose(): { y: number; rotY: number } {
+    return { y: this.pack.position.y - PACK_Y, rotY: this.pack.rotation.y };
+  }
+
   /** The dotted line's state and opacity, for the checks. */
   get tearLineView(): { state: TearLineState; opacity: number } {
     return { state: this.lineState, opacity: this.lineOpacity };
@@ -899,7 +905,7 @@ export class RipScene {
     const { mesh, positions, material } = this.tearLine;
     mesh.visible = this.lineOpacity > 0.001;
     if (!mesh.visible) return;
-    const hint = tearLineHint(this.seconds, this.finger?.u);
+    const hint = now === "shown" ? tearLineHint(this.seconds, this.finger?.u) : { at: -1, strength: 0 };
     setUniform(material, "opacity", this.lineOpacity * smooth(0, 1, this.awake));
     setUniform(material, "hintAt", (hint.at - (1 - LINE_SPAN) / 2) / LINE_SPAN);
     setUniform(material, "hintStrength", hint.strength);
@@ -1220,7 +1226,7 @@ function embossTexture(): THREE.CanvasTexture {
 }
 
 /** The dotted line's strip: two rows of vertices across the seal, rewritten each frame on the front sheet's surface. */
-function tearLineMesh(ink: THREE.Color): {
+function tearLineMesh(): {
   mesh: THREE.Mesh;
   positions: Float32Array;
   material: THREE.ShaderMaterial;
@@ -1253,23 +1259,34 @@ function tearLineMesh(ink: THREE.Color): {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
     uniforms: {
-      ink: { value: ink },
+      ink: { value: new THREE.Color("#f4efe4") },
+      halo: { value: new THREE.Color("#07090c") },
       opacity: { value: 0 },
       hintAt: { value: -1 },
       hintStrength: { value: 0 },
     },
     vertexShader:
       "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    // About 26 dashes. Where the hint is, the dashes are darker and a little thicker; the ends fade into the foil's edges.
-    fragmentShader: `uniform vec3 ink; uniform float opacity; uniform float hintAt; uniform float hintStrength; varying vec2 vUv;
+    // About 20 ivory dashes after a chevron at the left end (the way to swipe), each with a dark halo so it reads on light and
+    // dark foils alike. Where the hint is, the dashes are a little thicker and brighter; the right end fades into the foil.
+    fragmentShader: `uniform vec3 ink; uniform vec3 halo; uniform float opacity; uniform float hintAt; uniform float hintStrength;
+      varying vec2 vUv;
       void main() {
         float k = hintStrength * exp(-pow((vUv.x - hintAt) / 0.08, 2.0));
-        float along = fract(vUv.x * 26.0);
-        float dash = smoothstep(0.0, 0.06, along) * (1.0 - smoothstep(0.52, 0.58, along));
-        float across = abs(vUv.y - 0.5) * 2.0;
-        float body = 1.0 - smoothstep(0.5 + 0.3 * k, 0.62 + 0.38 * k, across);
-        float ends = smoothstep(0.0, 0.04, vUv.x) * (1.0 - smoothstep(0.96, 1.0, vUv.x));
-        gl_FragColor = vec4(ink, dash * body * ends * opacity * (0.78 + 0.22 * k));
+        float y = abs(vUv.y - 0.5) * 2.0;
+        float along = fract((vUv.x - 0.07) * 20.0);
+        float dash = step(0.07, vUv.x) * smoothstep(0.0, 0.06, along) * (1.0 - smoothstep(0.5, 0.56, along));
+        float core = dash * (1.0 - smoothstep(0.24 + 0.08 * k, 0.32 + 0.1 * k, y));
+        float rim = dash * (1.0 - smoothstep(0.36, 0.66, y));
+        float cx = (vUv.x - 0.005) / 0.04;
+        float inside = step(0.0, cx) * step(cx, 1.0);
+        float d = abs(cx - (1.0 - y));
+        float chevron = inside * (1.0 - smoothstep(0.16, 0.26, d)) * (1.0 - smoothstep(0.85, 0.9, y));
+        float chevronRim = inside * (1.0 - smoothstep(0.3, 0.5, d)) * (1.0 - smoothstep(0.9, 0.98, y));
+        float c = max(core, chevron);
+        float h = max(rim, chevronRim);
+        float ends = 1.0 - smoothstep(0.96, 1.0, vUv.x);
+        gl_FragColor = vec4(mix(halo, ink, c), max(c, 0.6 * h) * ends * opacity * (0.85 + 0.15 * k));
         #include <colorspace_fragment>
       }`,
   });

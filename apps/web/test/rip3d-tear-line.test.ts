@@ -1,6 +1,6 @@
 // Ticket 57, item 1 (Ailton's Seeker, 2026-11-29: "there should be a dotted line from where to swipe, like the one we have on
-// matchplay"). The dotted line across the seal is drawn on the pack. It shows only when the pack can be torn: while the pack
-// is still being paid for it is hidden and a swipe or a tap tears nothing. It is gone once the tear starts.
+// matchplay"). The dotted line across the seal is drawn on the pack. While the pack is still being paid for it is dimmed (the
+// picked S1 mockup, round 31) and a swipe or a tap tears nothing; once it can be torn it shows; it is gone once the tear starts.
 import { describe, expect, it } from "vitest";
 import { beginDrag, dragTo, idleTear, letGo, stepTear, tap } from "@/lib/rip3d/tear-control";
 import {
@@ -18,8 +18,8 @@ const settle = (t: ReturnType<typeof idleTear>, ms: number) => {
 };
 
 describe("the dotted line's states", () => {
-  it("is hidden while the pack is being paid for", () => {
-    expect(tearLineState({ tearable: false, tear: idleTear(), torn: false })).toBe("hidden");
+  it("is dimmed while the pack is being paid for", () => {
+    expect(tearLineState({ tearable: false, tear: idleTear(), torn: false })).toBe("dimmed");
   });
 
   it("shows once the pack can be torn", () => {
@@ -65,8 +65,11 @@ describe("the line fades in when it shows and leaves at once when the tear start
     for (let i = 0; i < ms; i += 16) o = tearLineOpacity(o, state, 16);
     return o;
   };
-  it("stays invisible while hidden", () => {
-    expect(run(0, "hidden", 2000)).toBe(0);
+  it("is faint while dimmed, never as strong as when it can be torn", () => {
+    const dim = run(0, "dimmed", 2000);
+    expect(dim).toBeGreaterThan(0.15);
+    expect(dim).toBeLessThan(0.4);
+    expect(run(dim, "shown", TEAR_LINE_FADE_IN_MS + 32)).toBe(1);
   });
   it("is fully there a moment after it shows, not at once", () => {
     expect(run(0, "shown", 16)).toBeLessThan(0.2);

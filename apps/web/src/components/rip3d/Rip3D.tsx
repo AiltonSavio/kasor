@@ -1,16 +1,16 @@
 "use client";
 
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { packArtFor, packInkFor } from "@/lib/packArt";
+import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
-import { arrivalFrom, packPlace, ripStage, stillPlace } from "@/lib/rip3d/stage";
+import { arrivalFrom, packPlace, reflectionOf, ripStage, stageArt, stillPlace } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
-import { type PurchaseStage, ripLine, ripSteps, STEP_NAMES } from "@/lib/rip3d/words";
+import { type PurchaseStage, ripLine, ripProgress } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Floor } from "../Floor";
 import { PackFace } from "../PackArt";
@@ -90,6 +90,7 @@ export function Rip3D(p: Rip3DProps) {
   const ground = useRef<HTMLDivElement>(null);
   const floor = useRef<HTMLDivElement>(null);
   const flat = useRef<HTMLDivElement>(null);
+  const reflection = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<Scene>(undefined);
   const latest = useRef(p);
   latest.current = p;
@@ -196,7 +197,6 @@ export function Rip3D(p: Rip3DProps) {
           ...size(),
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
-          ink: packInkFor(latest.current.price).ink,
           getSlabRect: () => latest.current.getSlabRect(),
           getTickerText: () => latest.current.getTickerText?.() ?? "",
           font: getComputedStyle(document.body).fontFamily,
@@ -383,6 +383,11 @@ export function Rip3D(p: Rip3DProps) {
             }
           }
         }
+        // The reflection on the floor follows the waiting pack: a transform only, on its own layer.
+        if (reflection.current && !sc.elapsedAfterTear) {
+          const r = reflectionOf(sc.packPose, { width: window.innerWidth, height: window.innerHeight });
+          reflection.current.style.transform = `translate3d(0, ${r.dy.toFixed(1)}px, 0) scale(${r.scaleX.toFixed(4)}, -1)`;
+        }
         if (cur.stats) {
           cur.stats.frameMs.push(frameMs);
           cur.stats.sceneMs.push(performance.now() - t0);
@@ -485,8 +490,11 @@ export function Rip3D(p: Rip3DProps) {
     };
   }, []);
 
-  const steps = ripSteps(p.stage, cardReady);
   const line = ripLine({ stage: p.stage, walletName: p.walletName, hint: stage.hint, still });
+  const progress = ripProgress(p.stage, cardReady, line);
+  const door = stageArt(view);
+  const floorY = place.top + place.height;
+  const progressY = still ? floorY + 22 : floorY + Math.max(28, (vh - floorY) * 0.62);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a full-window region, not a form group
     <div
@@ -497,7 +505,35 @@ export function Rip3D(p: Rip3DProps) {
       tabIndex={-1}
       data-mode={mode}
     >
-      <div ref={ground} className="rip3d-backdrop" />
+      {/* The stage (round 31, S1): the open vault door, its inside glowing in the pack's colour. Faded with the backdrop. */}
+      <div ref={ground} className="rip3d-backdrop">
+        {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
+        <img
+          className="rip3d-door"
+          src="/rip/stage-door.webp"
+          alt=""
+          draggable={false}
+          style={{ left: door.left, top: door.top, width: door.width, height: door.height }}
+        />
+        <div
+          className="rip3d-door-glow"
+          style={{
+            left: door.left,
+            top: door.top,
+            width: door.width,
+            height: door.height,
+            background: p.accent,
+          }}
+        />
+      </div>
+      <div
+        ref={reflection}
+        className={hinting ? "rip3d-reflection" : "rip3d-reflection gone"}
+        style={{ left: place.left, top: floorY + 2, width: place.width }}
+        aria-hidden="true"
+      >
+        <PackFace src={art} price={p.price} category={p.category} />
+      </div>
       {mode === "3d" ? (
         <div ref={floor} className="rip3d-floor" style={{ display: "none" }}>
           <Floor />
@@ -539,31 +575,26 @@ export function Rip3D(p: Rip3DProps) {
           <div ref={white} className="rip3d-white" aria-hidden="true" />
         </>
       ) : null}
-      {/* One line, right above the pack's seal, and the purchase's steps over it; both leave before the burst. */}
+      {/* One instruction, right above the pack's seal; leaves before the burst. */}
       <div className="rip3d-words" style={{ top: place.top, opacity: !cardReady || stage.hint ? 1 : 0 }}>
-        {steps ? (
-          <ol className="card-wait-dots rip3d-steps" aria-label="Steps">
-            {steps.map((d, i) => (
-              <li key={STEP_NAMES[i]} className={`wait-dot ${d}`}>
-                <span className="visually-hidden">
-                  {STEP_NAMES[i]}: {d === "done" ? "done" : d === "now" ? "in progress" : "to come"}
-                </span>
-                {d === "done" ? (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path
-                      d="M5 12.5l4.5 4.5L19 7.5"
-                      stroke="currentColor"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        ) : null}
         <p className={stage.hint ? "rip3d-line rip3d-hint" : "rip3d-line"} style={{ opacity: line ? 1 : 0 }}>
           {line ?? "\u00a0"}
+        </p>
+      </div>
+      {/* The purchase as a slim brass line under the pack, until the Card is ready. */}
+      <div className="rip3d-progress" style={{ top: progressY, opacity: progress ? 1 : 0 }}>
+        <div
+          className="rip3d-progress-track"
+          role="progressbar"
+          aria-label="Opening your pack"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round((progress?.fill ?? 1) * 100)}
+        >
+          <span className="rip3d-progress-fill" style={{ transform: `scaleX(${progress?.fill ?? 1})` }} />
+        </div>
+        <p className="rip3d-progress-label" style={{ opacity: progress?.label ? 1 : 0 }}>
+          {progress?.label ?? "\u00a0"}
         </p>
       </div>
       {still ? (
