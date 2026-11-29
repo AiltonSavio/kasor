@@ -174,6 +174,18 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     );
   });
 
+  // The layout check of 2026-11-29, 412x915 with text at 120%: in the three-column totals a tile is 117 px wide, 91 px
+  // inside, and the skeleton's value line (4.5em of the value's font, 107 px at that text size) made the tile's own column
+  // 107 px wide. The label and the line then ended 2.5 px past the tile's edge. The line already has max-width: 100%; that
+  // only helps when the column it sits in cannot grow past the tile.
+  it("a tile's content can never be wider than the tile: its one column is the tile's width, whatever is in it", () => {
+    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+    const tile = css.match(/\n\.stat-tile \{([^}]*)\}/)?.[1] ?? "";
+    expect(tile).toMatch(/display: grid;/);
+    expect(tile).toMatch(/grid-template-columns: minmax\(0, 1fr\);/);
+    expect(css).toMatch(/\.sk\.sk-line \{[^}]*max-width: 100%;/);
+  });
+
   it("'Still loading' floats over the page instead of pushing it down", () => {
     const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.sk-still \{\s*position: fixed;/);
