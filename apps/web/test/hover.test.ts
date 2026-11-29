@@ -61,6 +61,20 @@ describe("on a desktop, everything pressable answers the pointer", () => {
     expect(hoverSelectors).toContain(cls);
   });
 
+  // QA, 2026-11-27 (defect 8): the selected segment, the selected 50%, the selected tab and the active dot stood still: every
+  // hover rule for them said :not(.on). A selected segment or market is drawn by the indicator above it, so its hover is :has().
+  it.each([".seg-c.on:hover", ".quick-pick.on:hover", ".tab.on:hover", ".dot.on:hover"])(
+    "the selected control %s answers the pointer too",
+    (sel) => {
+      expect(hoverSelectors).toContain(sel);
+    },
+  );
+
+  it("a selected segment or market brightens the indicator drawn over it", () => {
+    expect(hoverSelectors).toContain(".segmented-c:has(.seg-c.on:hover:not(:disabled)) .seg-indicator");
+    expect(hoverSelectors).toContain(".market-chips:has(.market-chip.on:hover) .market-ring");
+  });
+
   it("hover lives behind a real pointer, and movement only without reduced motion", () => {
     expect(css).toContain("@media (hover: hover) and (pointer: fine) {");
     expect(css).toContain(

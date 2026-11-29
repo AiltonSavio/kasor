@@ -5221,6 +5221,22 @@ body:has(.pinned-bar) {
   }
 }
 
+/* while a remembered wallet comes back, Your Cards and the account pill keep their places as quiet blocks of the same size */
+.site-header .header-hold {
+  display: inline-flex;
+  align-items: center;
+  border-color: transparent;
+  background: rgb(157 177 198 / 0.07);
+  backdrop-filter: none;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.site-header .header-hold .header-cards-icon {
+  display: inline-block;
+}
+
 @media (max-width: 380px) {
   .site-header .header-cards {
     padding: 6px 10px;
