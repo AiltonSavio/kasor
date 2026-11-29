@@ -3,6 +3,8 @@
 //     (with a remembered wallet, and with none);
 //   - a page change: still a View Transition that cross-fades the page, while the header has its own group in it, with no
 //     animation, so it neither moves nor fades;
+//   - the carousel: the chosen pack still bobs, and every position it takes is a whole number of device pixels (at a
+//     part-pixel offset the browser redraws the pack blended between two rows of pixels, and its fine lines shimmer);
 //   - WITH_RIP=1: a rip moves to the Card's address without a View Transition while the rip covers the window.
 //
 //   BASE_URL=http://localhost:3112 [WITH_RIP=1] [SHOT_DIR=<folder>] node scripts/check-motion.mjs
@@ -207,6 +209,33 @@ for (const [label, link, path] of changes) {
   const bad = unsettled(header.filter((f) => f.t >= (t?.t ?? 0)));
   check(`page change ${label}: the header's controls keep their place and look`, bad.length === 0, bad.length ? `first ${describe(bad[0])}` : "");
 }
+
+// ---- the carousel: the chosen pack bobs by whole device pixels ----
+await tab.send("Page.navigate", { url: `${BASE}/` });
+await tab.waitFor(`!!document.querySelector(".carousel-item .pack-lift.selected .pack-float")`, 60_000);
+await sleep(800);
+const bob = await tab.js(`new Promise((resolve) => {
+  const pack = document.querySelector(".carousel-item .pack-lift.selected .pack-float");
+  const seen = new Set();
+  const end = performance.now() + 4500;
+  const frame = () => {
+    const t = getComputedStyle(pack).transform;
+    seen.add(t === "none" ? 0 : new DOMMatrix(t).m42 * devicePixelRatio);
+    performance.now() < end ? requestAnimationFrame(frame) : resolve([...seen]);
+  };
+  requestAnimationFrame(frame);
+})`);
+const offGrid = bob.filter((y) => Math.abs(y - Math.round(y)) > 0.02);
+check("carousel: the chosen pack bobs", Math.max(...bob) - Math.min(...bob) >= 10, `${bob.length} positions over ${(Math.max(...bob) - Math.min(...bob)).toFixed(1)} device px`);
+check("carousel: every position of the bob is a whole number of device pixels", offGrid.length === 0, offGrid.length ? `${offGrid.length} of ${bob.length} are not, for example ${offGrid.slice(0, 4).map((y) => y.toFixed(2)).join(", ")}` : `${bob.length} positions`);
+const names = (reduced) => `JSON.stringify({ off: [...document.querySelectorAll(".off-stage .pack-float")].map((p) => getComputedStyle(p).animationName), chosen: getComputedStyle(document.querySelector(".carousel-item .pack-lift.selected .pack-float")).animationName, reduced: ${reduced} })`;
+const moving = JSON.parse(await tab.js(names(false)));
+check("carousel: a pack out of sight does not float", moving.off.length > 0 && moving.off.every((n) => n === "none") && moving.chosen !== "none", JSON.stringify(moving));
+await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await sleep(300);
+const reduced = JSON.parse(await tab.js(names(true)));
+check("carousel: no pack floats under reduced motion", reduced.chosen === "none", JSON.stringify(reduced));
+await tab.send("Emulation.setEmulatedMedia", { features: [] });
 
 // ---- a rip: the address changes to the Card's while the rip covers the window, with no View Transition ----
 if (process.env.WITH_RIP) {

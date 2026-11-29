@@ -1103,8 +1103,12 @@ a.btn {
   --dim: 1;
 }
 
+/* The float moves a pack by whole device pixels: at a part-pixel offset the browser draws the pack blended between two rows
+   of pixels, and the fine lines of its engraving shimmered as it bobbed (the Seeker, 2026-11-29). The carousel sets the two
+   ends and an easing that jumps from pixel to pixel (lib/floatMotion); without them this is the plain eased bob. */
 .pack-float {
   animation: float 5.5s ease-in-out infinite alternate;
+  animation-timing-function: var(--float-ease, ease-in-out);
 }
 
 .selected .pack-float {
@@ -1117,10 +1121,10 @@ a.btn {
 
 @keyframes float {
   from {
-    transform: translateY(2px);
+    transform: translateY(var(--float-from, 2px));
   }
   to {
-    transform: translateY(-4px);
+    transform: translateY(var(--float-to, -4px));
   }
 }
 

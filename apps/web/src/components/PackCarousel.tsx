@@ -26,6 +26,7 @@ import {
   tapAction,
 } from "@/lib/carousel";
 import { dotWindow } from "@/lib/dots";
+import { floatMotion } from "@/lib/floatMotion";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import { packsVariant } from "@/lib/packsVariant";
 import { PackArt } from "./PackArt";
@@ -166,6 +167,30 @@ export function PackCarousel({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
+  }, []);
+
+  // The float moves a pack by whole device pixels (`floatMotion`): the packs are given its two ends and its easing for this
+  // screen, and again when the screen's ratio changes (a zoom, another screen).
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    let ratio: MediaQueryList | undefined;
+    const set = () => {
+      const motion = floatMotion(window.devicePixelRatio);
+      for (const [name, value] of [
+        ["--float-from", motion?.from],
+        ["--float-to", motion?.to],
+        ["--float-ease", motion?.easing],
+      ] as const) {
+        if (value) el.style.setProperty(name, value);
+        else el.style.removeProperty(name);
+      }
+      ratio?.removeEventListener("change", set);
+      ratio = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      ratio.addEventListener("change", set);
+    };
+    set();
+    return () => ratio?.removeEventListener("change", set);
   }, []);
 
   // A pack mounted as the choice moves (only packs near `index` exist) is placed before it is painted.
