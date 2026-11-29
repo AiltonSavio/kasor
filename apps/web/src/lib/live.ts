@@ -32,6 +32,13 @@ export function reclaimOutcome(input: {
   const kept = `You keep ${input.cardName}. The borrow fee was ${formatOwed(input.fee)}.`;
   if (input.bet) return { headline: "Card returned", net: -input.fee, line: kept };
   const pnl = input.pnl < 0n ? -input.pnl : input.pnl;
+  // A result that rounds to $0 is neither a gain nor a loss: no sign, and nothing moved either way.
+  if (formatUsdc(pnl) === formatUsdc(0n))
+    return {
+      headline: "Card returned",
+      net: input.pnl - input.fee,
+      line: `${kept} The practice trade ended at ${formatUsdc(0n)}, so nothing was paid to or taken from your wallet.`,
+    };
   return {
     headline: "Card returned",
     net: input.pnl - input.fee,
