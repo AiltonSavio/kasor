@@ -626,8 +626,8 @@ export function TradeTicket({
         <div className="ticket-card">
           <div className="ticket-card-strip">
             <div className="ticket-thumb">
-              <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
-                <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+              <CardZoom card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name}>
+                <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
               </CardZoom>
             </div>
             <div className="ticket-card-text">
@@ -636,8 +636,8 @@ export function TradeTicket({
             </div>
           </div>
           <div className="ticket-slab">
-            <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
-              <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+            <CardZoom card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name}>
+              <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
             </CardZoom>
           </div>
         </div>

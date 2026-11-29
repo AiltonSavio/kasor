@@ -19,6 +19,7 @@ import { Stage } from "./Stage";
  * result named below it.
  */
 export function SoldView({
+  card,
   name,
   imageUrl,
   price,
@@ -27,6 +28,7 @@ export function SoldView({
   children,
   done = CARDS,
 }: {
+  card: string;
   name: string;
   imageUrl?: string;
   price?: bigint;
@@ -49,7 +51,7 @@ export function SoldView({
   return (
     <main className="screen">
       <Stage back badge={<Badge label="Sold for" amount={text.price} />}>
-        <CardImage url={imageUrl} name={name} dim />
+        <CardImage card={card} url={imageUrl} name={name} dim />
       </Stage>
       <div className="below center">
         <h1 className="title">Card sold</h1>

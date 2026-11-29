@@ -14,7 +14,7 @@ import { Pill } from "./Pill";
 export function SoldRow({ row: r }: { row: SoldRecord }) {
   return (
     <li className="yours-row yours-sold">
-      <GlowSlab url={r.imageUrl} name={r.name} className="yours-thumb" />
+      <GlowSlab card={r.card} url={r.imageUrl} name={r.name} className="yours-thumb" />
       <span className="yours-text">
         <Link className="yours-name yours-stretch" href={cardPath(r.card)} title={r.name}>
           {r.name}

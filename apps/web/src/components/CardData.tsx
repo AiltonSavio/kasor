@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchCardData } from "@/lib/cardDataClient";
 import { factSources } from "@/lib/factSources";
 
 type Fact = { label: string; value: string; source: string; href?: string };
@@ -10,10 +11,7 @@ export function CardData({ card }: { card: string }) {
   const [facts, setFacts] = useState<Fact[]>([]);
   useEffect(() => {
     let alive = true;
-    fetch(`/api/cards/${card}/data`)
-      .then((r) => (r.ok ? (r.json() as Promise<{ facts: Fact[] }>) : undefined))
-      .then((body) => alive && body && setFacts(body.facts))
-      .catch(() => undefined);
+    void fetchCardData(card).then((body) => alive && body && setFacts(body.facts));
     return () => {
       alive = false;
     };

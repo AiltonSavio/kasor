@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchCardData } from "./cardDataClient";
 import { displayName } from "./cardName";
 
 /**
@@ -19,13 +20,10 @@ export function useCardNames(
     if (!key) return;
     let cancelled = false;
     for (const card of key.split(",")) {
-      fetch(`/api/cards/${card}/data`)
-        .then((r) => (r.ok ? (r.json() as Promise<{ fullName?: string }>) : undefined))
-        .then((d) => {
-          const name = d?.fullName;
-          if (!cancelled && name) setFull((current) => ({ ...current, [card]: name }));
-        })
-        .catch(() => undefined);
+      void fetchCardData(card).then((d) => {
+        const name = d?.fullName;
+        if (!cancelled && name) setFull((current) => ({ ...current, [card]: name }));
+      });
     }
     return () => {
       cancelled = true;

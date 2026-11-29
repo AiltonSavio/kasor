@@ -54,8 +54,8 @@ export function PredictionLoan(p: Props) {
     <div className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <CardZoom url={p.imageUrl} name={name}>
-            <GlowSlab url={p.imageUrl} name={name} state={glow} />
+          <CardZoom card={loan.card} url={p.imageUrl} name={name}>
+            <GlowSlab card={loan.card} url={p.imageUrl} name={name} state={glow} />
           </CardZoom>
         </CardStage>
 

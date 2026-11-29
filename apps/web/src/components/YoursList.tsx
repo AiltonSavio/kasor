@@ -36,7 +36,14 @@ function Frame({
   return (
     <li>
       <Link className="yours-row" href={href ?? cardPath(row.card)}>
-        <GlowSlab url={row.imageUrl} name={row.name} state={glow} className="yours-thumb" hero />
+        <GlowSlab
+          card={row.card}
+          url={row.imageUrl}
+          name={row.name}
+          state={glow}
+          className="yours-thumb"
+          hero
+        />
         <span className="yours-text">
           <span className="yours-name" title={row.name}>
             {row.name}

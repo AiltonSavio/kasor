@@ -5,10 +5,13 @@ import type { Address } from "@solana/kit";
 import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { useCallback, useEffect, useState } from "react";
+import { keptPicture } from "./cardPicture";
 import {
   type BulkBuyback,
+  cachedCardImage,
   fetchCardImage,
   fetchOwnedCards,
+  fetchRecordPicture,
   parseBulkAvailable,
   parseCoreAsset,
   selectHeld,
@@ -51,8 +54,51 @@ export type CardInfoReaders = {
   metadata: (mint: Address) => Promise<Uint8Array | null>;
   /** Who holds a mint's one token: the wallet that owns it, or the Custody. `viewer` is the wallet asking, when there is one. */
   holder: (mint: Address, viewer?: Address) => Promise<Address | undefined>;
+  /** The picture address the metadata at `uri` names (on Arweave, which does not always answer). */
   image: (uri: string) => Promise<string | undefined>;
+  /** The picture address this browser already loaded for the Card (see `cardPicture`). */
+  kept?: (card: Address) => string | undefined;
+  /** The picture address this browser already read from the metadata at `uri`. */
+  cached?: (uri: string) => string | undefined;
+  /** The picture address Collector Crypt's record of the Card names. */
+  record?: (card: Address) => Promise<string | undefined>;
 };
+
+/**
+ * How long the record is asked alone before the metadata on Arweave is asked beside it. Our route answers from what it
+ * keeps in a few milliseconds and from Collector Crypt in under a second, so Arweave is asked only when that is slow.
+ */
+export const RECORD_HEAD_START_MS = 1_500;
+
+/**
+ * The address of a Card's picture, from the most dependable source that has one: the address that loaded in this browser
+ * before (no request); then Collector Crypt's record (its CDN, the address a pull gives); and last the Card's metadata on
+ * Arweave, from the answer this browser cached or by asking. The record gets a head start: Arweave is asked only once the
+ * record has named no picture or has not answered in that time, and then beside it, so a Card's screen (which waits for
+ * this) never adds one source's wait to the other's. A Card read again after a borrow lost its picture when Arweave was
+ * the only source and did not answer (phone test of 2026-11-29).
+ */
+export async function findCardPicture(
+  card: Address,
+  uri: string,
+  readers: Pick<CardInfoReaders, "image" | "kept" | "cached" | "record">,
+): Promise<string | undefined> {
+  const kept = readers.kept?.(card);
+  if (kept) return kept;
+  const fromRecord = readers.record?.(card) ?? Promise.resolve(undefined);
+  const cached = readers.cached?.(uri);
+  if (cached) return (await fromRecord) ?? cached;
+  const SLOW = Symbol("the head start is over");
+  const early = await Promise.race([
+    fromRecord,
+    new Promise<typeof SLOW>((resolve) => setTimeout(() => resolve(SLOW), RECORD_HEAD_START_MS)),
+  ]);
+  if (early !== SLOW) return early ?? (await readers.image(uri));
+  const fromMetadata = readers.image(uri);
+  // not waited for when the record answers
+  fromMetadata.catch(() => undefined);
+  return (await fromRecord) ?? (await fromMetadata);
+}
 
 /** How `findPnftHolder` reads the chain. Each token account comes back as at least its first 72 bytes. */
 export type HolderReads = {
@@ -144,6 +190,9 @@ const chainCardReaders: CardInfoReaders = {
       },
     }),
   image: fetchCardImage,
+  kept: keptPicture,
+  cached: cachedCardImage,
+  record: fetchRecordPicture,
 };
 
 /**
@@ -173,7 +222,7 @@ export async function readCardInfo(
       borrowable: true,
       address: card,
       name: asset.name,
-      imageUrl: await readers.image(asset.uri),
+      imageUrl: await findCardPicture(card, asset.uri, readers),
       owner: asset.owner,
     };
   }
@@ -184,7 +233,7 @@ export async function readCardInfo(
     const metadata = await readers.metadata(card);
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
-    const [imageUrl, owner] = await Promise.all([readers.image(pnft.uri), holder]);
+    const [imageUrl, owner] = await Promise.all([findCardPicture(card, pnft.uri, readers), holder]);
     return {
       standard: "pnft",
       borrowable: pnft.borrowable,
@@ -221,7 +270,7 @@ export async function loadYours(player: Address): Promise<Yours> {
         card: {
           address: asset.address,
           name: asset.name,
-          imageUrl: await fetchCardImage(asset.uri),
+          imageUrl: await findCardPicture(asset.address, asset.uri, chainCardReaders),
           insuredValue: undefined,
           rarity: undefined,
         },
