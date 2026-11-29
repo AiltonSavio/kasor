@@ -15,6 +15,7 @@ import {
 } from "@/lib/amount";
 import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
+  deadlineFor,
   drawLimit,
   formatDeadline,
   formatTimeLeft,
@@ -255,6 +256,7 @@ export function TradeTicket({
   const principal = range && typed !== undefined ? clampAmount(typed, range) : undefined;
   const inRange = range !== undefined && typed !== undefined && typed >= range.min && typed <= range.max;
   const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
+  const loanDeadline = deadlineFor(now, windowEnd, limits);
   const summary = useMemo(
     () =>
       principal === undefined
@@ -627,7 +629,7 @@ export function TradeTicket({
           {tab === "predictions" && !preview ? (
             <PmMarkets
               amount={principal}
-              deadline={summary?.deadline.ok ? summary.deadline.deadline : undefined}
+              deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
               fee={summary?.fee}
               disabled={
                 busy || !!cannotBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
