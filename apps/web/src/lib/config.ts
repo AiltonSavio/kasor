@@ -31,7 +31,23 @@ export const NETWORKS = {
 
 export const NET = NETWORKS[NETWORK];
 export const CC_API = NET.ccApi;
-export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? NET.rpc;
+/** The browser's path to the server's RPC proxy, which holds the provider's API key. */
+export const RPC_PROXY_PATH = "/api/rpc";
+/**
+ * Where reads and sends go. The browser uses the proxy when this build was made with `RPC_UPSTREAM_URL` set (next.config
+ * turns that into the flag `NEXT_PUBLIC_RPC_PROXY`, never the URL), else the network's public endpoint. The server asks the
+ * upstream itself. `NEXT_PUBLIC_RPC_URL` overrides both.
+ */
+export const RPC_URL =
+  process.env.NEXT_PUBLIC_RPC_URL ??
+  (typeof window === "undefined"
+    ? (process.env.RPC_UPSTREAM_URL ?? NET.rpc)
+    : process.env.NEXT_PUBLIC_RPC_PROXY === "1"
+      ? RPC_PROXY_PATH
+      : NET.rpc);
+
+/** The RPC the Attestor and the drip read: their own when set, else the upstream the proxy forwards to, else the public one. */
+export const serverRpcUrl = () => process.env.ATTESTOR_RPC_URL ?? process.env.RPC_UPSTREAM_URL ?? NET.rpc;
 export const CHAIN = NET.chain;
 export const USDC_MINT = address(NET.usdcMint);
 /** The devnet USDC faucet; the mainnet build compiles its button out. */

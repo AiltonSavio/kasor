@@ -18,12 +18,11 @@ import {
 import { address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";
-import { NET } from "@/lib/config";
+import { NET, serverRpcUrl } from "@/lib/config";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 import { definiteCache } from "./definiteCache";
 
-/** The chain the Attestor reads: its own RPC when set, else the public one of the network this build is for. */
-const attestorRpcUrl = () => process.env.ATTESTOR_RPC_URL ?? NET.rpc;
+const attestorRpcUrl = serverRpcUrl;
 
 export type AttestInput = {
   /** The Card's address; the Attestor reads its `buybackExpiresAt` itself. */

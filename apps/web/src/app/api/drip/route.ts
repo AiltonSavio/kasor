@@ -41,7 +41,7 @@ export async function POST(request: Request) {
         ? mod.createFileStore(process.env.DRIP_STATE_FILE)
         : mod.createMemoryStore(),
       chain: dripChain.createDripChain({
-        rpcUrl: process.env.ATTESTOR_RPC_URL ?? NETWORKS.devnet.rpc,
+        rpcUrl: process.env.ATTESTOR_RPC_URL ?? process.env.RPC_UPSTREAM_URL ?? NETWORKS.devnet.rpc,
         funderKeyFile: keyFile,
       }),
     });
