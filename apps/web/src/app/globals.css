@@ -1642,8 +1642,8 @@ html.dialog-open {
 .b-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden auto;
+  overscroll-behavior: none;
   padding: 0 var(--gutter);
 }
 
@@ -7645,6 +7645,13 @@ dialog.story {
   background: var(--ground);
   color: var(--ink);
   overflow: hidden;
+  /* a sideways swipe is the guide's Next or Back: the browser neither pans nor goes back a page with it */
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior: none;
+}
+
+html:has(dialog.story[open]) {
+  overscroll-behavior-x: none;
 }
 
 dialog.story[open] {
@@ -7739,20 +7746,40 @@ dialog.story::backdrop {
   pointer-events: none;
 }
 
-/* the figure takes the middle; the title and its line sit under it in a box of fixed height, so Next never moves */
-/* figure, title and line sit together just above Next: the figure in a box of fixed height, its bottom on the same line on every
-   step, so the title is at the same y every time and nothing floats in a dead band */
+/* the step's content (object, numbers, title, line) is centred between the progress bar and Next: the body starts under the
+   head row, so it gives the same height back at its foot and its middle is the bar-to-Next middle (ticket 50, within 24 px) */
 .story-body {
-  --fig-h: clamp(220px, calc(100svh - 330px), 470px);
+  --head-h: 54px;
+  /* the object's height: what the screen leaves after the frame and the words */
+  --fig-h: clamp(150px, calc(100svh - 380px), 480px);
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) var(--fig-h) auto auto;
+  /* a Safari without "safe" keeps the plain centring (below) */
+  align-content: center;
   justify-items: center;
   width: min(100%, 560px);
   min-height: 0;
+  /* the head row's height, less the gap above Next that the body does not reach */
+  padding-bottom: calc(var(--head-h) - 14px);
+  /* a step taller than the screen (a phone on its side, large system text) scrolls between the head row and Next */
+  overflow: hidden auto;
+  overscroll-behavior: none;
   text-align: center;
+}
+
+.story-block {
+  display: grid;
+  justify-items: center;
+  width: 100%;
   animation: story-in var(--dur-base) var(--ease-out);
+}
+
+/* a step taller than the space starts at its top, where it can be scrolled to, rather than past it */
+@supports (align-content: safe center) {
+  .story-body {
+    align-content: safe center;
+  }
 }
 
 @keyframes story-in {
@@ -7763,50 +7790,50 @@ dialog.story::backdrop {
 }
 
 .story-figure {
-  grid-row: 2;
   display: grid;
-  place-items: end center;
+  justify-items: center;
   width: 100%;
-  min-height: 0;
-  padding-bottom: 6px;
 }
 
 .story-title {
-  grid-row: 3;
   margin: 14px 0 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(28px, 10.2vw, 44px);
+  font-size: clamp(30px, 10.6vw, 45px);
   line-height: 1.1;
-  white-space: nowrap;
+  /* one line at the phone's normal text size; with enlarged text it wraps, balanced, never cut */
+  text-wrap: balance;
   color: var(--ivory);
 }
 
 .story-line {
-  grid-row: 4;
-  height: 3em;
-  margin: 6px 0 0;
+  max-width: 380px;
+  text-wrap: balance;
+  margin: 8px 0 0;
   color: var(--steel);
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.4;
 }
 
+/* Next takes the whole row; from step 2 the quiet Back sits at its left, its chevron on the page's edge */
 .story-actions {
   position: relative;
   z-index: 2;
   margin-top: 14px;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: min(100%, 560px);
 }
 
 .story-next {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 
 .story-back {
+  flex: none;
+  margin-left: -14px;
   display: grid;
   place-items: center;
   width: 48px;
@@ -7819,170 +7846,248 @@ dialog.story::backdrop {
   cursor: pointer;
 }
 
-/* the figures */
+/* the figures (G1 · Spotlit object): one real object under the beam, standing on the vault's floor with a soft reflection */
 .story-fig {
   display: grid;
   justify-items: center;
-  gap: 12px;
+  width: 100%;
   margin: 0;
   padding: 0;
 }
 
-.fig-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.story-pack {
-  width: clamp(112px, 33vw, 200px);
-}
-
-.fig-arrow {
-  color: var(--steel);
-  font-size: 26px;
-}
-
-.story-card {
-  position: relative;
+.story-fig img {
   display: block;
-  width: clamp(128px, 38vw, 230px);
-}
-
-.story-card img {
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 16px 22px rgb(0 0 0 / 0.55));
   user-select: none;
   -webkit-user-select: none;
 }
 
-.story-example {
-  position: absolute;
-  top: 6px;
-  right: -8px;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--ground);
-  color: var(--steel);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+/* the sample slab; its reflection on the dark floor below it */
+.g-slab {
+  position: relative;
+  display: block;
+  aspect-ratio: 640 / 931;
 }
 
-.story-card-check {
+.g-slab > img {
+  width: 100%;
+  height: 100%;
+}
+
+.g-reflect {
+  -webkit-box-reflect: below 2px linear-gradient(transparent 76%, rgb(255 255 255 / 0.2));
+}
+
+.story-example {
+  position: absolute;
+  top: -12px;
+  right: -6px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--glass);
+  color: var(--steel);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.g-pack,
+.g-choices,
+.g-borrow,
+.g-repay,
+.g-split {
+  position: relative;
+}
+
+/* the Example tag stands out above the slab's top edge: its room is part of the step */
+.g-pack,
+.g-repay {
+  padding-top: 12px;
+}
+
+/* step 1: the slab rises out of the torn pack: the pack's back behind it, its front (cut along the tear) before it */
+.g-rise {
+  --rise-h: calc(var(--fig-h) * 1.04);
+  --pack-w: calc(var(--rise-h) * 0.38);
+  position: relative;
+  width: calc(var(--pack-w) * 1.06);
+  height: var(--rise-h);
+}
+
+.g-rise > .g-slab {
   position: absolute;
   left: 50%;
-  bottom: -14px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--brass);
-  color: var(--on-accent);
+  top: 0;
+  width: calc(var(--pack-w) * 0.86);
   transform: translateX(-50%);
 }
 
-.fig-caption {
-  margin: 8px 0 0;
-  color: var(--ice);
-  font-size: 19px;
+.g-pack-back,
+.g-pack-front {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: var(--pack-w);
+  aspect-ratio: 520 / 900;
+  transform: translateX(-50%);
+}
+
+.g-pack-back {
+  -webkit-box-reflect: below 2px linear-gradient(transparent 80%, rgb(255 255 255 / 0.22));
+}
+
+.g-pack-front {
+  display: block;
+  clip-path: polygon(0 6.4%, 50% 14.2%, 100% 6.4%, 100% 100%, 0 100%);
+}
+
+.g-pack-front img,
+.g-pack-front svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-pack-category {
+  font-size: 30px;
   font-weight: 600;
+  letter-spacing: 5px;
 }
 
-.fig-choices {
-  display: flex;
-  gap: clamp(18px, 7vw, 44px);
-  list-style: none;
-}
-
-.fig-choice {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  color: var(--ice);
-  font-weight: 600;
-  font-size: 18px;
-}
-
-.fig-choices svg {
-  width: clamp(72px, 21vw, 96px);
-  height: clamp(72px, 21vw, 96px);
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--steel);
-}
-
-.fig-big {
-  display: grid;
-  justify-items: center;
-  margin: 0;
-  color: var(--ivory);
-  font-weight: 800;
-  /* as big as the width allows, and never more than the figure's box holds */
-  font-size: min(clamp(72px, 24vw, 124px), calc(var(--fig-h) * 0.26));
-  line-height: 1;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.fig-big-label {
-  margin-top: 6px;
-  color: var(--ice);
+.g-pack-price {
+  font-size: 112px;
   font-weight: 700;
-  font-size: 21px;
-  letter-spacing: 0;
+  letter-spacing: -2px;
 }
 
-.fig-bar-wrap {
+.g-caption {
+  margin: calc(var(--fig-h) * 0.07) 0 0;
+  color: var(--ivory);
+  font-size: clamp(20px, 6.4vw, 26px);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+/* step 2: the slab, and its three choices engraved under it with brass rules between them */
+.g-choices > .g-slab {
+  height: calc(var(--fig-h) * 0.8);
+}
+
+.g-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
+  margin: calc(var(--fig-h) * 0.13) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ivory);
+  font-size: clamp(17px, 5vw, 20px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.g-labels li + li::before {
+  content: "";
+  display: inline-block;
+  width: clamp(18px, 7vw, 46px);
+  height: 1px;
+  margin-right: 12px;
+  vertical-align: middle;
+  background: var(--brass);
+}
+
+/* step 3: the slab with its Buyback Price seal at the corner, and a brass gauge of that price under it */
+/* step 3 has the most words: on a short screen its slab gives way first */
+.g-borrow {
+  --slab-h: clamp(110px, calc(100svh - 500px), calc(var(--fig-h) * 0.72));
+  /* the seal stands out above the slab's corner: its room is part of the step */
+  padding-top: calc(var(--slab-h) * 0.07);
+}
+
+.g-borrow > .g-slab {
+  height: var(--slab-h);
+}
+
+.g-seal {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+}
+
+.g-borrow .g-seal {
+  top: -7%;
+  right: -16%;
+  width: 40%;
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.55));
+}
+
+.g-seal img,
+.g-seal svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-seal text {
+  fill: #2a1d08;
+}
+
+.g-seal-price {
+  font-family: var(--font-display);
+  font-size: 36px;
+}
+
+.g-seal-label {
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.g-gauge {
   position: relative;
-  width: min(88vw, 440px);
-  padding-top: 30px;
+  width: min(100%, 350px);
+  margin-top: calc(var(--fig-h) * 0.1);
+  padding-top: 28px;
 }
 
-.fig-bar-wrap.no-label {
-  padding-top: 0;
-}
-
-/* the 75% mark's label sits above the bar, over the mark */
-.fig-mark-label {
+/* the most this Card can borrow, named over its mark */
+.g-gauge-mark {
   position: absolute;
   top: 0;
-  left: calc(var(--cap) * 100%);
+  right: calc((1 - var(--cap)) * 100% - 1px);
   color: var(--ivory);
   font-size: 17px;
   font-weight: 700;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
-.fig-bar {
+.g-gauge-bar {
   position: relative;
-  width: 100%;
-  height: 44px;
-  margin-top: 6px;
+  display: block;
+  height: 34px;
+  margin-top: 4px;
   overflow: hidden;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #2a313a, #1a2028);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #232a33, #171c23);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 1px rgb(157 177 198 / 0.12);
 }
 
-.fig-fill {
+.g-gauge-fill {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
+    linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(110 70 0 / 0.18)),
     url("/vault/brass.webp") center / cover no-repeat;
   transform: scaleX(var(--fill));
   transform-origin: left;
 }
 
-/* the mark at the cap: a thin ivory line through the bar */
-.fig-bar.capped::after {
+.g-gauge-bar::after {
   content: "";
   position: absolute;
   left: calc(var(--cap) * 100%);
@@ -7992,124 +8097,220 @@ dialog.story::backdrop {
   background: var(--ivory);
 }
 
-.fig-under {
-  margin: 8px 0 0;
-  color: var(--ice);
-  font-weight: 600;
-  font-size: 19px;
+.g-under {
+  margin: 10px 0 0;
+  color: var(--ivory);
+  font-size: 22px;
+  font-weight: 700;
 }
 
-.fig-notes {
+.g-notes {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 4px 20px;
-  margin: 4px 0 0;
+  gap: 2px 22px;
+  margin: 6px 0 0;
   color: var(--steel);
   font-size: 16px;
 }
 
-/* the split: the Loan in steel from the left, what is left in brass */
-.fig-bar.split .fig-fill {
-  background: linear-gradient(180deg, #b9c3cd, #8995a1);
+/* step 4: the slab with a glass plaque under its Card: a small brass check seal and "The Card stays yours" */
+.g-repay > .g-slab {
+  height: calc(var(--fig-h) * 0.78);
 }
 
-.fig-bar.split {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
-    url("/vault/brass.webp") center / cover no-repeat;
-}
-
-.fig-split-labels {
+/* inside the slab's foot on a phone, a little wider than it on a short screen, never cut */
+.g-plaque {
+  position: absolute;
+  left: 50%;
+  bottom: 3.4%;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gutter));
+  transform: translateX(-50%);
   display: flex;
-  justify-content: space-between;
-  width: min(88vw, 440px);
-  margin: 8px 0 0;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgb(157 177 198 / 0.3);
+  border-radius: 8px;
+  background: rgb(17 22 28 / 0.82);
   color: var(--ice);
-  font-size: 17px;
-}
-
-.fig-split-labels strong {
-  display: block;
-  color: var(--ivory);
-  font-size: 32px;
-  font-weight: 800;
-}
-
-/* step 6: +7 days over a thick bar like step 3's, and the bar's two ends named under it on one baseline */
-.fig-timeline {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: baseline;
-  gap: 0 10px;
-  width: min(88vw, 440px);
-}
-
-.fig-point {
-  grid-row: 3;
-  justify-self: start;
-  margin-top: 12px;
-  color: var(--ice);
+  font-size: clamp(13px, calc(var(--fig-h) * 0.034), 16px);
   font-weight: 600;
-  font-size: 17px;
   white-space: nowrap;
 }
 
-.fig-point.end {
-  justify-self: end;
+.g-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: #2a1d08;
 }
 
-.fig-point.big {
-  grid-row: 1;
-  grid-column: 1 / -1;
-  justify-self: center;
-  margin: 0 0 14px;
+.g-check img,
+.g-check svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-check svg {
+  inset: 22%;
+  width: 56%;
+  height: 56%;
+}
+
+.g-big {
+  display: grid;
+  justify-items: center;
+  margin: 0;
   color: var(--ivory);
   font-weight: 800;
-  font-size: clamp(40px, 13vw, 64px);
   line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 
-.fig-line {
+.g-big-label {
+  margin-top: 4px;
+  color: var(--ice);
+  font-weight: 600;
+  font-size: clamp(18px, 5.4vw, 22px);
+  letter-spacing: 0;
+}
+
+.g-paid {
+  margin-top: calc(var(--fig-h) * 0.1);
+  font-size: clamp(40px, 13vw, 54px);
+}
+
+/* step 5: the Buyback Price over the brass K seal, split where the Loan ends: the Loan's part and the part left to you */
+.g-price {
+  font-size: min(clamp(64px, 24vw, 96px), calc(var(--fig-h) * 0.22));
+}
+
+.g-price .g-big-label {
+  font-weight: 700;
+}
+
+.g-kseal {
   position: relative;
-  grid-row: 2;
-  grid-column: 1 / -1;
-  justify-self: stretch;
-  height: 14px;
-  border-radius: 7px;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
-    url("/vault/brass.webp") center / cover no-repeat;
+  display: block;
+  width: calc(var(--fig-h) * 0.64);
+  aspect-ratio: 1;
+  margin-top: calc(var(--fig-h) * 0.08);
 }
 
-/* the three moments on the bar: its two ends and the middle */
-.fig-line::before,
-.fig-line::after,
-.fig-line-mid {
+.g-kseal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.5));
+}
+
+.g-kseal-loan {
+  clip-path: inset(0 calc((1 - var(--cut)) * 100% + 2px) 0 0);
+  transform: translateX(-4px) rotate(-1.5deg);
+}
+
+.g-kseal-rest {
+  clip-path: inset(0 0 0 calc(var(--cut) * 100% + 2px));
+  transform: translateX(4px) rotate(1.5deg);
+}
+
+.g-split-labels {
+  display: flex;
+  justify-content: space-between;
+  width: min(100%, 350px);
+  margin: calc(var(--fig-h) * 0.07) 0 0;
+  color: var(--ice);
+  font-size: 18px;
+}
+
+.g-split-part {
+  display: grid;
+  justify-items: center;
+}
+
+.g-split-labels strong {
+  color: var(--ivory);
+  font-size: clamp(26px, 8vw, 32px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* step 6: a brass rod with three engraved nodes, the middle one larger; it runs on into the floor */
+.g-timeline {
+  --node: clamp(40px, calc(var(--fig-h) * 0.11), 52px);
+  position: relative;
+  display: grid;
+  gap: calc(var(--fig-h) * 0.13);
+  width: min(100%, 300px);
+  margin: 0;
+  padding: 0 0 calc(var(--fig-h) * 0.16);
+  list-style: none;
+  justify-items: start;
+}
+
+.g-timeline::before {
   content: "";
   position: absolute;
-  top: 50%;
-  width: 22px;
-  height: 22px;
-  border: 3px solid var(--brass);
-  border-radius: 50%;
-  background: var(--ground);
-  transform: translate(-50%, -50%);
+  left: calc(var(--node) / 2 - 3px);
+  top: calc(var(--node) / 2);
+  bottom: 0;
+  width: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8a6a2c, #f0d28f 45%, #a07a33);
+  /* the rod runs on into the floor and fades there */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 60px), transparent);
 }
 
-.fig-line::before {
-  left: 7px;
+.g-point {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: var(--ivory);
+  font-size: clamp(19px, 5.6vw, 23px);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.fig-line::after {
-  left: calc(100% - 7px);
+.g-point img {
+  width: var(--node);
+  height: var(--node);
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.55));
 }
 
-.fig-line-mid {
+.g-point.big {
+  font-size: clamp(36px, 11.5vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.g-point.big img {
+  width: calc(var(--node) * 1.16);
+  height: calc(var(--node) * 1.16);
+  margin-left: calc(var(--node) * -0.08);
+}
+
+/* the floor under each object: a soft cool glow where the beam lands */
+:is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
   left: 50%;
-  width: 28px;
-  height: 28px;
-  background: var(--brass);
+  width: min(120%, 420px);
+  height: 90px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgb(157 177 198 / 0.16), transparent);
+  pointer-events: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -8126,12 +8327,12 @@ dialog.story::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-body {
+  .story-block {
     animation: content-in 120ms var(--ease-out);
   }
 
   .story-bar-fill {
-    transition-duration: 120ms;
+    transition: none;
   }
 }
 
@@ -8139,21 +8340,4 @@ dialog.story::backdrop {
 dialog:focus,
 .card-wait:focus {
   outline: none;
-}
-
-/* step 4 holds a number and a Card: both scale with the figure's box so they never reach the title */
-.fig-repay .fig-big {
-  font-size: min(clamp(56px, 18vw, 96px), calc(var(--fig-h) * 0.17));
-}
-
-.fig-repay .story-card {
-  width: min(38vw, 210px, calc(var(--fig-h) * 0.34));
-}
-
-.fig-pack .story-pack {
-  width: min(33vw, 200px, calc(var(--fig-h) * 0.48));
-}
-
-.fig-pack .story-card {
-  width: min(38vw, 230px, calc(var(--fig-h) * 0.55));
 }
