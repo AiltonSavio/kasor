@@ -380,7 +380,23 @@ if (process.env.WITH_WALLET) {
   await js(`document.querySelector(".site-header .pill").click()`);
   await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
-  ok("wallet: the demo wallet gets starter funds", await waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90000));
+  // The footer no longer shows the balance, so funds are read from the account dialog's USDC balance, opened from the menu.
+  const usdcInAccount = async () => {
+    await js(`document.querySelector(".site-header .pill").click()`);
+    if (!(await waitFor(`!!document.querySelector('[role="menuitem"]')`, 3000))) return false;
+    await js(`[...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === "Balance and funds").click()`);
+    if (!(await waitFor(`!!document.querySelector("dialog[open] .account-balance")`, 5000))) return false;
+    const funded = await js(`/[$][1-9]/.test(document.querySelector("dialog[open] .account-balance .stat-value").textContent)`);
+    await key("Escape", 27);
+    await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 3000);
+    return funded;
+  };
+  let funded = false;
+  for (const t0 = Date.now(); !funded && Date.now() - t0 < 90000; ) {
+    await sleep(2000);
+    funded = await usdcInAccount();
+  }
+  ok("wallet: the demo wallet gets starter funds", funded);
   // the connected wallet's button opens a small menu under it (not a dialog): Your Cards, Copy address, Balance and funds, Disconnect
   const pill = `document.querySelector(".site-header .pill")`;
   const menuState = `JSON.stringify({ open: !!document.querySelector('[role="menu"]'), dialog: document.querySelectorAll("dialog[open]").length, items: [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent), expanded: ${pill}.getAttribute("aria-expanded"), pillFocused: document.activeElement === ${pill}, navVisible: !!document.querySelector(".site-header nav.links")?.offsetParent })`;
