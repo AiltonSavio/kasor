@@ -247,7 +247,15 @@ if (process.env.WITH_RIP) {
   await tab.js(`document.querySelector(".site-header button.pill").click()`);
   await tab.waitFor(`[...document.querySelectorAll("dialog[open] .btn")].some((b) => b.textContent.includes("demo wallet"))`);
   await tab.js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
-  check("rip: the demo wallet gets starter funds", await tab.waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90_000));
+  // funded when the wallet is connected and the chosen pack can be ripped: Rip names its price, no longer what is missing
+  const funded = `(() => { const rip = document.querySelector(".btn.rip"); return !!document.querySelector(".site-header .account-menu") && !!rip && !rip.disabled && /^Rip/.test(rip.textContent.trim()); })()`;
+  await tab.waitFor(`${funded} || !!document.querySelector(".error")`, 90_000);
+  const hasFunds = await tab.js(funded);
+  check("rip: the demo wallet gets starter funds", hasFunds, hasFunds ? "" : await tab.js(`document.querySelector(".error")?.textContent ?? "no funds after 90 s"`));
+  if (!hasFunds) {
+    console.log("\nthe rip was not checked: it needs starter funds");
+    process.exit(1);
+  }
   // The cheapest pack: the carousel is stepped until Rip names the lowest price on offer. Collector Crypt can refuse a pack
   // (sold out, paused); the app then takes it off the list, and the next cheapest is tried.
   const pickCheapest = `(async () => {
