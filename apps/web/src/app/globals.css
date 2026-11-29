@@ -3161,6 +3161,8 @@ body:has(.pinned-bar) {
 .stat-tile {
   position: relative;
   display: grid;
+  /* one column as wide as the tile: content sized by its own font (a skeleton's line) cannot widen it past the tile's edge */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 12px 16px 14px;
   border: 1px solid var(--tile-line);
