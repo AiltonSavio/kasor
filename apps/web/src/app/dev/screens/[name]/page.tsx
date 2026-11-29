@@ -6,7 +6,7 @@ const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
 import { notFound, useRouter } from "next/navigation";
-import { use, useEffect, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { BetReceipt } from "@/components/BetReceipt";
 import { CardData } from "@/components/CardData";
@@ -30,9 +30,11 @@ import { SoldView } from "@/components/SoldView";
 import { Tile } from "@/components/Tile";
 import { TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
+import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
+import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
 import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
@@ -42,6 +44,7 @@ import { TIERS, tierStyle } from "@/lib/rarity";
 import { saleOffer } from "@/lib/sale";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
+import { saveShape } from "@/lib/yoursShape";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -411,58 +414,66 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
-  if (name === "yours") {
+  if (name === "yours" || name === "yours-reload") {
     const now = new Date();
+    const list = (
+      <>
+        <div className="stat-row totals3">
+          <Tile label="Cards" value={formatUsdc(1_243_350_000n)} />
+          <Tile label="Owed" value={formatUsdc(145_840_000n)} />
+          <Tile label="Positions" tone="profit" value="+$1.20" />
+        </div>
+        <YoursList
+          rows={[
+            longRow,
+            shortRow,
+            betRow,
+            {
+              kind: "loose-bet",
+              card: "LooseBetCard1111111111111111111111111111111",
+              loanNumber: 9n,
+              name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
+              imageUrl: "/slab-glimmer-otter.webp",
+              value: 0n,
+              question: "Jacksonville State Gamecocks vs. UC Davis Aggies",
+              outcome: { label: "UC Davis Aggies", tone: "neutral" },
+              pnl: -350_000n,
+              status: "Open",
+              over: false,
+            },
+            ...ownedInEveryState(now),
+          ]}
+          now={BigInt(Math.floor(now.getTime() / 1000))}
+        />
+        <section className="yours-section" aria-labelledby="sec-sold">
+          <h2 id="sec-sold" className="yours-heading">
+            Sold<span className="yours-count">1</span>
+          </h2>
+          <ul className="yours-card">
+            <SoldRow
+              row={{
+                card: "SOLDCARD",
+                name: "2023 #181 Dragonair PSA 10 Mew EN-151",
+                imageUrl: "/slab-glimmer-otter.webp",
+                refund: "20700000",
+                price: "51000000",
+                at: 0,
+                signature: DEV_SIGNATURE,
+              }}
+            />
+          </ul>
+        </section>
+      </>
+    );
+    // A reload of Your Cards on the same rows: the skeleton first, then the list (QA 2026-11-27, defect 6). ?sizes=0 draws the
+    // skeleton without the heights the list left last time, as before the fix.
+    if (name === "yours-reload") return <YoursReload>{list}</YoursReload>;
     return (
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
           <h1 className="terms-title">Your Cards</h1>
-          <div className="stat-row totals3">
-            <Tile label="Cards" value={formatUsdc(1_243_350_000n)} />
-            <Tile label="Owed" value={formatUsdc(145_840_000n)} />
-            <Tile label="Positions" tone="profit" value="+$1.20" />
-          </div>
-          <YoursList
-            rows={[
-              longRow,
-              shortRow,
-              betRow,
-              {
-                kind: "loose-bet",
-                card: "LooseBetCard1111111111111111111111111111111",
-                loanNumber: 9n,
-                name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
-                imageUrl: "/slab-glimmer-otter.webp",
-                value: 0n,
-                question: "Jacksonville State Gamecocks vs. UC Davis Aggies",
-                outcome: { label: "UC Davis Aggies", tone: "neutral" },
-                pnl: -350_000n,
-                status: "Open",
-                over: false,
-              },
-              ...ownedInEveryState(now),
-            ]}
-            now={BigInt(Math.floor(now.getTime() / 1000))}
-          />
-          <section className="yours-section" aria-labelledby="sec-sold">
-            <h2 id="sec-sold" className="yours-heading">
-              Sold<span className="yours-count">1</span>
-            </h2>
-            <ul className="yours-card">
-              <SoldRow
-                row={{
-                  card: "SOLDCARD",
-                  name: "2023 #181 Dragonair PSA 10 Mew EN-151",
-                  imageUrl: "/slab-glimmer-otter.webp",
-                  refund: "20700000",
-                  price: "51000000",
-                  at: 0,
-                  signature: DEV_SIGNATURE,
-                }}
-              />
-            </ul>
-          </section>
+          {list}
         </main>
       </div>
     );
@@ -498,3 +509,34 @@ function PacksWithShare() {
     />
   );
 }
+
+/** Your Cards loading on fixed rows: the skeleton from the last visit for a moment, then the list, whose shape and heights it keeps. */
+function YoursReload({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  const [sized, setSized] = useState(true);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setSized(new URLSearchParams(window.location.search).get("sizes") !== "0");
+    const t = setTimeout(() => setShown(true), 1500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!shown || !main.current) return;
+    const counts = [...main.current.querySelectorAll(".yours-section > .yours-card")].map(
+      (c) => c.children.length,
+    );
+    saveShape(browserStore(), DEV_LIST_WALLET, counts);
+  }, [shown]);
+  useListSizes(main, shown ? DEV_LIST_WALLET : undefined);
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="cards-screen" ref={main}>
+        <h1 className="terms-title">Your Cards</h1>
+        {shown ? children : <SkeletonFromLastVisit wallet={DEV_LIST_WALLET} sized={sized} />}
+      </main>
+    </div>
+  );
+}
+
+const DEV_LIST_WALLET = "dev-fixture-list";
