@@ -107,9 +107,17 @@ ul {
 }
 
 .btn.small {
+  position: relative;
   min-height: 40px;
   font-size: 14px;
   font-weight: 600;
+}
+
+/* a 44px target around the 40px button: the inset starts inside its 2px border */
+.btn.small::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 .btn.primary {
@@ -779,6 +787,7 @@ a.btn {
 }
 
 .link-btn {
+  position: relative;
   font-family: var(--font);
   font-weight: 500;
   font-size: 15px;
@@ -793,6 +802,13 @@ a.btn {
 .link-btn:focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
+}
+
+/* 39px tall with its padding: 2.5px more above and below makes a 44px target */
+.link-btn::after {
+  content: "";
+  position: absolute;
+  inset: -2.5px 0;
 }
 
 .packs-main {
@@ -1923,9 +1939,17 @@ html.dialog-open {
   }
 
   .site-header .pill {
+    position: relative;
     font-size: 13px;
     padding: 6px 12px;
     min-height: 40px;
+  }
+
+  /* a 44px target around the 40px pill: the inset starts inside its 2px border */
+  .site-header .pill::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
   }
 }
 
@@ -1972,6 +1996,14 @@ html.dialog-open {
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
+  position: relative;
+}
+
+/* the wordmark is 35px tall: 5px more above and below makes a 44px target */
+.site-header .wordmark::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
 }
 
 .wordmark-seal {
@@ -3263,6 +3295,7 @@ body:has(.pinned-bar) {
 }
 
 .seg-c {
+  position: relative;
   flex: 1;
   min-height: 40px;
   padding: 0 14px;
@@ -3278,6 +3311,13 @@ body:has(.pinned-bar) {
     background-color var(--dur-press) var(--ease-out),
     color var(--dur-press) var(--ease-out),
     transform var(--dur-quick) var(--ease-out);
+}
+
+/* 40px tall: 2px more above and below, inside the row's 4px padding, makes a 44px target and never reaches a neighbour */
+.seg-c::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
 }
 
 .seg-c.on {
@@ -3743,6 +3783,7 @@ body:has(.pinned-bar) {
 }
 
 .site-foot button.link {
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
@@ -3751,6 +3792,13 @@ body:has(.pinned-bar) {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* a 44px target around the 16px line */
+.site-foot button.link::after {
+  content: "";
+  position: absolute;
+  inset: -14px 0;
 }
 
 /* ---- a Card she owns (direction C) ---- */
@@ -4270,8 +4318,9 @@ body:has(.pinned-bar) {
 .amount-slider {
   --fill: 0%;
   width: 100%;
-  height: 32px;
-  margin: 0;
+  /* a 44px target; the negative margin keeps the layout of the old 32px control */
+  height: 44px;
+  margin: -6px 0;
   background: transparent;
   appearance: none;
   cursor: pointer;
@@ -4333,7 +4382,7 @@ body:has(.pinned-bar) {
 
 .amount-slider:focus-visible {
   outline: 3px solid var(--amber);
-  outline-offset: 4px;
+  outline-offset: -2px;
   border-radius: 999px;
 }
 
@@ -4838,6 +4887,7 @@ body:has(.pinned-bar) {
 }
 
 .predict-back {
+  position: relative;
   justify-self: start;
   border: 0;
   background: transparent;
@@ -4846,6 +4896,12 @@ body:has(.pinned-bar) {
   font-weight: 700;
   font-size: 15px;
   cursor: pointer;
+}
+
+.predict-back::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 
 .predict-outcomes,
