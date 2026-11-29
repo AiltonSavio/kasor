@@ -10,6 +10,9 @@
 // Refreshing them is rerunning this script and committing the JSON; a machine the JSON does not list is checked live.
 //
 //   OUT=<markdown file> CACHE=<json file> [NETWORKS=devnet] pnpm pack-core
+//
+// `MACHINES=pokemon_50,pokemon_250` reads only those machines and writes nothing but OUT: no checked-in verdicts, no fixture,
+// and no generatePack probe, so a partial run cannot overwrite the full table.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { findPnftMetadataAddress } from "@card-margin/sdk";
 import { address } from "@solana/kit";
@@ -34,6 +37,7 @@ type Net = keyof typeof NETWORKS;
 const OUT = process.env.OUT;
 const VERDICTS_FILE = new URL("../src/server/pack-core.json", import.meta.url);
 const ONLY = new Set((process.env.NETWORKS ?? "devnet,mainnet").split(","));
+const MACHINES = process.env.MACHINES ? new Set(process.env.MACHINES.split(",")) : undefined;
 const CACHE = process.env.CACHE;
 const cache: Record<string, unknown> = CACHE && existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
 const save = () => CACHE && writeFileSync(CACHE, JSON.stringify(cache));
@@ -137,7 +141,7 @@ const rows: Record<Net, Row[]> = { devnet: [], mainnet: [] };
 for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
   const body = await cc(net, "/api/machines");
   // The list the verdicts are written from, kept beside the tests: one checks the verdicts cover every machine in it.
-  if (net === "devnet") {
+  if (net === "devnet" && !MACHINES) {
     writeFileSync(new URL("../test/fixtures/pack-core-machines-devnet.json", import.meta.url), `${JSON.stringify(body, null, 1)}\n`);
   }
   const list = parseMachines(body);
@@ -145,6 +149,7 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
     (body.machines ?? []).flatMap((m: { code?: string; name?: string }) => (m.code && m.name ? [[m.code, m.name]] : [])),
   );
   for (const pack of candidates(list, names, packPolicy(net).partnerMachines)) {
+    if (MACHINES && !MACHINES.has(pack.code)) continue;
     const oddsOf = Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds]));
     const row: Row = { code: pack.code, price: pack.price, odds: oddsOf, tiers: {}, pulls: { core: 0, pnft: 0, n: 0, other: {}, unknown: 0 }, franchise: {} };
     const own = new Set(pack.category.cc ?? []);
@@ -224,6 +229,7 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
  */
 function verdictsOf(r: Row) {
   const notCore = Object.values(r.pulls.other).reduce((a, b) => a + b, 0);
+  const compressed = Object.entries(r.pulls.other).reduce((a, [k, v]) => a + (k.startsWith("cnft") ? v : 0), 0);
   const tierKeys = Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[];
   const confirmed = tierKeys.some((t) => (r.tiers[t]?.pnft ?? 0) > 0);
   const decide = (pnftOn: boolean) => {
@@ -233,6 +239,7 @@ function verdictsOf(r: Row) {
         supported: r.pulls.core - pnftPulls,
         unsupported: notCore + (pnftOn ? 0 : pnftPulls),
         unconfirmedPnft: pnftOn ? pnftPulls : 0,
+        ...(compressed > 0 ? { compressed } : {}),
         unknown: r.pulls.unknown,
       },
       tiers: tierKeys.map((tier) => ({
@@ -265,13 +272,13 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
     }),
   );
 }
-writeFileSync(VERDICTS_FILE, `${JSON.stringify(previous, null, 2)}\n`);
+if (!MACHINES) writeFileSync(VERDICTS_FILE, `${JSON.stringify(previous, null, 2)}\n`);
 
 // The probes' last known answers, so a restarted server offers what could be ripped (src/server/pack-probes.json, devnet only:
 // mainnet sends no made-up pack requests). Switched off comes read-only from /api/status. Empty has no read-only signal, so each
 // open machine is asked once per run from the one fixed PROBE_ADDRESS (see its comment in src/lib/config.ts); an unclear answer,
 // such as "Too many pending packs", keeps the old one.
-if (ONLY.has("devnet")) {
+if (ONLY.has("devnet") && !MACHINES) {
   const PROBES_FILE = new URL("../src/server/pack-probes.json", import.meta.url);
   const probes: { devnet: Record<string, { rippable: boolean; at: number }> } = existsSync(PROBES_FILE)
     ? JSON.parse(readFileSync(PROBES_FILE, "utf8"))

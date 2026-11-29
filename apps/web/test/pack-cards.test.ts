@@ -245,7 +245,7 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
       limiter: noLimit,
       now: () => 1,
     });
-    expect(v).toEqual({ shown: true, share: 0.96, method: "pulls" });
+    expect(v).toEqual({ shown: true, share: 0.96, method: "pulls", compressedOnly: true });
     expect(svc.urls).toHaveLength(1);
     expect(svc.urls[0]).toContain("/api/getAllWinners?packType=m&count=50");
   });
@@ -511,11 +511,31 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
     expect(again).toMatchObject({ shown: true });
   });
 
+  it("with pNFT lending off, pNFT pulls count as unsupported but not as compressed, so no standard is named", async () => {
+    const svc = service({ winners: winnersWith(30, 0, 0, 20) });
+    const v = await machineVerdict(pack, {
+      fetchFn: svc.fetchFn,
+      owners: allCore,
+      limiter: noLimit,
+      now: () => 1,
+      pnftEnabled: false,
+    });
+    expect(v).toMatchObject({ method: "pulls", share: 0.6 });
+    expect(v?.compressedOnly).toBeUndefined();
+    const mixed = service({ winners: winnersWith(30, 3, 0, 17) });
+    const m = await machineVerdict(
+      { ...pack, code: "mixed" },
+      { fetchFn: mixed.fetchFn, owners: allCore, limiter: noLimit, now: () => 1, pnftEnabled: false },
+    );
+    expect(m?.compressedOnly).toBeUndefined();
+  });
+
   it("counts the standards of the winners feed, ignoring unstated pulls", () => {
     expect(parsePullCounts(winnersWith(3, 2, 4, 5))).toEqual({
       supported: 3,
       pnft: 5,
       unsupported: 2,
+      compressed: 2,
       unknown: 4,
     });
     expect(parsePullCounts("not json")).toBeUndefined();

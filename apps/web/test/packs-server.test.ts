@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { CoreVerdict } from "../src/lib/coreShare";
 import { candidates, parseMachines } from "../src/lib/packs";
 import {
   currentPacks,
@@ -359,6 +360,29 @@ describe("the checked-in Core verdicts", () => {
     expect(pokemon).toMatchObject({ unsupportedObserved: true });
     expect(pokemon?.coreShare).toBeUndefined();
     expect(packs.find((pack) => pack.code === "eipokemon_25")?.coreShare).toBeCloseTo(0.9999, 6);
+    expect(packs.find((pack) => pack.code === "eipokemon_25")?.coreShareFrom).toBe("odds");
+  });
+
+  it("passes a pulls verdict's flags through to the Pack", async () => {
+    const stocked = (await import("./fixtures/pack-core-machines-devnet.json")).default;
+    const verdicts: Record<string, CoreVerdict> = {
+      eipokemon_250: { shown: true, share: 0.96, method: "pulls", compressedOnly: true },
+      eipokemon_100: { shown: true, share: 0.9, method: "pulls", includesUnconfirmed: true },
+    };
+    const packs = await listPacks({
+      fetchFn: fakeCc(new Set(), stocked).fetchFn,
+      coreVerdict: async (pack) => verdicts[pack.code] ?? { shown: true, share: 1, method: "pulls" },
+      now: () => 1,
+    });
+    const by = (code: string) => packs.find((p) => p.code === code);
+    expect(by("eipokemon_250")).toMatchObject({
+      coreShare: 0.96,
+      coreShareFrom: "pulls",
+      compressedOnly: true,
+    });
+    expect(by("eipokemon_250")?.includesUnconfirmed).toBeUndefined();
+    expect(by("eipokemon_100")).toMatchObject({ coreShareFrom: "pulls", includesUnconfirmed: true });
+    expect(by("eipokemon_100")?.compressedOnly).toBeUndefined();
   });
 
   it("lists every devnet machine the app could offer when it was written, so a cold start sends no Core check", async () => {

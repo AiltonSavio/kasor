@@ -256,7 +256,10 @@ export function parsePullCounts(text: string): FeedCounts | undefined {
     if (typeof standard !== "string" || standard.length === 0) counts.unknown++;
     else if (standard === "core") counts.supported++;
     else if (standard === "pnft") counts.pnft++;
-    else counts.unsupported++;
+    else {
+      counts.unsupported++;
+      if (standard.startsWith("cnft")) counts.compressed = (counts.compressed ?? 0) + 1;
+    }
   }
   return counts;
 }
@@ -304,6 +307,7 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
     supported: feed.supported,
     unsupported: feed.unsupported + (pnftOn ? 0 : pnftPulls),
     unknown: feed.unknown,
+    ...(feed.compressed ? { compressed: feed.compressed } : {}),
   };
   if (!pnftOn || pnftPulls === 0) {
     const first = coreVerdict({ pulls, odds: pack.odds });

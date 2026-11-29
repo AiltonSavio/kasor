@@ -12,6 +12,8 @@ export type PullCounts = {
   unknown: number;
   /** Included in stated pulls for the eligibility threshold. Their rule set was not confirmed. */
   unconfirmedPnft?: number;
+  /** How many of `unsupported` are compressed NFTs (a standard named "cnft..."). The rest are of unknown or other standards. */
+  compressed?: number;
 };
 export type TierShare = { tier: TierKey; supported: number; n: number };
 
@@ -22,6 +24,10 @@ export type CoreVerdict = {
   share?: number;
   /** A recent unsupported pull is known, but its frequency cannot be estimated from the samples. */
   unsupportedObserved?: true;
+  /** Every unsupported pull behind the figure is a compressed NFT, so the Player may be told they are compressed. */
+  compressedOnly?: true;
+  /** The figure counts pNFT pulls whose rule set was not confirmed, so some of what it calls unsupported may be borrowable. */
+  includesUnconfirmed?: true;
   method: "pulls" | "odds" | "unknown";
 };
 
@@ -37,10 +43,22 @@ export function coreVerdict(input: {
   tiers?: TierShare[];
   odds: Partial<Record<TierKey, number>>;
 }): CoreVerdict {
+  const unsupported = input.pulls?.unsupported ?? 0;
+  const unconfirmed = input.pulls?.unconfirmedPnft ?? 0;
+  // Compressed only when nothing else is in the figure: no unsupported pull of another standard and no pNFT whose rule set is unconfirmed.
+  const compressedOnly = unsupported > 0 && unconfirmed === 0 && input.pulls?.compressed === unsupported;
+  const flags = (
+    compressed: boolean,
+    lossy: boolean,
+  ): Pick<CoreVerdict, "compressedOnly" | "includesUnconfirmed"> => ({
+    ...(compressed && compressedOnly ? { compressedOnly: true as const } : {}),
+    ...(lossy && unconfirmed > 0 ? { includesUnconfirmed: true as const } : {}),
+  });
   const decided = (share: number, method: "pulls" | "odds"): CoreVerdict => ({
     shown: share >= CORE_SHARE_MIN - 1e-9,
     share,
     method,
+    ...flags(method === "pulls", share < 1),
   });
   const stated = input.pulls
     ? input.pulls.supported + input.pulls.unsupported + (input.pulls.unconfirmedPnft ?? 0)
@@ -59,7 +77,12 @@ export function coreVerdict(input: {
   if (weight > 0) {
     // All sampled tier cards qualify, but the sparse winners feed can still prove an exception.
     if (weighted === weight && input.pulls && input.pulls.unsupported > 0) {
-      return { shown: true, method: "odds", unsupportedObserved: true };
+      return {
+        shown: true,
+        method: "odds",
+        unsupportedObserved: true,
+        ...flags(true, true),
+      };
     }
     return decided(weighted / weight, "odds");
   }

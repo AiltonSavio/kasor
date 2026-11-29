@@ -112,4 +112,12 @@ describe("the line on the pack screen", () => {
     expect(oneInN(1)).toBeUndefined();
     expect(oneInN(undefined)).toBeUndefined();
   });
+
+  it("is not compressed-only when an unconfirmed pNFT is in the figure: 45 Core, 1 cnft, 4 unconfirmed pNFT", () => {
+    const v = coreVerdict({
+      pulls: { supported: 45, unsupported: 1, unknown: 0, unconfirmedPnft: 4, compressed: 1 },
+      odds,
+    });
+    expect(v).toEqual({ shown: true, share: 0.9, method: "pulls", includesUnconfirmed: true });
+  });
 });
