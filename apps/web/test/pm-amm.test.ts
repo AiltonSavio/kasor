@@ -40,3 +40,33 @@ describe("Kasor Prediction", () => {
     expect(quote.payout).toBeLessThan(1960000);
   });
 });
+
+it("keeps the latest Loan associated with a Card when an older prediction is claimed later", async () => {
+  const { remember } = await import("../src/lib/pm/position");
+  const { lastLoan } = await import("../src/lib/loanRef");
+  const map = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, v: string) => map.set(key, v),
+  };
+  const { vi } = await import("vitest");
+  vi.stubGlobal("localStorage", store);
+  try {
+    const card = "card",
+      first = { card, loanNumber: 1n },
+      second = { card, loanNumber: 2n };
+    const position = {
+      market: "market",
+      title: "Question?",
+      side: "yes" as const,
+      minimum: 1,
+      owner: "wallet",
+    };
+    remember(first, position);
+    remember(second, position);
+    remember(first, { ...position, claim: "receipt" });
+    expect(lastLoan(card)?.loanNumber).toBe(2n);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

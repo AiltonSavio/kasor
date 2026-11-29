@@ -1,6 +1,6 @@
 import { sendAndConfirm } from "../chain";
 import { NETWORK } from "../config";
-import { type LoanRef, loanKey, rememberLastLoan } from "../loanRef";
+import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import type { AppWallet } from "../wallet/types";
 import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
@@ -9,7 +9,8 @@ import { builder, marketClient } from "./settings";
 export type Position = PmPick & { owner: string; signature?: string; claim?: string };
 export function remember(ref: LoanRef, position: Position) {
   localStorage.setItem(loanKey(`pm-${NETWORK}`, ref), JSON.stringify(position));
-  rememberLastLoan(ref);
+  const latest = lastLoan(ref.card);
+  if (!latest || ref.loanNumber > latest.loanNumber) rememberLastLoan(ref);
 }
 export function remembered(ref: LoanRef) {
   try {
