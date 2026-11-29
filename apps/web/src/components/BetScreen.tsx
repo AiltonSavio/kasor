@@ -1,7 +1,6 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { titleSize } from "@/lib/cardName";
 import { browserStore, soldRecord } from "@/lib/history";
@@ -15,6 +14,7 @@ import { singleFlight } from "@/lib/sale";
 import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo } from "@/lib/useYours";
 import { BetPanel, isSimulated } from "./BetPanel";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
@@ -131,9 +131,9 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
             placed from.
           </p>
           <div className="actions">
-            <Link className="btn primary" href={CARDS}>
+            <Button variant="primary" href={CARDS}>
               Your Cards
-            </Link>
+            </Button>
           </div>
         </main>
       </div>
@@ -167,17 +167,15 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
                 </p>
               ) : null}
               {shown.canClaim ? (
-                <button type="button" className="btn primary" disabled={!mine || busy} onClick={claim}>
+                <Button variant="primary" disabled={!mine || busy} onClick={claim}>
                   {busy ? (
                     <Pending>Claiming</Pending>
                   ) : (
                     claimLabel(formatUsdc(shown.figures.paysIfRightUsd ?? 0n), isSimulated(bet))
                   )}
-                </button>
+                </Button>
               ) : null}
-              <Link className="btn secondary" href={cardPath(card)}>
-                See the Card
-              </Link>
+              <Button href={cardPath(card)}>See the Card</Button>
             </PinnedBar>
           </div>
         </div>

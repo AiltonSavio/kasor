@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { NETWORK } from "@/lib/config";
 import { formatExact } from "@/lib/money";
@@ -7,6 +6,7 @@ import { CARDS } from "@/lib/routes";
 import { saleSplit, saleSplitText } from "@/lib/saleSplit";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
 import { Badge } from "./Badge";
+import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { ExplorerLink } from "./ExplorerLink";
 import { Stage } from "./Stage";
@@ -65,9 +65,9 @@ export function SoldView({
         {children}
       </div>
       <div className="actions">
-        <Link className="btn primary" href={done}>
+        <Button variant="primary" href={done}>
           Done
-        </Link>
+        </Button>
       </div>
     </main>
   );

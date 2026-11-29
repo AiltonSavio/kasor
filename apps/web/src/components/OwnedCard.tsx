@@ -36,6 +36,7 @@ import {
 } from "@/lib/wait";
 import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
+import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { CardWait } from "./CardWait";
 import { OwnedScreen } from "./OwnedScreen";
@@ -407,12 +408,12 @@ export function OwnedCard({
               {error}
             </p>
           ) : null}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void openTicket()}>
+          <Button variant="primary" disabled={busy} onClick={() => void openTicket()}>
             Continue
-          </button>
-          <button type="button" className="btn secondary" disabled={busy} onClick={giveBack}>
+          </Button>
+          <Button disabled={busy} onClick={giveBack}>
             {busy ? "Returning your Card" : "Return the Card"}
-          </button>
+          </Button>
         </div>
       </main>
     );

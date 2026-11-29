@@ -6,6 +6,7 @@
 
 import { notFound, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/Button";
 import { RevealScreen } from "@/components/RevealScreen";
 import { type FrameStats, preloadRip3D, Rip3D, type RipCard } from "@/components/rip3d/Rip3D";
 import type { Reveal } from "@/lib/flow";
@@ -131,9 +132,9 @@ function Dev() {
 
       {run === 0 || finished ? (
         <div className="rip3d-dev-rest">
-          <button type="button" className="btn primary rip" onClick={start}>
+          <Button variant="primary" className="rip" onClick={start}>
             {finished ? "Rip again" : `Rip · $${price}`}
-          </button>
+          </Button>
         </div>
       ) : null}
 

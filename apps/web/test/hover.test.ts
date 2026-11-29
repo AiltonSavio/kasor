@@ -11,16 +11,9 @@ const hoverSelectors = [...css.matchAll(/([^{}]+)\{/g)]
 
 // What can be pressed on the app's screens, from an inventory of every button, link and control on them (round 20).
 const PRESSABLE = [
-  ".btn.primary",
-  ".btn:not(.primary)",
-  ".pill",
-  ".btn-quiet",
-  ".btn-long",
-  ".btn-short",
-  ".btn-place",
+  ".btn",
   ".outcome-btn",
   ".predict-row",
-  ".header-cards",
   ".tab",
   ".dot",
   ".seg-c",
@@ -30,10 +23,7 @@ const PRESSABLE = [
   ".info-btn",
   ".dialog-x",
   ".card-lightbox-close",
-  ".rip3d-skip",
-  ".predict-back",
   ".link",
-  ".link-btn",
   ".menu-item",
   ".explorer-icon",
   ".yours-row",
@@ -44,7 +34,6 @@ const PRESSABLE = [
   "a:not([class])",
   ".story-x",
   ".story-back",
-  ".chip",
 ];
 
 /** Pressable but deliberately still under the pointer: the header's seal and "Kasor" (Ailton, 2026-11-26: "the logo on the top left
@@ -82,9 +71,9 @@ describe("on a desktop, everything pressable answers the pointer", () => {
     );
   });
 
-  it("the brass buttons get a sweep of light, and a press always wins over the hover", () => {
-    expect(css).toMatch(/\.btn\.primary:hover:not\(:disabled\)::after \{\s*transform: translateX\(120%\);/);
-    expect(css).toMatch(/\.btn\.primary:hover:not\(:disabled, :active\)/);
+  it("every button takes one light wash, flat, and a press always wins over the hover", () => {
+    expect(css).toMatch(/\.btn:hover:not\(:disabled, :active\) \{\s*background: color-mix/);
+    expect(css).not.toMatch(/\.btn[^{]*::after \{[^}]*linear-gradient/);
   });
 
   it("anything focusable without its own ring still shows a brass focus ring", () => {

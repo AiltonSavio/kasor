@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { focusQuietly } from "@/lib/quietFocus";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
+import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 
 /** A way on from the wait; `link` draws it as a plain text link (the least of three). */
@@ -138,14 +139,14 @@ export function CardWait({
         {ended && actions.length ? (
           <div className="card-wait-actions">
             {actions.map((a, i) => (
-              <button
+              <Button
                 key={a.label}
-                type="button"
-                className={i === 0 ? "btn primary" : a.link ? "link-btn" : "btn-quiet"}
+                variant={i === 0 ? "primary" : a.link ? "quiet" : "secondary"}
+                size={i !== 0 && a.link ? "text" : "default"}
                 onClick={a.onClick}
               >
                 {a.label}
-              </button>
+              </Button>
             ))}
           </div>
         ) : null}

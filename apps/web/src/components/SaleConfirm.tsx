@@ -1,6 +1,7 @@
 "use client";
 
 import { type SaleOffer, saleConfirmWords } from "@/lib/sale";
+import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Pending } from "./Pending";
 import { SkLine } from "./Skeletons";
@@ -67,18 +68,13 @@ export function SaleConfirm({
         )}
         <div className="actions">
           {ask?.phase === "failed" ? null : (
-            <button
-              type="button"
-              className="btn primary"
-              disabled={words === undefined || selling}
-              onClick={onConfirm}
-            >
+            <Button variant="primary" disabled={words === undefined || selling} onClick={onConfirm}>
               {selling ? <Pending>Selling your Card</Pending> : (words?.yes ?? "Sell the Card")}
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn secondary" disabled={selling} onClick={onBack}>
+          <Button disabled={selling} onClick={onBack}>
             Back
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

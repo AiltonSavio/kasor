@@ -8,6 +8,7 @@ import type { Receipt } from "@/lib/receipts";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
@@ -164,22 +165,12 @@ export function PerpLoan(p: Props) {
                 {p.error}
               </p>
             ) : null}
-            <button
-              type="button"
-              className="btn primary"
-              disabled={!p.isPlayer || p.busy !== undefined}
-              onClick={p.onReclaim}
-            >
+            <Button variant="primary" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onReclaim}>
               {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
-            </button>
-            <button
-              type="button"
-              className={left <= 0n ? "btn secondary" : "btn-quiet"}
-              disabled={!p.isPlayer || p.busy !== undefined}
-              onClick={p.onGiveUp}
-            >
+            </Button>
+            <Button variant="destructive" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onGiveUp}>
               {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
-            </button>
+            </Button>
           </PinnedBar>
         </div>
       </div>

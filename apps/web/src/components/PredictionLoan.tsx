@@ -10,6 +10,7 @@ import type { BetRead } from "@/lib/predictRun";
 import type { Receipt } from "@/lib/receipts";
 import { useCardNames } from "@/lib/useCardNames";
 import { BetPanel, isSimulated, MarketClosesTile } from "./BetPanel";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
@@ -127,35 +128,24 @@ export function PredictionLoan(p: Props) {
               </p>
             ) : null}
             {read.canClaim ? (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!p.isPlayer || p.busy !== undefined}
-                onClick={p.onClaim}
-              >
+              <Button variant="primary" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onClaim}>
                 {p.busy === "claim" ? (
                   <Pending>Claiming</Pending>
                 ) : (
                   claimLabel(formatUsdc(f.paysIfRightUsd ?? 0n), isSimulated(bet))
                 )}
-              </button>
+              </Button>
             ) : null}
-            <button
-              type="button"
-              className={read.canClaim ? "btn secondary" : "btn primary"}
+            <Button
+              variant={read.canClaim ? "secondary" : "primary"}
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
               {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
-            </button>
-            <button
-              type="button"
-              className={left <= 0n ? "btn secondary" : "btn-quiet"}
-              disabled={!p.isPlayer || p.busy !== undefined}
-              onClick={p.onGiveUp}
-            >
+            </Button>
+            <Button variant="destructive" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onGiveUp}>
               {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
-            </button>
+            </Button>
           </PinnedBar>
         </div>
       </div>

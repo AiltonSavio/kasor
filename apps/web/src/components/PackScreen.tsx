@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
 import type { Pack } from "@/lib/packs";
+import { Button } from "./Button";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
@@ -53,17 +54,15 @@ export function PackScreen(p: PackScreenProps) {
         {p.packs && p.packs.length === 0 && p.total > 0 ? (
           <div className="packs-empty chip-empty">
             <p className="chip-empty-title">No {chipLabel(p.chip)} packs right now</p>
-            <button type="button" className="link-btn chip-empty-all" onClick={() => p.onChip(ALL.id)}>
+            <Button variant="quiet" size="text" className="chip-empty-all" onClick={() => p.onChip(ALL.id)}>
               See all packs
-            </button>
+            </Button>
           </div>
         ) : null}
         {p.packsError || (p.packs && p.total === 0) ? (
           <div className="packs-empty">
             <p>No pack can be ripped right now. Try again in a moment.</p>
-            <button type="button" className="btn secondary" onClick={p.onRetryPacks}>
-              Look again
-            </button>
+            <Button onClick={p.onRetryPacks}>Look again</Button>
           </div>
         ) : null}
 
@@ -82,14 +81,14 @@ export function PackScreen(p: PackScreenProps) {
               <PackFacts pack={pack} />
               <PackBorrow pack={pack} />
               <RipRefusal error={p.error} offer={p.offer} />
-              <button
-                type="button"
-                className="btn primary rip"
+              <Button
+                variant="primary"
+                className="rip"
                 disabled={p.rip.disabled}
                 onClick={() => p.rip.onRip(pack)}
               >
                 {p.rip.label}
-              </button>
+              </Button>
               {p.rip.hint}
             </div>
             <PackTabs pack={pack} key={`tabs-${pack.code}`} />

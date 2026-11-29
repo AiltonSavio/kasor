@@ -1,7 +1,6 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
@@ -39,6 +38,7 @@ import {
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
 import { BetReceipt } from "./BetReceipt";
+import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
@@ -627,9 +627,9 @@ export function LoanView({
           {resultSteps}
         </div>
         <div className="actions">
-          <Link className="btn primary" href="/">
+          <Button variant="primary" href="/">
             Done
-          </Link>
+          </Button>
         </div>
       </main>
     );
@@ -670,9 +670,9 @@ export function LoanView({
           </p>
         </div>
         <div className="actions">
-          <Link className="btn primary" href="/">
+          <Button variant="primary" href="/">
             Home
-          </Link>
+          </Button>
         </div>
       </main>
     );
@@ -778,22 +778,15 @@ export function LoanUnread({
       <div className="actions">
         {canAct ? (
           <>
-            <button type="button" className="btn primary" disabled={pending !== undefined} onClick={onRepay}>
+            <Button variant="primary" disabled={pending !== undefined} onClick={onRepay}>
               {pending === "repay" ? <Pending>Reading the Loan</Pending> : "Repay"}
-            </button>
-            <button
-              type="button"
-              className="btn secondary"
-              disabled={pending !== undefined}
-              onClick={onGiveUp}
-            >
+            </Button>
+            <Button variant="destructive" disabled={pending !== undefined} onClick={onGiveUp}>
               {pending === "giveup" ? <Pending>Reading the Loan</Pending> : "Give up the Card"}
-            </button>
+            </Button>
           </>
         ) : null}
-        <button type="button" className="btn-quiet" onClick={onRetry}>
-          Try again
-        </button>
+        <Button onClick={onRetry}>Try again</Button>
       </div>
     </main>
   );

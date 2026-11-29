@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
+import { Button } from "./Button";
 import { PackArt } from "./PackArt";
 import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
@@ -44,14 +45,9 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
     <>
       <RipRefusal error={error} offer={offer} />
       {rip.hint}
-      <button
-        type="button"
-        className="btn primary rip"
-        disabled={rip.disabled}
-        onClick={() => rip.onRip(pack)}
-      >
+      <Button variant="primary" className="rip" disabled={rip.disabled} onClick={() => rip.onRip(pack)}>
         {rip.label}
-      </button>
+      </Button>
     </>
   ) : null;
   return (
@@ -59,14 +55,15 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
       <SiteHeader
         action={
           pack && !heroSeen ? (
-            <button
-              type="button"
-              className="btn primary small header-rip"
+            <Button
+              variant="primary"
+              size="small"
+              className="header-rip"
               disabled={rip.disabled}
               onClick={() => rip.onRip(pack)}
             >
               {rip.label}
-            </button>
+            </Button>
           ) : undefined
         }
       />
@@ -100,9 +97,7 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
           ) : (
             <>
               <p className="packs-empty">This pack is not available right now.</p>
-              <Link href={HOME} className="btn secondary">
-                Back to the packs
-              </Link>
+              <Button href={HOME}>Back to the packs</Button>
             </>
           )}
         </main>

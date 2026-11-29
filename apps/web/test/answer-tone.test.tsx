@@ -48,14 +48,9 @@ describe("answer key tones", () => {
   });
   it("keeps 4.5:1 for the text in both states", () => {
     const ground = token("ground");
-    const keyStops = css.match(
-      /\.outcome-btn\.answer-key \{[^}]*linear-gradient\(180deg, (#[0-9a-f]{6}), (#[0-9a-f]{6})\)/i,
-    );
-    expect(keyStops).not.toBeNull();
+    expect(rule(".outcome-btn.answer-key")).toMatch(/background: var\(--charcoal\)/);
     for (const t of ["profit", "loss"]) {
-      for (const stop of [keyStops?.[1], keyStops?.[2]] as string[]) {
-        expect(contrast(token(t), stop)).toBeGreaterThanOrEqual(4.5);
-      }
+      expect(contrast(token(t), token("charcoal"))).toBeGreaterThanOrEqual(4.5);
       expect(rule(`.outcome-btn.answer-key.on.tone-${t}`)).toMatch(/color:\s*var\(--ground\)/);
       expect(contrast(ground, token(t))).toBeGreaterThanOrEqual(4.5);
     }

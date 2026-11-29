@@ -5,6 +5,7 @@ import { niceName } from "@/lib/cardName";
 import { mergeByKey } from "@/lib/mergePages";
 import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import { timeAgo } from "@/lib/timeAgo";
+import { Button } from "./Button";
 import { GridSkeleton } from "./Skeletons";
 
 type Item = {
@@ -136,14 +137,14 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
       <div ref={end} className="grid-end">
         {state === "loading" && items.length > 0 ? <span className="muted">Loading</span> : null}
         {state === "failed" ? (
-          <button type="button" className="btn secondary small" onClick={() => void load(cursor)}>
+          <Button size="small" onClick={() => void load(cursor)}>
             Try again
-          </button>
+          </Button>
         ) : null}
         {state === "idle" ? (
-          <button type="button" className="btn secondary small" onClick={() => void load(cursor)}>
+          <Button size="small" onClick={() => void load(cursor)}>
             Show more
-          </button>
+          </Button>
         ) : null}
       </div>
     </>

@@ -1,7 +1,6 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
 import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
@@ -26,6 +25,7 @@ import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
+import { Button } from "./Button";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
@@ -366,9 +366,7 @@ export function CardsScreen() {
         ) : !wallet ? (
           <div className="cards-empty">
             <p>Connect a wallet to see your Cards.</p>
-            <button type="button" className="btn secondary" onClick={openConnect}>
-              Connect wallet
-            </button>
+            <Button onClick={openConnect}>Connect wallet</Button>
           </div>
         ) : !yours ? (
           error ? (
@@ -391,9 +389,9 @@ export function CardsScreen() {
               ))}
             </div>
             <p className="empty-line">No Cards yet. Rip a pack to get your first.</p>
-            <Link className="btn primary empty-cta" href={HOME}>
+            <Button variant="primary" className="empty-cta" href={HOME}>
               Rip a pack
-            </Link>
+            </Button>
           </div>
         ) : (
           <>

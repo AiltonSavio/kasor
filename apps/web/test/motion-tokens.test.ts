@@ -29,7 +29,7 @@ describe("the motion tokens", () => {
   });
 
   it("cross-fades a disabled primary instead of snapping it", () => {
-    expect(css).toMatch(/\.btn,\s*\.pill \{[^}]*transition:[^}]*opacity 160ms/);
+    expect(css).toMatch(/\.btn \{[^}]*transition:[^}]*background-color 160ms/);
   });
 });
 
@@ -109,9 +109,9 @@ describe("pending, success and error", () => {
     expect(css).toMatch(/\.check-path \{[^}]*animation: check-draw var\(--dur-quick\)/);
   });
 
-  it("a failed action's primary button gets a red edge and one 240 ms shake, only colour under reduced motion", () => {
+  it("a failed action's primary button gets a red ring and one 240 ms shake, only colour under reduced motion", () => {
     expect(css).toMatch(
-      /:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*border-color: var\(--error\);\s*animation: shake 240ms/,
+      /:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*outline: 2px solid var\(--error\);\s*outline-offset: 2px;\s*animation: shake 240ms/,
     );
     expect(css).toMatch(
       /prefers-reduced-motion: reduce\) \{[\s\S]*?:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*animation: none/,

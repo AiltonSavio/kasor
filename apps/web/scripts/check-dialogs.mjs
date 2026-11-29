@@ -92,13 +92,13 @@ const shot = async (name) => {
 // What of the page must not move while a dialog is open.
 const PAGE = `(() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); };
-  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .pill"), carousel: box(".carousel"), rip: box(".btn.rip"), title: box(".pack-title"), scrollY: Math.round(scrollY) });
+  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .btn.chip:not(.header-cards)"), carousel: box(".carousel"), rip: box(".btn.rip"), title: box(".pack-title"), scrollY: Math.round(scrollY) });
 })()`;
 
 // Connect wallet is the dialog reachable without a wallet. The borrow sheet needs a funded wallet holding a Card, so
 // it is checked by hand (see the ticket) and by e2e flows rather than here.
 const OPENERS = {
-  "Connect wallet": `document.querySelector(".topbar .pill")`,
+  "Connect wallet": `document.querySelector(".topbar .btn.chip:not(.header-cards)")`,
 };
 
 await send("Page.enable");
@@ -377,12 +377,12 @@ if (process.env.WITH_WALLET) {
   ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
   ok("wallet: before connecting, the header has no Your Cards", await js(`!/Your Cards/.test(document.querySelector(".site-header").innerText)`));
   // a throwaway demo wallet, created in this profile's storage by the app itself, with its starter funds
-  await js(`document.querySelector(".site-header .pill").click()`);
+  await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
   await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`);
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   ok("wallet: the demo wallet gets starter funds", await waitFor(`/Balance [$][1-9]/.test(document.body.innerText)`, 90000));
   // the connected wallet's button opens a small menu under it (not a dialog): Your Cards, Copy address, Balance and funds, Disconnect
-  const pill = `document.querySelector(".site-header .pill")`;
+  const pill = `document.querySelector(".site-header .btn.chip:not(.header-cards)")`;
   const menuState = `JSON.stringify({ open: !!document.querySelector('[role="menu"]'), dialog: document.querySelectorAll("dialog[open]").length, items: [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent), expanded: ${pill}.getAttribute("aria-expanded"), pillFocused: document.activeElement === ${pill}, navVisible: !!document.querySelector(".site-header nav.links")?.offsetParent })`;
   const menu = async () => JSON.parse(await js(menuState));
   let m = await menu();

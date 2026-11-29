@@ -16,6 +16,7 @@ import { browserStorage, createGuide, type GuideEnd, guideStepper, runWithGuide 
 import { GUIDE_STEPS, type GuideFigure } from "@/lib/guideSteps";
 import { accentFor, categoryOf, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
+import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 import { PackArt } from "./PackArt";
@@ -259,9 +260,9 @@ export function GuideProvider({ children }: { children: ReactNode }) {
                 {s.counter}: {step.title}
               </span>
               {purchase ? (
-                <button type="button" className="link-btn story-skip" onClick={() => end("skipped")}>
+                <Button variant="quiet" size="text" className="story-skip" onClick={() => end("skipped")}>
                   Skip
-                </button>
+                </Button>
               ) : null}
               <button type="button" className="story-x" aria-label="Close" onClick={close}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -309,16 +310,16 @@ export function GuideProvider({ children }: { children: ReactNode }) {
             ) : (
               <span className="story-back-slot" />
             )}
-            <button
-              type="button"
-              className="btn primary story-next"
+            <Button
+              variant="primary"
+              className="story-next"
               onClick={() => {
                 if (s.next() === "finished") end("finished");
                 else rerender((n) => n + 1);
               }}
             >
               {last ? "Got it" : "Next"}
-            </button>
+            </Button>
           </div>
         </StoryDialog>
       ) : null}

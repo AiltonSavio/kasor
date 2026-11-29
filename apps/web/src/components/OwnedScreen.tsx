@@ -15,6 +15,7 @@ import { formatRange, type Pack } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import type { CardDetails } from "@/server/cardData";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
@@ -233,9 +234,9 @@ export function OwnedScreen({
                 {error}
               </p>
             ) : null}
-            <button
-              type="button"
-              className="btn primary two-line"
+            <Button
+              variant="primary"
+              className="two-line"
               disabled={selling || !canAct || (!onBorrow && Boolean(note))}
               onClick={onBorrow}
             >
@@ -245,21 +246,16 @@ export function OwnedScreen({
                   ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
                   : " "}
               </span>
-            </button>
+            </Button>
             <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
               {keepOffered ? (
-                <button type="button" className="btn-quiet" disabled={selling || kept} onClick={keep}>
+                <Button disabled={selling || kept} onClick={keep}>
                   {kept ? "Kept" : "Keep"}
-                </button>
+                </Button>
               ) : null}
-              <button
-                type="button"
-                className="btn-quiet"
-                disabled={selling || !canAct || kept}
-                onClick={onSell}
-              >
+              <Button disabled={selling || !canAct || kept} onClick={onSell}>
                 {selling ? <Pending>Selling your Card</Pending> : `Sell for ${price}`}
-              </button>
+              </Button>
             </div>
           </PinnedBar>
         </div>

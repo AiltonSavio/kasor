@@ -3,6 +3,7 @@ import { NETWORK } from "@/lib/config";
 import { TIER_KEYS } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE, type YoursSizes } from "@/lib/yoursShape";
+import { Button, buttonClass } from "./Button";
 import { CardStage } from "./CardStage";
 import { PinnedBar } from "./PinnedBar";
 import { Stage } from "./Stage";
@@ -58,9 +59,9 @@ function StillLoading({ onRetry }: { onRetry?: () => void }) {
   return (
     <p className="sk-still" role="status">
       Still loading
-      <button type="button" className="link-btn" onClick={onRetry ?? (() => window.location.reload())}>
+      <Button variant="quiet" size="text" onClick={onRetry ?? (() => window.location.reload())}>
         Retry
-      </button>
+      </Button>
     </p>
   );
 }
@@ -208,7 +209,7 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
 /** The Rip button's block, as tall and as rounded as the button. */
 function RipButtonSkeleton() {
   return (
-    <span className="btn primary rip sk-btn" aria-hidden="true">
+    <span className={buttonClass({ variant: "primary", className: "rip sk-btn" })} aria-hidden="true">
       {"\u00a0"}
     </span>
   );
@@ -321,12 +322,15 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
             </span>
           </div>
           <PinnedBar className="action-bar">
-            <span className="btn primary two-line sk-btn" aria-hidden="true">
+            <span
+              className={buttonClass({ variant: "primary", className: "two-line sk-btn" })}
+              aria-hidden="true"
+            >
               {"\u00a0"}
               <span className="sub">{"\u00a0"}</span>
             </span>
             <div className="owned-quiet-row">
-              <span className="btn-quiet sk-btn" aria-hidden="true">
+              <span className={buttonClass({ className: "sk-btn" })} aria-hidden="true">
                 {"\u00a0"}
               </span>
             </div>
@@ -367,7 +371,7 @@ export function SoldSkeleton({ lines }: { lines: 1 | 3 }) {
         </dl>
       </div>
       <div className="actions">
-        <span className="btn primary sk-btn" aria-hidden="true">
+        <span className={buttonClass({ variant: "primary", className: "sk-btn" })} aria-hidden="true">
           {"\u00a0"}
         </span>
       </div>

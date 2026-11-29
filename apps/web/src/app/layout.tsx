@@ -49,7 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 {children}
                 <footer className="site-foot">
                   <DevnetStrip />
-                  <GuideLink className="link" />
+                  <GuideLink />
                   {termsAvailable(TERMS_AVAILABLE_NOW) ? (
                     <>
                       {" · "}

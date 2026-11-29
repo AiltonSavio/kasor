@@ -11,6 +11,7 @@ import { ripStage } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
+import { Button } from "../Button";
 import { Floor } from "../Floor";
 import { PackFace } from "../PackArt";
 
@@ -480,8 +481,8 @@ export function Rip3D(p: Rip3DProps) {
           Swipe across the top to tear it open, or tap
         </p>
       ) : null}
-      <button
-        type="button"
+      <Button
+        size="small"
         className="rip3d-skip"
         onClick={() => {
           skip.current();
@@ -492,7 +493,7 @@ export function Rip3D(p: Rip3DProps) {
         }}
       >
         Skip
-      </button>
+      </Button>
       {p.status && !cardReady ? <p className="rip3d-status">{p.status}</p> : null}
       <p className="visually-hidden" aria-live="polite">
         {cardReady ? "Your card is ready" : "Opening your pack"}

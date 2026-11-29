@@ -45,13 +45,10 @@ describe("the built CSS blurs on every browser the app targets", () => {
     expect(browsers.some((b) => /^safari 1[0-7]/.test(b))).toBe(true);
   });
 
-  it.each([".card-wait", ".site-header .header-cards"])(
-    "%s keeps both the standard blur and Safari's prefixed one",
-    (selector) => {
-      expect(rule(selector)).toMatch(/-webkit-backdrop-filter: blur/);
-      expect(rule(selector)).toMatch(/[^-]backdrop-filter: blur/);
-    },
-  );
+  it.each([".card-wait"])("%s keeps both the standard blur and Safari's prefixed one", (selector) => {
+    expect(rule(selector)).toMatch(/-webkit-backdrop-filter: blur/);
+    expect(rule(selector)).toMatch(/[^-]backdrop-filter: blur/);
+  });
 });
 
 describe("the wait's result fits a phone with its browser bars showing (phone test 2026-11-26, defect 7)", () => {

@@ -1,5 +1,6 @@
 import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
+import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
 import { Check, Pending } from "./Pending";
 
@@ -33,9 +34,9 @@ export function Collect({
       <p className="collect-text">
         Your share is ready <span className="collect-amount">{formatUsdc(amount)}</span>
       </p>
-      <button type="button" className="btn primary small" disabled={busy} onClick={onCollect}>
+      <Button variant="primary" size="small" disabled={busy} onClick={onCollect}>
         {busy ? <Pending>Collecting</Pending> : "Collect"}
-      </button>
+      </Button>
     </section>
   );
 }

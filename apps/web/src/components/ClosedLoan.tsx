@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit, saleLead, saleShareLabel } from "@/lib/exit";
 import { formatExact, formatUsdc } from "@/lib/money";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
+import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { ExplorerLink } from "./ExplorerLink";
 import { Check } from "./Pending";
@@ -115,13 +115,13 @@ export function ClosedLoan(p: {
       </div>
       <div className="actions">
         {p.claimable > 0n ? (
-          <button type="button" className="btn primary" disabled={p.busy} onClick={p.onCollect}>
+          <Button variant="primary" disabled={p.busy} onClick={p.onCollect}>
             Collect {formatUsdc(p.claimable)}
-          </button>
+          </Button>
         ) : null}
-        <Link className={p.claimable > 0n ? "btn secondary" : "btn primary"} href="/">
+        <Button variant={p.claimable > 0n ? "secondary" : "primary"} href="/">
           Done
-        </Link>
+        </Button>
       </div>
     </main>
   );

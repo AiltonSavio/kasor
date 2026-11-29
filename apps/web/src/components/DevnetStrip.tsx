@@ -1,6 +1,7 @@
 "use client";
 
 import { formatUsdc } from "@/lib/money";
+import { Button } from "./Button";
 /**
  * The sandbox line at the foot of every screen: the wallet's USDC balance (mainnet only), a button for starter funds
  * or devnet USDC, and a note on the demo wallet. Absent without a wallet.
@@ -26,13 +27,13 @@ export function DevnetStrip() {
         <span>{balance !== undefined ? `Balance ${formatUsdc(balance)}` : "Reading balance"}</span>
       ) : null}
       {fundingAction === "starter" ? (
-        <button type="button" className="btn secondary small" onClick={starter} disabled={busy}>
+        <Button size="small" onClick={starter} disabled={busy}>
           {busy ? <Pending>Getting starter funds</Pending> : "Get starter funds"}
-        </button>
+        </Button>
       ) : fundingAction === "faucet" ? (
-        <button type="button" className="btn secondary small" onClick={faucet} disabled={busy}>
+        <Button size="small" onClick={faucet} disabled={busy}>
           Get {faucetAmount.toString()} devnet USDC
-        </button>
+        </Button>
       ) : null}
       {error ? (
         <p className="error" role="alert">

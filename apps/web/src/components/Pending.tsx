@@ -1,13 +1,11 @@
-/** A pending label ("Repaying", "Selling your Card"): the words, then three dots that pulse in turn, so the button keeps its size. */
+import { Spinner } from "./Button";
+
+/** A pending label ("Repaying", "Selling your Card"): a small ring turning, then the words, so the button keeps its size. */
 export function Pending({ children }: { children: string }) {
   return (
     <>
+      <Spinner />
       {children}
-      <span className="pending-dots" aria-hidden="true">
-        <span className="pending-dot" />
-        <span className="pending-dot" style={{ animationDelay: "160ms" }} />
-        <span className="pending-dot" style={{ animationDelay: "320ms" }} />
-      </span>
     </>
   );
 }
