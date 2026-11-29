@@ -187,6 +187,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
         })()}
         exitRead
         steps={tail}
+        principal={state === "repaid" || state === "repaid-bet" ? 30_000_000n : undefined}
         claimable={state === "ours" ? 2_000_000n : state === "sold" ? 20_700_000n : 0n}
         busy={false}
         onCollect={() => {}}

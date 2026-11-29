@@ -157,6 +157,32 @@ describe("Card returned", () => {
   });
 });
 
+describe("the borrow fee of a Loan read from the chain", () => {
+  const screen = (principal?: bigint) =>
+    text(
+      renderToStaticMarkup(
+        <ClosedLoan
+          card="c"
+          name="x"
+          mine
+          hadTrade
+          exit={reclaimed as never}
+          exitRead
+          principal={principal}
+          claimable={0n}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
+    );
+  it("is what was repaid above what was drawn", () => {
+    expect(screen(30_000_000n)).toContain("You repaid $30.30 Borrow fee $0.30");
+  });
+  it("is not guessed when the draw is not remembered", () => {
+    expect(screen()).not.toContain("Borrow fee");
+  });
+});
+
 describe("Card sold", () => {
   it("states the price and the split, then the payout as the bottom line", () => {
     const words = text(

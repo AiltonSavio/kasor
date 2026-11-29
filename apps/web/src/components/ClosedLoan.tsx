@@ -23,6 +23,8 @@ export function ClosedLoan(p: {
   card: string;
   name: string;
   imageUrl?: string;
+  /** What was drawn, when this browser remembers the trade: the repayment's part above it is the borrow fee. */
+  principal?: bigint;
   /** The viewer's wallet holds the Card. */
   mine: boolean;
   /** This browser remembers an order for the Card, which means a Loan existed here. */
@@ -57,6 +59,8 @@ export function ClosedLoan(p: {
     );
   } else if (p.exit?.kind === "reclaimed" && p.exitRead && p.mine) {
     rows.push({ label: "You repaid", value: formatOwed(p.exit.paid) });
+    if (p.principal !== undefined && p.exit.paid > p.principal)
+      rows.push({ label: "Borrow fee", value: formatOwed(p.exit.paid - p.principal) });
   } else if (becameOurs && p.exitRead) {
     note = exitMessage(p.exit, p.claimLeft);
   } else if (p.mine) {

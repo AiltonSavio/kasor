@@ -295,7 +295,7 @@ export function ClosedReceipt({
   actions: ReactNode;
 }) {
   return (
-    <main className="screen">
+    <main className="screen rcpt-screen">
       <Head card={card} name={name} imageUrl={imageUrl} title={title} dim={dim} soldFor={soldFor} />
       <div className="rcpt-panel">
         {rows.length > 0 || signature ? (

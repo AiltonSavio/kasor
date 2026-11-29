@@ -627,6 +627,7 @@ export function LoanView({
         name={info.name}
         imageUrl={info.imageUrl}
         mine={wallet !== undefined && info.owner === wallet.address}
+        principal={trade?.collateral}
         hadTrade={trade !== undefined || bet !== undefined}
         exit={exit}
         exitRead={exitRead}

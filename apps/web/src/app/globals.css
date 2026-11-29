@@ -8048,7 +8048,7 @@ dialog:focus,
   align-items: center;
   gap: 18px;
   margin: 0 calc(var(--gutter) * -1);
-  padding: 64px var(--gutter) 22px;
+  padding: 56px var(--gutter) 16px;
 }
 
 .rcpt-slab {
@@ -8166,7 +8166,7 @@ button.rcpt-name {
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
-  padding: 14px 0;
+  padding: 11px 0;
   border-top: 1px solid rgb(157 177 198 / 0.18);
 }
 
@@ -8218,7 +8218,7 @@ button.rcpt-name {
 
 .rcpt-link {
   display: block;
-  padding: 14px 0;
+  padding: 11px 0;
   border-top: 1px solid rgb(157 177 198 / 0.18);
   color: var(--steel);
   font-size: 17px;
@@ -8241,4 +8241,14 @@ button.rcpt-name {
   margin: 12px 2px 0;
   color: var(--steel);
   font-size: 15px;
+}
+
+/* the buttons stay in view on a short screen (Brave on the Seeker shows about 720 px): they pin to the bottom over the page */
+.rcpt-screen .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding: 14px 0 16px;
+  background: linear-gradient(to bottom, transparent, var(--ground) 18%);
 }
