@@ -1,5 +1,7 @@
 import { address } from "@solana/kit";
 
+import networks from "./pm/networks.json";
+
 export const NETWORK: "devnet" | "mainnet" =
   process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "devnet";
 
@@ -9,11 +11,7 @@ export const RPC_URL =
   process.env.NEXT_PUBLIC_RPC_URL ??
   (NETWORK === "mainnet" ? "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com");
 export const CHAIN = NETWORK === "mainnet" ? "solana:mainnet" : "solana:devnet";
-export const USDC_MINT = address(
-  NETWORK === "mainnet"
-    ? "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-    : "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
-);
+export const USDC_MINT = address(networks[NETWORK].loanMint);
 export const USDC_FAUCET_PROGRAM = address("4sN8PnN2ki2W4TFXAfzR645FWs8nimmsYeNtxM8RBK6A");
 
 /** Pack types tried in order; the first whose machine is not empty is ripped. Stocked on devnet on 2026-11-22. */

@@ -192,6 +192,7 @@ describe("each screen shows the link with the right signature and network", () =
     const out = renderToStaticMarkup(<PerpLoan {...props} receipt={{ signature: SIG, network: "devnet" }} />);
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
     expect(out).toContain("View the borrow on the explorer");
+    expect(out).not.toContain("Your borrowed money is in your wallet.");
     expect(renderToStaticMarkup(<PerpLoan {...props} />)).not.toContain("explorer.solana.com");
   });
   const betProps = {

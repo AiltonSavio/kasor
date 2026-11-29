@@ -1,4 +1,5 @@
 // Usage: node scripts/pm-market.cjs devnet|mainnet create|fund|resolve ...
+const networks = require("../src/lib/pm/networks.json");
 const { readFileSync } = require("node:fs");
 const { AnchorProvider, Wallet } = require("@anchor-lang/core");
 const { PmAmmClient } = require("@pm-amm/sdk");
@@ -43,10 +44,7 @@ async function main() {
     process.env.PM_RPC_URL ??
     (network === "mainnet" ? "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com");
   const conn = new Connection(rpc, "confirmed");
-  const genesis =
-    network === "devnet"
-      ? "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
-      : "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+  const genesis = networks[network].genesis;
   if ((await conn.getGenesisHash()) !== genesis) throw new Error("Wrong RPC cluster.");
   const file = process.env.PM_CREATOR_KEY_FILE;
   if (!file) throw new Error("Set PM_CREATOR_KEY_FILE to the market operator's signer file.");
@@ -56,15 +54,12 @@ async function main() {
     preflightCommitment: "confirmed",
   });
   const mint = new PublicKey(
-    network === "mainnet"
-      ? "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-      : process.env.PM_SPONSOR_MUSDC === "yes"
-        ? "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ"
-        : "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
+    network === "devnet" && process.env.PM_SPONSOR_MUSDC === "yes"
+      ? networks.devnet.sponsorMint : networks[network].loanMint,
   );
   const client = PmAmmClient.fromProvider(
     provider,
-    new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y"),
+    new PublicKey(networks.program),
     mint,
   );
   let result;

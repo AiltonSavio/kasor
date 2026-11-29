@@ -12,6 +12,7 @@ import { refOf } from "@/lib/loanRef";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
+import type { ClosedSides } from "@/lib/pm/holdings";
 import { positionsFor, remembered } from "@/lib/pm/position";
 import { cents, positionState } from "@/lib/position";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
@@ -162,6 +163,7 @@ export function CardsScreen() {
   // The bets whose Loan is closed (repaid, or the Card sold): nothing on the chain points to them, so they are found in what
   // this browser remembers and keep a row of their own until they are over.
   const owner = wallet?.address;
+  const [walletSides, setWalletSides] = useState<{ owner: string; closed: ClosedSides }>();
   const loose: PlacedBet[] = useMemo(
     () =>
       owner && yours
@@ -286,6 +288,8 @@ export function CardsScreen() {
         out.find((row) => row.card === ref.card)?.name ??
         sales.find((r) => r.card === ref.card)?.name ??
         "Prediction";
+      const ended =
+        walletSides?.owner === owner ? walletSides?.closed[`${position.market}:${position.side}`] : undefined;
       out.push({
         kind: "loose-bet",
         ...ref,
@@ -294,8 +298,8 @@ export function CardsScreen() {
         question: position.title,
         outcome: { label: position.side.toUpperCase(), tone: outcomeTone(position.side) },
         pnl: undefined,
-        status: position.claim ? "Claimed" : "View position",
-        over: !!position.claim,
+        status: position.claim ? "Claimed" : (ended ?? "View position"),
+        over: !!position.claim || !!ended,
       });
     }
     for (const bet of loose) {
@@ -319,7 +323,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices, betPnl, loose, looseReads, owner]);
+  }, [yours, prices, betPnl, loose, looseReads, owner, walletSides]);
 
   // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
   // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
@@ -383,7 +387,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen">
         <h1 className="terms-title">Your Cards</h1>
-        {owner && <PmWalletPositions owner={owner} />}
+        {owner && <PmWalletPositions owner={owner} onRead={setWalletSides} />}
         <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
         {collectError ? (
           <p className="error" role="alert">

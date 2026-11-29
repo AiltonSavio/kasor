@@ -16,3 +16,18 @@ export function unlinkedHoldings(
   }
   return holdings;
 }
+
+export type ClosedSides = Record<string, "Lost" | "No winning tokens left">;
+export function closedPositionSides(
+  markets: { market: string; winner: number; yes: string; no: string }[],
+  owned: Set<string>,
+): ClosedSides {
+  const closed: ClosedSides = {};
+  for (const m of markets) {
+    if (m.winner !== 1 && m.winner !== 2) continue;
+    const won = m.winner === 1 ? "yes" : "no";
+    closed[`${m.market}:${won === "yes" ? "no" : "yes"}`] = "Lost";
+    if (!owned.has(m[won])) closed[`${m.market}:${won}`] = "No winning tokens left";
+  }
+  return closed;
+}

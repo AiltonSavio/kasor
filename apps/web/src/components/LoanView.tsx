@@ -44,6 +44,7 @@ import { ClosedLoan } from "./ClosedLoan";
 import { ExplorerLink } from "./ExplorerLink";
 import { PerpLoan } from "./PerpLoan";
 import { PmPosition } from "./PmPosition";
+import { PmWalletPositions } from "./PmWalletPositions";
 import { PredictionLoan } from "./PredictionLoan";
 import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
 import { CardScreenSkeleton } from "./Skeletons";
@@ -638,7 +639,17 @@ export function LoanView({ card }: { card: string }) {
         loan={loan}
         trade={trade}
         receipt={borrowReceipt}
-        position={pmPanel}
+        position={
+          pmPanel ??
+          (!trade && isPlayer && viewer ? (
+            <section aria-label="Wallet positions">
+              <p>
+                This browser has no trade receipt for this Loan. Any positions below belong to your wallet.
+              </p>
+              <PmWalletPositions owner={viewer} />
+            </section>
+          ) : undefined)
+        }
         mark={mark}
         price={price}
         now={now}

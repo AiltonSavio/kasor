@@ -76,7 +76,7 @@ export function PerpLoan(p: Props) {
                 tone={pnl.state === "flat" ? "neutral" : pnl.state}
               />
             ) : (
-              <p className="muted center">Your borrowed money is in your wallet.</p>
+              <p className="muted center">This Loan is open.</p>
             ))}
 
           {trade ? (

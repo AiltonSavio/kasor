@@ -1,12 +1,14 @@
 import { estimateSwapOutput, priceFromReserves } from "@pm-amm/sdk/math";
 
-export const PROGRAM = "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y";
-export const DEV_LOAN = "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr";
-export const DEV_MARKET = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
-export const MAIN_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+import networks from "./networks.json";
+
+export const PROGRAM = networks.program;
+export const DEV_LOAN = networks.devnet.loanMint;
+export const DEV_MARKET = networks.devnet.sponsorMint;
+export const MAIN_USDC = networks.mainnet.loanMint;
 export const GENESIS = {
-  devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
-  mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  devnet: networks.devnet.genesis,
+  mainnet: networks.mainnet.genesis,
 };
 export type Network = keyof typeof GENESIS;
 export type PmSide = "yes" | "no";

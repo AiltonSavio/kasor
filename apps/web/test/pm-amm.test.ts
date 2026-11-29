@@ -23,10 +23,14 @@ const market = {
 };
 describe("Kasor Prediction", () => {
   it("only spends the same USDC that the Loan supplied", () => {
-    expect(() => fundingRoute("devnet", DEV_LOAN, DEV_MARKET)).toThrow();
+    expect(() => fundingRoute("devnet", DEV_LOAN, DEV_MARKET)).toThrow(
+      "This market takes a different currency from your Loan.",
+    );
     expect(fundingRoute("devnet", DEV_LOAN, DEV_LOAN)).toBe("direct");
     expect(fundingRoute("mainnet", MAIN_USDC, MAIN_USDC)).toBe("direct");
-    expect(() => fundingRoute("mainnet", DEV_LOAN, MAIN_USDC)).toThrow();
+    expect(() => fundingRoute("mainnet", DEV_LOAN, MAIN_USDC)).toThrow(
+      "This market takes a different currency from your Loan.",
+    );
   });
   it("quotes a funded builder market independently of a Loan or its deadline", () => {
     expect(eligibleMarket(market, "builder", 200)).toBe(true);
@@ -79,4 +83,34 @@ it("recovers both wallet sides after local history is cleared, including a resol
   expect(unlinkedHoldings([market], balances, [{ market: "m", side: "no" }]).map((p) => p.side)).toEqual([
     "yes",
   ]);
+});
+
+it("keeps swap and claim confirmations usable when history storage is unavailable", async () => {
+  const { vi } = await import("vitest");
+  const { remember } = await import("../src/lib/pm/position");
+  vi.stubGlobal("localStorage", {
+    setItem() {
+      throw new Error("Storage unavailable");
+    },
+  });
+  const ref = { card: "c", loanNumber: 1n };
+  const position = { market: "m", title: "Question?", side: "yes" as const, owner: "w" };
+  try {
+    for (const receipt of [{}, { signature: "swap" }, { signature: "swap", claim: "claim" }]) {
+      expect(() => remember(ref, { ...position, ...receipt })).not.toThrow();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("uses the wallet balance for every Loan sharing a resolved market side", async () => {
+  const { closedPositionSides } = await import("../src/lib/pm/holdings");
+  const row = { market: "m", yes: "y", no: "n", winner: 1 };
+  expect(closedPositionSides([row], new Set(["y", "n"]))).toEqual({ "m:no": "Lost" });
+  expect(closedPositionSides([row], new Set(["n"]))).toEqual({
+    "m:yes": "No winning tokens left",
+    "m:no": "Lost",
+  });
+  expect(closedPositionSides([{ ...row, winner: 0 }], new Set())).toEqual({});
 });

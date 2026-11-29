@@ -8,7 +8,12 @@ import { builder, marketClient } from "./settings";
 
 export type Position = Omit<PmPick, "minimum"> & { owner: string; signature?: string; claim?: string };
 export function remember(ref: LoanRef, position: Position) {
-  localStorage.setItem(loanKey(`pm-${NETWORK}`, ref), JSON.stringify(position));
+  try {
+    localStorage.setItem(loanKey(`pm-${NETWORK}`, ref), JSON.stringify(position));
+  } catch {
+    // Wallet holdings remain readable on-chain when the browser cannot save a receipt.
+    return;
+  }
   const latest = lastLoan(ref.card);
   if (!latest || ref.loanNumber > latest.loanNumber) rememberLastLoan(ref);
 }
