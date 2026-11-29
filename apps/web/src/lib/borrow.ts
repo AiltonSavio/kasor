@@ -31,8 +31,11 @@ export const SPEC_LIMITS: Limits = {
   longestLoanSecs: undefined,
 };
 
+/** The Config's Loan amounts a screen states: the share of the Buyback Price, the fee, the cap on one Loan and on all Loans. */
+export type LoanTerms = Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan" | "maxOutstanding">;
+
 /** This network's declared Config (`NETWORKS` in lib/config): what a screen states until the live Config is read. */
-export const DECLARED_LIMITS: Limits = { ...SPEC_LIMITS, ...NET.limits };
+export const DECLARED_LIMITS: LoanTerms = NET.limits;
 
 export const LEVERAGES = [2, 3, 5, 10] as const;
 export type Leverage = (typeof LEVERAGES)[number];

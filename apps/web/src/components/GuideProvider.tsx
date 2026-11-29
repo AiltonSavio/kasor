@@ -13,7 +13,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Limits } from "@/lib/borrow";
+import { preload } from "react-dom";
+import type { LoanTerms } from "@/lib/borrow";
 import {
   browserStorage,
   createGuide,
@@ -51,6 +52,19 @@ export const useGuide = () => useContext(GuideContext);
 
 const SLAB = "/slab-glimmer-otter.webp";
 const TORN_PACK = "/guide/pack-torn.webp";
+const SEAL = "/guide/seal.webp";
+const K_SEAL = "/guide/seal-k.webp";
+const NODE = "/guide/node.webp";
+
+/** The art each step shows: the next step's is fetched while this one is read. */
+const ART: Record<GuideFigure["kind"], string[]> = {
+  pack: [TORN_PACK, SLAB],
+  choices: [SLAB],
+  borrow: [SLAB, SEAL],
+  repay: [SLAB, SEAL],
+  split: [K_SEAL],
+  timeline: [NODE],
+};
 
 /** The sample Card in its slab, on the vault's floor; marked Example where it could read as the Player's own. */
 function Slab({
@@ -99,7 +113,7 @@ function Seal({ children }: { children?: ReactNode }) {
   return (
     <span className="g-seal">
       {/* biome-ignore lint/performance/noImgElement: static seal art */}
-      <img src="/guide/seal.webp" alt="" draggable={false} />
+      <img src={SEAL} alt="" draggable={false} />
       <svg viewBox="0 0 100 100" aria-hidden="true">
         {children}
       </svg>
@@ -170,7 +184,7 @@ function Figure({ figure }: { figure: GuideFigure }) {
             <span className="g-plaque">
               <span className="g-check" aria-hidden="true">
                 {/* biome-ignore lint/performance/noImgElement: static seal art */}
-                <img src="/guide/seal.webp" alt="" draggable={false} />
+                <img src={SEAL} alt="" draggable={false} />
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M6 12.5l4 4L18 8" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
                 </svg>
@@ -193,9 +207,9 @@ function Figure({ figure }: { figure: GuideFigure }) {
           </p>
           <span className="g-kseal" aria-hidden="true">
             {/* biome-ignore lint/performance/noImgElement: static seal art */}
-            <img className="g-kseal-loan" src="/guide/seal-k.webp" alt="" draggable={false} />
+            <img className="g-kseal-loan" src={K_SEAL} alt="" draggable={false} />
             {/* biome-ignore lint/performance/noImgElement: static seal art */}
-            <img className="g-kseal-rest" src="/guide/seal-k.webp" alt="" draggable={false} />
+            <img className="g-kseal-rest" src={K_SEAL} alt="" draggable={false} />
           </span>
           <p className="g-split-labels">
             <span className="g-split-part">
@@ -213,7 +227,7 @@ function Figure({ figure }: { figure: GuideFigure }) {
           {figure.points.map((point, i) => (
             <li key={point} className={i === 1 ? "g-point big" : "g-point"}>
               {/* biome-ignore lint/performance/noImgElement: static node art */}
-              <img src="/guide/node.webp" alt="" draggable={false} />
+              <img src={NODE} alt="" draggable={false} />
               <span>{point}</span>
             </li>
           ))}
@@ -238,7 +252,7 @@ export function GuideStory({
   /** The step to open on, from 0 (the dev screens open each step). */
   startAt?: number;
   /** Terms to state instead of the Config's (the dev screens' fixed figures). */
-  limits?: Limits;
+  limits?: LoanTerms;
   onEnd: (how: GuideEnd) => void;
 }) {
   // the network's declared terms until its Config is read, then the Config's: the same read the borrow screens use
@@ -256,6 +270,8 @@ export function GuideStory({
   const s = stepper.current;
   const step = steps[s.index] ?? steps[0];
   const last = s.index === steps.length - 1;
+  const coming = steps[s.index + 1];
+  if (coming) for (const src of ART[coming.figure.kind]) preload(src, { as: "image" });
   const close = () => onEnd(purchase ? "cancelled" : "skipped");
   const next = () => {
     if (s.next() === "finished") onEnd("finished");

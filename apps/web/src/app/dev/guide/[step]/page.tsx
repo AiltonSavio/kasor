@@ -1,6 +1,7 @@
 // DEV ONLY: How it works open on one step (1 to 6) as before a first purchase, for the approved screenshots, the layout check
 // (scripts/check-guide.mjs) and the phone. `?measure` walks all six steps from the one given and then lists, per step, how
-// far its content sits from the middle of the space between the progress bar and Next (ticket 50 allows 24 px). The figures
+// far its content sits from the middle of the space between the progress bar and Next (ticket 50 allows 24 px), or, for a step
+// taller than that space, whether it scrolls with both its ends reachable. The figures
 // are the network's declared Config, not a live read, so the approved screenshots do not depend on the chain.
 "use client";
 
@@ -20,6 +21,10 @@ type Measured = {
   titleFits: boolean;
   /** Nothing of the step (a seal or a tag that stands out of its box included) reaches the head row or Next. */
   clear: boolean;
+  /** The step is taller than the space between the head row and Next (a phone on its side): it scrolls there instead. */
+  overflows: boolean;
+  /** Scrolled to its top and to its bottom, the whole step can be seen between the head row and Next. */
+  reachable: boolean;
   nextTop: number;
   viewport: string;
 };
@@ -35,16 +40,29 @@ async function measureStep(step: number): Promise<Measured | undefined> {
   const title = dialog.querySelector(".story-title");
   if (!edges || !title) return undefined;
   const lineHeight = Number.parseFloat(getComputedStyle(title).lineHeight);
+  const body = dialog.querySelector<HTMLElement>(".story-body");
+  const block = dialog.querySelector(".story-block");
+  if (!body || !block) return undefined;
+  const overflows = body.scrollHeight > body.clientHeight + 1;
+  const box = body.getBoundingClientRect();
+  body.scrollTop = 0;
+  const topSeen = block.getBoundingClientRect().top >= box.top - 0.5;
+  body.scrollTop = body.scrollHeight;
+  const bottomSeen = block.getBoundingClientRect().bottom <= box.bottom + 0.5;
+  body.scrollTop = 0;
+  const head = dialog.querySelector(".story-head")?.getBoundingClientRect().bottom ?? 0;
   return {
     step,
     offset: Math.round(centreOffset(edges) * 10) / 10,
     titleLines: Math.round(title.getBoundingClientRect().height / lineHeight),
-    titleFits: title.scrollWidth <= (dialog.querySelector(".story-body")?.clientWidth ?? innerWidth),
+    titleFits: title.scrollWidth <= body.clientWidth,
     clear: [...dialog.querySelectorAll(".story-block *")].every((el) => {
       const r = el.getBoundingClientRect();
-      const head = dialog.querySelector(".story-head")?.getBoundingClientRect().bottom ?? 0;
       return r.height === 0 || (r.top >= head - 0.5 && r.bottom <= edges.nextTop + 0.5);
     }),
+    overflows,
+    // the scrolling box itself sits between the head row and Next, and both ends of the step can be scrolled into it
+    reachable: box.top >= head - 0.5 && box.bottom <= edges.nextTop + 0.5 && topSeen && bottomSeen,
     nextTop: Math.round(edges.nextTop),
     viewport: `${innerWidth}x${innerHeight}`,
   };
@@ -84,7 +102,7 @@ export default function Page({ params }: { params: Promise<{ step: string }> }) 
           {results
             .map(
               (r) =>
-                `step ${r.step}: ${r.offset > 0 ? "+" : ""}${r.offset} px, title ${r.titleLines} line${r.titleFits ? "" : " TOO WIDE"}${r.clear ? "" : " OVERLAPS"}, Next at ${r.nextTop}`,
+                `step ${r.step}: ${r.offset > 0 ? "+" : ""}${r.offset} px, title ${r.titleLines} line${r.titleFits ? "" : " TOO WIDE"}${r.overflows ? (r.reachable ? " scrolls" : " CUT OFF") : r.clear ? "" : " OVERLAPS"}, Next at ${r.nextTop}`,
             )
             .join("\n")}
           {`\n${results[0]?.viewport ?? ""}`}

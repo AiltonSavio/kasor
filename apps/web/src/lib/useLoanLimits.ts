@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DECLARED_LIMITS, type Limits } from "./borrow";
+import { DECLARED_LIMITS, type Limits, type LoanTerms } from "./borrow";
 import { readLimits } from "./chain";
 
 let read: Promise<Limits> | undefined;
@@ -11,8 +11,8 @@ let read: Promise<Limits> | undefined;
  * when it fails) it is what this network's Config is declared with (`NETWORKS` in lib/config), so a figure does not change
  * under the Player's eyes.
  */
-export function useLoanLimits(): Limits {
-  const [limits, setLimits] = useState<Limits>(DECLARED_LIMITS);
+export function useLoanLimits(): LoanTerms {
+  const [limits, setLimits] = useState<LoanTerms>(DECLARED_LIMITS);
   useEffect(() => {
     let live = true;
     read ??= readLimits().then(

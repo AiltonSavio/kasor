@@ -16,12 +16,15 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3148";
 const SHOTS = process.env.SHOT_DIR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const LIMIT_PX = 24;
-// the mockup's screen, the approved screenshots' two sizes, and a Seeker-sized window in Brave (412 wide)
+// the mockup's screen, the approved screenshots' two sizes, a Seeker-sized window in Brave (412 wide), a small phone and a
+// phone on its side (where a step is taller than the screen and must scroll instead)
 const VIEWPORTS = [
   [400, 850],
   [390, 844],
   [360, 640],
   [412, 800],
+  [360, 568],
+  [740, 360],
 ];
 
 const chromium = await startChromium({ name: "guide" });
@@ -54,10 +57,14 @@ for (const [w, h] of VIEWPORTS) {
   const rows = JSON.parse(await js(`document.querySelector("#guide-measure-json").textContent`));
   check(`${w}x${h}: six steps`, rows.length === 6, `${rows.length}`);
   for (const r of rows) {
-    check(`${w}x${h} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+    if (r.overflows) {
+      check(`${w}x${h} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+    } else {
+      check(`${w}x${h} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+      check(`${w}x${h} step ${r.step}: nothing reaches the head row or Next`, r.clear);
+    }
     check(`${w}x${h} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
     check(`${w}x${h} step ${r.step}: the title fits the width`, r.titleFits);
-    check(`${w}x${h} step ${r.step}: nothing reaches the head row or Next`, r.clear);
   }
   const tops = new Set(rows.map((r) => r.nextTop));
   check(`${w}x${h}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));

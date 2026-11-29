@@ -16,12 +16,9 @@ export type TermsNames = {
 
 export type TermsSection = { heading: string; paragraphs: string[] };
 
-import { DECLARED_LIMITS, type Limits } from "./borrow";
+import { DECLARED_LIMITS, type LoanTerms } from "./borrow";
 import { EMAIL_ON } from "./emailOn";
 import { formatUsdc } from "./money";
-
-/** The Config's figures the Terms state: the network's declared Config (`NETWORKS` in lib/config), the guide's first paint. */
-type TermsLimits = Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan" | "maxOutstanding">;
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -45,7 +42,8 @@ export function termsAvailable(input: {
 export function mainnetTerms(
   n: TermsNames,
   emailOn: boolean = EMAIL_ON,
-  limits: TermsLimits = DECLARED_LIMITS,
+  /** The Config's figures: the page passes the Config it read; the default is the network's declared Config. */
+  limits: LoanTerms = DECLARED_LIMITS,
 ): TermsSection[] {
   return [
     {

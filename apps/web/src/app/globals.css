@@ -7638,12 +7638,16 @@ dialog.story::backdrop {
   position: relative;
   z-index: 1;
   display: grid;
-  align-content: safe center;
+  /* a Safari without "safe" keeps the plain centring (below) */
+  align-content: center;
   justify-items: center;
   width: min(100%, 560px);
   min-height: 0;
   /* the head row's height, less the gap above Next that the body does not reach */
   padding-bottom: calc(var(--head-h) - 14px);
+  /* a step taller than the screen (a phone on its side, large system text) scrolls between the head row and Next */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
 }
 
@@ -7652,6 +7656,13 @@ dialog.story::backdrop {
   justify-items: center;
   width: 100%;
   animation: story-in var(--dur-base) var(--ease-out);
+}
+
+/* a step taller than the space starts at its top, where it can be scrolled to, rather than past it */
+@supports (align-content: safe center) {
+  .story-body {
+    align-content: safe center;
+  }
 }
 
 @keyframes story-in {
