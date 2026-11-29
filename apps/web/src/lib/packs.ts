@@ -110,6 +110,8 @@ export type Pack = {
   unsupportedObserved?: true;
   /** Every unsupported pull behind the figures is a compressed NFT, which the Player may be told. */
   compressedOnly?: true;
+  /** The figures count pNFT pulls whose rule set was not confirmed: the note says "may not", not "cannot". */
+  includesUnconfirmed?: true;
 };
 
 /** "One Piece Pack", "Baseball Pack": the category's label from the table. */

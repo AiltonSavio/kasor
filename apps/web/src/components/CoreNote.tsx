@@ -15,9 +15,10 @@ function limitSentence(pack: Pack, n: number | undefined): string | undefined {
       ? `About 1 in ${n} pulls here is a compressed Card. You can keep or sell it back, but not borrow against it.`
       : "Some pulls here are compressed Cards. You can keep or sell them back, but not borrow against them.";
   }
+  const cannot = pack.includesUnconfirmed ? "may not be able to borrow against" : "not borrow against";
   return rated
-    ? `About 1 in ${n} pulls here is a Card you can keep or sell back, but not borrow against.`
-    : "Some pulls here are Cards you can keep or sell back, but not borrow against.";
+    ? `About 1 in ${n} pulls here is a Card you can keep or sell back, but ${cannot}.`
+    : `Some pulls here are Cards you can keep or sell back, but ${cannot}.`;
 }
 
 /**

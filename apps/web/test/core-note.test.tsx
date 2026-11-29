@@ -26,7 +26,25 @@ describe("the pack screen's line about Cards that cannot be borrowed against", (
     const pnftOff = note({ coreShare: 0.947, coreShareFrom: "pulls" });
     expect(text(pnftOff)).toContain(NEUTRAL_RATED);
     expect(pnftOff).not.toMatch(/compressed|pNFT/i);
-    expect(text(note({ coreShare: 0.947, coreShareFrom: "pulls" }))).toContain(NEUTRAL_RATED);
+  });
+  it('says "may not" when the figure counts pNFT pulls whose rule set is unconfirmed', () => {
+    const odds = { common: 0.8, uncommon: 0.15, rare: 0.04, epic: 0.01 };
+    const v = coreVerdict({
+      pulls: { supported: 45, unsupported: 1, unknown: 0, unconfirmedPnft: 4, compressed: 1 },
+      odds,
+    });
+    expect(v).toMatchObject({ method: "pulls", share: 0.9, includesUnconfirmed: true });
+    expect(v.compressedOnly).toBeUndefined();
+    const html = text(
+      note({ coreShare: v.share, coreShareFrom: "pulls", includesUnconfirmed: v.includesUnconfirmed }),
+    );
+    expect(html).toContain(
+      "About 1 in 10 pulls here is a Card you can keep or sell back, but may not be able to borrow against.",
+    );
+    expect(html).not.toMatch(/compressed/);
+    expect(text(note({ unsupportedObserved: true, includesUnconfirmed: true }))).toContain(
+      "Some pulls here are Cards you can keep or sell back, but may not be able to borrow against.",
+    );
   });
   it("states no number when the share comes from the tier sample, below the 20-pull floor", () => {
     const sample = note({ coreShare: 0.9464, coreShareFrom: "odds" });

@@ -15,7 +15,7 @@ describe("every pack's facts line has its (i)", () => {
     const html = renderToStaticMarkup(<CoreNote pack={{ ...pack, coreShare: 1 }} />);
     expect(html).toContain("info-btn");
     expect(text(html)).toMatch(/Common: \d+% of pulls, worth \$[\d.,]+ to \$[\d.,]+ each/);
-    expect(text(html)).not.toMatch(/you can’t borrow against/);
+    expect(text(html)).not.toMatch(/borrow against/);
   });
   it("one with pulls that cannot be borrowed against says so too", () => {
     const html = renderToStaticMarkup(

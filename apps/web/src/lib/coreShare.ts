@@ -26,6 +26,8 @@ export type CoreVerdict = {
   unsupportedObserved?: true;
   /** Every unsupported pull behind the figure is a compressed NFT, so the Player may be told they are compressed. */
   compressedOnly?: true;
+  /** The figure counts pNFT pulls whose rule set was not confirmed, so some of what it calls unsupported may be borrowable. */
+  includesUnconfirmed?: true;
   method: "pulls" | "odds" | "unknown";
 };
 
@@ -42,12 +44,21 @@ export function coreVerdict(input: {
   odds: Partial<Record<TierKey, number>>;
 }): CoreVerdict {
   const unsupported = input.pulls?.unsupported ?? 0;
-  const compressedOnly = unsupported > 0 && input.pulls?.compressed === unsupported;
+  const unconfirmed = input.pulls?.unconfirmedPnft ?? 0;
+  // Compressed only when nothing else is in the figure: no unsupported pull of another standard and no pNFT whose rule set is unconfirmed.
+  const compressedOnly = unsupported > 0 && unconfirmed === 0 && input.pulls?.compressed === unsupported;
+  const flags = (
+    compressed: boolean,
+    lossy: boolean,
+  ): Pick<CoreVerdict, "compressedOnly" | "includesUnconfirmed"> => ({
+    ...(compressed && compressedOnly ? { compressedOnly: true as const } : {}),
+    ...(lossy && unconfirmed > 0 ? { includesUnconfirmed: true as const } : {}),
+  });
   const decided = (share: number, method: "pulls" | "odds"): CoreVerdict => ({
     shown: share >= CORE_SHARE_MIN - 1e-9,
     share,
     method,
-    ...(method === "pulls" && compressedOnly ? { compressedOnly: true as const } : {}),
+    ...flags(method === "pulls", share < 1),
   });
   const stated = input.pulls
     ? input.pulls.supported + input.pulls.unsupported + (input.pulls.unconfirmedPnft ?? 0)
@@ -70,7 +81,7 @@ export function coreVerdict(input: {
         shown: true,
         method: "odds",
         unsupportedObserved: true,
-        ...(compressedOnly ? { compressedOnly: true as const } : {}),
+        ...flags(true, true),
       };
     }
     return decided(weighted / weight, "odds");
