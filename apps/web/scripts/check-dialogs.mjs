@@ -9,25 +9,49 @@
 // drip funder key and a pack that can be ripped). It spends a few dollars of devnet USDC.
 //
 // Starts its own headless Chromium; the dev server must already be running. Exits 1 if any check fails.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
+import { startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
-const PORT = 9444;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const profile = mkdtempSync(join(tmpdir(), "dialogs-"));
-const chrome = spawn("chromium", ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
+// A free DevTools port, never a fixed one: a fixed port may already be an `adb forward` to a phone's browser, and the script
+// would drive that instead of its own Chromium. The helper kills the browser and removes its profile when the script ends.
+const PORT = await new Promise((resolve, reject) => {
+  const probe = createServer();
+  probe.once("error", reject);
+  probe.listen(0, "127.0.0.1", () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
+const chrome = startChromium({ port: PORT, name: "dialogs" });
 let failed = 0;
 const consoleErrors = [];
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
   if (!ok) failed++;
 };
+
+// Refuses to go on unless the process listening on PORT belongs to the Chromium started above (the helper starts it as the
+// leader of its own process group), and the browser is not a phone's Chrome.
+async function assertOwnBrowser() {
+  await chrome.ready();
+  const version = await (await fetch(`http://localhost:${PORT}/json/version`)).json();
+  const listener = execFileSync("ss", ["-ltnpH", `sport = :${PORT}`], { encoding: "utf8" }).match(/pid=(\d+)/)?.[1];
+  const group = listener ? Number(readFileSync(`/proc/${listener}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[2]) : undefined;
+  if (group !== chrome.pid || /Android/i.test(version["User-Agent"] ?? "")) {
+    console.error(`check-dialogs: the browser on port ${PORT} is not the Chromium this script started (${version.Browser}, listener pid ${listener}, group ${group}, started ${chrome.pid}); refusing to drive it`);
+    chrome.stop();
+    process.exit(2);
+  }
+}
+await assertOwnBrowser();
 
 async function connect() {
   for (let i = 0; i < 40; i++) {
@@ -117,7 +141,8 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await sleep(1200);
   for (const [name, opener] of Object.entries(OPENERS)) {
     const tag = `${label} ${name}`;
-    // live figures and images may still be arriving: measure once the page has stopped moving
+    // web fonts, live figures and images may still be arriving: measure once the page has stopped moving
+    await js(`document.fonts.ready.then(() => true)`);
     let before = await js(PAGE);
     for (let i = 0; i < 20; i++) {
       await sleep(600);
@@ -207,8 +232,12 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Page.navigate", { url: BASE });
   await waitFor(`!!document.querySelector(".pack-title") && !!document.querySelector(".site-foot button")`, 45000);
   await sleep(800);
-  await js(`[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`);
-  const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+  // a click before the page has hydrated does nothing: ask again until the guide opens
+  let opened = false;
+  for (let i = 0; i < 5 && !opened; i++) {
+    await js(`[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`);
+    opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 3000);
+  }
   check(`${label} guide: "How it works" in the footer opens it`, opened);
   if (!opened) continue;
   await sleep(500);
@@ -257,8 +286,12 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   };
   const opener = `[...document.querySelectorAll(".site-foot button")].find((b) => b.textContent.includes("How it works")).click()`;
   const counter = () => js(GUIDE_COUNTER);
-  await js(opener);
-  check("390x844 guide, real touch: it opens", await waitFor(`document.querySelectorAll("dialog[open]").length === 1`));
+  let touchOpened = false;
+  for (let i = 0; i < 5 && !touchOpened; i++) {
+    await js(opener);
+    touchOpened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 3000);
+  }
+  check("390x844 guide, real touch: it opens", touchOpened);
   await tap(`b.textContent === "Next"`);
   check("390x844 guide, real touch: a tap on Next goes to step 2", (await counter()) === "Step 2 of 6", String(await counter()));
   await tap(`b.getAttribute("aria-label") === "Back"`);
@@ -498,8 +531,6 @@ if (process.env.WITH_WALLET) {
   }
 }
 
-chrome.kill();
-await sleep(500);
-rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+chrome.stop();
 console.log(failed ? `${failed} check(s) FAILED` : "all dialog checks passed");
 process.exit(failed ? 1 : 0);
