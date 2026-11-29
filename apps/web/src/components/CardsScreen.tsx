@@ -30,6 +30,7 @@ import { readShape, saveShape } from "@/lib/yoursShape";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
+import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { YoursSkeleton } from "./Skeletons";
 import { SoldRow } from "./SoldRow";
@@ -382,6 +383,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen">
         <h1 className="terms-title">Your Cards</h1>
+        {owner && <PmWalletPositions owner={owner} />}
         <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
         {collectError ? (
           <p className="error" role="alert">

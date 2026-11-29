@@ -117,3 +117,12 @@ export async function orderTransaction(client: PmAmmClient, network: Network, bu
   tx.feePayer = signer;
   return tx;
 }
+
+/** Include closed markets so an unclaimed position stays discoverable after its Loan ends. */
+export async function creatorMarkets(client: PmAmmClient, creator: string) {
+  const rows = await client.program.account.market.all([{ memcmp: { offset: 8, bytes: creator } }]);
+  return rows.filter(
+    ({ account }) =>
+      account.group.equals(PublicKey.default) && account.collateralMint.equals(client.collateralMint),
+  );
+}

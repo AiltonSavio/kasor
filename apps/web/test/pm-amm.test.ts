@@ -70,3 +70,13 @@ it("keeps the latest Loan associated with a Card when an older prediction is cla
     vi.unstubAllGlobals();
   }
 });
+
+it("recovers both wallet sides after local history is cleared, including a resolved winning market", async () => {
+  const { unlinkedHoldings } = await import("../src/lib/pm/holdings");
+  const market = { market: "m", title: "Question?", yes: "Y", no: "N" };
+  const balances = new Set(["Y", "N", "unrelated"]);
+  expect(unlinkedHoldings([market], balances, []).map((p) => p.side)).toEqual(["yes", "no"]);
+  expect(unlinkedHoldings([market], balances, [{ market: "m", side: "no" }]).map((p) => p.side)).toEqual([
+    "yes",
+  ]);
+});

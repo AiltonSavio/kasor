@@ -12,7 +12,7 @@ import { marketClient } from "@/lib/pm/settings";
 import { ExplorerLink } from "./ExplorerLink";
 import { useWallet } from "./WalletContext";
 
-export function PmPosition({ position, loan }: { position: Position; loan: LoanRef }) {
+export function PmPosition({ position, loan }: { position: Position; loan?: LoanRef }) {
   const { wallet } = useWallet();
   const [read, setRead] = useState<{ title: string; amount: number; winner: number; end: number }>();
   const [claim, setClaim] = useState(position.claim);
@@ -68,7 +68,7 @@ export function PmPosition({ position, loan }: { position: Position; loan: LoanR
         minimum: 0,
       });
       setClaim(sig);
-      remember(loan, { ...position, claim: sig });
+      if (loan) remember(loan, { ...position, claim: sig });
       setRead({ ...read, amount: 0 });
     } catch {
       setError("Could not confirm the claim. Check your wallet balance and try again.");
@@ -80,7 +80,7 @@ export function PmPosition({ position, loan }: { position: Position; loan: LoanR
   return (
     <section className="predict-detail" aria-label="Prediction position">
       <h2>{read?.title ?? position.title}</h2>
-      {!position.signature && (
+      {loan && !position.signature && (
         <p>Swap confirmation unavailable. The balance below is for this wallet and market.</p>
       )}
       <p>

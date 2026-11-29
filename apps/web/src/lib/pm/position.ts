@@ -6,7 +6,7 @@ import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
 import { builder, marketClient } from "./settings";
 
-export type Position = PmPick & { owner: string; signature?: string; claim?: string };
+export type Position = Omit<PmPick, "minimum"> & { owner: string; signature?: string; claim?: string };
 export function remember(ref: LoanRef, position: Position) {
   localStorage.setItem(loanKey(`pm-${NETWORK}`, ref), JSON.stringify(position));
   const latest = lastLoan(ref.card);
