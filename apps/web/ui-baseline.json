@@ -132,6 +132,36 @@
     {
       "name": "reveal",
       "path": "/dev/reveal"
+    },
+    {
+      "name": "guide-1",
+      "path": "/dev/guide/1",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-2",
+      "path": "/dev/guide/2",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-3",
+      "path": "/dev/guide/3",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-4",
+      "path": "/dev/guide/4",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-5",
+      "path": "/dev/guide/5",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-6",
+      "path": "/dev/guide/6",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
     }
   ],
   "allow": [

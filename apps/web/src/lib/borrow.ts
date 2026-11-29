@@ -1,4 +1,5 @@
 import { type DrawBinding, type DrawTotals, drawCeiling } from "@card-margin/sdk";
+import { NET, NETWORKS } from "./config";
 import { BPS } from "./money";
 
 const CENT = 10_000n;
@@ -20,18 +21,21 @@ export type Limits = {
   poolFunds?: bigint;
 };
 
-/** What the spec's limits table says, used only when the Config cannot be read. */
+/** What the spec's limits table says: devnet's declared Config with its Loan times. The dev screens and tests use it. */
 export const SPEC_LIMITS: Limits = {
-  maxDrawBps: 7500,
-  feeBps: 100,
+  ...NETWORKS.devnet.limits,
   minDraw: 5_000_000n,
-  maxLoan: 500_000_000n,
-  maxOutstanding: 1_000_000_000n,
   windowBufferSecs: 4n * 3600n,
   minTimeLeftSecs: 2n * 3600n,
   maxWindowSecs: 72n * 3600n,
   longestLoanSecs: undefined,
 };
+
+/** The Config's Loan amounts a screen states: the share of the Buyback Price, the fee, the cap on one Loan and on all Loans. */
+export type LoanTerms = Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan" | "maxOutstanding">;
+
+/** This network's declared Config (`NETWORKS` in lib/config): what a screen states until the live Config is read. */
+export const DECLARED_LIMITS: LoanTerms = NET.limits;
 
 export const LEVERAGES = [2, 3, 5, 10] as const;
 export type Leverage = (typeof LEVERAGES)[number];

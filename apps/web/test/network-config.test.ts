@@ -6,7 +6,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NETWORKS } from "../src/lib/config";
 
-const DEVNET_MARKERS = [/devnet/i, /\bdev-/, ...Object.values(NETWORKS.devnet).map((v) => new RegExp(v))];
+// the endpoints, chain and mint: the strings of the table (its Loan limits are numbers)
+const devnetLiterals: string[] = Object.values(NETWORKS.devnet).flatMap((v) =>
+  typeof v === "string" ? [v] : [],
+);
+const DEVNET_MARKERS = [/devnet/i, /\bdev-/, ...devnetLiterals.map((v) => new RegExp(v))];
 
 async function configFor(network: string | undefined) {
   vi.resetModules();
@@ -22,7 +26,7 @@ afterEach(() => {
 
 describe("network defaults", () => {
   it("the mainnet entry names nothing of devnet", () => {
-    for (const value of Object.values(NETWORKS.mainnet)) {
+    for (const value of Object.values(NETWORKS.mainnet).filter((v) => typeof v === "string")) {
       for (const marker of DEVNET_MARKERS) expect(value).not.toMatch(marker);
     }
     expect(NETWORKS.mainnet.chain).toBe("solana:mainnet");
@@ -50,7 +54,7 @@ describe("network defaults", () => {
 
   it("no source file outside the network table names a devnet endpoint, chain or mint", () => {
     const src = join(__dirname, "../src");
-    const literals = Object.values(NETWORKS.devnet);
+    const literals = devnetLiterals;
     const found: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {

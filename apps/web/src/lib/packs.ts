@@ -212,7 +212,7 @@ export function offeredPacks(list: Pack[], rippable: ReadonlySet<string>): Pack[
 }
 
 /**
- * What can be borrowed against a pack's common pull, at most: 75% (the Config's `maxDrawBps`) of the top of the common range at
+ * What can be borrowed against a pack's common pull, at most: the Config's share (`maxDrawBps`) of the top of the common range at
  * the pack's buyback share, never more than the largest single Loan, rounded down to whole cents. In USDC base units.
  */
 export function packBorrowUpTo(pack: Pack, limits: { maxDrawBps: number; maxLoan: bigint }): bigint {

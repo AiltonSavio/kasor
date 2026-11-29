@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type Limits, SPEC_LIMITS } from "./borrow";
+import { DECLARED_LIMITS, type Limits, type LoanTerms } from "./borrow";
 import { readLimits } from "./chain";
 
 let read: Promise<Limits> | undefined;
 
 /**
- * The Config's Loan limits, read once per page load and shared by every screen that states them. Until the read lands it is
- * the spec's table, which states the same limits, so a figure does not change under the Player's eyes.
+ * The Config's Loan limits, read once per page load and shared by every screen that states them. Until the read lands (or
+ * when it fails) it is what this network's Config is declared with (`NETWORKS` in lib/config), so a figure does not change
+ * under the Player's eyes.
  */
-export function useLoanLimits(): Limits {
-  const [limits, setLimits] = useState<Limits>(SPEC_LIMITS);
+export function useLoanLimits(): LoanTerms {
+  const [limits, setLimits] = useState<LoanTerms>(DECLARED_LIMITS);
   useEffect(() => {
     let live = true;
     read ??= readLimits().then(
@@ -25,7 +26,7 @@ export function useLoanLimits(): Limits {
       (l) => {
         if (live) setLimits(l);
       },
-      () => undefined, // the spec's figures stay up: this hook only states amounts, never a Loan's length
+      () => undefined, // the declared figures stay up: this hook only states amounts, never a Loan's length
     );
     return () => {
       live = false;
