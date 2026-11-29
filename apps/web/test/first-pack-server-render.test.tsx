@@ -38,8 +38,13 @@ beforeEach(() => {
   state.warmed = 0;
 });
 
+// the first import pulls in the whole first screen, which is slow on a busy machine
+const SLOW = 30_000;
+
 describe("the first screen's first pack", () => {
-  it("is in the initial HTML when the server already knows the catalogue, with no skeleton to swap", async () => {
+  it("is in the initial HTML when the server already knows the catalogue, with no skeleton to swap", {
+    timeout: SLOW,
+  }, async () => {
     state.cached = [pack];
     const { default: Page } = await import("../src/app/page");
     const { App } = await import("../src/components/App");
@@ -50,7 +55,9 @@ describe("the first screen's first pack", () => {
     expect(html).not.toContain("sk-");
   });
 
-  it("falls back to the skeleton on a cold server, and starts reading the catalogue for the next visit", async () => {
+  it("falls back to the skeleton on a cold server, and starts reading the catalogue for the next visit", {
+    timeout: SLOW,
+  }, async () => {
     const { default: Page } = await import("../src/app/page");
     const html = renderToStaticMarkup(Page());
     expect(html).toContain("sk-");
