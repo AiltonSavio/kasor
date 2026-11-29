@@ -32,6 +32,12 @@ describe("the exits, with the walk-through's numbers", () => {
       "You keep Brook. The borrow fee was $0.11. The practice trade ended at −$2, which is not taken from your wallet.",
     );
   });
+  it("a practice result that rounds to $0 has no sign", () => {
+    for (const pnl of [0n, -400n, 400n])
+      expect(reclaimOutcome({ cardName: "Brook", pnl, fee: 100_000n }).line).toBe(
+        "You keep Brook. The borrow fee was $0.10. The practice trade ended at $0, so nothing was paid to or taken from your wallet.",
+      );
+  });
   it("Give up the Card at $51 owing $30.30 leaves $20.70; a sale below the debt leaves nothing, never a negative amount", () => {
     expect(saleProceeds(51_000_000n, 30_300_000n)).toEqual({
       price: 51_000_000n,
