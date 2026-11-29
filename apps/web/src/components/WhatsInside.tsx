@@ -2,14 +2,16 @@ import { formatOdds, formatRange, type Pack } from "@/lib/packs";
 
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
+import { InfoTail } from "./InfoTail";
 
 /** What's inside: one line, then the four tiers with their odds and the value range of a card in each. */
 export function WhatsInside({ pack }: { pack: Pack }) {
   return (
     <div className="inside">
       <p className="muted inside-line">
-        Odds and value
-        <Info label="odds and value">One card per pack, worth its insured value at Collector Crypt.</Info>
+        <InfoTail text="Odds and value">
+          <Info label="odds and value">One card per pack, worth its insured value at Collector Crypt.</Info>
+        </InfoTail>
       </p>
       <ul className="odds-tiles">
         {pack.tiers.map((tier) => (

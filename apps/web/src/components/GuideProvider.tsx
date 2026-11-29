@@ -17,6 +17,7 @@ import { GUIDE_STEPS, type GuideFigure } from "@/lib/guideSteps";
 import { accentFor, categoryOf, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { Info } from "./Info";
+import { InfoTail } from "./InfoTail";
 import { PackArt } from "./PackArt";
 
 type GuideApi = {
@@ -281,8 +282,13 @@ export function GuideProvider({ children }: { children: ReactNode }) {
             </div>
             <h3 className="story-title">{step.title}</h3>
             <p className="story-line">
-              {step.line ?? "\u00a0"}
-              {step.detail ? <Info label="the rule">{step.detail}</Info> : null}
+              {step.detail ? (
+                <InfoTail text={step.line ?? ""}>
+                  <Info label="the rule">{step.detail}</Info>
+                </InfoTail>
+              ) : (
+                (step.line ?? "\u00a0")
+              )}
             </p>
           </div>
           <div className="story-actions guide-actions">

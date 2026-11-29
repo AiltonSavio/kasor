@@ -5362,6 +5362,12 @@ body:has(.pinned-bar) {
   text-align: left;
   letter-spacing: 0;
   text-transform: none;
+  white-space: normal;
+}
+
+/* the last word of a sentence and its info button never separate across a line break */
+.info-tail {
+  white-space: nowrap;
 }
 
 .info-pop[hidden] {

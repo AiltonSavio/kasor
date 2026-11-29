@@ -64,6 +64,7 @@ import { useMarketPrices } from "@/lib/useMarketPrices";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
+import { InfoTail } from "./InfoTail";
 import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
 import { Num } from "./Num";
@@ -503,12 +504,13 @@ export function TradeTicket({
     ) : perpsTooSmall && loanRange ? (
       <div className="perps-min">
         <p className="perps-min-line">
-          A trade needs at least {formatUsdc(PERPS_MIN_COLLATERAL)}
-          <Info label="the smallest trade">
-            Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
-            borrow up to {formatUsdc(loanRange.max)}: enough for a prediction, which takes from{" "}
-            {formatUsdc(PREDICT_MIN_ORDER)}.
-          </Info>
+          <InfoTail text={`A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}`}>
+            <Info label="the smallest trade">
+              Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
+              borrow up to {formatUsdc(loanRange.max)}: enough for a prediction, which takes from{" "}
+              {formatUsdc(PREDICT_MIN_ORDER)}.
+            </Info>
+          </InfoTail>
         </p>
         <button
           type="button"
@@ -781,38 +783,46 @@ export function TradeTicket({
                             <SkLine width="10em" />
                           </>
                         ) : figures && chosen ? (
-                          paysLine(chosen.label, formatUsdc(figures.payout), figures.fee === null)
+                          <InfoTail
+                            text={paysLine(chosen.label, formatUsdc(figures.payout), figures.fee === null)}
+                          >
+                            <Info label="what the bet buys">
+                              About {contractsText(figures.contracts)}
+                              {figures.fee === null ? " before the fee" : ""}; each pays $1 if the market
+                              settles on {chosen.label}.
+                            </Info>
+                          </InfoTail>
                         ) : (
                           `Pick ${outcomesOf(selected, strikeId)
                             .map((o) => o.label)
                             .join(" or ")}`
                         )}
-                        {figures && chosen && !quoting ? (
-                          <Info label="what the bet buys">
-                            About {contractsText(figures.contracts)}
-                            {figures.fee === null ? " before the fee" : ""}; each pays $1 if the market
-                            settles on {chosen.label}.
-                          </Info>
-                        ) : null}
                       </p>
                       {minPayout !== undefined && chosen && !quoting ? (
                         <p className="receipt-line receipt-min">
-                          At least {formatUsdc(minPayout)}, or we ask you first
-                          <Info label="the least it pays">
-                            The price can move before your bet is placed. If it would then pay less than{" "}
-                            {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
-                            agreed.
-                          </Info>
+                          <InfoTail text={`At least ${formatUsdc(minPayout)}, or we ask you first`}>
+                            <Info label="the least it pays">
+                              The price can move before your bet is placed. If it would then pay less than{" "}
+                              {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
+                              agreed.
+                            </Info>
+                          </InfoTail>
                         </p>
                       ) : null}
                       <p className="receipt-line">
-                        {figures && !quoting
-                          ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
-                          : ""}
-                        {summary?.deadline.ok
-                          ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
-                          : "Too little time left to repay"}
-                        {deadlineInfo}
+                        <InfoTail
+                          text={`${
+                            figures && !quoting
+                              ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
+                              : ""
+                          }${
+                            summary?.deadline.ok
+                              ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
+                              : "Too little time left to repay"
+                          }`}
+                        >
+                          {deadlineInfo}
+                        </InfoTail>
                       </p>
                       {!realRoute && chosen && principal !== undefined ? (
                         <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
