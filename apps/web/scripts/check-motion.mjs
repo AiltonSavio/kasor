@@ -12,29 +12,14 @@
 // Starts its own headless Chromium; the dev server must already be running. WITH_RIP=1 creates a throwaway devnet demo
 // wallet in the script's own profile, takes the starter funds and rips the cheapest pack (needs a funded dev server, as
 // check-dialogs.mjs WITH_WALLET=1 does). Exits 1 if any check fails.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attachTab, sleep } from "./cdp.mjs";
+import { attachTab, sleep, startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
-const PORT = Number(process.env.CDP_PORT ?? 9447);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-
-const profile = mkdtempSync(join(tmpdir(), "motion-"));
-const chrome = spawn(
-  "chromium",
-  ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"],
-  { stdio: "ignore" },
-);
-process.on("exit", () => {
-  chrome.kill();
-  try {
-    rmSync(profile, { recursive: true, force: true });
-  } catch {}
-});
+const chromium = startChromium({ port: Number(process.env.CDP_PORT ?? 9447), name: "motion" });
 
 let failed = 0;
 const check = (name, ok, detail = "") => {
@@ -42,15 +27,8 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
 };
 
-for (let i = 0; i < 40; i++) {
-  try {
-    await fetch(`http://localhost:${PORT}/json`);
-    break;
-  } catch {
-    await sleep(250);
-  }
-}
-const tab = await attachTab(`http://localhost:${PORT}`, "about:blank");
+await chromium.ready();
+const tab = await attachTab(chromium.cdpUrl, "about:blank");
 await tab.send("Emulation.setDeviceMetricsOverride", { width: 400, height: 700, deviceScaleFactor: 3, mobile: true });
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 const shot = (name) => (SHOTS ? tab.shot(join(SHOTS, name)) : undefined);
