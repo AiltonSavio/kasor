@@ -2,7 +2,7 @@
 
 import { address } from "@solana/kit";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
 import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
@@ -25,22 +25,22 @@ import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
-import { readShape, saveShape } from "@/lib/yoursShape";
+import { saveShape } from "@/lib/yoursShape";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
 import { SiteHeader } from "./SiteHeader";
-import { YoursSkeleton } from "./Skeletons";
 import { SoldRow } from "./SoldRow";
 import { Tile } from "./Tile";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
+import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
 /** Your Cards, a screen of its own: totals, then each Card in the section for where it is: perp, prediction market, owned. */
 export function CardsScreen() {
-  const { wallet, openConnect } = useWallet();
+  const { wallet, restoring, openConnect } = useWallet();
   const { yours, error } = useYours(wallet?.address);
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
@@ -344,13 +344,16 @@ export function CardsScreen() {
     if (wallet && shape !== undefined)
       saveShape(browserStore(), wallet.address, shape.split(",").map(Number));
   }, [wallet, shape]);
+  // And its measured heights at this width, kept up to date as Card pictures and names settle.
+  const main = useRef<HTMLElement>(null);
+  useListSizes(main, yours !== undefined ? wallet?.address : undefined);
   const positions = totals.positions;
   const positionsState = positionState(positions);
 
   return (
     <div className="page">
       <SiteHeader />
-      <main className="cards-screen">
+      <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
         <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
         {collectError ? (
@@ -358,7 +361,9 @@ export function CardsScreen() {
             {collectError}
           </p>
         ) : null}
-        {!wallet ? (
+        {!wallet && restoring ? (
+          <SkeletonFromLastVisit wallet={undefined} />
+        ) : !wallet ? (
           <div className="cards-empty">
             <p>Connect a wallet to see your Cards.</p>
             <button type="button" className="btn secondary" onClick={openConnect}>
@@ -371,7 +376,7 @@ export function CardsScreen() {
               {error}
             </p>
           ) : (
-            <YoursSkeleton shape={readShape(browserStore(), wallet.address)} />
+            <SkeletonFromLastVisit wallet={wallet.address} />
           )
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">

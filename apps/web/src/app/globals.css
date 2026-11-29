@@ -5221,6 +5221,22 @@ body:has(.pinned-bar) {
   }
 }
 
+/* while a remembered wallet comes back, Your Cards and the account pill keep their places as quiet blocks of the same size */
+.site-header .header-hold {
+  display: inline-flex;
+  align-items: center;
+  border-color: transparent;
+  background: rgb(157 177 198 / 0.07);
+  backdrop-filter: none;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.site-header .header-hold .header-cards-icon {
+  display: inline-block;
+}
+
 @media (max-width: 380px) {
   .site-header .header-cards {
     padding: 6px 10px;
@@ -6746,6 +6762,93 @@ html[data-vt="back"]::view-transition-new(root) {
 
   .carousel:not(.leaving) .carousel-viewport:hover .pack-lift.selected {
     transform: translateY(-5px);
+  }
+}
+
+/* ---- the selected control answers the pointer too (QA 2026-11-27, defect 8): it stays selected and lifts a little ----
+   A selected segment or market is drawn by the sliding indicator above it (which takes no pointer), so its hover brightens
+   the indicator; the selected 50%, tab and dot answer on themselves. Colour and light only under reduced motion. */
+@media (hover: hover) and (pointer: fine) {
+  .seg-indicator,
+  .market-ring {
+    transition:
+      filter 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out);
+  }
+}
+
+/* the indicator keeps its slide (off under reduced motion, where the brightness simply changes) */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .seg-indicator.slide,
+  .market-ring.slide {
+    transition:
+      transform var(--dur-slide) var(--ease-out),
+      width var(--dur-slide) var(--ease-out),
+      height var(--dur-slide) var(--ease-out),
+      filter 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .segmented-c:has(.seg-c.on:hover:not(:disabled)) .seg-indicator,
+  .market-chips:has(.market-chip.on:hover) .market-ring {
+    filter: brightness(1.12);
+    box-shadow: 0 0 0 1px var(--brass-pale);
+  }
+
+  /* before the indicator is measured, a selected segment carries its own fill */
+  .seg-c.on:hover:not(:disabled),
+  .quick-pick.on:hover:not(:disabled) {
+    filter: brightness(1.06);
+    box-shadow: 0 0 0 1px var(--brass-pale);
+  }
+
+  .quick-pick {
+    transition:
+      background-color var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out),
+      opacity 160ms var(--ease-out),
+      transform var(--dur-quick) var(--ease-out),
+      filter 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out);
+  }
+
+  .tab.on:hover {
+    border-bottom-color: var(--brass-pale);
+  }
+
+  .tab {
+    transition:
+      color 180ms var(--ease-out),
+      border-color 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+
+  .dot {
+    transition:
+      background-color 200ms var(--ease-out),
+      transform 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out);
+  }
+
+  .dot.on:hover {
+    box-shadow: 0 0 0 3px rgb(244 239 228 / 0.18);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .quick-pick.on:hover:not(:disabled, :active) {
+    transform: translateY(-1px);
+  }
+
+  .tab.on:hover {
+    transform: translateY(-1px);
+  }
+
+  .dot.on:hover {
+    transform: scale(1.45);
   }
 }
 

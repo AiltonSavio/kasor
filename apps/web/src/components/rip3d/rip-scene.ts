@@ -167,8 +167,6 @@ export class RipScene {
   private readonly backGrid: Grid;
   private readonly packMaterials: THREE.MeshStandardMaterial[] = [];
   private readonly stripMaterial: THREE.MeshStandardMaterial;
-  private readonly seam: THREE.Sprite;
-  private readonly hintDot: THREE.Sprite;
   private readonly motes: THREE.Points;
   private readonly moteMaterial: THREE.ShaderMaterial;
   private readonly card = new THREE.Group();
@@ -347,12 +345,10 @@ export class RipScene {
       s.scale.setScalar(scale);
       return s;
     };
-    this.hintDot = sprite(0, 0.16);
-    this.seam = sprite(0, 0.3, accent.clone().lerp(new THREE.Color(0xffffff), 0.5).getHex());
-    this.seam.renderOrder = 5;
-    // No light in the pack's open mouth: Ailton, 2026-11-26, "when I open the pack, there's a small glow that goes on top of the
-    // card. Can you remove that?" (it was a sprite and a point light at the tear line, lit once the seal was open).
-    this.pack.add(this.hintDot, this.seam);
+    // No light on the pack at all. Ailton, 2026-11-26: "when I open the pack, there's a small glow that goes on top of the card.
+    // Can you remove that?" (a sprite and a point light at the tear line). QA, 2026-11-27: a bright point at the seal's upper
+    // right while the pack waits (the hint dot ending its sweep past the corner) and at the strip's end while it tears (the
+    // seam's thread of light). The words "Swipe across the top to tear it open" carry the hint.
     // The light is in the scene, not in the pack: when the pack goes, the number of lights must not change, or every lit
     // material is compiled again in the middle of the sequence.
     this.pack.position.set(0, PACK_Y, 0);
@@ -793,23 +789,7 @@ export class RipScene {
     this.stripMaterial.opacity = drop.opacity;
     this.strip.mesh.visible = (torn ? drop.opacity > 0.01 : true) && (torn || this.tear.front > 0 || whole);
 
-    // Where the seal is splitting, a thread of light shows under the finger; it is gone once the seal is open.
-    const seamX = (this.tear.side === "left" ? this.tear.front - 0.5 : 0.5 - this.tear.front) * POUCH.width;
-    this.seam.position.set(seamX, TEAR_Y + 0.02, 0.05);
-    (this.seam.material as THREE.SpriteMaterial).opacity = torn
-      ? 0
-      : 0.7 * smooth(0.02, 0.15, this.tear.front);
     const charge = smooth(1250, HOLD_AT_MS, e);
-
-    // A hint dot sweeps the seal while nothing has begun.
-    const hinting = whole && this.tear.mode === "idle" && !this.finger;
-    this.hintDot.visible = hinting;
-    if (hinting) {
-      const sweep = (this.seconds % 2.2) / 2.2;
-      this.hintDot.position.set(lerp(-0.46, 0.46, easeInOut(sweep / 0.7)), TEAR_Y + 0.01, 0.07);
-      (this.hintDot.material as THREE.SpriteMaterial).opacity =
-        smooth(0, 0.1, sweep) * (1 - smooth(0.7, 0.85, sweep)) * 0.8;
-    }
 
     // Kick back into the stage to leave room for the flying pieces.
     const s = this.seconds;

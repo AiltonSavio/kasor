@@ -13,14 +13,23 @@ import { useWallet } from "./WalletContext";
 
 /** The header every screen shares: the name, Your Cards (once a wallet is connected, on every screen size), an optional action and the wallet button. */
 export function SiteHeader({ action }: { action?: ReactNode } = {}) {
-  const { wallet, openConnect } = useWallet();
+  const { wallet, restoring, openConnect } = useWallet();
+  // While a remembered wallet comes back, its two controls are held in place by placeholders of their own size.
+  const holding = restoring && !wallet;
   return (
     <header className="topbar site-header">
       <Link href={HOME} className="wordmark">
         <Seal className="wordmark-seal" />
         {PRODUCT_NAME}
       </Link>
-      {headerHasCards(wallet) ? (
+      {holding ? (
+        <span className="links" aria-hidden="true">
+          <span className="header-cards header-hold">
+            <span className="header-cards-icon" style={{ width: 16, height: 16 }} />
+            Your Cards
+          </span>
+        </span>
+      ) : headerHasCards(wallet) ? (
         <nav className="links" aria-label="Sections">
           <Link href={CARDS} className="header-cards">
             <IconSvg className="header-cards-icon" size={16} id="slab" shapes={cardsIcon()} />
@@ -31,7 +40,11 @@ export function SiteHeader({ action }: { action?: ReactNode } = {}) {
         <span className="links" />
       )}
       {action}
-      {pillAction(wallet) === "account" && wallet ? (
+      {holding ? (
+        <span className="pill header-hold" aria-hidden="true">
+          0000…0000
+        </span>
+      ) : pillAction(wallet) === "account" && wallet ? (
         <AccountMenu address={wallet.address} />
       ) : (
         <button type="button" className="pill" onClick={openConnect} aria-haspopup="dialog">

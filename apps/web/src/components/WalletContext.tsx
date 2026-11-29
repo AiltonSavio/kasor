@@ -7,6 +7,11 @@ import type { AppWallet } from "@/lib/wallet/types";
 
 type Ctx = {
   wallet: AppWallet | undefined;
+  /**
+   * True until the page knows whether a remembered wallet comes back: on the server and the first render, then while a
+   * remembered demo or dev wallet reconnects. The header holds the wallet's place meanwhile instead of offering Connect.
+   */
+  restoring: boolean;
   chooseWallet: (wallet: AppWallet | undefined) => void;
   /** The connect dialog, open from any screen. */
   connectOpen: boolean;
@@ -23,6 +28,7 @@ type Ctx = {
 
 const WalletContext = createContext<Ctx>({
   wallet: undefined,
+  restoring: false,
   chooseWallet: () => undefined,
   connectOpen: false,
   openConnect: () => undefined,
@@ -37,6 +43,7 @@ const WalletContext = createContext<Ctx>({
 /** The connected wallet, shared by every page so a Loan screen can act for the Player. */
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<AppWallet>();
+  const [restoring, setRestoring] = useState(true);
   const [connectOpen, setConnectOpen] = useState(false);
   const openConnect = useCallback(() => setConnectOpen(true), []);
   const closeConnect = useCallback(() => setConnectOpen(false), []);
@@ -50,27 +57,30 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
+    const done = () => setRestoring(false);
     try {
-      if (
-        process.env.NEXT_PUBLIC_NETWORK !== "mainnet" &&
-        localStorage.getItem("card-margin:wallet") === "demo"
-      ) {
-        import("@/lib/wallet/demo").then(
-          (m) => {
-            if (m.hasDemoWallet()) void m.openDemoWallet().then(setWallet);
-          },
-          () => undefined,
-        );
+      const remembered = localStorage.getItem("card-margin:wallet");
+      if (process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && remembered === "demo") {
+        import("@/lib/wallet/demo").then((m) => {
+          if (!m.hasDemoWallet()) return done();
+          m.openDemoWallet().then((w) => {
+            setWallet(w);
+            done();
+          }, done);
+        }, done);
+        return;
       }
-      if (DEV_WALLET_ENABLED && localStorage.getItem("card-margin:wallet") === "dev") {
-        connectDevWallet().then(
-          (w) => w && setWallet(w),
-          () => undefined,
-        );
+      if (DEV_WALLET_ENABLED && remembered === "dev") {
+        connectDevWallet().then((w) => {
+          if (w) setWallet(w);
+          done();
+        }, done);
+        return;
       }
     } catch {
       // storage can be blocked
     }
+    done();
   }, []);
 
   const chooseWallet = useCallback((w: AppWallet | undefined) => {
@@ -87,6 +97,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       wallet,
+      restoring,
       chooseWallet,
       connectOpen,
       openConnect,
@@ -99,6 +110,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }),
     [
       wallet,
+      restoring,
       chooseWallet,
       connectOpen,
       openConnect,
