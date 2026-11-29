@@ -22,6 +22,14 @@
       "path": "/dev/screens/predict-strikes"
     },
     {
+      "name": "predict-up",
+      "path": "/dev/screens/predict-up"
+    },
+    {
+      "name": "predict-down",
+      "path": "/dev/screens/predict-down"
+    },
+    {
       "name": "predict-loading",
       "path": "/dev/screens/predict-loading"
     },

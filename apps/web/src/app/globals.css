@@ -6960,6 +6960,27 @@ html[data-vt="back"]::view-transition-new(root) {
   color: var(--on-accent);
 }
 
+/* Up is the gain green and Down the loss red: the chosen key is filled, the other keeps its colour as an outline */
+.outcome-btn.answer-key.tone-profit {
+  border-color: var(--profit);
+  color: var(--profit);
+}
+
+.outcome-btn.answer-key.tone-loss {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+
+.outcome-btn.answer-key.on.tone-profit {
+  background: var(--profit);
+  color: var(--ground);
+}
+
+.outcome-btn.answer-key.on.tone-loss {
+  background: var(--loss);
+  color: var(--ground);
+}
+
 .outcome-btn.answer-key:active:not(:disabled) {
   transform: translateY(1px) scale(0.99);
   box-shadow:

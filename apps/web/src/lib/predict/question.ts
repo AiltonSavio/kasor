@@ -58,6 +58,16 @@ export function outcomeIcon(label: string): "up" | "down" | undefined {
   return undefined;
 }
 
+/**
+ * The colour of an answer key: Up is the gain green and Down the loss red, chosen or not. Yes, No and teams stay neutral
+ * (Yes and No are left as they were until Ailton decides; a team is never painted).
+ */
+export function answerTone(label: string): "profit" | "loss" | undefined {
+  if (/^up$/i.test(label)) return "profit";
+  if (/^down$/i.test(label)) return "loss";
+  return undefined;
+}
+
 /** "Pays $23.19 on Eagles": the same neutral words for a team, Up or Down, and Yes or No, so a team name never needs grammar. */
 export function paysLine(label: string, payout: string, estimate = false): string {
   // Without a quote the fee is not known, so the amount is an estimate from the listed price and says so on the line.
