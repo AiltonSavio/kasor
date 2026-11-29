@@ -15,10 +15,11 @@ import { openTab, sleep } from "./cdp.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3111";
 const PORT = 9446;
 const SCREEN = `${BASE}/dev/screens/owned`;
-// The fixture screen's Card and the picture its data names; the kept address is another image the app serves.
+// The fixture screen's Card and the picture its data names. The kept address has to be on a host the app shows Card
+// pictures from, so it is a real slab on Collector Crypt's devnet CDN (the check needs that host to answer).
 const CARD = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 const NAMED = `${BASE}/slab-glimmer-otter.webp`;
-const KEPT = `${BASE}/packs/pack-250.webp`;
+const KEPT = "https://dq63y5568o1bp.cloudfront.net/yvK9fkLGPOo5HK7OpVgMznscrqTBarIttBwPdJsvo10";
 const KEY = `card-margin:picture:${CARD}`;
 
 const profile = mkdtempSync(join(tmpdir(), "picture-wiring-"));

@@ -22,7 +22,10 @@ function browserStorage(): PictureStorage | undefined {
   }
 }
 
-/** The address of the picture that last loaded for this Card in this browser. */
+/**
+ * The address of the picture that last loaded for this Card in this browser. Storage can hold what the app did not put
+ * there, so only an address on a host the app shows Card pictures from is read back.
+ */
 export function keptPicture(
   card: string,
   storage: PictureStorage | undefined = browserStorage(),
@@ -30,7 +33,8 @@ export function keptPicture(
   const seen = thisVisit.get(card);
   if (seen) return seen;
   try {
-    return storage?.getItem(KEY(card)) ?? undefined;
+    const stored = storage?.getItem(KEY(card));
+    return stored && isAllowedCardImage(stored) ? stored : undefined;
   } catch {
     return undefined;
   }
@@ -58,7 +62,8 @@ export function rememberPicture(
 
 /**
  * Called when a slab has given up on an address. If it is the one kept for the Card it is kept no longer: the next read of
- * the Card asks its metadata again instead of naming a picture that has stopped loading.
+ * the Card looks its picture up again (Collector Crypt's record, then its metadata) instead of naming one that has stopped
+ * loading.
  */
 export function forgetPicture(
   card: string,
@@ -104,10 +109,10 @@ export const STARTING: PictureState = { loaded: undefined, failed: [], round: 0,
 export type PictureEvent =
   | { type: "loaded"; url: string }
   | { type: "failed"; url: string }
-  /** The short wait after a failure is over. `addresses` are the slab's own at that moment. */
-  | { type: "retry"; addresses: readonly string[] }
+  /** The short wait after a failure is over. */
+  | { type: "retry" }
   /** The screen is in front of the Player again (the tab or the phone woke, or the connection came back). */
-  | { type: "shown-again"; addresses: readonly string[] };
+  | { type: "shown-again" };
 
 export function pictureReducer(state: PictureState, event: PictureEvent): PictureState {
   switch (event.type) {
@@ -120,13 +125,13 @@ export function pictureReducer(state: PictureState, event: PictureEvent): Pictur
         loaded: state.loaded === event.url ? undefined : state.loaded,
         failed: [...state.failed, event.url],
       };
-    // Both start over only when nothing is on screen: an address that loaded earlier but is no longer one of the slab's
-    // shows nothing, and must not stop the slab from asking again.
+    // Both start over whenever something has failed since the last load (a load empties `failed`). They do not look at
+    // `loaded`: an address that loaded earlier may no longer be one of the slab's, and then shows nothing.
     case "retry":
-      if (pictureToShow(state, event.addresses) || state.failed.length === 0 || state.retried) return state;
+      if (state.failed.length === 0 || state.retried) return state;
       return { ...state, failed: [], round: state.round + 1, retried: true };
     case "shown-again":
-      if (pictureToShow(state, event.addresses) || state.failed.length === 0) return state;
+      if (state.failed.length === 0) return state;
       return { ...state, failed: [], round: state.round + 1 };
   }
 }

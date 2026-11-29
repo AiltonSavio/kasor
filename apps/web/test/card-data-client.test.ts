@@ -56,6 +56,24 @@ describe("the Card's facts from our own route", () => {
   });
 });
 
+// Re-review: the request is shared, so one that stalls held everything on screen that asked for that Card.
+describe("a request for a Card's facts that gets no answer", () => {
+  it("is given up after its time limit, and the next ask starts a new one", async () => {
+    const asked: string[] = [];
+    const hangs = ((url: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        asked.push(String(url));
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      })) as typeof fetch;
+    const together = [fetchCardData("StalledCard", hangs, 30), fetchCardData("StalledCard", hangs, 30)];
+    expect(await Promise.all(together)).toEqual([undefined, undefined]);
+    expect(asked).toHaveLength(1);
+    const up = gated(FACTS);
+    up.open();
+    expect(await fetchCardData("StalledCard", up.doFetch)).toEqual(FACTS);
+  });
+});
+
 describe("the rip's details", () => {
   afterEach(() => vi.useRealTimers());
 

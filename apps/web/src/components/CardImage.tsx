@@ -64,22 +64,17 @@ export function CardPicture({
     if (src !== undefined && img.current?.complete) settle(img.current, src);
   }, [element]);
 
-  // The retry and the screen shown again are judged against the addresses the slab has when they happen.
-  const current = useRef(addresses);
-  useEffect(() => {
-    current.current = addresses;
-  });
   const waiting = waitsForRetry(state, addresses);
   useEffect(() => {
     if (!waiting) return;
-    return retryAfterWait(() => dispatch({ type: "retry", addresses: current.current }));
+    return retryAfterWait(() => dispatch({ type: "retry" }));
   }, [waiting]);
   const givenUp = gaveUp(state, addresses);
   // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when the slab gives up
   useEffect(() => {
     if (givenUp) onGaveUp?.(state.failed);
   }, [givenUp]);
-  useEffect(() => whenShownAgain(() => dispatch({ type: "shown-again", addresses: current.current })), []);
+  useEffect(() => whenShownAgain(() => dispatch({ type: "shown-again" })), []);
 
   if (src === undefined) return <Empty name={name} />;
   return (

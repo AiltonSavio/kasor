@@ -65,24 +65,39 @@ export type CardInfoReaders = {
 };
 
 /**
- * The address of a Card's picture, from the most dependable source that has one. What this browser already knows needs no
- * request: the address that loaded there before, then the one it read from the metadata before. Otherwise Collector
- * Crypt's record (its CDN, the address a pull gives) and the Card's metadata on Arweave are asked together, and the
- * record's answer is preferred: a Card's screen waits for this, so neither source adds its wait to the other's. A Card
- * read again after a borrow lost its picture when Arweave was the only source and did not answer (phone test of
- * 2026-11-29).
+ * How long the record is asked alone before the metadata on Arweave is asked beside it. Our route answers from what it
+ * keeps in a few milliseconds and from Collector Crypt in under a second, so Arweave is asked only when that is slow.
+ */
+export const RECORD_HEAD_START_MS = 1_500;
+
+/**
+ * The address of a Card's picture, from the most dependable source that has one: the address that loaded in this browser
+ * before (no request); then Collector Crypt's record (its CDN, the address a pull gives); and last the Card's metadata on
+ * Arweave, from the answer this browser cached or by asking. The record gets a head start: Arweave is asked only once the
+ * record has named no picture or has not answered in that time, and then beside it, so a Card's screen (which waits for
+ * this) never adds one source's wait to the other's. A Card read again after a borrow lost its picture when Arweave was
+ * the only source and did not answer (phone test of 2026-11-29).
  */
 export async function findCardPicture(
   card: Address,
   uri: string,
   readers: Pick<CardInfoReaders, "image" | "kept" | "cached" | "record">,
 ): Promise<string | undefined> {
-  const known = readers.kept?.(card) ?? readers.cached?.(uri);
-  if (known) return known;
+  const kept = readers.kept?.(card);
+  if (kept) return kept;
+  const fromRecord = readers.record?.(card) ?? Promise.resolve(undefined);
+  const cached = readers.cached?.(uri);
+  if (cached) return (await fromRecord) ?? cached;
+  const SLOW = Symbol("the head start is over");
+  const early = await Promise.race([
+    fromRecord,
+    new Promise<typeof SLOW>((resolve) => setTimeout(() => resolve(SLOW), RECORD_HEAD_START_MS)),
+  ]);
+  if (early !== SLOW) return early ?? (await readers.image(uri));
   const fromMetadata = readers.image(uri);
   // not waited for when the record answers
   fromMetadata.catch(() => undefined);
-  return (await readers.record?.(card)) ?? (await fromMetadata);
+  return (await fromRecord) ?? (await fromMetadata);
 }
 
 /** How `findPnftHolder` reads the chain. Each token account comes back as at least its first 72 bytes. */

@@ -175,9 +175,16 @@ function recordPicture(record: Rec): string | undefined {
 
 type Deps = { now?: () => number; fetchFn?: typeof fetch; network?: Network; timeoutMs?: number };
 const cache = new Map<string, { at: number; details: CardDetails }>();
-const records = new Map<string, { at: number; record: unknown }>();
+/** A record, or `undefined` for one that was not there or could not be read, kept until `until`. */
+const records = new Map<string, { until: number; record: unknown }>();
 const readingRecords = new Map<string, Promise<unknown>>();
 const TTL_MS = 5 * 60_000;
+/** A Card Collector Crypt does not know (404) is not asked about again for this long. */
+export const RECORD_ABSENT_TTL_MS = 60_000;
+/** A record that could not be read (an error, no answer in time) is not asked for again for this long. */
+export const RECORD_UNREAD_TTL_MS = 10_000;
+/** How many Cards' records are kept at once: the ones asked for last. */
+export const RECORDS_KEPT = 500;
 /** How long Collector Crypt may take to answer. The browser gives our route six seconds; this ends before that. */
 const UPSTREAM_TIMEOUT_MS = 4_000;
 
@@ -186,12 +193,44 @@ export function forgetCardFacts(): void {
   records.clear();
 }
 
-async function getJson(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<unknown> {
+type Read = { json: unknown } | { missing: "absent" | "unread" };
+
+/** One read of Collector Crypt: its JSON, or why there is none (`absent`: it answered 404; `unread`: anything else). */
+async function readJson(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<Read> {
   try {
     const res = await fetchFn(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
-    return res.ok ? await res.json() : undefined;
+    if (res.ok) return { json: await res.json() };
+    return { missing: res.status === 404 ? "absent" : "unread" };
   } catch {
+    return { missing: "unread" };
+  }
+}
+
+async function getJson(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<unknown> {
+  const read = await readJson(url, fetchFn, timeoutMs);
+  return "json" in read ? read.json : undefined;
+}
+
+/** What is kept for a Card's record right now, most recently asked last; `undefined` when nothing is. */
+function keptRecord(key: string, now: number): { record: unknown } | undefined {
+  const hit = records.get(key);
+  if (!hit) return undefined;
+  if (now >= hit.until) {
+    records.delete(key);
     return undefined;
+  }
+  // asked for again: it moves to the end, so the Cards let go first are the ones nobody asked about
+  records.delete(key);
+  records.set(key, hit);
+  return hit;
+}
+
+function keepRecord(key: string, record: unknown, until: number): void {
+  records.delete(key);
+  records.set(key, { until, record });
+  for (const oldest of records.keys()) {
+    if (records.size <= RECORDS_KEPT) break;
+    records.delete(oldest);
   }
 }
 
@@ -199,23 +238,29 @@ const recordUrl = (card: string, network: Network) =>
   `${NETWORKS[network].marketApi}/cards/publicNft/${encodeURIComponent(card)}`;
 
 /**
- * Collector Crypt's record of one Card, kept five minutes; requests that arrive together share one read. Undefined, and
- * nothing kept, when it cannot be read.
+ * Collector Crypt's record of one Card, kept five minutes; requests that arrive together share one read. Undefined when
+ * there is none, which is kept too, for a shorter time (a minute for a Card it does not know, ten seconds for a read that
+ * failed), so that asking again and again for a made-up mint does not reach Collector Crypt each time.
  */
 async function cardRecord(card: string, deps: Deps): Promise<unknown> {
   const network = deps.network ?? NETWORK;
   const key = `${network}|${card}`;
   const now = (deps.now ?? Date.now)();
-  const hit = records.get(key);
-  if (hit && now - hit.at < TTL_MS) return hit.record;
+  const kept = keptRecord(key, now);
+  if (kept) return kept.record;
   return shareInFlight(readingRecords, key, async () => {
-    const record = await getJson(
+    const read = await readJson(
       recordUrl(card, network),
       deps.fetchFn ?? fetch,
       deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS,
     );
-    if (record) records.set(key, { at: now, record });
-    return record;
+    if ("json" in read && read.json) {
+      keepRecord(key, read.json, now + TTL_MS);
+      return read.json;
+    }
+    const absent = "missing" in read && read.missing === "absent";
+    keepRecord(key, undefined, now + (absent ? RECORD_ABSENT_TTL_MS : RECORD_UNREAD_TTL_MS));
+    return undefined;
   });
 }
 
@@ -234,6 +279,9 @@ export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDe
   const now = (deps.now ?? Date.now)();
   const hit = cache.get(`${network}|${card}`);
   if (hit && now - hit.at < TTL_MS) return hit.details;
+  // a Card known to have no record has no facts: its market listing is not asked for either
+  const known = keptRecord(`${network}|${card}`, now);
+  if (known && !known.record) return { facts: [] };
   const [record, market] = await Promise.all([
     cardRecord(card, deps),
     getJson(

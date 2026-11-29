@@ -8,6 +8,9 @@ import {
   detailsFromRecords,
   factsFromRecords,
   forgetCardFacts,
+  RECORD_ABSENT_TTL_MS,
+  RECORD_UNREAD_TTL_MS,
+  RECORDS_KEPT,
   trustedParts,
 } from "../src/server/cardData";
 
@@ -344,13 +347,54 @@ describe("the picture address alone", () => {
     expect(calls.filter((url) => !url.endsWith("/market"))).toHaveLength(1);
   });
 
-  it("is missing, and nothing is kept, when the record cannot be read", async () => {
-    const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
-    expect(await cardPicture(MINT, { fetchFn: down, now: () => 5, network: "devnet" })).toBeUndefined();
+  // Re-review: a miss was not kept at all, so a loop over made-up mints made our server ask Collector Crypt every time.
+  it("a Card Collector Crypt does not know (404) is not asked about again for a minute, for its picture or its facts", async () => {
     const calls: string[] = [];
-    expect(await cardPicture(MINT, { fetchFn: reply(calls), now: () => 6, network: "devnet" })).toBe(
+    const unknown = (async (url: string) => {
+      calls.push(String(url));
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+    const at = (now: number) => ({ fetchFn: unknown, now: () => now, network: "devnet" as const });
+    expect(await cardPicture(MINT, at(1_000))).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(await cardPicture(MINT, at(1_000 + RECORD_ABSENT_TTL_MS - 1))).toBeUndefined();
+    expect(await cardDetails(MINT, at(1_000 + RECORD_ABSENT_TTL_MS - 1))).toEqual({ facts: [] });
+    expect(calls).toHaveLength(1);
+    expect(RECORD_ABSENT_TTL_MS).toBe(60_000);
+    // after the minute it is asked again, and a Card that has appeared meanwhile is found
+    expect(await cardPicture(MINT, { ...at(1_000 + RECORD_ABSENT_TTL_MS), fetchFn: reply(calls) })).toBe(
       devCard.images.frontM,
     );
+  });
+
+  it("a record that could not be read (an error, no answer) is asked for again sooner: after ten seconds", async () => {
+    const calls: string[] = [];
+    const down = (async (url: string) => {
+      calls.push(String(url));
+      return new Response("", { status: 500 });
+    }) as unknown as typeof fetch;
+    const at = (now: number) => ({ fetchFn: down, now: () => now, network: "devnet" as const });
+    expect(await cardPicture(MINT, at(5))).toBeUndefined();
+    expect(await cardPicture(MINT, at(5 + RECORD_UNREAD_TTL_MS - 1))).toBeUndefined();
     expect(calls).toHaveLength(1);
+    expect(RECORD_UNREAD_TTL_MS).toBe(10_000);
+    const again: string[] = [];
+    expect(await cardPicture(MINT, { ...at(5 + RECORD_UNREAD_TTL_MS), fetchFn: reply(again) })).toBe(
+      devCard.images.frontM,
+    );
+    expect(again).toHaveLength(1);
+  });
+
+  it("keeps the records of the Cards asked for last, and no more than its limit", async () => {
+    const calls: string[] = [];
+    const deps = { fetchFn: reply(calls), now: () => 1_000, network: "devnet" as const };
+    const mint = (i: number) => `Card${String(i).padStart(40, "x")}`;
+    for (let i = 0; i <= RECORDS_KEPT; i++) await cardPicture(mint(i), deps);
+    expect(calls).toHaveLength(RECORDS_KEPT + 1);
+    // the newest is still kept, the oldest was let go and is read again
+    await cardPicture(mint(RECORDS_KEPT), deps);
+    expect(calls).toHaveLength(RECORDS_KEPT + 1);
+    await cardPicture(mint(0), deps);
+    expect(calls).toHaveLength(RECORDS_KEPT + 2);
   });
 });
