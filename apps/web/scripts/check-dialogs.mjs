@@ -131,18 +131,16 @@ async function checkInfoBoxes(screen, path, viewport) {
   for (const [index, id] of ids.entries()) {
     const box = `document.getElementById(${JSON.stringify(id)})`;
     const trigger = `document.querySelector('[aria-controls="' + CSS.escape(${JSON.stringify(id)}) + '"]')`;
-    const at = await js(`(async () => {
+    const label = await js(`(() => {
       const button = ${trigger};
       const bar = document.querySelector(".pinned-bar");
       button.scrollIntoView({ block: "center", behavior: "instant" });
       if (${nearBar} && getComputedStyle(bar).position === "fixed")
         window.scrollBy({ top: button.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 12, behavior: "instant" });
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const r = button.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2, label: button.getAttribute("aria-label") };
+      button.click();
+      return button.getAttribute("aria-label");
     })()`);
-    await click(at.x, at.y);
-    const name = `${tag} ${at.label}`;
+    const name = `${tag} ${label}`;
     if (!(await must(`${name} opens`, `${trigger}.getAttribute("aria-expanded") === "true" && ${box}.offsetHeight > 0`))) continue;
     await js(`Promise.all(${box}.getAnimations().map(a => a.finished)).then(() => true)`);
     const result = await js(`(() => {
