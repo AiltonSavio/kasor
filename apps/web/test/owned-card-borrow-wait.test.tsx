@@ -12,6 +12,7 @@ import type { Reveal } from "../src/lib/flow";
 
 type RunInput = Parameters<typeof RunBorrow>[0];
 const hoisted = vi.hoisted(() => ({
+  replace: vi.fn(),
   runs: [] as { input: unknown; resolve: (o: unknown) => void }[],
 }));
 
@@ -34,7 +35,7 @@ vi.mock("../src/components/WalletContext", () => ({
     openConnect: vi.fn(),
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: hoisted.replace }) }));
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 vi.mock("../src/components/OwnedScreen", () => ({
   OwnedScreen: (p: { onBorrow?: () => void }) => (
@@ -44,16 +45,30 @@ vi.mock("../src/components/OwnedScreen", () => ({
   ),
 }));
 vi.mock("../src/components/TradeTicket", () => ({
-  TradeTicket: (p: { onBorrow: (c: unknown) => void }) => (
-    <button
-      type="button"
-      className="ticket-long"
-      onClick={() =>
-        p.onBorrow({ principal: 10_000_000n, minDeadline: 0n, market: "SOL", side: "long", leverage: 3 })
-      }
-    >
-      Long
-    </button>
+  TradeTicket: (p: { onBorrow: (c: RunInput["choice"]) => void }) => (
+    <>
+      <button
+        type="button"
+        className="ticket-long"
+        onClick={() =>
+          p.onBorrow({ principal: 10_000_000n, minDeadline: 0n, market: "SOL", side: "long", leverage: 3 })
+        }
+      >
+        Long
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          p.onBorrow({
+            principal: 10_000_000n,
+            minDeadline: 0n,
+            pm: { market: "test", side: "yes", minimum: 1, end: 1_800_000_100, title: "Test market" },
+          })
+        }
+      >
+        Place bet
+      </button>
+    </>
   ),
 }));
 
@@ -76,6 +91,8 @@ const SPENT = "Collector Crypt's price offer ran out. Press Continue to get a fr
 let root: Root;
 let host: HTMLDivElement;
 let onChanged: ReturnType<typeof vi.fn<() => Promise<void>>>;
+const onLoanOpen = vi.fn();
+const onWaiting = vi.fn();
 const flush = () => act(async () => {});
 const text = () => document.body.textContent ?? "";
 /** Presses the button named `label`, on the wait when it is up (the screen under it may have one of the same name). */
@@ -89,16 +106,23 @@ const lastRun = () => hoisted.runs.at(-1) as { input: RunInput; resolve: (o: Bor
 const show = async (resume: boolean) => {
   await act(async () =>
     root.render(
-      <OwnedCard reveal={REVEAL} resume={resume} borrowable onChanged={onChanged} onLoanOpen={() => {}} />,
+      <OwnedCard
+        reveal={REVEAL}
+        resume={resume}
+        borrowable
+        onChanged={onChanged}
+        onLoanOpen={onLoanOpen}
+        onWaiting={onWaiting}
+      />,
     ),
   );
   await flush();
 };
-/** Opens the ticket and presses Long: one borrow run starts. */
-const startBorrow = async (resume: boolean) => {
+/** Opens the ticket and starts one borrow run. */
+const startBorrow = async (resume: boolean, button = "Long") => {
   await press(resume ? "Continue" : "Borrow and trade");
   await flush();
-  await act(async () => (document.querySelector(".ticket-long") as HTMLButtonElement).click());
+  await press(button);
 };
 
 beforeEach(() => {
@@ -110,6 +134,9 @@ beforeEach(() => {
     vi.fn(async () => Response.json({ packs: [] })),
   );
   hoisted.runs.length = 0;
+  hoisted.replace.mockClear();
+  onLoanOpen.mockClear();
+  onWaiting.mockClear();
   onChanged = vi.fn(async () => {});
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -209,5 +236,54 @@ describe("a refusal for a spent price", () => {
       (cont as HTMLButtonElement).click();
     });
     expect(hoisted.runs).toHaveLength(2);
+  });
+});
+
+describe("the borrow result", () => {
+  it.each([
+    ["Long", "Trade open"],
+    ["Place bet", "Bet placed"],
+  ])("%s stays until See your Card opens the live Card once", async (button, result) => {
+    await show(false);
+    await startBorrow(false, button);
+    const status = document.querySelector('[role="dialog"] [role="status"]');
+    if (!status) throw new Error("Missing borrow status");
+    const announcements: (string | null)[] = [];
+    const observer = new MutationObserver(() => announcements.push(status.textContent));
+    observer.observe(status, { childList: true, characterData: true, subtree: true });
+    await act(async () => lastRun().resolve({ ok: true }));
+    expect(status.textContent).toBe(result);
+
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(hoisted.replace).not.toHaveBeenCalled();
+    expect(onLoanOpen).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"] [role="status"]')).toBe(status);
+    observer.disconnect();
+    expect(announcements).toEqual([result]);
+    await press("See your Card");
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(hoisted.replace.mock.calls).toEqual([[`/cards/${REVEAL.card.address}`]]);
+    expect(onLoanOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["Repay with USDC ($10.10)", "repay"],
+    ["Sell Card to repay", "giveup"],
+    ["Not now", undefined],
+  ])("keeps a failed bet on stage until %s", async (button, destination) => {
+    await show(false);
+    await startBorrow(false, "Place bet");
+    await act(async () => lastRun().resolve({ ok: true, betFailed: "Order expired" }));
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(onWaiting).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector('[role="dialog"] [role="status"]')?.textContent).toBe(
+      "The bet was not placed",
+    );
+    expect(hoisted.replace).not.toHaveBeenCalled();
+    expect(onLoanOpen).not.toHaveBeenCalled();
+
+    await press(button);
+    expect(onLoanOpen.mock.calls).toEqual([[destination]]);
+    expect(hoisted.replace.mock.calls).toEqual([[`/cards/${REVEAL.card.address}`]]);
   });
 });
