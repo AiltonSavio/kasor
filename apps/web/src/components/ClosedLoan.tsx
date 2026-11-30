@@ -73,7 +73,7 @@ export function ClosedLoan(p: {
     note = "This Card has no Loan: it was returned or sold.";
   }
   const share = claimNote(p.exit, p.claimLeft);
-  // The Collect just made: the receipt's own row says it, and its one link opens that transaction.
+  // The Collect just made: the receipt's rows say it, with a link to the sale and one to the payout.
   const collectedHere = p.collected !== undefined && p.claimable === 0n && p.collectSignature !== undefined;
   return (
     <ClosedReceipt
@@ -85,9 +85,11 @@ export function ClosedLoan(p: {
       soldFor={sale ? formatUsdc(sale.price) : undefined}
       how={sale ? saleHow(sale) : undefined}
       rows={rows}
-      signature={collectedHere ? p.collectSignature : p.exit?.signature}
+      signature={p.exit?.signature}
+      signatureLabel={collectedHere ? "View sale" : undefined}
+      payout={collectedHere ? p.collectSignature : undefined}
       network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-      what={collectedHere ? "collection" : exitWhat(p.exit)}
+      what={exitWhat(p.exit)}
       tail={p.steps}
       actions={
         <>

@@ -324,7 +324,7 @@ describe("after Collect (QA P4)", () => {
         onCollect={() => {}}
       />,
     );
-  it("says the collection once: the row, and one View transaction link to the collection", () => {
+  it("says the collection once: the row, then View sale and View payout", () => {
     const html = words();
     const plain = text(html);
     expect(plain).toContain("Collected $20.70");
@@ -332,9 +332,10 @@ describe("after Collect (QA P4)", () => {
     expect(plain).not.toContain("View collection");
     expect(plain).not.toContain("Paid to your wallet");
     expect(plain.toLowerCase()).not.toContain("15.9 usdc");
-    expect(html.match(/View transaction/g)).toHaveLength(1);
+    expect(plain).toContain("View sale");
+    expect(plain).toContain("View payout");
     expect(html).toContain(SIG);
-    expect(html).not.toContain(SIG.replace("5UJ", "4UJ"));
+    expect(html).toContain(SIG.replace("5UJ", "4UJ"));
   });
 });
 

@@ -279,12 +279,14 @@ describe("the closed screens and Collect", () => {
     expect(closed({ ...sold, signature: undefined })).not.toContain("explorer.solana.com");
     expect(closed(undefined)).not.toContain("explorer.solana.com");
   });
-  it("after Collect the screen has one link, to the collection the Collected row is about (QA P4)", () => {
+  it("after Collect the screen has two links, each named by what it is (QA P4)", () => {
     const out = closed(sold, { collectSignature: COLLECT_SIG, collected: 10_000_000n });
+    expect(out).toContain("View the sale on the explorer");
     expect(out).toContain("View the collection on the explorer");
-    expect(out).not.toContain("View the sale on the explorer");
     expect(out).toContain(`tx/${COLLECT_SIG}`);
-    expect(out.match(/explorer\.solana\.com/g)).toHaveLength(1);
+    expect(out).toContain("View sale");
+    expect(out).toContain("View payout");
+    expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
   });
   it("Your Cards says 'Collected $5' with the link beside it once nothing is left, and shows no link alone", () => {
     const band = (props: Record<string, unknown>) =>
