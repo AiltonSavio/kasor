@@ -1,11 +1,9 @@
 import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
-import { formatExact, formatOwedCents, formatUsdc } from "@/lib/money";
-import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
+import { formatOwedCents, formatUsdc } from "@/lib/money";
 import { Button } from "./Button";
-import { Check } from "./Pending";
-import { ClosedReceipt, DoneButton, type ReceiptTail, type Row, TransactionRow } from "./Receipt";
+import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
 import { saleRows } from "./SoldView";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
@@ -75,6 +73,8 @@ export function ClosedLoan(p: {
     note = "This Card has no Loan: it was returned or sold.";
   }
   const share = claimNote(p.exit, p.claimLeft);
+  // The Collect just made: the receipt's own row says it, and its one link opens that transaction.
+  const collectedHere = p.collected !== undefined && p.claimable === 0n && p.collectSignature !== undefined;
   return (
     <ClosedReceipt
       card={p.card}
@@ -85,9 +85,9 @@ export function ClosedLoan(p: {
       soldFor={sale ? formatUsdc(sale.price) : undefined}
       how={sale ? saleHow(sale) : undefined}
       rows={rows}
-      signature={p.exit?.signature}
+      signature={collectedHere ? p.collectSignature : p.exit?.signature}
       network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-      what={exitWhat(p.exit)}
+      what={collectedHere ? "collection" : exitWhat(p.exit)}
       tail={p.steps}
       actions={
         <>
@@ -102,23 +102,6 @@ export function ClosedLoan(p: {
     >
       {note ? <p className="rcpt-note">{note}</p> : null}
       {share ? <p className="rcpt-note">{share}</p> : null}
-      {p.collected !== undefined && p.claimable === 0n ? (
-        <>
-          <p className="collected" role="status">
-            <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.
-          </p>
-          <TransactionRow
-            signature={p.collectSignature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what="collection"
-            label="View collection"
-          />
-          <p className="paid-line">
-            <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
-            <span className="confirm-exact">{formatExact(p.collected)}</span>
-          </p>
-        </>
-      ) : null}
       {p.error ? (
         <p className="error" role="alert">
           {p.error}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { OutcomeTone } from "@/lib/predict/outcome";
 import { focusQuietly } from "@/lib/quietFocus";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
@@ -25,6 +26,7 @@ export function CardWait({
   walletName,
   card,
   plate,
+  plateTone = "neutral",
   figures,
   owedSplit,
   actions,
@@ -38,6 +40,8 @@ export function CardWait({
   card: { address: string; imageUrl?: string; name: string };
   /** What the plate under the Card engraves once the position is placed: "Long SOL · 3x · $15.61", "Up · $15.61". */
   plate: string;
+  /** A bet's plate takes its outcome's colour: Up and Yes green, Down and No red. */
+  plateTone?: OutcomeTone;
   /** The result's figures in plain text, shown with success: "Entry $71.21", "Liquidation $47.47". */
   figures?: string[];
   /** After a failure that left a Loan: what repaying it is made of, "$15.61 borrowed + $0.15 fee". */
@@ -88,7 +92,7 @@ export function CardWait({
           </span>
         </div>
         {placed ? (
-          <p className="card-wait-plate engraved">{plate}</p>
+          <p className={`card-wait-plate engraved tone-${plateTone}`}>{plate}</p>
         ) : state.phase === "failed" ? (
           // what was tried, struck through: an empty plate would read as broken
           <p className="card-wait-plate struck">

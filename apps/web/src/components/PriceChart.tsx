@@ -1,4 +1,5 @@
 import type { Side } from "@/lib/borrow";
+import { labelPlaces } from "@/lib/chartLabels";
 import { chartRange } from "@/lib/chartRange";
 import type { MarketKey } from "@/lib/markets";
 import { formatUsdc } from "@/lib/money";
@@ -50,6 +51,7 @@ export function PriceChart({
     { key: "entry", name: "Entry", value: entry, top: y(entry) },
     { key: "liq", name: "Liquidation", value: liquidation, top: liqY },
   ];
+  const places = labelPlaces(labels.map((l) => l.top / H));
   const tone = state === "flat" ? "flat" : state;
   const gradient = `chart-fill-${market}-${tone}`;
   const color = state === "loss" ? "#ff5d5d" : state === "profit" ? "#3ddc84" : "#c4bfb9";
@@ -80,11 +82,14 @@ export function PriceChart({
             <line x1={PAD} x2={W - PAD} y1={liqY} y2={liqY} className="chart-liq" />
             <polyline points={line} fill="none" className={`chart-line chart-${state}`} />
           </svg>
-          {labels.map((l) => (
+          {labels.map((l, i) => (
             <span
               key={l.key}
-              className={`chart-label chart-label-${l.key}${l.top / H < 0.16 ? " chart-label-below" : ""}`}
-              style={{ top: `${(l.top / H) * 100}%` }}
+              className={`chart-label chart-label-${l.key}${places[i]?.side === "below" ? " chart-label-below" : ""}`}
+              style={{
+                top: `${(l.top / H) * 100}%`,
+                ...(places[i]?.lift ? { marginTop: `-${places[i]?.lift}px` } : {}),
+              }}
             >
               {l.name} {formatUsdc(l.value)}
             </span>

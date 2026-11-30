@@ -306,6 +306,38 @@ describe("who sold the Card", () => {
   });
 });
 
+describe("after Collect (QA P4)", () => {
+  const words = () =>
+    renderToStaticMarkup(
+      <ClosedLoan
+        card="c"
+        name="x"
+        mine={false}
+        hadTrade
+        exit={{ ...settled, caller: "BOT", toClaim: true, signature: SIG.replace("5UJ", "4UJ") } as never}
+        exitRead
+        claimable={0n}
+        claimLeft={0n}
+        collected={15_900_000n}
+        collectSignature={SIG}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    );
+  it("says the collection once: the row, and one View transaction link to the collection", () => {
+    const html = words();
+    const plain = text(html);
+    expect(plain).toContain("Collected $20.70");
+    expect(plain).not.toContain("It is in your wallet");
+    expect(plain).not.toContain("View collection");
+    expect(plain).not.toContain("Paid to your wallet");
+    expect(plain.toLowerCase()).not.toContain("15.9 usdc");
+    expect(html.match(/View transaction/g)).toHaveLength(1);
+    expect(html).toContain(SIG);
+    expect(html).not.toContain(SIG.replace("5UJ", "4UJ"));
+  });
+});
+
 describe("Card sold", () => {
   it("states the price and the split, then the payout as the bottom line", () => {
     const words = text(

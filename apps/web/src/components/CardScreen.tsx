@@ -8,8 +8,10 @@ import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import { fetchLoanForCard } from "@/lib/loans";
+import { readMayLand } from "@/lib/readLanding";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
+import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { fetchCardInfo } from "@/lib/useYours";
 import { CardBets } from "./BetReceipt";
 import { Button } from "./Button";
@@ -36,9 +38,12 @@ export function CardScreen({ card }: { card: string }) {
   const { wallet } = useWallet();
   const viewer = wallet?.address;
   const [loaded, setLoadedNow] = useState<Loaded>();
+  useScrollTopOnChange(loaded?.kind);
   const [failed, setFailed] = useState(false);
 
   const latest = useRef(0);
+  /** A borrow's wait is on the stage: it ends by its own hand-over, not by a read. */
+  const waiting = useRef(false);
   /** The screen is showing the Card from what the rip knew; a read that fails must not take it away. */
   const fromRip = useRef(false);
   /** Something is on screen already: a later read that fails (the Solana network busy) leaves it there. */
@@ -46,7 +51,7 @@ export function CardScreen({ card }: { card: string }) {
   const load = useCallback(async () => {
     const ticket = ++latest.current; // a slower, older read must not replace a newer one
     const setLoaded = (next: Loaded) => {
-      if (ticket !== latest.current) return;
+      if (ticket !== latest.current || !readMayLand(next, waiting.current)) return;
       shown.current = true;
       setFailed(false);
       setLoadedNow(next);
@@ -173,6 +178,9 @@ export function CardScreen({ card }: { card: string }) {
           resume={loaded.resume}
           borrowable={loaded.borrowable}
           onChanged={() => load()}
+          onWaiting={(on) => {
+            waiting.current = on;
+          }}
           onLoanOpen={(then) => {
             latest.current++; // a read still under way saw the Card before the Loan: it must not land
             shown.current = true;
