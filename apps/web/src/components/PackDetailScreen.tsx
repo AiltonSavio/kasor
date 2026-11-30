@@ -117,7 +117,12 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
             <PackPageSkeleton />
           ) : (
             <>
-              <p className="packs-empty">This pack is not available right now.</p>
+              {error ? (
+                // The refused pack has left the list: its page keeps the reason and the next pack to try.
+                <RipRefusal error={error} offer={offer} />
+              ) : (
+                <p className="packs-empty">This pack is not available right now.</p>
+              )}
               <Button href={HOME}>Back to the packs</Button>
             </>
           )}
