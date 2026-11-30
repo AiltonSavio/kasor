@@ -79,8 +79,8 @@ export function OwnedCard({
   // ticket opens and closes, so the three choices are still there when the Player comes back.
   const [justRipped, setJustRipped] = useState(false);
   useEffect(() => {
-    if (takeJustRipped(sessionStorage, reveal.card.address)) setJustRipped(true);
-  }, [reveal.card.address]);
+    if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
+  }, [reveal.card.address, wallet?.address]);
   // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.
   const [wait, setWait] = useState<{
     state: WaitState;

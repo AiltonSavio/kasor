@@ -53,19 +53,29 @@ describe("right after a rip the Card offers three choices", () => {
 describe("the rip leaves a one-time flag for the Card it delivered", () => {
   it("is true once for that Card and never for another Card, a reload or a later visit", () => {
     const store = memory();
-    markJustRipped(store, "CardA");
-    expect(takeJustRipped(store, "CardB")).toBe(false);
-    expect(takeJustRipped(store, "CardA")).toBe(true);
-    expect(takeJustRipped(store, "CardA")).toBe(false);
+    markJustRipped(store, "CardA", "Ana");
+    expect(takeJustRipped(store, "CardB", "Ana")).toBe(false);
+    expect(takeJustRipped(store, "CardA", "Ana")).toBe(true);
+    expect(takeJustRipped(store, "CardA", "Ana")).toBe(false);
   });
 
   it("the Card's screen can ask whether it was just ripped without using the flag up", () => {
     const store = memory();
-    markJustRipped(store, "CardA");
-    expect(isJustRipped(store, "CardA")).toBe(true);
-    expect(isJustRipped(store, "CardB")).toBe(false);
-    expect(takeJustRipped(store, "CardA")).toBe(true);
-    expect(isJustRipped(store, "CardA")).toBe(false);
+    markJustRipped(store, "CardA", "Ana");
+    expect(isJustRipped(store, "CardA", "Ana")).toBe(true);
+    expect(isJustRipped(store, "CardB", "Ana")).toBe(false);
+    expect(takeJustRipped(store, "CardA", "Ana")).toBe(true);
+    expect(isJustRipped(store, "CardA", "Ana")).toBe(false);
+  });
+
+  it("belongs to the wallet that ripped: after a wallet switch Ben is not told Ana's Card was just ripped", () => {
+    const store = memory();
+    markJustRipped(store, "CardA", "Ana");
+    expect(isJustRipped(store, "CardA", "Ben")).toBe(false);
+    expect(takeJustRipped(store, "CardA", "Ben")).toBe(false);
+    expect(isJustRipped(store, "CardA", undefined)).toBe(false);
+    // Ana's own flag is still there when she comes back
+    expect(takeJustRipped(store, "CardA", "Ana")).toBe(true);
   });
 
   it("survives blocked storage: no flag, the usual two actions", () => {
@@ -80,8 +90,8 @@ describe("the rip leaves a one-time flag for the Card it delivered", () => {
         throw new Error("blocked");
       },
     };
-    expect(() => markJustRipped(blocked, "A")).not.toThrow();
-    expect(isJustRipped(blocked, "A")).toBe(false);
-    expect(takeJustRipped(blocked, "A")).toBe(false);
+    expect(() => markJustRipped(blocked, "A", "Ana")).not.toThrow();
+    expect(isJustRipped(blocked, "A", "Ana")).toBe(false);
+    expect(takeJustRipped(blocked, "A", "Ana")).toBe(false);
   });
 });

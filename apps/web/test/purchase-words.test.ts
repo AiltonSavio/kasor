@@ -1,0 +1,90 @@
+// Ticket 61: what a Player reads about a paid pack comes from the server's row only, one sentence per state.
+import { describe, expect, it } from "vitest";
+import { mergePurchases, purchaseNotice, serverCards, unfinishedPurchase } from "../src/lib/purchaseWords";
+import { CARD, view, withCard } from "./support/packServer";
+
+const NOW = 1_000_000;
+
+describe("the sentence for a purchase", () => {
+  it("is 'still being confirmed' until the payment is seen confirmed without error", () => {
+    expect(purchaseNotice(view(), NOW)?.text).toBe(
+      "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.",
+    );
+    expect(purchaseNotice(view({ chain: { seen: "confirmed", error: true } }), NOW)?.text).toMatch(
+      /still being confirmed/,
+    );
+  });
+
+  it("is 'payment is confirmed' once it is, and shows the payment after ten minutes", () => {
+    const confirmed = view({ chain: { seen: "confirmed", error: false }, signature: "sig", acceptedAt: NOW });
+    expect(purchaseNotice(confirmed, NOW + 60_000)).toEqual({
+      text: "Your last payment is confirmed. The pack will appear here as soon as Collector Crypt opens it.",
+      signature: undefined,
+    });
+    expect(purchaseNotice({ ...confirmed, payment: "paid" }, NOW + 11 * 60_000)).toMatchObject({
+      signature: "sig",
+    });
+  });
+
+  it("names an overdue pack and a refunded one, each with its link", () => {
+    const paid = view({ payment: "paid", signature: "sig", locksWallet: false, overdue: true });
+    expect(purchaseNotice(paid, NOW)).toEqual({
+      text: "Collector Crypt has not opened this pack. Here is your payment.",
+      signature: "sig",
+    });
+    expect(purchaseNotice({ ...paid, resolution: "refunded", resolutionSignature: "refund" }, NOW)).toEqual({
+      text: "Collector Crypt refunded this pack.",
+      signature: "refund",
+    });
+  });
+
+  it("says nothing once the Card is there, delivered or still being finalized", () => {
+    expect(purchaseNotice(withCard(), NOW)).toBeUndefined();
+    expect(purchaseNotice(withCard("https://x/a", false), NOW)).toBeUndefined();
+    expect(purchaseNotice({ ...withCard(), overdue: true }, NOW)).toBeUndefined();
+  });
+
+  it("never uses a word a Player must not read", () => {
+    const states = [
+      view(),
+      view({ payment: "paid" }),
+      view({ payment: "paid", overdue: true }),
+      view({ payment: "paid", resolution: "written-off", overdue: true }),
+    ];
+    for (const state of states)
+      expect(purchaseNotice(state, NOW)?.text).not.toMatch(
+        /forfeit|pNFT|Core|Metaplex|Draw|Reclaim|simulated|memo/i,
+      );
+  });
+});
+
+describe("what counts as unfinished, and which Cards the server knows", () => {
+  it("a payment in flight and a paid pack with no Card are unfinished; a Card or a resolution is not", () => {
+    expect(unfinishedPurchase(view())).toBe(true);
+    expect(unfinishedPurchase(view({ payment: "paid", overdue: true, locksWallet: false }))).toBe(true);
+    expect(unfinishedPurchase(withCard())).toBe(false);
+    expect(unfinishedPurchase(view({ payment: "paid", resolution: "refunded" }))).toBe(false);
+  });
+
+  it("lists the server's Cards that the screen does not already show", () => {
+    const list = [withCard(), view()];
+    expect(serverCards(list, new Set())).toEqual([
+      { address: CARD, name: "Zoro", imageUrl: "https://x/a", final: true },
+    ]);
+    expect(serverCards(list, new Set([CARD]))).toEqual([]);
+  });
+});
+
+describe("answers out of order", () => {
+  const fresh = { network: "devnet", wallet: "Ana", seq: 9, purchases: [view()] };
+  it("keeps the newer list when an older one arrives late, so an old empty list cannot erase a pending pack", () => {
+    expect(mergePurchases(fresh, { ...fresh, seq: 4, purchases: [] }, "Ana", "devnet")).toBe(fresh);
+    const newer = { ...fresh, seq: 12, purchases: [] };
+    expect(mergePurchases(fresh, newer, "Ana", "devnet")).toBe(newer);
+    expect(mergePurchases(undefined, fresh, "Ana", "devnet")).toBe(fresh);
+  });
+  it("drops an answer for another wallet or network", () => {
+    expect(mergePurchases(fresh, { ...fresh, seq: 20, wallet: "Ben" }, "Ana", "devnet")).toBe(fresh);
+    expect(mergePurchases(undefined, { ...fresh, network: "mainnet" }, "Ana", "devnet")).toBeUndefined();
+  });
+});

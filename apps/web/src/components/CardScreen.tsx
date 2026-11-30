@@ -120,7 +120,7 @@ export function CardScreen({ card }: { card: string }) {
     // from Collector Crypt's own answers a moment ago), so the pack can land on it at once; the chain is read behind it and
     // corrects the screen if anything differs. Every other visit reads the chain first. Borrowing and selling check the Card
     // again themselves before anything is signed.
-    const ripped = viewer && isJustRipped(sessionStorage, card) ? stashedReveal(card) : undefined;
+    const ripped = isJustRipped(sessionStorage, card, viewer) ? stashedReveal(card) : undefined;
     fromRip.current = ripped !== undefined;
     shown.current = false;
     setFailed(false);

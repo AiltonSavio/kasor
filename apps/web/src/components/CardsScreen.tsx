@@ -17,11 +17,13 @@ import { betOutcome } from "@/lib/predict/outcome";
 import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
+import { unfinishedPurchase } from "@/lib/purchaseWords";
 import { saveReceipt } from "@/lib/receipts";
 import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
+import { usePurchases } from "@/lib/usePurchases";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
@@ -29,6 +31,7 @@ import { Button } from "./Button";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
+import { PendingPacks } from "./PendingPacks";
 import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { Tile } from "./Tile";
@@ -42,6 +45,7 @@ const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 export function CardsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
   const { yours, error } = useYours(wallet?.address);
+  const { purchases } = usePurchases(wallet?.address);
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
@@ -348,6 +352,18 @@ export function CardsScreen() {
   const main = useRef<HTMLElement>(null);
   useListSizes(main, yours !== undefined ? wallet?.address : undefined);
   const positions = totals.positions;
+  // What the server knows from this wallet's packs that no row here shows yet: a pack still opening, a Card just delivered.
+  const shownCards = new Set<string>([
+    ...rows.flatMap((r) => (r.kind === "loose-bet" ? [] : [r.card as string])),
+    ...sold.map((r) => r.card),
+  ]);
+  const fromPacks = wallet ? (
+    <PendingPacks purchases={purchases ?? []} shown={shownCards} now={now.getTime()} />
+  ) : null;
+  const packsKnown = purchases !== undefined;
+  const packsPending = (purchases ?? []).some(
+    (p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)),
+  );
   const positionsState = positionState(positions);
 
   return (
@@ -376,6 +392,11 @@ export function CardsScreen() {
           ) : (
             <SkeletonFromLastVisit wallet={wallet.address} />
           )
+        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && packsPending ? (
+          fromPacks
+        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && !packsKnown ? (
+          // no invitation to rip before the server has said whether a pack is still opening
+          <SkeletonFromLastVisit wallet={wallet.address} />
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">
             <div className="empty-packs" aria-hidden="true">
@@ -404,6 +425,7 @@ export function CardsScreen() {
                 value={`${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`}
               />
             </div>
+            {fromPacks}
             <div className="content-in">
               <YoursList rows={named} now={nowSeconds} />
             </div>

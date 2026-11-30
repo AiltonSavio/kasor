@@ -1,0 +1,63 @@
+// What a Player reads about a paid pack, from the server's row and nothing else (ticket 61).
+import type { PurchaseView } from "./purchaseView";
+
+export type PurchaseList = { network: string; wallet: string; seq: number; purchases: PurchaseView[] };
+
+const CONFIRMING =
+  "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.";
+const CONFIRMED =
+  "Your last payment is confirmed. The pack will appear here as soon as Collector Crypt opens it.";
+const NOT_OPENED = "Collector Crypt has not opened this pack. Here is your payment.";
+const REFUNDED = "Collector Crypt refunded this pack.";
+/** After this long with a confirmed payment and no Card, the payment itself is shown. */
+const SHOW_PAYMENT_AFTER_MS = 10 * 60_000;
+
+/** The one sentence for a Purchase, with the transaction to link when there is one; nothing once the Card is there. */
+export function purchaseNotice(
+  p: PurchaseView,
+  now: number,
+): { text: string; signature: string | undefined } | undefined {
+  if (p.card) return undefined;
+  if (p.resolution === "refunded") return { text: REFUNDED, signature: p.resolutionSignature };
+  if (p.payment === "paid" && (p.overdue || p.resolution))
+    return { text: NOT_OPENED, signature: p.signature };
+  if (p.payment !== "accepted" && p.payment !== "paid") return undefined;
+  const confirmed =
+    p.payment === "paid" ||
+    ((p.chain.seen === "confirmed" || p.chain.seen === "finalized") && !p.chain.error);
+  if (!confirmed) return { text: CONFIRMING, signature: undefined };
+  const waited = now - (p.acceptedAt ?? p.createdAt) > SHOW_PAYMENT_AFTER_MS;
+  return { text: CONFIRMED, signature: waited ? p.signature : undefined };
+}
+
+/** A payment in flight, or a paid pack with no Card and no resolution: Your Cards must not invite another Rip. */
+export function unfinishedPurchase(p: PurchaseView): boolean {
+  return !p.card && !p.resolution && (p.payment === "accepted" || p.payment === "paid");
+}
+
+/** The Cards the server knows this wallet got from packs, less those the screen already shows a row for. */
+export function serverCards(
+  purchases: readonly PurchaseView[],
+  shown: ReadonlySet<string>,
+): { address: string; name: string; imageUrl: string | undefined; final: boolean }[] {
+  return purchases.flatMap((p) =>
+    p.card && !shown.has(p.card.address)
+      ? [{ address: p.card.address, name: p.card.name, imageUrl: p.card.imageUrl, final: p.card.final }]
+      : [],
+  );
+}
+
+/**
+ * The list to keep when an answer arrives: never one for another wallet or network, and never an older one over a newer
+ * (the server counts every change in `seq`).
+ */
+export function mergePurchases(
+  current: PurchaseList | undefined,
+  arrived: PurchaseList,
+  wallet: string,
+  network: string,
+): PurchaseList | undefined {
+  if (arrived.wallet !== wallet || arrived.network !== network) return current;
+  if (current && current.wallet === wallet && arrived.seq < current.seq) return current;
+  return arrived;
+}

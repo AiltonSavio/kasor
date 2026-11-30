@@ -61,7 +61,7 @@ export function checkDelivery(tx: unknown, expected: DeliveryExpectation): Deliv
 
   const accounts = list(transfer?.accounts);
   if (transfer?.programId === CORE) {
-    if (transfer.data !== CORE_TRANSFER_DATA) return no("the Core instruction is not a transfer", true);
+    if (transfer.data !== CORE_TRANSFER_DATA) return no("the asset instruction is not a transfer", true);
     if (accounts[0] !== expected.card) return no("the transfer moves another Card");
     if (accounts[4] !== expected.wallet) return no("the transfer's new owner is not the Purchase's wallet");
     return { ok: true, slot: root.slot };
