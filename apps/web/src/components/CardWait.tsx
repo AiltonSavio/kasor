@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { focusQuietly } from "@/lib/quietFocus";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 
-/** A way on from the wait; `link` draws it as a plain text link (the least of three). */
+/** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down). */
 export type WaitAction = { label: string; onClick: () => void; link?: boolean };
 
 /**
@@ -28,6 +28,7 @@ export function CardWait({
   figures,
   owedSplit,
   actions,
+  onFreshPrice,
 }: {
   state: WaitState;
   kind: "bet" | "trade";
@@ -41,10 +42,22 @@ export function CardWait({
   figures?: string[];
   /** After a failure that left a Loan: what repaying it is made of, "$15.61 borrowed + $0.15 fee". */
   owedSplit?: string;
-  /** The ways on once the run has ended, primary first. */
+  /** The ways on, primary first: once the run has ended, and Back while it waits for a fresh price. */
   actions: WaitAction[];
+  /** Called once when a refusal's fresh price is ready while this wait is still on screen: the borrow goes on by itself. */
+  onFreshPrice?: () => void;
 }) {
-  const words = waitWords(state, { kind, amount, walletName });
+  const freshPriceAt = state.phase === "done" ? undefined : state.freshPriceAt;
+  const now = useSecondTick(freshPriceAt !== undefined);
+  const words = waitWords(state, { kind, amount, walletName, now });
+  const retryAt = state.phase === "failed" ? state.freshPriceAt : undefined;
+  const retry = useRef(onFreshPrice);
+  retry.current = onFreshPrice;
+  useEffect(() => {
+    if (retryAt === undefined) return;
+    const t = setTimeout(() => retry.current?.(), Math.max(0, retryAt - Date.now()));
+    return () => clearTimeout(t);
+  }, [retryAt]);
   const dots = dotsOf(state);
   const secured = dots[0] === "done";
   const placed = state.phase === "done";
@@ -136,13 +149,13 @@ export function CardWait({
             ))}
           </p>
         ) : null}
-        {ended && actions.length ? (
+        {actions.length ? (
           <div className="card-wait-actions">
             {actions.map((a, i) => (
               <Button
                 key={a.label}
-                variant={i === 0 ? "primary" : a.link ? "quiet" : "secondary"}
-                size={i === 0 ? "default" : a.link ? "text" : "compact"}
+                variant={a.link ? "quiet" : i === 0 ? "primary" : "secondary"}
+                size={a.link ? "text" : i === 0 ? "default" : "compact"}
                 onClick={a.onClick}
               >
                 {a.label}
@@ -154,4 +167,16 @@ export function CardWait({
     </div>,
     document.body,
   );
+}
+
+/** The time now (ms), read again every second while `on`, so a countdown on screen moves. */
+function useSecondTick(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(t);
+  }, [on]);
+  return now;
 }

@@ -2,9 +2,9 @@
 
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { feeFor } from "@/lib/borrow";
-import { type BorrowOutcome, canContinueAfter, runBorrow } from "@/lib/borrowRun";
+import { type BorrowOutcome, continueAfter, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
@@ -95,11 +95,18 @@ export function OwnedCard({
     retry?: Extract<BorrowOutcome, { betFailed: string }>["retry"];
     /** A borrow that stopped with the Card in its Custody: the choice to run again from there. */
     again?: Parameters<typeof runBorrow>[0]["choice"];
+    /** The terms moved since the ticket showed them: Continue opens the ticket again on terms read afresh. */
+    newTerms?: boolean;
   }>();
   // The Card went into its Custody on this screen: it shows as deposited from then on, even when the read that would say so
   // fails, so a stopped borrow never falls back to Keep, Sell and Borrow.
   const [depositedHere, setDepositedHere] = useState(false);
   const inCustody = resume || depositedHere;
+  // Stops a borrow that waits for Collector Crypt's fresh price: Back on the wait, or this screen closing.
+  const stopRun = useRef<AbortController>(undefined);
+  useEffect(() => () => stopRun.current?.abort(), []);
+  // One borrow at a time: Continue pressed twice, or racing the automatic retry, starts one run.
+  const running = useRef(false);
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
@@ -229,8 +236,22 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
-  const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"]) => {
-    if (!wallet || !limits) return;
+  /** `retried`: this run is the automatic retry after a spent price; a second refusal then waits for Continue. */
+  const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
+    if (!wallet || !limits || running.current) return;
+    running.current = true;
+    try {
+      await runOnce(wallet, limits, choice, retried);
+    } finally {
+      running.current = false;
+    }
+  };
+  const runOnce = async (
+    wallet: NonNullable<ReturnType<typeof useWallet>["wallet"]>,
+    limits: LimitsRead,
+    choice: Parameters<typeof runBorrow>[0]["choice"],
+    retried: boolean,
+  ) => {
     setBusy(true);
     setError(undefined);
     const amount = formatUsdc(choice.principal);
@@ -246,6 +267,8 @@ export function OwnedCard({
       principal: choice.principal,
       owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
     });
+    const stop = new AbortController();
+    stopRun.current = stop;
     const outcome = await runBorrow({
       wallet,
       limits,
@@ -254,8 +277,23 @@ export function OwnedCard({
       choice,
       onProgress: (p) => step({ type: "progress", ...p }),
       confirmBet: askBet,
+      signal: stop.signal,
     });
     setBusy(false);
+    // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
+    // Return the Card: the words of every such stop name Continue.
+    const landDeposited = async () => {
+      setSheet(false);
+      if (inCustody) return;
+      setDepositedHere(true);
+      // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
+      await Promise.resolve(onChanged()).catch(() => undefined);
+    };
+    if (!outcome.ok && outcome.stopped) {
+      // Back while it waited for a fresh price: the wait is closed already
+      if (outcome.deposited) await landDeposited();
+      return;
+    }
     if (outcome.ok && outcome.betFailed !== undefined) {
       setWait((w) => (w ? { ...w, retry: outcome.retry } : w));
       step({ type: "failed", borrowed: true, message: outcome.betFailed });
@@ -271,16 +309,20 @@ export function OwnedCard({
       step({ type: "done" });
       return;
     }
-    if (canContinueAfter(outcome)) setWait((w) => (w ? { ...w, again: choice } : w));
-    step({ type: "failed", borrowed: false, message: outcome.message });
+    const next = continueAfter(outcome);
+    if (next === "run-again") setWait((w) => (w ? { ...w, again: choice } : w));
+    if (next === "new-terms") {
+      // the ticket's figures are stale: it closes, and opens again only on limits read afresh
+      setWait((w) => (w ? { ...w, newTerms: true } : w));
+      setLimits(undefined);
+      setSheet(false);
+    }
+    // one automatic retry per borrow: refused again, the price may keep running out (a clock far off), so Continue decides
+    const freshPriceAt = retried ? undefined : outcome.freshPriceAt;
+    step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt });
     setError(outcome.message);
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
-    if (outcome.deposited && !inCustody) {
-      setDepositedHere(true);
-      setSheet(false);
-      // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
-      await Promise.resolve(onChanged()).catch(() => undefined);
-    }
+    if (outcome.deposited) await landDeposited();
   };
 
   const giveBack = async () => {
@@ -328,9 +370,24 @@ export function OwnedCard({
       case "not-now":
         return { label: "Not now", onClick: () => goToCard(), link: true };
       case "continue":
-        return { label: "Continue", onClick: () => (w.again ? void borrow(w.again) : undefined) };
+        return {
+          label: "Continue",
+          onClick: () => {
+            if (w.again) return void borrow(w.again);
+            setWait(undefined);
+            void openTicket();
+          },
+        };
       case "back":
-        return { label: "Back", onClick: () => setWait(undefined) };
+        return {
+          label: "Back",
+          // while the wait counts down, Back is the quiet way out under it, not the screen's main button
+          link: w.state.phase === "running",
+          onClick: () => {
+            stopRun.current?.abort();
+            setWait(undefined);
+          },
+        };
     }
   };
   const waitLayer = wait ? (
@@ -349,8 +406,11 @@ export function OwnedCard({
       }
       actions={waitActions(wait.state, {
         betRetry: wait.retry !== undefined,
-        canContinue: wait.again !== undefined,
+        canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
+      onFreshPrice={
+        wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>, true) : undefined
+      }
     />
   ) : null;
 
