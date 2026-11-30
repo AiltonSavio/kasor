@@ -54,7 +54,7 @@ export type ShareFacts = {
   cardName: string;
   /** The Loan's principal; undefined when this browser does not remember it. */
   borrowed: bigint | undefined;
-  /** The borrow fee paid on it, taken from the profit. */
+  /** The borrow fee paid on it, taken from the profit; without it no profit is claimed. */
   fee?: bigint;
   outcome: { kind: "kept" } | { kind: "sold"; price: bigint };
   venue?: ShareVenue;
@@ -76,13 +76,15 @@ export type ShareLines = {
 };
 
 /**
- * The words of a Rip + Trade card. The profit is the trade's or bet's result less the borrow fee, and is claimed only when it
- * is at least a cent; a practice result says "practice profit", and the tags name practice and devnet, so the card never passes
+ * The words of a Rip + Trade card. The profit is the trade's or bet's result less the borrow fee, and is claimed only when the
+ * fee is known and the profit is at least a cent; a practice result says "practice profit", and the tags name practice and devnet, so the card never passes
  * for real money.
  */
 export function shareLines(facts: ShareFacts): ShareLines {
   const { venue } = facts;
-  const profit = venue?.result === undefined ? undefined : venue.result - (facts.fee ?? 0n);
+  // without the fee the profit could be overstated, so none is claimed
+  const profit =
+    venue?.result === undefined || facts.fee === undefined ? undefined : venue.result - facts.fee;
   const gained = profit !== undefined && resultTone(profit) === "profit";
   const lead =
     facts.outcome.kind === "kept" ? "Kept the slab" : `Sold the slab for ${formatCents(facts.outcome.price)}`;
@@ -119,7 +121,7 @@ export function shareLines(facts: ShareFacts): ShareLines {
 export const SHARE_WIDTH = 1200;
 export const SHARE_HEIGHT = 630;
 
-/** The app's own colours (globals.css), since a canvas cannot read CSS variables. */
+/** The app's colours as in globals.css, fixed here so the card looks the same in every browser and in tests. */
 export const SHARE_COLOURS = {
   ground: "#07090c",
   glass: "#11161c",

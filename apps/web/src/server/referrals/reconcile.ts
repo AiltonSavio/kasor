@@ -18,6 +18,9 @@ export type PurchaseFacts = {
 /** A finalized transaction on a Loan. */
 export type LandedTx = { messageHash: string; failed: boolean; blockTime: number };
 
+/** A rip whose Purchase is not in the record this long after its reservation is dropped. */
+export const PURCHASE_MISSING_MS = 86_400_000;
+
 /** How far a block's time may sit before our server's clock. */
 const CLOCK_MARGIN_SECS = 120;
 
@@ -43,7 +46,14 @@ export async function reconcileReferrals(deps: {
   const purchases = rips.length > 0 ? await deps.readPurchases(rips.map((r) => r.key)) : new Map();
   for (const r of rips) {
     const p = purchases.get(r.key);
-    if (!p) continue;
+    if (!p) {
+      // bound at its reservation in this server's own file, so it is there unless the file was replaced
+      if (now() - r.boundAt >= PURCHASE_MISSING_MS) {
+        store.drop("rip", r.key, "no such Purchase");
+        dropped++;
+      }
+      continue;
+    }
     const dead = p.wallet !== r.wallet || p.resolved || p.payment === "failed" || p.payment === "expired";
     if (dead) {
       store.drop(

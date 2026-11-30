@@ -85,6 +85,7 @@ describe("the words on a Rip + Trade card", () => {
     const won = shareLines({
       cardName: "Pikachu",
       borrowed: 10n * USDC,
+      fee: 0n,
       outcome: { kind: "kept" },
       venue: { kind: "bet", title: "YES · Will SOL close above $200?", result: 6n * USDC, practice: false },
       devnet: false,
@@ -105,6 +106,19 @@ describe("the words on a Rip + Trade card", () => {
     expect(open.headline).toBe("Kept the slab");
     expect(open.rows[2]).toEqual({ label: "NO · Rain?", value: "Open" });
     expect(open.tags).toEqual(["Practice bet", "Devnet"]);
+  });
+
+  it("claims no profit when the borrow fee is not known, so the profit is never overstated", () => {
+    // a sold bet's Loan: this browser does not remember the principal, so the fee cannot be taken off
+    const lines = shareLines({
+      cardName: "Pikachu",
+      borrowed: undefined,
+      outcome: { kind: "sold", price: 40n * USDC },
+      venue: { kind: "bet", title: "YES · Rain?", result: 6n * USDC, practice: false },
+      devnet: false,
+    });
+    expect(lines.headline).toBe("Sold the slab for $40.00");
+    expect(lines.rows[1]).toEqual({ label: "YES · Rain?", value: "+$6.00", tone: "profit" });
   });
 
   it("leaves out what this browser does not know", () => {

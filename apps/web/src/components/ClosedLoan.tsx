@@ -79,9 +79,9 @@ export function ClosedLoan(p: {
   }
   // A Loan that ended with the Player keeping the Card or selling it can be shared; one that became ours cannot.
   const devnet = NETWORK === "devnet";
-  let shared: ShareFacts | undefined;
+  let shareFacts: ShareFacts | undefined;
   if (sale)
-    shared = closedFacts({
+    shareFacts = closedFacts({
       cardName: p.name,
       principal: p.principal,
       end: { kind: "sold", price: sale.price, received: sale.toPlayer },
@@ -89,7 +89,7 @@ export function ClosedLoan(p: {
       devnet,
     });
   else if (p.exit?.kind === "reclaimed" && p.exitRead && p.mine && p.exit.paid > 0n)
-    shared = closedFacts({
+    shareFacts = closedFacts({
       cardName: p.name,
       principal: p.principal,
       end: { kind: "repaid", repaid: p.exit.paid },
@@ -130,7 +130,7 @@ export function ClosedLoan(p: {
             </Button>
           ) : null}
           <DoneButton href="/" secondary={p.claimable > 0n} />
-          {shared ? <ShareCardButton card={p.card} imageUrl={p.imageUrl} facts={shared} /> : null}
+          {shareFacts ? <ShareCardButton card={p.card} imageUrl={p.imageUrl} facts={shareFacts} /> : null}
         </>
       }
     >

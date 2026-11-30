@@ -6,7 +6,7 @@
 //     [--from 2026-12-01] [--to 2027-01-01]
 import { NETWORK, type Network } from "../src/lib/config";
 import { formatExact } from "../src/lib/money";
-import { openReferralStore } from "../src/server/referrals/store";
+import { openReferralStore, type ReferralStatus } from "../src/server/referrals/store";
 import { referralTotals } from "../src/server/referrals/totals";
 
 function arg(name: string): string | undefined {
@@ -28,7 +28,7 @@ if (Number.isNaN(from) || Number.isNaN(to)) {
 
 const store = openReferralStore({ file, network: NETWORK as Network });
 const all = store.list();
-const count = (status: string) => all.filter((r) => r.status === status).length;
+const count = (status: ReferralStatus) => all.filter((r) => r.status === status).length;
 console.log(`${NETWORK}: ${count("credited")} credited, ${count("pending")} pending, ${count("void")} dropped.`);
 console.log(`Completed from ${new Date(from).toISOString()} to ${new Date(to).toISOString()}:`);
 const totals = referralTotals(all, { from, to });

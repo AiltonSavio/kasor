@@ -171,6 +171,17 @@ describe("crediting a rip", () => {
   });
 });
 
+describe("a rip whose Purchase is not in the record", () => {
+  it("waits a day, then is dropped", async () => {
+    bindRip(store, { ref: "cardsio", wallet: ANA, purchaseId: "gone" }, now);
+    await reconcile({});
+    expect(store.list()[0]?.status).toBe("pending");
+    now += 24 * HOUR;
+    await reconcile({});
+    expect(store.list()[0]).toMatchObject({ status: "void", voidReason: "no such Purchase" });
+  });
+});
+
 describe("crediting a borrow", () => {
   it("credits the principal and the fee when the attested Draw is finalized", async () => {
     bindDraw(store, { ref: "ana", outcome: attested(drawWire(1)) }, now);

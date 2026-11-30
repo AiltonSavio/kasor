@@ -21,7 +21,7 @@ export function bindRip(
   input: { ref: unknown; wallet: string; purchaseId: string },
   now = Date.now(),
 ): boolean {
-  const code = parseRefCode(typeof input.ref === "string" ? input.ref : undefined);
+  const code = parseRefCode(input.ref);
   if (!store || !code) return false;
   return store.bind({ kind: "rip", key: input.purchaseId, code, wallet: input.wallet, at: now });
 }
@@ -38,7 +38,7 @@ export function bindDraw(
   input: { ref: unknown; outcome: AttestedDraw },
   now = Date.now(),
 ): boolean {
-  const code = parseRefCode(typeof input.ref === "string" ? input.ref : undefined);
+  const code = parseRefCode(input.ref);
   if (!store || !code) return false;
   const { outcome } = input;
   const terms = outcome.draw;

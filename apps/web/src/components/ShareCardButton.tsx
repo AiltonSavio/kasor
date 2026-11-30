@@ -104,35 +104,33 @@ export function ShareCardButton({
       {image
         ? createPortal(
             <Dialog open title="Share your result" onClose={close}>
-              {image ? (
-                <div className="share-card">
-                  {/* biome-ignore lint/performance/noImgElement: a PNG drawn in this browser, shown before it is saved */}
-                  <img
-                    className="share-preview"
-                    src={image.url}
-                    alt={lines.headline}
-                    width={1200}
-                    height={630}
-                  />
-                  <div className="actions">
-                    <a
-                      className={buttonClass({ variant: "primary" })}
-                      href={image.url}
-                      download={fileName(card)}
-                    >
-                      Download image
-                    </a>
-                    <Button variant="secondary" onClick={copyImage}>
-                      {copy === "copied" ? "Copied" : "Copy image"}
-                    </Button>
-                  </div>
-                  {copy === "refused" ? (
-                    <p className="rcpt-note" role="status">
-                      This browser could not copy the image. Download it instead.
-                    </p>
-                  ) : null}
+              <div className="share-card">
+                {/* biome-ignore lint/performance/noImgElement: a PNG drawn in this browser, shown before it is saved */}
+                <img
+                  className="share-preview"
+                  src={image.url}
+                  alt={lines.headline}
+                  width={1200}
+                  height={630}
+                />
+                <div className="actions">
+                  <a
+                    className={buttonClass({ variant: "primary" })}
+                    href={image.url}
+                    download={fileName(card)}
+                  >
+                    Download image
+                  </a>
+                  <Button variant="secondary" onClick={copyImage}>
+                    {copy === "copied" ? "Copied" : "Copy image"}
+                  </Button>
                 </div>
-              ) : null}
+                {copy === "refused" ? (
+                  <p className="rcpt-note" role="status">
+                    This browser could not copy the image. Download it instead.
+                  </p>
+                ) : null}
+              </div>
             </Dialog>,
             document.body,
           )
