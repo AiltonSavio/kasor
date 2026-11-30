@@ -44,7 +44,9 @@ import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { CONNECTION_LOST, GENERIC_FAILURE, NETWORK_BUSY } from "@/lib/rpcRetry";
+import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait";
 import { saleOffer } from "@/lib/sale";
+import { RUN_STEP_WORDS } from "@/lib/stepWords";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
@@ -405,6 +407,40 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           onBack={() => {}}
         />
       </div>
+    );
+  }
+  const runName = /^wait-(sell|repay|giveup|collect)-(running|paying|done|failed)$/.exec(name);
+  if (runName) {
+    // The wait of Sell, Repay, Give up and Collect: wait-<sell|repay|giveup|collect>-<running|paying|done|failed>.
+    // `running` is the first step, `paying` the last one still in progress.
+    const run = runName[1] as RunKind;
+    const at = runName[2];
+    const last = RUN_STEP_WORDS[run].length - 1;
+    const events: RunEvent[] =
+      at === "running"
+        ? []
+        : at === "paying"
+          ? [{ type: "progress", step: last, approving: false }]
+          : at === "done"
+            ? [{ type: "progress", step: last, approving: false }, { type: "done" }]
+            : [{ type: "failed", message: "You declined in your wallet." }];
+    return (
+      <CardWait
+        state={events.reduce(runReduce, startRun(run))}
+        amount={run === "repay" ? "$10.10" : "$9.90"}
+        walletName="Phantom"
+        card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+        actions={
+          at === "done"
+            ? [{ label: "See your receipt", onClick: () => {} }]
+            : at === "failed"
+              ? [
+                  { label: "Try again", onClick: () => {} },
+                  { label: "Back", onClick: () => {}, link: true },
+                ]
+              : []
+        }
+      />
     );
   }
   if (name.startsWith("wait-")) {

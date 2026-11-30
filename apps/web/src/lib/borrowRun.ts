@@ -60,6 +60,32 @@ export type BorrowOutcome =
     };
 
 /**
+ * What a bet that was not placed leaves behind. When the Player left the wait it is not a failure: nothing is stored, and the run
+ * reports a stop (the Loan has paid out, the Card is deposited). Otherwise the failure is stored in the Player's words and the bet
+ * can be tried again.
+ */
+export function settleFailedBet(input: {
+  placed: { message: string };
+  /** The Player pressed Back on the wait (closing the screen is not leaving: that run's failure is still the Player's to see). */
+  left: boolean;
+  save: (bet: StoredBet) => void;
+  ref: { card: string; loanNumber: bigint };
+  owner: string;
+  retry: { loanNumber: bigint; pick: BetPick; title: string };
+}): BorrowOutcome {
+  if (input.left) {
+    return { ok: false, deposited: true, message: "The borrow was stopped.", stopped: true };
+  }
+  input.save({
+    kind: "failed",
+    ...input.ref,
+    owner: input.owner,
+    message: input.placed.message,
+  } as StoredBet);
+  return { ok: true, betFailed: input.placed.message, retry: input.retry };
+}
+
+/**
  * Whether a borrow that stopped can be run again from where it is: the Card is in its Custody and nothing said it cannot be
  * borrowed against (a read that failed, a busy network). A refusal is not continued: the Card's screen offers taking it back.
  */
@@ -246,6 +272,8 @@ export async function runBorrow(input: {
   clock?: QuoteClock;
   /** Stops the run while it waits for a fresh price (Back, or the screen closing). */
   signal?: AbortSignal;
+  /** True once the Player pressed Back on the wait while the wallet was asked (not when the screen merely closed). */
+  left?: () => boolean;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, onProgress, signal } = input;
   const clock = input.clock ?? realClock;
@@ -396,17 +424,14 @@ export async function runBorrow(input: {
         deps: input.betDeps,
       });
       if (!placed.ok) {
-        (input.betDeps?.save ?? saveBet)({
-          kind: "failed",
-          ...ref,
+        return settleFailedBet({
+          placed,
+          left: input.left?.() ?? false,
+          save: input.betDeps?.save ?? saveBet,
+          ref,
           owner: wallet.address,
-          message: placed.message,
-        });
-        return {
-          ok: true,
-          betFailed: placed.message,
           retry: { loanNumber: loan.loanNumber, pick: choice.pick, title: choice.title },
-        };
+        });
       }
       return { ok: true, bet: placed.bet };
     }

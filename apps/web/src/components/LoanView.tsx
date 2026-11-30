@@ -22,7 +22,8 @@ import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { ofLoan } from "@/lib/receiptText";
-import { offerExpired, prepareSale, type SaleOffer, singleFlight } from "@/lib/sale";
+import { SendMaybeLanded } from "@/lib/rpcRetry";
+import { offerExpired, prepareSale, singleFlight } from "@/lib/sale";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import {
@@ -38,6 +39,7 @@ import {
 import { tradeStepLabels } from "@/lib/tradeSteps";
 import { useCardNames } from "@/lib/useCardNames";
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
+import { ActionWait } from "./ActionWait";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { CardData } from "./CardData";
@@ -50,6 +52,7 @@ import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
+import { RunLeft, RunStopped, useActionRun, watchApproval } from "./useActionRun";
 import { useLoanReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -122,6 +125,7 @@ export function LoanView({
   const [sale, setSale] = useState<SaleAsk>();
   /** One action at a time: a second tap while a transaction is on its way sends nothing. */
   const once = useMemo(() => singleFlight((run: () => Promise<void>) => run()), []);
+  const action = useActionRun();
   const [candles, setCandles] = useState<Candle[]>([]);
   const [exit, setExit] = useState<LoanExit>();
   const [exitRead, setExitRead] = useState(false);
@@ -402,34 +406,53 @@ export function LoanView({
     return true;
   };
 
-  const repayNow = async () => {
-    if (!wallet || !loan) return;
-    setBusy("reclaim");
-    setError(undefined);
-    try {
-      const owed = loan.principal + loan.fee;
-      if ((await usdcBalance(wallet.address)) < owed) {
-        throw new Error(`You need ${formatOwed(owed)} of USDC in this wallet to take the Card back.`);
-      }
-      const signature = await reclaimWithDebt(wallet, loan);
-      saveLoanReceipt(refOf(loan), "repay", signature);
-      closeSimulated();
-      setResult({
-        kind: "returned",
-        signature,
-        headline: "Card returned",
-        repaid: owed,
-        fee: loan.fee,
-      });
-      setLoan(null);
-    } catch (e) {
-      if (!(await closedMeanwhile())) setError(sendAndConfirmFailure(e) ?? describeError(e));
-    } finally {
-      setBusy(undefined);
-    }
+  /**
+   * What a failed Repay or Give up tells the Player: when the Loan has closed meanwhile the screen under the wait shows that. After
+   * a send whose answer was lost the closing may be this very transaction, so the wait never says it failed: the error stays the
+   * one that says it cannot tell. A run the Player left, or stopped, is not looked into.
+   */
+  const afterFailure = async (e: unknown, closed?: () => void): Promise<unknown> => {
+    if (e instanceof RunLeft || e instanceof RunStopped) return e;
+    if (!(await closedMeanwhile())) return e;
+    closed?.();
+    return e instanceof SendMaybeLanded ? e : new RunStopped(LOAN_CLOSED);
   };
 
-  const repay = () => once(repayNow);
+  /** Repay: the same wait as Borrow. The result is read from the chain before the receipt takes over. */
+  const repay = () => {
+    if (!wallet || !loan || action.wait) return;
+    const owed = loan.principal + loan.fee;
+    let result: Result | undefined;
+    void action.begin({
+      run: "repay",
+      amount: formatOwed(owed),
+      walletName: wallet.name,
+      describe: (e) => sendAndConfirmFailure(e) ?? describeError(e),
+      onLeave: () => setBusy(undefined),
+      work: async (report) => {
+        setBusy("reclaim");
+        setError(undefined);
+        try {
+          if ((await usdcBalance(wallet.address)) < owed) {
+            throw new Error(`You need ${formatOwed(owed)} of USDC in this wallet to take the Card back.`);
+          }
+          const signature = await reclaimWithDebt(watchApproval(wallet, report), loan);
+          report.step(1);
+          saveLoanReceipt(refOf(loan), "repay", signature);
+          closeSimulated();
+          result = { kind: "returned", signature, headline: "Card returned", repaid: owed, fee: loan.fee };
+        } catch (e) {
+          throw await afterFailure(e);
+        } finally {
+          if (report.current()) setBusy(undefined);
+        }
+      },
+      finish: () => {
+        setResult(result);
+        setLoan(null);
+      },
+    });
+  };
 
   /**
    * Give up the Card, first step: nothing is sold. Collector Crypt is asked what it pays now and the Player is shown that
@@ -449,56 +472,72 @@ export function LoanView({
     }
   };
 
-  /** Give up the Card, last step: the sale at the Quote the Player was shown. */
-  const sellAt = async (shown: SaleOffer) => {
-    if (!wallet || !loan) return;
-    setBusy("settle");
-    setError(undefined);
-    try {
-      let offer = shown;
-      if (offerExpired(offer, Math.floor(Date.now() / 1000))) {
-        // The Quote ran out while the Player read it. A new one at the same price is the same sale; another price is put
-        // to them again instead of being sold at.
-        const fresh = await prepareSale(loan);
-        if (fresh.split.price !== offer.split.price) {
-          setSale({ phase: "ready", offer: fresh, changed: true });
-          return;
-        }
-        offer = fresh;
-      }
-      const { signature } = await playerSettle(wallet, loan, offer.quote);
-      saveLoanReceipt(refOf(loan), "giveup", signature);
-      // What the receipt says is what the chain did, from the sale's own event; the offer's arithmetic when it cannot be read.
-      const event = await fetchExitOf(signature);
-      const done =
-        event?.kind === "settled"
-          ? { price: event.price, received: event.toPlayer }
-          : { price: offer.split.price, received: offer.split.received };
-      // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received.
-      recordSold(browserStore(), wallet.address, {
-        card,
-        name: info?.name ?? "Your Card",
-        imageUrl: info?.imageUrl,
-        refund: done.received.toString(),
-        price: done.price.toString(),
-        at: Date.now(),
-        signature,
-      });
-      closeSimulated();
-      setSale(undefined);
-      setResult({ kind: "sold", signature, price: done.price, receive: done.received });
-      setLoan(null);
-    } catch (e) {
-      setSale(undefined);
-      if (!(await closedMeanwhile())) setError(sendAndConfirmFailure(e) ?? describeError(e));
-    } finally {
-      setBusy(undefined);
-    }
-  };
+  /** Give up the Card, last step: the sale at the Quote the Player was shown, on the same wait as Borrow. */
   const confirmSale = () => {
-    if (sale?.phase !== "ready") return;
-    const { offer } = sale;
-    void once(() => sellAt(offer));
+    if (sale?.phase !== "ready" || !wallet || !loan || action.wait) return;
+    const shown = sale.offer;
+    const player = wallet;
+    const open = loan;
+    let finishing: (() => void) | undefined;
+    void action.begin({
+      run: "giveup",
+      amount: formatUsdc(shown.split.received),
+      walletName: player.name,
+      describe: (e) => sendAndConfirmFailure(e) ?? describeError(e),
+      onLeave: () => setBusy(undefined),
+      work: async (report) => {
+        setBusy("settle");
+        setError(undefined);
+        try {
+          let offer = shown;
+          if (offerExpired(offer, Math.floor(Date.now() / 1000))) {
+            // The Quote ran out while the Player read it. A new one at the same price is the same sale; another price is put
+            // to them again instead of being sold at.
+            const fresh = await prepareSale(open);
+            if (fresh.split.price !== offer.split.price) {
+              setSale({ phase: "ready", offer: fresh, changed: true });
+              throw new RunStopped(
+                "The price changed while you were reading. Back shows the figures now; nothing was sold.",
+              );
+            }
+            offer = fresh;
+          }
+          const { signature } = await playerSettle(watchApproval(player, report), open, offer.quote);
+          // the sale is confirmed; what it repaid and what it paid are read from its own event
+          report.step(1);
+          saveLoanReceipt(refOf(open), "giveup", signature);
+          const event = await fetchExitOf(signature);
+          report.step(2);
+          const done =
+            event?.kind === "settled"
+              ? { price: event.price, received: event.toPlayer }
+              : { price: offer.split.price, received: offer.split.received };
+          report.amount(formatUsdc(done.received));
+          // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received. Written now,
+          // so leaving the screen cannot lose it.
+          recordSold(browserStore(), player.address, {
+            card,
+            name: info?.name ?? "Your Card",
+            imageUrl: info?.imageUrl,
+            refund: done.received.toString(),
+            price: done.price.toString(),
+            at: Date.now(),
+            signature,
+          });
+          closeSimulated();
+          finishing = () => {
+            setSale(undefined);
+            setResult({ kind: "sold", signature, price: done.price, receive: done.received });
+            setLoan(null);
+          };
+        } catch (e) {
+          throw await afterFailure(e, () => setSale(undefined));
+        } finally {
+          if (report.current()) setBusy(undefined);
+        }
+      },
+      finish: () => finishing?.(),
+    });
   };
 
   const claimWinnings = () => once(claimNow);
@@ -513,23 +552,36 @@ export function LoanView({
     setBusy(undefined);
   };
 
-  const collect = () => once(collectNow);
-  const collectNow = async () => {
-    if (!wallet) return;
-    setBusy("collect");
-    setError(undefined);
-    try {
-      const amount = claimable;
-      const signature = await collectClaim(wallet);
-      saveReceipt(wallet.address, "collect", signature);
-      setCollectSignature(signature);
-      setCollected((await collectedAmount(signature, wallet.address)) ?? amount);
-      await refreshClaim();
-    } catch (e) {
-      setError(describeError(e));
-    } finally {
-      setBusy(undefined);
-    }
+  /** Collect: the same wait as Borrow. The amount is what the chain says moved. */
+  const collect = () => {
+    if (!wallet || action.wait) return;
+    const player = wallet;
+    let finishing: (() => void) | undefined;
+    void action.begin({
+      run: "collect",
+      amount: formatUsdc(claimable),
+      walletName: player.name,
+      onLeave: () => setBusy(undefined),
+      work: async (report) => {
+        setBusy("collect");
+        setError(undefined);
+        try {
+          const signature = await collectClaim(watchApproval(player, report));
+          report.step(1);
+          const moved = (await collectedAmount(signature, player.address)) ?? claimable;
+          report.amount(formatUsdc(moved));
+          saveReceipt(player.address, "collect", signature);
+          finishing = () => {
+            setCollectSignature(signature);
+            setCollected(moved);
+            void refreshClaim();
+          };
+        } finally {
+          if (report.current()) setBusy(undefined);
+        }
+      },
+      finish: () => finishing?.(),
+    });
   };
 
   // Arriving from the wait's failure with Repay or Give up the Card chosen there (`?then=`): the choice runs once the Loan is
@@ -623,26 +675,32 @@ export function LoanView({
   }
 
   // No Loan: it was returned, or sold (perhaps by the Bot while the Player was away).
+  const actionLayer = (
+    <ActionWait action={action} card={{ address: card, imageUrl: info.imageUrl, name: info.name }} />
+  );
   if (loan === null) {
     return (
-      <ClosedLoan
-        card={card}
-        name={info.name}
-        imageUrl={info.imageUrl}
-        mine={wallet !== undefined && info.owner === wallet.address}
-        principal={closedTrade?.collateral}
-        hadTrade={trade !== undefined || bet !== undefined}
-        exit={exit}
-        exitRead={exitRead}
-        steps={closedTail}
-        error={error}
-        claimable={claimable}
-        claimLeft={claimRead}
-        collected={collected}
-        collectSignature={collectSignature}
-        busy={busy !== undefined}
-        onCollect={collect}
-      />
+      <>
+        {actionLayer}
+        <ClosedLoan
+          card={card}
+          name={info.name}
+          imageUrl={info.imageUrl}
+          mine={wallet !== undefined && info.owner === wallet.address}
+          principal={closedTrade?.collateral}
+          hadTrade={trade !== undefined || bet !== undefined}
+          exit={exit}
+          exitRead={exitRead}
+          steps={closedTail}
+          error={error}
+          claimable={claimable}
+          claimLeft={claimRead}
+          collected={collected}
+          collectSignature={collectSignature}
+          busy={busy !== undefined}
+          onCollect={collect}
+        />
+      </>
     );
   }
 
@@ -675,12 +733,16 @@ export function LoanView({
         )
       : [];
   const saleDialog = (
-    <SaleConfirm
-      ask={sale}
-      selling={busy === "settle"}
-      onConfirm={confirmSale}
-      onBack={() => setSale(undefined)}
-    />
+    <>
+      {actionLayer}
+      <SaleConfirm
+        // a modal dialog sits above everything: while the wait is up the question steps aside, and is there again on Back
+        ask={action.wait ? undefined : sale}
+        selling={busy === "settle"}
+        onConfirm={confirmSale}
+        onBack={() => setSale(undefined)}
+      />
+    </>
   );
   if (bet && !trade) {
     return (
@@ -729,6 +791,9 @@ export function LoanView({
     </>
   );
 }
+
+/** What the wait says when a Repay or Give up finds the Loan already closed. */
+const LOAN_CLOSED = "This Loan has just closed. Back shows what happened.";
 
 /** How many reads in a row may miss a Loan that just paid out before the screen believes them (about 12 seconds). */
 const LAGGING_READS = 8;

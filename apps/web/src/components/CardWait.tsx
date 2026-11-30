@@ -4,12 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { OutcomeTone } from "@/lib/predict/outcome";
 import { focusQuietly } from "@/lib/quietFocus";
+import { isRunState, type RunState, runDots, runStepNames, runWords } from "@/lib/runWait";
+import { BORROW_STEP_WORDS } from "@/lib/stepWords";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 
 /** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down); `destructive` is the one that costs the Player the Card. */
-export type WaitAction = { label: string; onClick: () => void; link?: boolean; destructive?: boolean };
+export type WaitAction = {
+  label: string;
+  onClick?: () => void;
+  /** A way on that is an address, not an action: drawn as a link that looks like a button. */
+  href?: string;
+  link?: boolean;
+  destructive?: boolean;
+};
+
+/** How long the wallet may be asked before the wait offers a way out. */
+export const WALLET_PATIENCE_MS = 20_000;
 
 /**
  * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"). The page blurs and dims, the Card rises
@@ -31,15 +43,18 @@ export function CardWait({
   owedSplit,
   actions,
   onFreshPrice,
+  onLeave,
 }: {
-  state: WaitState;
-  kind: "bet" | "trade";
+  /** The borrow run's state, or the state of a Sell, Repay, Give up or Collect run: the same screen for all of them. */
+  state: WaitState | RunState;
+  /** The borrow run's kind; a single-action run says its own. */
+  kind?: "bet" | "trade";
   /** "$15.61" */
   amount: string;
   walletName: string;
   card: { address: string; imageUrl?: string; name: string };
   /** What the plate under the Card engraves once the position is placed: "Long SOL · 3x · $15.61", "Up · $15.61". */
-  plate: string;
+  plate?: string;
   /** A bet's plate takes its outcome's colour: Up and Yes green, Down and No red. */
   plateTone?: OutcomeTone;
   /** The result's figures in plain text, shown with success: "Entry $71.21", "Liquidation $47.47". */
@@ -50,11 +65,17 @@ export function CardWait({
   actions: WaitAction[];
   /** Called once when a refusal's fresh price is ready while this wait is still on screen: the borrow goes on by itself. */
   onFreshPrice?: () => void;
+  /** Leaves a run that waits for the wallet and has waited long (the sign never settles): a quiet Back, claiming nothing. */
+  onLeave?: () => void;
 }) {
-  const freshPriceAt = state.phase === "done" ? undefined : state.freshPriceAt;
+  const borrow = isRunState(state) ? undefined : state;
+  const freshPriceAt = borrow && borrow.phase !== "done" ? borrow.freshPriceAt : undefined;
   const now = useSecondTick(freshPriceAt !== undefined);
-  const words = waitWords(state, { kind, amount, walletName, now });
-  const retryAt = state.phase === "failed" ? state.freshPriceAt : undefined;
+  const borrowKind = kind ?? "trade";
+  const words = isRunState(state)
+    ? runWords(state, { amount, walletName })
+    : waitWords(state, { kind: borrowKind, amount, walletName, now });
+  const retryAt = borrow?.phase === "failed" ? borrow.freshPriceAt : undefined;
   const retry = useRef(onFreshPrice);
   retry.current = onFreshPrice;
   useEffect(() => {
@@ -62,8 +83,20 @@ export function CardWait({
     const t = setTimeout(() => retry.current?.(), Math.max(0, retryAt - Date.now()));
     return () => clearTimeout(t);
   }, [retryAt]);
-  const dots = dotsOf(state);
-  const secured = dots[0] === "done";
+  const approving = state.phase === "running" && state.approving;
+  const stuck = useStuck(approving);
+  const ways =
+    stuck && onLeave && !actions.length ? [{ label: "Back", onClick: onLeave, link: true }] : actions;
+  const dots = isRunState(state) ? runDots(state) : dotsOf(state);
+  const dotNames = isRunState(state)
+    ? runStepNames(state.run)
+    : [
+        BORROW_STEP_WORDS.secure.name,
+        BORROW_STEP_WORDS.borrow.name,
+        (borrowKind === "bet" ? BORROW_STEP_WORDS.placeBet : BORROW_STEP_WORDS.placeTrade).name,
+      ];
+  // a borrow's Card is locked once it is secured; a single action's Card has nothing to lock
+  const secured = !isRunState(state) && dots[0] === "done";
   const placed = state.phase === "done";
   const layer = useRef<HTMLDivElement>(null);
   const ended = state.phase !== "running";
@@ -78,7 +111,7 @@ export function CardWait({
       className={`card-wait ${state.phase}`}
       role="dialog"
       aria-modal="true"
-      aria-label={kind === "bet" ? "Placing your bet" : "Opening the trade"}
+      aria-label={waitLabel(state, borrowKind)}
     >
       <div className="card-wait-beam" aria-hidden="true" />
       <div className="card-wait-stage">
@@ -91,9 +124,9 @@ export function CardWait({
             </svg>
           </span>
         </div>
-        {placed ? (
+        {placed && plate ? (
           <p className={`card-wait-plate engraved tone-${plateTone}`}>{plate}</p>
-        ) : state.phase === "failed" ? (
+        ) : state.phase === "failed" && plate ? (
           // what was tried, struck through: an empty plate would read as broken
           <p className="card-wait-plate struck">
             <s>{plate}</s>
@@ -105,9 +138,9 @@ export function CardWait({
         )}
         <ol className="card-wait-dots" aria-label="Steps">
           {dots.map((d, i) => (
-            <li key={["secure", "borrow", "place"][i]} className={`wait-dot ${d}`}>
+            <li key={dotNames[i]} className={`wait-dot ${d}`}>
               <span className="visually-hidden">
-                {["Secure your Card", "Borrow", kind === "bet" ? "Place your bet" : "Open the trade"][i]}:{" "}
+                {dotNames[i]}:{" "}
                 {d === "done" ? "done" : d === "now" ? "in progress" : d === "failed" ? "stopped" : "to come"}
               </span>
               {d === "done" ? (
@@ -153,14 +186,14 @@ export function CardWait({
             ))}
           </p>
         ) : null}
-        {actions.length ? (
+        {ways.length ? (
           <div className="card-wait-actions">
-            {actions.map((a, i) => (
+            {ways.map((a, i) => (
               <Button
                 key={a.label}
                 variant={a.link ? "quiet" : a.destructive ? "destructive" : i === 0 ? "primary" : "secondary"}
                 size={a.link ? "text" : i === 0 ? "default" : "compact"}
-                onClick={a.onClick}
+                {...(a.href !== undefined ? { href: a.href } : { onClick: a.onClick })}
               >
                 {a.label}
               </Button>
@@ -171,6 +204,29 @@ export function CardWait({
     </div>,
     document.body,
   );
+}
+
+/** What a screen reader hears the dialog is: the run it shows. */
+function waitLabel(state: WaitState | RunState, kind: "bet" | "trade"): string {
+  if (!isRunState(state)) return kind === "bet" ? "Placing your bet" : "Opening the trade";
+  return {
+    sell: "Selling your Card",
+    repay: "Repaying your Loan",
+    giveup: "Giving up your Card",
+    collect: "Collecting your share",
+  }[state.run];
+}
+
+/** True once the wallet has been asked for `WALLET_PATIENCE_MS` without answering; false again when it answers. */
+function useStuck(approving: boolean): boolean {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    setStuck(false);
+    if (!approving) return;
+    const t = setTimeout(() => setStuck(true), WALLET_PATIENCE_MS);
+    return () => clearTimeout(t);
+  }, [approving]);
+  return stuck;
 }
 
 /** The time now (ms), read again every second while `on`, so a countdown on screen moves. */
