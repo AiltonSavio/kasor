@@ -57,3 +57,16 @@ describe("Your Cards in three sections", () => {
     ).toBe(-3_000_000n);
   });
 });
+
+describe("a practice result is not a position (QA P10)", () => {
+  const practiceBet = (card: string, pnl: bigint): YoursRow => ({
+    ...(bet(card, 120_000_000n, pnl, 40_400_000n) as Extract<YoursRow, { kind: "bet" }>),
+    practiceResult: true,
+  });
+  it("leaves a won or lost practice bet out of Positions, and counts a real one", () => {
+    expect(buildSections([practiceBet("d", 5_140_000n)]).totals.positions).toBe(0n);
+    expect(buildSections([bet("d", 120_000_000n, 5_140_000n, 40_400_000n)]).totals.positions).toBe(
+      5_140_000n,
+    );
+  });
+});

@@ -4,14 +4,18 @@ import { CORE_PROGRAM } from "../src/lib/config";
 import {
   batchesOf,
   forgetPackPages,
+  type Limiter,
   machineVerdict,
   type OwnersOf,
+  type Page,
+  type Pull,
   packPage,
   parsePackCards,
   parsePullCounts,
   parsePulls,
   pullsPage,
 } from "../src/server/packCards";
+import { LimitBusy } from "../src/server/rateLimit";
 
 const nfts = readFileSync(new URL("./fixtures/getNfts-onepiece_50.json", import.meta.url), "utf8");
 const winners = readFileSync(new URL("./fixtures/getAllWinners-onepiece_50.json", import.meta.url), "utf8");
@@ -43,6 +47,45 @@ describe("the cards a pack holds (real devnet response)", () => {
   it("is empty for a body that is not the list", () => {
     expect(parsePackCards("not json").items).toEqual([]);
     expect(parsePackCards('{"nfts":"x"}').items).toEqual([]);
+  });
+});
+
+describe("a card's full name (QA S8)", () => {
+  it("takes Collector Crypt's description when it continues the cut name, and drops one that does not", () => {
+    const { items } = parsePackCards(
+      JSON.stringify({
+        nfts: [
+          {
+            nft_address: "a",
+            name: "1999 #2 Blastoise-Holo PSA 8 Gam",
+            description: "1999 #2 Blastoise-Holo PSA 8 Game",
+          },
+          { nft_address: "b", name: "2025 #083 Charcadet PSA 8", description: "2025 #083 Charcadet PSA 8" },
+          { nft_address: "c", name: "Other", description: "Something else entirely" },
+        ],
+      }),
+    );
+    expect(items.map((i) => i.fullName)).toEqual(["1999 #2 Blastoise-Holo PSA 8 Game", undefined, undefined]);
+  });
+  it("reads a pull's full name from its metadata, trimming the cut name's trailing space", () => {
+    const { items } = parsePulls(
+      JSON.stringify({
+        data: [
+          {
+            nft: {
+              id: "x",
+              content: {
+                metadata: {
+                  name: "2026 #087 Espurr PSA 9 Japanese ",
+                  description: "2026 #087 Espurr PSA 9 Japanese M3-Nullifying Zero",
+                },
+              },
+            },
+          },
+        ],
+      }),
+    );
+    expect(items[0]?.fullName).toBe("2026 #087 Espurr PSA 9 Japanese M3-Nullifying Zero");
   });
 });
 
@@ -80,7 +123,16 @@ describe("paging and the cache", () => {
     await packPage("onepiece_50", "next", { fetchFn: fake(calls), now: () => t + 60_000 });
     expect(calls).toHaveLength(2);
     expect(calls[1]).toContain("cursor=next");
-    await packPage("onepiece_50", undefined, { fetchFn: fake(calls), now: () => t + 6 * 60_000 });
+    // after five minutes the old page is served at once and the fresh one is fetched behind it
+    let refresh: Promise<unknown> | undefined;
+    await packPage("onepiece_50", undefined, {
+      fetchFn: fake(calls),
+      now: () => t + 6 * 60_000,
+      background: (work) => {
+        refresh = work;
+      },
+    });
+    await refresh;
     expect(calls).toHaveLength(3);
   });
   it("pulls come from getAllWinners", async () => {
@@ -98,6 +150,89 @@ describe("paging and the cache", () => {
     expect(await packPage("down_pack", undefined, { fetchFn: down, now: () => 9_000_000 })).toBeUndefined();
     await packPage("down_pack", undefined, { fetchFn: down, now: () => 9_000_001 });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("Latest pulls while the budget is spent (QA 2026-11-27, defect 5: 93 s to 8.5 min)", () => {
+  const ok = (calls: string[]) =>
+    (async (url: string) => {
+      calls.push(String(url));
+      return new Response(winners, { status: 200 });
+    }) as unknown as typeof fetch;
+  /** A budget with no slot left for the rest of the window: it waits for the whole of it, like the real one. */
+  const spent: Limiter = {
+    acquire: (maxWaitMs) =>
+      maxWaitMs !== undefined && maxWaitMs < 300_000
+        ? Promise.reject(new LimitBusy(300_000))
+        : new Promise(() => {}),
+  };
+
+  it("serves the page it has at once when it is older than five minutes, and refreshes it behind", async () => {
+    const calls: string[] = [];
+    await pullsPage("onepiece_50", undefined, { fetchFn: ok(calls), now: () => 0 });
+    const background: Promise<unknown>[] = [];
+    const late = await Promise.race([
+      pullsPage("onepiece_50", undefined, {
+        fetchFn: ok(calls),
+        limiter: spent,
+        now: () => 10 * 60_000,
+        background: (work) => void background.push(work),
+      }),
+      new Promise<"waited">((resolve) => setTimeout(() => resolve("waited"), 200)),
+    ]);
+    expect(late).not.toBe("waited");
+    expect((late as Page<Pull>).items).toHaveLength(24);
+    expect(background).toHaveLength(1);
+  });
+
+  it("asks Collector Crypt once for the same page however many visits arrive while it is out", async () => {
+    const calls: string[] = [];
+    let release: (() => void) | undefined;
+    const slow = (async (url: string) => {
+      calls.push(String(url));
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return new Response(winners, { status: 200 });
+    }) as unknown as typeof fetch;
+    const visits = [1, 2, 3].map(() => pullsPage("onepiece_50", undefined, { fetchFn: slow, now: () => 0 }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release?.();
+    const pages = await Promise.all(visits);
+    expect(calls).toHaveLength(1);
+    expect(pages.every((p) => p?.items.length === 24)).toBe(true);
+  });
+
+  it("says not now, quickly, to a Player when nothing is known and the budget is further away than the wait", async () => {
+    const calls: string[] = [];
+    const answer = await Promise.race([
+      pullsPage("onepiece_50", undefined, { fetchFn: ok(calls), limiter: spent, now: () => 0 }),
+      new Promise<"waited">((resolve) => setTimeout(() => resolve("waited"), 200)),
+    ]);
+    expect(answer).toBeUndefined();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("does not hammer the service when a refresh keeps failing", async () => {
+    const calls: string[] = [];
+    await pullsPage("onepiece_50", undefined, { fetchFn: ok(calls), now: () => 0 });
+    const down = (async (url: string) => {
+      calls.push(String(url));
+      return new Response("", { status: 503 });
+    }) as unknown as typeof fetch;
+    for (const at of [10 * 60_000, 10 * 60_000 + 1_000, 10 * 60_000 + 2_000]) {
+      let refresh: Promise<unknown> | undefined;
+      const page = await pullsPage("onepiece_50", undefined, {
+        fetchFn: down,
+        now: () => at,
+        background: (work) => {
+          refresh = work;
+        },
+      });
+      await refresh;
+      expect(page?.items).toHaveLength(24);
+    }
+    expect(calls.length).toBe(2);
   });
 });
 
@@ -149,7 +284,7 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
       limiter: noLimit,
       now: () => 1,
     });
-    expect(v).toEqual({ shown: true, share: 0.96, method: "pulls" });
+    expect(v).toEqual({ shown: true, share: 0.96, method: "pulls", compressedOnly: true });
     expect(svc.urls).toHaveLength(1);
     expect(svc.urls[0]).toContain("/api/getAllWinners?packType=m&count=50");
   });
@@ -415,11 +550,31 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
     expect(again).toMatchObject({ shown: true });
   });
 
+  it("with pNFT lending off, pNFT pulls count as unsupported but not as compressed, so no standard is named", async () => {
+    const svc = service({ winners: winnersWith(30, 0, 0, 20) });
+    const v = await machineVerdict(pack, {
+      fetchFn: svc.fetchFn,
+      owners: allCore,
+      limiter: noLimit,
+      now: () => 1,
+      pnftEnabled: false,
+    });
+    expect(v).toMatchObject({ method: "pulls", share: 0.6 });
+    expect(v?.compressedOnly).toBeUndefined();
+    const mixed = service({ winners: winnersWith(30, 3, 0, 17) });
+    const m = await machineVerdict(
+      { ...pack, code: "mixed" },
+      { fetchFn: mixed.fetchFn, owners: allCore, limiter: noLimit, now: () => 1, pnftEnabled: false },
+    );
+    expect(m?.compressedOnly).toBeUndefined();
+  });
+
   it("counts the standards of the winners feed, ignoring unstated pulls", () => {
     expect(parsePullCounts(winnersWith(3, 2, 4, 5))).toEqual({
       supported: 3,
       pnft: 5,
       unsupported: 2,
+      compressed: 2,
       unknown: 4,
     });
     expect(parsePullCounts("not json")).toBeUndefined();
@@ -439,5 +594,39 @@ describe("reading accounts in batches", () => {
   it("gives one short batch for a short list and none for an empty one", () => {
     expect(batchesOf(["x", "y"])).toEqual([["x", "y"]]);
     expect(batchesOf([])).toEqual([]);
+  });
+});
+
+describe("What's inside leaves out Collector Crypt's devnet test Cards (QA P7)", () => {
+  const body = JSON.stringify({
+    nfts: [
+      { nft_address: "a", name: "500", insured_value: 500 },
+      { nft_address: "b", name: "500 cnft", insured_value: 500 },
+      { nft_address: "c", name: "Some Card CNFT", insured_value: 5 },
+      { nft_address: "d", name: "2025 #083 Charcadet PSA 8", insured_value: 13 },
+      { nft_address: "e", name: "Pikachu 500", insured_value: 9 },
+    ],
+    hasMore: true,
+    nextCursor: "n2",
+  });
+  it("drops names of only digits or ending in cnft, keeps the cursor and every other Card", async () => {
+    const { parseListedCards } = await import("../src/server/packCards");
+    const page = parseListedCards(body);
+    expect(page.items.map((i) => i.address)).toEqual(["d", "e"]);
+    expect(page.nextCursor).toBe("n2");
+  });
+  it('keeps every Card on mainnet, where a Card named "151" is real', async () => {
+    const { parseListedCards } = await import("../src/server/packCards");
+    const page = parseListedCards(body, "mainnet");
+    expect(page.items.map((i) => i.address)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(parseListedCards(body, "devnet").items.map((i) => i.address)).toEqual(["d", "e"]);
+  });
+  it("the page a pack serves is filtered", async () => {
+    const { packPage } = await import("../src/server/packCards");
+    const page = await packPage("pokemon_25", undefined, {
+      fetchFn: async () => new Response(body),
+      store: new Map(),
+    } as never);
+    expect(page?.items.map((i) => i.address)).toEqual(["d", "e"]);
   });
 });

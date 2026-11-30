@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Button } from "@/components/Button";
 import { GuideLink } from "@/components/GuideLink";
 import { SiteHeader } from "@/components/SiteHeader";
+import type { LoanTerms } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
+import { readLoanTerms } from "@/lib/loanTerms";
 import { TERMS_AVAILABLE_NOW, TERMS_NAMES } from "@/lib/operator";
 import { RISKS } from "@/lib/risks";
 import { HOME } from "@/lib/routes";
@@ -11,13 +13,16 @@ import { MAINNET_RISKS, mainnetTerms, termsAvailable } from "@/lib/termsText";
 
 export const metadata: Metadata = { title: `Terms · ${TERMS_NAMES.product}` };
 
+/** The Terms state the Config's share, fee and caps, which the admin can change without a release: read again every 5 minutes. */
+export const revalidate = 300;
+
 /**
  * The Terms page. Devnet keeps the five risk statements of the sandbox. A mainnet build shows the Terms, the Risks and
  * the privacy section, and shows nothing (a 404) while the operator's name or contact email is not set.
  */
-export default function Page() {
+export default async function Page() {
   if (!termsAvailable(TERMS_AVAILABLE_NOW)) notFound();
-  if (NETWORK === "mainnet") return <MainnetPage />;
+  if (NETWORK === "mainnet") return <MainnetPage limits={await readLoanTerms()} />;
   return (
     <div className="page">
       <SiteHeader />
@@ -30,20 +35,20 @@ export default function Page() {
           ))}
         </ol>
         <p>
-          <GuideLink className="link-btn" />
+          <GuideLink variant="button" />
         </p>
         <p>
-          <Link href={HOME} className="link-btn">
+          <Button variant="quiet" size="text" href={HOME}>
             Back to the packs
-          </Link>
+          </Button>
         </p>
       </main>
     </div>
   );
 }
 
-function MainnetPage() {
-  const sections = mainnetTerms(TERMS_NAMES);
+function MainnetPage({ limits }: { limits: LoanTerms }) {
+  const sections = mainnetTerms(TERMS_NAMES, undefined, limits);
   return (
     <div className="page">
       <SiteHeader />
@@ -66,12 +71,12 @@ function MainnetPage() {
           </ol>
         </section>
         <p>
-          <GuideLink className="link-btn" />
+          <GuideLink variant="button" />
         </p>
         <p>
-          <Link href={HOME} className="link-btn">
+          <Button variant="quiet" size="text" href={HOME}>
             Back to the packs
-          </Link>
+          </Button>
         </p>
       </main>
     </div>

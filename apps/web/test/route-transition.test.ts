@@ -75,7 +75,7 @@ describe("shared elements", () => {
   it("the pack page and the Card's stage carry the names the previous page hands over", () => {
     expect(css).toMatch(/\.pack-page-art \{\s*view-transition-name: pack-art/);
     expect(css).toMatch(/\.stage-slab \{\s*view-transition-name: card-hero/);
-    expect(read("../src/components/YoursList.tsx")).toMatch(/className="yours-thumb" hero/);
+    expect(read("../src/components/YoursList.tsx")).toMatch(/className="yours-thumb"\s+hero/);
     expect(read("../src/components/App.tsx")).toContain('name: "pack-art"');
   });
 });

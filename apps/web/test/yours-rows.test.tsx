@@ -29,6 +29,16 @@ describe("Your Cards, drawn", () => {
     expect(out).toContain(`On a prediction market<span class="yours-count">1</span>`);
     expect(out).toContain(`Owned<span class="yours-count">1</span>`);
   });
+  it("keeps what is owed and the time left on one unbreakable line (QA P15)", () => {
+    for (const row of [longRow, betRow]) {
+      const out = html([row]);
+      expect(out).toMatch(/<span class="yours-sub-line">Owed\u00a0\$[\d.,]+[\u00a0 ]·[\u00a0 ][^<]+<\/span>/);
+    }
+  });
+  it("glues a countdown to the amount owed so it cannot wrap onto a line of its own (QA P15)", () => {
+    const out = html([longRow]);
+    expect(out).toMatch(/Owed\u00a0\$[\d.,]+\u00a0·\u00a0\d[^<\s]*\u00a0/);
+  });
   it("leaves out a section with no rows", () => {
     const out = html([owned]);
     expect(out).toContain("Owned");
@@ -41,10 +51,10 @@ describe("Your Cards, drawn", () => {
     expect(out).toContain("BTC");
     expect(out).toContain("Profit");
     expect(out).toContain("+$8.40");
-    expect(out).toContain("Owed $84.84");
+    expect(out.replaceAll("\u00a0", " ")).toContain("Owed $84.84");
     expect(out).toContain("glow-profit");
     expect(out).toContain("pill-tag tone-profit");
-    expect(out).toContain("16m 40s");
+    expect(out.replaceAll("\u00a0", " ")).toContain("16m 40s");
   });
   it("shows a short with its pill, Loss and the minus sign, and a red glow", () => {
     const out = html([shortRow]);
@@ -93,5 +103,15 @@ describe("the marks of a bet follow the latest read", () => {
     expect(withBetMark(first, "A", -190_000n)).toEqual({ A: -190_000n });
     expect(withBetMark(first, "A", null)).toEqual({});
     expect(first).toEqual({ A: 10_060_000n });
+  });
+});
+
+describe("the totals tiles use one money format (QA P15)", () => {
+  it("shows Cards, Owed and Positions in dollars and cents", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/components/CardsScreen.tsx", import.meta.url), "utf8");
+    expect(src).toContain("formatCents(totals.cards)");
+    expect(src).toContain("formatOwedCents(totals.owed)");
+    expect(src).toContain("cents(positions < 0n ? -positions : positions)");
   });
 });

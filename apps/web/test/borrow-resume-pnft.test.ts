@@ -109,7 +109,7 @@ describe("continuing a pNFT borrow after the Deposit", () => {
     };
     const outcome = await runBorrow({
       wallet: { name: "W", address: w.player.address } as never,
-      limits: { limits: SPEC_LIMITS, source: "spec" } as never,
+      limits: { limits: SPEC_LIMITS, source: "chain" } as never,
       reveal: {
         card: { address: PNFT_MINT, name: "Card", imageUrl: "", insuredValue: 50, rarity: "Common" },
         buyback: 51_000_000n,

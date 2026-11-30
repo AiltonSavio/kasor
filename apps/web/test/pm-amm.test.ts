@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NETWORKS } from "../src/lib/config";
 import {
   DEV_LOAN,
   DEV_MARKET,
@@ -31,6 +32,10 @@ describe("Kasor Prediction", () => {
     expect(() => fundingRoute("mainnet", DEV_LOAN, MAIN_USDC)).toThrow(
       "This market takes a different currency from your Loan.",
     );
+  });
+  it("names the same Loan currency as the app's network table, so the operator script and the app agree", () => {
+    expect(DEV_LOAN).toBe(NETWORKS.devnet.usdcMint);
+    expect(MAIN_USDC).toBe(NETWORKS.mainnet.usdcMint);
   });
   it("quotes a funded builder market independently of a Loan or its deadline", () => {
     expect(eligibleMarket(market, "builder", 200)).toBe(true);
@@ -113,4 +118,67 @@ it("uses the wallet balance for every Loan sharing a resolved market side", asyn
     "m:no": "Lost",
   });
   expect(closedPositionSides([{ ...row, winner: 0 }], new Set())).toEqual({});
+});
+
+describe("the swap a Loan pays for", () => {
+  const ref = { card: "card", loanNumber: 7n };
+  const position = { market: "market", title: "Question?", side: "yes" as const, owner: "wallet" };
+  const withStore = async (run: (map: Map<string, string>) => Promise<void>) => {
+    const { vi } = await import("vitest");
+    const map = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, v: string) => map.set(key, v),
+    });
+    try {
+      await run(map);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+
+  it("never signed (declined, or the Player left the wait): nothing was sent and no position is remembered", async () => {
+    const { buyForLoan, remembered } = await import("../src/lib/pm/position");
+    await withStore(async () => {
+      let sends = 0;
+      const result = await buyForLoan(ref, position, {
+        sign: async () => {
+          throw new Error("The Player left this wait before the transaction was sent.");
+        },
+        send: async () => {
+          sends++;
+          return "swap";
+        },
+      });
+      expect(result).toEqual({ sent: false });
+      expect(sends).toBe(0);
+      expect(remembered(ref)).toBeNull();
+    });
+  });
+
+  it("signed and confirmed: the position is remembered with its swap", async () => {
+    const { buyForLoan, remembered } = await import("../src/lib/pm/position");
+    await withStore(async () => {
+      const result = await buyForLoan(ref, position, {
+        sign: async () => "signed",
+        send: async () => "swap",
+      });
+      expect(result).toEqual({ sent: true, signature: "swap" });
+      expect(remembered(ref)).toEqual({ ...position, signature: "swap" });
+    });
+  });
+
+  it("signed but the send's answer was lost: the position stays, without a swap, for the wallet balance to settle", async () => {
+    const { buyForLoan, remembered } = await import("../src/lib/pm/position");
+    await withStore(async () => {
+      const result = await buyForLoan(ref, position, {
+        sign: async () => "signed",
+        send: async () => {
+          throw new Error("timeout");
+        },
+      });
+      expect(result).toEqual({ sent: true });
+      expect(remembered(ref)).toEqual(position);
+    });
+  });
 });

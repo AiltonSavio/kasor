@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { Chip } from "@/lib/packFilter";
+import { Button } from "./Button";
 import { CategoryGlyph } from "./CategoryGlyph";
 
 /**
@@ -36,17 +37,16 @@ export function PackChips({
     <div className="chips-row" ref={row} role="toolbar" aria-label="Pack categories">
       <div className="chips">
         {chips.map((c) => (
-          <button
+          <Button
             key={c.id}
-            type="button"
+            size="chip"
             data-chip={c.id}
-            className={c.id === chosen ? "chip on" : "chip"}
-            aria-pressed={c.id === chosen}
+            selected={c.id === chosen}
             onClick={() => onChoose(c.id)}
           >
             {c.id === "all" ? null : <CategoryGlyph id={c.id} />}
             <span>{c.label}</span>
-          </button>
+          </Button>
         ))}
       </div>
     </div>

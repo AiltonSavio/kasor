@@ -6,12 +6,16 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type { Reveal } from "@/lib/flow";
+import type { Reveal, RipStage } from "@/lib/flow";
 import { accentFor, type Pack } from "@/lib/packs";
+import { coverPage } from "@/lib/pageTransition";
+import type { Rect } from "@/lib/rip3d/handover";
+import type { PurchaseStage } from "@/lib/rip3d/words";
 import { fetchRipFacts, ripDetails } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
 import { tickerLine } from "@/lib/ticker";
@@ -20,8 +24,8 @@ import { Rip3D, type RipCard } from "./rip3d/Rip3D";
 
 /** What the purchase calls while the pack is being torn. */
 export type RipController = {
-  /** One plain line while the pack is held ("Approve in your wallet"). */
-  setStatus: (line: string) => void;
+  /** Where the purchase is: while it is paying, the pack cannot be torn. */
+  setStage: (stage: RipStage) => void;
   /** The Card is known before it is delivered: its facts and its texture are read now, so the rip does not wait for them later. */
   expect: (card: { address: string; imageUrl?: string }) => void;
   /** The Card has arrived: the Card's own screen is opened (`open`), and the rip hands over to it when it is drawn. */
@@ -30,7 +34,13 @@ export type RipController = {
   fail: () => void;
 };
 
-type Ctx = { begin: (pack: Pack) => RipController };
+type BeginOptions = {
+  /** The paying wallet: a real one asks the Player to approve. */
+  walletName?: string;
+  /** The pack the Player pressed: the rip's pack travels from it, and it is hidden underneath while the rip is up. */
+  from?: HTMLElement;
+};
+type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
 
 export function useRip(): Ctx {
@@ -42,11 +52,15 @@ export function useRip(): Ctx {
 type Active = {
   id: number;
   pack: Pack;
-  status: string;
+  stage: PurchaseStage;
+  walletName?: string;
+  from?: { el: HTMLElement; rect: Rect };
   reveal?: Reveal;
   /** The Card's image, known before the Reveal. */
   image?: string;
   facts?: { label: string; value: string }[];
+  /** The Card's screen under the rip is the Player's: the page is no longer inert. */
+  handedOver?: boolean;
 };
 
 /** The slab of the Card's own screen, once it is drawn with its image loaded: the rip lands on exactly this. */
@@ -64,10 +78,15 @@ export function RipProvider({ children }: { children: ReactNode }) {
   const ids = useRef(0);
   const reduced = useRef(false);
 
-  const begin = useCallback((pack: Pack): RipController => {
+  const begin = useCallback((pack: Pack, options: BeginOptions = {}): RipController => {
     const id = ++ids.current;
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setActive({ id, pack, status: "" });
+    const r = options.from?.getBoundingClientRect();
+    const from =
+      options.from && r
+        ? { el: options.from, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }
+        : undefined;
+    setActive({ id, pack, stage: "paying", walletName: options.walletName, from });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     let asked: string | undefined;
     const askFacts = (card: string) => {
@@ -79,13 +98,13 @@ export function RipProvider({ children }: { children: ReactNode }) {
       });
     };
     return {
-      setStatus: (line) => mine((a) => ({ ...a, status: line })),
+      setStage: (stage) => mine((a) => ({ ...a, stage })),
       expect: (card) => {
         mine((a) => ({ ...a, image: card.imageUrl }));
         askFacts(card.address);
       },
       deliver: (reveal, open) => {
-        mine((a) => ({ ...a, reveal }));
+        mine((a) => ({ ...a, reveal, stage: "delivered" }));
         askFacts(reveal.card.address);
         open();
       },
@@ -94,14 +113,21 @@ export function RipProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({ begin }), [begin]);
+  const handOver = useCallback(() => setActive((a) => (a ? { ...a, handedOver: true } : a)), []);
+  // While the rip covers the window the page behind takes no focus and no keys (Enter must not press its Rip button), until the
+  // rip hands over to the Card's screen. The wrapper takes no box of its own.
+  const inert = Boolean(active && !active.handedOver);
   return (
     <RipContext.Provider value={value}>
-      {children}
+      <div className="rip-page" inert={inert}>
+        {children}
+      </div>
       {active ? (
         <Overlay
           key={active.id}
           active={active}
           reduced={reduced.current}
+          onHandOver={handOver}
           onDone={() => setActive(undefined)}
         />
       ) : null}
@@ -109,10 +135,33 @@ export function RipProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean; onDone: () => void }) {
+function Overlay({
+  active,
+  reduced,
+  onHandOver,
+  onDone,
+}: {
+  active: Active;
+  reduced: boolean;
+  onHandOver: () => void;
+  onDone: () => void;
+}) {
   const quotes = useMarketPrices();
   const line = tickerLine(quotes);
   const [onScreen, setOnScreen] = useState(false);
+  // The rip covers the window until it is gone: no page change under it is a page transition. A layout effect, so the cover
+  // is in place in the step that draws the rip, before a tap can land.
+  useLayoutEffect(() => coverPage(), []);
+  // The pressed pack is hidden while its copy travels and the rip is up, and shows again if the rip ends on its page.
+  const pressed = active.from?.el;
+  useLayoutEffect(() => {
+    if (!pressed) return;
+    const was = pressed.style.visibility;
+    pressed.style.visibility = "hidden";
+    return () => {
+      pressed.style.visibility = was;
+    };
+  }, [pressed]);
   // The Card is handed to the rip only when its own screen has drawn the slab, so the rip knows exactly where to land.
   useEffect(() => {
     if (!active.reveal || onScreen) return;
@@ -139,12 +188,13 @@ function Overlay({ active, reduced, onDone }: { active: Active; reduced: boolean
       accent={accentFor(active.pack.price)}
       card={card}
       expectImage={active.reveal?.card.imageUrl ?? active.image}
-      status={active.status}
+      stage={active.stage}
+      walletName={active.walletName}
+      from={active.from?.rect}
       reducedMotion={reduced}
       getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
-      getFloorRect={() => undefined}
       getTickerText={() => line}
-      onHandOver={() => undefined}
+      onHandOver={onHandOver}
       onDone={onDone}
     />
   );

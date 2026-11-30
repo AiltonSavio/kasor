@@ -1,5 +1,6 @@
 import { CARD_MARGIN_PROGRAM_ADDRESS } from "@card-margin/sdk";
 import { type Address, address } from "@solana/kit";
+import { QUOTE_MIN_LIFETIME_SECS } from "./quote";
 
 export class ConfigError extends Error {
   constructor(readonly problems: string[]) {
@@ -243,7 +244,7 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     attestorKeyFile: r.required("ATTESTOR_KEY_FILE"),
     host: r.string("ATTESTOR_HTTP_HOST", "127.0.0.1"),
     port: r.int("ATTESTOR_HTTP_PORT", 8787, 1, 65_535),
-    quoteMinLifetimeSecs: BigInt(r.int("QUOTE_MIN_LIFETIME_SECS", 60, 0, 600)),
+    quoteMinLifetimeSecs: BigInt(r.int("QUOTE_MIN_LIFETIME_SECS", QUOTE_MIN_LIFETIME_SECS, 0, 600)),
     lookupTable: r.address("LOOKUP_TABLE"),
     pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),

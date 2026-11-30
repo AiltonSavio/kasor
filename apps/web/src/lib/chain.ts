@@ -1,4 +1,5 @@
 import { fetchMaybeConfig, findConfigPda, findPoolTokenAddress } from "@card-margin/sdk";
+import { createRetryingRpc } from "@card-margin/service/rpc-retry";
 import {
   AccountRole,
   type Address,
@@ -6,7 +7,6 @@ import {
   appendTransactionMessageInstruction,
   type Base64EncodedWireTransaction,
   compileTransaction,
-  createSolanaRpc,
   createTransactionMessage,
   getTransactionEncoder,
   pipe,
@@ -20,11 +20,13 @@ import {
   findAssociatedTokenPda,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
-import { type Limits, SPEC_LIMITS } from "./borrow";
+import type { Limits } from "./borrow";
 import { RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
 import { announceConfirmed } from "./confirmed";
+import { connectionLost, ON_CHAIN_FAILURE, SendMaybeLanded } from "./rpcRetry";
 
-export const rpc = createSolanaRpc(RPC_URL);
+/** Every read and send asks again when the RPC is busy, so a stretch of 429s does not reach the Player at the first one. */
+export const rpc = createRetryingRpc(RPC_URL);
 
 const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
 const RENT_SYSVAR = address("SysvarRent111111111111111111111111111111111");
@@ -67,7 +69,8 @@ export async function readDrawConfig(): Promise<DrawConfig> {
   return { attestor, ccPolicy, usdcMint };
 }
 
-export type LimitsRead = { limits: Limits; source: "chain" | "spec" };
+/** Loan limits as the chain's Config states them; there is no other source. */
+export type LimitsRead = { limits: Limits; source: "chain" };
 
 /** What the Pool's USDC token account holds; undefined when it cannot be read, which leaves the Pool's funds out of the limit. */
 async function readPoolFunds(usdcMint: Address): Promise<bigint | undefined> {
@@ -81,39 +84,36 @@ async function readPoolFunds(usdcMint: Address): Promise<bigint | undefined> {
   }
 }
 
-/** The Config's limits from the chain; the spec's table when the Config cannot be read. */
+/**
+ * The Config's limits from the chain. A Config that cannot be read throws: the spec's table is no stand-in, because its Loan
+ * length is not the cluster's (72 hours against devnet's 30-day window), and a Deadline worked out from it hides every market.
+ */
 export async function readLimits(): Promise<LimitsRead> {
-  try {
-    const [pda] = await findConfigPda();
-    const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
-    if (account.exists) {
-      const l = account.data.limits;
-      const poolFunds = await readPoolFunds(account.data.usdcMint);
-      return {
-        source: "chain",
-        limits: {
-          totals: {
-            outstandingPrincipal: account.data.outstandingPrincipal,
-            forfeitedUnpaid: account.data.forfeitedUnpaid,
-            maxOutstanding: l.maxOutstanding,
-          },
-          ...(poolFunds === undefined ? {} : { poolFunds }),
-          maxDrawBps: l.maxDrawBps,
-          feeBps: l.feeBps,
-          minDraw: l.minDraw,
-          maxLoan: l.maxLoan,
-          maxOutstanding: l.maxOutstanding,
-          windowBufferSecs: l.windowBufferSecs,
-          minTimeLeftSecs: l.minTimeLeftSecs,
-          maxWindowSecs: l.maxWindowSecs,
-          longestLoanSecs: unwrapOption(l.longestLoanSecs) ?? undefined,
-        },
-      };
-    }
-  } catch {
-    // fall through to the spec's table
-  }
-  return { source: "spec", limits: SPEC_LIMITS };
+  const [pda] = await findConfigPda();
+  const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
+  if (!account.exists) throw new Error("The Config could not be read");
+  const l = account.data.limits;
+  const poolFunds = await readPoolFunds(account.data.usdcMint);
+  return {
+    source: "chain",
+    limits: {
+      totals: {
+        outstandingPrincipal: account.data.outstandingPrincipal,
+        forfeitedUnpaid: account.data.forfeitedUnpaid,
+        maxOutstanding: l.maxOutstanding,
+      },
+      ...(poolFunds === undefined ? {} : { poolFunds }),
+      maxDrawBps: l.maxDrawBps,
+      feeBps: l.feeBps,
+      minDraw: l.minDraw,
+      maxLoan: l.maxLoan,
+      maxOutstanding: l.maxOutstanding,
+      windowBufferSecs: l.windowBufferSecs,
+      minTimeLeftSecs: l.minTimeLeftSecs,
+      maxWindowSecs: l.maxWindowSecs,
+      longestLoanSecs: unwrapOption(l.longestLoanSecs) ?? undefined,
+    },
+  };
 }
 
 /** Devnet only: the faucet program the Collector Crypt docs name mints any amount of devnet USDC to the signer. */
@@ -205,9 +205,11 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
   for (let i = 0; i < 90; i++) {
     const status = (await read(deps.status, true))?.value;
     if (status?.err) {
-      throw new Error(
-        `The transaction failed on chain: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+      console.error(
+        "transaction failed on chain",
+        JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
       );
+      throw new Error(ON_CHAIN_FAILURE);
     }
     if (status?.confirmed) return;
     const height = lastValidBlockHeight === undefined ? undefined : (await read(deps.blockHeight))?.value;
@@ -215,7 +217,7 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
       // One last look: it may have landed between the two calls.
       const final = await deps.status();
       if (final?.confirmed) return;
-      if (final?.err) throw new Error("The transaction failed on chain");
+      if (final?.err) throw new Error(ON_CHAIN_FAILURE);
       throw new TransactionExpired();
     }
     await deps.sleep(1000);
@@ -260,12 +262,17 @@ export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: 
     const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
     if (height > lastValidBlockHeight) throw new TransactionExpired();
   }
-  const signature = await rpc
-    .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
-      encoding: "base64",
-      preflightCommitment: "confirmed",
-    })
-    .send();
-  await confirmSignature(signature, lastValidBlockHeight);
-  return signature;
+  try {
+    const signature = await rpc
+      .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
+        encoding: "base64",
+        preflightCommitment: "confirmed",
+      })
+      .send();
+    await confirmSignature(signature, lastValidBlockHeight);
+    return signature;
+  } catch (error) {
+    // The transaction was already on its way: a dropped answer does not say it did not land.
+    throw connectionLost(error) ? new SendMaybeLanded(error) : error;
+  }
 }

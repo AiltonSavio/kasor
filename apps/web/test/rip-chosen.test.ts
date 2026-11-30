@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CcError } from "../src/lib/cc";
+import { CcError, parseGeneratePack, parseOpenPack } from "../src/lib/cc";
 import { nextInCategory, refusalMessage, ripPack } from "../src/lib/flow";
 import { candidates, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
@@ -84,5 +84,27 @@ describe("a rip the machine refuses: no money moves, the Player reads why and is
     const last = onePiece.at(-1);
     expect(nextInCategory(list, last?.code ?? "")?.code).toBe(onePiece.at(-2)?.code);
     expect(nextInCategory([], "x")).toBeUndefined();
+  });
+});
+
+describe("only generatePack's answer is a refusal, because only it comes before the payment (QA review 4)", () => {
+  const empty = { error: "Internal server error", details: "Machine is empty" };
+  const catchError = (run: () => unknown) => {
+    try {
+      run();
+    } catch (e) {
+      return e as CcError;
+    }
+    throw new Error("did not throw");
+  };
+
+  it("generatePack answering 'machine is empty' is a refusal", () => {
+    expect(catchError(() => parseGeneratePack(500, empty)).refusal).toBe("empty");
+  });
+
+  it("openPack answering 'machine is empty' after the payment is not, so the Player never reads 'just sold out'", () => {
+    const error = catchError(() => parseOpenPack(500, empty));
+    expect(error.refusal).toBeUndefined();
+    expect(error.machineEmpty).toBe(false);
   });
 });

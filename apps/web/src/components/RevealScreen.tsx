@@ -7,8 +7,8 @@ import type { Reveal } from "@/lib/flow";
 import { formatUsdc, maxDraw } from "@/lib/money";
 import type { AppWallet } from "@/lib/wallet/types";
 import { Badge } from "./Badge";
+import { Button } from "./Button";
 import { CardImage } from "./CardImage";
-import { Pending } from "./Pending";
 import { Stage } from "./Stage";
 
 export function RevealScreen({
@@ -45,7 +45,7 @@ export function RevealScreen({
   return (
     <main className="screen">
       <Stage badge={<Badge label="Buyback Price" amount={price} />}>
-        <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+        <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
       </Stage>
       <div className="below">
         <h1 className={reveal.card.name.length > 18 ? "title long" : "title"}>{reveal.card.name}</h1>
@@ -63,24 +63,24 @@ export function RevealScreen({
         ) : null}
         <div className="row">
           {onKeep ? (
-            <button type="button" className="btn secondary" onClick={onKeep} disabled={selling}>
+            <Button onClick={onKeep} disabled={selling}>
               Keep
-            </button>
+            </Button>
           ) : null}
-          <button type="button" className="btn secondary" onClick={onSell} disabled={selling || !wallet}>
-            {selling ? <Pending>Selling your Card</Pending> : `Sell for ${price}`}
-          </button>
+          <Button onClick={onSell} disabled={selling || !wallet} pending={selling}>
+            {selling ? "Selling your Card" : `Sell for ${price}`}
+          </Button>
         </div>
         {note ? <p className="muted">{note}</p> : null}
-        <button
-          type="button"
-          className="btn primary two-line"
+        <Button
+          variant="primary"
+          className="two-line"
           disabled={selling || !wallet || (!onBorrow && Boolean(note))}
           onClick={onBorrow}
         >
           Borrow and trade
           <span className="sub">{borrowUpTo ? `Borrow up to ${borrowUpTo}` : "\u00a0"}</span>
-        </button>
+        </Button>
       </div>
     </main>
   );

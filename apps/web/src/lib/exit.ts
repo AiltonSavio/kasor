@@ -154,6 +154,17 @@ export function claimNote(exit: LoanExit | undefined, claimLeft: bigint | undefi
   return `Collect takes everything waiting for you, ${formatUsdc(claimLeft)} in all, including shares from your other Cards.`;
 }
 
+/** Who sold the Card, as the short line under "Card sold". */
+export function saleHow(exit: Extract<LoanExit, { kind: "settled" }>): string {
+  return exit.caller === exit.player ? "You gave up the Card" : "Sold at the Deadline";
+}
+
+/** Where the Player's part of a sale went, as the split's last line names it. */
+export function saleShareLabel(exit: Extract<LoanExit, { kind: "settled" }>, claimLeft?: bigint): string {
+  if (!exit.toClaim) return "Paid to you";
+  return claimLeft === 0n ? "Collected" : "Waiting in Collect";
+}
+
 /** The closed Loan screen's heading for how it ended. */
 export function exitTitle(exit: LoanExit | undefined): string {
   if (exit?.kind === "forfeited") return "The Card became ours";

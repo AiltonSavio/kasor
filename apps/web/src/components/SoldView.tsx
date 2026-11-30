@@ -1,95 +1,101 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { NETWORK } from "@/lib/config";
-import { formatExact } from "@/lib/money";
+import { formatCents, formatExact } from "@/lib/money";
 import type { Receipt } from "@/lib/receipts";
 import { CARDS } from "@/lib/routes";
 import { saleSplit, saleSplitText } from "@/lib/saleSplit";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
-import { Badge } from "./Badge";
-import { CardImage } from "./CardImage";
-import { ExplorerLink } from "./ExplorerLink";
-import { Stage } from "./Stage";
+import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
+
+const CENT = 10_000n;
 
 /**
- * A Card that was sold: the badge says the price it sold for, and the lines under the title say where that money went (the
- * Loan it repaid, if there was one, and what the Player received). `price` is absent for a direct Sell, when the Player
- * received all of it. The three lines are whole cents that add up, and under them the exact amount that reached the wallet
- * is given with a tag that it was paid, so it can be checked against the explorer and is never confused with a simulated
- * result named below it.
+ * A Card that was sold: the small slab says the price it sold for, and the panel says where that money went (the Loan it repaid,
+ * if there was one, and what the Player received). `price` is absent for a direct Sell, when the Player received all of it. The
+ * three rows are whole cents that add up, and under the last one the exact amount that reached the wallet is given, so it can be
+ * checked against the explorer.
  */
 export function SoldView({
+  card,
   name,
   imageUrl,
   price,
   received,
   receipt,
+  tail,
+  how,
   children,
   done = CARDS,
 }: {
+  card: string;
   name: string;
   imageUrl?: string;
   price?: bigint;
   received: bigint;
   receipt?: Receipt;
-  /** What else the screen says under the split, such as the closed trade's steps. */
+  /** The closed trade or bet, inside the panel. */
+  tail?: ReceiptTail;
+  /** Who sold the Card, when the screen knows. */
+  how?: string;
+  /** What else the screen says under the panel. */
   children?: ReactNode;
   /** Where Done goes. */
   done?: string;
 }) {
   const split = saleSplit({ price, received });
-  const text = saleSplitText(split);
-  const link = (
-    <ExplorerLink
+  return (
+    <ClosedReceipt
+      card={card}
+      name={name}
+      imageUrl={imageUrl}
+      title="Card sold"
+      dim
+      soldFor={saleSplitText(split).price}
+      rows={saleRows({ price, received, exact: true })}
       signature={receipt?.signature}
       network={receipt?.network ?? (NETWORK === "mainnet" ? "mainnet" : "devnet")}
       what="sale"
-    />
+      how={how}
+      tail={tail}
+      actions={<DoneButton href={done} />}
+    >
+      {children}
+    </ClosedReceipt>
   );
-  return (
-    <main className="screen">
-      <Stage back badge={<Badge label="Sold for" amount={text.price} />}>
-        <CardImage url={imageUrl} name={name} dim />
-      </Stage>
-      <div className="below center">
-        <h1 className="title">Card sold</h1>
-        <dl className="sale-split">
-          {split.repaid > 0n ? (
-            <>
-              <div>
-                <dt>Sold for</dt>
-                <dd>
-                  {text.price}
-                  {link}
-                </dd>
-              </div>
-              <div>
-                <dt>Loan repaid</dt>
-                <dd>{`−${text.repaid}`}</dd>
-              </div>
-            </>
-          ) : null}
-          <div className="sale-received">
-            <dt>You received</dt>
-            <dd>
-              {text.received}
-              {split.repaid > 0n ? null : link}
-            </dd>
-          </div>
-        </dl>
-        {split.received > 0n ? (
-          <p className="paid-line">
-            <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
-            <span className="confirm-exact">{formatExact(split.received)}</span>
-          </p>
-        ) : null}
-        {children}
-      </div>
-      <div className="actions">
-        <Link className="btn primary" href={done}>
-          Done
-        </Link>
-      </div>
-    </main>
-  );
+}
+
+/**
+ * The split of a sale as the rows of a receipt: what the Card sold for, the Loan repaid out of it (its fee included) and what was
+ * left for the Player, the bottom line. A direct Sell has no Loan and shows the one row. `receivedLabel` names where the Player's
+ * part went when it is not the wallet (Collect, after the Bot's sale). `exact` is the figure that reached the wallet, to check
+ * against the explorer.
+ */
+export function saleRows({
+  price,
+  received,
+  receivedLabel = "Paid to you",
+  exact,
+}: {
+  price?: bigint;
+  received: bigint;
+  receivedLabel?: string;
+  exact?: boolean;
+}): Row[] {
+  const split = saleSplit({ price, received });
+  const whole = (x: bigint) => (x / CENT) * CENT;
+  const priceShown = whole(split.price);
+  const receivedShown = whole(split.received);
+  const rows: Row[] = [];
+  if (split.repaid > 0n) {
+    rows.push({ label: "Sold for", value: formatCents(priceShown) });
+    rows.push({ label: "Loan repaid", value: `−${formatCents(priceShown - receivedShown)}` });
+  }
+  rows.push({
+    label: receivedLabel,
+    value: formatCents(receivedShown),
+    strong: true,
+    detail:
+      exact && split.received > 0n ? `${WALLET_TRANSFER_TAG} · ${formatExact(split.received)}` : undefined,
+  });
+  return rows;
 }

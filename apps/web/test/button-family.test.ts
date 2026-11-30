@@ -1,0 +1,241 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// Ticket 48: one way to make a button. Every button, chip and button-like control is drawn by components/Button.tsx and styled
+// by the block of globals.css between the two button-family markers. These checks fail when a screen draws its own.
+
+const root = new URL("../src/", import.meta.url).pathname;
+const css = readFileSync(join(root, "app/globals.css"), "utf8");
+const family = /\/\* button-family:start \*\/[\s\S]*?\/\* button-family:end \*\//;
+const outside = css.replace(family, "");
+
+/** A class that names a button, chip or segmented control. Dots, sliders and tags are not buttons. */
+const BUTTONISH =
+  /(^|[\s,>+~(:])\.(btn|btn-[\w-]+|[\w-]+-btn|button|pill|chip|seg-c|segmented-c|quick-pick|outcome-btn|answer-key|market-chip|dialog-x|back-arrow|info-btn|story-x|story-back|card-lightbox-close)(?![\w-])/;
+
+const rules = [...outside.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+  selector: (m[1] ?? "").split("*/").pop()?.trim() ?? "",
+  body: m[2] ?? "",
+}));
+
+const USE =
+  "Draw it with <Button> from components/Button.tsx (a variant and a size), not with a class of its own.";
+
+/** The opening tags of the given JSX elements, with their attribute text (arrow functions in props contain `>`, so this walks braces). */
+function openingTags(text: string, tags: string[]): { tag: string; attrs: string }[] {
+  const found: { tag: string; attrs: string }[] = [];
+  const start = new RegExp(`<(${tags.join("|")})(?=[\\s/>])`, "g");
+  for (const m of text.matchAll(start)) {
+    let depth = 0;
+    let quote = "";
+    let i = (m.index ?? 0) + m[0].length;
+    const from = i;
+    for (; i < text.length; i++) {
+      const c = text[i] as string;
+      if (quote) {
+        if (c === quote && text[i - 1] !== "\\") quote = "";
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === ">" && depth === 0 && text[i - 1] !== "=") break;
+    }
+    found.push({ tag: m[1] ?? "", attrs: text.slice(from, i) });
+  }
+  return found;
+}
+
+/** The class names a tag's `className` writes out: the words of its string literals, without `${...}` pieces. */
+function classNames(attrs: string): string[] {
+  const at = attrs.search(/\bclassName=/);
+  if (at < 0) return [];
+  const rest = attrs.slice(at + "className=".length);
+  const value = rest.startsWith("{")
+    ? rest.slice(0, rest.search(/\}(\s|$)/) + 1 || undefined)
+    : (rest.match(/^"[^"]*"/)?.[0] ?? "");
+  const literals = value.replace(/\$\{[^}]*\}/g, " ").match(/"[^"]*"|'[^']*'|`[^`]*`/g) ?? [];
+  return literals.flatMap((l) => l.match(/[a-z][\w-]*/gi) ?? []);
+}
+
+const ELEMENTS = ["button", "a", "Link", "Button"];
+const allTsx = tsxFiles(root);
+const clickable = new Set(
+  allTsx.flatMap((f) => openingTags(readFileSync(f, "utf8"), ELEMENTS).flatMap((t) => classNames(t.attrs))),
+);
+
+/** The class names and element of the last compound of each selector in a comma list: what the rule paints. */
+function subjects(selector: string): { classes: string[]; element: string }[] {
+  return selector
+    .split(",")
+    .map((sel) => sel.replace(/:(is|where|not|has)\([^)]*\)/g, "").trim())
+    .filter(Boolean)
+    .map((sel) => {
+      const last = sel.split(/[\s>+~]+/).pop() ?? "";
+      return {
+        classes: [...last.matchAll(/\.([\w-]+)/g)].map((c) => c[1] ?? ""),
+        element: last.match(/^[a-z]+/)?.[0] ?? "",
+      };
+    });
+}
+
+const GRADIENT = /-gradient\(/;
+
+/** Rules outside the family that paint a gradient on something a Player taps: a class used by a button or link, or `button`. */
+const gradientButtons = rules
+  .filter((r) => GRADIENT.test(r.body))
+  .filter((r) =>
+    subjects(r.selector).some((s) => s.element === "button" || s.classes.some((c) => clickable.has(c))),
+  );
+
+describe("one button family (ticket 48)", () => {
+  it("has the family's block in globals.css", () => {
+    expect(css).toMatch(family);
+  });
+
+  it("no button class outside the component has a gradient fill", () => {
+    const bad = rules.filter(
+      (r) => BUTTONISH.test(r.selector) && /background(-image)?:[^;]*linear-gradient\(/.test(r.body),
+    );
+    expect(
+      bad.map((r) => r.selector),
+      `A button with a linear-gradient. ${USE}`,
+    ).toEqual([]);
+  });
+
+  it("no class used by a <button> or a link, and not the button element, paints a gradient", () => {
+    expect(
+      gradientButtons.map((r) => r.selector),
+      `A gradient on a tappable thing. ${USE}`,
+    ).toEqual([]);
+  });
+
+  it("no button class outside the component is a pill or a circle", () => {
+    const bad = rules.filter(
+      (r) =>
+        BUTTONISH.test(r.selector) && /border-radius:\s*(999px|9999px|50%|var\(--radius-pill\))/.test(r.body),
+    );
+    expect(
+      bad.map((r) => r.selector),
+      `A button with a 999px or 50% radius. ${USE}`,
+    ).toEqual([]);
+  });
+
+  it("the family itself has no gradient, no pill and no shadow", () => {
+    const block = css.match(family)?.[0] ?? "";
+    expect(block).not.toMatch(/linear-gradient|box-shadow|radius-pill|999px|border-radius:\s*50%/);
+  });
+});
+
+function tsxFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return tsxFiles(path);
+    return path.endsWith(".tsx") ? [path] : [];
+  });
+}
+
+const LEGACY = new Set(["btn", "btn-quiet", "btn-long", "btn-short", "link-btn", "pill", "chip"]);
+
+describe("no screen writes a button class by hand", () => {
+  it.each(tsxFiles(root).filter((f) => !f.endsWith("components/Button.tsx")))("%s", (file) => {
+    const text = readFileSync(file, "utf8");
+    const used = [...text.matchAll(/class(?:Name)?=(?:"([^"]*)"|\{([^}]*)\})/g)]
+      .filter((m) => !(m[2] ?? "").includes("buttonClass("))
+      .flatMap((m) => (m[1] ?? m[2] ?? "").split(/[^\w-]+/))
+      .filter((t) => LEGACY.has(t));
+    expect(used, `A hand-written button class. ${USE}`).toEqual([]);
+  });
+});
+
+/**
+ * The raw `<button>` elements that stay, by file and first class: each is a control that is not a Button (a tab, a row, a menu
+ * entry, a dot, an icon-only close, an image's hit area, a link-looking line). `count` is how many the file holds.
+ */
+const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
+  "app/dev/rip3d/page.tsx (no class)": {
+    count: 2,
+    reason: "a dev-only tuning page, unstyled controls nobody ships",
+  },
+  "components/AccountHead.tsx dialog-x": {
+    count: 1,
+    reason: "the copy-address icon in the modal's head, icon-only like the close cross",
+  },
+  "components/AccountMenu.tsx menu-item": {
+    count: 3,
+    reason: "rows of the wallet menu, a list entry and not a button",
+  },
+  "components/CardZoom.tsx card-zoom-hit": {
+    count: 1,
+    reason: "an invisible hit area laid over the Card image",
+  },
+  "components/CardZoom.tsx card-lightbox-close": { count: 1, reason: "the lightbox's icon-only close cross" },
+  "components/ConnectDialog.tsx wallet-row": {
+    count: 1,
+    reason: "a wallet choice drawn as a list row with its logo",
+  },
+  "components/CardGrid.tsx link": {
+    count: 1,
+    reason: "a line of words that reads as a link inside a sentence",
+  },
+  "components/GuideLink.tsx link": {
+    count: 1,
+    reason: "a line of words that reads as a link inside a sentence",
+  },
+  "components/Dialog.tsx dialog-x": { count: 1, reason: "the dialog's icon-only close cross" },
+  "components/PackTabs.tsx tab": { count: 1, reason: "a tab of a tablist, underlined text and not a box" },
+  "components/Segmented.tsx seg-c": {
+    count: 1,
+    reason: "a segment of a group whose one indicator slides between choices",
+  },
+  "components/PredictionPanel.tsx predict-row": {
+    count: 1,
+    reason: "an event row of a list, with its own layout",
+  },
+  "components/PredictionPanel.tsx outcome-btn": {
+    count: 1,
+    reason: "an outcome key of a bet, coloured by its tone",
+  },
+  "components/Receipt.tsx rcpt-name": {
+    count: 1,
+    reason: "a name in the receipt that opens to its full text; looks like text",
+  },
+  "components/TradeTicket.tsx back-arrow": { count: 1, reason: "the ticket's icon-only back arrow" },
+  "components/TradeTicket.tsx market-chip": {
+    count: 1,
+    reason: "a chip of a group whose one ring slides between choices",
+  },
+  "components/GuideProvider.tsx story-x": { count: 1, reason: "the guide's icon-only close cross" },
+  "components/GuideProvider.tsx story-back": { count: 1, reason: "the guide's icon-only back arrow" },
+  "components/DevnetStrip.tsx link": {
+    count: 1,
+    reason: "a line of words that reads as a link in the footer",
+  },
+  "components/Info.tsx info-btn": { count: 1, reason: "the small round info mark beside a label" },
+  "components/PackCarousel.tsx dot": { count: 1, reason: "a position dot of the carousel" },
+};
+
+describe("no raw <button> outside the named list", () => {
+  const seen = new Map<string, number>();
+  for (const file of allTsx.filter((f) => !f.endsWith("components/Button.tsx"))) {
+    for (const t of openingTags(readFileSync(file, "utf8"), ["button"])) {
+      const key = `${file.slice(root.length)} ${classNames(t.attrs)[0] ?? "(no class)"}`;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+  }
+
+  it("every raw <button> is on the list, with a reason it is not a Button", () => {
+    const unlisted = [...seen].filter(([key, n]) => n > (RAW_BUTTONS[key]?.count ?? 0)).map(([key]) => key);
+    expect(
+      unlisted,
+      "A raw <button>. Use <Button> from components/Button.tsx, or, when it is not a button (a tab, a row, an icon-only close), " +
+        "add it to RAW_BUTTONS with a one-line reason.",
+    ).toEqual([]);
+  });
+
+  it("every entry on the list is still there", () => {
+    const stale = Object.entries(RAW_BUTTONS)
+      .filter(([key, { count }]) => seen.get(key) !== count)
+      .map(([key]) => key);
+    expect(stale, "An entry of RAW_BUTTONS that no longer matches the code: remove or fix it.").toEqual([]);
+  });
+});

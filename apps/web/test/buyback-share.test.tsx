@@ -68,3 +68,50 @@ describe("the Buyback Price's percentage names what it is a share of", () => {
     expect(words).not.toMatch(/\$13 · 100%/);
   });
 });
+
+describe("the figures beside a share carry cents (QA P5)", () => {
+  it("the Card's screen shows $15.82 and $16.00 beside 101% of the $15.82 insured value", () => {
+    const reveal: Reveal = {
+      packType: "onepiece_25",
+      buyback: 16_000_000n,
+      buybackEndsAt: undefined,
+      card: {
+        address: "So11111111111111111111111111111111111111112",
+        name: "Clefable",
+        imageUrl: "",
+        insuredValue: 15.82,
+        rarity: "Common",
+      },
+    };
+    const pack = { buybackPct: 100, tiers: [], price: 25 } as unknown as Pack;
+    const words = text(
+      renderToStaticMarkup(<OwnedScreen reveal={reveal} pack={pack} canAct onSell={() => {}} />),
+    );
+    expect(words).toContain("Insured value $15.82");
+    expect(words).toMatch(/\$16\.00 101% of the \$15\.82 insured value/);
+    expect(words).toContain("101% of the $15.82 insured value");
+  });
+
+  it("shows insured value and Buyback Price with cents when the share is said beside them", async () => {
+    const { shareFigures } = await import("../src/lib/buybackShare");
+    expect(shareFigures({ buyback: 16_000_000n, insured: 15.82 })).toEqual({
+      insured: "$15.82",
+      buyback: "$16.00",
+    });
+    expect(shareFigures({ buyback: 12_940_000n, insured: 13.2 })).toEqual({
+      insured: "$13.20",
+      buyback: "$12.94",
+    });
+    expect(shareFigures({ buyback: 1_234_560_000n, insured: 1234.56 })).toEqual({
+      insured: "$1,234.56",
+      buyback: "$1,234.56",
+    });
+  });
+  it("keeps the short forms when there is no insured value to be a share of", async () => {
+    const { shareFigures } = await import("../src/lib/buybackShare");
+    expect(shareFigures({ buyback: 16_000_000n, insured: undefined })).toEqual({
+      insured: undefined,
+      buyback: "$16",
+    });
+  });
+});

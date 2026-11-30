@@ -42,6 +42,31 @@ export function positionsFor(owner: string) {
   }
   return rows;
 }
+/**
+ * The swap a Loan pays for. A swap that was never signed (declined, the market unreadable, or the Player left the wait) reached
+ * nothing, so nothing is remembered. Once signed, the position is remembered before the send: an answer lost on the way may
+ * still be a swap that landed, and the Card then settles it from the wallet's balance.
+ */
+export async function buyForLoan<Signed>(
+  ref: LoanRef,
+  position: Position,
+  deps: { sign: () => Promise<Signed>; send: (signed: Signed) => Promise<string> },
+): Promise<{ sent: false } | { sent: true; signature?: string }> {
+  let signed: Signed;
+  try {
+    signed = await deps.sign();
+  } catch {
+    return { sent: false };
+  }
+  remember(ref, position);
+  try {
+    const signature = await deps.send(signed);
+    remember(ref, { ...position, signature });
+    return { sent: true, signature };
+  } catch {
+    return { sent: true };
+  }
+}
 export async function prepare(order: Order) {
   if (!builder) throw new Error("Prediction is unavailable.");
   const client = await marketClient();

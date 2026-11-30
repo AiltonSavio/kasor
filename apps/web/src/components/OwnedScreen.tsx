@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { buybackShare } from "@/lib/buybackShare";
+import { buybackShare, shareFigures } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
+import { fetchCardData } from "@/lib/cardDataClient";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { WINDOW_SECS } from "@/lib/config";
@@ -14,13 +15,14 @@ import { formatRange, type Pack } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import type { CardDetails } from "@/server/cardData";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
-import { Pending } from "./Pending";
+import { InfoTail } from "./InfoTail";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
@@ -67,10 +69,7 @@ export function OwnedScreen({
   const [now] = useState(() => new Date());
   useEffect(() => {
     readLimits().then(setLimits, () => undefined);
-    fetch(`/api/cards/${reveal.card.address}/data`)
-      .then((r) => (r.ok ? (r.json() as Promise<CardDetails>) : undefined))
-      .then(setDetails)
-      .catch(() => undefined);
+    void fetchCardData(reveal.card.address).then(setDetails);
   }, [reveal.card.address]);
 
   const name = displayName(reveal.card.name, details?.fullName);
@@ -99,6 +98,7 @@ export function OwnedScreen({
       : undefined;
   const left = windowLeft(reveal.buybackEndsAt, now);
   const pop = details?.population;
+  const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = formatUsdc(reveal.buyback);
   const share = buybackShare({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
 
@@ -106,8 +106,8 @@ export function OwnedScreen({
     <div className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <CardZoom url={reveal.card.imageUrl} name={name}>
-            <GlowSlab url={reveal.card.imageUrl} name={name} ring />
+          <CardZoom card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
+            <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
           </CardZoom>
         </CardStage>
 
@@ -140,7 +140,7 @@ export function OwnedScreen({
             {insured !== undefined ? (
               <Tile
                 label="Insured value"
-                value={dollars(insured)}
+                value={figures.insured ?? dollars(insured)}
                 info={
                   <ExplorerLink
                     signature={receipt?.signature}
@@ -152,7 +152,7 @@ export function OwnedScreen({
             ) : null}
             <Tile
               label="Buyback Price"
-              value={price}
+              value={figures.buyback}
               info={share ? <Info label="the Buyback Price">{share.info}</Info> : undefined}
               below={share ? <span className="stat-share">{share.text}</span> : undefined}
             />
@@ -164,10 +164,11 @@ export function OwnedScreen({
           {standing && pack ? (
             <section className="owned-section">
               <h2 className="block-title">
-                Where this pull sits in its pack
-                <Info label="where this pull sits">
-                  From the pack's published odds and tier value ranges.
-                </Info>
+                <InfoTail text="Where this pull sits in its pack">
+                  <Info label="where this pull sits">
+                    From the pack's published odds and tier value ranges.
+                  </Info>
+                </InfoTail>
               </h2>
               <div className="tier-tiles">
                 {[...pack.tiers]
@@ -233,9 +234,9 @@ export function OwnedScreen({
                 {error}
               </p>
             ) : null}
-            <button
-              type="button"
-              className="btn primary two-line"
+            <Button
+              variant="primary"
+              className="two-line"
               disabled={selling || !canAct || (!onBorrow && Boolean(note))}
               onClick={onBorrow}
             >
@@ -245,21 +246,16 @@ export function OwnedScreen({
                   ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
                   : " "}
               </span>
-            </button>
+            </Button>
             <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
               {keepOffered ? (
-                <button type="button" className="btn-quiet" disabled={selling || kept} onClick={keep}>
+                <Button size="compact" disabled={selling || kept} onClick={keep}>
                   {kept ? "Kept" : "Keep"}
-                </button>
+                </Button>
               ) : null}
-              <button
-                type="button"
-                className="btn-quiet"
-                disabled={selling || !canAct || kept}
-                onClick={onSell}
-              >
-                {selling ? <Pending>Selling your Card</Pending> : `Sell for ${price}`}
-              </button>
+              <Button size="compact" disabled={selling || !canAct || kept} onClick={onSell} pending={selling}>
+                {selling ? "Selling your Card" : `Sell for ${price}`}
+              </Button>
             </div>
           </PinnedBar>
         </div>

@@ -1,10 +1,15 @@
+/** The on-chain name is cut at 32 characters. */
+const ON_CHAIN_MAX = 32;
+
 /**
- * The name to show: the on-chain name is cut at 32 characters, so when Collector Crypt's full name continues it
- * (ignoring case) the full one is shown; otherwise the on-chain name stays.
+ * The name to show, wherever a Card's name is shown. The on-chain name is cut at 32 characters, so when Collector
+ * Crypt's full name continues it (ignoring case) the full one is shown. Without it the on-chain name is shown whole: a
+ * name of exactly 32 characters may be complete, and a cut word reads better than a lost one.
  */
 export function displayName(onChain: string, full: string | undefined): string {
-  if (!full || onChain.length < 32) return niceName(onChain);
-  return niceName(full.toLowerCase().startsWith(onChain.toLowerCase()) ? full : onChain);
+  const continues =
+    onChain.length >= ON_CHAIN_MAX && full?.toLowerCase().startsWith(onChain.trim().toLowerCase());
+  return niceName(full && continues ? full : onChain);
 }
 
 export type TitleSize = "large" | "medium" | "small";

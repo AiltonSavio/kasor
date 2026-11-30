@@ -6,13 +6,14 @@ const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
 import { notFound, useRouter } from "next/navigation";
-import { use, useEffect, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
-import { BetReceipt } from "@/components/BetReceipt";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
+import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareNotice } from "@/components/ShareNotice";
@@ -30,18 +31,25 @@ import { SoldView } from "@/components/SoldView";
 import { Tile } from "@/components/Tile";
 import { TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
+import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
+import { COLLECTOR_TROUBLE } from "@/lib/flow";
+import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
 import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
-import { devChoices } from "@/lib/predict/devData";
+import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
+import { CONNECTION_LOST, GENERIC_FAILURE, NETWORK_BUSY } from "@/lib/rpcRetry";
+import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait";
 import { saleOffer } from "@/lib/sale";
+import { RUN_STEP_WORDS } from "@/lib/stepWords";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
+import { saveShape } from "@/lib/yoursShape";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -56,6 +64,23 @@ const reveal: Reveal = {
     rarity: "Common",
   },
 };
+
+/** The longest sentence the pack page can print above its button, so the layout is checked against the worst case. */
+const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBLE, GENERIC_FAILURE].reduce(
+  (a, b) => (b.length > a.length ? b : a),
+);
+
+// The pack page fixtures stand on a pack code the pack list does not know. Its tabs read answers that are fixed here, so no request
+// of the screen fails and the screenshots read nothing live: no cards and no pulls.
+if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
+  (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
+  const real = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes("/api/packs/dev_fixture_pack")) return real(input, init);
+    return Promise.resolve(Response.json(url.includes("?") ? { items: [] } : { cards: [], pulls: [] }));
+  };
+}
 
 const pack: Pack = {
   code: "onepiece_50",
@@ -134,7 +159,43 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // the moment the countdowns of wait-fresh and wait-spent start from
+  const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
+  // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
+  if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
+    // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
+    const pokemon = {
+      ...pack,
+      code: "dev_fixture_pack",
+      name: "Pokémon Pack",
+      category: categoryOf("eipokemon_250"),
+      price: 250,
+    };
+    return (
+      <PackDetailScreen
+        pack={pokemon}
+        loading={false}
+        rip={{
+          label: "Need $200 more",
+          disabled: true,
+          hint: <p className="muted pack-hint">This pack costs $250. Your balance is $50.</p>,
+          onRip: () => {},
+        }}
+        error={
+          name === "pack-page-error"
+            ? LONGEST_PACK_PAGE_ERROR
+            : name === "pack-page-offer"
+              ? "This Pokémon Pack just sold out."
+              : undefined
+        }
+        offer={
+          name === "pack-page-offer" ? { pack: { ...pokemon, price: 100 }, onTake: () => {} } : undefined
+        }
+      />
+    );
+  }
+
   if (name === "owned") {
     return (
       <OwnedScreen
@@ -146,6 +207,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         onBorrow={() => {}}
         onKeep={() => router.push("/cards")}
         justRipped={new URLSearchParams(window.location.search).has("ripped")}
+      />
+    );
+  }
+  if (name === "ticket-minimum") {
+    // A pull worth $26: bought back at $24, of which $18 can be borrowed. 25% and 50% are under the $10 smallest Loan,
+    // so those two chips are disabled and say "Min $10" under their percentage.
+    return (
+      <TradeTicket
+        reveal={{ ...reveal, buyback: 24_000_000n }}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        onBorrow={() => {}}
+        onBack={() => {}}
       />
     );
   }
@@ -202,6 +277,14 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       list: { ...base, feed: "ready", choices },
       event: { ...base, feed: "ready", choices, eventId: "g1", outcomeKey: "g1-a:yes" },
       strikes: { ...base, feed: "ready", choices, eventId: "c1", outcomeKey: "c1-$100k:yes" },
+      up: { ...base, feed: "ready", choices: [devUpDown(nowSec)], eventId: "u1", outcomeKey: "u1-up:yes" },
+      down: {
+        ...base,
+        feed: "ready",
+        choices: [devUpDown(nowSec)],
+        eventId: "u1",
+        outcomeKey: "u1-down:yes",
+      },
       loading: { ...base, feed: "loading", choices: [] },
       none: { ...base, feed: "ready", choices: [] },
       error: { ...base, feed: "error", choices: [] },
@@ -270,30 +353,33 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       <div className="page">
         <SiteHeader />
         <SoldView
+          card={reveal.card.address}
           name={reveal.card.name}
           imageUrl={reveal.card.imageUrl}
           price={21_250_000n}
           received={5_160_000n}
           receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
-        >
-          {new URLSearchParams(window.location.search).has("bet") ? (
-            <BetReceipt
-              bet={devBet}
-              read={{
-                state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
-                canClaim: false,
-                announcedContractsMicro: 10_830_000n,
-                figures: {
-                  entryPriceUsd: 460_000n,
-                  markPriceUsd: null,
-                  valueUsd: null,
-                  pnlUsd: 5_720_000n,
-                  paysIfRightUsd: 10_830_000n,
-                },
-              }}
-            />
-          ) : null}
-        </SoldView>
+          tail={
+            new URLSearchParams(window.location.search).has("bet")
+              ? receiptTail({
+                  bet: devBet,
+                  devnet: true,
+                  read: {
+                    state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
+                    canClaim: false,
+                    announcedContractsMicro: 10_830_000n,
+                    figures: {
+                      entryPriceUsd: 460_000n,
+                      markPriceUsd: null,
+                      valueUsd: null,
+                      pnlUsd: 5_720_000n,
+                      paysIfRightUsd: 10_830_000n,
+                    },
+                  },
+                })
+              : undefined
+          }
+        />
         <CardData card={reveal.card.address} />
       </div>
     );
@@ -323,25 +409,73 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
+  const runName = /^wait-(sell|repay|giveup|collect)-(running|paying|done|failed)$/.exec(name);
+  if (runName) {
+    // The wait of Sell, Repay, Give up and Collect: wait-<sell|repay|giveup|collect>-<running|paying|done|failed>.
+    // `running` is the first step, `paying` the last one still in progress.
+    const run = runName[1] as RunKind;
+    const at = runName[2];
+    const last = RUN_STEP_WORDS[run].length - 1;
+    const events: RunEvent[] =
+      at === "running"
+        ? []
+        : at === "paying"
+          ? [{ type: "progress", step: last, approving: false }]
+          : at === "done"
+            ? [{ type: "progress", step: last, approving: false }, { type: "done" }]
+            : [{ type: "failed", message: "You declined in your wallet." }];
+    return (
+      <CardWait
+        state={events.reduce(runReduce, startRun(run))}
+        amount={run === "repay" ? "$10.10" : "$9.90"}
+        walletName="Phantom"
+        card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+        actions={
+          at === "done"
+            ? [{ label: "See your receipt", onClick: () => {} }]
+            : at === "failed"
+              ? [
+                  { label: "Try again", onClick: () => {} },
+                  { label: "Back", onClick: () => {}, link: true },
+                ]
+              : []
+        }
+      />
+    );
+  }
   if (name.startsWith("wait-")) {
-    // The wait after Place bet / Open trade at each of its states, over the ticket: wait-<secure|borrow|place|done|failed|lost>[-bet].
+    // The wait after Place bet / Open trade at each of its states, over the ticket:
+    // wait-<secure|borrow|place|done|failed|lost|fresh|spent>[-bet]. `fresh` waits 42 s for a fresh price before the Deposit,
+    // `spent` is the refusal of a spent price after it, counting down 42 s.
     const [, at, kindWord] = name.split("-");
     const kind = kindWord === "bet" ? "bet" : "trade";
     const events: WaitEvent[] =
-      at === "secure"
-        ? [{ type: "progress", step: "secure", approving: true }]
-        : at === "borrow"
-          ? [{ type: "progress", step: "borrow", approving: false }]
-          : at === "place"
-            ? [{ type: "progress", step: "place", approving: true }]
-            : at === "done"
-              ? [{ type: "progress", step: "place", approving: false }, { type: "done" }]
-              : at === "failed"
-                ? [{ type: "failed", borrowed: false, message: "You declined in your wallet." }]
-                : [
-                    { type: "progress", step: "place", approving: true },
-                    { type: "failed", borrowed: true, message: "" },
-                  ];
+      at === "fresh"
+        ? [{ type: "progress", step: "secure", approving: false, freshPriceAt: fixtureNow + 42_000 }]
+        : at === "spent"
+          ? [
+              { type: "progress", step: "borrow", approving: false },
+              {
+                type: "failed",
+                borrowed: false,
+                message: "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
+                freshPriceAt: fixtureNow + 42_000,
+              },
+            ]
+          : at === "secure"
+            ? [{ type: "progress", step: "secure", approving: true }]
+            : at === "borrow"
+              ? [{ type: "progress", step: "borrow", approving: false }]
+              : at === "place"
+                ? [{ type: "progress", step: "place", approving: true }]
+                : at === "done"
+                  ? [{ type: "progress", step: "place", approving: false }, { type: "done" }]
+                  : at === "failed"
+                    ? [{ type: "failed", borrowed: false, message: "You declined in your wallet." }]
+                    : [
+                        { type: "progress", step: "place", approving: true },
+                        { type: "failed", borrowed: true, message: "" },
+                      ];
     const state = events.reduce(waitReduce, startWait(false));
     return (
       <>
@@ -358,8 +492,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           kind={kind}
           amount="$15.61"
           walletName="Phantom"
-          card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+          card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
           plate={kind === "bet" ? "Up · $15.61" : "Long SOL · 3x · $15.61"}
+          plateTone={kind === "bet" ? "profit" : undefined}
           figures={kind === "bet" ? ["Pays $24.14 on Up"] : ["Entry $71.21", "Liquidation $47.47"]}
           owedSplit={at === "lost" ? "$15.61 borrowed + $0.15 fee" : undefined}
           actions={
@@ -371,9 +506,16 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                     { label: "Give up the Card", onClick: () => {} },
                     { label: "Not now", onClick: () => {}, link: true },
                   ]
-                : at === "failed"
-                  ? [{ label: "Back", onClick: () => {} }]
-                  : []
+                : at === "fresh"
+                  ? [{ label: "Back", onClick: () => {}, link: true }]
+                  : at === "failed"
+                    ? [{ label: "Back", onClick: () => {} }]
+                    : at === "spent"
+                      ? [
+                          { label: "Continue", onClick: () => {} },
+                          { label: "Back", onClick: () => {} },
+                        ]
+                      : []
           }
         />
       </>
@@ -411,58 +553,66 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
-  if (name === "yours") {
+  if (name === "yours" || name === "yours-reload") {
     const now = new Date();
+    const list = (
+      <>
+        <div className="stat-row totals3">
+          <Tile label="Cards" value={formatUsdc(1_243_350_000n)} />
+          <Tile label="Owed" value={formatUsdc(145_840_000n)} />
+          <Tile label="Positions" tone="profit" value="+$1.20" />
+        </div>
+        <YoursList
+          rows={[
+            longRow,
+            shortRow,
+            betRow,
+            {
+              kind: "loose-bet",
+              card: "LooseBetCard1111111111111111111111111111111",
+              loanNumber: 9n,
+              name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
+              imageUrl: "/slab-glimmer-otter.webp",
+              value: 0n,
+              question: "Jacksonville State Gamecocks vs. UC Davis Aggies",
+              outcome: { label: "UC Davis Aggies", tone: "neutral" },
+              pnl: -350_000n,
+              status: "Open",
+              over: false,
+            },
+            ...ownedInEveryState(now),
+          ]}
+          now={BigInt(Math.floor(now.getTime() / 1000))}
+        />
+        <section className="yours-section" aria-labelledby="sec-sold">
+          <h2 id="sec-sold" className="yours-heading">
+            Sold<span className="yours-count">1</span>
+          </h2>
+          <ul className="yours-card">
+            <SoldRow
+              row={{
+                card: "SOLDCARD",
+                name: "2023 #181 Dragonair PSA 10 Mew EN-151",
+                imageUrl: "/slab-glimmer-otter.webp",
+                refund: "20700000",
+                price: "51000000",
+                at: 0,
+                signature: DEV_SIGNATURE,
+              }}
+            />
+          </ul>
+        </section>
+      </>
+    );
+    // A reload of Your Cards on the same rows: the skeleton first, then the list (QA 2026-11-27, defect 6). ?sizes=0 draws the
+    // skeleton without the heights the list left last time, as before the fix.
+    if (name === "yours-reload") return <YoursReload>{list}</YoursReload>;
     return (
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
           <h1 className="terms-title">Your Cards</h1>
-          <div className="stat-row totals3">
-            <Tile label="Cards" value={formatUsdc(1_243_350_000n)} />
-            <Tile label="Owed" value={formatUsdc(145_840_000n)} />
-            <Tile label="Positions" tone="profit" value="+$1.20" />
-          </div>
-          <YoursList
-            rows={[
-              longRow,
-              shortRow,
-              betRow,
-              {
-                kind: "loose-bet",
-                card: "LooseBetCard1111111111111111111111111111111",
-                loanNumber: 9n,
-                name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
-                imageUrl: "/slab-glimmer-otter.webp",
-                value: 0n,
-                question: "Jacksonville State Gamecocks vs. UC Davis Aggies",
-                outcome: { label: "UC Davis Aggies", tone: "neutral" },
-                pnl: -350_000n,
-                status: "Open",
-                over: false,
-              },
-              ...ownedInEveryState(now),
-            ]}
-            now={BigInt(Math.floor(now.getTime() / 1000))}
-          />
-          <section className="yours-section" aria-labelledby="sec-sold">
-            <h2 id="sec-sold" className="yours-heading">
-              Sold<span className="yours-count">1</span>
-            </h2>
-            <ul className="yours-card">
-              <SoldRow
-                row={{
-                  card: "SOLDCARD",
-                  name: "2023 #181 Dragonair PSA 10 Mew EN-151",
-                  imageUrl: "/slab-glimmer-otter.webp",
-                  refund: "20700000",
-                  price: "51000000",
-                  at: 0,
-                  signature: DEV_SIGNATURE,
-                }}
-              />
-            </ul>
-          </section>
+          {list}
         </main>
       </div>
     );
@@ -498,3 +648,34 @@ function PacksWithShare() {
     />
   );
 }
+
+/** Your Cards loading on fixed rows: the skeleton from the last visit for a moment, then the list, whose shape and heights it keeps. */
+function YoursReload({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  const [sized, setSized] = useState(true);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setSized(new URLSearchParams(window.location.search).get("sizes") !== "0");
+    const t = setTimeout(() => setShown(true), 1500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!shown || !main.current) return;
+    const counts = [...main.current.querySelectorAll(".yours-section > .yours-card")].map(
+      (c) => c.children.length,
+    );
+    saveShape(browserStore(), DEV_LIST_WALLET, counts);
+  }, [shown]);
+  useListSizes(main, shown ? DEV_LIST_WALLET : undefined);
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="cards-screen" ref={main}>
+        <h1 className="terms-title">Your Cards</h1>
+        {shown ? children : <SkeletonFromLastVisit wallet={DEV_LIST_WALLET} sized={sized} />}
+      </main>
+    </div>
+  );
+}
+
+const DEV_LIST_WALLET = "dev-fixture-list";

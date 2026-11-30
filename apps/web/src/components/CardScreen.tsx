@@ -1,18 +1,20 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
-import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
+import { fetchLoanForCard } from "@/lib/loans";
+import { readMayLand } from "@/lib/readLanding";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
+import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { fetchCardInfo } from "@/lib/useYours";
 import { CardBets } from "./BetReceipt";
+import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
@@ -22,7 +24,8 @@ import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
 
 type Loaded =
-  | { kind: "loan"; loan: OpenLoan }
+  /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
+  | { kind: "loan"; opened?: { then?: "repay" | "giveup" } }
   | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
   | { kind: "sold"; name: string; imageUrl?: string; price?: bigint; received: bigint; signature?: string }
   | { kind: "other" };
@@ -35,15 +38,23 @@ export function CardScreen({ card }: { card: string }) {
   const { wallet } = useWallet();
   const viewer = wallet?.address;
   const [loaded, setLoadedNow] = useState<Loaded>();
+  useScrollTopOnChange(loaded?.kind);
   const [failed, setFailed] = useState(false);
 
   const latest = useRef(0);
+  /** A borrow's wait is on the stage: it ends by its own hand-over, not by a read. */
+  const waiting = useRef(false);
   /** The screen is showing the Card from what the rip knew; a read that fails must not take it away. */
   const fromRip = useRef(false);
+  /** Something is on screen already: a later read that fails (the Solana network busy) leaves it there. */
+  const shown = useRef(false);
   const load = useCallback(async () => {
     const ticket = ++latest.current; // a slower, older read must not replace a newer one
     const setLoaded = (next: Loaded) => {
-      if (ticket === latest.current) setLoadedNow(next);
+      if (ticket !== latest.current || !readMayLand(next, waiting.current)) return;
+      shown.current = true;
+      setFailed(false);
+      setLoadedNow(next);
     };
     // Right after a rip the devnet RPC can lag behind the transaction: ask a few times before giving up.
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -55,7 +66,7 @@ export function CardScreen({ card }: { card: string }) {
         // asked again below
       }
     }
-    if (ticket === latest.current && !fromRip.current) setFailed(true);
+    if (ticket === latest.current && !fromRip.current && !shown.current) setFailed(true);
 
     async function read() {
       const cardAddress = address(card);
@@ -65,7 +76,7 @@ export function CardScreen({ card }: { card: string }) {
       infoRead.catch(() => undefined);
       buybackRead.catch(() => undefined);
       const loan = await fetchLoanForCard(cardAddress);
-      if (loan?.state === "drawn") return setLoaded({ kind: "loan", loan });
+      if (loan?.state === "drawn") return setLoaded({ kind: "loan" });
       const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
       // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
@@ -76,7 +87,8 @@ export function CardScreen({ card }: { card: string }) {
         if (fromRip.current) throw new Error("the chain has not caught up with the rip");
         // Sold from this browser: the record says what was received. Otherwise the loan view says what it can.
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
-        if (sale)
+        // A sale that repaid a Loan is read from the chain: its share may be waiting in Collect, which the record does not know.
+        if (sale && sale.price === undefined)
           return setLoaded({
             kind: "sold",
             name: sale.name,
@@ -85,7 +97,7 @@ export function CardScreen({ card }: { card: string }) {
             received: BigInt(sale.refund),
             signature: sale.signature,
           });
-        return setLoaded({ kind: "other" });
+        return setLoaded(sale ? { kind: "loan" } : { kind: "other" });
       }
       ripMark("screen-read");
       setLoaded({
@@ -115,6 +127,8 @@ export function CardScreen({ card }: { card: string }) {
     // again themselves before anything is signed.
     const ripped = viewer && isJustRipped(sessionStorage, card) ? stashedReveal(card) : undefined;
     fromRip.current = ripped !== undefined;
+    shown.current = false;
+    setFailed(false);
     if (ripped) ripMark("screen-read");
     setLoadedNow(
       ripped
@@ -138,11 +152,18 @@ export function CardScreen({ card }: { card: string }) {
       {failed ? (
         <main className="screen">
           <h1 className="title">Could not read this Card</h1>
-          <p className="subtitle">Try again in a moment.</p>
+          <p className="subtitle">The Solana network did not answer.</p>
           <div className="actions">
-            <Link className="btn secondary" href={CARDS}>
-              Your Cards
-            </Link>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setFailed(false);
+                void load();
+              }}
+            >
+              Try again
+            </Button>
+            <Button href={CARDS}>Your Cards</Button>
           </div>
         </main>
       ) : !loaded ? (
@@ -157,10 +178,20 @@ export function CardScreen({ card }: { card: string }) {
           resume={loaded.resume}
           borrowable={loaded.borrowable}
           onChanged={() => load()}
+          onWaiting={(on) => {
+            waiting.current = on;
+          }}
+          onLoanOpen={(then) => {
+            latest.current++; // a read still under way saw the Card before the Loan: it must not land
+            shown.current = true;
+            setFailed(false);
+            setLoadedNow({ kind: "loan", opened: { then } });
+          }}
           bets={<CardBets card={card} />}
         />
       ) : loaded.kind === "sold" ? (
         <SoldView
+          card={card}
           name={loaded.name}
           imageUrl={loaded.imageUrl}
           price={loaded.price}
@@ -170,7 +201,7 @@ export function CardScreen({ card }: { card: string }) {
           <CardBets card={card} />
         </SoldView>
       ) : (
-        <LoanView card={card} />
+        <LoanView card={card} opened={loaded?.kind === "loan" ? loaded.opened : undefined} />
       )}
       {loaded?.kind === "sold" || loaded?.kind === "other" ? <CardData card={card} /> : null}
     </div>

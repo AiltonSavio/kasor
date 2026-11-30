@@ -19,3 +19,12 @@ export function walletRows(input: {
   if (input.demo) rows.push({ kind: "demo", name: "Try with a demo wallet" });
   return rows;
 }
+
+/**
+ * How the connect sheet reads and sizes itself: when no wallet is offered (the demo wallet may be), it says so; and it
+ * is only as tall as its content unless there are wallets to list.
+ */
+export function connectSheet(rows: WalletRow[]): { noWalletFound: boolean; tall: boolean } {
+  const wallets = rows.filter((r) => r.kind !== "demo");
+  return { noWalletFound: wallets.length === 0, tall: wallets.length > 0 };
+}

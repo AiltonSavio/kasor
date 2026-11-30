@@ -8,6 +8,7 @@ import type { Receipt } from "@/lib/receipts";
 import type { Mark, SimulatedTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { BigNumber } from "./BigNumber";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
@@ -15,7 +16,6 @@ import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
-import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { PriceChart } from "./PriceChart";
@@ -58,8 +58,8 @@ export function PerpLoan(p: Props) {
     <div className="card-page">
       <div className="card-page-grid">
         <CardStage>
-          <CardZoom url={p.imageUrl} name={name}>
-            <GlowSlab url={p.imageUrl} name={name} state={pnl?.state} />
+          <CardZoom card={loan.card} url={p.imageUrl} name={name}>
+            <GlowSlab card={loan.card} url={p.imageUrl} name={name} state={pnl?.state} />
           </CardZoom>
         </CardStage>
 
@@ -166,22 +166,22 @@ export function PerpLoan(p: Props) {
                 {p.error}
               </p>
             ) : null}
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              variant="primary"
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
+              pending={p.busy === "reclaim"}
             >
-              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
-            </button>
-            <button
-              type="button"
-              className={left <= 0n ? "btn secondary" : "btn-quiet"}
+              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatOwed(owed)}`}
+            </Button>
+            <Button
+              variant="destructive"
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onGiveUp}
+              pending={p.busy === "settle"}
             >
-              {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
-            </button>
+              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
+            </Button>
           </PinnedBar>
         </div>
       </div>

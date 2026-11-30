@@ -2,9 +2,16 @@
 
 import Link from "next/link";
 import { type KeyboardEvent, useEffect, useId, useReducer, useRef } from "react";
-import { accountMenuReducer, initialMenu, menuFocusTarget, shortAddress } from "@/lib/accountMenu";
+import {
+  accountMenuReducer,
+  copyFromMenu,
+  initialMenu,
+  menuFocusTarget,
+  shortAddress,
+} from "@/lib/accountMenu";
 import { CARDS } from "@/lib/routes";
 import { usePresence } from "@/lib/usePresence";
+import { Button } from "./Button";
 import { useToast } from "./Toasts";
 import { useWallet } from "./WalletContext";
 
@@ -63,22 +70,16 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
   };
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(address);
-      close(true);
-      toast("Address copied");
-    } catch {
-      close(true); // clipboard blocked: the full address is in the balance dialog to select
-    }
+    close(true);
+    await copyFromMenu(address, navigator.clipboard, { toast, showAddress: () => openAccount(true) });
   };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys are handled for the menu inside it
     <div className="account-menu" ref={root} onKeyDown={onKeyDown}>
-      <button
-        type="button"
+      <Button
         ref={button}
-        className="pill"
+        size="chip"
         aria-haspopup="menu"
         aria-expanded={menu.open}
         aria-controls={menu.open ? id : undefined}
@@ -86,7 +87,7 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
         onClick={() => dispatch({ type: menu.open ? "close" : "open" })}
       >
         {shortAddress(address)}
-      </button>
+      </Button>
       {present ? (
         <div className={closing ? "menu closing" : "menu"} role="menu" id={id} aria-label="Account">
           <Link href={CARDS} role="menuitem" className="menu-item" onClick={() => close(false)}>

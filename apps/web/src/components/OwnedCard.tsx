@@ -2,9 +2,9 @@
 
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { feeFor } from "@/lib/borrow";
-import { type BorrowOutcome, runBorrow } from "@/lib/borrowRun";
+import { type BorrowOutcome, continueAfter, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
@@ -16,6 +16,7 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
+import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
@@ -24,15 +25,27 @@ import { CARDS, cardPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
 import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
-import { handOverToCard, startWait, type WaitEvent, type WaitState, waitReduce } from "@/lib/wait";
+import {
+  handOverToCard,
+  handOverToLoan,
+  startWait,
+  type WaitAction,
+  type WaitEvent,
+  type WaitState,
+  waitActions,
+  waitReduce,
+} from "@/lib/wait";
+import { ActionWait } from "./ActionWait";
 import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
+import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { CardWait } from "./CardWait";
 import { OwnedScreen } from "./OwnedScreen";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { TradeTicket } from "./TradeTicket";
+import { guardWallet, RunStopped, useActionRun, watchApproval } from "./useActionRun";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -45,6 +58,8 @@ export function OwnedCard({
   resume,
   borrowable,
   onChanged,
+  onLoanOpen,
+  onWaiting,
   bets,
 }: {
   reveal: Reveal;
@@ -55,6 +70,10 @@ export function OwnedCard({
   borrowable: boolean;
   /** Read the Card again; resolves once its screen shows what it read. */
   onChanged: () => void | Promise<void>;
+  /** A Loan on this Card has just paid out: its screen shows the live Card, then Repay or Give up when one was chosen. */
+  onLoanOpen: (then?: "repay" | "giveup") => void;
+  /** A borrow's wait is on the stage (true) or has left it (false). */
+  onWaiting?: (waiting: boolean) => void;
 }) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
@@ -75,12 +94,28 @@ export function OwnedCard({
     amount: string;
     walletName: string;
     plate: string;
+    plateTone?: OutcomeTone;
     principal: bigint;
     owed: bigint;
     figures?: string[];
     /** A bet that was not placed after the Loan paid out: what placing it again needs. */
     retry?: Extract<BorrowOutcome, { betFailed: string }>["retry"];
+    /** A borrow that stopped with the Card in its Custody: the choice to run again from there. */
+    again?: Parameters<typeof runBorrow>[0]["choice"];
+    /** The terms moved since the ticket showed them: Continue opens the ticket again on terms read afresh. */
+    newTerms?: boolean;
   }>();
+  // The Card went into its Custody on this screen: it shows as deposited from then on, even when the read that would say so
+  // fails, so a stopped borrow never falls back to Keep, Sell and Borrow.
+  const [depositedHere, setDepositedHere] = useState(false);
+  const inCustody = resume || depositedHere;
+  // Stops a borrow that waits for Collector Crypt's fresh price: Back on the wait, or this screen closing.
+  const stopRun = useRef<AbortController>(undefined);
+  useEffect(() => () => stopRun.current?.abort(), []);
+  // One borrow at a time: Continue pressed twice, or racing the automatic retry, starts one run.
+  const running = useRef(false);
+  // Each borrow (and each bet again) has a number; leaving a wait that never settles moves it on, so the old run changes nothing.
+  const borrowGen = useRef(0);
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
@@ -101,34 +136,77 @@ export function OwnedCard({
     readLimits().then(setLimits, () => undefined);
   }, []);
 
-  const card = reveal.card.address;
-
-  const sell = async () => {
+  /** The ticket opens on the chain's own limits: when they could not be read yet, they are asked for again first. */
+  const [readingTerms, setReadingTerms] = useState(false);
+  const openTicket = async () => {
     if (!wallet) return openConnect();
-    setBusy(true);
+    if (limits) return setSheet(true);
+    if (readingTerms) return;
+    setReadingTerms(true);
     setError(undefined);
     try {
-      const { refund, signature } = await sellCard(wallet, card, reveal.buyback);
-      saveReceipt(card, "sale", signature);
-      setSoldReceipt(loadReceipt(card, "sale"));
-      recordSold(browserStore(), wallet.address, {
-        card,
-        name: reveal.card.name,
-        imageUrl: reveal.card.imageUrl,
-        refund: refund.toString(),
-        at: Date.now(),
-        signature,
-      });
-      setSold(refund);
-    } catch (e) {
-      setError(describeError(e));
-      // the button named a price Collector Crypt no longer offers: read the Card again so it names the new one
-      if (e instanceof SalePriceChanged) void onChanged();
+      setLimits(await readLimits());
+      setSheet(true);
+    } catch {
+      setError(LIMITS_UNREAD);
     } finally {
-      setBusy(false);
+      setReadingTerms(false);
     }
   };
 
+  const card = reveal.card.address;
+
+  const action = useActionRun();
+  const finishSale = useRef<() => void>(undefined);
+  /** Sell: the same wait as Borrow, with its two steps; the receipt takes over once the Card is sold. */
+  const sell = () => {
+    if (!wallet) return openConnect();
+    let priceMoved = false;
+    void action.begin({
+      run: "sell",
+      amount: formatUsdc(reveal.buyback),
+      walletName: wallet.name,
+      work: async (report) => {
+        setError(undefined);
+        try {
+          const sold = await sellCard(watchApproval(wallet, report), card, reveal.buyback);
+          report.step(1);
+          report.amount(formatUsdc(sold.refund));
+          const { refund, signature } = sold;
+          // the sale is confirmed: its records are written now, so leaving the screen cannot lose them
+          saveReceipt(card, "sale", signature);
+          recordSold(browserStore(), wallet.address, {
+            card,
+            name: reveal.card.name,
+            imageUrl: reveal.card.imageUrl,
+            refund: refund.toString(),
+            at: Date.now(),
+            signature,
+          });
+          finishSale.current = () => {
+            setSoldReceipt(loadReceipt(card, "sale"));
+            setSold(refund);
+          };
+        } catch (e) {
+          if (e instanceof SalePriceChanged) {
+            priceMoved = true;
+            throw new RunStopped(describeError(e));
+          }
+          throw e;
+        }
+      },
+      finish: () => finishSale.current?.(),
+      // the button named a price Collector Crypt no longer offers: read the Card again so it names the new one
+      back: () => {
+        if (priceMoved) void onChanged();
+      },
+    });
+  };
+  /** The signature is back: the wallet is no longer being waited for, so Back is no longer offered. */
+  const notApproving = () =>
+    setWait((w) =>
+      w && w.state.phase === "running" ? { ...w, state: { ...w.state, approving: false } } : w,
+    );
   const step = (event: WaitEvent) => setWait((w) => (w ? { ...w, state: waitReduce(w.state, event) } : w));
   /** A bet whose terms are not the ones shown is put to the Player; the run waits for the answer. */
   const askBet: ConfirmBet = (figures) =>
@@ -150,17 +228,25 @@ export function OwnedCard({
     const retry = wait?.retry;
     if (!wallet || !retry || busy) return;
     setBusy(true);
+    const mine = ++borrowGen.current;
+    const current = () => borrowGen.current === mine;
     setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
     // The Loan the bet is for must still be open: left up past the Deadline, the Card may have been sold meanwhile, and a
     // bet placed then would be for a Loan that no longer exists.
     const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
     if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
       setBusy(false);
-      goToCard();
+      onWaiting?.(false); // the Card's own read must be allowed to land: this hand-over is by a read
+      void handOverToCard({
+        closeTicket: () => setSheet(false),
+        navigate: () => router.replace(cardPath(card)),
+        reload: async () => onChanged(),
+        closeWait: () => setWait(undefined),
+      });
       return;
     }
     const placed = await runBet({
-      wallet,
+      wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
       card,
       loanNumber: retry.loanNumber,
       cardSeen: { name: reveal.card.name, imageUrl: reveal.card.imageUrl },
@@ -168,9 +254,10 @@ export function OwnedCard({
       title: retry.title,
       network: NETWORK === "mainnet" ? "mainnet" : "devnet",
       available: retry.pick.amount,
-      onProgress: (p) => step({ type: "progress", ...p }),
+      onProgress: (p) => current() && step({ type: "progress", ...p }),
       confirm: askBet,
     });
+    if (!current()) return;
     setBusy(false);
     if (placed.ok) {
       setWait((w) => (w ? { ...w, retry: undefined, figures: resultFigures({ bet: placed.bet }) } : w));
@@ -187,17 +274,49 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
-  const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"]) => {
-    if (!wallet || !limits) return;
+  // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
+  // Return the Card: the words of every such stop name Continue.
+  const landDeposited = async () => {
+    setSheet(false);
+    if (inCustody) return;
+    setDepositedHere(true);
+    // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
+    await Promise.resolve(onChanged()).catch(() => undefined);
+  };
+
+  /** `retried`: this run is the automatic retry after a spent price; a second refusal then waits for Continue. */
+  const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
+    if (!wallet || !limits || running.current) return;
+    running.current = true;
+    const mine = ++borrowGen.current;
+    try {
+      await runOnce(wallet, limits, choice, retried, () => borrowGen.current === mine);
+    } finally {
+      if (borrowGen.current === mine) running.current = false;
+    }
+  };
+  const runOnce = async (
+    wallet: NonNullable<ReturnType<typeof useWallet>["wallet"]>,
+    limits: LimitsRead,
+    choice: Parameters<typeof runBorrow>[0]["choice"],
+    retried: boolean,
+    current: () => boolean,
+  ) => {
     setBusy(true);
     setError(undefined);
     const amount = formatUsdc(choice.principal);
     const isBet = "pick" in choice;
     setWait({
-      state: startWait(resume),
+      state: startWait(inCustody),
       kind: isBet || "pm" in choice ? "bet" : "trade",
       amount,
       walletName: wallet.name,
+      plateTone:
+        "pm" in choice
+          ? outcomeTone(choice.pm.side)
+          : isBet
+            ? outcomeTone(choice.pick.outcomeLabel ?? choice.pick.option.label)
+            : undefined,
       plate:
         "pm" in choice
           ? `${choice.pm.side.toUpperCase()} · ${amount}`
@@ -207,16 +326,27 @@ export function OwnedCard({
       principal: choice.principal,
       owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
     });
+    const stop = new AbortController();
+    stopRun.current = stop;
     const outcome = await runBorrow({
-      wallet,
+      wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
       limits,
       reveal,
-      resume,
+      resume: inCustody,
       choice,
-      onProgress: (p) => step({ type: "progress", ...p }),
+      onProgress: (p) => current() && step({ type: "progress", ...p }),
       confirmBet: askBet,
+      signal: stop.signal,
+      left: () => !current(),
     });
+    // Left meanwhile (Back while the wallet never answered): this run's outcome belongs to no wait
+    if (!current()) return;
     setBusy(false);
+    if (!outcome.ok && outcome.stopped) {
+      // Back while it waited for a fresh price: the wait is closed already
+      if (outcome.deposited) await landDeposited();
+      return;
+    }
     if (outcome.ok && outcome.betFailed !== undefined) {
       setWait((w) => (w ? { ...w, retry: outcome.retry } : w));
       step({ type: "failed", borrowed: true, message: outcome.betFailed });
@@ -232,14 +362,20 @@ export function OwnedCard({
       step({ type: "done" });
       return;
     }
-    step({ type: "failed", borrowed: false, message: outcome.message });
+    const next = continueAfter(outcome);
+    if (next === "run-again") setWait((w) => (w ? { ...w, again: choice } : w));
+    if (next === "new-terms") {
+      // the ticket's figures are stale: it closes, and opens again only on limits read afresh
+      setWait((w) => (w ? { ...w, newTerms: true } : w));
+      setLimits(undefined);
+      setSheet(false);
+    }
+    // one automatic retry per borrow: refused again, the price may keep running out (a clock far off), so Continue decides
+    const freshPriceAt = retried ? undefined : outcome.freshPriceAt;
+    step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt });
     setError(outcome.message);
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
-    if (outcome.deposited && !resume) {
-      setSheet(false);
-      // the Card is in its Custody now: the screen shows it as deposited (a failed read leaves the screen as it is)
-      await Promise.resolve(onChanged()).catch(() => undefined);
-    }
+    if (outcome.deposited) await landDeposited();
   };
 
   const giveBack = async () => {
@@ -258,14 +394,21 @@ export function OwnedCard({
     }
   };
 
+  /** The Loan paid out: on to the live Card, with Repay or Give up when the Player chose one on the wait. */
   const goToCard = (then?: "repay" | "giveup") =>
-    void handOverToCard({
+    void handOverToLoan({
       closeTicket: () => setSheet(false),
-      navigate: () => router.replace(then ? `${cardPath(card)}?then=${then}` : cardPath(card)),
-      reload: async () => onChanged(),
+      navigate: () => router.replace(cardPath(card)),
+      showLoan: () => onLoanOpen(then),
       closeWait: () => setWait(undefined),
     });
   // A result stays on the stage long enough to be read, then the screen becomes the live Card; a tap goes at once.
+  const waiting = wait !== undefined && wait.state.phase !== "failed";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reports each change of the wait, not each change of the callback
+  useEffect(() => {
+    onWaiting?.(waiting);
+    return () => onWaiting?.(false);
+  }, [waiting]);
   const placedNow = wait?.state.phase === "done";
   // biome-ignore lint/correctness/useExhaustiveDependencies: the hand-over runs once, when the result arrives
   useEffect(() => {
@@ -273,35 +416,72 @@ export function OwnedCard({
     const t = setTimeout(() => goToCard(), RESULT_HOLD_MS);
     return () => clearTimeout(t);
   }, [placedNow]);
+  const waitButton = (action: WaitAction, w: NonNullable<typeof wait>) => {
+    switch (action) {
+      case "see-card":
+        return { label: "See your Card", onClick: () => goToCard() };
+      case "retry-bet":
+        return { label: "Try the bet again", onClick: () => void retryBet() };
+      case "repay":
+        return { label: `Repay ${formatOwed(w.owed)}`, onClick: () => goToCard("repay") };
+      case "give-up":
+        return { label: "Give up the Card", onClick: () => goToCard("giveup"), destructive: true };
+      case "not-now":
+        return { label: "Not now", onClick: () => goToCard(), link: true };
+      case "continue":
+        return {
+          label: "Continue",
+          onClick: () => {
+            if (w.again) return void borrow(w.again);
+            setWait(undefined);
+            void openTicket();
+          },
+        };
+      case "back":
+        return {
+          label: "Back",
+          // while the wait counts down, Back is the quiet way out under it, not the screen's main button
+          link: w.state.phase === "running",
+          onClick: () => {
+            stopRun.current?.abort();
+            setWait(undefined);
+          },
+        };
+    }
+  };
   const waitLayer = wait ? (
     <CardWait
       state={wait.state}
       kind={wait.kind}
       amount={wait.amount}
       walletName={wait.walletName}
-      card={{ imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+      card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
       plate={wait.plate}
+      plateTone={wait.plateTone}
       figures={wait.figures}
       owedSplit={
         wait.state.phase === "failed" && wait.state.borrowed
           ? `${wait.amount} borrowed + ${formatOwed(wait.owed - wait.principal)} fee`
           : undefined
       }
-      actions={
-        wait.state.phase === "done"
-          ? [{ label: "See your Card", onClick: () => goToCard() }]
-          : wait.state.phase === "failed" && wait.state.borrowed
-            ? [
-                // Three ways on fit under the Card on a phone: with the bet to try again, giving the Card up is left to
-                // the Card's own screen, where "Not now" leads.
-                ...(wait.retry ? [{ label: "Try the bet again", onClick: () => void retryBet() }] : []),
-                { label: `Repay ${formatOwed(wait.owed)}`, onClick: () => goToCard("repay") },
-                ...(wait.retry ? [] : [{ label: "Give up the Card", onClick: () => goToCard("giveup") }]),
-                { label: "Not now", onClick: () => goToCard(), link: true },
-              ]
-            : wait.state.phase === "failed"
-              ? [{ label: "Back", onClick: () => setWait(undefined) }]
-              : []
+      actions={waitActions(wait.state, {
+        betRetry: wait.retry !== undefined,
+        canContinue: wait.again !== undefined || wait.newTerms === true,
+      }).map((action) => waitButton(action, wait))}
+      onLeave={() => {
+        // the wallet never answered: the Player leaves; a late answer finds the run stopped. The screen lands on what is on chain:
+        // past Secure the Card is in its Custody (Continue, Return the Card); at the bet, the Loan has paid out (the Loan).
+        const at = wait.state.phase === "running" ? wait.state.step : "secure";
+        borrowGen.current++;
+        stopRun.current?.abort();
+        running.current = false;
+        setBusy(false);
+        setWait(undefined);
+        if (at === "place") goToCard();
+        else if (at === "borrow") void landDeposited();
+      }}
+      onFreshPrice={
+        wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>, true) : undefined
       }
     />
   ) : null;
@@ -309,6 +489,7 @@ export function OwnedCard({
   if (sold !== undefined) {
     return (
       <SoldView
+        card={reveal.card.address}
         name={reveal.card.name}
         imageUrl={reveal.card.imageUrl}
         received={sold}
@@ -340,12 +521,12 @@ export function OwnedCard({
     );
   }
 
-  if (resume) {
+  if (inCustody) {
     return (
       <main className="screen">
         {waitLayer}
         <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
-          <CardImage url={reveal.card.imageUrl} name={reveal.card.name} />
+          <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
         </Stage>
         <div className="below">
           <h1 className="title">Card deposited</h1>
@@ -359,12 +540,12 @@ export function OwnedCard({
               {error}
             </p>
           ) : null}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => setSheet(true)}>
+          <Button variant="primary" disabled={busy} onClick={() => void openTicket()}>
             Continue
-          </button>
-          <button type="button" className="btn secondary" disabled={busy} onClick={giveBack}>
+          </Button>
+          <Button disabled={busy} onClick={giveBack}>
             {busy ? "Returning your Card" : "Return the Card"}
-          </button>
+          </Button>
         </div>
       </main>
     );
@@ -373,23 +554,27 @@ export function OwnedCard({
   return (
     <>
       {waitLayer}
+      <ActionWait action={action} card={reveal.card} />
       <OwnedScreen
         reveal={reveal}
         receipt={purchase}
         pack={pack}
-        selling={busy}
+        selling={busy || action.wait !== undefined}
         error={error}
         canAct={wallet !== undefined}
         onSell={sell}
         onKeep={() => router.push(CARDS)}
         justRipped={justRipped}
-        onBorrow={borrowable ? () => (wallet ? setSheet(true) : openConnect()) : undefined}
+        onBorrow={borrowable ? () => void openTicket() : undefined}
         note={borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back."}
         bets={bets}
       />
     </>
   );
 }
+
+/** Shown when the Config's limits cannot be read: the ticket never opens on figures that are not the chain's. */
+const LIMITS_UNREAD = "We could not read the loan's terms from the Solana network. Try again in a moment.";
 
 /** How long the result stays on the stage before the screen becomes the live Card. */
 const RESULT_HOLD_MS = 2400;

@@ -177,11 +177,13 @@ describe("each screen shows the link with the right signature and network", () =
 
   it("the sale receipt", () => {
     const out = renderToStaticMarkup(
-      <SoldView name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
+      <SoldView card="c" name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
     );
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
     expect(out).toContain("View the sale on the explorer");
-    expect(renderToStaticMarkup(<SoldView name="Card" received={5_000_000n} />)).not.toContain("explorer");
+    expect(renderToStaticMarkup(<SoldView card="c" name="Card" received={5_000_000n} />)).not.toContain(
+      "explorer",
+    );
   });
   it("the Card after a rip shows the purchase", () => {
     const reveal = {
@@ -249,6 +251,7 @@ describe("the closed screens and Collect", () => {
   const closed = (exit: unknown, extra: Record<string, unknown> = {}) =>
     renderToStaticMarkup(
       <ClosedLoan
+        card="c"
         name="Card"
         mine={false}
         hadTrade
@@ -296,11 +299,13 @@ describe("the closed screens and Collect", () => {
     expect(closed({ ...sold, signature: undefined })).not.toContain("explorer.solana.com");
     expect(closed(undefined)).not.toContain("explorer.solana.com");
   });
-  it("after Collect the screen has two links, each named by what it is", () => {
+  it("after Collect the screen has two links, each named by what it is (QA P4)", () => {
     const out = closed(sold, { collectSignature: COLLECT_SIG, collected: 10_000_000n });
     expect(out).toContain("View the sale on the explorer");
     expect(out).toContain("View the collection on the explorer");
     expect(out).toContain(`tx/${COLLECT_SIG}`);
+    expect(out).toContain("View sale");
+    expect(out).toContain("View payout");
     expect(out.match(/explorer\.solana\.com/g)).toHaveLength(2);
   });
   it("Your Cards says 'Collected $5' with the link beside it once nothing is left, and shows no link alone", () => {

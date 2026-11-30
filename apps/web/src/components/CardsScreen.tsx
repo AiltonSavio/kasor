@@ -1,8 +1,7 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
 import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
 import { describeError } from "@/lib/flow";
@@ -11,7 +10,7 @@ import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
-import { formatOwed, formatUsdc } from "@/lib/money";
+import { formatCents, formatOwedCents } from "@/lib/money";
 import type { ClosedSides } from "@/lib/pm/holdings";
 import { positionsFor, remembered } from "@/lib/pm/position";
 import { cents, positionState } from "@/lib/position";
@@ -27,23 +26,24 @@ import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
-import { readShape, saveShape } from "@/lib/yoursShape";
+import { saveShape } from "@/lib/yoursShape";
+import { Button } from "./Button";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
 import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
-import { YoursSkeleton } from "./Skeletons";
 import { SoldRow } from "./SoldRow";
 import { Tile } from "./Tile";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
+import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
 /** Your Cards, a screen of its own: totals, then each Card in the section for where it is: perp, prediction market, owned. */
 export function CardsScreen() {
-  const { wallet, openConnect } = useWallet();
+  const { wallet, restoring, openConnect } = useWallet();
   const { yours, error } = useYours(wallet?.address);
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
@@ -53,6 +53,8 @@ export function CardsScreen() {
   const [now, setNow] = useState(() => new Date());
   // Each prediction bet's profit or loss, read again every minute.
   const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
+  /** Cards whose practice bet has won or lost: a result, not a position. */
+  const [practiceDone, setPracticeDone] = useState<Record<string, boolean>>({});
 
   const refreshClaim = useCallback(async () => {
     if (!wallet) return setClaimable(0n);
@@ -143,6 +145,7 @@ export function CardsScreen() {
         if (cancelled) return;
         const pnl = r.figures.pnlUsd;
         setBetPnl((c) => withBetMark(c, card, pnl));
+        setPracticeDone((c) => ({ ...c, [card]: stored.kind === "stand-in" && betIsOver(r.state) }));
       }
     };
     const again = () => {
@@ -246,6 +249,7 @@ export function CardsScreen() {
           ...base,
           kind: "bet",
           pnl: betPnl[item.card.address],
+          practiceResult: practiceDone[item.card.address] === true,
           owed: item.loan.principal + item.loan.fee,
           question: sum.title,
           outcome: betOutcome(bet),
@@ -325,7 +329,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices, betPnl, loose, looseReads, owner, walletSides]);
+  }, [yours, prices, betPnl, practiceDone, loose, looseReads, owner, walletSides]);
 
   // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
   // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
@@ -381,13 +385,16 @@ export function CardsScreen() {
     if (wallet && shape !== undefined)
       saveShape(browserStore(), wallet.address, shape.split(",").map(Number));
   }, [wallet, shape]);
+  // And its measured heights at this width, kept up to date as Card pictures and names settle.
+  const main = useRef<HTMLElement>(null);
+  useListSizes(main, yours !== undefined ? wallet?.address : undefined);
   const positions = totals.positions;
   const positionsState = positionState(positions);
 
   return (
     <div className="page">
       <SiteHeader />
-      <main className="cards-screen">
+      <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
         {owner && <PmWalletPositions owner={owner} onRead={setWalletSides} />}
         <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
@@ -396,12 +403,12 @@ export function CardsScreen() {
             {collectError}
           </p>
         ) : null}
-        {!wallet ? (
+        {!wallet && restoring ? (
+          <SkeletonFromLastVisit wallet={undefined} />
+        ) : !wallet ? (
           <div className="cards-empty">
             <p>Connect a wallet to see your Cards.</p>
-            <button type="button" className="btn secondary" onClick={openConnect}>
-              Connect wallet
-            </button>
+            <Button onClick={openConnect}>Connect wallet</Button>
           </div>
         ) : !yours ? (
           error ? (
@@ -409,7 +416,7 @@ export function CardsScreen() {
               {error}
             </p>
           ) : (
-            <YoursSkeleton shape={readShape(browserStore(), wallet.address)} />
+            <SkeletonFromLastVisit wallet={wallet.address} />
           )
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">
@@ -424,15 +431,15 @@ export function CardsScreen() {
               ))}
             </div>
             <p className="empty-line">No Cards yet. Rip a pack to get your first.</p>
-            <Link className="btn primary empty-cta" href={HOME}>
+            <Button variant="primary" className="empty-cta" href={HOME}>
               Rip a pack
-            </Link>
+            </Button>
           </div>
         ) : (
           <>
             <div className="stat-row totals3">
-              <Tile label="Cards" value={<Num value={formatUsdc(totals.cards)} />} />
-              <Tile label="Owed" value={<Num value={formatOwed(totals.owed)} />} />
+              <Tile label="Cards" value={<Num value={formatCents(totals.cards)} />} />
+              <Tile label="Owed" value={<Num value={formatOwedCents(totals.owed)} />} />
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}

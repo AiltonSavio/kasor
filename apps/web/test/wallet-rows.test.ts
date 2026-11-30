@@ -31,3 +31,20 @@ describe("the connect dialog's rows", () => {
     expect(walletRows({ detected: [], devAvailable: false, demo: false })).toEqual([]);
   });
 });
+
+describe("the connect sheet with no wallet installed (QA P1)", () => {
+  it("says no wallet was found and sizes itself to its content when the demo wallet is the only row", async () => {
+    const { connectSheet } = await import("../src/lib/wallet/rows");
+    const rows = walletRows({ detected: [], devAvailable: false, demo: true });
+    expect(connectSheet(rows)).toEqual({ noWalletFound: true, tall: false });
+  });
+  it("lists wallets in the tall sheet when there are some", async () => {
+    const { connectSheet } = await import("../src/lib/wallet/rows");
+    const rows = walletRows({ detected: [{ name: "Phantom" }], devAvailable: false, demo: true });
+    expect(connectSheet(rows)).toEqual({ noWalletFound: false, tall: true });
+  });
+  it("says it too when there is no row at all", async () => {
+    const { connectSheet } = await import("../src/lib/wallet/rows");
+    expect(connectSheet([])).toEqual({ noWalletFound: true, tall: false });
+  });
+});

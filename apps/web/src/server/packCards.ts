@@ -5,7 +5,7 @@
 import { address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { rpc } from "../lib/chain";
-import { CC_API, CORE_PROGRAM } from "../lib/config";
+import { CC_API, CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
 import { chainReaders, chunk, METADATA_BATCH, readPnftCard } from "../lib/pnftCards";
@@ -14,6 +14,8 @@ import { WindowLimiter } from "./rateLimit";
 export type PackCard = {
   address: string;
   name: string;
+  /** Collector Crypt's full name, when it continues the on-chain one (which is cut at 32 characters). */
+  fullName?: string;
   image: string | undefined;
   insuredValue: number | undefined;
   tier: string | undefined;
@@ -38,6 +40,18 @@ function parseJson(text: string): Record<string, unknown> {
   }
 }
 
+/** The full name Collector Crypt sends beside a cut one: only when it continues the on-chain name. */
+function fullNameOf(name: string, ...candidates: unknown[]): string | undefined {
+  const base = name.trim().toLowerCase();
+  for (const c of candidates) {
+    const full = str(c)?.trim();
+    if (full && full.length > base.length && full.toLowerCase().startsWith(base)) return full;
+  }
+  return undefined;
+}
+
+const withFullName = (fullName: string | undefined) => (fullName ? { fullName } : {});
+
 /** The cards of `GET /api/getNfts`, in the order the service sends them (highest insured value first). */
 export function parsePackCards(text: string): Page<PackCard> {
   const body = parseJson(text);
@@ -48,10 +62,26 @@ export function parsePackCards(text: string): Page<PackCard> {
     const name = str(n.name);
     if (!addr || !name) return [];
     return [
-      { address: addr, name, image: str(n.image), insuredValue: num(n.insured_value), tier: str(n.rarity) },
+      {
+        address: addr,
+        name,
+        ...withFullName(fullNameOf(name, n.description)),
+        image: str(n.image),
+        insuredValue: num(n.insured_value),
+        tier: str(n.rarity),
+      },
     ];
   });
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
+}
+
+/** Collector Crypt's devnet test Cards: a name of only digits ("500") or one ending in "cnft" ("500 cnft"). */
+export const isTestCard = (name: string) => /^\d+$/.test(name.trim()) || /cnft$/i.test(name.trim());
+
+/** A page of What's inside: on devnet, the service's cards without its test Cards (a mainnet Card named "151" is real). */
+export function parseListedCards(text: string, network: Network = NETWORK): Page<PackCard> {
+  const page = parsePackCards(text);
+  return network === "devnet" ? { ...page, items: page.items.filter((c) => !isTestCard(c.name)) } : page;
 }
 
 /** The pulls of `GET /api/getAllWinners`, newest first. The winner's wallet is dropped: nothing here shows it. */
@@ -71,6 +101,7 @@ export function parsePulls(text: string): Page<Pull> {
       {
         address: addr,
         name,
+        ...withFullName(fullNameOf(name, metadata.description, metadata.json_name)),
         image: str(nft.image) ?? str(obj(files[0]).cc_cdn) ?? str(obj(content.links).image),
         insuredValue: num(r.insuredValue),
         tier: typeof r.prize_tier === "number" ? TIER_BY_PRIZE[r.prize_tier] : undefined,
@@ -81,8 +112,14 @@ export function parsePulls(text: string): Page<Pull> {
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
 }
 
-export type Limiter = { acquire: () => Promise<void> };
-type Deps = { now?: () => number; fetchFn?: typeof fetch; limiter?: Limiter };
+export type Limiter = { acquire: (maxWaitMs?: number) => Promise<void> };
+type Deps = {
+  now?: () => number;
+  fetchFn?: typeof fetch;
+  limiter?: Limiter;
+  /** Keeps a refresh going after the answer has been sent (Next's `after`); by default it just runs. */
+  background?: (work: Promise<unknown>) => void;
+};
 
 /**
  * Collector Crypt allows about 50 requests in ten minutes. The server splits that budget so one kind of request can never starve
@@ -96,8 +133,59 @@ export const ccLimiter = new WindowLimiter(PAGE_BUDGET, 600_000);
 export const PROBES_PER_HOUR = 3;
 export const probeLimiter = new WindowLimiter(PROBES_PER_HOUR, 3_600_000);
 const TTL_MS = 5 * 60_000;
+/** A page this old is still better than a spinner: it is served at once while a fresh one is fetched. */
+const STALE_MS = 6 * 3_600_000;
+/** The longest a Player waits for a page nothing is known of: a wait for the budget longer than this answers "not now". */
+export const MAX_PLAYER_WAIT_MS = 8_000;
+/** A background refresh that failed is not tried again for this long. */
+const RETRY_MS = 15_000;
+const FETCH_TIMEOUT_MS = 15_000;
 const pages = new Map<string, { at: number; page: Page<PackCard | Pull> }>();
+/** One request per page at a time: a second visit asks the same fetch, not another slot of the budget. */
+const inflight = new Map<string, Promise<Page<PackCard | Pull> | undefined>>();
+const failedAt = new Map<string, number>();
 
+async function fetchPage<T extends PackCard>(
+  key: string,
+  path: string,
+  parse: (text: string) => Page<T>,
+  deps: Deps,
+  maxWaitMs: number | undefined,
+): Promise<Page<T> | undefined> {
+  const running = inflight.get(key);
+  if (running) return running as Promise<Page<T> | undefined>;
+  const now = (deps.now ?? Date.now)();
+  const work = (async () => {
+    try {
+      await (deps.limiter ?? ccLimiter).acquire(maxWaitMs);
+      const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) return undefined;
+      const page = parse(await res.text());
+      // Only an answer with something in it is remembered, so a failure is asked again soon.
+      if (page.items.length === 0) return undefined;
+      pages.set(key, { at: now, page });
+      return page;
+    } catch {
+      return undefined;
+    }
+  })().then((page) => {
+    if (page) failedAt.delete(key);
+    else failedAt.set(key, now);
+    inflight.delete(key);
+    return page;
+  });
+  inflight.set(key, work);
+  return work as Promise<Page<T> | undefined>;
+}
+
+/**
+ * A fresh page from the cache; an older one at once, with a refresh behind it; and only when nothing is known, a fetch the Player
+ * waits for, for no longer than MAX_PLAYER_WAIT_MS of budget. (Waiting for the budget behind the Core checks held "Latest pulls"
+ * for 93 seconds to 8.5 minutes in the phone test of 2026-11-27, defect 5.)
+ */
 async function cached<T extends PackCard>(
   key: string,
   path: string,
@@ -107,18 +195,13 @@ async function cached<T extends PackCard>(
   const now = (deps.now ?? Date.now)();
   const hit = pages.get(key);
   if (hit && now - hit.at < TTL_MS) return hit.page as Page<T>;
-  try {
-    await (deps.limiter ?? ccLimiter).acquire();
-    const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, { cache: "no-store" });
-    if (!res.ok) return undefined;
-    const page = parse(await res.text());
-    // Only an answer with something in it is remembered, so a failure is asked again soon.
-    if (page.items.length === 0) return undefined;
-    pages.set(key, { at: now, page });
-    return page;
-  } catch {
-    return undefined;
+  if (hit && now - hit.at < STALE_MS) {
+    const tried = failedAt.get(key);
+    if (!inflight.has(key) && !(tried !== undefined && now - tried < RETRY_MS))
+      (deps.background ?? ((work) => void work))(fetchPage(key, path, parse, deps, undefined));
+    return hit.page as Page<T>;
   }
+  return fetchPage(key, path, parse, deps, MAX_PLAYER_WAIT_MS);
 }
 
 export const PAGE_SIZE = 20;
@@ -130,7 +213,7 @@ export function packPage(code: string, cursor: string | undefined, deps: Deps = 
   return cached(
     `cards|${code}|${cursor ?? ""}`,
     `/api/getNfts?code=${c}&limit=${PAGE_SIZE}${after}`,
-    parsePackCards,
+    (text) => parseListedCards(text),
     deps,
   );
 }
@@ -204,7 +287,10 @@ export function parsePullCounts(text: string): FeedCounts | undefined {
     if (typeof standard !== "string" || standard.length === 0) counts.unknown++;
     else if (standard === "core") counts.supported++;
     else if (standard === "pnft") counts.pnft++;
-    else counts.unsupported++;
+    else {
+      counts.unsupported++;
+      if (standard.startsWith("cnft")) counts.compressed = (counts.compressed ?? 0) + 1;
+    }
   }
   return counts;
 }
@@ -252,6 +338,7 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
     supported: feed.supported,
     unsupported: feed.unsupported + (pnftOn ? 0 : pnftPulls),
     unknown: feed.unknown,
+    ...(feed.compressed ? { compressed: feed.compressed } : {}),
   };
   if (!pnftOn || pnftPulls === 0) {
     const first = coreVerdict({ pulls, odds: pack.odds });
@@ -328,6 +415,8 @@ export async function machineVerdict(
 
 export function forgetPackPages(): void {
   pages.clear();
+  inflight.clear();
+  failedAt.clear();
   verdicts.clear();
   refreshing.clear();
 }

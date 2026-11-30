@@ -5,17 +5,9 @@
 //   one fixed address, in the background, at most three times an hour (`probeLimiter`). A machine known to rip is never asked
 //   again: a rip that finds it empty or off says so before any payment and records it (`markEmpty`).
 // Answers persist across restarts (probeStore). Devnet only: a mainnet build sends no made-up pack requests (see `packPolicy`).
-import { CC_API, NETWORK, PROBE_ADDRESS } from "../lib/config";
+import { CC_API, NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import {
-  candidates,
-  type Network,
-  offeredPacks,
-  type Pack,
-  packPolicy,
-  parseMachines,
-  withContents,
-} from "../lib/packs";
+import { candidates, offeredPacks, type Pack, packPolicy, parseMachines, withContents } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
 import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";
@@ -120,8 +112,8 @@ export async function evaluatePacks(
     ),
   );
   // A machine whose cards are not mostly its franchise is offered as a Mixed Pack (checked-in contents, `pnpm pack-core`).
-  const parsed = withContents(parseMachines(body), (code) => checkedInFranchise(network, code));
-  const list = candidates(parsed, names, policy.partnerMachines);
+  const parsed = withContents(parseMachines(body), (code) => checkedInFranchise(network, code), network);
+  const list = candidates(parsed, names, policy.partnerMachines, network);
   const verdictOf =
     options.coreVerdict ??
     (options.isCoreMachine
@@ -188,7 +180,14 @@ export async function evaluatePacks(
   );
   const chosen = offeredPacks(list, rippable).map((p) => {
     const verdict = verdicts.get(p.code);
-    return { ...p, coreShare: verdict?.share, unsupportedObserved: verdict?.unsupportedObserved };
+    return {
+      ...p,
+      coreShare: verdict?.share,
+      coreShareFrom: verdict?.method === "pulls" || verdict?.method === "odds" ? verdict.method : undefined,
+      unsupportedObserved: verdict?.unsupportedObserved,
+      compressedOnly: verdict?.compressedOnly,
+      includesUnconfirmed: verdict?.includesUnconfirmed,
+    };
   });
   return { packs: chosen, complete };
 }

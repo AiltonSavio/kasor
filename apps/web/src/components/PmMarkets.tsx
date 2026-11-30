@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { type Market, marketQuote, type PmPick, type PmSide } from "@/lib/pm/market";
+import { Button } from "./Button";
 
 export function PmMarkets({
   amount,
@@ -52,14 +53,9 @@ export function PmMarkets({
       <div className="predict-detail">
         <p>Your selected market is no longer open. Select another market.</p>
         {markets.map((m) => (
-          <button
-            className="btn secondary"
-            type="button"
-            key={m.market}
-            onClick={() => setSelected(m.market)}
-          >
+          <Button key={m.market} onClick={() => setSelected(m.market)}>
             {m.title}
-          </button>
+          </Button>
         ))}
       </div>
     );
@@ -88,15 +84,14 @@ export function PmMarkets({
       <p>Market closes {formatDeadline(BigInt(market.end))}. Kasor posts the result after close.</p>
       <div className="ticket-actions">
         {(["yes", "no"] as const).map((s) => (
-          <button
-            className={s === side ? "btn primary" : "btn secondary"}
-            type="button"
+          <Button
+            variant={s === side ? "primary" : "secondary"}
             key={s}
             aria-pressed={s === side}
             onClick={() => setSide(s)}
           >
             {s.toUpperCase()} {quotes[s] ? `${(100 * quotes[s].price).toFixed(1)}¢` : ""}
-          </button>
+          </Button>
         ))}
       </div>
       {terms && (
@@ -118,16 +113,15 @@ export function PmMarkets({
             : "The market result does not extend your Loan."}
         </p>
       )}
-      <button
-        className="btn primary"
-        type="button"
+      <Button
+        variant="primary"
         disabled={disabled || !terms}
         onClick={() =>
           terms && onBuy({ market: market.market, side, minimum: terms.minimum, title: market.title })
         }
       >
         Borrow and buy {side.toUpperCase()}
-      </button>
+      </Button>
     </section>
   );
 }

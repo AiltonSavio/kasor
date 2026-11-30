@@ -1,3 +1,5 @@
+import { feedText } from "../playerWords";
+
 export type OrderStatus = "created" | "partiallyfilled" | "filled" | "failed" | "pending";
 
 type Raw = Record<string, unknown>;
@@ -65,8 +67,10 @@ export function parsePosition(body: unknown): Position {
     marketId: typeof p.marketId === "string" ? p.marketId : null,
     openedAt: typeof p.openedAt === "number" ? BigInt(Math.trunc(p.openedAt)) : null,
     eventTitle:
-      typeof obj(p.eventMetadata)?.title === "string" ? (obj(p.eventMetadata)?.title as string) : null,
-    outcomeTitle: typeof market?.title === "string" ? market.title : null,
+      typeof obj(p.eventMetadata)?.title === "string"
+        ? feedText(obj(p.eventMetadata)?.title as string)
+        : null,
+    outcomeTitle: typeof market?.title === "string" ? feedText(market.title) : null,
     closeTime: typeof market?.closeTime === "number" ? BigInt(Math.trunc(market.closeTime)) : null,
     isYes: p.isYes,
     contractsMicro: micro,

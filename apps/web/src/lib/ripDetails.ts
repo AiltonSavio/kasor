@@ -1,4 +1,5 @@
 import type { RipCard } from "@/components/rip3d/Rip3D";
+import { fetchCardData } from "./cardDataClient";
 import { tierOf } from "./rarity";
 
 type Fact = { label: string; value: string };
@@ -25,15 +26,9 @@ function rarityDetail(rarity: string): RipCard["details"][number] {
 }
 
 /** The Card's facts from our own record route, or none after `ms` (the rip does not wait longer than this). */
-export async function fetchRipFacts(card: string, ms = 2500): Promise<Fact[]> {
-  try {
-    const res = await fetch(`/api/cards/${encodeURIComponent(card)}/data`, {
-      signal: AbortSignal.timeout(ms),
-    });
-    if (!res.ok) return [];
-    const body = (await res.json()) as { facts?: Fact[] };
-    return Array.isArray(body.facts) ? body.facts : [];
-  } catch {
-    return [];
-  }
+export async function fetchRipFacts(card: string, ms = 2500, doFetch: typeof fetch = fetch): Promise<Fact[]> {
+  const waited = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms));
+  // the request is the Card's screen's too, so it is left running when the rip stops waiting for it
+  const body = await Promise.race([fetchCardData(card, doFetch), waited]);
+  return Array.isArray(body?.facts) ? body.facts : [];
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
+import { Button } from "./Button";
 import { PackArt } from "./PackArt";
 import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
@@ -21,12 +22,15 @@ export type PackDetailProps = {
   loading: boolean;
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
   error?: string;
+  /** A machine's refusal before any payment: the only message the missing-pack slot shows. */
+  refusal?: string;
   offer?: RipOffer;
 };
 
 /** One pack on its own screen: back arrow, title, the large pack and its Rip button, what's inside. A phone pins the button to the bottom; a wide window keeps it in the page and moves a compact one to the top bar once it has scrolled away. */
-export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetailProps) {
+export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: PackDetailProps) {
   const [hero, setHero] = useState<HTMLDivElement | null>(null);
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
   const [heroSeen, setHeroSeen] = useState(true);
   // On a wide window the Rip button sits under the pack; once it has scrolled away, a compact one appears in the top bar.
   useEffect(() => {
@@ -35,6 +39,26 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
     watcher.observe(hero);
     return () => watcher.disconnect();
   }, [hero]);
+  // The pack's size follows the room the first screen leaves it: how far down the stage starts, and how tall the action block is
+  // (the pinned bar on a phone, the block in the page on a wide window). Both depend on the width and the text, not on the window's height.
+  useLayoutEffect(() => {
+    if (!page || !pack) return;
+    const stage = page.querySelector<HTMLElement>(".pack-stage");
+    if (!stage) return;
+    const measure = () => {
+      const top = stage.getBoundingClientRect().top + window.scrollY;
+      const actions = [".rip-bar", ".rip-hero"].map((sel) => page.querySelector<HTMLElement>(sel));
+      const shown = actions.find((el) => el && el.getBoundingClientRect().height > 0);
+      page.style.setProperty("--stage-top", `${Math.ceil(top)}px`);
+      page.style.setProperty("--action-h", `${Math.ceil(shown?.getBoundingClientRect().height ?? 0)}px`);
+    };
+    measure();
+    const watcher = new ResizeObserver(measure);
+    for (const el of [page, ...page.querySelectorAll<HTMLElement>(".rip-bar, .rip-hero, .pack-title")]) {
+      watcher.observe(el);
+    }
+    return () => watcher.disconnect();
+  }, [page, pack]);
   // A rip is likely from here: fetch the 3D code now so the rip does not wait for it (it stays out of every other screen's bundle).
   useEffect(() => {
     if (!pack || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -44,29 +68,25 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
     <>
       <RipRefusal error={error} offer={offer} />
       {rip.hint}
-      <button
-        type="button"
-        className="btn primary rip"
-        disabled={rip.disabled}
-        onClick={() => rip.onRip(pack)}
-      >
+      <Button variant="primary" className="rip" disabled={rip.disabled} onClick={() => rip.onRip(pack)}>
         {rip.label}
-      </button>
+      </Button>
     </>
   ) : null;
   return (
-    <div className="page pack-page">
+    <div className="page pack-page" ref={setPage}>
       <SiteHeader
         action={
           pack && !heroSeen ? (
-            <button
-              type="button"
-              className="btn primary small header-rip"
+            <Button
+              variant="primary"
+              size="small"
+              className="header-rip"
               disabled={rip.disabled}
               onClick={() => rip.onRip(pack)}
             >
               {rip.label}
-            </button>
+            </Button>
           ) : undefined
         }
       />
@@ -99,10 +119,13 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
             <PackPageSkeleton />
           ) : (
             <>
-              <p className="packs-empty">This pack is not available right now.</p>
-              <Link href={HOME} className="btn secondary">
-                Back to the packs
-              </Link>
+              {refusal ? (
+                // The refused pack has left the list: its page keeps the reason and the next pack to try.
+                <RipRefusal error={refusal} offer={offer} />
+              ) : (
+                <p className="packs-empty">This pack is not available right now.</p>
+              )}
+              <Button href={HOME}>Back to the packs</Button>
             </>
           )}
         </main>

@@ -1,8 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
+import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
+import { Button } from "./Button";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
@@ -39,6 +41,13 @@ export type PackScreenProps = {
 /** The first screen: a pack to choose and rip. No cards, no landing text. */
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
+  // Which pack was shown before, to tell a move to another pack from the first pack replacing its skeleton: state adjusted while
+  // rendering (React's pattern for a value derived from the last render), never a ref written during render.
+  const [entrance, setEntrance] = useState<EntranceState>({});
+  const animate = pack ? nextEntrance(entrance, pack.code) : undefined;
+  if (animate && (animate.state.prev !== entrance.prev || animate.state.animFor !== entrance.animFor)) {
+    setEntrance(animate.state);
+  }
 
   return (
     <div className={p.leaving ? "packs-screen leaving" : "packs-screen"}>
@@ -53,17 +62,15 @@ export function PackScreen(p: PackScreenProps) {
         {p.packs && p.packs.length === 0 && p.total > 0 ? (
           <div className="packs-empty chip-empty">
             <p className="chip-empty-title">No {chipLabel(p.chip)} packs right now</p>
-            <button type="button" className="link-btn chip-empty-all" onClick={() => p.onChip(ALL.id)}>
+            <Button variant="quiet" size="text" className="chip-empty-all" onClick={() => p.onChip(ALL.id)}>
               See all packs
-            </button>
+            </Button>
           </div>
         ) : null}
         {p.packsError || (p.packs && p.total === 0) ? (
           <div className="packs-empty">
             <p>No pack can be ripped right now. Try again in a moment.</p>
-            <button type="button" className="btn secondary" onClick={p.onRetryPacks}>
-              Look again
-            </button>
+            <Button onClick={p.onRetryPacks}>Look again</Button>
           </div>
         ) : null}
 
@@ -77,19 +84,19 @@ export function PackScreen(p: PackScreenProps) {
               onOpen={(i) => p.packs?.[i] && p.onOpen(p.packs[i])}
               leaving={p.leaving}
             />
-            <div className="pack-info" key={`info-${pack.code}`}>
+            <div className={animate?.animate ? "pack-info" : "pack-info still"} key={`info-${pack.code}`}>
               <h1 className="pack-title">{pack.name}</h1>
               <PackFacts pack={pack} />
               <PackBorrow pack={pack} />
               <RipRefusal error={p.error} offer={p.offer} />
-              <button
-                type="button"
-                className="btn primary rip"
+              <Button
+                variant="primary"
+                className="rip"
                 disabled={p.rip.disabled}
                 onClick={() => p.rip.onRip(pack)}
               >
                 {p.rip.label}
-              </button>
+              </Button>
               {p.rip.hint}
             </div>
             <PackTabs pack={pack} key={`tabs-${pack.code}`} />

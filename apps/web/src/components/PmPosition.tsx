@@ -9,6 +9,7 @@ import { formatUsdc } from "@/lib/money";
 import { balance, readMarket } from "@/lib/pm/client";
 import { type Position, remember, remembered, submitOrder } from "@/lib/pm/position";
 import { marketClient } from "@/lib/pm/settings";
+import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
 import { useWallet } from "./WalletContext";
 
@@ -102,14 +103,9 @@ export function PmPosition({ position, loan }: { position: Position; loan?: Loan
                 : `Market closes ${formatDeadline(BigInt(read.end))}.`}
           </p>
           {won && read.amount > 0 && (
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || wallet?.address !== position.owner}
-              onClick={collect}
-            >
+            <Button variant="primary" disabled={busy || wallet?.address !== position.owner} onClick={collect}>
               {busy ? "Claiming…" : `Claim ${formatUsdc(BigInt(read.amount))} for this market`}
-            </button>
+            </Button>
           )}
         </>
       ) : (

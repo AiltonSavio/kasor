@@ -27,6 +27,11 @@
   --font: var(--font-sans), system-ui, sans-serif;
   --font-display: var(--font-serif), "Times New Roman", serif;
   --radius-pill: 999px;
+  /* the family of buttons, chips and segmented controls (ticket 48) */
+  --radius-button: 10px;
+  --charcoal: #1b2129;
+  --oxblood: #3b1a18;
+  --oxblood-ink: #f1b8af;
   /* the chips row over the home carousel; 0 wherever a carousel has none */
   --chips-h: 0px;
   --radius-tile: 16px;
@@ -73,56 +78,152 @@ ul {
   margin: 0;
 }
 
-/* ---- buttons ---- */
-.btn,
-.pill {
+/* ---- buttons: the one family (ticket 48, direction B "Flat brass") ----
+   Drawn only by components/Button.tsx. Flat fills, 10 px corners, no border, no gradient, no shadow. A new button is a
+   variant or a size of this block, never a class of its own elsewhere (test/button-family.test.ts fails on one). */
+/* button-family:start */
+.btn {
+  --btn-fill: var(--charcoal);
+  --btn-fill-pressed: #232b35;
+  --btn-fill-disabled: #22272e;
+  --btn-ink: var(--ivory);
+  --btn-ink-disabled: var(--steel);
   font-family: var(--font);
   font-weight: 700;
   font-size: 18px;
   line-height: 1.1;
   min-height: 56px;
   padding: 6px 18px;
-  border-radius: var(--radius-pill);
-  border: 2px solid var(--ink);
-  background: transparent;
-  color: var(--ink);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--btn-fill);
+  color: var(--btn-ink);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   text-decoration: none;
   transition:
     transform var(--dur-quick) var(--ease-out),
     opacity 160ms var(--ease-out),
     background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
     color 160ms var(--ease-out);
 }
 
-.pill {
-  min-height: 44px;
-  font-size: 15px;
+.btn.primary {
+  --btn-fill: var(--brass-pale);
+  --btn-fill-pressed: var(--brass);
+  --btn-fill-disabled: color-mix(in srgb, var(--brass-pale) 36%, var(--ground));
+  --btn-ink: var(--on-accent);
+  --btn-ink-disabled: var(--brass-pale);
+  min-height: 64px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.btn.destructive {
+  min-height: 48px;
+  font-size: 17px;
+  --btn-fill: var(--oxblood);
+  --btn-fill-pressed: #2b1210;
+  --btn-fill-disabled: color-mix(in srgb, var(--oxblood) 50%, var(--ground));
+  --btn-ink: var(--oxblood-ink);
+  --btn-ink-disabled: color-mix(in srgb, var(--oxblood-ink) 85%, var(--ground));
+}
+
+/* the two position colours of a Long and a Short, flat */
+.btn.up {
+  --btn-fill: var(--long);
+  --btn-fill-pressed: #34914a;
+  --btn-fill-disabled: color-mix(in srgb, var(--long) 40%, var(--ground));
+  --btn-ink: #fff;
+  --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--long));
+}
+
+.btn.down {
+  --btn-fill: var(--short);
+  --btn-fill-pressed: #c4434d;
+  --btn-fill-disabled: color-mix(in srgb, var(--short) 40%, var(--ground));
+  --btn-ink: #fff;
+  --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--short));
+}
+
+.btn.up,
+.btn.down {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* words with no box: brass on the ground */
+.btn.quiet {
+  --btn-fill: transparent;
+  --btn-fill-pressed: rgb(230 201 138 / 0.1);
+  --btn-fill-disabled: transparent;
+  --btn-ink: var(--brass-pale);
+  --btn-ink-disabled: var(--steel);
+  min-height: 48px;
+  font-size: 17px;
   font-weight: 600;
-  white-space: nowrap;
+}
+
+.btn.compact {
+  min-height: 48px;
+  font-size: 17px;
 }
 
 .btn.small {
+  position: relative;
   min-height: 40px;
   font-size: 14px;
   font-weight: 600;
 }
 
-.btn.primary {
-  background: linear-gradient(180deg, var(--brass-pale), var(--brass));
-  border-color: var(--brass);
-  color: var(--on-accent);
-  min-height: 64px;
-  font-size: 22px;
-  font-weight: 800;
+/* a 44px target around the 40px button */
+.btn.small::after,
+.btn.chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+/* a chip: a control of a row (the pack categories, the header's Your Cards and wallet) */
+.btn.chip {
+  position: relative;
+  display: inline-flex;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn.chip.on {
+  --btn-fill: var(--brass-pale);
+  --btn-fill-pressed: var(--brass);
+  --btn-ink: var(--on-accent);
+}
+
+/* a line of words inside a row (Skip, Try again, Show all): as wide as its words, a 44px target */
+.btn.text {
+  position: relative;
+  display: inline-flex;
+  width: auto;
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.btn.text::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
 }
 
 .btn.two-line {
   flex-direction: column;
+  gap: 0;
 }
 
 .btn .sub {
@@ -131,13 +232,41 @@ ul {
   margin-top: 2px;
 }
 
-.btn:disabled {
-  opacity: 0.55;
+.btn:active:not(:disabled) {
+  background: var(--btn-fill-pressed);
+}
+
+/* disabled is the same fill, dimmed, so a brass button still reads as the primary one */
+.btn:disabled:not([aria-busy="true"], :has(> .btn-spinner)) {
+  background: var(--btn-fill-disabled);
+  color: var(--btn-ink-disabled);
   cursor: default;
 }
 
+/* pending: the same fill and ink, a small ring turning left of the label; the button keeps its size */
+.btn[aria-busy="true"],
+.btn:has(> .btn-spinner) {
+  cursor: progress;
+}
+
+.btn-spinner {
+  flex: none;
+  animation: btn-spin 800ms linear infinite;
+}
+
+@keyframes btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-spinner {
+    animation-duration: 2400ms;
+  }
+}
+
 .btn:focus-visible,
-.pill:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 3px;
@@ -146,22 +275,12 @@ a:focus-visible {
 .btn.primary:focus-visible {
   outline-color: var(--ink);
 }
+/* button-family:end */
 
 .error {
   color: var(--error);
   font-size: 15px;
   line-height: 1.35;
-}
-
-.tag {
-  background: var(--amber);
-  color: var(--on-accent);
-  font-weight: 800;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 4px 10px;
-  border-radius: 6px;
 }
 
 /* ---- the scene: floor, ribbon, slab, badge ---- */
@@ -383,7 +502,7 @@ a:focus-visible {
   width: 100%;
 }
 
-.links a {
+.links a:not(.btn) {
   color: var(--ink);
   text-decoration: none;
   font-weight: 500;
@@ -575,16 +694,6 @@ a:focus-visible {
   font-size: 14px;
 }
 
-.chip {
-  background: transparent;
-  border: 1.5px solid var(--ink);
-  border-radius: var(--radius-pill);
-  padding: 4px 12px;
-  font-weight: 600;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
 .facts {
   margin: 16px 0 0;
   display: grid;
@@ -662,15 +771,6 @@ a.btn {
   font-weight: 500;
 }
 
-.chip.amber {
-  background: var(--amber);
-  color: var(--on-accent);
-  border-color: var(--amber);
-  font-size: 26px;
-  font-weight: 800;
-  padding: 6px 22px;
-}
-
 .steps-trade {
   margin-top: 10px;
   font-size: 14px;
@@ -738,6 +838,10 @@ a.btn {
   white-space: nowrap;
 }
 
+.yours-sub-line {
+  display: block;
+}
+
 /* a phone says the pack's facts in fewer words, so they stay on one line up to the dearest pack */
 .facts-short {
   display: none;
@@ -762,6 +866,8 @@ a.btn {
 }
 
 .topbar.site-header {
+  /* its own part of a page change, so the page's fade and rise leave it alone (see ::view-transition-*(site-header)) */
+  view-transition-name: site-header;
   position: relative;
   z-index: 30;
   padding: 16px 0 4px;
@@ -776,23 +882,6 @@ a.btn {
 .site-header .links {
   width: auto;
   gap: 4px;
-}
-
-.link-btn {
-  font-family: var(--font);
-  font-weight: 500;
-  font-size: 15px;
-  color: var(--ink);
-  background: none;
-  border: 0;
-  padding: 10px 8px;
-  cursor: pointer;
-  border-radius: 8px;
-}
-
-.link-btn:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 2px;
 }
 
 .packs-main {
@@ -846,57 +935,20 @@ a.btn {
   box-sizing: border-box;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 38px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: rgb(17 22 28 / 0.88);
-  color: var(--ink);
-  font: 600 14px / 1 var(--font);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    transform var(--dur-press) var(--ease-out),
-    border-color 160ms var(--ease-out),
-    background-color 160ms var(--ease-out),
-    color 160ms var(--ease-out);
-}
-
 .chip-glyph {
   flex: none;
   color: var(--steel);
   transition: color 160ms var(--ease-out);
 }
 
-.chip.on {
-  border-color: rgb(255 236 190 / 0.45);
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(110 70 0 / 0.22)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  color: #1a1206;
-}
-
-.chip.on .chip-glyph {
+.btn.chip.on .chip-glyph {
   color: #3d2a08;
-}
-
-.chip:active {
-  transform: scale(0.97);
-}
-
-.chip:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: 2px;
 }
 
 .sk-chip {
   display: inline-block;
-  height: 38px;
-  border-radius: var(--radius-pill);
+  height: 40px;
+  border-radius: var(--radius-button);
 }
 
 .chip-empty {
@@ -1096,8 +1148,12 @@ a.btn {
   --dim: 1;
 }
 
+/* The float moves a pack by whole device pixels: at a part-pixel offset the browser draws the pack blended between two rows
+   of pixels, and the fine lines of its engraving shimmered as it bobbed (the Seeker, 2026-11-29). The carousel sets the two
+   ends and an easing that jumps from pixel to pixel (lib/floatMotion); without them this is the plain eased bob. */
 .pack-float {
   animation: float 5.5s ease-in-out infinite alternate;
+  animation-timing-function: var(--float-ease, ease-in-out);
 }
 
 .selected .pack-float {
@@ -1110,10 +1166,10 @@ a.btn {
 
 @keyframes float {
   from {
-    transform: translateY(2px);
+    transform: translateY(var(--float-from, 2px));
   }
   to {
-    transform: translateY(-4px);
+    transform: translateY(var(--float-to, -4px));
   }
 }
 
@@ -1237,6 +1293,9 @@ a.btn {
 }
 
 .dot {
+  /* the dot's scale when it is shrunk (.small, .tiny); its tap area below is divided by it so it stays the same size */
+  --ds: 1;
+  position: relative;
   width: 8px;
   height: 8px;
   padding: 0;
@@ -1254,12 +1313,26 @@ a.btn {
   transform: scale(1.25);
 }
 
+/* a 44 px tall tap area around the 8 px dot, as wide as the dot's share of the row (its 8 px and the 8 px gap) so
+   neighbours' areas meet and never overlap */
+.dot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(16px / var(--ds));
+  height: calc(44px / var(--ds));
+  transform: translate(-50%, -50%);
+}
+
 /* past seven packs the row is a window on the chosen one: its edge dots shrink where more packs lie beyond */
 .dot.small {
+  --ds: 0.7;
   transform: scale(0.7);
 }
 
 .dot.tiny {
+  --ds: 0.45;
   transform: scale(0.45);
 }
 
@@ -1289,6 +1362,11 @@ a.btn {
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+/* the first pack's real content replaces its skeleton in place: no slide, or the title and Rip button jump 8 px */
+.pack-info.still {
+  animation: none;
 }
 
 .pack-title {
@@ -1322,15 +1400,6 @@ a.btn {
 .btn.rip {
   width: 100%;
   margin-top: 6px;
-  border: 1px solid rgb(255 236 190 / 0.45);
-  border-radius: 20px;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(110 70 0 / 0.22)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    inset 0 -2px 0 rgb(80 55 10 / 0.35),
-    0 8px 22px rgb(0 0 0 / 0.55);
 }
 
 .pack-hint {
@@ -1455,7 +1524,7 @@ html.dialog-open {
   height: 44px;
   margin-right: -10px;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -1631,8 +1700,8 @@ html.dialog-open {
 .b-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden auto;
+  overscroll-behavior: none;
   padding: 0 var(--gutter);
 }
 
@@ -1840,7 +1909,7 @@ html.dialog-open {
   font-size: 17px;
 }
 
-.b-actions .link-btn {
+.b-actions .btn.text {
   justify-self: center;
 }
 
@@ -1916,16 +1985,9 @@ html.dialog-open {
     font-size: 17px;
   }
 
-  .site-header .link-btn {
-    font-size: 14px;
-    padding: 10px 6px;
-    white-space: nowrap;
-  }
-
-  .site-header .pill {
+  .site-header .btn.chip {
     font-size: 13px;
-    padding: 6px 12px;
-    min-height: 40px;
+    padding: 0 12px;
   }
 }
 
@@ -1972,6 +2034,14 @@ html.dialog-open {
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
+  position: relative;
+}
+
+/* the wordmark is 35px tall: 5px more above and below makes a 44px target */
+.site-header .wordmark::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
 }
 
 .wordmark-seal {
@@ -1985,10 +2055,6 @@ html.dialog-open {
   width: auto;
   margin-left: auto;
   margin-right: 12px;
-}
-
-.site-header .link-btn {
-  text-decoration: none;
 }
 
 .site-foot {
@@ -2024,6 +2090,11 @@ html.dialog-open {
   font-weight: 800;
   font-size: 20px;
   margin-top: 8px;
+}
+
+/* a quiet text button that starts a line sits on the text edge, its tap padding hanging outside */
+p > .btn.text:first-child {
+  margin-left: -8px;
 }
 
 .terms-list {
@@ -2173,7 +2244,7 @@ html.dialog-open {
   width: 44px;
   height: 44px;
   margin-left: -10px;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   color: var(--ink);
 }
 
@@ -2192,7 +2263,12 @@ html.dialog-open {
 
 /* a pack's own page stands its pack on the main page's stage (VaultStage): spotlight, door, the pack's light, floor and reflection */
 .pack-stage {
-  --art-w: clamp(200px, 58vw, 300px);
+  /* The pack is as large as the first screen leaves room for: the window (svh, the small viewport, which stays put when a phone's
+     address bar hides) less what stands above the stage (--stage-top) and the action block under it (--action-h), both measured
+     by PackDetailScreen. A short screen gets a smaller pack, never a clipped one. */
+  --art-gap: 46px;
+  --art-room: calc(100svh - var(--stage-top, 330px) - var(--action-h, 150px) - var(--art-gap));
+  --art-w: clamp(110px, min(58vw, 300px, var(--art-room) * 0.6), 300px);
   --stage-h: calc(var(--art-w) / 0.6 + 64px);
   box-sizing: border-box;
   width: 100%;
@@ -2223,7 +2299,7 @@ body:has(.pinned-bar) {
   display: grid;
   gap: 8px;
   padding: 32px var(--gutter) calc(14px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, rgb(13 13 15 / 0), var(--ground) 42%);
+  background: linear-gradient(to bottom, rgb(13 13 15 / 0), var(--ground) 24%);
   pointer-events: none;
   z-index: 5;
 }
@@ -2247,6 +2323,11 @@ body:has(.pinned-bar) {
 }
 
 @media (min-width: 900px) {
+  /* the action block is in the page here, under the stage's own floor and margins: all of it stays in the first screen too */
+  .pack-stage {
+    --art-gap: 100px;
+  }
+
   .rip-bar {
     display: none;
   }
@@ -2726,7 +2807,7 @@ body:has(.pinned-bar) {
   z-index: 5;
 }
 
-.action-bar .link-btn {
+.action-bar .btn.text {
   justify-self: center;
 }
 
@@ -3124,21 +3205,6 @@ body:has(.pinned-bar) {
   line-height: 1.4;
 }
 
-.account-note {
-  margin: 0;
-}
-
-.account-link {
-  display: block;
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  color: var(--ink);
-  font-weight: 700;
-  font-size: 18px;
-  text-decoration: none;
-}
-
 /* ---- direction C: tiles, pills, the big number, the segmented control, Long and Short ---- */
 .stat-row {
   display: grid;
@@ -3149,6 +3215,8 @@ body:has(.pinned-bar) {
 .stat-tile {
   position: relative;
   display: grid;
+  /* one column as wide as the tile: content sized by its own font (a skeleton's line) cannot widen it past the tile's edge */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 12px 16px 14px;
   border: 1px solid var(--tile-line);
@@ -3257,17 +3325,18 @@ body:has(.pinned-bar) {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--tile);
-  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-button);
+  border: 0;
+  background: var(--charcoal);
 }
 
 .seg-c {
+  position: relative;
   flex: 1;
   min-height: 40px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   background: transparent;
   color: var(--ink);
   font-family: var(--font);
@@ -3280,8 +3349,15 @@ body:has(.pinned-bar) {
     transform var(--dur-quick) var(--ease-out);
 }
 
+/* 40px tall: 2px more above and below, inside the row's 4px padding, makes a 44px target and never reaches a neighbour */
+.seg-c::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+}
+
 .seg-c.on {
-  background: #fbf3e6;
+  background: var(--brass-pale);
   color: var(--on-accent);
 }
 
@@ -3300,38 +3376,6 @@ body:has(.pinned-bar) {
   color: var(--muted);
   font-weight: 600;
   font-size: 12px;
-}
-
-.btn-long,
-.btn-short {
-  min-height: 56px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  color: #fff;
-  font-family: var(--font);
-  font-weight: 800;
-  font-size: 22px;
-  cursor: pointer;
-}
-
-.btn-long {
-  background: var(--long);
-}
-
-.btn-short {
-  background: var(--short);
-}
-
-.btn-long:disabled,
-.btn-short:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.btn-long:focus-visible,
-.btn-short:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 3px;
 }
 
 /* ---- the trade ticket (direction C) ---- */
@@ -3451,9 +3495,9 @@ body:has(.pinned-bar) {
   gap: 4px;
   justify-items: start;
   padding: 10px 12px;
-  border: 1px solid var(--tile-line);
-  border-radius: 14px;
-  background: var(--tile);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--charcoal);
   color: var(--ink);
   font-family: var(--font);
   text-align: left;
@@ -3467,9 +3511,8 @@ body:has(.pinned-bar) {
 }
 
 .market-chip.on {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
-  background: #232328;
+  box-shadow: 0 0 0 1.5px var(--brass-pale);
+  background: #232b35;
 }
 
 .market-logo {
@@ -3589,28 +3632,11 @@ body:has(.pinned-bar) {
   gap: 8px;
 }
 
-.quick-pick {
+.btn.chip.quick-pick {
+  flex-direction: column;
   min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--tile-line);
-  border-radius: var(--radius-pill);
-  background: var(--tile);
-  color: var(--ink);
-  font-family: var(--font);
-  font-weight: 700;
   font-size: 16px;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-press) var(--ease-out),
-    border-color var(--dur-press) var(--ease-out),
-    color var(--dur-press) var(--ease-out),
-    opacity 160ms var(--ease-out),
-    transform var(--dur-quick) var(--ease-out);
-}
-
-.quick-pick:disabled {
-  opacity: 0.5;
-  cursor: default;
+  font-weight: 700;
 }
 
 .amount-note {
@@ -3742,7 +3768,19 @@ body:has(.pinned-bar) {
   font-size: 15px;
 }
 
+/* the "Try again" of a list that could not be read: drawn 21px tall, with a 44px target around it */
+.grid-empty button.link {
+  position: relative;
+}
+
+.grid-empty button.link::after {
+  content: "";
+  position: absolute;
+  inset: -12.5px -4px;
+}
+
 .site-foot button.link {
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
@@ -3751,6 +3789,13 @@ body:has(.pinned-bar) {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* a 44px target around the 16px line */
+.site-foot button.link::after {
+  content: "";
+  position: absolute;
+  inset: -14px 0;
 }
 
 /* ---- a Card she owns (direction C) ---- */
@@ -4161,18 +4206,31 @@ body:has(.pinned-bar) {
 
 .account-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .account-short {
+  min-width: 0;
   font-weight: 800;
-  font-size: 24px;
+  font-size: min(24px, 5vw);
+  white-space: nowrap;
 }
 
 .account-copy {
-  margin-left: auto;
+  width: auto;
+  min-width: 44px;
+  margin: 0 -8px 0 auto;
+  padding: 0 8px;
+  border-radius: 22px;
+  color: var(--steel);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.account-copied {
+  color: var(--ice);
 }
 
 .stat-tile.wide.account-balance .stat-value {
@@ -4238,40 +4296,12 @@ body:has(.pinned-bar) {
   }
 }
 
-.btn-quiet {
-  width: 100%;
-  min-height: 48px;
-  border: 1px solid var(--tile-line);
-  border-radius: var(--radius-pill);
-  background: var(--tile);
-  color: var(--ink);
-  font-family: var(--font);
-  font-weight: 700;
-  font-size: 17px;
-  cursor: pointer;
-}
-
-.btn-quiet:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.btn-quiet:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 3px;
-}
-
-.quick-pick.on {
-  border-color: var(--ink);
-  background: #fbf3e6;
-  color: var(--on-accent);
-}
-
 .amount-slider {
   --fill: 0%;
   width: 100%;
-  height: 32px;
-  margin: 0;
+  /* a 44px target; the negative margin keeps the layout of the old 32px control */
+  height: 44px;
+  margin: -6px 0;
   background: transparent;
   appearance: none;
   cursor: pointer;
@@ -4333,7 +4363,7 @@ body:has(.pinned-bar) {
 
 .amount-slider:focus-visible {
   outline: 3px solid var(--amber);
-  outline-offset: 4px;
+  outline-offset: -2px;
   border-radius: 999px;
 }
 
@@ -4348,6 +4378,11 @@ body:has(.pinned-bar) {
 }
 
 /* ---- the 3D rip (a full-window overlay over the Reveal) ---- */
+/* the page under the rip (inert while the rip covers it); it takes no box of its own */
+.rip-page {
+  display: contents;
+}
+
 .rip3d {
   position: fixed;
   inset: 0;
@@ -4366,14 +4401,70 @@ body:has(.pinned-bar) {
   transition: opacity 240ms var(--ease-out);
 }
 
-.rip3d-floor {
+/* the stage (round 31, S1): the vault door art, and its glow in the pack's colour through the glow art as a luminance mask */
+.rip3d-door-frame {
   position: absolute;
   pointer-events: none;
 }
 
-.rip3d-floor .floor {
+/* a wide window: the door stops growing and its sides fade into the ground */
+.rip3d-door-frame.framed {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+}
+
+.rip3d-door,
+.rip3d-door-glow {
+  position: absolute;
   inset: 0;
+  width: 100%;
   height: 100%;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.rip3d-door-glow {
+  opacity: 1;
+  -webkit-mask-image: url("/rip/stage-glow.webp");
+  mask-image: url("/rip/stage-glow.webp");
+  mask-mode: luminance;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* the pack's reflection on the polished floor: a mirrored copy fading away from the pack, moved with it each frame */
+.rip3d-reflection {
+  position: absolute;
+  transform-origin: 50% 50%;
+  transform: scale(1, -1);
+  opacity: 0.24;
+  pointer-events: none;
+  will-change: transform;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent 30%);
+  mask-image: linear-gradient(to top, #000, transparent 30%);
+  transition: opacity 260ms var(--ease-out);
+}
+
+.rip3d-reflection.gone,
+.rip3d.closing .rip3d-reflection {
+  opacity: 0;
+}
+
+/* the words and buttons: they come up with the stage and leave with it; only the buttons take touches, until the hand-over */
+.rip3d-chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-out);
+}
+
+.rip3d:not(.handover) .rip3d-chrome :is(.rip3d-skip, .rip3d-open) {
+  pointer-events: auto;
+}
+
+.rip3d.closing .rip3d-chrome {
+  opacity: 0;
 }
 
 .rip3d-glow {
@@ -4430,8 +4521,15 @@ body:has(.pinned-bar) {
   line-height: 1.1;
 }
 
-.rip3d-flat {
+/* the flat pack's place; it travels here from the pack the Player pressed (a transform from its top left) */
+.rip3d-flat-move {
   position: absolute;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.rip3d-flat {
+  position: relative;
   height: auto;
   pointer-events: none;
   filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.55));
@@ -4463,53 +4561,81 @@ body:has(.pinned-bar) {
   transition: opacity 140ms linear 240ms;
 }
 
-.rip3d-hint {
+/* the purchase's steps and one line, standing right above the pack's top edge (its seal and dotted line) */
+.rip3d-words {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 17%;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  transform: translateY(calc(-100% - 14px));
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.rip3d-line {
   margin: 0;
   text-align: center;
   color: var(--ink);
   font-size: 15px;
   font-weight: 500;
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
-  pointer-events: none;
   transition: opacity 200ms var(--ease-out);
 }
 
-/* above the pack, under the hint, so it never lies on the pack's seal or price */
-.rip3d-status {
+/* the purchase as a slim brass line under the pack, with one small label */
+.rip3d-progress {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(17% + 30px);
-  margin: 0;
-  text-align: center;
-  color: var(--muted);
-  font-size: 14px;
+  left: 50%;
+  width: min(240px, 60vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
   pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
 }
 
-.rip3d-skip {
+.rip3d-progress-track {
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  background: rgb(201 165 92 / 0.22);
+  overflow: hidden;
+}
+
+.rip3d-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--brass);
+  transform-origin: 0 50%;
+  transition: transform 600ms var(--ease-out);
+}
+
+.rip3d-progress-label {
+  margin: 0;
+  color: #c8c7c3;
+  font-size: 13px;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.btn.rip3d-skip {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
   right: 14px;
   min-width: 64px;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1.5px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: rgb(13 13 15 / 0.6);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
 }
 
-.rip3d-skip:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 2px;
+/* reduced motion: the still pack's plain Open, where the Rip button stood */
+.btn.rip3d-open {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  width: min(320px, calc(100vw - 40px));
+  transform: translateX(-50%);
 }
 
 .rip3d-dev-bar {
@@ -4837,15 +4963,14 @@ body:has(.pinned-bar) {
   margin-top: 10px;
 }
 
-.predict-back {
+.btn.predict-back {
   justify-self: start;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--font);
-  font-weight: 700;
-  font-size: 15px;
-  cursor: pointer;
+  min-height: 0;
+  padding: 6px 0;
+}
+
+.btn.predict-back::after {
+  inset: -9px 0;
 }
 
 .predict-outcomes,
@@ -4890,7 +5015,7 @@ body:has(.pinned-bar) {
   min-height: 72px;
   padding: 8px 10px;
   border: 1px solid var(--tile-line);
-  border-radius: 20px;
+  border-radius: var(--radius-button);
   background: var(--tile);
   color: var(--ink);
   font-family: var(--font);
@@ -4955,34 +5080,11 @@ body:has(.pinned-bar) {
   grid-template-columns: 1fr;
 }
 
-/* Place bet: the one primary action of a prediction, in brushed brass like Rip (round 19) */
-.btn.primary.btn-place {
+/* Place bet: the one primary action of a prediction, full width */
+.btn.primary.place-bet {
   width: 100%;
   min-height: 60px;
-  border: 1px solid rgb(255 236 190 / 0.45);
-  border-radius: 20px;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(110 70 0 / 0.22)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    inset 0 -2px 0 rgb(80 55 10 / 0.35),
-    0 8px 22px rgb(0 0 0 / 0.55);
   font-size: 21px;
-}
-
-.btn.primary.btn-place:disabled {
-  border-color: var(--tile-line);
-  background: var(--tile);
-  box-shadow: none;
-  color: var(--muted);
-  opacity: 1;
-  cursor: default;
-}
-
-.btn-place:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 3px;
 }
 
 /* The ticket column shows the list or the event, never both, at every width: Predictions keeps the Perps page layout (round 20). */
@@ -5185,25 +5287,10 @@ body:has(.pinned-bar) {
   box-shadow: inset 0 0 0 2px var(--brass);
 }
 
-/* Your Cards: a solid chip, so it reads over the spotlight art behind the header */
+/* Your Cards: a chip (components/Button.tsx); only its icon gap is its own */
 .site-header .header-cards {
-  display: inline-flex;
-  align-items: center;
   gap: 7px;
-  min-height: 40px;
-  padding: 6px 14px 6px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: rgb(17 22 28 / 0.88);
-  backdrop-filter: blur(8px);
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-  transition:
-    transform var(--dur-press) var(--ease-out),
-    border-color 160ms var(--ease-out);
+  padding: 0 14px 0 12px;
 }
 
 .header-cards-icon {
@@ -5211,19 +5298,40 @@ body:has(.pinned-bar) {
   flex: none;
 }
 
-.site-header .header-cards:active {
-  transform: scale(0.97);
+/* Until the app knows whether a remembered wallet comes back, Your Cards and the wallet button are held. The page knows
+   before the app does (the script in the body, lib/walletHint): the held controls are drawn as what they become, so nothing
+   in the header changes when the app starts. */
+.site-header .header-hold {
+  pointer-events: none;
+  user-select: none;
 }
 
-@media (hover: hover) {
-  .site-header .header-cards:hover {
-    border-color: var(--steel);
-  }
+/* only when the page cannot tell (storage blocked, a wallet with no address remembered yet): quiet blocks of the same size */
+html:not([data-wallet]) .site-header .header-hold {
+  background: rgb(157 177 198 / 0.07);
+  color: transparent;
+}
+
+html:not([data-wallet]) .site-header .header-hold .header-cards-icon {
+  visibility: hidden;
+}
+
+/* the held wallet button's text (Your Cards keeps its own words); ::after is the tap area of every header pill */
+.site-header .btn.header-hold:not(.header-cards)::before {
+  content: var(--wallet-short, "0000…0000");
+}
+
+html[data-wallet="none"] .site-header .btn.header-hold:not(.header-cards)::before {
+  content: "Connect wallet";
+}
+
+html[data-wallet="none"] .site-header .links .header-hold {
+  display: none;
 }
 
 @media (max-width: 380px) {
   .site-header .header-cards {
-    padding: 6px 10px;
+    padding: 0 10px;
   }
 
   .header-cards-icon {
@@ -5248,7 +5356,7 @@ body:has(.pinned-bar) {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--steel);
   cursor: pointer;
@@ -5290,6 +5398,12 @@ body:has(.pinned-bar) {
   text-align: left;
   letter-spacing: 0;
   text-transform: none;
+  white-space: normal;
+}
+
+/* the last word of a sentence and its info button never separate across a line break */
+.info-tail {
+  white-space: nowrap;
 }
 
 .info-pop[hidden] {
@@ -5448,10 +5562,8 @@ body:has(.pinned-bar) {
 }
 
 /* a button still to come: its own box (height, radius, padding), filled like a skeleton */
-:is(.btn, .btn-quiet).sk-btn {
-  border-color: transparent;
+:is(.btn).sk-btn {
   background: rgb(157 177 198 / 0.07);
-  box-shadow: none;
 }
 
 /* one skeleton line per line of a clamped title */
@@ -5647,18 +5759,7 @@ body:has(.pinned-bar) {
 }
 
 /* ---- press and hover feedback, one rule for every pressable thing ---- */
-:is(
-  .btn,
-  .pill,
-  .link-btn,
-  .btn-quiet,
-  .seg-c,
-  .quick-pick,
-  .market-chip,
-  .tab,
-  .menu-item,
-  .info-btn
-):active:not(:disabled) {
+:is(.btn, .seg-c, .quick-pick, .market-chip, .tab, .menu-item, .info-btn):active:not(:disabled) {
   transform: scale(0.97);
   filter: brightness(0.94);
   transition-duration: var(--dur-press);
@@ -5666,30 +5767,17 @@ body:has(.pinned-bar) {
 
 @media (hover: hover) {
   .seg-c:not(.on, :disabled):hover,
-  .quick-pick:not(.on, :disabled):hover,
   .market-chip:not(.on):hover {
     background-color: rgb(157 177 198 / 0.12);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(
-    .btn,
-    .pill,
-    .link-btn,
-    .btn-quiet,
-    .seg-c,
-    .quick-pick,
-    .market-chip,
-    .tab,
-    .menu-item,
-    .info-btn
-  ):active:not(:disabled) {
+  :is(.btn, .seg-c, .quick-pick, .market-chip, .tab, .menu-item, .info-btn):active:not(:disabled) {
     transform: none;
   }
 
   .btn,
-  .pill,
   .seg-c,
   .quick-pick,
   .market-chip {
@@ -5714,8 +5802,8 @@ body:has(.pinned-bar) {
 .seg-indicator {
   z-index: 2;
   overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: #fbf3e6;
+  border-radius: 8px;
+  background: var(--brass-pale);
 }
 
 /* the dark copy of the labels inside the pill, laid out exactly as the row is, moved the opposite way */
@@ -5737,10 +5825,9 @@ body:has(.pinned-bar) {
 }
 
 .market-ring {
-  border: 1px solid var(--ink);
-  border-radius: 14px;
-  box-shadow: 0 0 0 1px var(--ink);
-  background: #232328;
+  border-radius: var(--radius-button);
+  box-shadow: 0 0 0 1.5px var(--brass-pale);
+  background: #232b35;
 }
 
 /* ease-out, not ease-in-out: a tap moves the pill on the very next frame (measured: the in-out curve had moved it 4% after
@@ -6090,6 +6177,16 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
+/* ---- the header is its own part of a page change and has no animation: the new header stands in place at once ---- */
+::view-transition-group(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+::view-transition-old(site-header) {
+  display: none;
+}
+
 /* ---- shared elements: the picture that was tapped travels to the next page ---- */
 ::view-transition-group(pack-art),
 ::view-transition-group(card-hero) {
@@ -6115,33 +6212,6 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 /* ---- pending, success, error ---- */
-.pending-dots {
-  display: inline-flex;
-  gap: 3px;
-  margin-left: 4px;
-  vertical-align: middle;
-}
-
-.pending-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: pending-pulse 1200ms var(--ease-out) infinite;
-}
-
-@keyframes pending-pulse {
-  0%,
-  60%,
-  100% {
-    opacity: 0.25;
-  }
-
-  30% {
-    opacity: 1;
-  }
-}
-
 /* the brass check draws itself in 240 ms, and the receipt line it belongs to rises in */
 .check-mark {
   display: inline-block;
@@ -6167,7 +6237,8 @@ html[data-vt="back"]::view-transition-new(root) {
 
 /* a failed action: its primary button turns red-edged and shakes once (4 px, two cycles, 240 ms) */
 :has(> .error[role="alert"]) > .btn.primary {
-  border-color: var(--error);
+  outline: 2px solid var(--error);
+  outline-offset: 2px;
   animation: shake 240ms var(--ease-out);
 }
 
@@ -6191,11 +6262,6 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pending-dot {
-    animation: none;
-    opacity: 0.7;
-  }
-
   .check-path {
     animation: none;
   }
@@ -6381,7 +6447,7 @@ html[data-vt="back"]::view-transition-new(root) {
   height: 44px;
   padding: 0;
   border: 1.5px solid var(--line);
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: rgb(13 13 15 / 0.6);
   color: var(--ink);
   cursor: pointer;
@@ -6578,45 +6644,12 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* the brass buttons brighten and a band of light sweeps across them */
-  .btn.primary {
-    position: relative;
-    overflow: hidden;
-    isolation: isolate;
-    transition:
-      transform 180ms var(--ease-out),
-      filter 180ms var(--ease-out),
-      opacity 160ms var(--ease-out);
+  /* every button takes a light wash under the pointer; the outcomes and event rows take one and a brighter edge */
+  .btn:hover:not(:disabled, :active) {
+    background: color-mix(in srgb, var(--btn-fill) 90%, var(--ivory));
   }
 
-  .btn.primary::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(100deg, transparent 30%, rgb(255 250 235 / 0.4) 50%, transparent 70%);
-    transform: translateX(-120%);
-    pointer-events: none;
-  }
-
-  .btn.primary:hover:not(:disabled, :active) {
-    filter: brightness(1.07);
-  }
-
-  /* the solid trade buttons brighten */
-  :is(.btn-long, .btn-short, .btn-place) {
-    transition:
-      transform 180ms var(--ease-out),
-      filter 180ms var(--ease-out),
-      opacity 160ms var(--ease-out);
-  }
-
-  :is(.btn-long, .btn-short, .btn-place):hover:not(:disabled, :active) {
-    filter: brightness(1.1);
-  }
-
-  /* outlined and quiet buttons, the header's chips, outcomes and event rows take a light wash and a brighter edge */
-  :is(.btn:not(.primary), .pill, .btn-quiet, .outcome-btn, .predict-row, .site-header .header-cards) {
+  :is(.outcome-btn, .predict-row) {
     transition:
       transform 180ms var(--ease-out),
       background-color 180ms var(--ease-out),
@@ -6625,14 +6658,18 @@ html[data-vt="back"]::view-transition-new(root) {
       opacity 160ms var(--ease-out);
   }
 
-  :is(.btn:not(.primary), .pill, .site-header .header-cards):hover:not(:disabled, :active) {
-    border-color: var(--ivory);
-    background-color: rgb(244 239 228 / 0.07);
-  }
-
-  :is(.btn-quiet, .outcome-btn:not(.on), .predict-row:not(.on)):hover:not(:disabled, :active) {
+  :is(.outcome-btn:not(.on), .predict-row:not(.on)):hover:not(:disabled, :active) {
     border-color: var(--line);
     background-color: color-mix(in srgb, var(--tile) 88%, var(--ivory));
+  }
+
+  /* the Up and Down keys keep their own border colour under the pointer */
+  .outcome-btn.answer-key.tone-profit:not(.on):hover:not(:disabled, :active) {
+    border-color: var(--profit);
+  }
+
+  .outcome-btn.answer-key.tone-loss:not(.on):hover:not(:disabled, :active) {
+    border-color: var(--loss);
   }
 
   .tab:not(.on):hover {
@@ -6666,13 +6703,8 @@ html[data-vt="back"]::view-transition-new(root) {
     color: var(--ice);
   }
 
-  :is(.rip3d-skip, .predict-back):hover {
-    color: var(--ice);
-    border-color: var(--steel);
-  }
-
   /* words that are links brighten, their underline turns brass */
-  :is(a:not([class]), .link, .link-btn, .yours-stretch) {
+  :is(a:not([class]), .link, .yours-stretch) {
     transition:
       color 180ms var(--ease-out),
       text-decoration-color 180ms var(--ease-out),
@@ -6682,10 +6714,6 @@ html[data-vt="back"]::view-transition-new(root) {
   :is(a:not([class]), .link):hover {
     color: var(--ice);
     text-decoration-color: var(--brass);
-  }
-
-  .link-btn:hover:not(:disabled) {
-    color: var(--brass-pale);
   }
 
   .yours-row:hover .yours-name,
@@ -6703,18 +6731,8 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .btn.primary:hover:not(:disabled, :active),
-  :is(.btn-long, .btn-short, .btn-place):hover:not(:disabled, :active),
-  :is(.btn:not(.primary), .pill, .btn-quiet, .outcome-btn, .site-header .header-cards):hover:not(
-    :disabled,
-    :active
-  ) {
+  .outcome-btn:hover:not(:disabled, :active) {
     transform: translateY(-1px);
-  }
-
-  .btn.primary:hover:not(:disabled)::after {
-    transform: translateX(120%);
-    transition: transform 750ms var(--ease-out);
   }
 
   .predict-row:hover:not(:disabled, :active, .on) {
@@ -6725,15 +6743,7 @@ html[data-vt="back"]::view-transition-new(root) {
     transform: scale(1.3);
   }
 
-  .chip:hover:not(:active) {
-    transform: translateY(-1px);
-  }
-
-  .chip:not(.on):hover {
-    border-color: var(--steel);
-  }
-
-  .chip:not(.on):hover .chip-glyph {
+  .btn.chip:not(.on):hover .chip-glyph {
     color: var(--brass-pale);
   }
 
@@ -6749,16 +6759,98 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
+/* ---- the selected control answers the pointer too (QA 2026-11-27, defect 8): it stays selected and lifts a little ----
+   A selected segment or market is drawn by the sliding indicator above it (which takes no pointer), so its hover brightens
+   the indicator; the selected 50%, tab and dot answer on themselves. Colour and light only under reduced motion. */
+@media (hover: hover) and (pointer: fine) {
+  .seg-indicator,
+  .market-ring {
+    transition:
+      filter 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out);
+  }
+}
+
+/* the indicator keeps its slide (off under reduced motion, where the brightness simply changes) */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .seg-indicator.slide,
+  .market-ring.slide {
+    transition:
+      transform var(--dur-slide) var(--ease-out),
+      width var(--dur-slide) var(--ease-out),
+      height var(--dur-slide) var(--ease-out),
+      filter 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .segmented-c:has(.seg-c.on:hover:not(:disabled)) .seg-indicator,
+  .market-chips:has(.market-chip.on:hover) .market-ring {
+    filter: brightness(1.12);
+    box-shadow: 0 0 0 1px var(--brass-pale);
+  }
+
+  /* before the indicator is measured, a selected segment carries its own fill */
+  .seg-c.on:hover:not(:disabled),
+  .quick-pick.on:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+
+  .quick-pick {
+    transition:
+      background-color var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out),
+      opacity 160ms var(--ease-out),
+      transform var(--dur-quick) var(--ease-out),
+      filter 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out);
+  }
+
+  .tab.on:hover {
+    border-bottom-color: var(--brass-pale);
+  }
+
+  .tab {
+    transition:
+      color 180ms var(--ease-out),
+      border-color 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+
+  .dot {
+    transition:
+      background-color 200ms var(--ease-out),
+      transform 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out);
+  }
+
+  .dot.on:hover {
+    box-shadow: 0 0 0 3px rgb(244 239 228 / 0.18);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .quick-pick.on:hover:not(:disabled, :active) {
+    transform: translateY(-1px);
+  }
+
+  .tab.on:hover {
+    transform: translateY(-1px);
+  }
+
+  .dot.on:hover {
+    transform: scale(1.45);
+  }
+}
+
 /* ---- the prediction ticket, "B · The question" (round 19) ---- */
 .predict-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.predict-nav .predict-back {
-  padding: 6px 0;
 }
 
 .predict-window {
@@ -6807,12 +6899,8 @@ html[data-vt="back"]::view-transition-new(root) {
   min-height: 66px;
   padding: 0 24px;
   border: 1px solid rgb(232 241 250 / 0.16);
-  border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, #1b222b, #0d1116);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.09),
-    inset 0 -2px 0 rgb(0 0 0 / 0.55),
-    0 6px 16px rgb(0 0 0 / 0.5);
+  border-radius: var(--radius-button);
+  background: var(--charcoal);
   color: var(--ice);
   text-align: left;
 }
@@ -6836,22 +6924,34 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 .outcome-btn.answer-key.on {
-  border-color: rgb(255 236 190 / 0.55);
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    inset 0 -2px 0 rgb(80 55 10 / 0.35),
-    0 8px 20px rgb(0 0 0 / 0.5);
+  border-color: var(--brass-pale);
+  background: var(--brass-pale);
   color: var(--on-accent);
 }
 
+/* Up is the gain green and Down the loss red: the chosen key is filled, the other keeps its colour as an outline */
+.outcome-btn.answer-key.tone-profit {
+  border-color: var(--profit);
+  color: var(--profit);
+}
+
+.outcome-btn.answer-key.tone-loss {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+
+.outcome-btn.answer-key.on.tone-profit {
+  background: var(--profit);
+  color: var(--ground);
+}
+
+.outcome-btn.answer-key.on.tone-loss {
+  background: var(--loss);
+  color: var(--ground);
+}
+
 .outcome-btn.answer-key:active:not(:disabled) {
-  transform: translateY(1px) scale(0.99);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.06),
-    0 2px 6px rgb(0 0 0 / 0.5);
+  transform: scale(0.98);
 }
 
 /* the receipt has no box: what is bet, what it pays, and one small line of the rest */
@@ -7115,6 +7215,21 @@ html[data-vt="back"]::view-transition-new(root) {
   visibility: hidden;
 }
 
+.card-wait-plate.engraved.tone-profit,
+.card-wait-plate.engraved.tone-loss {
+  background: rgb(8 10 14 / 0.82);
+}
+
+.card-wait-plate.engraved.tone-profit {
+  border-color: var(--profit);
+  color: var(--profit);
+}
+
+.card-wait-plate.engraved.tone-loss {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+
 .card-wait-plate.struck {
   visibility: visible;
   border-color: var(--line);
@@ -7269,7 +7384,7 @@ html[data-vt="back"]::view-transition-new(root) {
   transition: width var(--dur-base) var(--ease-out);
 }
 
-.card-wait-actions .link-btn {
+.card-wait-actions .btn.text {
   justify-self: center;
   color: var(--steel);
 }
@@ -7309,12 +7424,28 @@ dialog.story {
   background: var(--ground);
   color: var(--ink);
   overflow: hidden;
+  /* a sideways swipe is the guide's Next or Back: the browser neither pans nor goes back a page with it */
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior: none;
+}
+
+html:has(dialog.story[open]) {
+  overscroll-behavior-x: none;
 }
 
 dialog.story[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
+}
+
+/* a tall screen: the content has one fixed height, the tallest step's, and the group of bar, content and Next stands in the
+   middle of the screen, so Next sits near the content and in the same place on every step */
+@media (min-height: 900px) {
+  dialog.story[open] {
+    grid-template-rows: auto minmax(0, 720px) auto;
+    align-content: center;
+  }
 }
 
 /* the page behind is not seen at all */
@@ -7380,7 +7511,7 @@ dialog.story::backdrop {
   margin-right: -10px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -7403,20 +7534,46 @@ dialog.story::backdrop {
   pointer-events: none;
 }
 
-/* the figure takes the middle; the title and its line sit under it in a box of fixed height, so Next never moves */
-/* figure, title and line sit together just above Next: the figure in a box of fixed height, its bottom on the same line on every
-   step, so the title is at the same y every time and nothing floats in a dead band */
+/* the step's content (object, numbers, title, line) is centred between the progress bar and Next: the body starts under the
+   head row, so it gives the same height back at its foot and its middle is the bar-to-Next middle (ticket 50, within 24 px) */
 .story-body {
-  --fig-h: clamp(220px, calc(100svh - 330px), 470px);
+  --head-h: 54px;
+  /* the object's height: what the screen leaves after the frame and the words */
+  --fig-h: clamp(150px, calc(100svh - 380px), 480px);
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) var(--fig-h) auto auto;
+  /* a Safari without "safe" keeps the plain centring (below) */
+  align-content: center;
   justify-items: center;
   width: min(100%, 560px);
   min-height: 0;
+  /* the head row's height, less the gap above Next that the body does not reach */
+  padding-bottom: calc(var(--head-h) - 14px);
+  /* a step taller than the screen (a phone on its side, large system text) scrolls between the head row and Next */
+  overflow: hidden auto;
+  overscroll-behavior: none;
   text-align: center;
+}
+
+.story-block {
+  display: grid;
+  justify-items: center;
+  width: 100%;
   animation: story-in var(--dur-base) var(--ease-out);
+}
+
+/* while a step scrolls, the body takes the keyboard's focus (GuideStory): the ring is drawn inside it */
+.story-body:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
+}
+
+/* a step taller than the space starts at its top, where it can be scrolled to, rather than past it */
+@supports (align-content: safe center) {
+  .story-body {
+    align-content: safe center;
+  }
 }
 
 @keyframes story-in {
@@ -7427,226 +7584,308 @@ dialog.story::backdrop {
 }
 
 .story-figure {
-  grid-row: 2;
   display: grid;
-  place-items: end center;
+  justify-items: center;
   width: 100%;
-  min-height: 0;
-  padding-bottom: 6px;
 }
 
 .story-title {
-  grid-row: 3;
   margin: 14px 0 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(28px, 10.2vw, 44px);
+  font-size: clamp(30px, 10.6vw, 45px);
   line-height: 1.1;
-  white-space: nowrap;
+  /* one line at the phone's normal text size; with enlarged text it wraps, balanced, never cut */
+  text-wrap: balance;
   color: var(--ivory);
 }
 
 .story-line {
-  grid-row: 4;
-  height: 3em;
-  margin: 6px 0 0;
+  max-width: 380px;
+  text-wrap: balance;
+  margin: 8px 0 0;
   color: var(--steel);
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.4;
 }
 
+/* Next takes the row beside Back, whose place is kept on every step (hidden on step 1), so Next never moves; the chevron sits on the page's edge */
 .story-actions {
   position: relative;
   z-index: 2;
   margin-top: 14px;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: min(100%, 560px);
 }
 
 .story-next {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.story-back[inert] {
+  visibility: hidden;
 }
 
 .story-back {
+  flex: none;
+  margin-left: -14px;
   display: grid;
   place-items: center;
   width: 48px;
   height: 48px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--steel);
   cursor: pointer;
 }
 
-/* the figures */
+/* the figures (G1 · Spotlit object): one real object under the beam, standing on the vault's floor with a soft reflection */
 .story-fig {
   display: grid;
   justify-items: center;
-  gap: 12px;
+  width: 100%;
   margin: 0;
   padding: 0;
 }
 
-.fig-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.story-pack {
-  width: clamp(112px, 33vw, 200px);
-}
-
-.fig-arrow {
-  color: var(--steel);
-  font-size: 26px;
-}
-
-.story-card {
-  position: relative;
+.story-fig img {
   display: block;
-  width: clamp(128px, 38vw, 230px);
-}
-
-.story-card img {
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 16px 22px rgb(0 0 0 / 0.55));
   user-select: none;
   -webkit-user-select: none;
 }
 
-.story-example {
-  position: absolute;
-  top: 6px;
-  right: -8px;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--ground);
-  color: var(--steel);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+/* the sample slab; its reflection on the dark floor below it */
+.g-slab {
+  position: relative;
+  display: block;
+  aspect-ratio: 640 / 931;
 }
 
-.story-card-check {
+.g-slab > img {
+  width: 100%;
+  height: 100%;
+}
+
+.g-reflect {
+  -webkit-box-reflect: below 2px linear-gradient(transparent 76%, rgb(255 255 255 / 0.2));
+}
+
+.story-example {
+  position: absolute;
+  top: -12px;
+  right: -6px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--glass);
+  color: var(--steel);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.g-pack,
+.g-choices,
+.g-borrow,
+.g-repay,
+.g-split {
+  position: relative;
+}
+
+/* the Example tag stands out above the slab's top edge: its room is part of the step */
+.g-pack,
+.g-repay {
+  padding-top: 12px;
+}
+
+/* step 1: the slab rises out of the torn pack: the pack's back behind it, its front (cut along the tear) before it */
+.g-rise {
+  --rise-h: calc(var(--fig-h) * 1.04);
+  --pack-w: calc(var(--rise-h) * 0.38);
+  position: relative;
+  width: calc(var(--pack-w) * 1.06);
+  height: var(--rise-h);
+}
+
+.g-rise > .g-slab {
   position: absolute;
   left: 50%;
-  bottom: -14px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--brass);
-  color: var(--on-accent);
+  top: 0;
+  width: calc(var(--pack-w) * 0.86);
   transform: translateX(-50%);
 }
 
-.fig-caption {
-  margin: 8px 0 0;
-  color: var(--ice);
-  font-size: 19px;
+.g-pack-back,
+.g-pack-front {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: var(--pack-w);
+  aspect-ratio: 520 / 900;
+  transform: translateX(-50%);
+}
+
+.g-pack-back {
+  -webkit-box-reflect: below 2px linear-gradient(transparent 80%, rgb(255 255 255 / 0.22));
+}
+
+.g-pack-front {
+  display: block;
+  clip-path: polygon(0 6.4%, 50% 14.2%, 100% 6.4%, 100% 100%, 0 100%);
+}
+
+.g-pack-front img,
+.g-pack-front svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-pack-category {
+  font-size: 30px;
   font-weight: 600;
+  letter-spacing: 5px;
 }
 
-.fig-choices {
-  display: flex;
-  gap: clamp(18px, 7vw, 44px);
-  list-style: none;
-}
-
-.fig-choice {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  color: var(--ice);
-  font-weight: 600;
-  font-size: 18px;
-}
-
-.fig-choices svg {
-  width: clamp(72px, 21vw, 96px);
-  height: clamp(72px, 21vw, 96px);
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--steel);
-}
-
-.fig-big {
-  display: grid;
-  justify-items: center;
-  margin: 0;
-  color: var(--ivory);
-  font-weight: 800;
-  /* as big as the width allows, and never more than the figure's box holds */
-  font-size: min(clamp(72px, 24vw, 124px), calc(var(--fig-h) * 0.26));
-  line-height: 1;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.fig-big-label {
-  margin-top: 6px;
-  color: var(--ice);
+.g-pack-price {
+  font-size: 112px;
   font-weight: 700;
-  font-size: 21px;
-  letter-spacing: 0;
+  letter-spacing: -2px;
 }
 
-.fig-bar-wrap {
+.g-caption {
+  margin: calc(var(--fig-h) * 0.07) 0 0;
+  color: var(--ivory);
+  font-size: clamp(20px, 6.4vw, 26px);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+/* step 2: the slab, and its three choices engraved under it with brass rules between them */
+.g-choices > .g-slab {
+  height: calc(var(--fig-h) * 0.8);
+}
+
+.g-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
+  margin: calc(var(--fig-h) * 0.13) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ivory);
+  font-size: clamp(17px, 5vw, 20px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.g-labels li + li::before {
+  content: "";
+  display: inline-block;
+  width: clamp(18px, 7vw, 46px);
+  height: 1px;
+  margin-right: 12px;
+  vertical-align: middle;
+  background: var(--brass);
+}
+
+/* step 3: the slab with its Buyback Price seal at the corner, and a brass gauge of that price under it */
+/* step 3 has the most words: on a short screen its slab gives way first */
+.g-borrow {
+  --slab-h: clamp(110px, calc(100svh - 500px), calc(var(--fig-h) * 0.72));
+  /* the seal stands out above the slab's corner: its room is part of the step */
+  padding-top: calc(var(--slab-h) * 0.07);
+}
+
+.g-borrow > .g-slab {
+  height: var(--slab-h);
+}
+
+.g-seal {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+}
+
+.g-borrow .g-seal {
+  top: -7%;
+  right: -16%;
+  width: 40%;
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.55));
+}
+
+.g-seal img,
+.g-seal svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-seal text {
+  fill: #2a1d08;
+}
+
+.g-seal-price {
+  font-family: var(--font-display);
+  font-size: 36px;
+}
+
+.g-seal-label {
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.g-gauge {
   position: relative;
-  width: min(88vw, 440px);
-  padding-top: 30px;
+  width: min(100%, 350px);
+  margin-top: calc(var(--fig-h) * 0.1);
+  padding-top: 28px;
 }
 
-.fig-bar-wrap.no-label {
-  padding-top: 0;
-}
-
-/* the 75% mark's label sits above the bar, over the mark */
-.fig-mark-label {
+/* the most this Card can borrow, named over its mark */
+.g-gauge-mark {
   position: absolute;
   top: 0;
-  left: calc(var(--cap) * 100%);
+  right: calc((1 - var(--cap)) * 100% - 1px);
   color: var(--ivory);
   font-size: 17px;
   font-weight: 700;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
-.fig-bar {
+.g-gauge-bar {
   position: relative;
-  width: 100%;
-  height: 44px;
-  margin-top: 6px;
+  display: block;
+  height: 34px;
+  margin-top: 4px;
   overflow: hidden;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #2a313a, #1a2028);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #232a33, #171c23);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 1px rgb(157 177 198 / 0.12);
 }
 
-.fig-fill {
+.g-gauge-fill {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
+    linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(110 70 0 / 0.18)),
     url("/vault/brass.webp") center / cover no-repeat;
   transform: scaleX(var(--fill));
   transform-origin: left;
 }
 
-/* the mark at the cap: a thin ivory line through the bar */
-.fig-bar.capped::after {
+.g-gauge-bar::after {
   content: "";
   position: absolute;
   left: calc(var(--cap) * 100%);
@@ -7656,124 +7895,220 @@ dialog.story::backdrop {
   background: var(--ivory);
 }
 
-.fig-under {
-  margin: 8px 0 0;
-  color: var(--ice);
-  font-weight: 600;
-  font-size: 19px;
+.g-under {
+  margin: 10px 0 0;
+  color: var(--ivory);
+  font-size: 22px;
+  font-weight: 700;
 }
 
-.fig-notes {
+.g-notes {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 4px 20px;
-  margin: 4px 0 0;
+  gap: 2px 22px;
+  margin: 6px 0 0;
   color: var(--steel);
   font-size: 16px;
 }
 
-/* the split: the Loan in steel from the left, what is left in brass */
-.fig-bar.split .fig-fill {
-  background: linear-gradient(180deg, #b9c3cd, #8995a1);
+/* step 4: the slab with a glass plaque under its Card: a small brass check seal and "The Card stays yours" */
+.g-repay > .g-slab {
+  height: calc(var(--fig-h) * 0.78);
 }
 
-.fig-bar.split {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
-    url("/vault/brass.webp") center / cover no-repeat;
-}
-
-.fig-split-labels {
+/* inside the slab's foot on a phone, a little wider than it on a short screen, never cut */
+.g-plaque {
+  position: absolute;
+  left: 50%;
+  bottom: 3.4%;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gutter));
+  transform: translateX(-50%);
   display: flex;
-  justify-content: space-between;
-  width: min(88vw, 440px);
-  margin: 8px 0 0;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgb(157 177 198 / 0.3);
+  border-radius: 8px;
+  background: rgb(17 22 28 / 0.82);
   color: var(--ice);
-  font-size: 17px;
-}
-
-.fig-split-labels strong {
-  display: block;
-  color: var(--ivory);
-  font-size: 32px;
-  font-weight: 800;
-}
-
-/* step 6: +7 days over a thick bar like step 3's, and the bar's two ends named under it on one baseline */
-.fig-timeline {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: baseline;
-  gap: 0 10px;
-  width: min(88vw, 440px);
-}
-
-.fig-point {
-  grid-row: 3;
-  justify-self: start;
-  margin-top: 12px;
-  color: var(--ice);
+  font-size: clamp(13px, calc(var(--fig-h) * 0.034), 16px);
   font-weight: 600;
-  font-size: 17px;
   white-space: nowrap;
 }
 
-.fig-point.end {
-  justify-self: end;
+.g-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: #2a1d08;
 }
 
-.fig-point.big {
-  grid-row: 1;
-  grid-column: 1 / -1;
-  justify-self: center;
-  margin: 0 0 14px;
+.g-check img,
+.g-check svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-check svg {
+  inset: 22%;
+  width: 56%;
+  height: 56%;
+}
+
+.g-big {
+  display: grid;
+  justify-items: center;
+  margin: 0;
   color: var(--ivory);
   font-weight: 800;
-  font-size: clamp(40px, 13vw, 64px);
   line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 
-.fig-line {
+.g-big-label {
+  margin-top: 4px;
+  color: var(--ice);
+  font-weight: 600;
+  font-size: clamp(18px, 5.4vw, 22px);
+  letter-spacing: 0;
+}
+
+.g-paid {
+  margin-top: calc(var(--fig-h) * 0.1);
+  font-size: clamp(40px, 13vw, 54px);
+}
+
+/* step 5: the Buyback Price over the brass K seal, split where the Loan ends: the Loan's part and the part left to you */
+.g-price {
+  font-size: min(clamp(64px, 24vw, 96px), calc(var(--fig-h) * 0.22));
+}
+
+.g-price .g-big-label {
+  font-weight: 700;
+}
+
+.g-kseal {
   position: relative;
-  grid-row: 2;
-  grid-column: 1 / -1;
-  justify-self: stretch;
-  height: 14px;
-  border-radius: 7px;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
-    url("/vault/brass.webp") center / cover no-repeat;
+  display: block;
+  width: calc(var(--fig-h) * 0.64);
+  aspect-ratio: 1;
+  margin-top: calc(var(--fig-h) * 0.08);
 }
 
-/* the three moments on the bar: its two ends and the middle */
-.fig-line::before,
-.fig-line::after,
-.fig-line-mid {
+.g-kseal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.5));
+}
+
+.g-kseal-loan {
+  clip-path: inset(0 calc((1 - var(--cut)) * 100% + 2px) 0 0);
+  transform: translateX(-4px) rotate(-1.5deg);
+}
+
+.g-kseal-rest {
+  clip-path: inset(0 0 0 calc(var(--cut) * 100% + 2px));
+  transform: translateX(4px) rotate(1.5deg);
+}
+
+.g-split-labels {
+  display: flex;
+  justify-content: space-between;
+  width: min(100%, 350px);
+  margin: calc(var(--fig-h) * 0.07) 0 0;
+  color: var(--ice);
+  font-size: 18px;
+}
+
+.g-split-part {
+  display: grid;
+  justify-items: center;
+}
+
+.g-split-labels strong {
+  color: var(--ivory);
+  font-size: clamp(26px, 8vw, 32px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* step 6: a brass rod with three engraved nodes, the middle one larger; it runs on into the floor */
+.g-timeline {
+  --node: clamp(40px, calc(var(--fig-h) * 0.11), 52px);
+  position: relative;
+  display: grid;
+  gap: calc(var(--fig-h) * 0.13);
+  width: min(100%, 300px);
+  margin: 0;
+  padding: 0 0 calc(var(--fig-h) * 0.16);
+  list-style: none;
+  justify-items: start;
+}
+
+.g-timeline::before {
   content: "";
   position: absolute;
-  top: 50%;
-  width: 22px;
-  height: 22px;
-  border: 3px solid var(--brass);
-  border-radius: 50%;
-  background: var(--ground);
-  transform: translate(-50%, -50%);
+  left: calc(var(--node) / 2 - 3px);
+  top: calc(var(--node) / 2);
+  bottom: 0;
+  width: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8a6a2c, #f0d28f 45%, #a07a33);
+  /* the rod runs on into the floor and fades there */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 60px), transparent);
 }
 
-.fig-line::before {
-  left: 7px;
+.g-point {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: var(--ivory);
+  font-size: clamp(19px, 5.6vw, 23px);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.fig-line::after {
-  left: calc(100% - 7px);
+.g-point img {
+  width: var(--node);
+  height: var(--node);
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.55));
 }
 
-.fig-line-mid {
+.g-point.big {
+  font-size: clamp(36px, 11.5vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.g-point.big img {
+  width: calc(var(--node) * 1.16);
+  height: calc(var(--node) * 1.16);
+  margin-left: calc(var(--node) * -0.08);
+}
+
+/* the floor under each object: a soft cool glow where the beam lands */
+:is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
   left: 50%;
-  width: 28px;
-  height: 28px;
-  background: var(--brass);
+  width: min(120%, 420px);
+  height: 90px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgb(157 177 198 / 0.16), transparent);
+  pointer-events: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -7790,12 +8125,12 @@ dialog.story::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-body {
+  .story-block {
     animation: content-in 120ms var(--ease-out);
   }
 
   .story-bar-fill {
-    transition-duration: 120ms;
+    transition: none;
   }
 }
 
@@ -7805,21 +8140,243 @@ dialog:focus,
   outline: none;
 }
 
-/* step 4 holds a number and a Card: both scale with the figure's box so they never reach the title */
-.fig-repay .fig-big {
-  font-size: min(clamp(56px, 18vw, 96px), calc(var(--fig-h) * 0.17));
+/* ---- a closed Loan's receipt (ticket 55, L1 · Statement): the small slab and title, one panel of labelled rows ---- */
+.rcpt-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 56px var(--gutter) 16px;
 }
 
-.fig-repay .story-card {
-  width: min(38vw, 210px, calc(var(--fig-h) * 0.34));
+.rcpt-slab {
+  position: relative;
+  flex: 0 0 96px;
+  width: 96px;
 }
 
-.fig-pack .story-pack {
-  width: min(33vw, 200px, calc(var(--fig-h) * 0.48));
+.rcpt-sold-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--brass-pale);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
-.fig-pack .story-card {
-  width: min(38vw, 230px, calc(var(--fig-h) * 0.55));
+.rcpt-title {
+  min-width: 0;
+}
+
+.rcpt-title .title {
+  font-size: 32px;
+}
+
+.rcpt-name {
+  display: block;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.rcpt-name {
+  position: relative;
+  cursor: pointer;
+}
+
+/* the cut name is 21 px of text: 12 px more above and below, unseen, makes a 45 px target */
+button.rcpt-name::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+
+.rcpt-panel {
+  border: 1px solid rgb(157 177 198 / 0.25);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+  padding: 4px 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rcpt-group + .rcpt-group {
+  border-top: 1px solid var(--brass);
+  margin-top: 4px;
+  padding-top: 10px;
+}
+
+.rcpt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 0;
+  color: var(--steel);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.rcpt-lead {
+  margin: 0;
+  padding: 4px 0 10px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.rcpt-bet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.rcpt-pick {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--steel);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.rcpt-pick.profit {
+  background: var(--profit);
+}
+
+.rcpt-pick.loss {
+  background: var(--loss);
+}
+
+.rcpt-rows {
+  margin: 0;
+}
+
+.rcpt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid rgb(157 177 198 / 0.18);
+}
+
+.rcpt-group > .rcpt-rows > .rcpt-row:first-child,
+.rcpt-lead + .rcpt-rows > .rcpt-row:first-child {
+  border-top: 0;
+}
+
+.rcpt-lead + .rcpt-rows > .rcpt-row:first-child {
+  border-top: 1px solid rgb(157 177 198 / 0.18);
+}
+
+.rcpt-label {
+  color: var(--steel);
+  font-size: 17px;
+}
+
+.rcpt-value {
+  margin: 0;
+  text-align: right;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rcpt-value.profit {
+  color: var(--profit);
+}
+
+.rcpt-value.loss {
+  color: var(--loss);
+}
+
+.rcpt-detail {
+  display: block;
+  color: var(--steel);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.rcpt-row.strong .rcpt-label {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.rcpt-row.strong .rcpt-value {
+  font-weight: 800;
+}
+
+.rcpt-link {
+  position: relative;
+  display: block;
+  padding: 11px 0;
+  border-top: 1px solid rgb(157 177 198 / 0.18);
+  color: var(--steel);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* the row is 42 px with its padding: 2 px more above and below, unseen, makes a 46 px target */
+.rcpt-link::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+}
+
+.rcpt-group > .rcpt-link:first-child {
+  border-top: 0;
+}
+
+.rcpt-text {
+  margin: 0;
+  padding: 6px 0 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.rcpt-note {
+  margin: 12px 2px 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.rcpt-how {
+  margin: 4px 0 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+/* the buttons stay in view at the bottom; they sit last in the page, so scrolled to the end every row is above them */
+.rcpt-screen .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--ground) 18%);
+}
+
+/* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */
+html[data-unpinned] .rcpt-screen .actions {
+  position: static;
 }
 
 .pm-market-label {

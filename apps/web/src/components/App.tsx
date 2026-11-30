@@ -2,12 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { payingLine } from "@/lib/approval";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claim";
-import { describeError, nextInCategory, type RipStage, refusalMessage, ripPack } from "@/lib/flow";
+import { describeError, nextInCategory, refusalMessage, ripPack } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
@@ -20,6 +19,7 @@ import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
+import { ripAction } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
@@ -31,11 +31,13 @@ import { preloadRip3D } from "./rip3d/Rip3D";
 import { ShareNotice } from "./ShareNotice";
 import { useWallet } from "./WalletContext";
 
-const STAGES: Record<RipStage, string> = {
-  paying: "Approve in your wallet",
-  opening: "Opening your pack",
-  pricing: "Opening your pack",
-};
+/** The pack the Player pressed Rip for, as drawn on this screen (the carousel's chosen pack, or the pack's own page). */
+const pressedPack = (): HTMLElement | undefined =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      ".pack-lift.selected .pack-float > :first-child, .pack-page-art > :first-child",
+    ),
+  ].find((el) => el.getBoundingClientRect().width > 0);
 
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
 export function App({
@@ -45,11 +47,13 @@ export function App({
   initialPackCode?: string;
   view?: "carousel" | "pack";
 } = {}) {
-  const { wallet, openConnect, fundedTick } = useWallet();
+  const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor } = useWallet();
   const router = useRouter();
   const guide = useGuide();
   const ripper = useRip();
   const [error, setError] = useState<string>();
+  /** A machine's refusal before any payment (sold out, paused); never another error. */
+  const [refusal, setRefusal] = useState<string>();
   /** After a pack sold out or paused at Rip: the next pack of its category, offered under the message. */
   const [offer, setOffer] = useState<Pack>();
   const [leaving, setLeaving] = useState(false);
@@ -159,14 +163,22 @@ export function App({
     }, 600);
     return () => clearTimeout(t);
   }, [warmPrice, warmCategory]);
-  const price = pack ? BigInt(pack.price) * 1_000_000n : undefined;
-  const afford = balance !== undefined && price !== undefined && balance >= price;
-  const needMore =
-    price !== undefined && balance !== undefined && balance < price ? price - balance : undefined;
+  const action = ripAction({
+    price: pack?.price,
+    hasWallet: wallet !== undefined,
+    balance,
+    leaving,
+    starterOnItsWay,
+  });
+  // The starter funds are on their way until they show in the balance.
+  useEffect(() => {
+    if (starterOnItsWay && balance !== undefined && balance > 0n) setStarterFor(undefined);
+  }, [starterOnItsWay, balance, setStarterFor]);
 
   const ripPackNow = async (chosen: Pack) => {
     if (!wallet) return openConnect();
     setError(undefined);
+    setRefusal(undefined);
     setOffer(undefined);
     // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
     // Closing the guide without a step that says so (the X, Escape, a tap beside it, Back) cancels the purchase: nothing is spent.
@@ -176,14 +188,13 @@ export function App({
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
     // The 3D rip takes the window: the Player tears the pack while the payment goes through.
-    const rip = ripper.begin(chosen);
-    rip.setStatus(payingLine(wallet.name));
+    const rip = ripper.begin(chosen, { walletName: wallet.name, from: pressedPack() });
     setLeaving(false);
     try {
       const reveal = await ripPack(
         wallet,
         chosen.code,
-        (stage) => rip.setStatus(stage === "paying" ? payingLine(wallet.name) : STAGES[stage]),
+        (stage) => rip.setStage(stage),
         (card) => {
           // While Collector Crypt prices the Card: its facts for the rip's three lines, and its screen's code and data.
           rip.expect(card);
@@ -194,13 +205,15 @@ export function App({
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
       markJustRipped(sessionStorage, reveal.card.address);
-      rip.deliver(reveal, () => runPageTransition(() => router.push(cardPath(reveal.card.address))));
+      // The rip covers the window and lands on the Card's screen itself: the move there is a plain navigation, never a page
+      // transition, which would cross-fade and shift the rip.
+      rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
     } catch (e) {
       rip.fail();
       if (e instanceof CcError && e.refusal) {
         // The machine refused before any payment: the Player reads that it sold out or is paused, and is offered the next pack of
         // its category. The server remembers the answer, so the pack stays off the list.
-        setError(refusalMessage(e.refusal, chosen.name));
+        setRefusal(refusalMessage(e.refusal, chosen.name));
         setOffer(packs ? nextInCategory(packs, chosen.code) : undefined);
         void fetch("/api/packs", {
           method: "POST",
@@ -215,17 +228,13 @@ export function App({
   };
 
   const rip = {
-    label: pack
-      ? wallet && needMore !== undefined
-        ? `Need ${formatUsdc(needMore)} more`
-        : `Rip · ${formatPrice(pack.price)}`
-      : "Rip",
-    disabled: leaving || (wallet !== undefined && !afford),
+    label: action.label,
+    disabled: action.disabled,
     onRip: ripPackNow,
     hint:
-      wallet && needMore !== undefined ? (
+      action.note === "short" && pack ? (
         <p className="muted pack-hint">
-          This pack costs {pack ? formatPrice(pack.price) : ""}. Your balance is{" "}
+          This pack costs {formatPrice(pack.price)}. Your balance is{" "}
           {balance !== undefined ? formatUsdc(balance) : "unknown"}.
         </p>
       ) : undefined,
@@ -239,13 +248,15 @@ export function App({
         pack={named}
         loading={packs === undefined && !packsError}
         rip={rip}
-        error={error}
+        error={error ?? refusal}
+        refusal={refusal}
         offer={
           offer
             ? {
                 pack: offer,
                 onTake: () => {
                   setError(undefined);
+                  setRefusal(undefined);
                   setOffer(undefined);
                   router.push(packPath(offer.code));
                 },
@@ -277,13 +288,14 @@ export function App({
       }}
       collect={<ShareNotice amount={claimable} expected={shareExpected} />}
       rip={rip}
-      error={error}
+      error={error ?? refusal}
       offer={
         offer
           ? {
               pack: offer,
               onTake: () => {
                 setError(undefined);
+                setRefusal(undefined);
                 setOffer(undefined);
                 chosenByPlayer.current = true;
                 setSelected(offer.code);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCountdown, reclaimOutcome } from "../src/lib/live";
+import { formatCountdown } from "../src/lib/live";
 import { formatSigned } from "../src/lib/money";
 import { saleProceeds } from "../src/lib/saleSplit";
 
@@ -19,24 +19,6 @@ describe("formatCountdown", () => {
 });
 
 describe("the exits, with the walk-through's numbers", () => {
-  it("returns a Prediction borrow fee receipt when the Loan has no simulated Perps fill", () => {
-    expect(reclaimOutcome({ cardName: "Luffy", fee: 50_000n }).line).toBe(
-      "You keep Luffy. The borrow fee was $0.05.",
-    );
-  });
-  it("Reclaim after a $6.00 simulated gain and a $0.30 fee never says the gain is kept", () => {
-    const o = reclaimOutcome({ cardName: "Glimmer Otter", pnl: 6_000_000n, fee: 300_000n });
-    expect(o.headline).toBe("Card returned");
-    expect(o.line).toBe(
-      "You keep Glimmer Otter. The borrow fee was $0.30. The simulated trade ended at +$6, which is not paid to your wallet.",
-    );
-    expect(o.net).toBe(5_700_000n);
-  });
-  it("Reclaim after a simulated loss says the fee that was paid and that the loss was not taken", () => {
-    expect(reclaimOutcome({ cardName: "Brook", pnl: -2_000_000n, fee: 110_000n }).line).toBe(
-      "You keep Brook. The borrow fee was $0.11. The simulated trade ended at −$2, which is not taken from your wallet.",
-    );
-  });
   it("Give up the Card at $51 owing $30.30 leaves $20.70; a sale below the debt leaves nothing, never a negative amount", () => {
     expect(saleProceeds(51_000_000n, 30_300_000n)).toEqual({
       price: 51_000_000n,

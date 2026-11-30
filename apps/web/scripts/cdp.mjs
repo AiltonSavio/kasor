@@ -1,8 +1,98 @@
 // A small Chrome DevTools Protocol client for the scripts that drive a real browser: a headless Chromium started on this
 // machine, or Chrome on a phone reached over `adb forward tcp:<port> localabstract:chrome_devtools_remote`.
-import { writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Starts a headless Chromium with a throwaway profile in the temp folder (`<name>-…`) and resolves once its DevTools answer.
+ *
+ * The port is one the browser picks itself (`port` 0, the default), read from the `DevToolsActivePort` file it writes into
+ * its profile, and the browser answering there must name the path in that file: a check never attaches to a browser another
+ * script started. With a `port` that is taken, the browser offers no DevTools and this rejects.
+ *
+ * When the script ends, by itself or by a signal such as `timeout`'s, the browser is killed and the profile removed;
+ * `stop()` does the same earlier. The temp folder is memory on the laptop, so a profile left behind costs memory until a
+ * reboot. A browser that is only asked to quit saves its profile on the way out, and its helper processes outlive it for a
+ * moment and write theirs back, so the whole process group is killed and the profile is deleted until it stays deleted.
+ *
+ * Resolves with `cdpUrl` (for `openTab` and `attachTab`), `profile`, `pid` and `stop`.
+ */
+export async function startChromium({ name, port = 0, command = "chromium", waitMs = 20_000 }) {
+  const profile = mkdtempSync(join(tmpdir(), `${name}-`));
+  const browser = spawn(
+    command,
+    ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"],
+    // its own process group, so its helpers can be killed with it
+    { stdio: "ignore", detached: true },
+  );
+  browser.unref();
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    try {
+      process.kill(-browser.pid, "SIGKILL");
+    } catch {
+      browser.kill("SIGKILL");
+    }
+    for (let gone = 0, tries = 0; gone < 2 && tries < 40; tries++) {
+      try {
+        rmSync(profile, { recursive: true, force: true });
+      } catch {
+        // a dying process added a file while the folder was being emptied: the next round takes it
+      }
+      Atomics.wait(pause, 0, 0, 25);
+      gone = existsSync(profile) ? 0 : gone + 1;
+    }
+  };
+  process.on("exit", stop);
+  for (const [signal, code] of [
+    ["SIGHUP", 129],
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ]) {
+    process.on(signal, () => {
+      stop();
+      process.exit(code);
+    });
+  }
+
+  const refuse = (why) => {
+    stop();
+    throw new Error(`${command} ${why}`);
+  };
+  // The browser's own word on where its DevTools are: the port, then the path of its browser target.
+  let own;
+  for (const end = Date.now() + waitMs; !own && Date.now() < end; ) {
+    try {
+      const [activePort, path] = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n");
+      if (Number(activePort) > 0 && path) own = { port: Number(activePort), path };
+    } catch {
+      // not written yet
+    }
+    if (!own) await sleep(50);
+  }
+  if (!own) refuse(`did not open DevTools within ${waitMs} ms${port ? ` (is port ${port} taken?)` : ""}`);
+  const cdpUrl = `http://127.0.0.1:${own.port}`;
+  let answer;
+  for (const end = Date.now() + waitMs; !answer && Date.now() < end; ) {
+    try {
+      answer = await (await fetch(`${cdpUrl}/json/version`)).json();
+    } catch {
+      await sleep(50);
+    }
+  }
+  if (!answer) refuse(`did not answer on ${cdpUrl} within ${waitMs} ms`);
+  if (!String(answer.webSocketDebuggerUrl).endsWith(own.path)) {
+    refuse(`is not what answers on ${cdpUrl}: another browser does (${answer.webSocketDebuggerUrl}, expected ${own.path})`);
+  }
+  return { cdpUrl, profile, pid: browser.pid, stop };
+}
 
 /**
  * Opens a new tab at `url` on the browser at `cdpUrl` (for example http://localhost:9222) and attaches to it. Returns the
@@ -129,7 +219,7 @@ async function attach(cdpUrl, target) {
   };
   /** The first button (or link) whose text contains `text`, as an expression for `tap`. */
   const button = (text) =>
-    `[...document.querySelectorAll("button, a.btn, a.btn-quiet, a.receipt-link")].find((b) => b.offsetParent !== null && !b.disabled && b.textContent.replace(/\\s+/g, " ").includes(${JSON.stringify(text)}))`;
+    `[...document.querySelectorAll("button, a.btn, a.receipt-link")].find((b) => b.offsetParent !== null && !b.disabled && b.textContent.replace(/\\s+/g, " ").includes(${JSON.stringify(text)}))`;
   const shot = async (file) => {
     const { data } = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(file, Buffer.from(data, "base64"));

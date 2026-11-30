@@ -1,23 +1,36 @@
 "use client";
 
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
-import { ripStage } from "@/lib/rip3d/stage";
+import { arrivalFrom, packPlace, reflectionOf, ripStage, stageArt, stillPlace } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
+import { type PurchaseStage, ripLine, ripProgress, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
-import { Floor } from "../Floor";
+import { Button } from "../Button";
 import { PackFace } from "../PackArt";
 
 type Entry = typeof import("./entry");
 
 /** Starts fetching the 3D code. Call it when a rip is likely (the pack screen shows); the rip itself waits for it. */
-export const preloadRip3D = (): Promise<Entry> => import("./entry");
+export const preloadRip3D = (): Promise<Entry> => {
+  preloadStageArt();
+  return import("./entry");
+};
+
+const STAGE_ART_FILES = ["/rip/stage-door.webp", "/rip/stage-glow.webp"] as const;
+let stageArtAsked = false;
+/** The vault door stage's two images load with the 3D code, so the rip opens on its stage at once. */
+function preloadStageArt(): void {
+  if (stageArtAsked || typeof Image === "undefined") return;
+  stageArtAsked = true;
+  for (const src of STAGE_ART_FILES) new Image().src = src;
+}
 
 type Detail = { label: "Year" | "Condition" | "Rarity"; value: string; tier?: TierKey };
 export type RipCard = { imageUrl?: string; name: string; details: readonly Detail[] };
@@ -46,12 +59,14 @@ export type Rip3DProps = {
   expectImage?: string;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
-  /** One plain line of what is happening while the pack is held (for example the wallet approval). */
-  status?: string;
+  /** Where the purchase is. While it is "paying" the pack cannot be torn and its dotted line is hidden. None: no purchase (dev). */
+  stage?: PurchaseStage;
+  /** The paying wallet's name: a real wallet asks the Player to approve, a built-in one pays by itself. */
+  walletName?: string;
+  /** The pack the Player pressed, in pixels: the rip's pack travels from there to its place. */
+  from?: Rect;
   /** The live line already displayed by the Reveal. */
   getTickerText?: () => string;
-  /** The Reveal's grid floor in pixels, read every frame: the stage shows the same floor from the start. */
-  getFloorRect: () => Rect | undefined;
   /** The slab is at rest on the Reveal's place: show the Reveal beneath now. */
   onHandOver: () => void;
   /** The overlay has faded: unmount it. */
@@ -66,12 +81,16 @@ export type Rip3DProps = {
 };
 
 type Mode = "3d" | "fade";
+type Scene = InstanceType<Entry["RipScene"]>;
 const BACKDROP_FADE_MS = 300;
 const CANVAS_FADE_MS = 160;
+const ARRIVAL_MS = 520;
+const ARRIVAL_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 /**
- * The pack bursts into printed foil. The tape circles the rising slab and settles above its revealed face.
- * A reduced-motion request, a WebGL failure or an unreadable card image uses the plain cross-fade.
+ * The pack arrives from the carousel and waits, alive, under one line of words; once it is paid for, a dotted line across its
+ * seal shows where to tear. It bursts into printed foil; the tape circles the rising slab and settles above its revealed face.
+ * A reduced-motion request gets a still pack and an Open button; a WebGL failure or an unreadable card image the plain fade.
  */
 export function Rip3D(p: Rip3DProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -79,19 +98,29 @@ export function Rip3D(p: Rip3DProps) {
   const white = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
-  const floor = useRef<HTMLDivElement>(null);
+  const flat = useRef<HTMLDivElement>(null);
+  const reflection = useRef<HTMLDivElement>(null);
+  const chrome = useRef<HTMLDivElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const sceneRef = useRef<Scene>(undefined);
   const latest = useRef(p);
   latest.current = p;
-  const [mode, setMode] = useState<Mode>(() =>
-    p.reducedMotion ||
-    p.forceNoWebgl ||
-    (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      ? "fade"
-      : "3d",
+  // Reduced motion: the still pack and its Open button, decided once for the whole rip.
+  const [still] = useState(
+    () =>
+      Boolean(p.reducedMotion) ||
+      (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches),
   );
+  const [mode, setMode] = useState<Mode>(() => (still || p.forceNoWebgl ? "fade" : "3d"));
   const [closing, setClosing] = useState(false);
   const [hinting, setHinting] = useState(true);
   const [sceneReady, setSceneReady] = useState(false);
+  const [arrived, setArrived] = useState(() => !p.from || still);
+  const arrivedRef = useRef(arrived);
+  arrivedRef.current = arrived;
+  const [opened, setOpened] = useState(false);
+  /** The 3D pack is on screen: the scene draws only from then on (until then the flat pack stands in). */
+  const shown = useRef(false);
   const skip = useRef<() => void>(() => {});
   const art = packArtFor(p.price, p.category);
   const cardReady = Boolean(p.card);
@@ -110,18 +139,18 @@ export function Rip3D(p: Rip3DProps) {
     latest.current.onHandOver();
   }, []);
 
-  // The plain cross-fade: wait for the Card, then hand over and fade.
+  // The plain cross-fade: wait for the Card (and on the still pack for Open), then hand over and fade.
   useEffect(() => {
-    if (mode !== "fade" || !cardReady) return;
+    if (mode !== "fade" || !cardReady || (still && !opened)) return;
     const t = setTimeout(
       () => {
         handOver();
         done();
       },
-      p.reducedMotion ? 120 : 200,
+      still ? 120 : 200,
     );
     return () => clearTimeout(t);
-  }, [mode, cardReady, handOver, done, p.reducedMotion]);
+  }, [mode, cardReady, handOver, done, still, opened]);
 
   useEffect(() => {
     const onResize = () => {
@@ -139,7 +168,7 @@ export function Rip3D(p: Rip3DProps) {
     if (!el || !rootEl) return;
     let cancelled = false;
     let frameHandle = 0;
-    let scene: InstanceType<Entry["RipScene"]> | undefined;
+    let scene: Scene | undefined;
     let renderer: ReturnType<Entry["createRenderer"]> | undefined;
     let cleanup = () => {};
     let handPending = false;
@@ -188,7 +217,13 @@ export function Rip3D(p: Rip3DProps) {
             rootEl.dataset.phase = phase;
             if (phase !== "idle") setHinting(false);
           },
+          onTearLine: (state) => {
+            rootEl.dataset.tearLine = state;
+            setHinting(state !== "gone");
+          },
         });
+        // Not tearable until it is paid for and on screen; the effect below keeps this in step from the next render on.
+        scene.setTearable(tearableStage(latest.current.stage) && arrivedRef.current);
       } catch (error) {
         console.error("rip3d: the scene could not start", error);
         return fallBack();
@@ -215,6 +250,7 @@ export function Rip3D(p: Rip3DProps) {
         sc.resize(w, h);
       };
       fitView();
+      sceneRef.current = sc;
       setSceneReady(true);
       window.addEventListener("resize", fitView);
       const lost = (e: Event) => {
@@ -315,17 +351,9 @@ export function Rip3D(p: Rip3DProps) {
               fallBack();
             });
         }
-        const fr = cur.getFloorRect();
-        if (fr && floor.current) {
-          const st = floor.current.style;
-          st.left = `${fr.left}px`;
-          st.top = `${fr.top}px`;
-          st.width = `${fr.width}px`;
-          st.height = `${fr.height}px`;
-          st.display = "block";
-        }
         const t0 = performance.now();
-        sc.update(now);
+        // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
+        if (shown.current) sc.update(now);
         const elapsed = sc.elapsedAfterTear;
         if (white.current) {
           // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
@@ -357,6 +385,11 @@ export function Rip3D(p: Rip3DProps) {
             }
           }
         }
+        // The reflection on the floor follows the waiting pack: a transform only, on its own layer.
+        if (reflection.current && !sc.elapsedAfterTear) {
+          const r = reflectionOf(sc.packPose, { width: window.innerWidth, height: window.innerHeight });
+          reflection.current.style.transform = `translate3d(0, ${r.dy.toFixed(1)}px, 0) scale(${r.scaleX.toFixed(4)}, -1)`;
+        }
         if (cur.stats) {
           cur.stats.frameMs.push(frameMs);
           cur.stats.sceneMs.push(performance.now() - t0);
@@ -380,8 +413,8 @@ export function Rip3D(p: Rip3DProps) {
           // One CSS transition each, started once: no style writes on the page for the rest of the fade.
           if (!fadeStarted) {
             fadeStarted = true;
-            for (const el of [ground.current, floor.current]) {
-              if (!el) continue;
+            const el = ground.current;
+            if (el) {
               el.style.transition = `opacity ${BACKDROP_FADE_MS}ms linear`;
               el.style.opacity = "0";
             }
@@ -413,6 +446,7 @@ export function Rip3D(p: Rip3DProps) {
 
     return () => {
       cancelled = true;
+      sceneRef.current = undefined;
       cancelAnimationFrame(frameHandle);
       cleanup();
       scene?.dispose();
@@ -421,9 +455,59 @@ export function Rip3D(p: Rip3DProps) {
     };
   }, [mode, art, handOver, done]);
 
-  const place = { x: vw / 2, y: vh * 0.45, width: Math.min(0.54 * vw, 340, (0.62 * vh) / (1000 / 600)) };
-  // Until the 3D scene is up the flat pack stands in its place, and the tear prompt waits for the pack it talks about.
-  const stage = ripStage({ mode, sceneReady, hinting });
+  const view = { width: vw, height: vh };
+  const place = still ? stillPlace(view) : packPlace(view);
+  // Until the 3D scene is up and the pack has arrived, the flat pack stands in its place; the tear waits for the payment.
+  const paying = !tearableStage(p.stage);
+  const stage = ripStage({ mode, sceneReady, arrived, hinting, paying });
+  shown.current = stage.scene;
+  useEffect(() => {
+    sceneRef.current?.setTearable(stage.tearable);
+  }, [stage.tearable]);
+  useEffect(() => {
+    if (stage.scene) sceneRef.current?.wake();
+  }, [stage.scene]);
+
+  // The move from the carousel: the flat pack starts over the pack the Player pressed and travels to its place while the
+  // backdrop comes up over the page. Transforms and opacity only, so a busy main thread (the scene being built) cannot stall it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the move plays once, from where the pack was pressed
+  useLayoutEffect(() => {
+    const el = flat.current;
+    if (arrived || !p.from || !el || typeof el.animate !== "function") {
+      setArrived(true);
+      return;
+    }
+    const m = arrivalFrom(p.from, place);
+    const move = el.animate(
+      [{ transform: `translate(${m.dx}px, ${m.dy}px) scale(${m.scale})` }, { transform: "none" }],
+      { duration: ARRIVAL_MS, easing: ARRIVAL_EASE },
+    );
+    // The stage, its words and its buttons come up together over the page.
+    const fades = [ground.current, chrome.current].map((layer) =>
+      layer?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ARRIVAL_MS * 0.55, easing: "linear" }),
+    );
+    move.onfinish = () => setArrived(true);
+    return () => {
+      move.cancel();
+      for (const fade of fades) fade?.cancel();
+    };
+  }, []);
+
+  // The rip takes the focus, so Enter and Space reach it, not the page behind (which is inert while it is up); on the still
+  // pack, Open takes it as soon as it can be pressed.
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+  }, []);
+  const openReady = still && !paying && !opened;
+  useEffect(() => {
+    if (openReady) openButton.current?.focus({ preventScroll: true });
+  }, [openReady]);
+
+  const line = ripLine({ stage: p.stage, walletName: p.walletName, hint: stage.hint, still });
+  const progress = ripProgress(p.stage, cardReady, line);
+  const door = stageArt(view);
+  const floorY = place.top + place.height;
+  const progressY = still ? floorY + 22 : floorY + Math.max(28, (vh - floorY) * 0.62);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a full-window region, not a form group
     <div
@@ -434,24 +518,41 @@ export function Rip3D(p: Rip3DProps) {
       tabIndex={-1}
       data-mode={mode}
     >
-      <div ref={ground} className="rip3d-backdrop" />
-      {mode === "3d" ? (
-        <div ref={floor} className="rip3d-floor" style={{ display: "none" }}>
-          <Floor />
+      {/* The stage (round 31, S1): the open vault door, its inside glowing in the pack's colour. Faded with the backdrop. */}
+      <div ref={ground} className="rip3d-backdrop">
+        <div
+          className={door.framed ? "rip3d-door-frame framed" : "rip3d-door-frame"}
+          style={{ left: door.left, top: door.top, width: door.width, height: door.height }}
+        >
+          {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
+          <img className="rip3d-door" src="/rip/stage-door.webp" alt="" draggable={false} />
+          <div className="rip3d-door-glow" style={{ background: p.accent }} />
         </div>
-      ) : null}
+        {/* The pack's reflection on the floor, once the pack has arrived; it fades with the stage. */}
+        {arrived ? (
+          <div
+            ref={reflection}
+            className={hinting ? "rip3d-reflection" : "rip3d-reflection gone"}
+            style={{ left: place.left, top: floorY + 2, width: place.width }}
+            aria-hidden="true"
+          >
+            <PackFace src={art} price={p.price} category={p.category} />
+          </div>
+        ) : null}
+      </div>
       {stage.flatPack ? (
-        <PackFace
-          className={cardReady && mode === "fade" ? "rip3d-flat out" : "rip3d-flat"}
-          src={art}
-          price={p.price}
-          category={p.category}
-          style={{
-            left: place.x - place.width / 2,
-            top: place.y - place.width * (1000 / 600) * 0.5,
-            width: place.width,
-          }}
-        />
+        <div
+          ref={flat}
+          className="rip3d-flat-move"
+          style={{ left: place.left, top: place.top, width: place.width }}
+        >
+          <PackFace
+            className={cardReady && mode === "fade" && (!still || opened) ? "rip3d-flat out" : "rip3d-flat"}
+            src={art}
+            price={p.price}
+            category={p.category}
+          />
+        </div>
       ) : null}
       {mode === "3d" ? (
         <>
@@ -475,27 +576,66 @@ export function Rip3D(p: Rip3DProps) {
           <div ref={white} className="rip3d-white" aria-hidden="true" />
         </>
       ) : null}
-      {mode === "3d" ? (
-        <p className="rip3d-hint" style={{ opacity: stage.hint ? 1 : 0 }}>
-          Swipe across the top to tear it open, or tap
-        </p>
-      ) : null}
-      <button
-        type="button"
-        className="rip3d-skip"
-        onClick={() => {
-          skip.current();
-          if (mode === "fade" && cardReady) {
-            handOver();
-            done();
-          }
-        }}
-      >
-        Skip
-      </button>
-      {p.status && !cardReady ? <p className="rip3d-status">{p.status}</p> : null}
+      {/* The words and buttons come up with the stage and leave with it. */}
+      <div ref={chrome} className="rip3d-chrome">
+        {/* One instruction, right above the pack's seal; leaves before the burst. */}
+        <div className="rip3d-words" style={{ top: place.top, opacity: !cardReady || stage.hint ? 1 : 0 }}>
+          <p
+            className={stage.hint ? "rip3d-line rip3d-hint" : "rip3d-line"}
+            style={{ opacity: line ? 1 : 0 }}
+          >
+            {line ?? "\u00a0"}
+          </p>
+        </div>
+        {/* The purchase as a slim brass line under the pack, until the Card is ready. */}
+        <div
+          className="rip3d-progress"
+          style={{ top: progressY, opacity: progress ? 1 : 0 }}
+          aria-hidden={progress ? undefined : true}
+        >
+          <div
+            className="rip3d-progress-track"
+            role="progressbar"
+            aria-label="Opening your pack"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round((progress?.fill ?? 1) * 100)}
+          >
+            <span className="rip3d-progress-fill" style={{ transform: `scaleX(${progress?.fill ?? 1})` }} />
+          </div>
+          <p className="rip3d-progress-label" style={{ opacity: progress?.label ? 1 : 0 }}>
+            {progress?.label ?? "\u00a0"}
+          </p>
+        </div>
+        {still ? (
+          <Button
+            ref={openButton}
+            variant="primary"
+            className="rip3d-open"
+            disabled={paying || opened}
+            onClick={() => setOpened(true)}
+          >
+            Open
+          </Button>
+        ) : (
+          <Button
+            size="small"
+            className="rip3d-skip"
+            disabled={paying}
+            onClick={() => {
+              skip.current();
+              if (mode === "fade" && cardReady) {
+                handOver();
+                done();
+              }
+            }}
+          >
+            Skip
+          </Button>
+        )}
+      </div>
       <p className="visually-hidden" aria-live="polite">
-        {cardReady ? "Your card is ready" : "Opening your pack"}
+        {line ?? (cardReady ? "Your card is ready" : "Opening your pack")}
       </p>
     </div>
   );

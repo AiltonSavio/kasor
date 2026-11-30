@@ -69,10 +69,10 @@ export function describeBet(
           label: "You won",
           line:
             state.claim === "claimed"
-              ? "This win is simulated. Nothing was paid to your wallet."
+              ? "This was a practice bet. Nothing was paid to your wallet."
               : state.claim === "claim-needed"
-                ? "This win is simulated. Claiming records it; nothing is paid to your wallet."
-                : "The result is in. This win is simulated; nothing is paid to your wallet.",
+                ? "This was a practice bet. Claiming records it; nothing is paid to your wallet."
+                : "The result is in. This was a practice bet; nothing is paid to your wallet.",
           big: big(pnl),
         };
       }
@@ -92,7 +92,7 @@ export function describeBet(
       return {
         label: "You lost",
         line: simulated
-          ? `The bet lost. It was simulated, so nothing was taken from your wallet.${keep}`
+          ? `The bet lost. It was a practice bet, so nothing was taken from your wallet.${keep}`
           : `The bet lost, so there is no payout.${keep}`,
         big: big(pnl),
       };
@@ -106,45 +106,46 @@ export function describeBet(
 }
 
 /**
- * What a receipt says about a bet, as its own line, in what is known and nothing more: a result that is not in yet is never turned
- * into a cost. On a receipt that also names a real payment (a Card's sale, a Collect), a `simulated` bet says in so many words that
- * its win was not paid, so the two are never read as one sum.
+ * The Result row of a bet on a receipt, in what is known and nothing more: a result that is not in yet is never turned into a
+ * cost. A won real bet says where its winnings are (paid, ready to claim, or soon); a `simulated` bet adds nothing, since its win
+ * was never paid and the line under the panel says so.
  */
-export function receiptBetLine(
+export function receiptBetResult(
   state: BetState,
   formatUsd: (micro: bigint) => string,
   simulated = false,
-): string {
+): { value: string; detail?: string; tone?: "profit" | "loss" } {
   switch (state.kind) {
+    case "won": {
+      if (simulated) return { value: `Won ${formatUsd(state.payoutMicro)} (practice)`, tone: "profit" };
+      const value = `Won · ${formatUsd(state.payoutMicro)}`;
+      const detail =
+        state.claim === "claimed"
+          ? "Paid to your wallet"
+          : state.claim === "claim-needed"
+            ? "Ready to claim"
+            : "Can be claimed soon";
+      return { value, detail, tone: "profit" };
+    }
+    case "lost":
+      return { value: "Lost", tone: "loss" };
+    case "cancelled":
+      return { value: "Cancelled", detail: "Your stake is returned" };
+    case "failed":
+      return { value: "Not placed" };
+    case "awaiting-result":
+      return { value: "Waiting for the result" };
     case "placing":
     case "unfilled":
     case "partly-filled":
     case "open":
-      return "Your bet is still open. Its result is not in yet.";
-    case "awaiting-result":
-      return "Your bet is waiting for the result.";
-    case "won":
-      if (simulated)
-        return `Your simulated bet won ${formatUsd(state.payoutMicro)}. It is not paid to your wallet.`;
-      return state.claim === "claimed"
-        ? `Your bet won ${formatUsd(state.payoutMicro)}, paid to your wallet.`
-        : state.claim === "claim-needed"
-          ? `Your bet won ${formatUsd(state.payoutMicro)}. Your winnings are ready to claim.`
-          : `Your bet won ${formatUsd(state.payoutMicro)}. Your winnings can be claimed soon.`;
-    case "lost":
-      return simulated
-        ? "Your simulated bet lost. Nothing was taken from your wallet."
-        : "Your bet lost, so there is no payout.";
-    case "cancelled":
-      return "The market was cancelled and your stake is returned.";
-    case "failed":
-      return "The bet was not placed.";
+      return { value: "Still open" };
   }
 }
 
-/** The claim button: a real claim names the money it moves; a simulated one says it is simulated. */
+/** The claim button: a real claim names the money it moves; a practice one says it is practice. */
 export function claimLabel(payout: string, simulated: boolean): string {
-  return simulated ? `Claim ${payout} (simulated)` : `Claim ${payout}`;
+  return simulated ? `Claim ${payout} (practice)` : `Claim ${payout}`;
 }
 
 /** One or two words for a bet's state, for its row in Your Cards. */

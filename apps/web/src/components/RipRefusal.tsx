@@ -1,4 +1,5 @@
 import { formatPrice, type Pack } from "@/lib/packs";
+import { Button } from "./Button";
 
 export type RipOffer = { pack: Pack; onTake: () => void };
 
@@ -9,9 +10,9 @@ export function RipRefusal({ error, offer }: { error?: string; offer?: RipOffer 
     <div className="rip-refusal" role="alert">
       <p className="error">{error}</p>
       {offer ? (
-        <button type="button" className="link-btn rip-offer" onClick={offer.onTake}>
+        <Button variant="quiet" size="text" className="rip-offer" onClick={offer.onTake}>
           See the {formatPrice(offer.pack.price)} {offer.pack.name}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

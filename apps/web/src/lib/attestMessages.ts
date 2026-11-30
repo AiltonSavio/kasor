@@ -26,6 +26,9 @@ const CANNOT_BORROW = new Set([
   "rule-set-revision-unreviewed",
 ]);
 
+/** The loan's terms moved since the ticket showed them: the same terms would be refused again, so the ticket is shown anew. */
+export const TERMS_CHANGED = new Set(["deadline-below-min", "fee-above-max"]);
+
 /** True when a smaller amount cannot help: the Card or the wallet is not borrowable right now. */
 export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
 
@@ -46,9 +49,9 @@ export const PLAIN: Record<string, string> = {
   "treasury-not-set": "Borrowing is not open yet.",
   "collector-crypt-busy": "Collector Crypt is busy right now. Try again in a minute.",
   "deadline-below-min":
-    "The Deadline would be earlier than the one you were shown, so nothing was borrowed. Press Borrow again to see the new one.",
+    "The Deadline would be earlier than the one you were shown, so nothing was borrowed. Press Continue to see the new one before you borrow.",
   "fee-above-max":
-    "The fee would be higher than the one you were shown, so nothing was borrowed. Press Borrow again to see the new one.",
+    "The fee would be higher than the one you were shown, so nothing was borrowed. Press Continue to see the new one before you borrow.",
   "terms-version-unsupported": "The terms changed while you were here. Reload the page and try again.",
   "draw-too-large":
     "This Card's offer is too long to send in one step, so it cannot be borrowed against right now.",
@@ -66,9 +69,9 @@ export const PLAIN: Record<string, string> = {
   "card-not-in-custody": "The Card is not in its Custody yet. Wait a moment and try again, or reload.",
   "player-usdc-account-missing": "Your wallet has no USDC account yet. Get some USDC first, then try again.",
   "no-buyback": "Collector Crypt no longer offers a buyback for this Card, so it cannot be borrowed against.",
-  "quote-expired": "Collector Crypt's price offer expired. Press Borrow again to get a fresh one.",
+  "quote-expired": "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
   "quote-does-not-match":
-    "Collector Crypt's offer did not match this Card. Press Borrow again to get a fresh one.",
+    "Collector Crypt's offer did not match this Card, so nothing was borrowed. Press Continue in about 10 minutes for a new offer: until then Collector Crypt gives the same one.",
   "window-ended": "The buyback window for this Card has ended, so it cannot be borrowed against.",
   "window-too-far":
     "Collector Crypt's buyback window for this Card looks wrong, so we will not lend against it.",

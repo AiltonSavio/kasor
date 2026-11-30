@@ -1,0 +1,212 @@
+// How it works in a real browser (ticket 50): on each phone size every step's content block (object, numbers, title, line) is
+// centred between the progress bar and Next within 24 px, each title is one line, Next stays at the same height on all six
+// steps; then, with real touch input, Next, Back, a swipe either way, Skip, the X and Got it do what they say; and with
+// reduced motion nothing in the guide moves.
+//
+//   BASE_URL=http://localhost:3148 [SHOT_DIR=<folder>] node scripts/check-guide.mjs
+//
+// Starts its own headless Chromium; the dev server must already be running. It measures through the dev page
+// /dev/guide/1?measure, which the phone opens too, so the browser and the Seeker are measured by the same code
+// (lib/guideCentre). Exits 1 if any check fails.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { openTab, sleep, startChromium } from "./cdp.mjs";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3148";
+const SHOTS = process.env.SHOT_DIR;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const LIMIT_PX = 24;
+// the mockup's screen, the approved screenshots' two sizes, a Seeker-sized window in Brave (412 wide), a small phone and a
+// phone on its side (where a step is taller than the screen and must scroll instead)
+const VIEWPORTS = [
+  [400, 850],
+  [390, 844],
+  [360, 640],
+  [412, 800],
+  [360, 568],
+  [740, 360],
+];
+
+const chromium = await startChromium({ name: "guide" });
+const tab = await openTab(chromium.cdpUrl, "about:blank");
+const { send, js, waitFor, tap, tapAt } = tab;
+
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
+};
+
+const viewport = (width, height) =>
+  send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+const load = async (path) => {
+  await send("Page.navigate", { url: `${BASE}${path}` });
+  await sleep(300);
+};
+/** The system's enlarged text, as Android applies it: every element's font size, whatever unit it was set in, times 1.2. */
+const SCALE_TEXT = `(() => {
+  const all = [document.documentElement, ...document.body.querySelectorAll("*")];
+  const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+  all.forEach((el, i) => el.style.setProperty("font-size", sizes[i] * 1.2 + "px", "important"));
+})()`;
+const step = () => js(`document.querySelector("dialog.story[open] .visually-hidden")?.textContent ?? null`);
+const ended = () => js(`document.querySelector("#guide-ended")?.textContent ?? null`);
+const settle = () => sleep(450);
+
+// 1. centring, one-line titles and a still Next, on every size
+for (const [w, h] of VIEWPORTS) {
+  await viewport(w, h);
+  await load("/dev/guide/1?measure");
+  const done = await waitFor(`!!document.querySelector("#guide-measure-json")`, 60_000);
+  check(`${w}x${h}: all six steps measured`, done);
+  if (!done) continue;
+  const rows = JSON.parse(await js(`document.querySelector("#guide-measure-json").textContent`));
+  check(`${w}x${h}: six steps`, rows.length === 6, `${rows.length}`);
+  for (const r of rows) {
+    if (r.overflows) {
+      check(`${w}x${h} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+    } else {
+      check(`${w}x${h} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+      check(`${w}x${h} step ${r.step}: nothing reaches the head row or Next`, r.clear);
+    }
+    check(`${w}x${h} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
+    check(`${w}x${h} step ${r.step}: the title fits the width`, r.titleFits);
+  }
+  const tops = new Set(rows.map((r) => r.nextTop));
+  check(`${w}x${h}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));
+  if (w < h) {
+    await load("/dev/guide/2");
+    await waitFor(`!!document.documentElement.dataset.guideReady`);
+    const lines = await js(`new Set([...document.querySelectorAll(".g-labels li")].map((l) => Math.round(l.getBoundingClientRect().top))).size`);
+    check(`${w}x${h}: Keep, Sell for $51 and Borrow on one line`, lines === 1, `${lines} lines`);
+  }
+  if (SHOTS) {
+    for (let i = 1; i <= 6; i++) {
+      await load(`/dev/guide/${i}`);
+      await waitFor(`!!document.querySelector("dialog.story[open]")`);
+      await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
+      await settle();
+      await tab.shot(join(SHOTS, `guide-${i}-${w}x${h}.png`));
+    }
+  }
+}
+
+// 1b. the same sizes with the text at 120%: a title may wrap (balanced, at most two lines, never past the column), the head row
+// keeps its X on screen, and a step fits centred or scrolls with both ends reachable; nothing is cut off or overlaps
+for (const [w, h] of VIEWPORTS) {
+  await viewport(w, h);
+  for (let i = 1; i <= 6; i++) {
+    await load(`/dev/guide/${i}`);
+    await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+    await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
+    await settle();
+    await js(SCALE_TEXT);
+    await settle();
+    const r = await js(`window.measureGuide()`);
+    const x = await js(`(() => { const r = document.querySelector(".story-x").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; })()`);
+    const tag = `${w}x${h} at 120% text, step ${i}`;
+    check(`${tag}: the X stays on screen`, x);
+    check(`${tag}: the title fits the width in at most two lines`, r.titleFits && r.titleLines <= 2, `${r.titleLines} lines`);
+    if (r.overflows) check(`${tag}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+    else {
+      check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+      check(`${tag}: nothing reaches the head row or Next`, r.clear);
+    }
+    if (SHOTS && (w === 360 || w === 740)) await tab.shot(join(SHOTS, `guide-${i}-${w}x${h}-text120.png`));
+  }
+}
+
+// 2. the controls, with real touch input, at the mockup's size
+await viewport(400, 850);
+await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+const swipe = async (fromX, toX, y = 420) => {
+  await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fromX, y }] });
+  for (let i = 1; i <= 6; i++)
+    await send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: fromX + ((toX - fromX) * i) / 6, y: y + i }],
+    });
+  await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await settle();
+};
+
+await load("/dev/guide/1");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+check("step 1 has no Back", !(await js(`!!document.querySelector(".story-back")`)));
+await tap(`document.querySelector(".story-next")`);
+await settle();
+check("a tap on Next goes to step 2", (await step())?.startsWith("Step 2 of 6"), await step());
+await tap(`document.querySelector(".story-back")`);
+await settle();
+check("a tap on Back returns to step 1", (await step())?.startsWith("Step 1 of 6"), await step());
+await swipe(330, 80);
+check("a swipe to the left goes to step 2", (await step())?.startsWith("Step 2 of 6"), await step());
+await swipe(80, 330);
+check("a swipe to the right goes back to step 1", (await step())?.startsWith("Step 1 of 6"), await step());
+await swipe(80, 330);
+check("a swipe to the right on step 1 stays there and keeps it open", (await step())?.startsWith("Step 1 of 6"), await step());
+await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y: 300 }] });
+await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 190, y: 520 }] });
+await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await settle();
+check("an up-and-down move is not a swipe", (await step())?.startsWith("Step 1 of 6"), await step());
+
+await load("/dev/guide/6");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await swipe(330, 80);
+check("a swipe to the left on the last step does not finish it", (await ended()) === null && (await step())?.startsWith("Step 6 of 6"));
+check("the last step's button says Got it", (await js(`document.querySelector(".story-next").textContent`)) === "Got it");
+await tap(`document.querySelector(".story-next")`);
+check("Got it finishes it", await waitFor(`document.querySelector("#guide-ended")?.textContent === "finished"`, 3000));
+
+await load("/dev/guide/3");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await tap(`document.querySelector(".story-skip")`);
+check("Skip skips it", await waitFor(`document.querySelector("#guide-ended")?.textContent === "skipped"`, 3000));
+
+await load("/dev/guide/4");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await tap(`document.querySelector(".story-x")`);
+check("the X closes it (before a purchase: cancelled)", await waitFor(`document.querySelector("#guide-ended")?.textContent === "cancelled"`, 3000));
+
+await load("/dev/guide/2");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+const [x, y] = await js(`(() => { const r = document.querySelector(".g-labels li").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+await tapAt(x, y);
+await settle();
+check("a tap on a choice under the Card does nothing (labels, not buttons)", (await step())?.startsWith("Step 2 of 6") && (await ended()) === null);
+// a step taller than a phone on its side scrolls under a finger moving up (the sideways-swipe guard leaves that alone)
+await viewport(740, 360);
+await load("/dev/guide/3");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await settle();
+const [bodyTop, bodyBottom] = await js(`(() => { const r = document.querySelector(".story-body").getBoundingClientRect(); return [r.top, r.bottom]; })()`);
+const fromY = bodyBottom - 10;
+await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 370, y: fromY }] });
+for (let i = 1; i <= 8; i++)
+  await send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 370 + i, y: fromY - ((fromY - bodyTop - 10) * i) / 8 }],
+  });
+await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await sleep(800);
+const scrolled = await js(`document.querySelector(".story-body").scrollTop`);
+check("740x360 step 3: a finger moving up scrolls the step", scrolled > 20, `${scrolled} px`);
+await viewport(400, 850);
+await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+
+// 3. reduced motion: only a short fade, nothing that moves
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await load("/dev/guide/1");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await js(`document.querySelector(".story-next").click()`);
+const moving = await js(`JSON.stringify(document.querySelector("dialog.story").getAnimations({ subtree: true }).filter((a) => {
+  const frames = a.effect?.getKeyframes?.() ?? [];
+  return frames.some((f) => f.transform && f.transform !== "none") || (a.transitionProperty ?? "") === "transform";
+}).map((a) => a.animationName ?? a.transitionProperty))`);
+check("reduced motion: nothing in the guide moves", moving === "[]", moving);
+
+await tab.close();
+await chromium.stop();
+console.log(failed ? `${failed} check(s) failed` : "all guide checks passed");
+process.exit(failed ? 1 : 0);

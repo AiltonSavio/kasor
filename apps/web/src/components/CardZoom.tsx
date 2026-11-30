@@ -2,10 +2,11 @@
 
 import { type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { niceName } from "@/lib/cardName";
+import { displayName } from "@/lib/cardName";
 import { flipTransform, TAP_SLOP } from "@/lib/cardZoom";
 import { showQuietly } from "@/lib/quietFocus";
 import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
+import { useKeptPicture } from "@/lib/useKeptPicture";
 
 const OPEN_MS = 380;
 /** Exits take about 0.6x of the entrance. */
@@ -17,8 +18,21 @@ const EASE_TRAVEL = "cubic-bezier(0.32, 0.72, 0, 1)";
  * A Card's slab (children) that opens large when tapped: the page dims and the Card lifts out of it to the middle of the
  * screen, as the same object moving (the small one is hidden meanwhile). A tap anywhere, Escape, the phone's back button or a
  * swipe down puts it back. Under reduced motion it cross-fades instead of travelling. A Card with no picture does not open.
+ * The large picture is the one the slab shows: the address this browser keeps for the Card (`card` is its address) before
+ * the one the data names.
  */
-export function CardZoom({ url, name, children }: { url?: string; name: string; children: ReactNode }) {
+export function CardZoom({
+  card,
+  url: named,
+  name,
+  children,
+}: {
+  card: string;
+  url?: string;
+  name: string;
+  children: ReactNode;
+}) {
+  const url = useKeptPicture(card) ?? named;
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const source = useCallback(
@@ -32,7 +46,7 @@ export function CardZoom({ url, name, children }: { url?: string; name: string; 
         <button
           type="button"
           className="card-zoom-hit"
-          aria-label={`Show ${niceName(name)} large`}
+          aria-label={`Show ${displayName(name, undefined)} large`}
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         />
@@ -206,7 +220,7 @@ function Lightbox({
     <dialog
       ref={dialog}
       className="card-lightbox"
-      aria-label={niceName(name)}
+      aria-label={displayName(name, undefined)}
       onCancel={(e) => {
         e.preventDefault();
         requestClose();
@@ -214,7 +228,13 @@ function Lightbox({
       onPointerDown={onPointerDown}
     >
       {/* biome-ignore lint/performance/noImgElement: the Player's own Card from Collector Crypt, as on the page */}
-      <img ref={img} className="card-lightbox-card" src={url} alt={niceName(name)} draggable={false} />
+      <img
+        ref={img}
+        className="card-lightbox-card"
+        src={url}
+        alt={displayName(name, undefined)}
+        draggable={false}
+      />
       <button type="button" className="card-lightbox-close" aria-label="Close" onClick={requestClose}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />

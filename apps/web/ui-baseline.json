@@ -22,6 +22,14 @@
       "path": "/dev/screens/predict-strikes"
     },
     {
+      "name": "predict-up",
+      "path": "/dev/screens/predict-up"
+    },
+    {
+      "name": "predict-down",
+      "path": "/dev/screens/predict-down"
+    },
+    {
       "name": "predict-loading",
       "path": "/dev/screens/predict-loading"
     },
@@ -95,15 +103,23 @@
     },
     {
       "name": "closed-sold",
-      "path": "/dev/forfeit/sold"
+      "path": "/dev/forfeit/sold?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "closed-repaid",
-      "path": "/dev/forfeit/repaid"
+      "path": "/dev/forfeit/repaid?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "closed-repaid-bet",
+      "path": "/dev/forfeit/repaid-bet?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "closed-ours",
-      "path": "/dev/forfeit/ours"
+      "path": "/dev/forfeit/ours?unpinned",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "yours",
@@ -116,6 +132,68 @@
     {
       "name": "reveal",
       "path": "/dev/reveal"
+    },
+    {
+      "name": "pack-page",
+      "path": "/dev/screens/pack-page"
+    },
+    {
+      "name": "pack-page-error",
+      "path": "/dev/screens/pack-page-error"
+    },
+    {
+      "name": "pack-page-offer",
+      "path": "/dev/screens/pack-page-offer"
+    },
+    {
+      "name": "guide-1",
+      "path": "/dev/guide/1",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-2",
+      "path": "/dev/guide/2",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-3",
+      "path": "/dev/guide/3",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-4",
+      "path": "/dev/guide/4",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-5",
+      "path": "/dev/guide/5",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-6",
+      "path": "/dev/guide/6",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    }
+  ],
+  "allow": [
+    {
+      "rule": "tap-target",
+      "screen": "^predict-(event|quote|strikes|up|down)-",
+      "match": "info-btn \"More about the least it pays\"",
+      "why": "the receipt lines are 30 px apart, so two info buttons on neighbouring lines cannot each take 44 px; a mis-tap only opens the neighbouring explanation (Ailton, 2026-11-29; extended to predict-up and predict-down the same day on his word: \"alright, i approve that\")"
+    },
+    {
+      "rule": "tap-target",
+      "screen": "^predict-(strikes|up)-",
+      "match": "info-btn \"More about what the bet buys\"",
+      "why": "the receipt lines are 30 px apart, so two info buttons on neighbouring lines cannot each take 44 px; a mis-tap only opens the neighbouring explanation (Ailton, 2026-11-29; extended to predict-up and predict-down the same day on his word: \"alright, i approve that\")"
+    },
+    {
+      "rule": "tap-target",
+      "screen": "^predict-event-390x844$",
+      "match": "info-btn \"More about what the bet buys\"",
+      "why": "\"Pays $34.50 on Harbor Gulls\" fills the line exactly, so its info button ends 3 px from the window edge and takes taps on about 37 px; a side gutter would change every Predictions screen (Ailton, 2026-11-29)"
     }
   ]
 }

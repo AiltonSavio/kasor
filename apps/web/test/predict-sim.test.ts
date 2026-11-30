@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { selectChoices } from "../src/lib/predict/markets";
-import { claimSimulated, placeSimulatedBet, SIM_FEE_BPS, simulatedState } from "../src/lib/predict/sim";
+import { placeSimulatedBet, SIM_FEE_BPS, simulatedState } from "../src/lib/predict/sim";
 import placed from "./fixtures/predict-order-polymarket.json";
 import { real } from "./helpers/predict-fixtures";
 
@@ -102,31 +102,16 @@ describe("the simulated bet over time", () => {
     });
   });
 
-  it("wins $1 a contract when the real result is the Player's side, claimable until claimed", () => {
+  it("wins $1 a contract when the real result is the Player's side, and is a result at once: a practice win has nothing to claim", () => {
     const b = bet();
     const resolved = { ...market, result: "yes" as const, resolvedAt: market.closeTime + 3600n };
-    expect(simulatedState(b, resolved, resolved.resolvedAt)).toEqual({
-      kind: "won",
-      payoutMicro: b.contractsMicro,
-      claim: "claim-needed",
-    });
-    const claimed = claimSimulated(b, resolved.resolvedAt + 60n);
-    expect(simulatedState(claimed, resolved, resolved.resolvedAt + 60n)).toEqual({
-      kind: "won",
-      payoutMicro: b.contractsMicro,
-      claim: "claimed",
-    });
-  });
-
-  it("is claimed for the Player 24 hours after the result, as the keeper does", () => {
-    const b = bet();
-    const resolved = { ...market, result: "yes" as const, resolvedAt: market.closeTime + 3600n };
-    expect(simulatedState(b, resolved, resolved.resolvedAt + 24n * 3600n - 1n)).toMatchObject({
-      claim: "claim-needed",
-    });
-    expect(simulatedState(b, resolved, resolved.resolvedAt + 24n * 3600n)).toMatchObject({
-      claim: "claimed",
-    });
+    for (const at of [resolved.resolvedAt, resolved.resolvedAt + 24n * 3600n]) {
+      expect(simulatedState(b, resolved, at)).toEqual({
+        kind: "won",
+        payoutMicro: b.contractsMicro,
+        claim: "claimed",
+      });
+    }
   });
 
   it("loses when the real result is the other side", () => {
@@ -140,11 +125,13 @@ describe("the simulated bet over time", () => {
     const resolved = { ...market, result: "yes" as const, resolvedAt: market.closeTime + 3600n };
     expect(simulatedState(b, resolved, market.closeTime + 60n).kind).toBe("awaiting-result");
   });
+});
 
-  it("refuses to claim a bet that has not won", () => {
-    const b = bet();
-    expect(() =>
-      claimSimulated(b, T0 + 1n, { ...market, result: "no", resolvedAt: market.closeTime }),
-    ).toThrow(/not won/i);
+describe("the claim stays for a real bet (QA P10)", () => {
+  it("a real won position still needs its claim, and says so in Your Cards", async () => {
+    const { betStatusWord } = await import("../src/lib/predict/words");
+    const state = { kind: "won", payoutMicro: 1n, claim: "claim-needed" } as const;
+    expect(betStatusWord(state)).toBe("Won · claim");
+    expect(betStatusWord({ ...state, claim: "claimed" })).toBe("Won");
   });
 });

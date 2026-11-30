@@ -1,7 +1,6 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { titleSize } from "@/lib/cardName";
 import { browserStore, soldRecord } from "@/lib/history";
@@ -16,10 +15,10 @@ import { singleFlight } from "@/lib/sale";
 import { useCardNames } from "@/lib/useCardNames";
 import { fetchCardInfo } from "@/lib/useYours";
 import { BetPanel, isSimulated } from "./BetPanel";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
-import { Pending } from "./Pending";
 import { PinnedBar } from "./PinnedBar";
 import { PmPosition } from "./PmPosition";
 import { SiteHeader } from "./SiteHeader";
@@ -118,11 +117,17 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
 
   if (pm)
     return (
-      <main className="screen">
+      <div className="page">
         <SiteHeader />
-        <PmPosition loan={ref} position={pm} />
-        <Link href={CARDS}>Your Cards</Link>
-      </main>
+        <main className="screen">
+          <PmPosition loan={ref} position={pm} />
+          <div className="actions">
+            <Button variant="primary" href={CARDS}>
+              Your Cards
+            </Button>
+          </div>
+        </main>
+      </div>
     );
   if (bet === undefined) {
     return (
@@ -143,9 +148,9 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
             placed from.
           </p>
           <div className="actions">
-            <Link className="btn primary" href={CARDS}>
+            <Button variant="primary" href={CARDS}>
               Your Cards
-            </Link>
+            </Button>
           </div>
         </main>
       </div>
@@ -162,8 +167,8 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
       <div className="card-page">
         <div className="card-page-grid">
           <CardStage>
-            <CardZoom url={seen?.imageUrl} name={name}>
-              <GlowSlab url={seen?.imageUrl} name={name} state={glow} />
+            <CardZoom card={card} url={seen?.imageUrl} name={name}>
+              <GlowSlab card={card} url={seen?.imageUrl} name={name} state={glow} />
             </CardZoom>
           </CardStage>
           <div className="card-page-body perp-body">
@@ -179,17 +184,13 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
                 </p>
               ) : null}
               {shown.canClaim ? (
-                <button type="button" className="btn primary" disabled={!mine || busy} onClick={claim}>
-                  {busy ? (
-                    <Pending>Claiming</Pending>
-                  ) : (
-                    claimLabel(formatUsdc(shown.figures.paysIfRightUsd ?? 0n), isSimulated(bet))
-                  )}
-                </button>
+                <Button variant="primary" disabled={!mine || busy} onClick={claim} pending={busy}>
+                  {busy
+                    ? "Claiming"
+                    : claimLabel(formatUsdc(shown.figures.paysIfRightUsd ?? 0n), isSimulated(bet))}
+                </Button>
               ) : null}
-              <Link className="btn secondary" href={cardPath(card)}>
-                See the Card
-              </Link>
+              <Button href={cardPath(card)}>See the Card</Button>
             </PinnedBar>
           </div>
         </div>

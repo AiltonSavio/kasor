@@ -1,3 +1,4 @@
+import { feedText, showsNeverShown } from "../playerWords";
 import { inBand } from "./band";
 import { type PredictKind, shownForLoan } from "./rule";
 import { ROUNDS_ENABLED } from "./switches";
@@ -59,7 +60,7 @@ function optionOf(market: Raw, kind: PredictKind): PredictOption | undefined {
   const noPriceUsd = kind === "round" ? no : no !== null && inBand(no) ? no : null;
   // A round's listing carries no price (it comes with the order's quote); every other market needs one on some side.
   if (kind !== "round" && yesPriceUsd === null && noPriceUsd === null) return undefined;
-  return { marketId, label: str(market.title) ?? marketId, yesPriceUsd, noPriceUsd, closeTime };
+  return { marketId, label: feedText(str(market.title) ?? marketId), yesPriceUsd, noPriceUsd, closeTime };
 }
 
 /** The earliest close among options; bigints, so not Math.min. */
@@ -164,7 +165,9 @@ export function selectChoices(
     for (const [kind, options] of byKind) {
       if (options.length < MIN_OPTIONS) continue;
       const closeTime = soonest(options);
-      const title = str(obj(event.metadata)?.title) ?? eventId;
+      const title = feedText(str(obj(event.metadata)?.title) ?? eventId);
+      // An event that would still put a word a Player never reads on screen is left out rather than shown.
+      if (showsNeverShown(title) || options.some((o) => showsNeverShown(o.label))) continue;
       choices.push({
         eventId,
         title,

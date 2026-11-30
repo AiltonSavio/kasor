@@ -30,7 +30,6 @@ import {
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
-import { niceName } from "@/lib/cardName";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
@@ -52,10 +51,13 @@ import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
+import { useCardNames } from "@/lib/useCardNames";
 import { useMarketPrices } from "@/lib/useMarketPrices";
+import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
+import { InfoTail } from "./InfoTail";
 import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
 import { Num } from "./Num";
@@ -141,6 +143,7 @@ export function TradeTicket({
     quote?: Quote | "none";
   };
 }) {
+  const nameOf = useCardNames([{ card: reveal.card.address, name: reveal.card.name }]);
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
   // the new one fades in, so the two never jump past each other (round 19).
@@ -395,10 +398,10 @@ export function TradeTicket({
     </Info>
   );
   const betButton = (
-    <button type="button" className="btn primary btn-place" disabled={!canBet} onClick={placeBet}>
+    <Button variant="primary" className="place-bet" disabled={!canBet} onClick={placeBet}>
       {/* the amount is named only on a button that can be pressed: before a pick there is no amount yet */}
       {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
-    </button>
+    </Button>
   );
 
   // The amount, or why there is none: on Perps under the chart, on Predictions under the answer keys (round 19).
@@ -410,15 +413,14 @@ export function TradeTicket({
     ) : perpsTooSmall && loanRange ? (
       <div className="perps-min">
         <p className="perps-min-line">
-          A trade needs at least {formatUsdc(PERPS_MIN_COLLATERAL)}
-          <Info label="the smallest trade">
-            Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
-            borrow up to {formatUsdc(loanRange.max)}.
-          </Info>
+          <InfoTail text={`A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}`}>
+            <Info label="the smallest trade">
+              Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
+              borrow up to {formatUsdc(loanRange.max)}.
+            </Info>
+          </InfoTail>
         </p>
-        <button
-          type="button"
-          className="btn secondary"
+        <Button
           disabled={busy}
           onClick={() => {
             setSwitched(true);
@@ -426,7 +428,7 @@ export function TradeTicket({
           }}
         >
           Bet with Predictions
-        </button>
+        </Button>
       </div>
     ) : (
       <>
@@ -461,15 +463,11 @@ export function TradeTicket({
                 ["Max", 1],
               ] as const
             ).map(([label, share]) => (
-              <button
+              <Button
                 key={label}
-                type="button"
-                aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
-                className={
-                  range !== undefined && inRange && chipActive(range, principal, share)
-                    ? "quick-pick on"
-                    : "quick-pick"
-                }
+                size="chip"
+                className="quick-pick"
+                selected={range !== undefined && inRange && chipActive(range, principal, share)}
                 disabled={busy || !range || chipBelowMinimum(range, share)}
                 onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
               >
@@ -477,7 +475,7 @@ export function TradeTicket({
                 {range && chipBelowMinimum(range, share) ? (
                   <span className="quick-min">Min {formatUsdc(range.min)}</span>
                 ) : null}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -530,18 +528,18 @@ export function TradeTicket({
         <div className="ticket-card">
           <div className="ticket-card-strip">
             <div className="ticket-thumb">
-              <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
-                <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+              <CardZoom card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name}>
+                <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
               </CardZoom>
             </div>
             <div className="ticket-card-text">
-              <span className="ticket-card-name">{niceName(reveal.card.name)}</span>
+              <span className="ticket-card-name">{nameOf(reveal.card.address, reveal.card.name)}</span>
               <span className="muted">Borrow up to {borrowUpTo}</span>
             </div>
           </div>
           <div className="ticket-slab">
-            <CardZoom url={reveal.card.imageUrl} name={reveal.card.name}>
-              <GlowSlab url={reveal.card.imageUrl} name={reveal.card.name} />
+            <CardZoom card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name}>
+              <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
             </CardZoom>
           </div>
         </div>
@@ -661,14 +659,15 @@ export function TradeTicket({
                 {selected ? (
                   <>
                     <div className="predict-nav">
-                      <button
-                        type="button"
+                      <Button
+                        variant="quiet"
+                        size="text"
                         className="predict-back"
                         disabled={busy}
                         onClick={() => selectEvent(undefined)}
                       >
                         ‹ All events
-                      </button>
+                      </Button>
                       {roundWindow(selected.title) ? (
                         <span className="predict-window">{roundWindow(selected.title)}</span>
                       ) : null}
@@ -705,38 +704,46 @@ export function TradeTicket({
                             <SkLine width="10em" />
                           </>
                         ) : figures && chosen ? (
-                          paysLine(chosen.label, formatUsdc(figures.payout), figures.fee === null)
+                          <InfoTail
+                            text={paysLine(chosen.label, formatUsdc(figures.payout), figures.fee === null)}
+                          >
+                            <Info label="what the bet buys">
+                              About {contractsText(figures.contracts)}
+                              {figures.fee === null ? " before the fee" : ""}; each pays $1 if the market
+                              settles on {chosen.label}.
+                            </Info>
+                          </InfoTail>
                         ) : (
                           `Pick ${outcomesOf(selected, strikeId)
                             .map((o) => o.label)
                             .join(" or ")}`
                         )}
-                        {figures && chosen && !quoting ? (
-                          <Info label="what the bet buys">
-                            About {contractsText(figures.contracts)}
-                            {figures.fee === null ? " before the fee" : ""}; each pays $1 if the market
-                            settles on {chosen.label}.
-                          </Info>
-                        ) : null}
                       </p>
                       {minPayout !== undefined && chosen && !quoting ? (
                         <p className="receipt-line receipt-min">
-                          At least {formatUsdc(minPayout)}, or we ask you first
-                          <Info label="the least it pays">
-                            The price can move before your bet is placed. If it would then pay less than{" "}
-                            {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
-                            agreed.
-                          </Info>
+                          <InfoTail text={`At least ${formatUsdc(minPayout)}, or we ask you first`}>
+                            <Info label="the least it pays">
+                              The price can move before your bet is placed. If it would then pay less than{" "}
+                              {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
+                              agreed.
+                            </Info>
+                          </InfoTail>
                         </p>
                       ) : null}
                       <p className="receipt-line">
-                        {figures && !quoting
-                          ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
-                          : ""}
-                        {summary?.deadline.ok
-                          ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
-                          : "Too little time left to repay"}
-                        {deadlineInfo}
+                        <InfoTail
+                          text={`${
+                            figures && !quoting
+                              ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
+                              : ""
+                          }${
+                            summary?.deadline.ok
+                              ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
+                              : "Too little time left to repay"
+                          }`}
+                        >
+                          {deadlineInfo}
+                        </InfoTail>
                       </p>
                       {!realRoute && chosen && principal !== undefined ? (
                         <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
@@ -792,7 +799,7 @@ export function TradeTicket({
               </div>
               {principal !== undefined ? (
                 <p className="sim-note">
-                  {`Practice trade. The ${formatUsdc(principal)} stays in your wallet. Trading gains and losses do not change your balance.`}
+                  {simulatedTicketNote("trade", formatUsdc(principal), NETWORK !== "mainnet")}
                 </p>
               ) : null}
             </>
@@ -832,17 +839,12 @@ export function TradeTicket({
               ) : null}
               {perpsTooSmall ? null : tab === "perps" ? (
                 <div className="ticket-actions">
-                  <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
+                  <Button variant="up" disabled={!canAct} onClick={() => start("long")}>
                     Long
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-short"
-                    disabled={!canAct}
-                    onClick={() => start("short")}
-                  >
+                  </Button>
+                  <Button variant="down" disabled={!canAct} onClick={() => start("short")}>
                     Short
-                  </button>
+                  </Button>
                 </div>
               ) : !preview ? null : selected ? (
                 <div className="ticket-actions single">{betButton}</div>

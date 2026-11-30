@@ -1,49 +1,26 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
-import { formatUsdc } from "@/lib/money";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
-import { betOutcome } from "@/lib/predict/outcome";
-import { betSummary, listBets, type PlacedBet, type StoredBet } from "@/lib/predict/store";
-import { betIsOver, receiptBetLine } from "@/lib/predict/words";
+import { listBets, type PlacedBet, type StoredBet } from "@/lib/predict/store";
+import { betIsOver } from "@/lib/predict/words";
 import { type BetRead, readBetState } from "@/lib/predictRun";
-import { betPath } from "@/lib/routes";
-import { SIMULATED_TAG } from "@/lib/simulated";
-import { isSimulated } from "./BetPanel";
+import { receiptTail } from "./Receipt";
 import { useWallet } from "./WalletContext";
 
 /**
- * A bet's own block on a receipt (after a repayment or a sale, on a closed Loan, and on the Card's screen once its Loan is
- * gone): the outcome the Player chose and the question, where the bet stands, a tag when it is simulated so its result is
- * never read as part of the money that moved, and the way to the bet's own screen, where it is followed to its result and
- * claimed.
+ * A bet's own panel on a Card whose Loan is gone (kept, or sold): the outcome the Player chose and the question, Stake, Entry
+ * price and Result, the line that says a practice bet is not paid, and the way to the bet's own screen, where it is followed to
+ * its result and claimed.
  */
 export function BetReceipt({ bet, read }: { bet: StoredBet; read: BetRead | undefined }) {
-  if (bet.kind === "failed") {
-    return (
-      <div className="receipt-block">
-        <p className="receipt-block-head">Your bet</p>
-        <p className="receipt-text">{bet.message}</p>
-      </div>
-    );
-  }
+  const tail = receiptTail({ bet, read });
   return (
-    <div className="receipt-block">
-      <p className="receipt-block-head">
-        Your bet {isSimulated(bet) ? <span className="sim-tag">{SIMULATED_TAG}</span> : null}
-      </p>
-      <p className="receipt-text">
-        <strong>{betOutcome(bet).label}</strong> · {betSummary(bet).title}
-      </p>
-      <p className="receipt-text">
-        {read ? receiptBetLine(read.state, formatUsdc, isSimulated(bet)) : "Reading where your bet stands."}
-      </p>
-      <Link className="receipt-link" href={betPath(bet)}>
-        Follow your bet
-      </Link>
-    </div>
+    <>
+      <div className="rcpt-panel">{tail?.section}</div>
+      {tail?.note ? <p className="rcpt-note">{tail.note}</p> : null}
+    </>
   );
 }
 

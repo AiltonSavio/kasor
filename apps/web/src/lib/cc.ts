@@ -4,6 +4,10 @@ export class CcError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    /** The message is Collector Crypt's own text (their `error` or `details`), not a sentence this app wrote. */
+    readonly fromCollectorCrypt = false,
+    /** The Collector Crypt call that answered: "generatePack", "openPack"... */
+    readonly step?: string,
   ) {
     super(message);
     this.name = "CcError";
@@ -13,8 +17,12 @@ export class CcError extends Error {
     return this.refusal !== undefined;
   }
 
-  /** The machine refused the pack before any payment: it ran out ("empty", "low") or is switched off. */
+  /**
+   * The machine refused the pack before any payment: it ran out ("empty", "low") or is switched off. Only generatePack's answer
+   * counts, because it comes before the payment; the same words from openPack come after one.
+   */
   get refusal(): "empty" | "off" | undefined {
+    if (this.step !== "generatePack") return undefined;
     if (/machine is off/i.test(this.message)) return "off";
     if (/machine is (empty|low)/i.test(this.message)) return "empty";
     return undefined;
@@ -41,7 +49,7 @@ export function checkBody(status: number, body: unknown, what: string): Json {
   if (failed) {
     const details = str(json.details);
     const error = str(json.error) ?? `${what} failed`;
-    throw new CcError(details && details !== error ? details : error, status, str(json.code));
+    throw new CcError(details && details !== error ? details : error, status, str(json.code), true, what);
   }
   return json;
 }

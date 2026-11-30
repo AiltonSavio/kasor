@@ -1,13 +1,10 @@
-import Link from "next/link";
-import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
-import { claimNote, exitMessage, exitTitle, type LoanExit } from "@/lib/exit";
-import { formatExact, formatUsdc } from "@/lib/money";
-import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
-import { CardImage } from "./CardImage";
-import { ExplorerLink } from "./ExplorerLink";
-import { Check } from "./Pending";
-import { Stage } from "./Stage";
+import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
+import { formatOwedCents, formatUsdc } from "@/lib/money";
+import { useCardNames } from "@/lib/useCardNames";
+import { Button } from "./Button";
+import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
+import { saleRows } from "./SoldView";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
 function exitWhat(exit: LoanExit | undefined): string {
@@ -21,15 +18,19 @@ function exitWhat(exit: LoanExit | undefined): string {
  * give-up, a repayment, or the Card becoming ours), with Collect when a share is waiting.
  */
 export function ClosedLoan(p: {
+  card: string;
   name: string;
   imageUrl?: string;
+  /** What was drawn, when this browser remembers the trade: the repayment's part above it is the borrow fee. */
+  principal?: bigint;
   /** The viewer's wallet holds the Card. */
   mine: boolean;
   /** This browser remembers an order for the Card, which means a Loan existed here. */
   hadTrade: boolean;
   exit: LoanExit | undefined;
   exitRead: boolean;
-  steps?: React.ReactNode;
+  /** The closed trade or bet, inside the panel. */
+  steps?: ReceiptTail;
   error?: string;
   claimable: bigint;
   /** What the Claim account holds for this Player now; undefined while unread, when the sentence keeps to what the sale showed. */
@@ -41,69 +42,80 @@ export function ClosedLoan(p: {
   busy: boolean;
   onCollect: () => void;
 }) {
+  const nameOf = useCardNames([{ card: p.card, name: p.name }]);
   const becameOurs = p.exit?.kind === "forfeited";
   const sold = !p.mine && !becameOurs && (p.hadTrade || p.exit?.kind === "settled");
+  const sale = sold && p.exitRead && p.exit?.kind === "settled" ? p.exit : undefined;
+  const rows: Row[] = [];
+  let note: string | undefined;
+  if (sale) {
+    rows.push(
+      ...saleRows({
+        price: sale.price,
+        received: sale.toPlayer,
+        receivedLabel: saleShareLabel(sale, p.claimLeft),
+      }),
+    );
+  } else if (p.exit?.kind === "reclaimed" && p.exitRead && p.mine) {
+    if (p.exit.paid > 0n) {
+      rows.push({ label: "You repaid", value: formatOwedCents(p.exit.paid) });
+      if (p.principal !== undefined && p.exit.paid > p.principal)
+        rows.push({ label: "Borrow fee", value: formatOwedCents(p.exit.paid - p.principal) });
+    } else {
+      note = exitMessage(p.exit, p.claimLeft);
+    }
+  } else if (becameOurs && p.exitRead) {
+    note = exitMessage(p.exit, p.claimLeft);
+  } else if (p.mine) {
+    note = `You have ${nameOf(p.card, p.name)} back.`;
+  } else if (sold) {
+    note = p.exitRead ? exitMessage(p.exit, p.claimLeft) : "Checking what happened to this Loan.";
+  } else {
+    note = "This Card has no Loan: it was returned or sold.";
+  }
+  const share = claimNote(p.exit, p.claimLeft);
+  // The Collect just made: the receipt's rows say it, with a link to the closing transaction and one to the payout.
+  const collectedHere = p.collected !== undefined && p.claimable === 0n && p.collectSignature !== undefined;
+  // A sale's own rows say its share; a Collect that also took other Cards' shares adds the total.
+  if (collectedHere && p.collected !== undefined) {
+    if (!sale) rows.push({ label: "Collected", value: formatUsdc(p.collected) });
+    else if (p.collected > sale.toPlayer)
+      rows.push({ label: "Collected in all", value: formatUsdc(p.collected) });
+  }
   return (
-    <main className="screen">
-      <Stage back badge={null}>
-        <CardImage url={p.imageUrl} name={p.name} dim={sold || becameOurs} />
-      </Stage>
-      <div className="below center">
-        <h1 className="title">
-          {becameOurs ? exitTitle(p.exit) : p.mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}
-        </h1>
-        <p className="subtitle">
-          {becameOurs
-            ? p.exitRead && exitMessage(p.exit, p.claimLeft)
-            : p.mine
-              ? p.exitRead && p.exit?.kind === "reclaimed"
-                ? exitMessage(p.exit, p.claimLeft)
-                : `You have ${niceName(p.name)} back.`
-              : sold
-                ? p.exitRead
-                  ? exitMessage(p.exit, p.claimLeft)
-                  : "Checking what happened to this Loan."
-                : "This Card has no Loan: it was returned or sold."}{" "}
-          <ExplorerLink
-            signature={p.exit?.signature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what={exitWhat(p.exit)}
-          />
+    <ClosedReceipt
+      card={p.card}
+      name={p.name}
+      imageUrl={p.imageUrl}
+      title={becameOurs ? exitTitle(p.exit) : p.mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}
+      dim={sold || becameOurs}
+      soldFor={sale ? formatUsdc(sale.price) : undefined}
+      how={sale ? saleHow(sale) : undefined}
+      rows={rows}
+      signature={p.exit?.signature}
+      signatureLabel={collectedHere && p.exit?.kind === "settled" ? "View sale" : undefined}
+      payout={collectedHere ? p.collectSignature : undefined}
+      network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
+      what={exitWhat(p.exit)}
+      tail={p.steps}
+      actions={
+        <>
+          {p.claimable > 0n ? (
+            <Button variant="primary" disabled={p.busy} onClick={p.onCollect}>
+              Collect {formatUsdc(p.claimable)}
+            </Button>
+          ) : null}
+          <DoneButton href="/" secondary={p.claimable > 0n} />
+        </>
+      }
+    >
+      {note ? <p className="rcpt-note">{note}</p> : null}
+      {share ? <p className="rcpt-note">{share}</p> : null}
+      {p.error ? (
+        <p className="error" role="alert">
+          {p.error}
         </p>
-        {claimNote(p.exit, p.claimLeft) ? <p className="muted">{claimNote(p.exit, p.claimLeft)}</p> : null}
-        {p.collected !== undefined && p.claimable === 0n ? (
-          <>
-            <p className="collected" role="status">
-              <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.{" "}
-              <ExplorerLink
-                signature={p.collectSignature}
-                network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-                what="collection"
-              />
-            </p>
-            <p className="paid-line">
-              <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
-              <span className="confirm-exact">{formatExact(p.collected)}</span>
-            </p>
-          </>
-        ) : null}
-        {p.error ? (
-          <p className="error" role="alert">
-            {p.error}
-          </p>
-        ) : null}
-        {p.steps}
-      </div>
-      <div className="actions">
-        {p.claimable > 0n ? (
-          <button type="button" className="btn primary" disabled={p.busy} onClick={p.onCollect}>
-            Collect {formatUsdc(p.claimable)}
-          </button>
-        ) : null}
-        <Link className={p.claimable > 0n ? "btn secondary" : "btn primary"} href="/">
-          Done
-        </Link>
-      </div>
-    </main>
+      ) : null}
+    </ClosedReceipt>
   );
 }

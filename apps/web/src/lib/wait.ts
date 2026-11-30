@@ -1,4 +1,5 @@
 import { approvalLine } from "./approval";
+import { BORROW_STEP_WORDS } from "./stepWords";
 
 /**
  * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"): three real steps, reported by the borrow run
@@ -8,19 +9,25 @@ import { approvalLine } from "./approval";
 export type WaitStep = "secure" | "borrow" | "place";
 export const WAIT_STEPS: readonly WaitStep[] = ["secure", "borrow", "place"];
 
-/** What the run reports: the step it is on, and whether the wallet is asked to approve right now. */
-export type WaitProgress = { step: WaitStep; approving: boolean };
+/**
+ * What the run reports: the step it is on, whether the wallet is asked to approve right now, and, while it waits for Collector
+ * Crypt's fresh price, the moment that price is ready (ms).
+ */
+export type WaitProgress = { step: WaitStep; approving: boolean; freshPriceAt?: number };
 
 export type WaitEvent =
   | ({ type: "progress" } & WaitProgress)
   | { type: "done" }
-  /** `borrowed`: the Loan paid out before the failure, so the money is in the Player's wallet. */
-  | { type: "failed"; borrowed: boolean; message: string };
+  /**
+   * `borrowed`: the Loan paid out before the failure, so the money is in the Player's wallet. `freshPriceAt`: the price offer
+   * ran out, and a fresh one is ready then (ms).
+   */
+  | { type: "failed"; borrowed: boolean; message: string; freshPriceAt?: number };
 
 export type WaitState =
-  | { phase: "running"; step: WaitStep; approving: boolean }
+  | { phase: "running"; step: WaitStep; approving: boolean; freshPriceAt?: number }
   | { phase: "done" }
-  | { phase: "failed"; step: WaitStep; borrowed: boolean; message: string };
+  | { phase: "failed"; step: WaitStep; borrowed: boolean; message: string; freshPriceAt?: number };
 
 export type DotState = "done" | "now" | "todo" | "failed";
 
@@ -42,10 +49,16 @@ export function waitReduce(state: WaitState, event: WaitEvent): WaitState {
       step: event.borrowed ? "place" : state.step,
       borrowed: event.borrowed,
       message: event.message,
+      ...(event.freshPriceAt !== undefined && !event.borrowed ? { freshPriceAt: event.freshPriceAt } : {}),
     };
   }
   if (order(event.step) < order(state.step)) return state;
-  return { phase: "running", step: event.step, approving: event.approving };
+  return {
+    phase: "running",
+    step: event.step,
+    approving: event.approving,
+    ...(event.freshPriceAt !== undefined ? { freshPriceAt: event.freshPriceAt } : {}),
+  };
 }
 
 /** The three dots under the Card. */
@@ -57,26 +70,41 @@ export function dotsOf(state: WaitState): DotState[] {
   );
 }
 
-/** The one ivory line under the dots, and the steel hint under it when there is one. */
+/** Whole seconds until `at` (ms), never below zero. */
+export const secondsUntil = (at: number, now: number): number => Math.max(0, Math.ceil((at - now) / 1000));
+
+/**
+ * The one ivory line under the dots, and the steel hint under it when there is one. `now` (ms) counts down to a fresh price.
+ */
 export function waitWords(
   state: WaitState,
-  ctx: { kind: "bet" | "trade"; amount: string; walletName: string },
+  ctx: { kind: "bet" | "trade"; amount: string; walletName: string; now?: number },
 ): { line: string; hint?: string } {
-  if (state.phase === "done") return { line: ctx.kind === "bet" ? "Bet placed" : "Trade open" };
+  const now = ctx.now ?? Date.now();
+  const place = ctx.kind === "bet" ? BORROW_STEP_WORDS.placeBet : BORROW_STEP_WORDS.placeTrade;
+  if (state.phase === "done") return { line: place.done(ctx.amount) };
   if (state.phase === "failed") {
+    const line = place.failed;
+    if (state.freshPriceAt !== undefined) {
+      return {
+        line,
+        hint: `Collector Crypt's price offer ran out. A fresh one is ready in ${secondsUntil(state.freshPriceAt, now)} s, and we will try again then. Your Card is safe: Back leaves it in its Custody.`,
+      };
+    }
     return {
-      line: ctx.kind === "bet" ? "The bet was not placed" : "The trade was not opened",
+      line,
       hint: state.borrowed ? `The ${ctx.amount} you borrowed is in your wallet.` : state.message,
     };
   }
+  if (state.freshPriceAt !== undefined) {
+    return { line: "Getting a fresh price", hint: `Ready in ${secondsUntil(state.freshPriceAt, now)} s` };
+  }
   const line =
     state.step === "secure"
-      ? "Securing your Card"
+      ? BORROW_STEP_WORDS.secure.doing(ctx.amount)
       : state.step === "borrow"
-        ? `Borrowing ${ctx.amount}`
-        : ctx.kind === "bet"
-          ? "Placing your bet"
-          : "Opening the trade";
+        ? BORROW_STEP_WORDS.borrow.doing(ctx.amount)
+        : place.doing(ctx.amount);
   return state.approving ? { line, hint: approvalLine(ctx.walletName, false) } : { line };
 }
 
@@ -95,4 +123,39 @@ export async function handOverToCard(steps: {
   steps.navigate();
   await steps.reload().catch(() => undefined);
   steps.closeWait();
+}
+
+/**
+ * After a Loan paid out: the screen becomes the live Card from that confirmed fact, never from a read of the Card, which a
+ * node that has not caught up yet (or a busy network) can answer with the Card as it was before, Keep, Sell and Borrow.
+ */
+export function handOverToLoan(steps: {
+  closeTicket: () => void;
+  navigate: () => void;
+  showLoan: () => void;
+  closeWait: () => void;
+}): Promise<void> {
+  return handOverToCard({ ...steps, reload: async () => steps.showLoan() });
+}
+
+export type WaitAction = "see-card" | "retry-bet" | "repay" | "give-up" | "not-now" | "continue" | "back";
+
+/**
+ * The buttons under the wait's result. After a Loan paid out: the bet again (when there is one to place), Repay, Give up
+ * and Not now. A failure before the Loan with the Card already in its Custody offers Continue, which runs the borrow again
+ * from there, so a read the network turned away is not a dead end that needs a reload.
+ */
+export function waitActions(
+  state: WaitState,
+  options: { betRetry: boolean; canContinue: boolean },
+): WaitAction[] {
+  if (state.phase === "done") return ["see-card"];
+  // the wait for a fresh price can run past a minute: Back stops it (before the Deposit nothing has been signed)
+  if (state.phase === "running") return state.freshPriceAt !== undefined ? ["back"] : [];
+  if (state.borrowed) {
+    // Three ways on fit under the Card on a phone: with the bet to try again, giving the Card up is left to the Card's own
+    // screen, where "Not now" leads.
+    return options.betRetry ? ["retry-bet", "repay", "not-now"] : ["repay", "give-up", "not-now"];
+  }
+  return options.canContinue ? ["continue", "back"] : ["back"];
 }
