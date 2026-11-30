@@ -502,8 +502,8 @@ export function CardsScreen() {
         ) : (
           <>
             <div className="stat-row totals3">
-              <Tile label="Cards" value={<Num value={formatCents(totals.cards)} />} />
-              <Tile label="Owed" value={<Num value={formatOwedCents(totals.owed)} />} />
+              <Tile label="Cards value" value={<Num value={formatCents(totals.cards)} />} />
+              <Tile label="You owe" value={<Num value={formatOwedCents(totals.owed)} />} />
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}

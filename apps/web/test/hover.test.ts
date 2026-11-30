@@ -33,7 +33,6 @@ const PRESSABLE = [
   ".carousel-viewport",
   "a:not([class])",
   ".story-x",
-  ".story-back",
 ];
 
 /** Pressable but deliberately still under the pointer: the header's seal and "Kasor" (Ailton, 2026-11-26: "the logo on the top left

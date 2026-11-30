@@ -143,7 +143,7 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     }
     for (const name of ["yours-thumb", "yours-name", "yours-sub", "yours-tag", "yours-result"])
       expect(c).toContain(name);
-    for (const label of ["Cards", "Owed", "Positions"]) expect(html).toContain(`>${label}<`);
+    for (const label of ["Cards value", "You owe", "Positions"]) expect(html).toContain(`>${label}<`);
     expect(html.match(/class="yours-section"/g)).toHaveLength(2);
     expect(html.match(/class="yours-row"/g)).toHaveLength(3);
   });

@@ -77,7 +77,7 @@ export function guideSteps(
     },
     {
       title: "Don't repay? It's sold",
-      line: "Or do it yourself any time: Give up the Card.",
+      line: "You can also sell the Card to repay at any time.",
       figure: {
         kind: "split",
         price,

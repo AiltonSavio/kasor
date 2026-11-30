@@ -88,7 +88,8 @@ export function ClosedLoan(p: {
       name={p.name}
       imageUrl={p.imageUrl}
       title={becameOurs ? exitTitle(p.exit) : p.mine ? "Card returned" : sold ? "Card sold" : "No open Loan"}
-      dim={sold || becameOurs}
+      sold={sold}
+      dim={becameOurs}
       soldFor={sale ? formatUsdc(sale.price) : undefined}
       how={sale ? saleHow(sale) : undefined}
       rows={rows}

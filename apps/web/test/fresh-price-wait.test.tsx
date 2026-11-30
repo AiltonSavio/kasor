@@ -146,14 +146,14 @@ describe("the wait on screen", () => {
           card={{ address: "So11111111111111111111111111111111111111112", name: "Shanks" }}
           plate="Long SOL · 3x · $15.61"
           actions={[
-            { label: "Repay $16", onClick: () => {} },
-            { label: "Give up the Card", onClick: () => {}, destructive: true },
+            { label: "Repay with USDC ($16)", onClick: () => {} },
+            { label: "Sell Card to repay", onClick: () => {}, destructive: true },
           ]}
         />,
       ),
     );
     const give = [...document.querySelectorAll(".card-wait-actions button")].find(
-      (b) => b.textContent === "Give up the Card",
+      (b) => b.textContent === "Sell Card to repay",
     );
     expect(give?.className).toContain("destructive");
   });

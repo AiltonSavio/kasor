@@ -79,7 +79,7 @@ function OwedLine({ owed, deadline, now }: { owed: bigint; deadline: bigint | un
       : /^\d/.test(left)
         ? `\u00a0·\u00a0${left.replaceAll(" ", "\u00a0")}`
         : ` · ${left}`;
-  return <span className="yours-sub-line">{`Owed\u00a0${formatOwed(owed)}${tail}`}</span>;
+  return <span className="yours-sub-line">{`You owe\u00a0${formatOwed(owed)}${tail}`}</span>;
 }
 
 function Perp({ row, now }: { row: PerpRow; now: bigint }) {

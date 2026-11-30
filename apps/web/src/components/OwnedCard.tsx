@@ -456,9 +456,9 @@ export function OwnedCard({
       case "retry-bet":
         return { label: "Try the bet again", onClick: () => void retryBet() };
       case "repay":
-        return { label: `Repay ${formatOwed(w.owed)}`, onClick: () => goToCard("repay") };
+        return { label: `Repay with USDC (${formatOwed(w.owed)})`, onClick: () => goToCard("repay") };
       case "give-up":
-        return { label: "Give up the Card", onClick: () => goToCard("giveup"), destructive: true };
+        return { label: "Sell Card to repay", onClick: () => goToCard("giveup"), destructive: true };
       case "not-now":
         return { label: "Not now", onClick: () => goToCard(), link: true };
       case "continue":
