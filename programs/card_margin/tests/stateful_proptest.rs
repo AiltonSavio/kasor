@@ -14,9 +14,9 @@ use card_margin::{
     quote::{parse_ed25519_data, QuoteArgs},
     rules::{check_caller_and_price, forfeit_start, payout},
     state::{
-        Limits, LoanState, GRACE_SECS, HARD_MAX_DRAW_BPS, HARD_MAX_FEE_BPS, HARD_MAX_LOAN,
-        HARD_MAX_OUTSTANDING, HARD_MAX_WINDOW_SECS, RECOVERY_SECS, SHORTEST_LONGEST_LOAN_SECS,
-        STANDARD_WINDOW_SECS,
+        Limits, LoanState, GRACE_SECS, HARD_MAX_DEBT_BPS, HARD_MAX_DRAW_BPS, HARD_MAX_FEE_BPS,
+        HARD_MAX_LOAN, HARD_MAX_OUTSTANDING, HARD_MAX_WINDOW_SECS, RECOVERY_SECS,
+        SHORTEST_LONGEST_LOAN_SECS, STANDARD_WINDOW_SECS,
     },
 };
 use common::*;
@@ -194,6 +194,10 @@ proptest! {
             Ok(()) => {
                 prop_assert!((1..=HARD_MAX_DRAW_BPS).contains(&limits.max_draw_bps));
                 prop_assert!(limits.fee_bps <= HARD_MAX_FEE_BPS);
+                prop_assert!(
+                    u64::from(limits.max_draw_bps) * (10_000 + u64::from(limits.fee_bps))
+                        <= u64::from(HARD_MAX_DEBT_BPS) * 10_000
+                );
                 prop_assert!(limits.min_draw > 0 && limits.min_draw <= limits.max_loan);
                 prop_assert!(limits.max_loan <= HARD_MAX_LOAN);
                 prop_assert!(limits.max_loan <= limits.max_outstanding);
