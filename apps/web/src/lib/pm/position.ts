@@ -72,6 +72,31 @@ export async function buyForLoan<Signed>(
   }
 }
 
+/** The order that spends `amount` of the Loan's USDC on the pick. */
+export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => ({
+  kind: "buy",
+  market: pick.market,
+  side: pick.side,
+  owner,
+  amount: Number(amount),
+  minimum: pick.minimum,
+});
+
+/** `buyForLoan` with the Player's wallet: the order is built and signed, then sent and confirmed. */
+export function buyWithWallet(wallet: AppWallet, ref: LoanRef, pick: PmPick, amount: bigint) {
+  return buyForLoan(
+    ref,
+    { market: pick.market, side: pick.side, title: pick.title, end: pick.end, owner: wallet.address },
+    {
+      sign: async () => {
+        const order = await prepare(buyOrder(wallet.address, pick, amount));
+        return { bytes: await wallet.signTransaction(order.wire), lastValid: order.lastValidBlockHeight };
+      },
+      send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
+    },
+  );
+}
+
 /** Whether a position whose Loan has closed is still listed: always until it is over, and for three days after its market closed. */
 export function listsClosedPosition(position: Position, over: boolean, now: number): boolean {
   if (!over || position.end === undefined) return true;

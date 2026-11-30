@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { type Market, marketQuote, type PmPick, type PmSide } from "@/lib/pm/market";
+import { fetchMarkets } from "@/lib/pm/markets";
 import { Button } from "./Button";
 
 export function PmMarkets({
@@ -26,12 +27,10 @@ export function PmMarkets({
     const controller = new AbortController();
     async function refresh() {
       try {
-        const res = await fetch("/api/pm/markets", { signal: controller.signal, cache: "no-store" });
-        if (!res.ok) throw new Error();
-        const data = await res.json();
+        const listed = await fetchMarkets(controller.signal);
         if (!controller.signal.aborted) {
-          setMarkets(data.markets);
-          setSelected((current) => current || data.markets[0]?.market || "");
+          setMarkets(listed);
+          setSelected((current) => current || listed[0]?.market || "");
           setError(false);
         }
       } catch {
