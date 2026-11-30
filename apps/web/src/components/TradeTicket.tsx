@@ -54,6 +54,7 @@ import { defaultPerps, defaultPredictions, type TicketSelection } from "@/lib/ti
 import { tradeQuote } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { useMarketPrices } from "@/lib/useMarketPrices";
+import { usePhoenixAccount } from "@/lib/usePhoenixAccount";
 import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
@@ -63,6 +64,7 @@ import { InfoTail } from "./InfoTail";
 import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
 import { Num } from "./Num";
+import { PhoenixTradeNote } from "./PhoenixTradeNote";
 import { PinnedBar } from "./PinnedBar";
 import { PmMarkets } from "./PmMarkets";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
@@ -72,6 +74,7 @@ import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
 import { useGlidingText } from "./useGlidingText";
 import { useIndicator } from "./useIndicator";
+import { useWallet } from "./WalletContext";
 
 type Tab = "perps" | "predictions";
 /** How long the old panel takes to fade out before the new one comes in. */
@@ -148,6 +151,8 @@ export function TradeTicket({
   };
 }) {
   const nameOf = useCardNames([{ card: reveal.card.address, name: reveal.card.name }]);
+  const { wallet } = useWallet();
+  const phoenix = usePhoenixAccount(wallet?.address, NETWORK === "mainnet");
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
   // the new one fades in, so the two never jump past each other (round 19).
@@ -799,10 +804,10 @@ export function TradeTicket({
                   chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
                 />
               </div>
-              {principal !== undefined ? (
-                <p className="sim-note">
-                  {simulatedTicketNote("trade", formatUsdc(principal), NETWORK !== "mainnet")}
-                </p>
+              {NETWORK === "mainnet" ? (
+                <PhoenixTradeNote status={phoenix.status} solPrice={phoenix.solPrice} />
+              ) : principal !== undefined ? (
+                <p className="sim-note">{simulatedTicketNote("trade", formatUsdc(principal))}</p>
               ) : null}
             </>
           )}

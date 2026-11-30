@@ -121,7 +121,8 @@ export function tradeQuote(input: {
   };
 }
 
-export type Mark = { pnl: bigint; value: bigint; liquidationPrice: bigint };
+/** `liquidationPrice` is undefined for a Phoenix position Phoenix reports no liquidation price for. */
+export type Mark = { pnl: bigint; value: bigint; liquidationPrice: bigint | undefined };
 
 /** Profit or loss, position value and liquidation price of a trade at `price`, in USDC base units / USD micro-units. */
 export function markTrade(trade: FilledTrade, price: bigint): Mark {

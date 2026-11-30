@@ -9,9 +9,13 @@ import type { MarketKey } from "./markets";
 import type { PhoenixTradeOutcome } from "./phoenixTrade";
 import { type FilledTrade, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
 
-type Choice = { principal: bigint; market: MarketKey; side: Side; leverage: number };
+export type PerpChoiceTerms = { principal: bigint; market: MarketKey; side: Side; leverage: number };
+type Choice = PerpChoiceTerms;
 
-export type PerpOpenOutcome = { ok: true; trade: SimulatedTrade } | { ok: true; betFailed: string };
+/** `retryTrade`: the order was refused, so trying it again cannot open a second position; absent when it may have filled. */
+export type PerpOpenOutcome =
+  | { ok: true; trade: SimulatedTrade }
+  | { ok: true; betFailed: string; retryTrade?: { loanNumber: bigint; choice: Choice } };
 
 export async function openPerpTrade(input: {
   wallet: Address;
@@ -34,7 +38,11 @@ export async function openPerpTrade(input: {
   });
   if (NETWORK === "mainnet") {
     const placed = await input.place({ wallet: input.wallet, ...choice });
-    if (!placed.ok) return { ok: true, betFailed: placed.message };
+    if (!placed.ok) {
+      return placed.maybe
+        ? { ok: true, betFailed: placed.message }
+        : { ok: true, betFailed: placed.message, retryTrade: { loanNumber: ref.loanNumber, choice } };
+    }
     const trade: FilledTrade = {
       ...fillTrade(requested, placed.position.entry, now),
       simulated: false,

@@ -60,9 +60,24 @@ describe("openPerpTrade", () => {
       place: async () => ({ ok: false, maybe: false, message }),
       price: vi.fn(),
     });
-    expect(outcome).toEqual({ ok: true, betFailed: message });
+    expect(outcome).toEqual({ ok: true, betFailed: message, retryTrade: { loanNumber: 3n, choice } });
     const { loadTrade } = await import("../src/lib/trade");
     expect(loadTrade(ref)).toBeUndefined();
+  });
+
+  it("on mainnet offers no retry when the order may have gone through, so a second position cannot be opened by mistake", async () => {
+    const { openPerpTrade } = await onNetwork("mainnet");
+    const message =
+      "Your Loan is open. We could not confirm the trade on Phoenix: it may have gone through. Check your position on the Card.";
+    const outcome = await openPerpTrade({
+      wallet: ana,
+      ref,
+      choice,
+      now: 1_000,
+      place: async () => ({ ok: false, maybe: true, signature: "open-signature", message }),
+      price: vi.fn(),
+    });
+    expect(outcome).toEqual({ ok: true, betFailed: message });
   });
 
   it("on devnet stays a practice trade at the market price and never reaches Phoenix", async () => {

@@ -46,6 +46,8 @@ export type PhoenixTradeDeps = {
   sign: (instructions: Instruction[]) => Promise<Uint8Array>;
   /** Sends a signed transaction and waits for its confirmation. */
   send: (signed: Uint8Array) => Promise<string>;
+  /** True while the wallet is asked to approve, false once it has signed: the wait screen's "Approve in your wallet". */
+  approving?: (asked: boolean) => void;
 };
 
 export type PhoenixTradeOutcome =
@@ -74,6 +76,14 @@ export async function placePhoenixTrade(
   const refusal = phoenixRefusal(before, input.market);
   if (refusal) return notPlaced(refusal);
 
+  const sign = async (instructions: Instruction[]) => {
+    deps.approving?.(true);
+    try {
+      return await deps.sign(instructions);
+    } finally {
+      deps.approving?.(false);
+    }
+  };
   let onboarded = false;
   try {
     if (phoenixAccountStatus(before) !== "activated") {
@@ -81,7 +91,7 @@ export async function placePhoenixTrade(
         await deps.registerAnswer(input.wallet),
         input.wallet,
       );
-      const signed = await deps.sign(instructions);
+      const signed = await sign(instructions);
       await deps.confirm(await deps.sendRegister(phoenixSendRegisterRequest(toBase64(signed), input.wallet)));
       onboarded = true;
     }
@@ -90,7 +100,7 @@ export async function placePhoenixTrade(
       ...input,
       price: await deps.markPrice(input.market),
     });
-    const signature = await deps.send(await deps.sign(instructions));
+    const signature = await deps.send(await sign(instructions));
     const position = phoenixPosition(await deps.traderState(input.wallet), input.market);
     if (!position) {
       return {

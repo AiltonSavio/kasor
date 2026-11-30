@@ -135,16 +135,24 @@ export function handOverToLoan(steps: {
   return handOverToCard({ ...steps, reload: async () => steps.showLoan() });
 }
 
-export type WaitAction = "see-card" | "retry-bet" | "repay" | "give-up" | "not-now" | "continue" | "back";
+export type WaitAction =
+  | "see-card"
+  | "retry-bet"
+  | "retry-trade"
+  | "repay"
+  | "give-up"
+  | "not-now"
+  | "continue"
+  | "back";
 
 /**
- * The buttons under the wait's result. After a Loan paid out: the bet again (when there is one to place), Repay, Give up
+ * The buttons under the wait's result. After a Loan paid out: the bet or the trade again (when there is one to place), Repay, Give up
  * and Not now. A failure before the Loan with the Card already in its Custody offers Continue, which runs the borrow again
  * from there, so a read the network turned away is not a dead end that needs a reload.
  */
 export function waitActions(
   state: WaitState,
-  options: { betRetry: boolean; canContinue: boolean },
+  options: { betRetry: boolean; tradeRetry?: boolean; canContinue: boolean },
 ): WaitAction[] {
   if (state.phase === "done") return ["see-card"];
   // the wait for a fresh price can run past a minute: Back stops it (before the Deposit nothing has been signed)
@@ -152,7 +160,8 @@ export function waitActions(
   if (state.borrowed) {
     // Three ways on fit under the Card on a phone: with the bet to try again, giving the Card up is left to the Card's own
     // screen, where "Not now" leads.
-    return options.betRetry ? ["retry-bet", "repay", "not-now"] : ["repay", "give-up", "not-now"];
+    if (options.betRetry) return ["retry-bet", "repay", "not-now"];
+    return options.tradeRetry ? ["retry-trade", "repay", "not-now"] : ["repay", "give-up", "not-now"];
   }
   return options.canContinue ? ["continue", "back"] : ["back"];
 }

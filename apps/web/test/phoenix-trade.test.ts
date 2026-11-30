@@ -113,6 +113,13 @@ describe("placePhoenixTrade", () => {
     expect(outcome).toMatchObject({ ok: true, onboarded: true });
   });
 
+  it("tells the wait screen exactly when the wallet is asked: twice for a new wallet, each cleared once signed", async () => {
+    const asked: boolean[] = [];
+    const t = deps({ states: [fresh, filled], approving: (now) => asked.push(now) });
+    await placePhoenixTrade(anaUp, t.deps);
+    expect(asked).toEqual([true, false, true, false]);
+  });
+
   it("only enables a wallet that is registered but cannot deposit yet", async () => {
     const registered = {
       ...withoutPositions,

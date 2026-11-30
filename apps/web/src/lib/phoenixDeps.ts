@@ -1,6 +1,7 @@
 /** The network side of a Phoenix trade: Phoenix's public API, the Solana RPC and the Player's wallet. */
 import { address, type Signature } from "@solana/kit";
 import { confirmSignature, sendAndConfirm } from "./chain";
+import type { MarketKey } from "./markets";
 import { PHOENIX_API, parsePhoenixMarkPrice, phoenixRegisterRequest } from "./phoenix";
 import type { PhoenixTradeDeps } from "./phoenixTrade";
 import { unsignedTransaction } from "./txs";
@@ -20,6 +21,10 @@ async function phoenixJson(path: string, body?: unknown): Promise<unknown> {
 /** Reads the wallet's trader state from Phoenix's public API. */
 export const fetchPhoenixTraderState = (wallet: string) => phoenixJson(`/v1/trader/state/${wallet}`);
 
+/** Phoenix's mark price for a market, in USD micro-units. */
+export const fetchPhoenixMarkPrice = async (market: MarketKey) =>
+  parsePhoenixMarkPrice(await phoenixJson(`/v1/market/${market}/mark-price`));
+
 export function phoenixTradeDeps(wallet: AppWallet): PhoenixTradeDeps {
   return {
     traderState: fetchPhoenixTraderState,
@@ -31,7 +36,7 @@ export function phoenixTradeDeps(wallet: AppWallet): PhoenixTradeDeps {
     },
     confirm: (signature) => confirmSignature(signature as Signature),
     exchange: () => phoenixJson("/v1/view/exchange"),
-    markPrice: async (market) => parsePhoenixMarkPrice(await phoenixJson(`/v1/market/${market}/mark-price`)),
+    markPrice: fetchPhoenixMarkPrice,
     sign: async (instructions) =>
       wallet.signTransaction(await unsignedTransaction(address(wallet.address), instructions)),
     send: (signed) => sendAndConfirm(signed),

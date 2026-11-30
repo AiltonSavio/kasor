@@ -11,7 +11,7 @@ import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
 import { formatUsdc } from "./money";
-import { openPerpTrade } from "./perpOpen";
+import { openPerpTrade, type PerpChoiceTerms } from "./perpOpen";
 import { fetchPhoenixTraderState, phoenixTradeDeps } from "./phoenixDeps";
 import { phoenixRefusal, placePhoenixTrade } from "./phoenixTrade";
 import type { StoredBet } from "./predict/store";
@@ -44,7 +44,13 @@ export type BorrowOutcome =
   /** The Loan paid out: the trade it opened, or the bet it placed. */
   | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined }
   /** The Loan paid out but the bet was not placed: `retry` is what placing it again needs. */
-  | { ok: true; betFailed: string; retry?: { loanNumber: bigint; pick: BetPick; title: string } }
+  | {
+      ok: true;
+      betFailed: string;
+      retry?: { loanNumber: bigint; pick: BetPick; title: string };
+      /** A Phoenix order that was refused: what placing it again needs. */
+      retryTrade?: { loanNumber: bigint; choice: PerpChoiceTerms };
+    }
   /**
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
    * was shown a bet's new terms before the Loan and said no, so nothing was borrowed. `stopped`: the Player pressed Back
@@ -511,7 +517,7 @@ export async function runBorrow(input: {
       }
       return { ok: true, bet: placed.bet };
     }
-    onProgress({ step: "place", approving: NETWORK === "mainnet" });
+    onProgress({ step: "place", approving: false });
     return await openPerpTrade({
       wallet: address(wallet.address),
       ref,
@@ -522,7 +528,13 @@ export async function runBorrow(input: {
         leverage: choice.leverage,
       },
       now: Date.now(),
-      place: input.placePhoenix ?? ((order) => placePhoenixTrade(order, phoenixTradeDeps(wallet))),
+      place:
+        input.placePhoenix ??
+        ((order) =>
+          placePhoenixTrade(order, {
+            ...phoenixTradeDeps(wallet),
+            approving: (asked) => onProgress({ step: "place", approving: asked }),
+          })),
       price: fetchMarketPrice,
     });
   } catch (e) {
