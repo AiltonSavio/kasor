@@ -16,12 +16,8 @@ import {
   ticks,
 } from "@ellipsis-labs/rise";
 import { generateKeyPairSigner, type Instruction } from "@solana/kit";
-import {
-  KASOR_BUILDER_AUTHORITY,
-  PHOENIX_API,
-  parsePhoenixExchange,
-  phoenixOpenInstructions,
-} from "../src/lib/phoenix";
+import { KASOR_BUILDER_AUTHORITY, PHOENIX_API, parsePhoenixExchange } from "../src/lib/phoenix";
+import { phoenixOpenInstructions } from "../src/lib/phoenixOpen";
 
 const wallet = (await generateKeyPairSigner()).address;
 const exchange = parsePhoenixExchange(await (await fetch(`${PHOENIX_API}/v1/view/exchange`)).json());

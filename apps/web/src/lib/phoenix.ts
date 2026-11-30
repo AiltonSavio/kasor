@@ -1,36 +1,11 @@
 import {
-  type ActiveTraderBufferAddressArray,
-  type Authority,
-  baseLots,
-  buildDepositIxsResolved,
-  buildPlaceMarketOrderIxResolved,
-  EMBER_STATE_ADDRESS,
-  type EmberStateAddress,
-  flight,
-  type GlobalConfigurationAddress,
-  type GlobalTraderIndexAddressArray,
-  type GlobalVaultAddress,
-  getEmberVaultAddress,
-  getPhoenixTraderSubaccountAddress,
-  type LogAuthorityAddress,
-  type MarketAddress,
-  type MintAddress,
-  OrderFlags,
-  type PerpAssetMapAddress,
-  PHOENIX_GLOBAL_CONFIGURATION_ADDRESS,
-  PHOENIX_LOG_AUTHORITY_ADDRESS,
-  PHOENIX_PROGRAM_ADDRESS,
-  Side as PhoenixSide,
-  quoteLots,
-  SelfTradeBehavior,
-  type SplineCollectionAddress,
-  type TokenAccountAddress,
-  type TraderAddress,
-  ticks,
-  USDC_MINT_ADDRESS,
-} from "@ellipsis-labs/rise";
-import { AccountRole, type Address, address, type Instruction } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+  AccountRole,
+  type Address,
+  address,
+  getAddressEncoder,
+  getProgramDerivedAddress,
+  type Instruction,
+} from "@solana/kit";
 import type { Side } from "./borrow";
 import type { MarketKey } from "./markets";
 
@@ -39,6 +14,7 @@ import type { MarketKey } from "./markets";
  * (portfolio 0, sub-account 0), read through Phoenix's public API (`GET /v1/trader/state/{wallet}`, CORS `*`).
  */
 export const PHOENIX_API = "https://perp-api.phoenix.trade";
+export const PHOENIX_PROGRAM = address("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
 
 /**
  * missing: Phoenix has never seen the wallet; onboarding creates its account and the Player pays the rent.
@@ -70,7 +46,6 @@ export function phoenixRegisterRequest(wallet: Address) {
 }
 
 type RegisterAnswer = {
-  txFeePayer?: unknown;
   instructions?: {
     programId: string;
     keys: { pubkey: string; isSigner: boolean; isWritable: boolean }[];
@@ -87,27 +62,62 @@ const roleOf = (key: { isSigner: boolean; isWritable: boolean }): AccountRole =>
       ? AccountRole.WRITABLE
       : AccountRole.READONLY;
 
+/** The Player's main Phoenix account (portfolio 0, sub-account 0), where Kasor's trades go. */
+export async function phoenixTraderAccount(wallet: Address): Promise<Address> {
+  const [account] = await getProgramDerivedAddress({
+    programAddress: PHOENIX_PROGRAM,
+    seeds: ["trader", getAddressEncoder().encode(wallet), new Uint8Array([0]), new Uint8Array([0])],
+  });
+  return account;
+}
+
+const REGISTER_TRADER = [75, 243, 224, 167, 1, 5, 51, 32];
+const SET_TRADER_CAPABILITIES_DELEGATED = [207, 170, 17, 21, 53, 35, 88, 151];
+const startsWith = (data: number[], prefix: number[]) => prefix.every((b, i) => data[i] === b);
+const u32 = (data: number[], at: number) =>
+  (data[at] ?? 0) | ((data[at + 1] ?? 0) << 8) | ((data[at + 2] ?? 0) << 16) | ((data[at + 3] ?? 0) << 24);
+
 /**
- * Phoenix's register instructions for the Player's wallet: `register_trader`, which the Player pays for, then
- * `set_trader_capabilities_delegated`, which Phoenix's onboarder co-signs when the transaction goes back through
- * `send-register-ixs`. Refused when the answer is for another wallet or would make any other signer pay.
+ * Phoenix's register instructions for the Player's wallet, accepted only as exactly what the Player agreed to pay for:
+ * `register_trader` of the Player's own main account at 32 positions, paid by the Player, then
+ * `set_trader_capabilities_delegated` on that account, which Phoenix's onboarder co-signs when the transaction goes back
+ * through `send-register-ixs`. Anything else, such as another account, a bigger one or an extra instruction, is refused.
  */
-export function phoenixOnboardingInstructions(body: unknown, wallet: Address): Instruction[] {
+export async function phoenixOnboardingInstructions(body: unknown, wallet: Address): Promise<Instruction[]> {
   const answer = body as RegisterAnswer;
   if (!Array.isArray(answer?.instructions) || answer.instructions.length === 0) {
     throw new Error("Phoenix returned no onboarding instructions");
   }
-  if (answer.txFeePayer !== wallet) throw new Error("Phoenix's onboarding answer is for another wallet");
-  for (const ix of answer.instructions) {
-    for (const key of ix.keys) {
-      if (key.isSigner && key.isWritable && key.pubkey !== wallet) {
-        throw new Error("Phoenix's onboarding would charge a wallet other than the Player's");
-      }
-    }
+  const account = await phoenixTraderAccount(wallet);
+  const [register, enable, ...extra] = answer.instructions;
+  const key = (ix: typeof register, i: number) => ix?.keys[i];
+  const registerIsTheirs =
+    register?.programId === PHOENIX_PROGRAM &&
+    startsWith(register.data, REGISTER_TRADER) &&
+    key(register, 3)?.pubkey === wallet &&
+    key(register, 3)?.isSigner === true &&
+    key(register, 4)?.pubkey === wallet &&
+    key(register, 5)?.pubkey === account &&
+    u32(register.data, 8) === MAX_POSITIONS &&
+    register.data[16] === 0 &&
+    register.data[17] === 0 &&
+    register.data.length === 18;
+  const enableIsTheirs =
+    enable?.programId === PHOENIX_PROGRAM &&
+    startsWith(enable.data, SET_TRADER_CAPABILITIES_DELEGATED) &&
+    key(enable, 3)?.isSigner === true &&
+    key(enable, 3)?.isWritable === false &&
+    key(enable, 3)?.pubkey !== wallet &&
+    key(enable, 5)?.pubkey === account;
+  const onlyThePlayerPays = answer.instructions.every((ix) =>
+    ix.keys.every((k) => !(k.isSigner && k.isWritable) || k.pubkey === wallet),
+  );
+  if (!registerIsTheirs || !enableIsTheirs || extra.length > 0 || !onlyThePlayerPays) {
+    throw new Error("Phoenix's onboarding answer is not the Player's own account");
   }
   return answer.instructions.map((ix) => ({
     programAddress: address(ix.programId),
-    accounts: ix.keys.map((key) => ({ address: address(key.pubkey), role: roleOf(key) })),
+    accounts: ix.keys.map((k) => ({ address: address(k.pubkey), role: roleOf(k) })),
     data: Uint8Array.from(ix.data),
   }));
 }
@@ -125,9 +135,6 @@ export function phoenixSendRegisterRequest(signedTransactionBase64: string, wall
 /** Kasor's Flight builder: its fee (10 bps, Flight's cap) is paid into its trader account in the fill's transaction. */
 export const KASOR_BUILDER_AUTHORITY = address("FQJZuGgzKtUxRsKJns9KcPy4nGvkAJwL6XF5P6TDhgTc");
 export const KASOR_BUILDER_TRADER = address("K81hwLWoNv9vJNTeDFWeexwnhgMiQhQaohWeN6Xk4KT");
-
-/** The most a market order may fill away from the price the Player saw, as on Jupiter (200 bps). */
-const MAX_SLIPPAGE_BPS = 200n;
 
 export type PhoenixMarket = {
   symbol: string;
@@ -179,113 +186,6 @@ export function parsePhoenixExchange(body: unknown): PhoenixExchange {
   };
 }
 
-/**
- * The Player's open on Phoenix, signed by the Player alone: their USDC into Phoenix through Ember, deposited in their
- * main account, then a market order wrapped by Flight with Kasor's builder. The order fills all of its size or nothing,
- * within `MAX_SLIPPAGE_BPS` of `price`. Amounts are USDC base units and USD micro-units.
- */
-export async function phoenixOpenInstructions(
-  exchange: PhoenixExchange,
-  input: {
-    wallet: Address;
-    market: MarketKey;
-    side: Side;
-    leverage: number;
-    principal: bigint;
-    price: bigint;
-  },
-): Promise<Instruction[]> {
-  const market = exchange.markets.find((m) => m.symbol === input.market);
-  if (!market) throw new Error(`Phoenix lists no ${input.market} market`);
-  const lotsPerUnit = 10n ** BigInt(market.baseLotsDecimals);
-  const lots = (input.principal * BigInt(input.leverage) * lotsPerUnit) / input.price;
-  if (lots < 1n) {
-    throw new Error(`Phoenix's smallest ${input.market} order is ${1 / Number(lotsPerUnit)} ${input.market}`);
-  }
-  // A tick in USD micro-units: tickSize quote lots (1e-6 USD each) per base lot, times base lots per unit.
-  const tick = BigInt(market.tickSize) * lotsPerUnit;
-  const buying = input.side === "long";
-  const limit = buying
-    ? (input.price * (10_000n + MAX_SLIPPAGE_BPS)) / 10_000n / tick
-    : ceilDiv(input.price * (10_000n - MAX_SLIPPAGE_BPS), 10_000n * tick);
-
-  const authority = input.wallet as Authority;
-  const traderAccount = await getPhoenixTraderSubaccountAddress({
-    authority,
-    traderPdaIndex: 0,
-    subaccountIndex: 0,
-  });
-  const [[usdcTokenAccount], [phoenixTokenAccount], emberVault] = await Promise.all([
-    findAssociatedTokenPda({
-      owner: input.wallet,
-      mint: USDC_MINT_ADDRESS,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    }),
-    findAssociatedTokenPda({
-      owner: input.wallet,
-      mint: exchange.canonicalMint,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    }),
-    getEmberVaultAddress(PHOENIX_PROGRAM_ADDRESS),
-  ]);
-  const shared = {
-    phoenixProgramAddress: PHOENIX_PROGRAM_ADDRESS,
-    logAuthorityAddress: PHOENIX_LOG_AUTHORITY_ADDRESS as LogAuthorityAddress,
-    globalConfigurationAddress: PHOENIX_GLOBAL_CONFIGURATION_ADDRESS as GlobalConfigurationAddress,
-    globalTraderIndex: exchange.globalTraderIndex as GlobalTraderIndexAddressArray,
-    activeTraderBuffer: exchange.activeTraderBuffer as ActiveTraderBufferAddressArray,
-  };
-  const deposit = buildDepositIxsResolved({
-    exchange: {
-      ...shared,
-      canonicalMint: exchange.canonicalMint as MintAddress,
-      usdcMint: USDC_MINT_ADDRESS,
-      globalVault: exchange.globalVault as GlobalVaultAddress,
-      emberState: EMBER_STATE_ADDRESS as EmberStateAddress,
-      emberVault,
-    },
-    trader: {
-      authority,
-      traderAccount,
-      usdcTokenAccount: usdcTokenAccount as TokenAccountAddress,
-      phoenixTokenAccount: phoenixTokenAccount as TokenAccountAddress,
-    },
-    amount: input.principal,
-  });
-  const order = buildPlaceMarketOrderIxResolved({
-    exchange: { ...shared, perpAssetMap: exchange.perpAssetMap as PerpAssetMapAddress },
-    market: {
-      marketAddress: market.marketPubkey as MarketAddress,
-      splineCollection: market.splinePubkey as SplineCollectionAddress,
-    },
-    trader: { authority, traderAccount },
-    orderPacket: {
-      side: buying ? PhoenixSide.Bid : PhoenixSide.Ask,
-      priceInTicks: ticks(limit),
-      numBaseLots: baseLots(lots),
-      numQuoteLots: null,
-      minBaseLotsToFill: baseLots(lots),
-      minQuoteLotsToFill: quoteLots(0n),
-      selfTradeBehavior: SelfTradeBehavior.Abort,
-      matchLimit: null,
-      clientOrderId: 0n,
-      lastValidSlot: null,
-      orderFlags: OrderFlags.None,
-      cancelExisting: false,
-    },
-  });
-  const routed = await flight.buildProxyInstructionIx({
-    phoenixProgramAddress: PHOENIX_PROGRAM_ADDRESS,
-    builderAuthority: KASOR_BUILDER_AUTHORITY as Authority,
-    builderTraderAccount: KASOR_BUILDER_TRADER as TraderAddress,
-    traderWallet: authority,
-    innerInstruction: order,
-  });
-  return [...deposit.instructions, routed] as Instruction[];
-}
-
-const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
-
 /** The Player's position in one market of their main Phoenix account. Amounts in USDC base units and USD micro-units. */
 export type PhoenixPosition = {
   side: Side;
@@ -324,17 +224,28 @@ export function phoenixPosition(body: unknown, market: MarketKey): PhoenixPositi
   if (!held) return undefined;
   const lots = BigInt(String(held.basePositionLots));
   if (lots === 0n) return undefined;
+  const side: Side = lots > 0n ? "long" : "short";
   const liquidation = main?.margin?.positions?.[market]?.liquidationPrice;
-  const value = Number(liquidation?.value);
-  const decimals = Number(liquidation?.decimals);
   return {
-    side: lots > 0n ? "long" : "short",
+    side,
     lots: lots > 0n ? lots : -lots,
     size: BigInt(String(held.virtualQuotePositionLots)) * (lots > 0n ? -1n : 1n),
     entry: microUsd(String(held.entryPriceUsd)),
-    liquidation:
-      Number.isInteger(value) && value > 0 && Number.isInteger(decimals) && decimals <= 6
-        ? BigInt(value) * 10n ** BigInt(6 - decimals)
-        : undefined,
+    liquidation: liquidationMicro(liquidation, side),
   };
+}
+
+/**
+ * Phoenix's liquidation price in USD micro-units, or undefined when it reports none (-1). A price finer than a
+ * micro-dollar is rounded toward the danger: up for a long, down for a short.
+ */
+function liquidationMicro(price: MarginValue | undefined, side: Side): bigint | undefined {
+  const value = Number(price?.value);
+  const decimals = Number(price?.decimals);
+  if (!Number.isSafeInteger(value) || value <= 0 || !Number.isInteger(decimals) || decimals < 0)
+    return undefined;
+  if (decimals <= 6) return BigInt(value) * 10n ** BigInt(6 - decimals);
+  const scale = 10n ** BigInt(decimals - 6);
+  const down = BigInt(value) / scale;
+  return side === "long" && down * scale !== BigInt(value) ? down + 1n : down;
 }

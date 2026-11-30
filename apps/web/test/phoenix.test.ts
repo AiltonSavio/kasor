@@ -5,11 +5,11 @@ import {
   parsePhoenixExchange,
   phoenixAccountStatus,
   phoenixOnboardingInstructions,
-  phoenixOpenInstructions,
   phoenixPosition,
   phoenixRegisterRequest,
   phoenixSendRegisterRequest,
 } from "../src/lib/phoenix";
+import { phoenixOpenInstructions } from "../src/lib/phoenixOpen";
 import register from "./fixtures/phoenix-build-register-ixs.json";
 import exchangeAnswer from "./fixtures/phoenix-exchange.json";
 import fresh from "./fixtures/phoenix-trader-state-fresh.json";
@@ -51,8 +51,8 @@ describe("Phoenix onboarding, paid by the Player", () => {
     });
   });
 
-  it("turns Phoenix's answer into the two instructions: the Player pays and signs, Phoenix's onboarder only co-signs", () => {
-    const instructions = phoenixOnboardingInstructions(register.response, player);
+  it("turns Phoenix's answer into the two instructions: the Player pays and signs, Phoenix's onboarder only co-signs", async () => {
+    const instructions = await phoenixOnboardingInstructions(register.response, player);
     expect(instructions).toHaveLength(2);
     const signers = instructions.flatMap((ix) =>
       (ix.accounts ?? []).filter(
@@ -63,29 +63,68 @@ describe("Phoenix onboarding, paid by the Player", () => {
       { address: player, role: AccountRole.WRITABLE_SIGNER },
       { address: phoenixOnboarder, role: AccountRole.READONLY_SIGNER },
     ]);
-    expect(Array.from(instructions[0]?.data ?? []).slice(0, 8)).toEqual(
-      register.response.instructions[0]?.data.slice(0, 8),
-    );
   });
 
-  it("refuses an answer made for another wallet", () => {
-    const other = address("6sjmtuRcmtmAHRAs8gjVsctjZLK6juLHX83kDVFJcAuM");
-    expect(() => phoenixOnboardingInstructions(register.response, other)).toThrow(
-      "Phoenix's onboarding answer is for another wallet",
-    );
+  // Each tampered answer below still names the Player as fee payer, so only the instructions themselves can give it away.
+  const refused = "Phoenix's onboarding answer is not the Player's own account";
+  const ben = address("6sjmtuRcmtmAHRAs8gjVsctjZLK6juLHX83kDVFJcAuM");
+  const bensAccount = address("4uLsgEYHvm6pgxUbCoL1zS75E8KVLtHtDx68UWRWJvX6");
+
+  it("refuses Ana's answer handed to Ben", async () => {
+    await expect(phoenixOnboardingInstructions(register.response, ben)).rejects.toThrow(refused);
   });
 
-  it("refuses an answer in which a second signer would pay", () => {
+  it("refuses an answer that registers Ben's wallet at the Player's expense", async () => {
+    const tampered = structuredClone(register.response);
+    const keys = tampered.instructions[0]?.keys ?? [];
+    keys[4] = { pubkey: ben, isSigner: false, isWritable: false };
+    await expect(phoenixOnboardingInstructions(tampered, player)).rejects.toThrow(refused);
+  });
+
+  it("refuses an answer that creates an account other than the Player's main one", async () => {
+    const tampered = structuredClone(register.response);
+    const keys = tampered.instructions[0]?.keys ?? [];
+    keys[5] = { pubkey: bensAccount, isSigner: false, isWritable: true };
+    await expect(phoenixOnboardingInstructions(tampered, player)).rejects.toThrow(refused);
+  });
+
+  it("refuses an answer for a bigger account than the 32 positions the Player was quoted", async () => {
+    const tampered = structuredClone(register.response);
+    const data = tampered.instructions[0]?.data ?? [];
+    data[8] = 128;
+    await expect(phoenixOnboardingInstructions(tampered, player)).rejects.toThrow(refused);
+  });
+
+  it("refuses an answer for a second portfolio, which Kasor's trades would never use", async () => {
+    const tampered = structuredClone(register.response);
+    const data = tampered.instructions[0]?.data ?? [];
+    data[16] = 1;
+    await expect(phoenixOnboardingInstructions(tampered, player)).rejects.toThrow(refused);
+  });
+
+  it("refuses an answer with an extra instruction", async () => {
+    const tampered = structuredClone(register.response);
+    const transfer = {
+      programId: "11111111111111111111111111111111",
+      keys: [
+        { pubkey: player, isSigner: true, isWritable: true },
+        { pubkey: ben, isSigner: false, isWritable: true },
+      ],
+      data: [2, 0, 0, 0, 0, 202, 154, 59, 0, 0, 0, 0],
+    };
+    tampered.instructions.push(transfer);
+    await expect(phoenixOnboardingInstructions(tampered, player)).rejects.toThrow(refused);
+  });
+
+  it("refuses an answer in which Phoenix's onboarder would pay", async () => {
     const tampered = structuredClone(register.response);
     const onboarderKey = tampered.instructions[1]?.keys.find((k) => k.isSigner);
     if (onboarderKey) onboarderKey.isWritable = true;
-    expect(() => phoenixOnboardingInstructions(tampered, player)).toThrow(
-      "Phoenix's onboarding would charge a wallet other than the Player's",
-    );
+    await expect(phoenixOnboardingInstructions(tampered, player)).rejects.toThrow(refused);
   });
 
-  it("refuses an answer with no instructions", () => {
-    expect(() => phoenixOnboardingInstructions({ error: "bad request" }, player)).toThrow(
+  it("refuses an answer with no instructions", async () => {
+    await expect(phoenixOnboardingInstructions({ error: "bad request" }, player)).rejects.toThrow(
       "Phoenix returned no onboarding instructions",
     );
   });
@@ -153,6 +192,24 @@ describe("phoenixOpenInstructions: the Player's deposit and order in one transac
     expect(packet.priceInTicks).toBe(6959n);
   });
 
+  it("sizes ETH in lots of 0.001 ETH with a $0.10 tick", async () => {
+    // $90 at $1,637.30 is 0.05497 ETH: 54 lots. A recorded ETH order book steps by $0.10; $1,637.30 + 2% = $1,670.04.
+    const { packet } = order(
+      await phoenixOpenInstructions(exchange, { ...anaUp, market: "ETH", price: 1_637_300_000n }),
+    );
+    expect(packet.numBaseLots).toBe(54n);
+    expect(packet.priceInTicks).toBe(16700n);
+  });
+
+  it("sizes BTC in lots of 0.0001 BTC with a $1 tick", async () => {
+    // $90 at $58,671 is 0.001534 BTC: 15 lots. A recorded BTC fill sits at 59226 ticks for $59,226; $58,671 + 2% = $59,844.42.
+    const { packet } = order(
+      await phoenixOpenInstructions(exchange, { ...anaUp, market: "BTC", price: 58_671_000_000n }),
+    );
+    expect(packet.numBaseLots).toBe(15n);
+    expect(packet.priceInTicks).toBe(59844n);
+  });
+
   it("refuses a trade smaller than Phoenix's smallest order", async () => {
     await expect(
       phoenixOpenInstructions(exchange, { ...anaUp, principal: 200_000n, leverage: 3 }),
@@ -179,6 +236,21 @@ describe("phoenixPosition: the Loan's market in the Player's Phoenix account", (
       entry: 59_226_000_000n,
       liquidation: undefined,
     });
+  });
+
+  it("rounds a liquidation price finer than a micro-dollar toward the danger", () => {
+    const at = (side: "long" | "short") => {
+      const answer = structuredClone(trading);
+      const sub = answer.snapshot.subaccounts[0];
+      if (!sub) throw new Error("fixture has no main account");
+      const sol = sub.positions.find((p) => p.symbol === "SOL");
+      if (sol) sol.basePositionLots = side === "long" ? "4" : "-4";
+      const liq = sub.margin.positions.SOL?.liquidationPrice;
+      if (liq) Object.assign(liq, { value: 123_456_789, decimals: 8, ui: "1.23456789" });
+      return phoenixPosition(answer, "SOL")?.liquidation;
+    };
+    expect(at("long")).toBe(1_234_568n);
+    expect(at("short")).toBe(1_234_567n);
   });
 
   it("has no position in a market the account does not trade", () => {
