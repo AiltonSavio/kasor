@@ -7,7 +7,7 @@
 // Answers persist across restarts (probeStore). Devnet only: a mainnet build sends no made-up pack requests (see `packPolicy`).
 import { CC_API, NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import { candidates, offeredPacks, type Pack, packPolicy, parseMachines, withContents } from "../lib/packs";
+import { listableMachines, offeredPacks, type Pack, packPolicy } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
 import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";
@@ -106,14 +106,8 @@ export async function evaluatePacks(
   const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Collector Crypt's machine list answered ${res.status}`);
   const body = await res.json();
-  const names = Object.fromEntries(
-    ((body as { machines?: { code?: string; name?: string }[] }).machines ?? []).flatMap((m) =>
-      m.code && m.name ? [[m.code, m.name] as const] : [],
-    ),
-  );
   // A machine whose cards are not mostly its franchise is offered as a Mixed Pack (checked-in contents, `pnpm pack-core`).
-  const parsed = withContents(parseMachines(body), (code) => checkedInFranchise(network, code), network);
-  const list = candidates(parsed, names, policy.partnerMachines, network);
+  const list = listableMachines(body, network, (code) => checkedInFranchise(network, code));
   const verdictOf =
     options.coreVerdict ??
     (options.isCoreMachine

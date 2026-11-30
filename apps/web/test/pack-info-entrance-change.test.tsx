@@ -14,7 +14,7 @@ vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const packs = [
-  { code: "pokemon_100", name: "Pokémon Pack" },
+  { code: "pokemon_100", name: "Pokémon Sea Arch" },
   { code: "onepiece_25", name: "One Piece Pack" },
 ] as unknown as Pack[];
 

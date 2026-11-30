@@ -1,6 +1,7 @@
 import { CcError } from "./cc";
 import { NETWORK, type Network } from "./config";
 import { maxDraw } from "./money";
+import { MIXED_NAMES, PACK_NAMES } from "./packNames";
 
 const CENT = 10_000n;
 
@@ -84,7 +85,7 @@ export function withContents(
     return share !== undefined &&
       share < franchiseShareMin(p.code, network) - 1e-9 &&
       p.category.id !== MIXED.id
-      ? { ...p, category: MIXED, name: `${MIXED.label} Pack` }
+      ? { ...p, category: MIXED, name: packName({ ...p, category: MIXED }) }
       : p;
   });
 }
@@ -112,7 +113,7 @@ export function categoryOf(code: string, apiName?: string): Category {
 /** A pack machine as the pack screen needs it. Prices and values are whole US dollars. */
 export type Pack = {
   code: string;
-  /** Plain text: the category and "Pack", for example "One Piece Pack". */
+  /** Plain text, its own on the network: "Pokémon Meadow" from the name table, or "One Piece Pack" for a machine it lacks. */
   name: string;
   category: Category;
   price: number;
@@ -132,9 +133,10 @@ export type Pack = {
   includesUnconfirmed?: true;
 };
 
-/** "One Piece Pack", "Baseball Pack": the category's label from the table. */
-export function packName(code: string, apiName: string | undefined): string {
-  return `${categoryOf(code, apiName).label} Pack`;
+/** The pack's name from the name table (`packNames.ts`); a machine the table lacks is "<category> Pack", so no name is blank. */
+export function packName(pack: Pick<Pack, "code" | "category" | "price">): string {
+  const name = pack.category.id === MIXED.id ? MIXED_NAMES[pack.price] : PACK_NAMES[pack.code];
+  return name ?? `${pack.category.label} Pack`;
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -159,11 +161,12 @@ export function parseMachines(body: unknown): Pack[] {
       if (o === undefined || from === undefined || to === undefined) return [];
       tiers.push({ key, odds: o, from, to, stock: num(stock[key]) ?? 0 });
     }
+    const category = categoryOf(code, typeof m.name === "string" ? m.name : undefined);
     return [
       {
         code,
-        name: packName(code, typeof m.name === "string" ? m.name : undefined),
-        category: categoryOf(code, typeof m.name === "string" ? m.name : undefined),
+        name: packName({ code, category, price }),
+        category,
         price,
         buybackPct: num(m.instantBuyback) ?? 0,
         isPublic: m.public === true,
@@ -204,9 +207,8 @@ export function candidates(
   packs: Pack[],
   names: Record<string, string> = {},
   partnerMachines = true,
-  network: Network = NETWORK,
 ): Pack[] {
-  const sorted = packs
+  return packs
     .filter(
       (p) =>
         (partnerMachines || p.isPublic) &&
@@ -223,40 +225,27 @@ export function candidates(
         b.buybackPct - a.buybackPct ||
         a.code.localeCompare(b.code),
     );
-  return distinctNames(sorted, names, network);
 }
 
 /**
- * Two packs of one category and price (Collector Crypt's own devnet $25 Pokémon pack and its partner's) must not both read
- * "Pokémon Pack · $25". Each of them that has a qualifier in Collector Crypt's own name ("Starter Pokémon Gacha Pack") takes it:
- * "Starter Pokémon Pack". A pack without one keeps the plain name.
+ * Every machine a network could offer, named and in order, before the Core checks and the probes narrow it: the machine list
+ * read, a pack whose cards are mostly other franchises turned Mixed (`shareOf`, the checked-in contents), the candidates kept.
  */
-export function distinctNames(
-  list: Pack[],
-  names: Record<string, string> = {},
-  network: Network = NETWORK,
+export function listableMachines(
+  body: unknown,
+  network: Network,
+  shareOf: (code: string) => number | undefined,
 ): Pack[] {
-  const seen = new Map<string, number>();
-  const keyOf = (p: Pack) => `${p.price}|${p.name}`;
-  for (const p of list) seen.set(keyOf(p), (seen.get(keyOf(p)) ?? 0) + 1);
-  return list.map((p) => {
-    if (!isDevnetPokemon25(p.code, network) || (seen.get(keyOf(p)) ?? 0) < 2) return p;
-    const qualifier = qualifierOf(p, names[p.code]);
-    return qualifier ? { ...p, name: `${qualifier} ${p.name}` } : p;
-  });
-}
-
-/** The words before the franchise in Collector Crypt's name for a machine: "Starter" in "Starter Pokémon Gacha Pack". */
-function qualifierOf(pack: Pack, apiName: string | undefined): string | undefined {
-  if (!apiName) return undefined;
-  const franchise = pack.category.label.split(" ")[0] ?? "";
-  const at = apiName
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .indexOf(franchise.toLowerCase().normalize("NFD").replace(/\p{M}/gu, ""));
-  const before = at > 0 ? apiName.slice(0, at).trim() : "";
-  return /^[A-Za-z]+$/.test(before) && before.toLowerCase() !== "ei" ? before : undefined;
+  const names = Object.fromEntries(
+    ((body as { machines?: { code?: string; name?: string }[] }).machines ?? []).flatMap((m) =>
+      m.code && m.name ? [[m.code, m.name] as const] : [],
+    ),
+  );
+  return candidates(
+    withContents(parseMachines(body), shareOf, network),
+    names,
+    packPolicy(network).partnerMachines,
+  );
 }
 
 /** The candidates a probe confirmed rippable, in the same order. Unknown means not offered. */

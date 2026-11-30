@@ -14,6 +14,7 @@ import {
 import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, NETWORK, PACK_TYPES } from "./config";
 import { holderKey } from "./holderKey";
+import { packInSentence } from "./packNames";
 import type { Pack } from "./packs";
 import type { PurchaseView } from "./purchaseView";
 import { LAST_STILL_OPENING } from "./purchaseWords";
@@ -460,7 +461,8 @@ export function describeFundsError(error: unknown): string {
 
 /** What the Player reads when the machine refused the pack (before any payment): sold out, or paused. */
 export function refusalMessage(refusal: "empty" | "off", packName: string): string {
-  return refusal === "off" ? `This ${packName} is paused for now.` : `This ${packName} just sold out.`;
+  const pack = packInSentence(packName);
+  return refusal === "off" ? `This ${pack} is paused for now.` : `This ${pack} just sold out.`;
 }
 
 /**

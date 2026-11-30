@@ -35,11 +35,11 @@ import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
-import { COLLECTOR_TROUBLE } from "@/lib/flow";
+import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
-import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
+import { categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -85,7 +85,7 @@ if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean 
 
 const pack: Pack = {
   code: "onepiece_50",
-  name: "One Piece Pack",
+  name: packName({ code: "onepiece_50", category: categoryOf("onepiece_50"), price: 50 }),
   category: categoryOf("onepiece_50"),
   price: 50,
   buybackPct: 85,
@@ -204,8 +204,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     const pokemon = {
       ...pack,
       code: "dev_fixture_pack",
-      name: "Pokémon Pack",
-      category: categoryOf("eipokemon_250"),
+      name: packName({ code: "pokemon_250", category: categoryOf("pokemon_250"), price: 250 }),
+      category: categoryOf("pokemon_250"),
       price: 250,
     };
     return (
@@ -222,11 +222,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           name === "pack-page-error"
             ? LONGEST_PACK_PAGE_ERROR
             : name === "pack-page-offer"
-              ? "This Pokémon Pack just sold out."
+              ? refusalMessage("empty", pokemon.name)
               : undefined
         }
         offer={
-          name === "pack-page-offer" ? { pack: { ...pokemon, price: 100 }, onTake: () => {} } : undefined
+          name === "pack-page-offer"
+            ? {
+                pack: {
+                  ...pokemon,
+                  price: 100,
+                  name: packName({ code: "pokemon_100", category: pokemon.category, price: 100 }),
+                },
+                onTake: () => {},
+              }
+            : undefined
         }
       />
     );
