@@ -316,6 +316,11 @@ export function purchases(
   return { service: running.service };
 }
 
+/** The open purchase file, for a reader in this process (the referral lane, ticket 43): the file is locked to it. */
+export function purchaseStore(): PurchaseStore | undefined {
+  return slot[KEY]?.store;
+}
+
 /** For tests: stops the timers and closes the file. */
 export function stopPurchases(): void {
   const running = slot[KEY];

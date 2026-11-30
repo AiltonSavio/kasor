@@ -26,6 +26,7 @@ export function SoldView({
   how,
   children,
   done = CARDS,
+  share,
 }: {
   card: string;
   name: string;
@@ -41,6 +42,8 @@ export function SoldView({
   children?: ReactNode;
   /** Where Done goes. */
   done?: string;
+  /** Share, beside Done, when the sale closed a Loan. */
+  share?: ReactNode;
 }) {
   const split = received === undefined ? undefined : saleSplit({ price, received });
   return (
@@ -61,7 +64,12 @@ export function SoldView({
       what="sale"
       how={how}
       tail={tail}
-      actions={<DoneButton href={done} />}
+      actions={
+        <>
+          <DoneButton href={done} />
+          {share}
+        </>
+      }
     >
       {children}
     </ClosedReceipt>

@@ -4,6 +4,7 @@ import { type CustodyQuote, parseCustodyQuote } from "./cc";
 import { fromBase64, sendAndConfirm } from "./chain";
 import { CC_API } from "./config";
 import { keepCustodyQuote, noteServerClock } from "./quoteWait";
+import { currentReferral } from "./referral";
 import { custodyOf } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
@@ -49,6 +50,8 @@ export async function requestAttestedDraw(input: {
       maxFee: shown.maxFee.toString(),
       minDeadline: shown.minDeadline.toString(),
       ...(email ? { email } : {}),
+      // a referral code this browser keeps: the server binds it to this exact Draw
+      ref: currentReferral(),
     }),
   });
   return (await res.json()) as AttestResult;

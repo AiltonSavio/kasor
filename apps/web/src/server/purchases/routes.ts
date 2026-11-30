@@ -21,6 +21,8 @@ export type PackRouteDeps = {
   ) => { service: PurchaseService } | { paused: string; configured?: boolean };
   fetchFn?: typeof fetch;
   now?: () => number;
+  /** Binds the reservation's referral code to the Purchase it made (ticket 43). */
+  bindReferral?: (input: { ref: unknown; wallet: string; purchaseId: string }) => void;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -181,6 +183,19 @@ export function createPackRoutes(deps: PackRouteDeps) {
           attempt: body.attempt,
           holder: request.headers.get("x-kasor-holder"),
         });
+        const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
+        if (
+          reply.status === 200 &&
+          typeof purchase?.id === "string" &&
+          typeof body.playerAddress === "string"
+        ) {
+          try {
+            deps.bindReferral?.({ ref: body.ref, wallet: body.playerAddress, purchaseId: purchase.id });
+          } catch (error) {
+            // a referral that cannot be written never stops a sale
+            console.error(JSON.stringify({ level: "error", msg: "referral-bind", error: String(error) }));
+          }
+        }
         return json(reply.status, reply.body);
       }
       if (endpoint === "submitTransaction") return submit(request);

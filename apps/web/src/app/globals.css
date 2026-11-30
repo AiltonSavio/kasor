@@ -8449,3 +8449,43 @@ button.rcpt-name::after {
 html[data-unpinned] .rcpt-screen .actions {
   position: static;
 }
+
+/* Ticket 43: the Rip + Trade card shown before it is downloaded or copied. The dialog is as tall as the card and its buttons. */
+.dialog:has(.share-card) {
+  height: fit-content;
+}
+
+.share-card {
+  display: grid;
+  gap: 16px;
+}
+
+.share-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+}
+
+.share-platforms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: var(--gap);
+}
+
+.share-save {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+/* the platform buttons are narrow on a phone: the glyph keeps its size and the label its room */
+.share-platforms .btn {
+  padding-inline: 8px;
+  font-size: 15px;
+}
+
+.share-platforms svg {
+  flex: none;
+}

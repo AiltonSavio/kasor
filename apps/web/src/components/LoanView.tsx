@@ -24,6 +24,7 @@ import { ofLoan } from "@/lib/receiptText";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { offerExpired, prepareSale, singleFlight } from "@/lib/sale";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
+import { closedFacts, venueOf } from "@/lib/shareCard";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import {
   closeTrade,
@@ -51,6 +52,7 @@ import { PmWalletPositions } from "./PmWalletPositions";
 import { PredictionLoan } from "./PredictionLoan";
 import { ClosedReceipt, DoneButton, receiptTail } from "./Receipt";
 import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
+import { ShareCardButton } from "./ShareCardButton";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
@@ -598,6 +600,10 @@ export function LoanView({
   const closedTrade = ofLoan(trade, exit);
   const closedBet = ofLoan(bet, exit);
   const closedTail = pmTail ?? receiptTail({ trade: closedTrade, bet: closedBet, read: betRead });
+  // A prediction position is read on its own panel, so its result is not on the card: the card says what became of the slab.
+  const devnet = NETWORK === "devnet";
+  const resultVenue = pm ? undefined : venueOf({ trade, bet, read: betRead, devnet });
+  const closedVenue = pm ? undefined : venueOf({ trade: closedTrade, bet: closedBet, read: betRead, devnet });
   // A result: after an exit made here. A sale says its price and where the money went.
   if (result?.kind === "sold") {
     return (
@@ -611,6 +617,19 @@ export function LoanView({
         tail={resultTail}
         how="You gave up the Card"
         done="/"
+        share={
+          <ShareCardButton
+            card={card}
+            imageUrl={info.imageUrl}
+            facts={closedFacts({
+              cardName: info.name,
+              principal: trade?.collateral,
+              end: { kind: "sold", price: result.price, received: result.receive },
+              venue: resultVenue,
+              devnet,
+            })}
+          />
+        }
       />
     );
   }
@@ -629,7 +648,22 @@ export function LoanView({
         network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
         what="repayment"
         tail={resultTail}
-        actions={<DoneButton href="/" />}
+        actions={
+          <>
+            <DoneButton href="/" />
+            <ShareCardButton
+              card={card}
+              imageUrl={info.imageUrl}
+              facts={closedFacts({
+                cardName: info.name,
+                principal: result.repaid - result.fee,
+                end: { kind: "repaid", repaid: result.repaid },
+                venue: resultVenue,
+                devnet,
+              })}
+            />
+          </>
+        }
       />
     );
   }
@@ -652,6 +686,7 @@ export function LoanView({
           exit={exit}
           exitRead={exitRead}
           steps={closedTail}
+          venue={closedVenue}
           error={error}
           claimable={claimable}
           claimLeft={claimRead}

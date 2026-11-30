@@ -35,3 +35,17 @@ The Player needs SOL for swap fees and token account rent. A separate Player's
 5 USDC purchase sends 0.05 USDC to the creator, 0.05 to the protocol, and 4.90
 into the curve. The creator funds the pool at risk and can lose liquidity when
 the market settles.
+
+## Sharing and referrals
+
+A repaid or sold Loan's receipt has Share. It opens a sheet with a 1200×675 PNG drawn in the browser, wide for X: the market, side and leverage, the PNL in large green or red type with its return on the amount borrowed, the entry and exit prices (a bet's stake and payout), the pulled Card and the Loan, and the Card's picture. A practice result and devnet are tagged on the image. The Player picks PNL, ROI or both. X, Telegram and WhatsApp open the platform's post with the words and the link (`NEXT_PUBLIC_SITE_URL` when set at build time, else the page's own address), the image copied to paste in; More opens the phone's share sheet with the PNG where the browser can share a file; Copy image and Download save it. `/dev/screens/share` (`?loss`, `?bet`, `?none`) shows the sheet on fixture data.
+
+A visit with `?ref=<code>` (2 to 32 letters, digits, `_` or `-`) keeps the code in the browser for 30 days; a later code replaces it. The pack reservation and the borrow's attestation send it, and the server binds it to that Purchase, or to the hash of the attested Draw's message, in the file named by `REFERRAL_DB_FILE`. Without that variable no code is bound and nothing else changes. Every two minutes the server credits a rip once its Card is delivered to the wallet that reserved it, and a borrow once that exact Draw is finalized; a refunded or failed rip, and a Draw that never landed within an hour, are dropped.
+
+To work out a period's payouts, run on the server that holds the file:
+
+```sh
+REFERRAL_DB_FILE=<file> pnpm exec tsx scripts/referrals-report.ts --from 2026-12-01 --to 2027-01-01
+```
+
+It prints each code's rips and what they paid, and its borrows, principal and assessed fees. The rev-share rate is not set in code. A Player can follow any link before buying, their own included, so a code proves which link the buyer came through, not who they are.

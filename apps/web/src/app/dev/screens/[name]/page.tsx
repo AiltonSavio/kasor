@@ -16,6 +16,7 @@ import { PackScreen } from "@/components/PackScreen";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
+import { ShareCardButton } from "@/components/ShareCardButton";
 import { ShareNotice } from "@/components/ShareNotice";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
@@ -46,6 +47,7 @@ import { TIERS, tierStyle } from "@/lib/rarity";
 import { CONNECTION_LOST, GENERIC_FAILURE, NETWORK_BUSY } from "@/lib/rpcRetry";
 import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait";
 import { saleOffer } from "@/lib/sale";
+import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
 import type { TicketSelection } from "@/lib/ticketAddress";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
@@ -384,6 +386,64 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     }
     const preview = previews[view];
     if (preview) return <TradeTicket {...common} preview={preview} />;
+  }
+  if (name === "share") {
+    // Ticket 43's share sheet on a repaid Loan: a $20 SOL Long 3x from 71.37 to 73.75. `?loss` makes it a Short, `?bet` a won
+    // bet, `?none` a Loan with nothing remembered of its trade.
+    const q = new URLSearchParams(window.location.search);
+    const trade = {
+      simulated: true as const,
+      card: reveal.card.address,
+      loanNumber: 1n,
+      market: "SOL" as const,
+      side: q.has("loss") ? ("short" as const) : ("long" as const),
+      leverage: 3,
+      collateral: 20_000_000n,
+      status: "closed" as const,
+      requestedAt: 0,
+      entryPrice: 71_370_000n,
+      exitPrice: 73_750_000n,
+    };
+    const venue = q.has("none")
+      ? undefined
+      : q.has("bet")
+        ? venueOf({
+            bet: devBet,
+            read: {
+              state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
+              canClaim: false,
+              announcedContractsMicro: 10_830_000n,
+              figures: {
+                entryPriceUsd: 460_000n,
+                markPriceUsd: null,
+                valueUsd: null,
+                pnlUsd: 5_720_000n,
+                paysIfRightUsd: 10_830_000n,
+              },
+            },
+            devnet: true,
+          })
+        : venueOf({ trade, devnet: true });
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="screen">
+          <div className="actions">
+            <ShareCardButton
+              card={reveal.card.address}
+              imageUrl={reveal.card.imageUrl}
+              facts={closedFacts({
+                cardName: reveal.card.name,
+                principal: 20_000_000n,
+                end: { kind: "repaid", repaid: 20_200_000n },
+                venue,
+                devnet: true,
+              })}
+            />
+          </div>
+        </main>
+      </div>
+    );
   }
   if (name === "sold") {
     const direct = new URLSearchParams(window.location.search).has("direct");

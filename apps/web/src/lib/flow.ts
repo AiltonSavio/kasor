@@ -18,6 +18,7 @@ import { packInSentence } from "./packNames";
 import type { Pack } from "./packs";
 import type { PurchaseView } from "./purchaseView";
 import { LAST_STILL_OPENING } from "./purchaseWords";
+import { currentReferral } from "./referral";
 import { warmCardImage } from "./rip3d/cardImage";
 import { ripMark } from "./ripTiming";
 import {
@@ -192,6 +193,8 @@ export async function ripPack(
       price: String(Math.round(pack.price * 1_000_000)),
       network: NETWORK,
       attempt: crypto.randomUUID(),
+      // a referral code this browser keeps: the server binds it to this Purchase
+      ref: currentReferral(),
     },
   };
   let reserved: Awaited<ReturnType<typeof packApi>> | undefined;
