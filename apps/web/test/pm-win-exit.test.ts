@@ -1,0 +1,115 @@
+// Ticket 46: a winning bet's payout and the Repay in one approval: the winnings arrive first, the Repay takes what is owed from
+// them, and the Card comes back. Either both happen or neither does.
+import { PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@card-margin/sdk";
+import {
+  type Address,
+  address,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createTransactionMessage,
+  generateKeyPairSigner,
+  getTransactionEncoder,
+  type Instruction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { OpenLoan } from "../src/lib/loans";
+import { collectAndRepayInstructions, netAfterRepay } from "../src/lib/pm/winExit";
+import { reclaimInstructions } from "../src/lib/standardTx";
+import { MAX_TRANSACTION_BYTES } from "../src/lib/txs";
+
+/** An instruction as the chain sees it: program, accounts with their roles, data. Signer objects are left out. */
+const shape = (ix: Instruction) => ({
+  program: ix.programAddress,
+  accounts: ix.accounts?.map((a) => [a.address, a.role]),
+  data: Buffer.from(ix.data ?? []).toString("hex"),
+});
+
+let player: Address;
+let market: PmMarket;
+let loan: OpenLoan;
+
+beforeAll(async () => {
+  const keys = (await Promise.all(Array.from({ length: 7 }, () => generateKeyPairSigner()))).map(
+    (k) => k.address,
+  );
+  player = keys[0] as Address;
+  market = {
+    address: keys[1] as Address,
+    authority: keys[2] as Address,
+    collateralMint: address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr"),
+    yesMint: keys[3] as Address,
+    noMint: keys[4] as Address,
+    vault: keys[5] as Address,
+    startTs: 0n,
+    endTs: 1n,
+    liquidity: 1n,
+    resolved: true,
+    winningSide: 1,
+    group: address("11111111111111111111111111111111"),
+  };
+  loan = {
+    address: keys[6] as Address,
+    state: "drawn",
+    standard: "core",
+    card: address("6eMeSUGBxc9W3HB1j3Bi4zh6CmMidxYgjaS1JXUG9H8C"),
+    player,
+    loanNumber: 3n,
+    principal: 5_000_000n,
+    fee: 50_000n,
+    floor: 12_750_000n,
+    windowEnd: 0n,
+    deadline: 0n,
+    depositedAt: 0n,
+    drawnAt: 0n,
+    recoveryAt: 0n,
+  };
+});
+
+describe("collecting winnings and repaying in one approval", () => {
+  it("redeems the whole winning balance first, then repays exactly as Repay does", async () => {
+    const instructions = await collectAndRepayInstructions({
+      loan,
+      player,
+      ruleSet: null,
+      market,
+      winnings: 9_510_419n,
+    });
+    expect(instructions[0]?.programAddress).toBe(PM_AMM_PROGRAM_ADDRESS);
+    // claim_winnings, then the amount: 9,510,419 as a little-endian u64
+    expect(Buffer.from(instructions[0]?.data ?? []).toString("hex")).toBe("a1d7183b0eecf2dd131e910000000000");
+    expect(instructions.slice(1).map(shape)).toEqual(
+      (await reclaimInstructions({ loan, player, ruleSet: null })).map(shape),
+    );
+  });
+
+  it("fits in one transaction for a Card of the first kind, with no lookup table", async () => {
+    const instructions = await collectAndRepayInstructions({
+      loan,
+      player,
+      ruleSet: null,
+      market,
+      winnings: 1n,
+    });
+    const tx = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 0 }),
+        (m) => setTransactionMessageFeePayer(player, m),
+        (m) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never, lastValidBlockHeight: 0n },
+            m,
+          ),
+        (m) => appendTransactionMessageInstructions(instructions, m),
+      ),
+    );
+    expect(getTransactionEncoder().encode(tx).length).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
+  });
+
+  it("says what stays in the wallet: the winnings less what is owed, and never less than nothing", () => {
+    expect(netAfterRepay(9_510_419n, loan.principal + loan.fee)).toBe(4_460_419n);
+    expect(netAfterRepay(1_000_000n, loan.principal + loan.fee)).toBe(0n);
+  });
+});

@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+// Ticket 46: a resolved bet on an open Loan says what to do in one tap. A win collects the winnings and repays together; a loss
+// sells the Card now, so the change reaches the Player today and the Pool's USDC is free again.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PmResult } from "../src/components/PmResult";
+
+let root: Root;
+let host: HTMLDivElement;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const owed = 5_050_000n;
+function show(props: Partial<Parameters<typeof PmResult>[0]> = {}) {
+  const onCollect = vi.fn();
+  const onSell = vi.fn();
+  act(() =>
+    root.render(
+      <PmResult
+        side="yes"
+        winner={1}
+        winnings={9_510_419n}
+        owed={owed}
+        isPlayer
+        onCollect={onCollect}
+        onSell={onSell}
+        {...props}
+      />,
+    ),
+  );
+  const button = host.querySelector("button");
+  return { onCollect, onSell, button, text: host.textContent ?? "" };
+}
+
+describe("a resolved bet on an open Loan", () => {
+  it("won: one button collects the winnings and repays, and says what stays in the wallet", () => {
+    const { onCollect, onSell, button, text } = show();
+    expect(text).toContain("Your side won");
+    expect(text).toContain("$4.46");
+    expect(button?.textContent).toBe("Collect winnings and repay");
+    act(() => button?.click());
+    expect(onCollect).toHaveBeenCalledTimes(1);
+    expect(onSell).not.toHaveBeenCalled();
+  });
+
+  it("won less than is owed: says the rest comes from the wallet", () => {
+    const { text } = show({ winnings: 3_000_000n });
+    expect(text).toContain("the rest of the $5.05 comes from your wallet");
+  });
+
+  it("lost: one button sells the Card now, before the Deadline's sale", () => {
+    const { onCollect, onSell, button, text } = show({ winner: 2, winnings: 0n });
+    expect(text).toContain("Your side lost");
+    expect(button?.textContent).toBe("Sell Card now");
+    act(() => button?.click());
+    expect(onSell).toHaveBeenCalledTimes(1);
+    expect(onCollect).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing before the result, or once the winnings were collected elsewhere", () => {
+    expect(show({ winner: 0 }).text).toBe("");
+    expect(show({ winnings: 0n }).text).toBe("");
+  });
+
+  it("another wallet sees the result but cannot press for the Player", () => {
+    expect(show({ isPlayer: false }).button?.disabled).toBe(true);
+  });
+
+  it("never uses the words the app keeps off the screen", () => {
+    for (const text of [show().text, show({ winner: 2, winnings: 0n }).text]) {
+      expect(text).not.toMatch(/claim|forfeit|reclaim|draw|surrender/i);
+    }
+  });
+});

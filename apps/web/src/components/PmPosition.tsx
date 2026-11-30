@@ -13,9 +13,25 @@ import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
 import { useWallet } from "./WalletContext";
 
-export function PmPosition({ position, loan }: { position: Position; loan?: LoanRef }) {
+/** What the panel reads every ten seconds: the market's title, result and close, and the side's tokens in the wallet. */
+export type PmRead = { title: string; amount: number; winner: number; end: number };
+
+export function PmPosition({
+  position,
+  loan,
+  onRead,
+  collectHere = true,
+}: {
+  position: Position;
+  loan?: LoanRef;
+  /** Told each read, so an open Loan's screen can offer the result's one tap. */
+  onRead?: (read: PmRead | undefined) => void;
+  /** False while the Loan is open: its winnings are collected with the Repay, not on their own. */
+  collectHere?: boolean;
+}) {
   const { wallet } = useWallet();
-  const [read, setRead] = useState<{ title: string; amount: number; winner: number; end: number }>();
+  const [read, setRead] = useState<PmRead>();
+  useEffect(() => onRead?.(read), [read, onRead]);
   const [claim, setClaim] = useState(() => (loan && remembered(loan)?.claim) || position.claim);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -102,7 +118,7 @@ export function PmPosition({ position, loan }: { position: Position; loan?: Loan
                 ? "Market closed. Waiting for Kasor to post the result."
                 : `Market closes ${formatDeadline(BigInt(read.end))}.`}
           </p>
-          {won && read.amount > 0 && (
+          {collectHere && won && read.amount > 0 && (
             <Button
               variant="primary"
               disabled={busy || wallet?.address !== position.owner}

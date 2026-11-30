@@ -4794,6 +4794,38 @@ body:has(.pinned-bar) {
   line-height: 1.45;
 }
 
+/* Ticket 46: a resolved bet on an open Loan, with the one tap that ends it. */
+.pm-result {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid rgb(61 220 132 / 0.5);
+  border-radius: 16px;
+  background: rgb(61 220 132 / 0.08);
+}
+
+.pm-result.lost {
+  border-color: rgb(255 93 93 / 0.5);
+  background: rgb(255 93 93 / 0.08);
+}
+
+.pm-result-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--profit);
+}
+
+.pm-result.lost .pm-result-title {
+  color: var(--loss);
+}
+
+.pm-result-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
 .email-field {
   display: grid;
   gap: 4px;
