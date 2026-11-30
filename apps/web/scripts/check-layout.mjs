@@ -4,7 +4,7 @@
 //   - an element's box extends past the tile (bordered or filled box) it sits in, or text spills out of its own box;
 //   - two text boxes overlap;
 //   - something sits under the pinned bar at the end of the page;
-//   - a pack's box changes when only the viewport's height changes (the address bar hiding on a phone).
+//   - a pack's size follows vh, dvh or lvh (the address bar hiding on a phone would move it); only svh and width are allowed.
 //
 //   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] [ONLY=<names>] [SIZES=412x915,360x640] node scripts/check-layout.mjs
 //
@@ -264,9 +264,6 @@ const SIZES = process.env.SIZES
   ? process.env.SIZES.split(",").map((size) => size.split("x").map(Number))
   : [[360, 640], [393, 852], [412, 915], [430, 932]];
 const MODES = [["default text", "100%"], ["root font 120%", "120%"], ["text 120%", "text"]];
-// The pack's box must not change when only the height changes by this much (the address bar hiding). The pack page's hero is
-// sized by width alone, so it is measured by resizing. The home carousel is not: see CAROUSEL below.
-const PACK_BOXES = [["pack page hero", `/packs/${firstPack}`, ".pack-page-art img, .pack-page-art .pack"]];
 
 let failed = 0;
 const report = (ok, name, detail = "") => {
@@ -481,6 +478,59 @@ async function connectDemoWallet() {
   await sleep(1500);
 }
 
+// Ticket 58 (Seeker, 2026-11-29): the pack page shows its whole pack, top crimp to bottom crimp, above the action block (the price
+// line and the Rip button; the pinned bar on a phone, the in-page block on a wide window), under the header, with no overlap
+// and nothing cropped, at the first screen (no scrolling). Checked with and without a wallet (the wallet has $0: "Need $X more"
+// and its price line make the action block taller).
+const PACK_FIT_SIZES = [[360, 640], [390, 844], [412, 720], [412, 915], [1440, 900]];
+const PACK_FIT_FIXTURES = [
+  ["need more", "/dev/screens/pack-page"],
+  ["two-line error", "/dev/screens/pack-page-error"],
+  ["refusal with offer", "/dev/screens/pack-page-offer"],
+];
+async function checkPackFitFixtures() {
+  for (const scale of ["100%", "120%"]) for (const [state, path] of PACK_FIT_FIXTURES) await checkPackFit(state, path, scale);
+}
+async function checkPackFit(state, path = `/packs/${firstPack}`, scale = "100%") {
+  for (const [w, h] of PACK_FIT_SIZES) {
+    await open(path, w, h, scale);
+    await waitFor(`!!document.querySelector(".pack-page-art img, .pack-page-art .pack")`);
+    if (state === "wallet") await waitFor(`/Need \\$/.test(document.body.innerText)`, 30000);
+    await sleep(400);
+    const found = JSON.parse(await js(`(() => {
+      const visible = (el) => el && el.getBoundingClientRect().height > 0 && getComputedStyle(el).display !== "none";
+      const art = document.querySelector(".pack-page-art img, .pack-page-art .pack");
+      const action = [document.querySelector(".rip-bar"), document.querySelector(".rip-hero")].find(visible);
+      const head = document.querySelector(".pack-page .site-header");
+      if (!art || !action || !head) return JSON.stringify({ missing: !art ? "pack" : !action ? "action block" : "header" });
+      const a = art.getBoundingClientRect(), b = action.getBoundingClientRect(), t = head.getBoundingClientRect();
+      // the bar's own top padding is a fade; the box that must stay clear is its first child
+      const first = [...action.children].find(visible) ?? action;
+      const f = first.getBoundingClientRect();
+      const out = [];
+      if (a.bottom > f.top + 0.5) out.push("pack bottom " + Math.round(a.bottom) + " reaches the action block at " + Math.round(f.top));
+      if (a.top < t.bottom - 0.5) out.push("pack top " + Math.round(a.top) + " is under the header (ends " + Math.round(t.bottom) + ")");
+      if (action.classList.contains("rip-hero") && b.bottom > innerHeight + 0.5) out.push("the price line and button end at " + Math.round(b.bottom) + ", below the window (" + innerHeight + ")");
+      if (a.bottom > innerHeight) out.push("pack bottom " + Math.round(a.bottom) + " is below the window (" + innerHeight + ")");
+      if (a.left < 0 || a.right > innerWidth) out.push("pack is cut at the sides");
+      if (a.height < 120) out.push("pack is only " + Math.round(a.height) + "px tall");
+      const ratio = a.width / a.height;
+      if (Math.abs(ratio - art.naturalWidth / art.naturalHeight) > 0.02 && art.naturalWidth) out.push("pack proportions changed");
+      return JSON.stringify(out);
+    })()`));
+    const issues = Array.isArray(found) ? found : [found.missing + " missing"];
+    report(issues.length === 0, `${w}x${h}, ${state}${scale === "100%" ? "" : `, root font ${scale}`}: the whole pack is on the pack page's first screen`, issues.join("; "));
+    if (SHOTS) await shot(`packfit-${state.replace(/\W+/g, "-")}-${w}x${h}-${scale}.png`);
+  }
+}
+
+if (ONLY?.includes("packfit")) {
+  await checkPackFitFixtures();
+  await checkPackFit("no wallet");
+  await connectDemoWallet();
+  await checkPackFit("wallet");
+}
+
 // Your Cards as the server sends it, before the app has started: the list's skeleton, which every visit shows first. The
 // app's scripts are kept from loading, so the screen cannot change under the measurement. In the three-column totals its
 // value line was wider than the tile at 120% text (2026-11-29), which no other screen here showed: the skeleton screen of
@@ -585,23 +635,23 @@ if (ONLY) {
   process.exit(failed === 0 ? 0 : 1);
 }
 
+await checkPackFitFixtures();
+await checkPackFit("no wallet");
 await checkServerSent();
 await checkWalletScreens();
 
 await checkRoutes();
+await checkPackFit("wallet");
 
-// A pack's box does not change when only the viewport's height changes.
-for (const [w, h] of SIZES) {
-  for (const [name, path, selector] of PACK_BOXES) {
-    const boxes = [];
-    for (const height of [h, h - 65, h - 115]) {
-      await open(path, w, height, "100%");
-      await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`);
-      // A pack that left the list since the run started has no hero: that is "missing", not a crash of the whole check.
-      boxes.push(await js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return "missing"; const r = e.getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
-    }
-    report(new Set(boxes).size === 1, `${w}: ${name} keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
-  }
+// The pack page's pack is sized by the room the first screen leaves it (svh, see .pack-stage), so a resize check would move it by
+// design. What matters is that it uses the SMALL viewport: vh, dvh and lvh jump when a phone's address bar hides.
+{
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  // every rule that styles the stage or its art, in a media query or not
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.pack-stage|\.pack-page-art/.test(m[1] ?? ""));
+  const block = rules.map((m) => m[2]).join("\n");
+  const bad = block.split("\n").filter((line) => /\b\d*\.?\d+(?:d|l)?vh\b/.test(line));
+  report(bad.length === 0 && /svh/.test(block), "pack page pack sizes by svh and width only (vh, dvh and lvh jump with the address bar)", bad.map((l) => l.trim()).join("; "));
 }
 
 // The home carousel fits the first screen, so its height follows 100svh. svh is the SMALL viewport: on a phone it does not change

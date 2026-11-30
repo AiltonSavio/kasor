@@ -23,14 +23,17 @@ const rule = (selector: string) =>
   css.match(new RegExp(`${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
 describe("answer key tones", () => {
-  it("Up takes the gain tone and Down the loss tone; teams, Yes and No take none", () => {
+  it("Up and Yes take the gain tone, Down and No the loss tone; teams and other labels take none", () => {
     expect(answerTone("Up")).toBe("profit");
+    expect(answerTone("Yes")).toBe("profit");
     expect(answerTone("Down")).toBe("loss");
-    for (const l of ["Eagles", "Yes", "No", "Over 3.5", "Upton Rovers"])
+    expect(answerTone("No")).toBe("loss");
+    for (const l of ["Eagles", "Over 3.5", "Upton Rovers", "Nova FC", "No Limit FC", "Yes Men", "Noah FC"])
       expect(answerTone(l)).toBeUndefined();
   });
   it("gives a key the same tone as the placed bet's tag, for any label that tag colours", () => {
-    for (const l of ["Up ", "Up (BTC)", "Down", "Down (ETH)"]) expect(answerTone(l)).toBe(outcomeTone(l));
+    for (const l of ["Up ", "Up (BTC)", "Down", "Down (ETH)", "Yes", "No"])
+      expect(answerTone(l)).toBe(outcomeTone(l));
   });
   it("keeps the tone border under the pointer: a hover rule at least as specific as the generic one", () => {
     expect(css).toMatch(
@@ -102,6 +105,13 @@ describe("the answer keys' markup", () => {
     expect(keys(choice(["Up", "Down"], "crypto"), "m-Down:yes")[1]).toBe(
       "outcome-btn answer-key on tone-loss",
     );
+  });
+  it("Yes and No carry the gain and loss tones on a price event's keys", () => {
+    const strike = choice(["$100k", "$104k"], "crypto");
+    expect(keys(strike, "m-$100k:yes")).toEqual([
+      "outcome-btn answer-key on tone-profit",
+      "outcome-btn answer-key tone-loss",
+    ]);
   });
   it("a two-team market has no tone, chosen or not", () => {
     expect(keys(choice(["Eagles", "Cowboys"], "sports"), "m-Eagles:yes")).toEqual([

@@ -134,6 +134,18 @@
       "path": "/dev/reveal"
     },
     {
+      "name": "pack-page",
+      "path": "/dev/screens/pack-page"
+    },
+    {
+      "name": "pack-page-error",
+      "path": "/dev/screens/pack-page-error"
+    },
+    {
+      "name": "pack-page-offer",
+      "path": "/dev/screens/pack-page-offer"
+    },
+    {
       "name": "guide-1",
       "path": "/dev/guide/1",
       "waitFor": "html[data-guide-ready] dialog.story[open]"
