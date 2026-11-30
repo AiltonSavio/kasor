@@ -171,17 +171,18 @@ export function OwnedCard({
           report.step(1);
           report.amount(formatUsdc(sold.refund));
           const { refund, signature } = sold;
+          // the sale is confirmed: its records are written now, so leaving the screen cannot lose them
+          saveReceipt(card, "sale", signature);
+          recordSold(browserStore(), wallet.address, {
+            card,
+            name: reveal.card.name,
+            imageUrl: reveal.card.imageUrl,
+            refund: refund.toString(),
+            at: Date.now(),
+            signature,
+          });
           finishSale.current = () => {
-            saveReceipt(card, "sale", signature);
             setSoldReceipt(loadReceipt(card, "sale"));
-            recordSold(browserStore(), wallet.address, {
-              card,
-              name: reveal.card.name,
-              imageUrl: reveal.card.imageUrl,
-              refund: refund.toString(),
-              at: Date.now(),
-              signature,
-            });
             setSold(refund);
           };
         } catch (e) {
@@ -443,6 +444,13 @@ export function OwnedCard({
         betRetry: wait.retry !== undefined,
         canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
+      onLeave={() => {
+        // the wallet never answered: the Player leaves; a late answer finds the run stopped
+        stopRun.current?.abort();
+        running.current = false;
+        setBusy(false);
+        setWait(undefined);
+      }}
       onFreshPrice={
         wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>, true) : undefined
       }

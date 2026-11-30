@@ -6,6 +6,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const REAL_SIGNATURE =
+  "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";
 const PLAYER = "11111111111111111111111111111111";
 const CARD = "So11111111111111111111111111111111111111112";
 const hoisted = vi.hoisted(() => ({
@@ -90,6 +92,8 @@ vi.mock("../src/components/Receipt", async (importActual) => ({
 }));
 
 hoisted.saleOffer = (await vi.importActual<typeof import("../src/lib/sale")>("../src/lib/sale")).saleOffer;
+const { browserStore, soldRecord } = await import("../src/lib/history");
+const { loadReceipt } = await import("../src/lib/receipts");
 const { LoanView } = await import("../src/components/LoanView");
 
 const DRAWN = {
@@ -146,8 +150,10 @@ beforeEach(() => {
   root = createRoot(host);
   window.scrollTo = () => undefined;
 });
+let mounted = true;
 afterEach(() => {
-  act(() => root.unmount());
+  if (mounted) act(() => root.unmount());
+  mounted = true;
   host.remove();
   document.body.innerHTML = "";
   vi.useRealTimers();
@@ -183,7 +189,7 @@ describe("Repay on the wait", () => {
     await show(DRAWN);
     await press("Repay");
     await act(async () => hoisted.reclaims[0].reject(new Error("You declined in your wallet.")));
-    expect(text()).toContain("The loan was not repaid");
+    expect(text()).toContain("The Loan was not repaid");
     expect(text()).toContain("You declined in your wallet.");
     expect(dots()).toEqual(["failed", "todo"]);
     await press("Try again");
@@ -212,7 +218,7 @@ describe("Give up the Card on the wait", () => {
     expect(text()).toContain("Selling your Card");
     expect(dots()).toEqual(["now", "todo", "todo"]);
     await act(async () => hoisted.settles[0].resolve({ signature: "sig", price: 20_000_000n }));
-    expect(text()).toContain("Repaying your Loan");
+    expect(text()).toContain("Confirming your payout");
     expect(dots()).toEqual(["done", "now", "todo"]);
     await act(async () =>
       hoisted.exits[0].resolve({ kind: "settled", price: 20_000_000n, toPlayer: 9_900_000n }),
@@ -277,5 +283,32 @@ describe("Collect on the wait", () => {
     expect(text()).toContain("Your share was not collected");
     await press("Try again");
     expect(hoisted.collects).toHaveLength(2);
+  });
+});
+
+describe("the records are written when the chain confirms, not when the receipt takes over", () => {
+  it("Give up: leaving the screen after the sale keeps the sold record", async () => {
+    localStorage.clear();
+    await show(DRAWN);
+    await press("Give up the Card");
+    const last = await saleButton();
+    await act(async () => last.click());
+    await act(async () => hoisted.settles[0].resolve({ signature: REAL_SIGNATURE, price: 20_000_000n }));
+    await act(async () =>
+      hoisted.exits[0].resolve({ kind: "settled", price: 20_000_000n, toPlayer: 9_900_000n }),
+    );
+    act(() => root.unmount());
+    mounted = false;
+    expect(soldRecord(browserStore(), PLAYER, CARD)).toMatchObject({ signature: REAL_SIGNATURE });
+  });
+
+  it("Collect: leaving the screen after the payout keeps its receipt", async () => {
+    localStorage.clear();
+    await show(null);
+    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await act(async () => hoisted.collects[0].resolve(REAL_SIGNATURE));
+    act(() => root.unmount());
+    mounted = false;
+    expect(loadReceipt(PLAYER, "collect")?.signature).toBe(REAL_SIGNATURE);
   });
 });

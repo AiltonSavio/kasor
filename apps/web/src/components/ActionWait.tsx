@@ -1,5 +1,6 @@
 "use client";
 
+import { CARDS } from "@/lib/routes";
 import { CardWait, type WaitAction } from "./CardWait";
 import type { useActionRun } from "./useActionRun";
 
@@ -19,12 +20,18 @@ export function ActionWait({
   const actions: WaitAction[] =
     wait.state.phase === "done"
       ? [{ label: "See your receipt", onClick: action.proceed }]
-      : wait.state.phase === "failed"
+      : wait.state.phase === "failed" && wait.state.unsure
         ? [
-            ...(wait.retry ? [{ label: "Try again", onClick: action.retry }] : []),
-            { label: "Back", onClick: action.dismiss, link: wait.retry },
+            // it may have gone through: the Player looks before anything is sent again
+            { label: "Check Your Cards", href: CARDS },
+            { label: "Back", onClick: action.dismiss, link: true },
           ]
-        : [];
+        : wait.state.phase === "failed"
+          ? [
+              ...(wait.retry ? [{ label: "Try again", onClick: action.retry }] : []),
+              { label: "Back", onClick: action.dismiss, link: wait.retry },
+            ]
+          : [];
   return (
     <CardWait
       state={wait.state}
@@ -32,6 +39,7 @@ export function ActionWait({
       walletName={wait.walletName}
       card={card}
       actions={actions}
+      onLeave={action.leave}
     />
   );
 }

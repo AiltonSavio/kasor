@@ -51,14 +51,18 @@ export const RUN_STEP_WORDS: Record<RunKind, readonly StepWords[]> = {
     { name: "Repay your Loan", doing: (a) => `Repaying ${a}` },
     { name: "Card returned", doing: () => "Returning your Card", done: () => "Card returned" },
   ],
-  giveup: [SELL_CARD, { name: "Repay your Loan", doing: () => "Repaying your Loan" }, PAID],
+  // the Loan is repaid by the sale itself; what this step waits on is the read of the payout that shows it
+  giveup: [SELL_CARD, { name: "Loan repaid", doing: () => "Confirming your payout" }, PAID],
   collect: [{ name: "Collect your share", doing: (a) => `Collecting ${a}` }, PAID],
 };
+
+/** The line over a run whose send left but whose answer was lost: it may have landed, so it does not say it failed. */
+export const RUN_UNSURE_LINE = "We can't tell yet if it went through";
 
 /** The line over a failed run, naming what did not happen. */
 export const RUN_FAILED_LINE: Record<RunKind, string> = {
   sell: "Your Card was not sold",
-  repay: "The loan was not repaid",
+  repay: "The Loan was not repaid",
   giveup: "Your Card was not sold",
   collect: "Your share was not collected",
 };

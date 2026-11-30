@@ -1,5 +1,5 @@
 import { approvalLine } from "./approval";
-import { RUN_FAILED_LINE, RUN_STEP_WORDS, type RunKind } from "./stepWords";
+import { RUN_FAILED_LINE, RUN_STEP_WORDS, RUN_UNSURE_LINE, type RunKind } from "./stepWords";
 import type { DotState } from "./wait";
 
 export type { RunKind };
@@ -12,12 +12,12 @@ export type { RunKind };
 export type RunState =
   | { run: RunKind; phase: "running"; step: number; approving: boolean }
   | { run: RunKind; phase: "done" }
-  | { run: RunKind; phase: "failed"; step: number; message: string };
+  | { run: RunKind; phase: "failed"; step: number; message: string; unsure?: boolean };
 
 export type RunEvent =
   | { type: "progress"; step: number; approving: boolean }
   | { type: "done" }
-  | { type: "failed"; message: string };
+  | { type: "failed"; message: string; unsure?: boolean };
 
 export const startRun = (run: RunKind): RunState => ({ run, phase: "running", step: 0, approving: false });
 
@@ -28,7 +28,13 @@ export function runReduce(state: RunState, event: RunEvent): RunState {
   if (state.phase !== "running") return state;
   if (event.type === "done") return { run: state.run, phase: "done" };
   if (event.type === "failed")
-    return { run: state.run, phase: "failed", step: state.step, message: event.message };
+    return {
+      run: state.run,
+      phase: "failed",
+      step: state.step,
+      message: event.message,
+      ...(event.unsure ? { unsure: true } : {}),
+    };
   const last = RUN_STEP_WORDS[state.run].length - 1;
   const step = Math.min(Math.max(event.step, state.step), last);
   return { run: state.run, phase: "running", step, approving: event.approving };
@@ -54,7 +60,9 @@ export function runWords(
     const last = steps[steps.length - 1];
     return { line: (last.done ?? last.doing)(ctx.amount) };
   }
-  if (state.phase === "failed") return { line: RUN_FAILED_LINE[state.run], hint: state.message };
+  if (state.phase === "failed") {
+    return { line: state.unsure ? RUN_UNSURE_LINE : RUN_FAILED_LINE[state.run], hint: state.message };
+  }
   const line = steps[state.step].doing(ctx.amount);
   return state.approving ? { line, hint: approvalLine(ctx.walletName, false) } : { line };
 }

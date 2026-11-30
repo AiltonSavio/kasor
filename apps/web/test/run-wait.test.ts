@@ -1,7 +1,6 @@
 // Ticket 53: Sell, Repay, Give up and Collect run on the same wait as Borrow. Their steps and their wording come from one table.
 import { describe, expect, it } from "vitest";
 import { runDots, runReduce, runStepNames, runWords, startRun } from "../src/lib/runWait";
-import { BORROW_STEP_WORDS } from "../src/lib/stepWords";
 import { dotsOf, startWait, waitReduce, waitWords } from "../src/lib/wait";
 
 const ctx = { amount: "$9.50", walletName: "Phantom" };
@@ -20,9 +19,9 @@ describe("each action shows its own real steps", () => {
     expect(runWords(runReduce(startRun("repay"), { type: "done" }), ctx).line).toBe("Card returned");
   });
   it("Give up: Selling your Card, Loan repaid, Paid to your wallet", () => {
-    expect(runStepNames("giveup")).toEqual(["Sell your Card", "Repay your Loan", "Paid to your wallet"]);
+    expect(runStepNames("giveup")).toEqual(["Sell your Card", "Loan repaid", "Paid to your wallet"]);
     const s = runReduce(startRun("giveup"), { type: "progress", step: 1, approving: false });
-    expect(runWords(s, ctx).line).toBe("Repaying your Loan");
+    expect(runWords(s, ctx).line).toBe("Confirming your payout");
     expect(runWords(runReduce(s, { type: "done" }), ctx).line).toBe("Paid $9.50 to your wallet");
   });
   it("Collect: Collecting $X, then Paid to your wallet", () => {
@@ -74,18 +73,29 @@ describe("a failure stops on the step that failed and shows nothing as done", ()
     const f = (k: Parameters<typeof startRun>[0]) =>
       runWords(runReduce(startRun(k), { type: "failed", message: "m" }), ctx).line;
     expect(f("sell")).toBe("Your Card was not sold");
-    expect(f("repay")).toBe("The loan was not repaid");
+    expect(f("repay")).toBe("The Loan was not repaid");
     expect(f("giveup")).toBe("Your Card was not sold");
     expect(f("collect")).toBe("Your share was not collected");
   });
 });
 
-describe("Borrow takes its words from the same table", () => {
-  it("the borrow wait's lines are the table's", () => {
+describe("a send whose answer was lost does not claim it failed", () => {
+  it("says it cannot tell yet, and keeps the Player's words", () => {
+    const s = runReduce(startRun("repay"), { type: "failed", message: "Check Your Cards.", unsure: true });
+    expect(runWords(s, ctx)).toEqual({
+      line: "We can't tell yet if it went through",
+      hint: "Check Your Cards.",
+    });
+    expect(runDots(s)).toEqual(["failed", "todo"]);
+  });
+});
+
+describe("Borrow's lines are literal", () => {
+  it("keeps the words the Player has always read", () => {
     const bet = { kind: "bet" as const, amount: "$15.61", walletName: "Phantom" };
-    expect(waitWords(startWait(false), bet).line).toBe(BORROW_STEP_WORDS.secure.doing(bet.amount));
+    expect(waitWords(startWait(false), bet).line).toBe("Securing your Card");
     const borrow = waitReduce(startWait(false), { type: "progress", step: "borrow", approving: false });
-    expect(waitWords(borrow, bet).line).toBe(BORROW_STEP_WORDS.borrow.doing(bet.amount));
+    expect(waitWords(borrow, bet).line).toBe("Borrowing $15.61");
     expect(dotsOf(borrow)).toEqual(["done", "now", "todo"]);
   });
 });

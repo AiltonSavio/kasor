@@ -425,6 +425,7 @@ export function LoanView({
           const signature = await reclaimWithDebt(watchApproval(wallet, report), loan);
           report.step(1);
           saveLoanReceipt(refOf(loan), "repay", signature);
+          closeSimulated();
           result = { kind: "returned", signature, headline: "Card returned", repaid: owed, fee: loan.fee };
         } catch (e) {
           if (await closedMeanwhile()) throw new RunStopped(LOAN_CLOSED);
@@ -434,7 +435,6 @@ export function LoanView({
         }
       },
       finish: () => {
-        closeSimulated();
         setResult(result);
         setLoan(null);
       },
@@ -499,18 +499,19 @@ export function LoanView({
               ? { price: event.price, received: event.toPlayer }
               : { price: offer.split.price, received: offer.split.received };
           report.amount(formatUsdc(done.received));
+          // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received. Written now,
+          // so leaving the screen cannot lose it.
+          recordSold(browserStore(), player.address, {
+            card,
+            name: info?.name ?? "Your Card",
+            imageUrl: info?.imageUrl,
+            refund: done.received.toString(),
+            price: done.price.toString(),
+            at: Date.now(),
+            signature,
+          });
+          closeSimulated();
           finishing = () => {
-            // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received.
-            recordSold(browserStore(), player.address, {
-              card,
-              name: info?.name ?? "Your Card",
-              imageUrl: info?.imageUrl,
-              refund: done.received.toString(),
-              price: done.price.toString(),
-              at: Date.now(),
-              signature,
-            });
-            closeSimulated();
             setSale(undefined);
             setResult({ kind: "sold", signature, price: done.price, receive: done.received });
             setLoan(null);
@@ -558,8 +559,8 @@ export function LoanView({
           report.step(1);
           const moved = (await collectedAmount(signature, player.address)) ?? claimable;
           report.amount(formatUsdc(moved));
+          saveReceipt(player.address, "collect", signature);
           finishing = () => {
-            saveReceipt(player.address, "collect", signature);
             setCollectSignature(signature);
             setCollected(moved);
             void refreshClaim();
@@ -780,10 +781,10 @@ export function LoanView({
   );
 }
 
-/** How many reads in a row may miss a Loan that just paid out before the screen believes them (about 12 seconds). */
 /** What the wait says when a Repay or Give up finds the Loan already closed. */
 const LOAN_CLOSED = "This Loan has just closed. Back shows what happened.";
 
+/** How many reads in a row may miss a Loan that just paid out before the screen believes them (about 12 seconds). */
 const LAGGING_READS = 8;
 
 class NotCaughtUp extends Error {

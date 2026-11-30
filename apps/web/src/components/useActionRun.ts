@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "@/lib/flow";
+import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { type RunKind, type RunState, runDots, runReduce, startRun } from "@/lib/runWait";
 import type { AppWallet } from "@/lib/wallet/types";
 
@@ -35,7 +36,12 @@ export type RunStart = {
   describe?: (e: unknown) => string;
 };
 
-export type ActionWait = { state: RunState; amount: string; walletName: string; retry: boolean };
+export type ActionWait = {
+  state: RunState;
+  amount: string;
+  walletName: string /** Whether Try again is offered: not after a stop, nor when the send may have landed. */;
+  retry: boolean;
+};
 
 /** One run at a time: a second tap while a run is under way, or Try again pressed twice, starts nothing more. */
 export function useActionRun() {
@@ -44,15 +50,19 @@ export function useActionRun() {
   const last = useRef<RunStart>(undefined);
   const finishing = useRef<(() => void) | undefined>(undefined);
   const stepAt = useRef(0);
+  // each run has a number; leaving a wait that never settles moves it on, so that run's late answers change nothing
+  const generation = useRef(0);
 
   const begin = useCallback(async (run: RunStart) => {
     if (flying.current) return;
     flying.current = true;
     last.current = run;
     stepAt.current = 0;
+    const mine = ++generation.current;
+    const current = () => generation.current === mine;
     setWait({ state: startRun(run.run), amount: run.amount, walletName: run.walletName, retry: true });
     const apply = (event: Parameters<typeof runReduce>[1]) =>
-      setWait((w) => (w ? { ...w, state: runReduce(w.state, event) } : w));
+      current() && setWait((w) => (w ? { ...w, state: runReduce(w.state, event) } : w));
     try {
       await run.work({
         step: (i) => {
@@ -60,23 +70,27 @@ export function useActionRun() {
           apply({ type: "progress", step: i, approving: false });
         },
         approving: (on) => apply({ type: "progress", step: stepAt.current, approving: on }),
-        amount: (text) => setWait((w) => (w ? { ...w, amount: text } : w)),
+        amount: (text) => current() && setWait((w) => (w ? { ...w, amount: text } : w)),
       });
+      if (!current()) return;
       finishing.current = run.finish;
       apply({ type: "done" });
     } catch (e) {
-      const message = e instanceof RunStopped ? e.message : (run.describe ?? describeError)(e);
+      if (!current()) return;
+      const stopped = e instanceof RunStopped;
+      const unsure = e instanceof SendMaybeLanded;
+      const message = stopped ? e.message : (run.describe ?? describeError)(e);
       setWait((w) =>
         w
           ? {
               ...w,
-              state: runReduce(w.state, { type: "failed", message }),
-              retry: !(e instanceof RunStopped),
+              state: runReduce(w.state, { type: "failed", message, ...(unsure ? { unsure: true } : {}) }),
+              retry: !stopped && !unsure,
             }
           : w,
       );
     } finally {
-      flying.current = false;
+      if (current()) flying.current = false;
     }
   }, []);
 
@@ -100,6 +114,13 @@ export function useActionRun() {
     last.current?.back?.();
   }, []);
 
+  /** A wait that is stuck on the wallet: the Player leaves it; nothing is claimed, and a late answer changes nothing. */
+  const leave = useCallback(() => {
+    generation.current++;
+    flying.current = false;
+    setWait(undefined);
+  }, []);
+
   const done = wait?.state.phase === "done";
   useEffect(() => {
     if (!done) return;
@@ -107,7 +128,7 @@ export function useActionRun() {
     return () => clearTimeout(t);
   }, [done, proceed]);
 
-  return { wait, begin, retry, proceed, dismiss };
+  return { wait, begin, retry, proceed, dismiss, leave };
 }
 
 /** The dots as words, for tests and logs: "done now todo". */

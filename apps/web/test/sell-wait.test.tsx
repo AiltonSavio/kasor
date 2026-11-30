@@ -4,8 +4,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Reveal } from "../src/lib/flow";
+import { type Reveal, SalePriceChanged } from "../src/lib/flow";
+import { browserStore, soldRecord } from "../src/lib/history";
+import { loadReceipt } from "../src/lib/receipts";
+import { SendMaybeLanded } from "../src/lib/rpcRetry";
 
+const REAL_SIGNATURE =
+  "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";
 const hoisted = vi.hoisted(() => ({
   sales: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void; wallet: unknown }[],
 }));
@@ -56,6 +61,8 @@ const REVEAL: Reveal = {
 
 let root: Root;
 let host: HTMLDivElement;
+let onChanged: ReturnType<typeof vi.fn<() => Promise<void>>>;
+let mounted = true;
 const text = () => document.body.textContent ?? "";
 const dots = () =>
   [...document.querySelectorAll(".wait-dot")].map((d) => d.className.replace("wait-dot ", ""));
@@ -75,23 +82,20 @@ beforeEach(async () => {
     vi.fn(async () => Response.json({ packs: [] })),
   );
   hoisted.sales.length = 0;
+  localStorage.clear();
+  onChanged = vi.fn(async () => {});
+  mounted = true;
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <OwnedCard
-        reveal={REVEAL}
-        resume={false}
-        borrowable
-        onChanged={async () => {}}
-        onLoanOpen={() => {}}
-      />,
+      <OwnedCard reveal={REVEAL} resume={false} borrowable onChanged={onChanged} onLoanOpen={() => {}} />,
     ),
   );
 });
 afterEach(() => {
-  act(() => root.unmount());
+  if (mounted) act(() => root.unmount());
   host.remove();
   document.body.innerHTML = "";
   vi.useRealTimers();
@@ -137,5 +141,41 @@ describe("Sell on the wait", () => {
     expect(text()).not.toContain("Card sold receipt");
     await press("See your receipt");
     expect(text()).toContain("Card sold receipt");
+  });
+
+  it("the sold record and the receipt are written when the sale is confirmed, so leaving the screen cannot lose them", async () => {
+    await sell();
+    await act(async () => hoisted.sales[0].resolve({ signature: REAL_SIGNATURE, refund: 150_000_000n }));
+    act(() => root.unmount());
+    mounted = false;
+    expect(soldRecord(browserStore(), "11111111111111111111111111111111", REVEAL.card.address)).toMatchObject(
+      {
+        signature: REAL_SIGNATURE,
+      },
+    );
+    expect(loadReceipt(REVEAL.card.address, "sale")?.signature).toBe(REAL_SIGNATURE);
+  });
+
+  it("a send whose answer was lost says it cannot tell, and offers Check Your Cards instead of Try again", async () => {
+    await sell();
+    await act(async () => hoisted.sales[0].reject(new SendMaybeLanded()));
+    expect(text()).toContain("We can't tell yet if it went through");
+    expect(text()).not.toContain("Your Card was not sold");
+    const labels = [...document.querySelectorAll(".card-wait button, .card-wait a")].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(labels).toContain("Check Your Cards");
+    expect(labels).not.toContain("Try again");
+  });
+
+  it("a price that moved stops the run: no Try again, and Back reads the Card again", async () => {
+    await sell();
+    await act(async () => hoisted.sales[0].reject(new SalePriceChanged(120_000_000n)));
+    expect(text()).toContain("price for this Card has changed");
+    const labels = [...document.querySelectorAll(".card-wait button")].map((b) => b.textContent?.trim());
+    expect(labels).not.toContain("Try again");
+    expect(onChanged).not.toHaveBeenCalled();
+    await press("Back");
+    expect(onChanged).toHaveBeenCalledTimes(1);
   });
 });

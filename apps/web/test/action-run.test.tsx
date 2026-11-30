@@ -154,4 +154,37 @@ describe("the run behind the wait", () => {
     });
     expect(api.wait?.amount).toBe("$9.47");
   });
+
+  it("leaving a wait that never settles frees the screen: a late answer changes nothing, and a new run can start", async () => {
+    const gate = deferred<void>();
+    const finish = vi.fn();
+    await act(async () => {
+      void start(async (r) => {
+        r.approving(true);
+        await gate.promise;
+      }, finish);
+    });
+    expect(api.wait?.state).toMatchObject({ phase: "running", approving: true });
+    act(() => api.leave());
+    expect(api.wait).toBeUndefined();
+    await act(async () => gate.resolve());
+    expect(api.wait).toBeUndefined();
+    expect(finish).not.toHaveBeenCalled();
+    const next = vi.fn(async () => {});
+    await act(async () => {
+      void start(next);
+    });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("a send whose answer was lost is unsure, offers no Try again, and says so", async () => {
+    const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
+    await act(async () => {
+      void start(async () => {
+        throw new SendMaybeLanded();
+      });
+    });
+    expect(api.wait?.retry).toBe(false);
+    expect(api.wait?.state).toMatchObject({ phase: "failed", unsure: true });
+  });
 });
