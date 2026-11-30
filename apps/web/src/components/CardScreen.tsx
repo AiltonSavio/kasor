@@ -1,6 +1,7 @@
 "use client";
 
-import { address } from "@solana/kit";
+import { type Address, address } from "@solana/kit";
+import { useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
@@ -10,9 +11,10 @@ import { isJustRipped } from "@/lib/justRipped";
 import { fetchLoanForCard } from "@/lib/loans";
 import { readMayLand } from "@/lib/readLanding";
 import { ripMark } from "@/lib/ripTiming";
-import { CARDS } from "@/lib/routes";
+import { CARDS, cardPath } from "@/lib/routes";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { readSalePayout } from "@/lib/soldOnChain";
+import { parseTicketSelection } from "@/lib/ticketAddress";
 import { fetchCardInfo } from "@/lib/useYours";
 import { CardBets } from "./BetReceipt";
 import { Button } from "./Button";
@@ -36,8 +38,22 @@ type Loaded =
  * slab, Buyback Price and the choices, and anything else (sold, returned, not yours) shows what happened.
  */
 export function CardScreen({ card }: { card: string }) {
-  const { wallet } = useWallet();
-  const viewer = wallet?.address;
+  const { wallet, restoring } = useWallet();
+  return (
+    <CardForViewer
+      key={wallet?.address ?? "disconnected"}
+      card={card}
+      viewer={wallet?.address}
+      restoring={restoring}
+    />
+  );
+}
+
+function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Address; restoring: boolean }) {
+  const trade = useSelectedLayoutSegment() === "trade";
+  const query = useSearchParams();
+  const router = useRouter();
+  const [checkedForTicket, setCheckedForTicket] = useState(false);
   const [loaded, setLoadedNow] = useState<Loaded>();
   useScrollTopOnChange(loaded?.kind);
   const [failed, setFailed] = useState(false);
@@ -54,6 +70,7 @@ export function CardScreen({ card }: { card: string }) {
     const setLoaded = (next: Loaded) => {
       if (ticket !== latest.current || !readMayLand(next, waiting.current)) return;
       shown.current = true;
+      setCheckedForTicket(true);
       setFailed(false);
       setLoadedNow(next);
     };
@@ -122,12 +139,16 @@ export function CardScreen({ card }: { card: string }) {
     }
   }, [card, viewer]);
 
+  // A direct ticket always waits for a chain read, even if the rip left a cached Reveal.
+  const initialTrade = useRef(trade);
   useEffect(() => {
+    if (restoring) return;
     // Straight after a rip the Card's screen opens on what the rip already knows (its name, image, Buyback Price and window,
     // from Collector Crypt's own answers a moment ago), so the pack can land on it at once; the chain is read behind it and
     // corrects the screen if anything differs. Every other visit reads the chain first. Borrowing and selling check the Card
     // again themselves before anything is signed.
-    const ripped = isJustRipped(sessionStorage, card, viewer) ? stashedReveal(card) : undefined;
+    const ripped =
+      !initialTrade.current && isJustRipped(sessionStorage, card, viewer) ? stashedReveal(card) : undefined;
     fromRip.current = ripped !== undefined;
     shown.current = false;
     setFailed(false);
@@ -143,7 +164,26 @@ export function CardScreen({ card }: { card: string }) {
         : undefined,
     );
     void load();
-  }, [load, card, viewer]);
+    return () => {
+      latest.current++;
+    };
+  }, [load, card, viewer, restoring]);
+
+  const lastTrade = useRef(trade);
+  useEffect(() => {
+    if (trade && !lastTrade.current) {
+      fromRip.current = false;
+      shown.current = false;
+      setCheckedForTicket(false);
+      void load();
+    }
+    lastTrade.current = trade;
+  }, [trade, load]);
+
+  const rejectTicket = !restoring && (!viewer || (loaded && (loaded.kind !== "owned" || !loaded.borrowable)));
+  useEffect(() => {
+    if (trade && rejectTicket) router.replace(cardPath(card));
+  }, [trade, rejectTicket, card, router]);
 
   // A Card this browser saw sold opens on the sold screen's shape while the chain is read.
   const knownSale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
@@ -168,7 +208,7 @@ export function CardScreen({ card }: { card: string }) {
             <Button href={CARDS}>Your Cards</Button>
           </div>
         </main>
-      ) : !loaded ? (
+      ) : !loaded || (trade && rejectTicket) ? (
         knownSale ? (
           <SoldSkeleton lines={knownSale.price === undefined ? 1 : 3} />
         ) : (
@@ -176,6 +216,8 @@ export function CardScreen({ card }: { card: string }) {
         )
       ) : loaded.kind === "owned" ? (
         <OwnedCard
+          checkingTicket={trade && (!lastTrade.current || !checkedForTicket)}
+          selection={trade ? parseTicketSelection(query) : undefined}
           reveal={loaded.reveal}
           resume={loaded.resume}
           borrowable={loaded.borrowable}

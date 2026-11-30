@@ -109,17 +109,15 @@ export function waitWords(
 }
 
 /**
- * After a result: the ticket under the wait closes, the address becomes the Card's, and the wait itself closes only once the
+ * After a result, keep the wait on the Card's address until the
  * Card's screen has read the new Loan, so nothing of the ticket shows between the result and the live Card. A failed read still
  * closes the wait.
  */
 export async function handOverToCard(steps: {
-  closeTicket: () => void;
   navigate: () => void;
   reload: () => Promise<void>;
   closeWait: () => void;
 }): Promise<void> {
-  steps.closeTicket();
   steps.navigate();
   await steps.reload().catch(() => undefined);
   steps.closeWait();
@@ -130,7 +128,6 @@ export async function handOverToCard(steps: {
  * node that has not caught up yet (or a busy network) can answer with the Card as it was before, Keep, Sell and Borrow.
  */
 export function handOverToLoan(steps: {
-  closeTicket: () => void;
   navigate: () => void;
   showLoan: () => void;
   closeWait: () => void;
