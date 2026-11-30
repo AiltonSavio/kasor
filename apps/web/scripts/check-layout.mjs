@@ -273,15 +273,39 @@ const report = (ok, name, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
   if (!ok) failed++;
 };
+/** Nothing on the page is still being read: no skeleton stands in for content. */
+const NOT_BUSY = `!document.querySelector('[aria-busy="true"]')`;
+/**
+ * The app has started on this page: the header's wallet control is the real one, no longer the one the server holds in its
+ * place. Until then the page is what the server sent, and a screen the app draws (every dev screen) is not there yet.
+ */
+const APP_STARTED = `!document.querySelector(".site-header .header-hold")`;
+/** Whether the app had started on the page `open` loaded last, within a minute of its load. */
+let appStarted = true;
+const NOT_STARTED = "the app had not started a minute after the page loaded: what was measured is the server's page";
+
 async function open(path, w, h, scale) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
   await send("Page.navigate", { url: BASE + path });
   await sleep(300);
   await waitFor(`document.readyState === "complete" && document.body.innerText.length > 20`);
+  // a screen without the header (the Reveal) has no such sign: it is taken as started once ten seconds show no header
+  appStarted = !(await waitFor(`!!document.querySelector(".site-header")`, 10000)) || (await waitFor(APP_STARTED, 60000));
   if (scale === "text") await js(SCALE_TEXT);
   else await js(`document.documentElement.style.fontSize = ${JSON.stringify(scale)}`);
   if (INJECT_CSS) await js(`(() => { const s = document.createElement("style"); s.textContent = ${JSON.stringify(INJECT_CSS)}; document.head.append(s); })()`);
   await sleep(1800);
+}
+
+/**
+ * What is measured is on screen: its fonts are loaded and, in the enlarged-text mode, its text is enlarged now. `open`
+ * enlarges what the page shows when it has loaded; a screen draws more after that (the app's own screens, a dialog, a step),
+ * and until 2026-11-29 that was measured at its default size.
+ */
+async function drawn(scale) {
+  await js(`document.fonts.ready.then(() => 1)`);
+  if (scale === "text") await js(SCALE_TEXT);
+  await js(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))`);
 }
 
 for (const [mode, scale] of MODES) {
@@ -289,7 +313,9 @@ for (const [mode, scale] of MODES) {
     for (const [name, path] of SCREENS) {
       renderLoops = 0;
       await open(path, w, h, scale);
+      await drawn(scale);
       const issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
+      if (!appStarted) issues.unshift(NOT_STARTED);
       if (renderLoops > 0) issues.push("the screen never settles: an effect keeps setting its own state (see the browser console)");
       report(issues.length === 0, `${w}x${h}, ${mode}: ${name}`, issues.slice(0, 4).join("; "));
       if (issues.length && SHOTS) await shot(`layout-${name.replace(/[^a-z]+/gi, "-")}-${w}x${h}-${scale}.png`);
@@ -455,15 +481,6 @@ async function connectDemoWallet() {
   await sleep(1500);
 }
 
-/** Nothing on the page is still being read: no skeleton stands in for content. */
-const NOT_BUSY = `!document.querySelector('[aria-busy="true"]')`;
-/** What is measured is on screen: its fonts are loaded and, in the enlarged-text mode, its text is enlarged now. */
-async function drawn(scale) {
-  await js(`document.fonts.ready.then(() => 1)`);
-  if (scale === "text") await js(SCALE_TEXT);
-  await js(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))`);
-}
-
 // Your Cards as the server sends it, before the app has started: the list's skeleton, which every visit shows first. The
 // app's scripts are kept from loading, so the screen cannot change under the measurement. In the three-column totals its
 // value line was wider than the tile at 120% text (2026-11-29), which no other screen here showed: the skeleton screen of
@@ -500,6 +517,7 @@ async function checkWalletScreens() {
       await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
       await waitFor(`!!document.querySelector("dialog[open]")`);
       await sleep(500);
+      await drawn(scale);
       let issues = JSON.parse(await js(ANALYSE));
       report(issues.length === 0, `${w}x${h}, ${mode}: Connect wallet dialog`, issues.slice(0, 4).join("; "));
       const created = await js(`(() => { const b = [...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet")); if (b) b.click(); return !!b; })()`);
@@ -532,6 +550,7 @@ async function checkWalletScreens() {
       await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
       if (!(await waitFor(`!!document.querySelector('.account-menu [role="menu"]')`, 8000))) report(false, `${w}x${h}, ${mode}: account menu opens`);
       await sleep(700);
+      await drawn(scale);
       issues = JSON.parse(await js(ANALYSE));
       report(issues.length === 0, `${w}x${h}, ${mode}: account menu`, issues.slice(0, 4).join("; "));
       // the guide
@@ -542,6 +561,7 @@ async function checkWalletScreens() {
         const nextAt = [];
         for (let step = 1; step <= 6; step++) {
           await sleep(450);
+          await drawn(scale);
           issues = JSON.parse(await js(ANALYSE));
           report(issues.length === 0, `${w}x${h}, ${mode}: guide step ${step}`, issues.slice(0, 4).join("; "));
           nextAt.push(await js(`Math.round(document.querySelector("dialog[open] .story-next")?.getBoundingClientRect().top ?? -1)`));
@@ -612,6 +632,7 @@ for (const [w, h] of SIZES) {
   for (const [, scale] of MODES) {
     await open("/", w, h, scale);
     await waitFor(`!!document.querySelector(".carousel img.pack-img, .carousel-viewport img")`);
+    await drawn(scale);
     boxes.push(await js(`(() => { const r = document.querySelector(".carousel img.pack-img, .carousel-viewport img").getBoundingClientRect(); return Math.round(r.width * 10) / 10 + "x" + Math.round(r.height * 10) / 10; })()`));
   }
   report(new Set(boxes).size === 1, `${w}x${h}: home carousel pack keeps its size when only the text scale changes`, boxes.join(" | "));
