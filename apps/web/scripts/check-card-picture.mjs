@@ -170,6 +170,10 @@ async function oneRun(n) {
     }
     const now = await js(`(() => { const w = document.querySelector(".card-wait"); return !w || ${picture("w")}.present; })()`);
     waitHeld &&= now;
+    if (await js(`!!${button("See your Card")}`)) {
+      await tap(button("See your Card"));
+      break;
+    }
     await sleep(250);
   }
   steps["2-wait-screen"].heldThroughout = waitHeld;

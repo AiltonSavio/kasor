@@ -1,6 +1,5 @@
 // Ticket 57 review: the stages the purchase reports to the rip, and the rule they carry. The pack can be torn only once the
-// payment is confirmed or the pack has opened: "paying" (the wallet is asked) and "confirming" (signed and sent, not yet known
-// to have landed) keep it closed; "opening", "pricing" and "delivered" open it.
+// payment is confirmed or the Pack has opened. It stays closed through reservation, wallet approval and confirmation.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ripPack } from "../src/lib/flow";
 import { tearableStage } from "../src/lib/rip3d/words";
@@ -16,13 +15,13 @@ const wallet = {
 const PACK = { code: "pokemon_25", price: 25 };
 
 describe("the stages a purchase reports", () => {
-  it("are paying, confirming once the wallet has signed, opening once the payment is confirmed, then pricing", async () => {
+  it("reserve the Pack, ask the wallet, confirm the payment, open the Pack and price the Card", async () => {
     stubPackServer({
       views: [view(), view({ chain: { seen: "confirmed", error: false } }), withCard()],
     });
     const stages: string[] = [];
     await ripPack(wallet, PACK, (s) => stages.push(s));
-    expect(stages).toEqual(["paying", "confirming", "opening", "pricing"]);
+    expect(stages).toEqual(["reserving", "paying", "confirming", "opening", "pricing"]);
   });
 
   it("stay at confirming, with the pack closed, until the server has seen the payment confirmed", async () => {
@@ -55,6 +54,7 @@ describe("the stages a purchase reports", () => {
 
 describe("which stages let the pack be torn", () => {
   it("not while the wallet is asked or the payment is unconfirmed", () => {
+    expect(tearableStage("reserving")).toBe(false);
     expect(tearableStage("paying")).toBe(false);
     expect(tearableStage("confirming")).toBe(false);
   });

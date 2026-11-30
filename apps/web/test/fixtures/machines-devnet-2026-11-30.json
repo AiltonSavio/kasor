@@ -1,0 +1,1854 @@
+{
+ "machines": [
+  {
+   "code": "pokemon_250",
+   "name": "Legendary Pokémon Gacha Pack",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 150,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 400
+    },
+    "rare": {
+     "start": 400,
+     "end": 2000
+    },
+    "epic": {
+     "start": 2000,
+     "end": 50000
+    }
+   },
+   "stock": {
+    "common": 399,
+    "uncommon": 65,
+    "rare": 1064,
+    "epic": 395
+   },
+   "instantBuyback": 90,
+   "public": true
+  },
+  {
+   "code": "pokemon_1000",
+   "name": "Grail Pokémon Gacha Pack",
+   "price": 1000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 600,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 1600
+    },
+    "rare": {
+     "start": 1600,
+     "end": 8000
+    },
+    "epic": {
+     "start": 8000,
+     "end": 50000
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 73,
+    "rare": 335,
+    "epic": 64
+   },
+   "instantBuyback": 93,
+   "public": true
+  },
+  {
+   "code": "pokemon_25",
+   "name": "Starter Pokémon Gacha Pack",
+   "price": 25,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 13,
+     "end": 30
+    },
+    "uncommon": {
+     "start": 30,
+     "end": 55
+    },
+    "rare": {
+     "start": 55,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 500
+    }
+   },
+   "stock": {
+    "common": 1072,
+    "uncommon": 2112,
+    "rare": 3197,
+    "epic": 682
+   },
+   "instantBuyback": 85,
+   "public": true
+  },
+  {
+   "code": "onepiece_250",
+   "name": "One Piece Gacha Pack",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 150,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 400
+    },
+    "rare": {
+     "start": 400,
+     "end": 2000
+    },
+    "epic": {
+     "start": 2000,
+     "end": 50000
+    }
+   },
+   "stock": {
+    "common": 686,
+    "uncommon": 65,
+    "rare": 565,
+    "epic": 34
+   },
+   "instantBuyback": 90,
+   "public": true
+  },
+  {
+   "code": "sweet_99",
+   "name": "Sweets",
+   "price": 99,
+   "odds": {
+    "common": 0.8,
+    "uncommon": 0.15,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 49.5,
+     "end": 99
+    },
+    "uncommon": {
+     "start": 99,
+     "end": 198
+    },
+    "rare": {
+     "start": 198,
+     "end": 495
+    },
+    "epic": {
+     "start": 495,
+     "end": 9901
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 0
+   },
+   "instantBuyback": 90,
+   "public": false
+  },
+  {
+   "code": "pokemon_cnft",
+   "name": "Elite CNFT Gacha Pack",
+   "price": 50,
+   "odds": {
+    "common": 0.8,
+    "uncommon": 0.15,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 30,
+     "end": 60
+    },
+    "uncommon": {
+     "start": 60,
+     "end": 110
+    },
+    "rare": {
+     "start": 110,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 16,
+    "rare": 9,
+    "epic": 18
+   },
+   "instantBuyback": 85,
+   "public": true
+  },
+  {
+   "code": "sports_100",
+   "name": "Sports Gacha Pack",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 2
+   },
+   "instantBuyback": 90,
+   "public": true
+  },
+  {
+   "code": "pokemon_50",
+   "name": "Elite Pokémon Gacha Pack",
+   "price": 50,
+   "odds": {
+    "common": 0.8,
+    "uncommon": 0.15,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 30,
+     "end": 60
+    },
+    "uncommon": {
+     "start": 60,
+     "end": 110
+    },
+    "rare": {
+     "start": 110,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 2217,
+    "uncommon": 2145,
+    "rare": 539,
+    "epic": 1214
+   },
+   "instantBuyback": 85,
+   "public": true
+  },
+  {
+   "code": "eipokemon_25",
+   "name": "EI Pokemon $25",
+   "price": 25,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 712,
+    "uncommon": 1874,
+    "rare": 1615,
+    "epic": 841
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eionepiece_25",
+   "name": "eionepiece_25",
+   "price": 25,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 273,
+    "uncommon": 65,
+    "rare": 93,
+    "epic": 793
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibaseball_25",
+   "name": "EI Baseball $25",
+   "price": 25,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 275,
+    "rare": 285,
+    "epic": 646
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eifootball_25",
+   "name": "EI Football $25",
+   "price": 25,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 273,
+    "rare": 291,
+    "epic": 655
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibasketball_25",
+   "name": "EI Basketball $25",
+   "price": 25,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 12.5,
+     "end": 25
+    },
+    "uncommon": {
+     "start": 25,
+     "end": 50
+    },
+    "rare": {
+     "start": 50,
+     "end": 125
+    },
+    "epic": {
+     "start": 125,
+     "end": 2501
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 275,
+    "rare": 295,
+    "epic": 648
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eipokemon_50",
+   "name": "EI Pokemon $50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 1785,
+    "uncommon": 712,
+    "rare": 834,
+    "epic": 714
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eidragonball_50",
+   "name": "eidragonball_50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 288,
+    "rare": 202,
+    "epic": 120
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eionepiece_50",
+   "name": "eionepiece_50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 389,
+    "uncommon": 404,
+    "rare": 465,
+    "epic": 223
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eiriftbound_50",
+   "name": "eiriftbound_50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 139,
+    "rare": 155,
+    "epic": 375
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibaseball_50",
+   "name": "EI Baseball $50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 275,
+    "rare": 285,
+    "epic": 423
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "onepiece_50",
+   "name": "One Piece 50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 452,
+    "uncommon": 793,
+    "rare": 917,
+    "epic": 295
+   },
+   "instantBuyback": 85,
+   "public": true
+  },
+  {
+   "code": "eilorcana_50",
+   "name": "eilorcana_50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 282,
+    "rare": 293,
+    "epic": 110
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibasketball_50",
+   "name": "EI Basketball $50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 275,
+    "rare": 295,
+    "epic": 419
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eifootball_50",
+   "name": "EI Football $50",
+   "price": 50,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 25,
+     "end": 50
+    },
+    "uncommon": {
+     "start": 50,
+     "end": 100
+    },
+    "rare": {
+     "start": 100,
+     "end": 250
+    },
+    "epic": {
+     "start": 250,
+     "end": 5001
+    }
+   },
+   "stock": {
+    "common": 273,
+    "uncommon": 275,
+    "rare": 291,
+    "epic": 423
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "static_65",
+   "name": "Test Machine",
+   "price": 65,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 32.5,
+     "end": 65
+    },
+    "uncommon": {
+     "start": 65,
+     "end": 130
+    },
+    "rare": {
+     "start": 130,
+     "end": 325
+    },
+    "epic": {
+     "start": 325,
+     "end": 6501
+    }
+   },
+   "stock": {
+    "common": 483,
+    "uncommon": 3006,
+    "rare": 37,
+    "epic": 716
+   },
+   "instantBuyback": 90,
+   "public": false
+  },
+  {
+   "code": "test_100",
+   "name": "Test 100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 0
+   },
+   "instantBuyback": 90,
+   "public": false
+  },
+  {
+   "code": "eilorcana_100",
+   "name": "eilorcana_100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 162,
+    "rare": 123,
+    "epic": 35
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eidragonball_100",
+   "name": "eidragonball_100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 133,
+    "rare": 165,
+    "epic": 38
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "test_3",
+   "name": "Test 3",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 0,
+    "uncommon": 0,
+    "rare": 0,
+    "epic": 0
+   },
+   "instantBuyback": 90,
+   "public": false
+  },
+  {
+   "code": "eibasketball_100",
+   "name": "EI Basketball $100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 187,
+    "rare": 173,
+    "epic": 369
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eifootball_100",
+   "name": "EI Football $100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 186,
+    "rare": 170,
+    "epic": 373
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibaseball_100",
+   "name": "EI Baseball $100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 182,
+    "rare": 168,
+    "epic": 371
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eipokemon_100",
+   "name": "EI Pokemon $100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 1648,
+    "uncommon": 834,
+    "rare": 151,
+    "epic": 1069
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eionepiece_100",
+   "name": "eionepiece_100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 568,
+    "uncommon": 278,
+    "rare": 409,
+    "epic": 180
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eiriftbound_100",
+   "name": "eiriftbound_100",
+   "price": 100,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 50,
+     "end": 100
+    },
+    "uncommon": {
+     "start": 100,
+     "end": 200
+    },
+    "rare": {
+     "start": 200,
+     "end": 500
+    },
+    "epic": {
+     "start": 500,
+     "end": 10001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 69,
+    "epic": 377
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibasketball_250",
+   "name": "EI Basketball $250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 286,
+    "epic": 93
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibaseball_250",
+   "name": "EI Baseball $250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 285,
+    "epic": 96
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eifootball_250",
+   "name": "EI Football $250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 285,
+    "epic": 97
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eidragonball_250",
+   "name": "eidragonball_250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 34,
+    "epic": 20
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eilorcana_250",
+   "name": "eilorcana_250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 33,
+    "epic": 20
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eionepiece_250",
+   "name": "eionepiece_250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 160,
+    "rare": 41,
+    "epic": 358
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eipokemon_250",
+   "name": "EI Pokemon $250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 179,
+    "rare": 616,
+    "epic": 1068
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eiriftbound_250",
+   "name": "eiriftbound_250",
+   "price": 250,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 125,
+     "end": 250
+    },
+    "uncommon": {
+     "start": 250,
+     "end": 500
+    },
+    "rare": {
+     "start": 500,
+     "end": 1250
+    },
+    "epic": {
+     "start": 1250,
+     "end": 25001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 165,
+    "epic": 131
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibaseball_1000",
+   "name": "EI Baseball $1000",
+   "price": 1000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 26,
+    "epic": 20
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eibasketball_1000",
+   "name": "EI Basketball $1000",
+   "price": 1000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 23,
+    "epic": 20
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eifootball_1000",
+   "name": "EI Football $1000",
+   "price": 1000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 27,
+    "epic": 20
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eipokemon_1000",
+   "name": "EI Pokemon $1000",
+   "price": 1000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 537,
+    "uncommon": 290,
+    "rare": 325,
+    "epic": 214
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eionepiece_1000",
+   "name": "eionepiece_1000",
+   "price": 1000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 67,
+    "epic": 43
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eiriftbound_1000",
+   "name": "eiriftbound_1000",
+   "price": 1000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 500,
+     "end": 1000
+    },
+    "uncommon": {
+     "start": 1000,
+     "end": 2000
+    },
+    "rare": {
+     "start": 2000,
+     "end": 5000
+    },
+    "epic": {
+     "start": 5000,
+     "end": 100001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 24,
+    "epic": 25
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eionepiece_2500",
+   "name": "eionepiece_2500",
+   "price": 2500,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 1250,
+     "end": 2500
+    },
+    "uncommon": {
+     "start": 2500,
+     "end": 5000
+    },
+    "rare": {
+     "start": 5000,
+     "end": 12500
+    },
+    "epic": {
+     "start": 12500,
+     "end": 250001
+    }
+   },
+   "stock": {
+    "common": 280,
+    "uncommon": 65,
+    "rare": 32,
+    "epic": 20
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eipokemon_2500",
+   "name": "EI Pokemon $2500",
+   "price": 2500,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 1250,
+     "end": 2500
+    },
+    "uncommon": {
+     "start": 2500,
+     "end": 5000
+    },
+    "rare": {
+     "start": 5000,
+     "end": 12500
+    },
+    "epic": {
+     "start": 12500,
+     "end": 250001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 388,
+    "rare": 123,
+    "epic": 87
+   },
+   "instantBuyback": 100,
+   "public": false
+  },
+  {
+   "code": "eipokemon_5000",
+   "name": "EI Pokemon $5000",
+   "price": 5000,
+   "odds": {
+    "common": 0.75,
+    "uncommon": 0.2,
+    "rare": 0.04,
+    "epic": 0.01
+   },
+   "tierRanges": {
+    "common": {
+     "start": 2500,
+     "end": 5000
+    },
+    "uncommon": {
+     "start": 5000,
+     "end": 10000
+    },
+    "rare": {
+     "start": 10000,
+     "end": 25000
+    },
+    "epic": {
+     "start": 25000,
+     "end": 500001
+    }
+   },
+   "stock": {
+    "common": 275,
+    "uncommon": 65,
+    "rare": 20,
+    "epic": 20
+   },
+   "instantBuyback": 100,
+   "public": false
+  }
+ ]
+}

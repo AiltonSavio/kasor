@@ -9,12 +9,11 @@ describe("after a Loan pays out the screen becomes the live Card from the confir
   it("shows the Loan without re-reading the Card, then closes the wait", async () => {
     const order: string[] = [];
     await handOverToLoan({
-      closeTicket: () => order.push("ticket closed"),
       navigate: () => order.push("navigate"),
       showLoan: () => order.push("live Card"),
       closeWait: () => order.push("wait closed"),
     });
-    expect(order).toEqual(["ticket closed", "navigate", "live Card", "wait closed"]);
+    expect(order).toEqual(["navigate", "live Card", "wait closed"]);
   });
 });
 

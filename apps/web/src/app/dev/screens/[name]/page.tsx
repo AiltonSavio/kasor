@@ -36,11 +36,11 @@ import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
-import { COLLECTOR_TROUBLE } from "@/lib/flow";
+import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
-import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
+import { categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -49,6 +49,7 @@ import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait"
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
+import type { TicketSelection } from "@/lib/ticketAddress";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
@@ -86,7 +87,7 @@ if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean 
 
 const pack: Pack = {
   code: "onepiece_50",
-  name: "One Piece Pack",
+  name: packName({ code: "onepiece_50", category: categoryOf("onepiece_50"), price: 50 }),
   category: categoryOf("onepiece_50"),
   price: 50,
   buybackPct: 85,
@@ -155,6 +156,41 @@ const devBet: StoredBet = {
   result: "yes",
 };
 
+function PmTicketFixture() {
+  const now = Date.UTC(2026, 10, 27, 12) / 1000;
+  const market = {
+    market: "So11111111111111111111111111111111111111112",
+    title: "Will the first finalized slot after close be even?",
+    start: now - 11259,
+    last: now - 2283,
+    end: now + 32000,
+    liquidity: 301294.84713592025,
+    yes: 27753913.333161183,
+    no: 17506341.148593873,
+    winner: 0,
+    creator: "fixture",
+    mint: "fixture",
+  };
+  const [selection, onSelect] = useState<TicketSelection>({
+    tab: "predictions",
+    market: market.market,
+    side: "yes",
+  });
+  return (
+    <TradeTicket
+      reveal={{ ...reveal, buyback: 26_350_000n, buybackEndsAt: new Date((now + 12 * 3600) * 1000) }}
+      limits={SPEC_LIMITS}
+      busy={false}
+      error={undefined}
+      onBorrow={() => {}}
+      onBack={() => {}}
+      pmFixture={{ markets: [market], now: BigInt(now) }}
+      selection={selection}
+      onSelect={onSelect}
+    />
+  );
+}
+
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
   if (process.env.NODE_ENV === "production") notFound();
@@ -170,8 +206,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     const pokemon = {
       ...pack,
       code: "dev_fixture_pack",
-      name: "Pokémon Pack",
-      category: categoryOf("eipokemon_250"),
+      name: packName({ code: "pokemon_250", category: categoryOf("pokemon_250"), price: 250 }),
+      category: categoryOf("pokemon_250"),
       price: 250,
     };
     return (
@@ -188,11 +224,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           name === "pack-page-error"
             ? LONGEST_PACK_PAGE_ERROR
             : name === "pack-page-offer"
-              ? "This Pokémon Pack just sold out."
+              ? refusalMessage("empty", pokemon.name)
               : undefined
         }
         offer={
-          name === "pack-page-offer" ? { pack: { ...pokemon, price: 100 }, onTake: () => {} } : undefined
+          name === "pack-page-offer"
+            ? {
+                pack: {
+                  ...pokemon,
+                  price: 100,
+                  name: packName({ code: "pokemon_100", category: pokemon.category, price: 100 }),
+                },
+                onTake: () => {},
+              }
+            : undefined
         }
       />
     );
@@ -250,6 +295,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
+  if (name === "pm-ticket") return <PmTicketFixture />;
   if (name === "ticket") {
     return (
       <TradeTicket

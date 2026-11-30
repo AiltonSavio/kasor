@@ -29,7 +29,8 @@ export function Info({
   id?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<{ left: number; above: boolean; originX: number }>({
+  const [place, setPlace] = useState({
+    top: 0,
     left: 0,
     above: false,
     originX: 12,
@@ -42,16 +43,41 @@ export function Info({
   const popId = id ?? own;
 
   useLayoutEffect(() => {
-    if (!open || !button.current || !pop.current) return;
-    const b = button.current.getBoundingClientRect();
-    setPlace(
-      popoverPlacement(
-        { left: b.left, width: b.width, top: b.top, bottom: b.bottom },
-        // the layout size: the popover's entrance scales it, and its bounding box would be measured at that scale
-        { width: pop.current.offsetWidth, height: pop.current.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
-      ),
-    );
+    const panel = pop.current;
+    if (!present || !panel) return;
+    // The browser's top layer escapes clipping and stacking contexts, including inside dialogs.
+    panel.showPopover?.();
+    return () => panel.hidePopover?.();
+  }, [present]);
+
+  useLayoutEffect(() => {
+    const trigger = button.current;
+    const panel = pop.current;
+    if (!open || !trigger || !panel) return;
+    const scope = trigger.closest("dialog, main") ?? document;
+    const bar = scope.querySelector(".pinned-bar");
+    const position = () => {
+      setPlace(
+        popoverPlacement(
+          trigger.getBoundingClientRect(),
+          // Layout size ignores the scale animation on entry.
+          { width: panel.offsetWidth, height: panel.offsetHeight },
+          { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight },
+          bar?.getBoundingClientRect(),
+        ),
+      );
+    };
+    position();
+    const resize = new ResizeObserver(position);
+    resize.observe(panel);
+    if (bar) resize.observe(bar);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -93,8 +119,9 @@ export function Info({
       <span
         id={popId}
         ref={pop}
+        popover="manual"
         className={`info-pop${place.above ? " above" : ""}${closing ? " closing" : ""}`}
-        style={{ left: place.left, "--ox": `${place.originX}px` } as CSSProperties}
+        style={{ left: place.left, top: place.top, "--ox": `${place.originX}px` } as CSSProperties}
         hidden={!present}
       >
         {children}

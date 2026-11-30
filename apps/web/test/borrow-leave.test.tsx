@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
+import { navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
 const hoisted = vi.hoisted(() => ({
   signs: [] as ((bytes: Uint8Array) => void)[],
@@ -76,6 +77,7 @@ vi.mock("../src/lib/loans", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/loans")>()),
   fetchLoanForCard: vi.fn(async () => ({ state: "drawn", loanNumber: 1n })),
 }));
+vi.mock("../src/lib/usePurchases", () => ({ usePurchases: () => ({ purchases: [] }) }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   readLimits: vi.fn(async () => ({ limits: SPEC_LIMITS, source: "chain" })),
@@ -93,7 +95,12 @@ vi.mock("../src/components/WalletContext", () => ({
     openConnect: vi.fn(),
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: (path: string) => navigate(path),
+    replace: navigate,
+  }),
+}));
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 vi.mock("../src/components/OwnedScreen", () => ({
   OwnedScreen: (p: { onBorrow?: () => void }) => (
@@ -115,8 +122,6 @@ vi.mock("../src/components/TradeTicket", () => ({
     </button>
   ),
 }));
-
-const { OwnedCard } = await import("../src/components/OwnedCard");
 
 const REVEAL: Reveal = {
   packType: "onepiece_25",
@@ -152,6 +157,7 @@ const startBorrow = async () => {
 };
 
 beforeEach(async () => {
+  navigate("/");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
@@ -170,7 +176,13 @@ beforeEach(async () => {
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <OwnedCard reveal={REVEAL} resume={false} borrowable onChanged={onChanged} onLoanOpen={onLoanOpen} />,
+      <RoutedOwnedCard
+        reveal={REVEAL}
+        resume={false}
+        borrowable
+        onChanged={onChanged}
+        onLoanOpen={onLoanOpen}
+      />,
     ),
   );
   await flush();
@@ -241,6 +253,8 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
     await act(async () => hoisted.signs[0](new Uint8Array([7])));
     await act(async () => hoisted.signs[1](new Uint8Array([7])));
     await flush();
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(onLoanOpen).not.toHaveBeenCalled();
     await press("Try the bet again");
     await flush();
     await act(async () => vi.advanceTimersByTime(21_000));

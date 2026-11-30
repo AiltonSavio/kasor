@@ -106,6 +106,7 @@ async function borrow(label) {
     }
     if (await js(`document.querySelector(".card-wait")?.classList.contains("done") ?? false`)) {
       await shot(`${label}-2-trade-open`);
+      await tap(button("See your Card"));
       break;
     }
     await sleep(250);

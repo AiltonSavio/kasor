@@ -6,6 +6,7 @@ import {
   mergePurchases,
   moneyMustWait,
   purchaseNotice,
+  ripPurchaseMessage,
   serverCards,
   unfinishedPurchase,
 } from "../src/lib/purchaseWords";
@@ -63,6 +64,53 @@ describe("the sentence for a purchase", () => {
       expect(purchaseNotice(state, NOW)?.text).not.toMatch(
         /forfeit|pNFT|Core|Metaplex|Draw|Reclaim|simulated|memo/i,
       );
+  });
+});
+
+describe("the one message after a rip returns to the Pack screen", () => {
+  const unanswered = {
+    purchaseId: view().id,
+    message: "We could not confirm this payment yet. Check Your Cards in a moment before you try again.",
+  };
+  it("keeps the unanswered submit visible until the server knows about that payment", () => {
+    expect(ripPurchaseMessage(view({ payment: "unsigned" }), unanswered, NOW)).toEqual({
+      error: unanswered.message,
+    });
+    expect(ripPurchaseMessage(undefined, unanswered, NOW)).toEqual({ error: unanswered.message });
+    const paid = view({ payment: "paid" });
+    expect(ripPurchaseMessage(paid, unanswered, NOW)).toEqual({ hint: purchaseNotice(paid, NOW)?.text });
+  });
+
+  it("uses the last Purchase's specific notice after a reservation finds it still opening", () => {
+    const paid = view({ payment: "paid" });
+    expect(ripPurchaseMessage(paid, "Your last pack is still opening.", NOW)).toEqual({
+      hint: purchaseNotice(paid, NOW)?.text,
+    });
+    expect(ripPurchaseMessage({ ...paid, id: "another" }, unanswered, NOW)).toEqual({
+      error: unanswered.message,
+    });
+  });
+
+  it("prioritizes a pending Purchase over a balance read error", () => {
+    const paid = view({ payment: "paid" });
+    const balanceError = "Could not read your USDC balance. Try again in a moment.";
+    expect(ripPurchaseMessage(paid, undefined, NOW, balanceError)).toEqual({
+      hint: purchaseNotice(paid, NOW)?.text,
+    });
+    expect(ripPurchaseMessage(undefined, undefined, NOW, balanceError)).toEqual({ error: balanceError });
+  });
+
+  it("explains the locked Rip while a delivered Card waits for finality", () => {
+    const pending = withCard("https://example.com/card", false);
+    expect(ripPurchaseMessage(pending, undefined, NOW)).toEqual({ hint: "Your last pack is still opening." });
+    expect(ripPurchaseMessage(pending, unanswered, NOW)).toEqual({
+      hint: "Your last pack is still opening.",
+    });
+  });
+
+  it("shows the expiry verdict alone even if the last list still has a pending Purchase", () => {
+    const expired = "Nothing was paid. Your pack was not bought.";
+    expect(ripPurchaseMessage(view(), expired, NOW)).toEqual({ error: expired });
   });
 });
 

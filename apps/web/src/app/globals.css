@@ -4572,7 +4572,6 @@ body:has(.pinned-bar) {
   gap: 14px;
   transform: translateY(calc(-100% - 14px));
   pointer-events: none;
-  transition: opacity 200ms var(--ease-out);
 }
 
 .rip3d-line {
@@ -4582,7 +4581,6 @@ body:has(.pinned-bar) {
   font-size: 15px;
   font-weight: 500;
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
-  transition: opacity 200ms var(--ease-out);
 }
 
 /* the purchase as a slim brass line under the pack, with one small label */
@@ -4596,7 +4594,6 @@ body:has(.pinned-bar) {
   gap: 10px;
   transform: translateX(-50%);
   pointer-events: none;
-  transition: opacity 240ms var(--ease-out);
 }
 
 .rip3d-progress-track {
@@ -4619,7 +4616,6 @@ body:has(.pinned-bar) {
   margin: 0;
   color: #c8c7c3;
   font-size: 13px;
-  transition: opacity 200ms var(--ease-out);
 }
 
 .btn.rip3d-skip {
@@ -5386,8 +5382,11 @@ html[data-wallet="none"] .site-header .links .header-hold {
 .info-pop {
   transform-origin: var(--ox, 50%) top;
   animation: pop-in var(--dur-quick) var(--ease-out);
-  position: absolute;
-  top: calc(100% + 8px);
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: 100dvh;
+  overflow: auto;
   z-index: 50;
   width: min(300px, calc(100vw - 24px));
   padding: 12px 14px;
@@ -5412,11 +5411,6 @@ html[data-wallet="none"] .site-header .links .header-hold {
 
 .info-pop[hidden] {
   display: none;
-}
-
-.info-pop.above {
-  top: auto;
-  bottom: calc(100% + 8px);
 }
 
 .info-pop a {
@@ -6958,17 +6952,11 @@ html[data-vt="back"]::view-transition-new(root) {
   transform: scale(0.98);
 }
 
-/* the receipt has no box: what is bet, what it pays, and one small line of the rest */
+/* The receipt puts the payout first and the repayment terms underneath. */
 .predict-receipt {
   display: grid;
   gap: 2px;
   margin-top: 8px;
-}
-
-.receipt-small {
-  margin: 0;
-  color: var(--steel);
-  font-size: 18px;
 }
 
 .receipt-big {
@@ -6996,6 +6984,15 @@ html[data-vt="back"]::view-transition-new(root) {
 
 .receipt-line .info {
   margin-left: 4px;
+}
+
+/* Keep both receipt disclosures reachable when neighbouring lines wrap on a phone. */
+.predict-receipt .info-btn {
+  width: 44px;
+  height: 44px;
+}
+.predict-receipt .info-btn::after {
+  inset: 0;
 }
 
 /* what is simulated on devnet, said where the Player commits and where a result is named: a quiet brass-edged note, never a warning */
@@ -8451,22 +8448,6 @@ button.rcpt-name::after {
 /* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */
 html[data-unpinned] .rcpt-screen .actions {
   position: static;
-}
-
-.pm-market-label {
-  display: grid;
-  gap: 0.4rem;
-  font-weight: 600;
-}
-.pm-market-label select {
-  width: 100%;
-  min-width: 0;
-  font: inherit;
-  color: inherit;
-  background: var(--tile);
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  padding: 0.75rem;
 }
 
 /* Ticket 43: the Rip + Trade card shown before it is downloaded or copied. The dialog is as tall as the card and its buttons. */
