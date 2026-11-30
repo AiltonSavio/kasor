@@ -8452,3 +8452,19 @@ button.rcpt-name::after {
 html[data-unpinned] .rcpt-screen .actions {
   position: static;
 }
+
+.pm-market-label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+.pm-market-label select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--tile);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+}

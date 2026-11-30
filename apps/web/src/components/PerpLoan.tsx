@@ -34,6 +34,7 @@ type Props = {
   isPlayer: boolean;
   busy?: string;
   error?: string;
+  position?: React.ReactNode;
   steps?: React.ReactNode;
   /** The facts about the Card (set, grade, cert, insured value), under the position. */
   facts?: React.ReactNode;
@@ -67,15 +68,16 @@ export function PerpLoan(p: Props) {
             {name}
           </h1>
 
-          {mark && trade && pnl ? (
-            <BigNumber
-              label={pnl.word}
-              value={pnl.amount}
-              tone={pnl.state === "flat" ? "neutral" : pnl.state}
-            />
-          ) : (
-            <p className="muted center">Your borrowed money is in your wallet.</p>
-          )}
+          {p.position ??
+            (mark && trade && pnl ? (
+              <BigNumber
+                label={pnl.word}
+                value={pnl.amount}
+                tone={pnl.state === "flat" ? "neutral" : pnl.state}
+              />
+            ) : (
+              <p className="muted center">This Loan is open.</p>
+            ))}
 
           {trade ? (
             <div className="perp-tags">

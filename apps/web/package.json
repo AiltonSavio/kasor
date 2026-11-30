@@ -16,11 +16,15 @@
     "pack-core": "tsx scripts/pack-core-report.ts"
   },
   "dependencies": {
+    "@anchor-lang/core": "1.0.1",
     "@card-margin/sdk": "workspace:*",
     "@card-margin/service": "workspace:*",
+    "@pm-amm/sdk": "0.2.0",
     "@solana-program/token": "^0.18.0",
     "@solana/kit": "^8.6.0",
+    "@solana/spl-token": "0.4.14",
     "@solana/wallet-standard-features": "^1.5.0",
+    "@solana/web3.js": "1.98.4",
     "@wallet-standard/app": "^1.1.1",
     "@wallet-standard/base": "^1.1.1",
     "@wallet-standard/features": "^1.1.1",

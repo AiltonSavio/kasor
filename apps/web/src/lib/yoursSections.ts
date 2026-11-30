@@ -22,6 +22,7 @@ export type BetRow = Base &
     kind: "bet";
     /** Undefined until the bet's marks have been read: no figure is shown, rather than a stale or invented one. */
     pnl: bigint | undefined;
+    over?: boolean;
     owed: bigint;
     question: string;
     outcome: RowOutcome;
@@ -40,7 +41,7 @@ export type LooseBetRow = Base & {
   outcome: RowOutcome;
   /** Undefined until the bet has been read. */
   pnl: bigint | undefined;
-  /** "Open", "Awaiting result", "Won", "Lost". */
+  /** "Open", "Awaiting result", "Won", "Lost"; for a Prediction position "View position", "Claimed", "Lost", "No winning tokens left". */
   status: string;
   /** Nothing more will happen to it; its figure is a result, no longer a position. */
   over: boolean;

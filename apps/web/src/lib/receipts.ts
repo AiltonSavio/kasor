@@ -15,11 +15,11 @@ export function saveReceipt(
   kind: ReceiptKind,
   signature: string | undefined,
   network: Receipt["network"] = NETWORK === "mainnet" ? "mainnet" : "devnet",
-  storage: Pick<Storage, "setItem"> = localStorage,
+  storage?: Pick<Storage, "setItem">,
 ): void {
   if (!isSignature(signature)) return;
   try {
-    storage.setItem(key(card, kind), JSON.stringify({ signature, network }));
+    (storage ?? localStorage).setItem(key(card, kind), JSON.stringify({ signature, network }));
   } catch {
     // storage can be blocked: the screen then shows no link
   }
@@ -28,10 +28,10 @@ export function saveReceipt(
 export function loadReceipt(
   card: string,
   kind: ReceiptKind,
-  storage: Pick<Storage, "getItem"> = localStorage,
+  storage?: Pick<Storage, "getItem">,
 ): Receipt | undefined {
   try {
-    const raw = storage.getItem(key(card, kind));
+    const raw = (storage ?? localStorage).getItem(key(card, kind));
     if (!raw) return undefined;
     const r = JSON.parse(raw) as Partial<Receipt>;
     if (!isSignature(r.signature) || (r.network !== "mainnet" && r.network !== "devnet")) return undefined;
@@ -47,11 +47,11 @@ export function saveLoanReceipt(
   kind: LoanReceiptKind,
   signature: string | undefined,
   network: Receipt["network"] = NETWORK === "mainnet" ? "mainnet" : "devnet",
-  storage: Pick<Storage, "setItem"> = localStorage,
+  storage?: Pick<Storage, "setItem">,
 ): void {
   if (!isSignature(signature)) return;
   try {
-    storage.setItem(loanKey(`tx-${kind}`, ref), JSON.stringify({ signature, network }));
+    (storage ?? localStorage).setItem(loanKey(`tx-${kind}`, ref), JSON.stringify({ signature, network }));
   } catch {
     // storage can be blocked: the screen then shows no link
   }
@@ -60,10 +60,10 @@ export function saveLoanReceipt(
 export function loadLoanReceipt(
   ref: LoanRef,
   kind: LoanReceiptKind,
-  storage: Pick<Storage, "getItem"> = localStorage,
+  storage?: Pick<Storage, "getItem">,
 ): Receipt | undefined {
   try {
-    const raw = storage.getItem(loanKey(`tx-${kind}`, ref));
+    const raw = (storage ?? localStorage).getItem(loanKey(`tx-${kind}`, ref));
     if (!raw) return undefined;
     const r = JSON.parse(raw) as Partial<Receipt>;
     if (!isSignature(r.signature) || (r.network !== "mainnet" && r.network !== "devnet")) return undefined;

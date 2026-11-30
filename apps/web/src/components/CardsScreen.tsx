@@ -12,9 +12,11 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatCents, formatOwedCents } from "@/lib/money";
+import type { ClosedSides } from "@/lib/pm/holdings";
+import { listsClosedPosition, positionsFor, remembered } from "@/lib/pm/position";
 import { cents, positionState } from "@/lib/position";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
-import { betOutcome } from "@/lib/predict/outcome";
+import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
 import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
@@ -33,6 +35,7 @@ import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
 import { PendingPacks } from "./PendingPacks";
+import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { Tile } from "./Tile";
@@ -203,6 +206,7 @@ export function CardsScreen() {
   // The bets whose Loan is closed (repaid, or the Card sold): nothing on the chain points to them, so they are found in what
   // this browser remembers and keep a row of their own until they are over.
   const owner = wallet?.address;
+  const [walletSides, setWalletSides] = useState<{ owner: string; closed: ClosedSides }>();
   const loose: PlacedBet[] = useMemo(
     () =>
       owner && yours
@@ -266,7 +270,20 @@ export function CardsScreen() {
       const base = { card: item.card.address, name: item.card.name, imageUrl: item.card.imageUrl, value };
       const trade = item.loan.state === "drawn" ? loadTrade(refOf(item.loan)) : undefined;
       const bet = item.loan.state === "drawn" && !trade ? loadBet(refOf(item.loan)) : undefined;
-      if (bet && bet.kind !== "failed") {
+      const pm = item.loan.state === "drawn" ? remembered(refOf(item.loan)) : null;
+      if (pm) {
+        out.push({
+          ...base,
+          kind: "bet",
+          owed: item.loan.principal + item.loan.fee,
+          deadline: item.loan.deadline,
+          pnl: undefined,
+          over:
+            !!pm.claim || (walletSides?.owner === owner && !!walletSides?.closed[`${pm.market}:${pm.side}`]),
+          question: pm.title,
+          outcome: { label: pm.side.toUpperCase(), tone: outcomeTone(pm.side) },
+        });
+      } else if (bet && bet.kind !== "failed") {
         const sum = betSummary(bet);
         out.push({
           ...base,
@@ -311,6 +328,28 @@ export function CardsScreen() {
       });
     }
     const sales = owner ? readSold(browserStore(), owner) : [];
+    for (const { ref, position } of owner ? positionsFor(owner) : []) {
+      if (yours.loans.some((l) => l.loan.card === ref.card && l.loan.loanNumber === ref.loanNumber)) continue;
+      const name =
+        out.find((row) => row.card === ref.card)?.name ??
+        sales.find((r) => r.card === ref.card)?.name ??
+        "Prediction";
+      const ended =
+        walletSides?.owner === owner ? walletSides?.closed[`${position.market}:${position.side}`] : undefined;
+      const over = !!position.claim || !!ended;
+      if (!listsClosedPosition(position, over, Math.floor(Date.now() / 1000))) continue;
+      out.push({
+        kind: "loose-bet",
+        ...ref,
+        name,
+        value: 0n,
+        question: position.title,
+        outcome: { label: position.side.toUpperCase(), tone: outcomeTone(position.side) },
+        pnl: undefined,
+        status: position.claim ? "Claimed" : (ended ?? "View position"),
+        over,
+      });
+    }
     for (const bet of loose) {
       const seen = looseReads[`${bet.card}:${bet.loanNumber}`];
       // Not read yet: listed, with no figure. Read and over for days: no longer listed.
@@ -332,7 +371,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices, betPnl, practiceDone, loose, looseReads, owner]);
+  }, [yours, prices, betPnl, practiceDone, loose, looseReads, owner, walletSides]);
 
   // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
   // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
@@ -412,6 +451,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
+        {owner && <PmWalletPositions owner={owner} onRead={setWalletSides} />}
         <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
         {collectError ? (
           <p className="error" role="alert">
@@ -467,7 +507,13 @@ export function CardsScreen() {
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}
-                value={`${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`}
+                value={
+                  rows.some(
+                    (r) => (r.kind === "bet" || r.kind === "loose-bet") && r.pnl === undefined && !r.over,
+                  )
+                    ? "—"
+                    : `${positionsState === "profit" ? "+" : positionsState === "loss" ? "\u2212" : ""}${cents(positions < 0n ? -positions : positions)}`
+                }
               />
             </div>
             {fromPacks}

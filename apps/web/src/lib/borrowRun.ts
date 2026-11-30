@@ -3,7 +3,7 @@ import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
-import type { LimitsRead } from "./chain";
+import { type LimitsRead, sendAndConfirm } from "./chain";
 import { NETWORK } from "./config";
 import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
@@ -41,7 +41,7 @@ export type BorrowOutcome =
   /** The Loan paid out: the trade it opened, or the bet it placed. */
   | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined }
   /** The Loan paid out but the bet was not placed: `retry` is what placing it again needs. */
-  | { ok: true; betFailed: string; retry: { loanNumber: bigint; pick: BetPick; title: string } }
+  | { ok: true; betFailed: string; retry?: { loanNumber: bigint; pick: BetPick; title: string } }
   /**
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
    * was shown a bet's new terms before the Loan and said no, so nothing was borrowed. `stopped`: the Player pressed Back
@@ -334,6 +334,24 @@ export async function runBorrow(input: {
       }
       choice = { ...choice, pick: checked.pick };
     }
+    const pmOrder =
+      "pm" in choice
+        ? {
+            kind: "buy" as const,
+            market: choice.pm.market,
+            side: choice.pm.side,
+            owner: wallet.address,
+            amount: Number(choice.principal),
+            minimum: choice.pm.minimum,
+          }
+        : undefined;
+    if (pmOrder) {
+      const { DEV_LOAN, MAIN_USDC } = await import("./pm/market");
+      if (early.deps.config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
+        throw new Error("The Loan currency cannot fund this market.");
+      const { prepare } = await import("./pm/position");
+      await prepare(pmOrder);
+    }
     if (!resume) {
       signal?.throwIfAborted();
       onProgress({ step: "secure", approving: true });
@@ -407,6 +425,38 @@ export async function runBorrow(input: {
     );
     const ref = { card, loanNumber: loan.loanNumber };
     saveLoanReceipt(ref, "borrow", borrowSignature);
+    if ("pm" in choice) {
+      const { buyForLoan, prepare } = await import("./pm/position");
+      onProgress({ step: "place", approving: true });
+      const swap = await buyForLoan(
+        ref,
+        {
+          market: choice.pm.market,
+          side: choice.pm.side,
+          title: choice.pm.title,
+          end: choice.pm.end,
+          owner: wallet.address,
+        },
+        {
+          sign: async () => {
+            if (!pmOrder) throw new Error("Market details are unavailable.");
+            const order = await prepare(pmOrder);
+            return { bytes: await wallet.signTransaction(order.wire), lastValid: order.lastValidBlockHeight };
+          },
+          send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
+        },
+      );
+      if (swap.placed) return { ok: true };
+      if (!swap.maybe && input.left?.()) {
+        return { ok: false, deposited: true, message: "The borrow was stopped.", stopped: true };
+      }
+      return {
+        ok: true,
+        betFailed: swap.maybe
+          ? "Your Loan is open. We could not confirm the swap: it may have gone through. Check your position on the Card."
+          : `Your Loan is open and the ${formatUsdc(choice.principal)} is in your wallet. The swap was not made. Repay the Loan to take your Card back.`,
+      };
+    }
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.
