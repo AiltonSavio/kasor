@@ -50,7 +50,7 @@ describe("the info popover at the screen's right edge", () => {
     await act(async () => root.render(<Info label="the figures">Facts</Info>));
     await act(async () => (host.querySelector(".info-btn") as HTMLElement).click());
     const pop = host.querySelector<HTMLElement>(".info-pop");
-    // button at 322; the popover's left is placed so that 322 + left = 390 - 12 - 300 = 78
-    expect(322 + Number.parseFloat(pop?.style.left ?? "NaN")).toBe(78);
+    // The 300px box ends 12px before the 390px viewport edge.
+    expect(Number.parseFloat(pop?.style.left ?? "NaN")).toBe(78);
   });
 });

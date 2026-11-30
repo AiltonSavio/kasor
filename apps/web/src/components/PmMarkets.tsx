@@ -3,34 +3,39 @@ import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { type Market, marketQuote, type PmPick, type PmSide } from "@/lib/pm/market";
-import { fetchMarkets } from "@/lib/pm/markets";
+import type { TicketSelection } from "@/lib/ticketAddress";
 import { Button } from "./Button";
 
 export function PmMarkets({
+  selection,
+  onSelect,
   amount,
   deadline,
   fee,
   disabled,
   onBuy,
 }: {
+  selection: Extract<TicketSelection, { tab: "predictions" }>;
+  onSelect: (next: Extract<TicketSelection, { tab: "predictions" }>) => void;
   amount?: bigint;
   deadline?: bigint;
   fee?: bigint;
   disabled: boolean;
   onBuy: (pick: PmPick) => void;
 }) {
-  const [markets, setMarkets] = useState<Market[]>();
+  const [feed, setFeed] = useState<{ markets: Market[]; closed?: string[] }>();
+  const markets = feed?.markets;
   const [error, setError] = useState(false);
-  const [selected, setSelected] = useState("");
-  const [side, setSide] = useState<PmSide>("yes");
+  const { market: selected, side } = selection;
   useEffect(() => {
     const controller = new AbortController();
     async function refresh() {
       try {
-        const listed = await fetchMarkets(controller.signal);
+        const res = await fetch("/api/pm/markets", { signal: controller.signal, cache: "no-store" });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
         if (!controller.signal.aborted) {
-          setMarkets(listed);
-          setSelected((current) => current || listed[0]?.market || "");
+          setFeed(data);
           setError(false);
         }
       } catch {
@@ -44,20 +49,27 @@ export function PmMarkets({
       clearInterval(id);
     };
   }, []);
-  const market = markets?.find((m) => m.market === selected);
+  const closed = !!selected && feed?.closed?.includes(selected);
+  const market = markets?.find((m) => m.market === selected) ?? (closed ? undefined : markets?.[0]);
+  useEffect(() => {
+    if (market && market.market !== selected) onSelect({ tab: "predictions", market: market.market, side });
+  }, [market, selected, side, onSelect]);
   if (error) return <p role="status">Markets could not be read. Trying again shortly.</p>;
-  if (!markets?.length) return <p role="status">{markets ? "No open Kasor markets." : "Reading markets…"}</p>;
-  if (!market)
+  if (closed)
     return (
       <div className="predict-detail">
-        <p>Your selected market is no longer open. Select another market.</p>
-        {markets.map((m) => (
-          <Button key={m.market} onClick={() => setSelected(m.market)}>
+        <p role="status">
+          Your selected market has closed.{" "}
+          {markets?.length ? "Select another market." : "No open Kasor markets."}
+        </p>
+        {markets?.map((m) => (
+          <Button key={m.market} onClick={() => onSelect({ ...selection, market: m.market })}>
             {m.title}
           </Button>
         ))}
       </div>
     );
+  if (!market) return <p role="status">{markets ? "No open Kasor markets." : "Reading markets…"}</p>;
   const now = Math.floor(Date.now() / 1000);
   const quote = (s: PmSide) => {
     try {
@@ -72,7 +84,7 @@ export function PmMarkets({
     <section className="predict-detail pm-markets" aria-label="Prediction">
       <label className="pm-market-label">
         Market{" "}
-        <select value={market.market} onChange={(e) => setSelected(e.target.value)}>
+        <select value={market.market} onChange={(e) => onSelect({ ...selection, market: e.target.value })}>
           {markets?.map((m) => (
             <option key={m.market} value={m.market}>
               {m.title}
@@ -83,7 +95,12 @@ export function PmMarkets({
       <p>Market closes {formatDeadline(BigInt(market.end))}. Kasor posts the result after close.</p>
       <div className="ticket-actions">
         {(["yes", "no"] as const).map((s) => (
-          <Button size="chip" selected={s === side} key={s} onClick={() => setSide(s)}>
+          <Button
+            size="chip"
+            selected={s === side}
+            key={s}
+            onClick={() => onSelect({ ...selection, market: market.market, side: s })}
+          >
             {s.toUpperCase()} {quotes[s] ? `${(100 * quotes[s].price).toFixed(1)}¢` : ""}
           </Button>
         ))}

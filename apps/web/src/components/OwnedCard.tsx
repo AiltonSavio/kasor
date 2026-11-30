@@ -2,7 +2,7 @@
 
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { feeFor } from "@/lib/borrow";
 import { type BorrowOutcome, continueAfter, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
@@ -28,6 +28,7 @@ import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
+import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
 import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
 import { usePurchases } from "@/lib/usePurchases";
@@ -61,6 +62,8 @@ import { useWallet } from "./WalletContext";
  */
 export function OwnedCard({
   reveal,
+  selection,
+  checkingTicket,
   resume,
   borrowable,
   onChanged,
@@ -69,6 +72,8 @@ export function OwnedCard({
   bets,
 }: {
   reveal: Reveal;
+  selection?: TicketSelection;
+  checkingTicket?: boolean;
   /** The bets placed with this Card on Loans that are now closed, each with the way to its own screen. */
   bets?: React.ReactNode;
   resume: boolean;
@@ -87,7 +92,20 @@ export function OwnedCard({
 
   const router = useRouter();
   const [limits, setLimits] = useState<LimitsRead>();
-  const [sheet, setSheet] = useState(false);
+  const card = reveal.card.address;
+  const openedFromCard = useRef<"borrow" | "continue" | undefined>(undefined);
+  const select = useCallback(
+    (next: TicketSelection) => {
+      window.history.replaceState(
+        { ticketFrom: window.history.state?.ticketFrom },
+        "",
+        ticketPath(card, next),
+      );
+    },
+    [card],
+  );
+  const previousChoice = useRef<TicketSelection>(undefined);
+  const [limitsFailed, setLimitsFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cannotBorrow, setCannotBorrow] = useState<string>();
   // Set once when this Card's screen opens straight after its rip (the purchase leaves a one-time flag); it holds while the
@@ -147,11 +165,17 @@ export function OwnedCard({
   const inCustody = resume || depositedHere;
   // Stops a borrow that waits for Collector Crypt's fresh price: Back on the wait, or this screen closing.
   const stopRun = useRef<AbortController>(undefined);
-  useEffect(() => () => stopRun.current?.abort(), []);
   // One borrow at a time: Continue pressed twice, or racing the automatic retry, starts one run.
   const running = useRef(false);
   // Each borrow (and each bet again) has a number; leaving a wait that never settles moves it on, so the old run changes nothing.
   const borrowGen = useRef(0);
+  useEffect(
+    () => () => {
+      borrowGen.current++;
+      stopRun.current?.abort();
+    },
+    [],
+  );
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
@@ -169,28 +193,47 @@ export function OwnedCard({
       .catch(() => undefined);
   }, [reveal.packType, reveal.card.address]);
   useEffect(() => {
-    readLimits().then(setLimits, () => undefined);
+    readLimits().then(setLimits, () => setLimitsFailed(true));
   }, []);
 
   /** The ticket opens on the chain's own limits: when they could not be read yet, they are asked for again first. */
   const [readingTerms, setReadingTerms] = useState(false);
-  const openTicket = async () => {
+  const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
-    if (limits) return setSheet(true);
     if (readingTerms) return;
-    setReadingTerms(true);
     setError(undefined);
-    try {
-      setLimits(await readLimits());
-      setSheet(true);
-    } catch {
-      setError(LIMITS_UNREAD);
-    } finally {
-      setReadingTerms(false);
+    if (!limits) {
+      setReadingTerms(true);
+      try {
+        setLimits(await readLimits());
+        setLimitsFailed(false);
+      } catch {
+        setLimitsFailed(true);
+        setError(LIMITS_UNREAD);
+        return;
+      } finally {
+        setReadingTerms(false);
+      }
     }
+    if (!replace) openedFromCard.current = inCustody ? "continue" : "borrow";
+    const path = ticketPath(card, choice);
+    if (replace) router.replace(path);
+    else router.push(path);
   };
+  // Only Continue on a deposited Card can resume its Loan. Pasting or reloading its ticket shows the Card.
+  const rejectDeposit = !!selection && inCustody && openedFromCard.current !== "continue";
+  useEffect(() => {
+    if (rejectDeposit) router.replace(cardPath(card));
+    if (!selection) openedFromCard.current = undefined;
+    else if (openedFromCard.current && window.history.state?.ticketFrom !== card) {
+      // Preserve the origin on this history entry across reload, so the arrow also leaves Forward intact.
+      window.history.replaceState({ ...window.history.state, ticketFrom: card }, "");
+    }
+  }, [rejectDeposit, selection, router, card]);
 
-  const card = reveal.card.address;
+  const returnToTicket = () => {
+    if (!inCustody && previousChoice.current && !cannotBorrow) void openTicket(previousChoice.current, true);
+  };
 
   const action = useActionRun();
   const finishSale = useRef<() => void>(undefined);
@@ -279,7 +322,6 @@ export function OwnedCard({
       setBusy(false);
       onWaiting?.(false); // the Card's own read must be allowed to land: this hand-over is by a read
       void handOverToCard({
-        closeTicket: () => setSheet(false),
         navigate: () => router.replace(cardPath(card)),
         reload: async () => onChanged(),
         closeWait: () => setWait(undefined),
@@ -343,7 +385,6 @@ export function OwnedCard({
   // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
   // Return the Card: the words of every such stop name Continue.
   const landDeposited = async () => {
-    setSheet(false);
     if (inCustody) return;
     setDepositedHere(true);
     // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
@@ -354,6 +395,10 @@ export function OwnedCard({
   const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
     if (!wallet || !limits || running.current) return;
     running.current = true;
+    if (selection) {
+      previousChoice.current = selection;
+      router.replace(cardPath(card));
+    }
     const mine = ++borrowGen.current;
     try {
       await runOnce(wallet, limits, choice, retried, () => borrowGen.current === mine);
@@ -419,6 +464,7 @@ export function OwnedCard({
       return;
     }
     if (!outcome.ok && outcome.cancelled) {
+      returnToTicket();
       // The Player saw the bet's new terms and said no before anything was borrowed: back to the ticket as it was.
       setWait(undefined);
       return;
@@ -434,7 +480,6 @@ export function OwnedCard({
       // the ticket's figures are stale: it closes, and opens again only on limits read afresh
       setWait((w) => (w ? { ...w, newTerms: true } : w));
       setLimits(undefined);
-      setSheet(false);
     }
     // one automatic retry per borrow: refused again, the price may keep running out (a clock far off), so Continue decides
     const freshPriceAt = retried ? undefined : outcome.freshPriceAt;
@@ -463,7 +508,6 @@ export function OwnedCard({
   /** The Loan paid out: on to the live Card, with Repay or Give up when the Player chose one on the wait. */
   const goToCard = (then?: "repay" | "giveup") =>
     void handOverToLoan({
-      closeTicket: () => setSheet(false),
       navigate: () => router.replace(cardPath(card)),
       showLoan: () => onLoanOpen(then),
       closeWait: () => setWait(undefined),
@@ -504,6 +548,7 @@ export function OwnedCard({
           onClick: () => {
             stopRun.current?.abort();
             setWait(undefined);
+            if (w.state.phase === "failed") returnToTicket();
           },
         };
     }
@@ -538,6 +583,7 @@ export function OwnedCard({
         setWait(undefined);
         if (at === "place") goToCard();
         else if (at === "borrow") void landDeposited();
+        else returnToTicket();
       }}
       onFreshPrice={
         wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>, true) : undefined
@@ -557,33 +603,49 @@ export function OwnedCard({
     );
   }
 
-  const closeSheet = () => {
-    if (busy) return; // the Deposit and the loan are under way: the ticket stays until they finish
-    setError(undefined);
-    setSheet(false);
-  };
-  if (sheet && limits) {
+  if (wait)
     return (
       <>
-        <TradeTicket
-          reveal={reveal}
-          limits={limits.limits}
-          busy={busy}
-          error={error}
-          cannotBorrow={cannotBorrow}
-          onBorrow={borrow}
-          onBack={closeSheet}
-        />
-        <BetConfirm confirm={confirm} />
         {waitLayer}
+        <BetConfirm confirm={confirm} />
       </>
+    );
+  if (selection && !rejectDeposit) {
+    if (!limits || (!inCustody && arriving) || checkingTicket)
+      return (
+        <main className="screen" aria-live="polite">
+          {limitsFailed ? (
+            <>
+              <p>{LIMITS_UNREAD}</p>
+              <Button onClick={() => void openTicket(selection, true)}>Try again</Button>
+            </>
+          ) : (
+            <p>Opening the Borrow ticket…</p>
+          )}
+        </main>
+      );
+    return (
+      <TradeTicket
+        reveal={reveal}
+        limits={limits.limits}
+        busy={busy}
+        error={error}
+        cannotBorrow={cannotBorrow}
+        selection={selection}
+        onSelect={select}
+        onBorrow={borrow}
+        onBack={() => {
+          setError(undefined);
+          if (window.history.state?.ticketFrom === card) router.back();
+          else router.replace(cardPath(card));
+        }}
+      />
     );
   }
 
   if (inCustody) {
     return (
       <main className="screen">
-        {waitLayer}
         <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
           <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
         </Stage>
@@ -612,7 +674,6 @@ export function OwnedCard({
 
   return (
     <>
-      {waitLayer}
       <ActionWait action={action} card={reveal.card} />
       <OwnedScreen
         reveal={reveal}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   amountAtStep,
   chipActive,
@@ -50,6 +50,7 @@ import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
+import { defaultPerps, defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
 import { tradeQuote } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { useMarketPrices } from "@/lib/useMarketPrices";
@@ -121,6 +122,8 @@ export function TradeTicket({
   onBorrow,
   onBack,
   preview,
+  selection,
+  onSelect,
 }: {
   reveal: Reveal;
   limits: Limits;
@@ -130,6 +133,8 @@ export function TradeTicket({
   cannotBorrow?: string;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
+  selection?: TicketSelection;
+  onSelect?: (selection: TicketSelection) => void;
   /** Dev pages only: fixed data for the Predictions tab, so its states can be seen without the network. */
   preview?: {
     tab?: Tab;
@@ -147,9 +152,13 @@ export function TradeTicket({
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
   // the new one fades in, so the two never jump past each other (round 19).
-  const [tab, setTabNow] = useState<Tab>(preview?.tab ?? "perps");
-  const [chosenTab, setChosenTab] = useState<Tab>(tab);
-  const swap = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [fixtureSelection, setFixtureSelection] = useState<TicketSelection>(
+    preview?.tab === "predictions" ? defaultPredictions : defaultPerps,
+  );
+  const choice = selection ?? fixtureSelection;
+  const choose = onSelect ?? setFixtureSelection;
+  const chosenTab = choice.tab;
+  const [tab, setTabNow] = useState<Tab>(chosenTab);
   // The amount borrowed is the amount traded or bet, so each tab raises the Loan's lowest to its own smallest: $10 of
   // collateral for a perp, the smallest order for a prediction.
   const rangeFor = (t: Tab) =>
@@ -166,21 +175,19 @@ export function TradeTicket({
   const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
   const [strikeId, setStrikeId] = useState<string>();
   const [outcomeKey, setOutcomeKey] = useState<string | undefined>(preview?.outcomeKey);
-  const setTab = useCallback((next: Tab) => {
-    clearTimeout(swap.current);
-    setChosenTab(next);
+  const setTab = (next: Tab) => {
+    choose(next === "perps" ? defaultPerps : defaultPredictions);
+    setEventId(undefined);
+    setOutcomeKey(undefined);
+  };
+  useEffect(() => {
+    if (chosenTab === tab) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    swap.current = setTimeout(
-      () => {
-        setTabNow(next);
-        setEventId(undefined);
-        setOutcomeKey(undefined);
-      },
-      reduce ? 0 : PANEL_OUT_MS,
-    );
-  }, []);
-  useEffect(() => () => clearTimeout(swap.current), []);
-  const [market, setMarket] = useState<MarketKey>(DEFAULT_MARKET);
+    const timer = setTimeout(() => setTabNow(chosenTab), reduce ? 0 : PANEL_OUT_MS);
+    return () => clearTimeout(timer);
+  }, [chosenTab, tab]);
+  const perps = choice.tab === "perps" ? choice : undefined;
+  const market = perps?.market ?? DEFAULT_MARKET;
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
   const [amountText, setAmountText] = useState(() => {
@@ -588,7 +595,7 @@ export function TradeTicket({
                       aria-pressed={m === market}
                       className={m === market ? "market-chip on" : "market-chip"}
                       disabled={busy}
-                      onClick={() => setMarket(m)}
+                      onClick={() => perps && choose({ ...perps, market: m })}
                     >
                       <span className="market-name">
                         <MarketLogo market={m} size={22} />
@@ -625,23 +632,27 @@ export function TradeTicket({
           {tab === "perps" || !preview || cannotBorrow !== undefined ? amountArea : null}
 
           {tab === "predictions" && !preview ? (
-            <PmMarkets
-              amount={principal}
-              deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
-              fee={summary?.fee}
-              disabled={
-                busy || !!cannotBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
-              }
-              onBuy={(pm) => {
-                if (principal !== undefined && summary?.deadline.ok)
-                  onBorrow({
-                    pm,
-                    principal,
-                    minDeadline: summary.deadline.deadline,
-                    ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
-                  });
-              }}
-            />
+            choice.tab === "predictions" && (
+              <PmMarkets
+                selection={choice}
+                onSelect={choose}
+                amount={principal}
+                deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
+                fee={summary?.fee}
+                disabled={
+                  busy || !!cannotBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
+                }
+                onBuy={(pm) => {
+                  if (principal !== undefined && summary?.deadline.ok)
+                    onBorrow({
+                      pm,
+                      principal,
+                      minDeadline: summary.deadline.deadline,
+                      ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
+                    });
+                }}
+              />
+            )
           ) : tab === "predictions" ? (
             <div className={selected ? "predict-split has-event" : "predict-split"}>
               <PredictionList
@@ -839,11 +850,22 @@ export function TradeTicket({
               ) : null}
               {perpsTooSmall ? null : tab === "perps" ? (
                 <div className="ticket-actions">
-                  <Button variant="up" disabled={!canAct} onClick={() => start("long")}>
-                    Long
-                  </Button>
-                  <Button variant="down" disabled={!canAct} onClick={() => start("short")}>
-                    Short
+                  <Segmented
+                    label="Trade side"
+                    value={perps?.side ?? "long"}
+                    onChange={(side) => choose({ tab: "perps", market, side })}
+                    disabled={busy}
+                    options={[
+                      { value: "long", label: "Long" },
+                      { value: "short", label: "Short" },
+                    ]}
+                  />
+                  <Button
+                    variant={perps?.side === "short" ? "down" : "up"}
+                    disabled={!canAct || !perps}
+                    onClick={() => perps && start(perps.side)}
+                  >
+                    Open {perps?.side === "short" ? "short" : "long"}
                   </Button>
                 </div>
               ) : !preview ? null : selected ? (

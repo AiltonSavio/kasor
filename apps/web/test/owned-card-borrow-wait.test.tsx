@@ -9,10 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { BorrowOutcome, runBorrow as RunBorrow } from "../src/lib/borrowRun";
 import type { Reveal } from "../src/lib/flow";
+import { currentAddress, navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
 type RunInput = Parameters<typeof RunBorrow>[0];
 const hoisted = vi.hoisted(() => ({
-  replace: vi.fn(),
   runs: [] as { input: unknown; resolve: (o: unknown) => void }[],
 }));
 
@@ -25,6 +25,7 @@ vi.mock("../src/lib/borrowRun", async (importActual) => ({
       }),
   ),
 }));
+vi.mock("../src/lib/usePurchases", () => ({ usePurchases: () => ({ purchases: [] }) }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   readLimits: vi.fn(async () => ({ limits: SPEC_LIMITS, source: "chain" })),
@@ -35,7 +36,12 @@ vi.mock("../src/components/WalletContext", () => ({
     openConnect: vi.fn(),
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: hoisted.replace }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: (path: string) => navigate(path),
+    replace: navigate,
+  }),
+}));
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 vi.mock("../src/components/OwnedScreen", () => ({
   OwnedScreen: (p: { onBorrow?: () => void }) => (
@@ -78,8 +84,6 @@ vi.mock("../src/components/TradeTicket", () => ({
   ),
 }));
 
-const { OwnedCard } = await import("../src/components/OwnedCard");
-
 const REVEAL: Reveal = {
   packType: "onepiece_25",
   buyback: 150_000_000n,
@@ -112,7 +116,7 @@ const lastRun = () => hoisted.runs.at(-1) as { input: RunInput; resolve: (o: Bor
 const show = async (resume: boolean) => {
   await act(async () =>
     root.render(
-      <OwnedCard
+      <RoutedOwnedCard
         reveal={REVEAL}
         resume={resume}
         borrowable
@@ -132,6 +136,7 @@ const startBorrow = async (resume: boolean, button = "Long") => {
 };
 
 beforeEach(() => {
+  navigate("/");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   vi.setSystemTime(1_800_000_000_000);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -140,7 +145,6 @@ beforeEach(() => {
     vi.fn(async () => Response.json({ packs: [] })),
   );
   hoisted.runs.length = 0;
-  hoisted.replace.mockClear();
   onLoanOpen.mockClear();
   onWaiting.mockClear();
   onChanged = vi.fn(async () => {});
@@ -273,13 +277,13 @@ describe("the borrow result", () => {
       expect(dialogStatus()).toBe(status);
       expect(announcements).toEqual([result]);
       expect(onWaiting).toHaveBeenLastCalledWith(true);
-      expect(hoisted.replace).not.toHaveBeenCalled();
+      expect(currentAddress()).toBe(`/cards/${REVEAL.card.address}`);
       expect(onLoanOpen).not.toHaveBeenCalled();
 
       await press(action);
       await act(async () => vi.advanceTimersByTime(60_000));
       expect(onLoanOpen.mock.calls).toEqual([[destination]]);
-      expect(hoisted.replace.mock.calls).toEqual([[`/cards/${REVEAL.card.address}`]]);
+      expect(currentAddress()).toBe(`/cards/${REVEAL.card.address}`);
     },
   );
 });

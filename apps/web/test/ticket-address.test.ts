@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { MARKET_KEYS } from "../src/lib/markets";
+import { parseTicketSelection, type TicketSelection, ticketPath } from "../src/lib/ticketAddress";
+
+const pm = "So11111111111111111111111111111111111111112";
+const parse = (query: string) => parseTicketSelection(new URLSearchParams(query));
+
+describe("the Borrow ticket address", () => {
+  const roundTrip = (choice: TicketSelection) => {
+    const url = new URL(ticketPath("my card", choice), "https://kasor.test");
+    expect(url.pathname).toBe("/cards/my%20card/trade");
+    expect(parseTicketSelection(url.searchParams)).toEqual(choice);
+  };
+  for (const market of MARKET_KEYS) {
+    for (const side of ["long", "short"] as const) {
+      it(`remembers ${side} ${market}`, () => roundTrip({ tab: "perps", market, side }));
+    }
+  }
+  for (const side of ["yes", "no"] as const) {
+    it(`remembers the prediction market and ${side}`, () =>
+      roundTrip({ tab: "predictions", market: pm, side }));
+  }
+  it("opens Predictions without a market while the open markets are being read", () => {
+    roundTrip({ tab: "predictions", side: "yes" });
+  });
+  it("defaults each unknown choice independently", () => {
+    expect(parse("tab=nope&market=BTC&side=short")).toEqual({ tab: "perps", market: "BTC", side: "short" });
+    expect(parse("market=constructor&side=yes")).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse("tab=predictions&market=SOL&side=short")).toEqual({ tab: "predictions", side: "yes" });
+    expect(parse(`tab=predictions&market=${pm}&side=long`)).toEqual({
+      tab: "predictions",
+      market: pm,
+      side: "yes",
+    });
+  });
+});
