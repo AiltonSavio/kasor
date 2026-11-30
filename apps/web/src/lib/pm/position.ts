@@ -1,8 +1,7 @@
-import { sendAndConfirm } from "../chain";
+import { mayHaveLanded, sendAndConfirm } from "../chain";
 import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
-import { SendMaybeLanded } from "../rpcRetry";
 import type { AppWallet } from "../wallet/types";
 import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
@@ -53,7 +52,7 @@ export function positionsFor(owner: string) {
 /**
  * The swap a Loan pays for. The position is remembered when the chain confirms the swap. A swap that was never signed
  * (declined, the market unreadable, or the Player left the wait) or that the chain refused reached nothing, so nothing is
- * remembered. Only a send whose answer was lost may still have landed: the position is then remembered without its swap, and
+ * remembered. Only a send whose answer was lost, or whose confirmation never came, may still have landed: the position is then remembered without its swap, and
  * the Card settles it from the wallet's balance.
  */
 export async function buyForLoan<Signed>(
@@ -66,7 +65,7 @@ export async function buyForLoan<Signed>(
     remember(ref, { ...position, signature });
     return { placed: true, signature };
   } catch (e) {
-    const maybe = e instanceof SendMaybeLanded;
+    const maybe = mayHaveLanded(e);
     if (maybe) remember(ref, position);
     return { placed: false, maybe };
   }

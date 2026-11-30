@@ -35,14 +35,20 @@ import { saveLoanReceipt } from "./receipts";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import { type CardInfo, fetchCardInfo } from "./useYours";
-import type { WaitProgress, WaitStep } from "./wait";
+import type { FailedWords, WaitProgress, WaitStep } from "./wait";
 import type { AppWallet } from "./wallet/types";
 
 export type BorrowOutcome =
   /** The Loan paid out: the trade it opened, or the bet it placed. */
   | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined }
   /** The Loan paid out but the bet was not placed: `retry` is what placing it again needs. */
-  | { ok: true; betFailed: string; retry?: { loanNumber: bigint; pick: BetPick; title: string } | SwapRetry }
+  | {
+      ok: true;
+      betFailed: string;
+      retry?: { loanNumber: bigint; pick: BetPick; title: string } | SwapRetry;
+      /** Said on the wait in place of its own sentence: the swap may have landed. */
+      words?: FailedWords;
+    }
   /**
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
    * was shown a bet's new terms before the Loan and said no, so nothing was borrowed. `stopped`: the Player pressed Back
@@ -418,11 +424,11 @@ export async function runBorrow(input: {
     saveLoanReceipt(ref, "borrow", borrowSignature);
     if ("pm" in choice) {
       const { buyWithWallet } = await import("./pm/position");
-      const { SWAP_UNCONFIRMED, swapNotMade } = await import("./pm/retry");
+      const { SWAP_UNCONFIRMED, UNCONFIRMED_WORDS, swapNotMade } = await import("./pm/retry");
       onProgress({ step: "place", approving: true });
       const swap = await buyWithWallet(wallet, ref, choice.pm, choice.principal);
       if (swap.placed) return { ok: true };
-      if (swap.maybe) return { ok: true, betFailed: SWAP_UNCONFIRMED };
+      if (swap.maybe) return { ok: true, betFailed: SWAP_UNCONFIRMED, words: UNCONFIRMED_WORDS };
       if (input.left?.()) {
         return { ok: false, deposited: true, message: "The borrow was stopped.", stopped: true };
       }

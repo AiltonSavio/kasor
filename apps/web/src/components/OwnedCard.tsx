@@ -285,7 +285,8 @@ export function OwnedCard({
       const again = await swapAgain({
         retry,
         now: Math.floor(Date.now() / 1000),
-        markets: fetchMarkets,
+        // a list that never answers must not hold the wait: it has no Back while nothing is asked of the wallet
+        markets: () => fetchMarkets(AbortSignal.timeout(15_000)),
         confirm: askBet,
         buy: async (pick) => {
           step({ type: "progress", step: "place", approving: true });
@@ -301,7 +302,7 @@ export function OwnedCard({
         return;
       }
       if (!again.again) setWait((w) => (w ? { ...w, retry: undefined } : w));
-      step({ type: "failed", borrowed: true, message: again.message });
+      step({ type: "failed", borrowed: true, message: again.message, words: again.words });
       return;
     }
     const placed = await runBet({
@@ -408,7 +409,7 @@ export function OwnedCard({
     }
     if (outcome.ok && outcome.betFailed !== undefined) {
       setWait((w) => (w ? { ...w, retry: outcome.retry } : w));
-      step({ type: "failed", borrowed: true, message: outcome.betFailed });
+      step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
       return;
     }
     if (!outcome.ok && outcome.cancelled) {
