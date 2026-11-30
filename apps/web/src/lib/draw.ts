@@ -3,13 +3,14 @@ import type { AttestResult } from "@/server/attestor";
 import { type CustodyQuote, parseCustodyQuote } from "./cc";
 import { fromBase64, sendAndConfirm } from "./chain";
 import { CC_API } from "./config";
-import { keepCustodyQuote } from "./quoteWait";
+import { keepCustodyQuote, noteServerClock } from "./quoteWait";
 import { custodyOf } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
 /** A Quote that names the Card's Custody as the seller: the offer the Settle will need, and the Draw's price. */
 export async function requestCustodyQuote(card: Address): Promise<CustodyQuote> {
   const url = typeof window === "undefined" ? `${CC_API}/api/buyback` : "/api/cc/buyback";
+  const sent = Date.now();
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -19,6 +20,8 @@ export async function requestCustodyQuote(card: Address): Promise<CustodyQuote> 
       sellerProgram: "card-margin",
     }),
   });
+  // our own route answers in the browser: its clock is the Attestor's, which counts the Quote's floor
+  if (typeof window !== "undefined") noteServerClock(res.headers.get("date"), sent, Date.now());
   const quote = parseCustodyQuote(res.status, await res.json().catch(() => ({})));
   // Collector Crypt hands this same Quote back for 10 minutes: the next borrow of this Card goes by when it runs out.
   keepCustodyQuote(card, quote.expiresAt);
@@ -91,6 +94,7 @@ export async function askPreflight(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PREFLIGHT_TIMEOUT_MS);
   try {
+    const sent = Date.now();
     const res = await fetchFn("/api/attest/preflight", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -102,6 +106,7 @@ export async function askPreflight(
         ...(input.card !== undefined ? { card: input.card } : {}),
       }),
     });
+    noteServerClock(res.headers.get("date"), sent, Date.now());
     if (res.status === 404) return { refused: false };
     const body = (await res.json()) as { ok?: unknown; kind?: unknown; reason?: unknown; message?: unknown };
     if (res.ok && body.ok === true) return { refused: false };

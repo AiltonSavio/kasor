@@ -249,9 +249,12 @@ export async function runBorrow(input: {
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, onProgress, signal } = input;
   const clock = input.clock ?? realClock;
+  const offset = () => clock.offsetMs?.() ?? 0;
   const waitForFreshPrice = async (step: WaitStep, at: number) => {
     onProgress({ step, approving: false, freshPriceAt: at });
     await clock.sleep(Math.max(0, at - clock.now()), signal);
+    // the countdown leaves the screen as soon as it is over
+    onProgress({ step, approving: false });
   };
   let { choice } = input;
   const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
@@ -260,26 +263,34 @@ export async function runBorrow(input: {
   try {
     // Everything that can refuse for a reason known now is settled before the Deposit is signed: after it, the Card is in
     // its Custody and the Player has paid, so only a reason that could not be known may stop the borrow.
-    const early = await preflight({
-      player: wallet.address,
-      limits,
-      reveal,
-      choice,
-      loadDeps: input.loadDeps,
-      ask: input.ask,
-      fetchWindowEnd: input.fetchWindowEnd,
-      readCard: input.readCard,
-    });
+    const check = () =>
+      preflight({
+        player: wallet.address,
+        limits,
+        reveal,
+        choice,
+        loadDeps: input.loadDeps,
+        ask: input.ask,
+        fetchWindowEnd: input.fetchWindowEnd,
+        readCard: input.readCard,
+      });
+    let early = await check();
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
     if (!resume) {
       // The Quote this browser was handed last for this Card comes back until it runs out: if it would not outlast the
       // Deposit and the Attestor's floor, wait for the fresh one while the Card is still in the wallet.
-      const kept = keptCustodyQuoteExpiry(card, Math.floor(clock.now() / 1000));
+      const kept = keptCustodyQuoteExpiry(card, Math.floor((clock.now() + offset()) / 1000));
       const at =
         kept === undefined
           ? undefined
-          : freshQuoteAt(kept, clock.now(), QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS);
-      if (at !== undefined) await waitForFreshPrice("secure", at);
+          : freshQuoteAt(kept, clock.now(), QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS, offset());
+      if (at !== undefined) {
+        await waitForFreshPrice("secure", at);
+        // the pool or borrowing itself may have changed during the wait: asked again, still before anything is signed
+        early = await check();
+        if (!early.ok)
+          return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
+      }
     }
     if ("pick" in choice) {
       // The bet is what the Player borrows for, so its terms are asked for again while nothing is owed: if the payout has
@@ -304,7 +315,7 @@ export async function runBorrow(input: {
     onProgress({ step: "borrow", approving: false });
     let quote = await requestCustodyQuote(card);
     for (let asked = 1; asked < QUOTE_ASKS; asked++) {
-      const at = freshQuoteAt(quote.expiresAt, clock.now(), QUOTE_READY_SECS);
+      const at = freshQuoteAt(quote.expiresAt, clock.now(), QUOTE_READY_SECS, offset());
       if (at === undefined) break;
       await waitForFreshPrice("borrow", at);
       onProgress({ step: "borrow", approving: false });
@@ -340,7 +351,7 @@ export async function runBorrow(input: {
         message: plainAttestMessage(attested, "afterDeposit"),
         cannotBorrow: cannotBorrowReason(attested.reason),
         ...(attested.reason === "quote-expired"
-          ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now()) }
+          ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()) }
           : {}),
         ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
       };
@@ -418,7 +429,10 @@ export async function runBorrow(input: {
     }
     return { ok: true, trade: requested };
   } catch (e) {
-    if (isStopped(e)) return { ok: false, deposited, message: "The borrow was stopped.", stopped: true };
+    // only Back stops a run: a wallet that declines throws an AbortError too, and reads as a decline
+    if (isStopped(e) && signal?.aborted) {
+      return { ok: false, deposited, message: "The borrow was stopped.", stopped: true };
+    }
     return { ok: false, deposited, message: describeError(e) };
   }
 }

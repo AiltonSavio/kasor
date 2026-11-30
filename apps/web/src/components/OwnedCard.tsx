@@ -104,6 +104,8 @@ export function OwnedCard({
   // Stops a borrow that waits for Collector Crypt's fresh price: Back on the wait, or this screen closing.
   const stopRun = useRef<AbortController>(undefined);
   useEffect(() => () => stopRun.current?.abort(), []);
+  // One borrow at a time: Continue pressed twice, or racing the automatic retry, starts one run.
+  const running = useRef(false);
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
@@ -233,8 +235,22 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
-  const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"]) => {
-    if (!wallet || !limits) return;
+  /** `retried`: this run is the automatic retry after a spent price; a second refusal then waits for Continue. */
+  const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
+    if (!wallet || !limits || running.current) return;
+    running.current = true;
+    try {
+      await runOnce(wallet, limits, choice, retried);
+    } finally {
+      running.current = false;
+    }
+  };
+  const runOnce = async (
+    wallet: NonNullable<ReturnType<typeof useWallet>["wallet"]>,
+    limits: LimitsRead,
+    choice: Parameters<typeof runBorrow>[0]["choice"],
+    retried: boolean,
+  ) => {
     setBusy(true);
     setError(undefined);
     const amount = formatUsdc(choice.principal);
@@ -263,13 +279,18 @@ export function OwnedCard({
       signal: stop.signal,
     });
     setBusy(false);
+    // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
+    // Return the Card: the words of every such stop name Continue.
+    const landDeposited = async () => {
+      setSheet(false);
+      if (inCustody) return;
+      setDepositedHere(true);
+      // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
+      await Promise.resolve(onChanged()).catch(() => undefined);
+    };
     if (!outcome.ok && outcome.stopped) {
-      // Back while it waited for a fresh price: the wait is closed already; a Card deposited on the way shows as deposited
-      if (outcome.deposited && !inCustody) {
-        setDepositedHere(true);
-        setSheet(false);
-        await Promise.resolve(onChanged()).catch(() => undefined);
-      }
+      // Back while it waited for a fresh price: the wait is closed already
+      if (outcome.deposited) await landDeposited();
       return;
     }
     if (outcome.ok && outcome.betFailed !== undefined) {
@@ -295,15 +316,12 @@ export function OwnedCard({
       setLimits(undefined);
       setSheet(false);
     }
-    step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt: outcome.freshPriceAt });
+    // one automatic retry per borrow: refused again, the price may keep running out (a clock far off), so Continue decides
+    const freshPriceAt = retried ? undefined : outcome.freshPriceAt;
+    step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt });
     setError(outcome.message);
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
-    if (outcome.deposited && !inCustody) {
-      setDepositedHere(true);
-      setSheet(false);
-      // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
-      await Promise.resolve(onChanged()).catch(() => undefined);
-    }
+    if (outcome.deposited) await landDeposited();
   };
 
   const giveBack = async () => {
@@ -389,7 +407,9 @@ export function OwnedCard({
         betRetry: wait.retry !== undefined,
         canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
-      onFreshPrice={wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>) : undefined}
+      onFreshPrice={
+        wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>, true) : undefined
+      }
     />
   ) : null;
 

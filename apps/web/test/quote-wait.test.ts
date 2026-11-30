@@ -10,10 +10,12 @@ const hoisted = vi.hoisted(() => ({
   log: [] as string[],
   quotes: [] as number[],
   attest: vi.fn(),
+  depositError: undefined as unknown,
 }));
 
 vi.mock("../src/lib/txs", () => ({
   deposit: vi.fn(async () => {
+    if (hoisted.depositError) throw hoisted.depositError;
     hoisted.log.push("deposit");
   }),
   custodyOf: vi.fn(async () => "11111111111111111111111111111111"),
@@ -45,14 +47,19 @@ vi.mock("../src/lib/draw", async (importActual) => ({
 
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { type BorrowOutcome, runBorrow } from "../src/lib/borrowRun";
+import { NETWORK } from "../src/lib/config";
 import {
   ATTESTOR_QUOTE_FLOOR_SECS,
+  custodyQuoteKey,
   DEPOSIT_ALLOWANCE_SECS,
   FRESH_AFTER_SECS,
   keepCustodyQuote,
   keptCustodyQuoteExpiry,
   QUOTE_READY_SECS,
+  realClock,
+  serverClockOffset,
 } from "../src/lib/quoteWait";
+import { DECLINED } from "../src/lib/rpcRetry";
 import type { WaitProgress } from "../src/lib/wait";
 
 const CARD = "So11111111111111111111111111111111111111112";
@@ -60,8 +67,11 @@ const PLAYER = "11111111111111111111111111111111";
 const T0 = 1_800_000_000; // unix seconds when the run starts
 
 let nowMs = T0 * 1000;
+/** How far the server's clock is ahead of this browser's, in ms. */
+let offset = 0;
 const clock = {
   now: () => nowMs,
+  offsetMs: () => offset,
   sleep: vi.fn(async (ms: number, signal?: AbortSignal) => {
     if (signal?.aborted) throw new DOMException("stopped", "AbortError");
     hoisted.log.push(`sleep ${ms}`);
@@ -77,7 +87,14 @@ const reveal = () =>
     packType: "onepiece_25",
   }) as never;
 
-const run = (opts: { resume?: boolean; progress?: WaitProgress[]; signal?: AbortSignal } = {}) =>
+const run = (
+  opts: {
+    resume?: boolean;
+    progress?: WaitProgress[];
+    signal?: AbortSignal;
+    ask?: () => Promise<never>;
+  } = {},
+) =>
   runBorrow({
     wallet: { name: "Demo wallet", address: PLAYER as never, signTransaction: vi.fn() } as never,
     limits: { limits: SPEC_LIMITS, source: "chain" },
@@ -85,7 +102,7 @@ const run = (opts: { resume?: boolean; progress?: WaitProgress[]; signal?: Abort
     resume: opts.resume ?? false,
     choice: { principal: 10_000_000n, minDeadline: 0n, market: "SOL", side: "long", leverage: 3 } as never,
     onProgress: (p) => opts.progress?.push(p),
-    ask: async () => ({ refused: false }),
+    ask: opts.ask ?? (async () => ({ refused: false })),
     loadDeps: async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never }),
     readCard: async () =>
       ({ standard: "pnft", borrowable: true, address: CARD, name: "Shanks", owner: PLAYER }) as never,
@@ -102,6 +119,8 @@ beforeEach(() => {
     return { ok: false, kind: "refused", reason: "paused", message: "STOP_AT_ATTEST" };
   });
   clock.sleep.mockClear();
+  hoisted.depositError = undefined;
+  offset = 0;
   nowMs = T0 * 1000;
   localStorage.clear();
 });
@@ -111,7 +130,7 @@ describe("the waits follow the Attestor's floor", () => {
   it("keeps the browser's floor equal to the Attestor's own", async () => {
     const { QUOTE_MIN_LIFETIME_SECS } = await import("@card-margin/service");
     expect(ATTESTOR_QUOTE_FLOOR_SECS).toBe(QUOTE_MIN_LIFETIME_SECS);
-    expect(QUOTE_READY_SECS).toBeGreaterThan(ATTESTOR_QUOTE_FLOOR_SECS);
+    expect(QUOTE_READY_SECS).toBe(ATTESTOR_QUOTE_FLOOR_SECS + 30);
   });
 });
 
@@ -125,7 +144,9 @@ describe("a Quote this browser knows is nearly spent is waited out before the De
     expect(hoisted.log).toEqual([`sleep ${waitMs}`, "deposit", `quote ${T0 + 646}`, `attest ${T0 + 646}`]);
     // the wait is on screen with the moment the fresh price is ready, then the Deposit is asked for as before
     expect(progress[0]).toEqual({ step: "secure", approving: false, freshPriceAt: (T0 + 46) * 1000 });
-    expect(progress[1]).toEqual({ step: "secure", approving: true });
+    // the countdown leaves the screen as soon as it is over, not when the wallet is asked (no "Ready in 0 s" meanwhile)
+    expect(progress[1]).toEqual({ step: "secure", approving: false });
+    expect(progress[2]).toEqual({ step: "secure", approving: true });
   });
 
   it("a kept Quote with enough left for the Deposit and the loan goes on at once", async () => {
@@ -149,7 +170,7 @@ describe("a Quote this browser knows is nearly spent is waited out before the De
     hoisted.quotes.push(T0 + 600);
     await run();
     expect(clock.sleep).not.toHaveBeenCalled();
-    expect(localStorage.getItem(`card-margin:custody-quote:${CARD}`)).toBeNull();
+    expect(localStorage.getItem(custodyQuoteKey(CARD))).toBeNull();
   });
 
   it("Back during the wait stops the run: nothing is deposited", async () => {
@@ -249,5 +270,106 @@ describe("a refusal for a spent Quote says when a fresh one is ready", () => {
     });
     expect(out.message).toMatch(/Continue/);
     expect(out.message).not.toMatch(/Borrow again/);
+  });
+});
+
+describe("only Back stops a run", () => {
+  it("a wallet that declines the Deposit (an AbortError) is a decline, not Back: the wait shows it with its buttons", async () => {
+    hoisted.depositError = new DOMException("The user rejected the request.", "AbortError");
+    hoisted.quotes.push(T0 + 600);
+    const out = await run();
+    expect(out).toEqual({ ok: false, deposited: false, message: DECLINED });
+  });
+
+  it("the same error after Back has aborted the run is Back", async () => {
+    const stop = new AbortController();
+    keepCustodyQuote(CARD, T0 + 30);
+    stop.abort();
+    expect(await run({ signal: stop.signal })).toMatchObject({ stopped: true });
+  });
+});
+
+describe("the server's clock, not this browser's, decides how long a Quote has left", () => {
+  it("reads the offset from our own server's Date header, to the half second", () => {
+    // sent at 10.000 s, answered at 10.400 s, by a server whose clock read 40 s (whole seconds) on the way
+    expect(serverClockOffset("Thu, 01 Jan 1970 00:00:40 GMT", 10_000, 10_400)).toBe(40_500 - 10_200);
+    expect(serverClockOffset(null, 0, 1)).toBeUndefined();
+    expect(serverClockOffset("not a date", 0, 1)).toBeUndefined();
+  });
+
+  it("a browser 30 s behind waits before the Deposit for a kept Quote its own clock thinks has 130 s left", async () => {
+    offset = 30_000;
+    keepCustodyQuote(CARD, T0 + 30 + 100);
+    hoisted.quotes.push(T0 + 900);
+    await run();
+    // the fresh price is ready 2 s after the old Quote ends on the server's clock, said in this browser's time
+    expect(hoisted.log[0]).toBe(`sleep ${(100 + FRESH_AFTER_SECS) * 1000}`);
+  });
+
+  it("and after the Deposit for a Quote with 85 s left on the server's clock", async () => {
+    offset = 30_000;
+    hoisted.quotes.push(T0 + 30 + 85, T0 + 900);
+    await run({ resume: true });
+    expect(hoisted.log[1]).toBe(`sleep ${(85 + FRESH_AFTER_SECS) * 1000}`);
+  });
+
+  it("a browser 30 s ahead does not wait for a Quote with 100 s left on the server's clock", async () => {
+    offset = -30_000;
+    hoisted.quotes.push(T0 - 30 + 100);
+    await run({ resume: true });
+    expect(clock.sleep).not.toHaveBeenCalled();
+  });
+});
+
+describe("the server is asked again after the wait before the Deposit", () => {
+  it("borrowing paused during the wait stops the run before the Deposit", async () => {
+    keepCustodyQuote(CARD, T0 + 30);
+    let asked = 0;
+    const ask = async () =>
+      (++asked === 1 ? { refused: false } : { refused: true, reason: "paused", message: "RAW" }) as never;
+    const out = await run({ ask });
+    expect(asked).toBe(2);
+    expect(hoisted.log).not.toContain("deposit");
+    expect(out).toMatchObject({ ok: false, deposited: false });
+  });
+
+  it("with no wait it is asked once", async () => {
+    let asked = 0;
+    hoisted.quotes.push(T0 + 600);
+    await run({
+      ask: async () => {
+        asked++;
+        return { refused: false } as never;
+      },
+    });
+    expect(asked).toBe(1);
+  });
+});
+
+describe("the kept expiry and the real clock", () => {
+  it("keeps the expiry per network", () => {
+    expect(custodyQuoteKey(CARD)).toBe(`card-margin:custody-quote:${NETWORK}:${CARD}`);
+  });
+
+  it("a sleep stopped by Back rejects at once and its timer never fires; one that ends removes its listener", async () => {
+    vi.useFakeTimers();
+    try {
+      const stop = new AbortController();
+      const done = vi.fn();
+      const slept = realClock.sleep(10_000, stop.signal).then(done, (e) => e);
+      stop.abort();
+      expect(await slept).toMatchObject({ name: "AbortError" });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(done).not.toHaveBeenCalled();
+
+      const kept = new AbortController();
+      const removed = vi.spyOn(kept.signal, "removeEventListener");
+      const ended = realClock.sleep(1_000, kept.signal);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(ended).resolves.toBeUndefined();
+      expect(removed).toHaveBeenCalledWith("abort", expect.any(Function));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

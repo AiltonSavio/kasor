@@ -71,7 +71,7 @@ export const PLAIN: Record<string, string> = {
   "no-buyback": "Collector Crypt no longer offers a buyback for this Card, so it cannot be borrowed against.",
   "quote-expired": "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
   "quote-does-not-match":
-    "Collector Crypt's offer did not match this Card. Press Continue to get a fresh one.",
+    "Collector Crypt's offer did not match this Card, so nothing was borrowed. Press Continue in about 10 minutes for a new offer: until then Collector Crypt gives the same one.",
   "window-ended": "The buyback window for this Card has ended, so it cannot be borrowed against.",
   "window-too-far":
     "Collector Crypt's buyback window for this Card looks wrong, so we will not lend against it.",
