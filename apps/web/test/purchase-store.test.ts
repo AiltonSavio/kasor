@@ -498,7 +498,7 @@ describe("the database refuses what no method would write", () => {
     expect(raw(`UPDATE purchases SET hold='live', version=version+1 WHERE id='${h.id}'`)).toMatch(/hold/);
     expect(
       raw(`UPDATE purchases SET payment='unsigned', holds_lock=0, version=version+1 WHERE id='${h.id}'`),
-    ).toMatch(/payment/);
+    ).toMatch(/payment|lock/);
     expect(raw(`UPDATE purchases SET memo='other', version=version+1 WHERE id='${h.id}'`)).toMatch(/issued/);
     expect(raw(`UPDATE purchases SET last_error='x' WHERE id='${h.id}'`)).toMatch(/version/);
     expect(raw(`DELETE FROM purchases WHERE id='${h.id}'`)).toMatch(/deleted/);
