@@ -70,8 +70,10 @@ describe("the engraved scenes in the oval (round 29)", () => {
   });
 
   it("give each Pokémon price its own scene, not one scene in two pouches", async () => {
-    const files = PACK_ART_PRICES.map((price) => packArtFor(price, "Pokémon"));
-    expect(new Set(files).size).toBe(5);
+    // Every Pokémon price Kasor lists on devnet or mainnet (ticket 70), each named after its scene (ticket 71).
+    const prices = [25, 50, 100, 250, 500, 1000, 2500, 5000];
+    const files = prices.map((price) => packArtFor(price, "Pokémon"));
+    expect(files).toEqual(prices.map((price) => `/packs/scene/pokemon-${price}.webp`));
     const ovals = await Promise.all(files.map((src) => ovalOf(join(__dirname, "..", "public", src))));
     for (let i = 0; i < files.length; i++) {
       for (let j = i + 1; j < files.length; j++) {
