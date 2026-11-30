@@ -3,16 +3,16 @@
 import { address } from "@solana/kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
-import { readWalletPayout } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
-import { browserStore, recordSalePayout, soldRecord } from "@/lib/history";
+import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import { fetchLoanForCard } from "@/lib/loans";
 import { readMayLand } from "@/lib/readLanding";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
+import { readSalePayout } from "@/lib/soldOnChain";
 import { fetchCardInfo } from "@/lib/useYours";
 import { CardBets } from "./BetReceipt";
 import { Button } from "./Button";
@@ -90,12 +90,7 @@ export function CardScreen({ card }: { card: string }) {
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
         // A sale that repaid a Loan is read from the chain: its share may be waiting in Collect, which the record does not know.
         if (viewer && sale && sale.price === undefined) {
-          let received = sale.refund === undefined ? undefined : BigInt(sale.refund);
-          if (received === undefined && sale.signature) {
-            received = await readWalletPayout(sale.signature, viewer);
-            if (received !== undefined)
-              recordSalePayout(browserStore(), viewer, card, sale.signature, received);
-          }
+          const received = await readSalePayout(sale, viewer);
           return setLoaded({
             kind: "sold",
             name: sale.name,

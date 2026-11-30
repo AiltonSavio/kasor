@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readWalletPayout } from "../src/lib/claim";
 import { type Reveal, SalePriceChanged } from "../src/lib/flow";
-import { browserStore, soldRecord } from "../src/lib/history";
+import { browserStore, recordSold, soldRecord } from "../src/lib/history";
 import { loadReceipt } from "../src/lib/receipts";
 import { SendMaybeLanded } from "../src/lib/rpcRetry";
 
@@ -143,6 +143,17 @@ describe("Sell on the wait", () => {
     await press("Try again");
     expect(hoisted.sales).toHaveLength(1);
     expect(text()).toContain("Paid $151 to your wallet");
+  });
+
+  it("opening a sold Card or Your Cards repairs a missing payout by the saved signature", async () => {
+    const { readSalePayout } = await import("../src/lib/soldOnChain");
+    const owner = "11111111111111111111111111111111" as never;
+    const pending = { card: REVEAL.card.address, name: "Shanks", at: 10, signature: REAL_SIGNATURE };
+    recordSold(browserStore(), owner, pending);
+    vi.mocked(readWalletPayout).mockResolvedValueOnce(151_000_000n);
+    expect(await readSalePayout(pending, owner)).toBe(151_000_000n);
+    expect(readWalletPayout).toHaveBeenCalledWith(REAL_SIGNATURE, owner);
+    expect(soldRecord(browserStore(), owner, pending.card)?.refund).toBe("151000000");
   });
 
   it("a double tap sells once", async () => {

@@ -21,7 +21,7 @@ import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
 import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
 import { HOME } from "@/lib/routes";
-import { fetchSalesOnChain } from "@/lib/soldOnChain";
+import { fetchSalesOnChain, readSalePayout } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { usePurchases } from "@/lib/usePurchases";
@@ -355,6 +355,13 @@ export function CardsScreen() {
   useEffect(() => {
     if (!wallet) return;
     let cancelled = false;
+    // A confirmed sale may have been left while its payout was unread. Its own signature can repair the row.
+    const pending = readSold(browserStore(), wallet.address).filter(
+      (sale) => sale.refund === undefined && sale.signature,
+    );
+    void Promise.all(pending.map((sale) => readSalePayout(sale, wallet.address))).then((amounts) => {
+      if (!cancelled && amounts.some((amount) => amount !== undefined)) setSoldTick((n) => n + 1);
+    });
     (async () => {
       const store = browserStore();
       let changed = false;

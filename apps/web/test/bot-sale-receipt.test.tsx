@@ -81,6 +81,13 @@ describe("the sale found on chain is kept in Your Cards with its link", () => {
     expect(saleRecordFromExit({ ...base, exit: botSale, existing })?.signature).toBe(SIG);
   });
 
+  it("repairs a Give up recorded before its payout, only from the same confirmed sale", () => {
+    const existing = { ...base, price: "28000000", signature: SIG };
+    const exit = { ...botSale, toClaim: false };
+    expect(saleRecordFromExit({ ...base, existing, exit })?.refund).toBe("17395000");
+    expect(saleRecordFromExit({ ...base, existing, exit: { ...exit, signature: "other" } })).toBeUndefined();
+  });
+
   it("leaves a record that has its link alone, and records nothing for an exit that was not a sale", () => {
     const existing = { card: "C", name: "Don!!", refund: "1", at: 0, signature: SIG };
     expect(saleRecordFromExit({ ...base, exit: botSale, existing })).toBeUndefined();
