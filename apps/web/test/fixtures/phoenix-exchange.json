@@ -1,0 +1,69 @@
+{
+  "recordedAt": "2026-11-30, GET https://perp-api.phoenix.trade/v1/view/exchange, markets other than SOL, BTC and ETH removed",
+  "keys": {
+    "globalConfig": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+    "currentAuthorities": {
+      "rootAuthority": "GPgADQrhzGoUgLqxsZMKvSpwcLaJFVTq6gEixKhmcwpm",
+      "riskAuthority": "8wTcJdg4Xw3wnvmBu7Sokn3c2UnnHUhuB5g9sfeCMidR",
+      "marketAuthority": "8wTcJdg4Xw3wnvmBu7Sokn3c2UnnHUhuB5g9sfeCMidR",
+      "oracleAuthority": "8wTcJdg4Xw3wnvmBu7Sokn3c2UnnHUhuB5g9sfeCMidR",
+      "adlAuthority": "pDCif8ciTpF9KNUnLWq78i8cRpb9LVbNJqBUwefi4TC",
+      "cancelAuthority": "DKkunAPfdJAf7vuQrh6gvY5tF9JMXFJKev7CGtUffdkp",
+      "backstopAuthority": "GF1sYSqqt2v7sKojPejdGrm4rWZBKCFpP4sFznu4yMF1"
+    },
+    "pendingAuthorities": {
+      "rootAuthority": "11111111111111111111111111111111",
+      "riskAuthority": "11111111111111111111111111111111",
+      "marketAuthority": "11111111111111111111111111111111",
+      "oracleAuthority": "11111111111111111111111111111111",
+      "adlAuthority": "11111111111111111111111111111111",
+      "cancelAuthority": "11111111111111111111111111111111",
+      "backstopAuthority": "11111111111111111111111111111111"
+    },
+    "canonicalMint": "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+    "globalVault": "csZXgw2G58hbiWc9ndxaxrQVYVvqdXgQzYLuznEzHJu",
+    "perpAssetMap": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+    "globalTraderIndex": [
+      "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK"
+    ],
+    "activeTraderBuffer": [
+      "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok"
+    ],
+    "withdrawQueue": "3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K"
+  },
+  "markets": [
+    {
+      "symbol": "SOL",
+      "assetId": 0,
+      "marketStatus": "active",
+      "marketPubkey": "71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2",
+      "splinePubkey": "EVhkquLbfm5rDRXtZu9FoyDSXX5mYq2EYU6yD8zfKEqM",
+      "tickSize": 100,
+      "baseLotsDecimals": 2,
+      "takerFee": 0.00035,
+      "makerFee": 5e-05
+    },
+    {
+      "symbol": "ETH",
+      "assetId": 2,
+      "marketStatus": "active",
+      "marketPubkey": "9u7aqptdRFbsnnoHtjK13E5JkeM14EW5fAKTRPidVF88",
+      "splinePubkey": "DN7uE4FBSs9Uy6V3GNvAbTdUMufY1hBkdy3JV1UfYdg",
+      "tickSize": 100,
+      "baseLotsDecimals": 3,
+      "takerFee": 0.00035,
+      "makerFee": 5e-05
+    },
+    {
+      "symbol": "BTC",
+      "assetId": 1,
+      "marketStatus": "active",
+      "marketPubkey": "AXFz1MuzMUBHi5UKJuK3FDCQ73o3rSzubGU2mPr4LLU7",
+      "splinePubkey": "Dh9NrYjzzdvcYgFSbrkATQ1rPkPjDovXWnFVhfWmD2ZF",
+      "tickSize": 100,
+      "baseLotsDecimals": 4,
+      "takerFee": 0.00035,
+      "makerFee": 5e-05
+    }
+  ]
+}
