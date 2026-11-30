@@ -377,6 +377,27 @@ describe("after Collect, the receipt names its own transaction (review of P4)", 
     expect(plain).toContain("Collected $14");
     expect(plain).toContain("View payout");
   });
+  it("a sale whose Collect also took other Cards' shares says the total", () => {
+    const html = renderToStaticMarkup(
+      <ClosedLoan
+        card="c"
+        name="x"
+        mine={false}
+        hadTrade
+        exit={{ ...settled, caller: "BOT", toClaim: true } as never}
+        exitRead
+        claimable={0n}
+        claimLeft={0n}
+        collected={34_700_000n}
+        collectSignature={COLLECT}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    );
+    const plain = text(html);
+    expect(plain).toContain("Collected $20.70");
+    expect(plain).toContain("Collected in all $34.70");
+  });
   it("a sale is still View sale, with View payout", () => {
     const plain = text(collectedOn({ ...settled, caller: "BOT", toClaim: true }, false));
     expect(plain).toContain("View sale");
