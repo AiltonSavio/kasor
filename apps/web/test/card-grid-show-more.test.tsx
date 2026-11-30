@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+// QA S4: "What's inside" used to load 20 more Cards each time the end came near, so the footer was never reached.
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CardGrid } from "../src/components/CardGrid";
+
+const page = (n: number, next?: string) => ({
+  items: Array.from({ length: 2 }, (_, i) => ({
+    address: `c${n}-${i}`,
+    name: `Card ${n}-${i}`,
+    insuredValue: 10,
+  })),
+  nextCursor: next,
+});
+
+const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+
+describe("What's inside loads more Cards only when the Player taps Show more", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("does not load another page when the end of the list comes into view, and does on Show more", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const observers: { cb: IntersectionObserverCallback }[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: IntersectionObserverCallback) {
+          observers.push({ cb });
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      fetched.push(url);
+      const cursor = new URL(url, "http://x").searchParams.get("cursor");
+      return new Response(JSON.stringify(cursor === "p2" ? page(2, "p3") : page(1, "p2")));
+    });
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<CardGrid code="eipokemon_25" view="cards" />));
+    await flush();
+    expect(fetched).toHaveLength(1);
+
+    // The end of the list scrolls into view: whoever is watching it is told so.
+    for (const o of observers)
+      o.cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    await flush();
+    expect(fetched).toHaveLength(1);
+
+    const more = [...host.querySelectorAll("button")].find((b) => b.textContent === "Show more");
+    expect(more).toBeDefined();
+    await act(async () => more?.click());
+    await flush();
+    expect(fetched).toHaveLength(2);
+    expect(host.querySelectorAll("li.grid-card")).toHaveLength(4);
+
+    act(() => root.unmount());
+    host.remove();
+  });
+});

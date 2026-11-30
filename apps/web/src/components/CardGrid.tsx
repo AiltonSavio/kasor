@@ -24,13 +24,13 @@ const money = (v: number | undefined) =>
 
 /**
  * A two-column grid of slab images, each with its tier on a corner, its name under it and its value. The first page
- * loads at once and the next pages as the Player reaches the end, through our own cached route.
+ * loads at once and the next pages only when the Player taps "Show more" (never by scrolling, which would keep the
+ * footer out of reach), through our own cached route.
  */
 export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls" }) {
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [state, setState] = useState<"loading" | "idle" | "done" | "failed">("loading");
-  const asked = useRef<string | undefined>("start");
   const inflight = useRef<string | undefined>(undefined);
   const generation = useRef(0);
 
@@ -40,7 +40,6 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
       const mine = generation.current;
       if (inflight.current === wanted) return; // the same page is already on its way
       inflight.current = wanted;
-      asked.current = wanted;
       setState("loading");
       try {
         const qs = new URLSearchParams({ view });
@@ -71,20 +70,6 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
     setCursor(undefined);
     void load(undefined);
   }, [load]);
-
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = end.current;
-    if (!node || state !== "idle" || !cursor) return;
-    const watcher = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting) && asked.current !== cursor) void load(cursor);
-      },
-      { rootMargin: "400px" },
-    );
-    watcher.observe(node);
-    return () => watcher.disconnect();
-  }, [state, cursor, load]);
 
   if (state === "failed" && items.length === 0) {
     return (
@@ -134,7 +119,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
           </li>
         ))}
       </ul>
-      <div ref={end} className="grid-end">
+      <div className="grid-end">
         {state === "loading" && items.length > 0 ? <span className="muted">Loading</span> : null}
         {state === "failed" ? (
           <Button size="small" onClick={() => void load(cursor)}>
