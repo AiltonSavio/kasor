@@ -18,6 +18,9 @@ export type PurchaseFacts = {
 /** A finalized transaction on a Loan. */
 export type LandedTx = { messageHash: string; failed: boolean; blockTime: number };
 
+/** How far a block's time may sit before our server's clock. */
+const CLOCK_MARGIN_SECS = 120;
+
 /** An attested Draw not seen on chain this long after its attestation will never land: its blockhash is long gone. */
 export const DRAW_LANDS_WITHIN_MS = 3_600_000;
 
@@ -25,8 +28,8 @@ export async function reconcileReferrals(deps: {
   store: ReferralStore;
   now?: () => number;
   readPurchases: (ids: string[]) => Promise<Map<string, PurchaseFacts>>;
-  /** Finalized signatures on a Loan account, newest first. */
-  loanSignatures: (loan: string) => Promise<string[]>;
+  /** Finalized signatures on a Loan account, newest first, with their block time in seconds. */
+  loanSignatures: (loan: string) => Promise<{ signature: string; blockTime: number | null }[]>;
   /** A finalized transaction; undefined when it is not finalized. */
   readLanded: (signature: string) => Promise<LandedTx | undefined>;
 }): Promise<{ credited: number; dropped: number }> {
@@ -67,8 +70,11 @@ export async function reconcileReferrals(deps: {
   for (const r of pending)
     if (r.kind === "borrow" && r.loan) byLoan.set(r.loan, [...(byLoan.get(r.loan) ?? []), r]);
   for (const [loan, borrows] of byLoan) {
+    // only what landed after the earliest of these attestations, less a margin for clocks, is read in full
+    const since = Math.min(...borrows.map((r) => r.boundAt)) / 1000 - CLOCK_MARGIN_SECS;
     const landed: (LandedTx & { signature: string })[] = [];
-    for (const signature of await deps.loanSignatures(loan)) {
+    for (const { signature, blockTime } of await deps.loanSignatures(loan)) {
+      if (blockTime !== null && blockTime < since) continue;
       const tx = await deps.readLanded(signature);
       if (tx) landed.push({ ...tx, signature });
     }

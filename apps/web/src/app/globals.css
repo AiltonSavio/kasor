@@ -8469,7 +8469,11 @@ html[data-unpinned] .rcpt-screen .actions {
   padding: 0.75rem;
 }
 
-/* Ticket 43: the Rip + Trade card shown before it is downloaded or copied. */
+/* Ticket 43: the Rip + Trade card shown before it is downloaded or copied. The dialog is as tall as the card and its buttons. */
+.dialog:has(.share-card) {
+  height: fit-content;
+}
+
 .share-card {
   display: grid;
   gap: 16px;

@@ -261,8 +261,10 @@ export function drawShareCard(
   }
 
   // The rows: a label at the left, its value at the right, a hairline above each.
+  // without a profit line the rows move up under the headline
+  const top = lines.gain ? 356 : 296;
   lines.rows.forEach((row, i) => {
-    const y = 356 + i * 64;
+    const y = top + i * 64;
     ctx.beginPath();
     ctx.moveTo(LEFT, y - 40);
     ctx.lineTo(RIGHT, y - 40);

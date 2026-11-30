@@ -120,6 +120,21 @@ describe("Share on a closed Loan", () => {
     expect(dialog?.textContent).toContain("Copied");
   });
 
+  it("is shown outside the receipt's buttons, and closing it puts focus back on Share", async () => {
+    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined });
+    mount();
+    await press(/^Share$/);
+    const dialog = document.querySelector("dialog[open]");
+    expect(host.contains(dialog)).toBe(false);
+    const close = dialog?.querySelector<HTMLButtonElement>(".dialog-x");
+    await act(async () => {
+      close?.click();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Share");
+  });
+
   it("says so when the browser refuses to copy an image, and Download still works", async () => {
     const write = vi.fn(async () => {
       throw new Error("NotAllowedError");

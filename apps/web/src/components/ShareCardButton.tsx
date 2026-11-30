@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { type ShareFacts, type ShareLines, shareLines } from "@/lib/shareCard";
 import { renderShareImage, shareSite } from "@/lib/shareImage";
@@ -37,6 +38,7 @@ export function ShareCardButton({
   const [error, setError] = useState<string>();
   const [image, setImage] = useState<{ blob: Blob; url: string }>();
   const [copy, setCopy] = useState<Copy>("idle");
+  const button = useRef<HTMLButtonElement>(null);
   const nameOf = useCardNames([{ card, name: facts.cardName }]);
   const lines = shareLines({ ...facts, cardName: nameOf(card, facts.cardName) });
 
@@ -72,6 +74,12 @@ export function ShareCardButton({
     }
   };
 
+  // Share is disabled while the image is made, so the dialog cannot hand focus back to it by itself.
+  const close = () => {
+    setImage(undefined);
+    requestAnimationFrame(() => button.current?.focus());
+  };
+
   const copyImage = async () => {
     if (!image) return;
     try {
@@ -84,7 +92,7 @@ export function ShareCardButton({
 
   return (
     <>
-      <Button variant="secondary" onClick={share} pending={busy}>
+      <Button ref={button} variant="secondary" onClick={share} pending={busy}>
         Share
       </Button>
       {error ? (
@@ -92,27 +100,43 @@ export function ShareCardButton({
           {error}
         </p>
       ) : null}
-      <Dialog open={image !== undefined} title="Share your result" onClose={() => setImage(undefined)}>
-        {image ? (
-          <div className="share-card">
-            {/* biome-ignore lint/performance/noImgElement: a PNG drawn in this browser, shown before it is saved */}
-            <img className="share-preview" src={image.url} alt={lines.headline} width={1200} height={630} />
-            <div className="actions">
-              <a className={buttonClass({ variant: "primary" })} href={image.url} download={fileName(card)}>
-                Download image
-              </a>
-              <Button variant="secondary" onClick={copyImage}>
-                {copy === "copied" ? "Copied" : "Copy image"}
-              </Button>
-            </div>
-            {copy === "refused" ? (
-              <p className="rcpt-note" role="status">
-                This browser could not copy the image. Download it instead.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </Dialog>
+      {/* in the page's body: inside the receipt's buttons it would take their sticky layout */}
+      {image
+        ? createPortal(
+            <Dialog open title="Share your result" onClose={close}>
+              {image ? (
+                <div className="share-card">
+                  {/* biome-ignore lint/performance/noImgElement: a PNG drawn in this browser, shown before it is saved */}
+                  <img
+                    className="share-preview"
+                    src={image.url}
+                    alt={lines.headline}
+                    width={1200}
+                    height={630}
+                  />
+                  <div className="actions">
+                    <a
+                      className={buttonClass({ variant: "primary" })}
+                      href={image.url}
+                      download={fileName(card)}
+                    >
+                      Download image
+                    </a>
+                    <Button variant="secondary" onClick={copyImage}>
+                      {copy === "copied" ? "Copied" : "Copy image"}
+                    </Button>
+                  </div>
+                  {copy === "refused" ? (
+                    <p className="rcpt-note" role="status">
+                      This browser could not copy the image. Download it instead.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </Dialog>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

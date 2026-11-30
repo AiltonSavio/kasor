@@ -35,3 +35,17 @@ The Player needs SOL for swap fees and token account rent. A separate Player's
 5 USDC purchase sends 0.05 USDC to the creator, 0.05 to the protocol, and 4.90
 into the curve. The creator funds the pool at risk and can lose liquidity when
 the market settles.
+
+## Sharing and referrals
+
+A repaid or sold Loan's receipt has Share: it draws a 1200×630 PNG in the browser with the Card, what became of it, what was borrowed and the trade or bet. A practice result and devnet are tagged on the image. Phones that can share files open the share sheet; other browsers show the image with Download and Copy image. The image names `NEXT_PUBLIC_SITE_URL` when it is set at build time, else the page's own address.
+
+A visit with `?ref=<code>` (2 to 32 letters, digits, `_` or `-`) keeps the code in the browser for 30 days; a later code replaces it. The pack reservation and the borrow's attestation send it, and the server binds it to that Purchase, or to the hash of the attested Draw's message, in the file named by `REFERRAL_DB_FILE`. Without that variable no code is bound and nothing else changes. Every two minutes the server credits a rip once its Card is delivered to the wallet that reserved it, and a borrow once that exact Draw is finalized; a refunded or failed rip, and a Draw that never landed within an hour, are dropped.
+
+To work out a period's payouts, run on the server that holds the file:
+
+```sh
+REFERRAL_DB_FILE=<file> pnpm exec tsx scripts/referrals-report.ts --from 2026-12-01 --to 2027-01-01
+```
+
+It prints each code's rips and what they paid, and its borrows, principal and assessed fees. The rev-share rate is not set in code. A Player can follow any link before buying, their own included, so a code proves which link the buyer came through, not who they are.

@@ -106,7 +106,8 @@ function reconcile(input: {
     now: () => now,
     readPurchases: async (ids) =>
       new Map(ids.flatMap((id) => (input.purchases?.[id] ? [[id, input.purchases[id]]] : []))),
-    loanSignatures: async () => (input.landed ?? []).map((t) => t.signature),
+    loanSignatures: async () =>
+      (input.landed ?? []).map((t) => ({ signature: t.signature, blockTime: t.blockTime })),
     readLanded: async (sig) => input.landed?.find((t) => t.signature === sig),
   });
 }
@@ -197,6 +198,25 @@ describe("crediting a borrow", () => {
     now += HOUR;
     await reconcile({ landed: [other] });
     expect(store.list()[0]?.status).toBe("void");
+  });
+
+  it("reads in full only the Loan's transactions from after the attestation", async () => {
+    bindDraw(store, { ref: "ana", outcome: attested(drawWire(1)) }, now);
+    const read: string[] = [];
+    await reconcileReferrals({
+      store,
+      now: () => now,
+      readPurchases: async () => new Map(),
+      loanSignatures: async () => [
+        { signature: "new", blockTime: now / 1000 + 30 },
+        { signature: "old", blockTime: now / 1000 - 3600 },
+      ],
+      readLanded: async (sig) => {
+        read.push(sig);
+        return undefined;
+      },
+    });
+    expect(read).toEqual(["new"]);
   });
 
   it("drops a Draw whose transaction failed", async () => {
