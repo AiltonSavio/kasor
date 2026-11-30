@@ -124,12 +124,14 @@ function sameHost(a: string, b: string): boolean {
 /** Why packs cannot be sold from this environment, or undefined when everything a sale needs is set. */
 export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string | undefined {
   if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
+  // a second provider that is the first under another spelling corroborates nothing, on any network
+  const first = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL;
+  if (env.PURCHASE_RPC_URL_2 && first && sameHost(first, env.PURCHASE_RPC_URL_2)) {
+    return "PURCHASE_RPC_URL_2 is the same provider as the first RPC";
+  }
   if (network === "mainnet") {
     if (!env.PURCHASE_RPC_URL) return "PURCHASE_RPC_URL is not set";
     if (!env.PURCHASE_RPC_URL_2) return "PURCHASE_RPC_URL_2 is not set";
-    if (sameHost(env.PURCHASE_RPC_URL, env.PURCHASE_RPC_URL_2)) {
-      return "PURCHASE_RPC_URL_2 is the same provider as PURCHASE_RPC_URL";
-    }
     if (!env.PURCHASE_BACKUP_DIR) return "PURCHASE_BACKUP_DIR is not set";
     if (env.PURCHASE_OPENER === "off" || env.PURCHASE_FORWARD === "off")
       return "a test switch is set on mainnet";

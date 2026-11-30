@@ -197,11 +197,18 @@ export async function ripPack(
   // the server may need 20 s for Collector Crypt and as long again for the chain: keep asking for 100 s in all
   const reserveBy = Date.now() + 100_000;
   while (Date.now() < reserveBy) {
-    reserved = await packApi("/api/cc/generatePack", reservation, 45_000).catch(() => undefined);
-    // no answer, or the server is still building it: ask again for the same reservation
-    if (reserved && !(reserved.status === 409 && reserved.body.code === "IN_PROGRESS")) break;
+    // no single request may outlast what is left of the 100 s
+    const left = reserveBy - Date.now();
+    reserved = await packApi("/api/cc/generatePack", reservation, Math.min(45_000, left)).catch(
+      () => undefined,
+    );
+    // no answer, the server still building it, or its allowance used up by these repeats: ask again for the same
+    // reservation, seven seconds apart so the repeats themselves stay inside ten a minute
+    const again =
+      reserved?.status === 429 || (reserved?.status === 409 && reserved.body.code === "IN_PROGRESS");
+    if (reserved && !again) break;
     reserved = undefined;
-    await sleep(2000);
+    await sleep(Math.min(7000, Math.max(0, reserveBy - Date.now())));
   }
   if (!reserved) throw new Error(PACKS_PAUSED);
   const transaction = reserved.body.transaction;

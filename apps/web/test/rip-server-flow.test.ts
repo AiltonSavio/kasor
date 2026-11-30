@@ -178,4 +178,18 @@ describe("a rip through the server", () => {
     expect(attempts.length).toBe(3);
     expect(new Set(attempts).size).toBe(1);
   });
+
+  it("N6: an allowance refusal on a repeat of the same reservation is waited out, not shown as too many requests", async () => {
+    let calls = 0;
+    const server = stubPackServer();
+    const first = server.reserve;
+    server.reserve = () =>
+      ++calls < 3 ? new Response(JSON.stringify({ code: "TOO_MANY" }), { status: 429 }) : first();
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined);
+    await vi.advanceTimersByTimeAsync(20_000);
+    vi.useRealTimers();
+    expect((await rip).card.address).toBe(CARD);
+    expect(calls).toBe(3);
+  });
 });
