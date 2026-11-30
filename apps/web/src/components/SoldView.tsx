@@ -10,7 +10,7 @@ import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt
 const CENT = 10_000n;
 
 /**
- * A Card that was sold: the small slab says the price it sold for, and the panel says where that money went (the Loan it repaid,
+ * A Card that was sold: the caption under the slab gives the sale price, and the panel says where that money went (the Loan it repaid,
  * if there was one, and what the Player received). `price` is absent for a direct Sell, when the Player received all of it. The
  * three rows are whole cents that add up, and under the last one the exact amount that reached the wallet is given, so it can be
  * checked against the explorer.
@@ -49,7 +49,7 @@ export function SoldView({
       name={name}
       imageUrl={imageUrl}
       title="Card sold"
-      dim
+      sold
       soldFor={saleSplitText(split).price}
       rows={saleRows({ price, received, exact: true })}
       signature={receipt?.signature}

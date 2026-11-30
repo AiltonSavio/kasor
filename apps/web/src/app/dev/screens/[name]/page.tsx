@@ -340,12 +340,13 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     if (preview) return <TradeTicket {...common} preview={preview} />;
   }
   if (name === "sold") {
+    const direct = new URLSearchParams(window.location.search).has("direct");
     // A Card sold after its Loan: 85% of $25 insured, of which the Loan and its 1% fee took $16.09. `?loading` shows its skeleton.
     if (new URLSearchParams(window.location.search).has("loading")) {
       return (
         <div className="page">
           <SiteHeader />
-          <SoldSkeleton lines={3} />
+          <SoldSkeleton lines={direct ? 1 : 3} />
         </div>
       );
     }
@@ -354,10 +355,10 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         <SiteHeader />
         <SoldView
           card={reveal.card.address}
-          name={reveal.card.name}
+          name={direct ? "2026 #014 Glimmer Otter" : reveal.card.name}
           imageUrl={reveal.card.imageUrl}
-          price={21_250_000n}
-          received={5_160_000n}
+          price={direct ? undefined : 21_250_000n}
+          received={direct ? 41_650_000n : 5_160_000n}
           receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
           tail={
             new URLSearchParams(window.location.search).has("bet")
@@ -379,8 +380,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                 })
               : undefined
           }
-        />
-        <CardData card={reveal.card.address} />
+        >
+          {direct ? null : <CardData card={reveal.card.address} />}
+        </SoldView>
       </div>
     );
   }
@@ -502,8 +504,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
               ? [{ label: "See your Card", onClick: () => {} }]
               : at === "lost"
                 ? [
-                    { label: "Repay $15.76", onClick: () => {} },
-                    { label: "Give up the Card", onClick: () => {} },
+                    { label: "Repay with USDC ($15.76)", onClick: () => {} },
+                    { label: "Sell Card to repay", onClick: () => {} },
                     { label: "Not now", onClick: () => {}, link: true },
                   ]
                 : at === "fresh"
@@ -558,8 +560,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     const list = (
       <>
         <div className="stat-row totals3">
-          <Tile label="Cards" value={formatUsdc(1_243_350_000n)} />
-          <Tile label="Owed" value={formatUsdc(145_840_000n)} />
+          <Tile label="Cards value" value={formatUsdc(1_243_350_000n)} />
+          <Tile label="You owe" value={formatUsdc(145_840_000n)} />
           <Tile label="Positions" tone="profit" value="+$1.20" />
         </div>
         <YoursList

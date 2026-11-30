@@ -5116,6 +5116,10 @@ body:has(.pinned-bar) {
   gap: 12px;
 }
 
+.dialog:has(.sale-confirm) {
+  height: fit-content;
+}
+
 /* a question before money or a Card is committed: one sentence, the figures as a short receipt, what happens either way */
 .confirm-lead {
   margin: 0;
@@ -8148,20 +8152,6 @@ dialog:focus,
   width: 96px;
 }
 
-.rcpt-sold-tag {
-  position: absolute;
-  left: 50%;
-  bottom: 6px;
-  transform: translateX(-50%);
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--brass-pale);
-  color: var(--on-accent);
-  font-size: 11px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
 .rcpt-title {
   min-width: 0;
 }
@@ -8364,6 +8354,98 @@ button.rcpt-name::after {
   margin-top: auto;
   padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, transparent, var(--ground) 18%);
+}
+
+/* Sold Cards are shown at reading size beside the payout on desktop and above it on phones. */
+.sold-receipt {
+  width: 100%;
+  max-width: 880px;
+  min-height: 0;
+  padding-bottom: 32px;
+}
+
+.sold-receipt > .back-arrow {
+  align-self: flex-start;
+}
+
+.sold-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 72px);
+  padding: 16px 0;
+}
+
+.sold-layout .rcpt-slab {
+  width: 100%;
+}
+
+.sale-seal {
+  position: absolute;
+  right: -10%;
+  bottom: -6px;
+  width: clamp(82px, 43%, 124px);
+  height: auto;
+  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.4));
+}
+
+.sold-details .rcpt-title {
+  margin-bottom: 24px;
+}
+
+.sold-details .title {
+  font-size: clamp(32px, 4vw, 48px);
+}
+
+.sold-details .rcpt-name {
+  color: var(--steel);
+  line-height: 1.4;
+}
+
+.sold-details .rcpt-row.strong .rcpt-value {
+  font-size: 26px;
+}
+
+.sold-details .card-data {
+  max-width: none;
+  padding: 16px 0 0;
+}
+
+.sold-receipt .actions {
+  position: static;
+  margin: 0;
+  padding: 16px 0 0;
+  background: none;
+}
+
+@media (max-width: 680px) {
+  .sold-receipt {
+    max-width: 460px;
+  }
+
+  .page .sold-receipt {
+    padding-inline: 0;
+  }
+
+  .sold-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 0;
+  }
+
+  .sold-layout .rcpt-slab {
+    width: clamp(136px, 23svh, 192px);
+    justify-self: center;
+  }
+
+  .sold-details .rcpt-title {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  .sold-details .rcpt-name {
+    text-align: center;
+  }
 }
 
 /* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */

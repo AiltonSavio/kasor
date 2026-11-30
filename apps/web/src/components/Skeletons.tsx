@@ -3,10 +3,11 @@ import { NETWORK } from "@/lib/config";
 import { TIER_KEYS } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE, type YoursSizes } from "@/lib/yoursShape";
+import { BackToCards } from "./BackToCards";
 import { Button, buttonClass } from "./Button";
 import { CardStage } from "./CardStage";
 import { PinnedBar } from "./PinnedBar";
-import { Stage } from "./Stage";
+import { SaleSeal } from "./Seal";
 import { VaultStage } from "./VaultStage";
 
 export const STILL_LOADING_MS = 8000;
@@ -347,33 +348,45 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
  */
 export function SoldSkeleton({ lines }: { lines: 1 | 3 }) {
   return (
-    <Busy label="Opening your Card" className="screen">
-      <Stage back>
-        <div className="slab-wrap">
+    <Busy label="Opening your Card" className="screen rcpt-screen sold-receipt">
+      <BackToCards />
+      <div className="sold-layout">
+        <div className="rcpt-slab">
           <Skeleton className="sk-slab" />
+          <SaleSeal />
         </div>
-      </Stage>
-      <div className="below center">
-        <h1 className="title">
-          <SkLine width="5.5em" />
-        </h1>
-        <dl className="sale-split">
-          {PLACES.slice(0, lines).map((place, i) => (
-            <div key={place} className={i === lines - 1 ? "sale-received" : undefined}>
-              <dt>
-                <SkLine width="6em" />
-              </dt>
-              <dd>
-                <SkLine width="3.5em" />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <div className="actions">
-        <span className={buttonClass({ variant: "primary", className: "sk-btn" })} aria-hidden="true">
-          {"\u00a0"}
-        </span>
+        <div className="sold-details">
+          <div className="rcpt-title">
+            <h1 className="title">
+              <SkLine width="4em" />
+            </h1>
+            <p className="rcpt-name">
+              <SkLine width="10em" />
+            </p>
+          </div>
+          <div className="rcpt-panel">
+            <dl className="rcpt-rows">
+              {PLACES.slice(0, lines).map((place) => (
+                <div key={place} className="rcpt-row">
+                  <dt className="rcpt-label">
+                    <SkLine width="5em" />
+                  </dt>
+                  <dd className="rcpt-value">
+                    <SkLine width="3.5em" />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <span className="rcpt-link">
+              <SkLine width="7em" />
+            </span>
+          </div>
+          <div className="actions">
+            <span className={buttonClass({ variant: "primary", className: "sk-btn" })} aria-hidden="true">
+              {"\u00a0"}
+            </span>
+          </div>
+        </div>
       </div>
     </Busy>
   );
@@ -418,8 +431,8 @@ export function YoursSkeleton({
   return (
     <Busy label="Reading your Cards" className="sk-yours">
       <div className="stat-row totals3" style={sizes ? { height: sizes.tiles } : undefined}>
-        <TileSkeleton label="Cards" />
-        <TileSkeleton label="Owed" />
+        <TileSkeleton label="Cards value" />
+        <TileSkeleton label="You owe" />
         <TileSkeleton label="Positions" />
       </div>
       {shape.map((rows, section) => (

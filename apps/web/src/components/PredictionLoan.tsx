@@ -91,7 +91,7 @@ export function PredictionLoan(p: Props) {
               }
             />
             <Tile
-              label="Owed"
+              label={p.isPlayer ? "You owe" : "Loan balance"}
               wide
               value={formatOwed(owed)}
               info={
@@ -110,15 +110,15 @@ export function PredictionLoan(p: Props) {
                 The automatic sale has not gone through
               </h2>
               <p className="overdue-text">
-                You owe {formatOwed(owed)}. Repay it to keep the Card, or give the Card up and it is sold for
-                what Collector Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
+                You owe {formatOwed(owed)}. Repay with USDC to keep the Card, or sell it for what Collector
+                Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
               </p>
             </section>
           ) : null}
           {p.steps}
           {p.facts}
           {!p.isPlayer ? (
-            <p className="muted">Connect the wallet that borrowed to repay or give up this Card.</p>
+            <p className="muted">Connect the wallet that borrowed to repay with USDC or sell this Card.</p>
           ) : null}
           <PinnedBar className="action-bar">
             {p.error ? (
@@ -144,7 +144,7 @@ export function PredictionLoan(p: Props) {
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
-              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatOwed(owed)}`}
+              {p.busy === "reclaim" ? "Repaying" : `Repay with USDC (${formatOwed(owed)})`}
             </Button>
             <Button
               variant="destructive"
@@ -152,7 +152,7 @@ export function PredictionLoan(p: Props) {
               onClick={p.onGiveUp}
               pending={p.busy === "settle"}
             >
-              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
+              {p.busy === "settle" ? "Selling your Card" : "Sell Card to repay"}
             </Button>
           </PinnedBar>
         </div>

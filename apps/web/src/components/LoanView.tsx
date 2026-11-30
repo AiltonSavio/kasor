@@ -837,7 +837,7 @@ export function LoanUnread({
               onClick={onRepay}
               pending={pending === "repay"}
             >
-              {pending === "repay" ? "Reading the Loan" : "Repay"}
+              {pending === "repay" ? "Reading the Loan" : "Repay with USDC"}
             </Button>
             <Button
               variant="destructive"
@@ -845,7 +845,7 @@ export function LoanUnread({
               onClick={onGiveUp}
               pending={pending === "giveup"}
             >
-              {pending === "giveup" ? "Reading the Loan" : "Give up the Card"}
+              {pending === "giveup" ? "Reading the Loan" : "Sell Card to repay"}
             </Button>
           </>
         ) : null}

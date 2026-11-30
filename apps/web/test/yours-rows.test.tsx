@@ -32,12 +32,14 @@ describe("Your Cards, drawn", () => {
   it("keeps what is owed and the time left on one unbreakable line (QA P15)", () => {
     for (const row of [longRow, betRow]) {
       const out = html([row]);
-      expect(out).toMatch(/<span class="yours-sub-line">Owed\u00a0\$[\d.,]+[\u00a0 ]·[\u00a0 ][^<]+<\/span>/);
+      expect(out).toMatch(
+        /<span class="yours-sub-line">You owe\u00a0\$[\d.,]+[\u00a0 ]·[\u00a0 ][^<]+<\/span>/,
+      );
     }
   });
   it("glues a countdown to the amount owed so it cannot wrap onto a line of its own (QA P15)", () => {
     const out = html([longRow]);
-    expect(out).toMatch(/Owed\u00a0\$[\d.,]+\u00a0·\u00a0\d[^<\s]*\u00a0/);
+    expect(out).toMatch(/You owe\u00a0\$[\d.,]+\u00a0·\u00a0\d[^<\s]*\u00a0/);
   });
   it("leaves out a section with no rows", () => {
     const out = html([owned]);
@@ -51,7 +53,7 @@ describe("Your Cards, drawn", () => {
     expect(out).toContain("BTC");
     expect(out).toContain("Profit");
     expect(out).toContain("+$8.40");
-    expect(out.replaceAll("\u00a0", " ")).toContain("Owed $84.84");
+    expect(out.replaceAll("\u00a0", " ")).toContain("You owe $84.84");
     expect(out).toContain("glow-profit");
     expect(out).toContain("pill-tag tone-profit");
     expect(out.replaceAll("\u00a0", " ")).toContain("16m 40s");
@@ -107,7 +109,7 @@ describe("the marks of a bet follow the latest read", () => {
 });
 
 describe("the totals tiles use one money format (QA P15)", () => {
-  it("shows Cards, Owed and Positions in dollars and cents", async () => {
+  it("shows Cards value, You owe and Positions in dollars and cents", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("../src/components/CardsScreen.tsx", import.meta.url), "utf8");
     expect(src).toContain("formatCents(totals.cards)");

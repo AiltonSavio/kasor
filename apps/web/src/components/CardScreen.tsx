@@ -199,11 +199,12 @@ export function CardScreen({ card }: { card: string }) {
           receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
         >
           <CardBets card={card} />
+          <CardData card={card} />
         </SoldView>
       ) : (
         <LoanView card={card} opened={loaded?.kind === "loan" ? loaded.opened : undefined} />
       )}
-      {loaded?.kind === "sold" || loaded?.kind === "other" ? <CardData card={card} /> : null}
+      {loaded?.kind === "other" ? <CardData card={card} /> : null}
     </div>
   );
 }

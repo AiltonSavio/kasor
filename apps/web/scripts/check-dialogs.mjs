@@ -111,6 +111,19 @@ const OPENERS = {
 await send("Page.enable");
 await send("Runtime.enable");
 await send("Log.enable");
+for (const [width, height] of [[1896, 943], [390, 844]]) {
+  const tag = `${width}x${height} sale confirmation`;
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  await send("Page.navigate", { url: `${BASE}/dev/screens/sale-confirm` });
+  if (!(await must(`${tag} opens`, '!!document.querySelector("dialog[open] .sale-confirm button:last-child")'))) continue;
+  await js("document.fonts.ready.then(() => true)");
+  const gap = await js(`(() => {
+    const dialog = document.querySelector("dialog[open]");
+    const back = dialog.querySelector(".sale-confirm .actions button:last-child");
+    return Math.round(dialog.getBoundingClientRect().bottom - back.getBoundingClientRect().bottom);
+  })()`);
+  check(`${tag} ends just below Back`, gap >= 0 && gap <= 32, `${gap}px below Back`);
+}
 for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });

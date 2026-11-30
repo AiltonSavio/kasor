@@ -177,7 +177,7 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
       loan: "$30.30",
       rest: "$20.70",
     });
-    expect(GUIDE_STEPS[4]?.line).toBe("Or do it yourself any time: Give up the Card.");
+    expect(GUIDE_STEPS[4]?.line).toBe("You can also sell the Card to repay at any time.");
   });
 
   it("step 2's choices are three engraved labels, not buttons or stock icons", () => {

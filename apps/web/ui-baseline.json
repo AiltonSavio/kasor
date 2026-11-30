@@ -102,6 +102,11 @@
       "path": "/dev/forfeit/overdue"
     },
     {
+      "name": "direct-sale",
+      "path": "/dev/screens/sold?direct",
+      "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
       "name": "closed-sold",
       "path": "/dev/forfeit/sold?unpinned",
       "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"

@@ -24,6 +24,7 @@ import { useCardNames } from "@/lib/useCardNames";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
+import { SaleSeal } from "./Seal";
 
 /** The practice trade's line under the panel, and the practice bet's. */
 export const PRACTICE_TRADE_LINE = "Practice result: not paid or taken from your wallet.";
@@ -204,41 +205,6 @@ function Name({ name }: { name: string }) {
   );
 }
 
-/** The slab small at the top-left, the title and the Card's short name on its right. */
-function Head({
-  card,
-  name,
-  imageUrl,
-  title,
-  dim,
-  soldFor,
-  how,
-}: {
-  card: string;
-  name: string;
-  imageUrl?: string;
-  title: string;
-  dim?: boolean;
-  soldFor?: string;
-  how?: string;
-}) {
-  const nameOf = useCardNames([{ card, name }]);
-  return (
-    <div className="rcpt-top">
-      <BackToCards className="stage-back" />
-      <div className="rcpt-slab">
-        <CardImage card={card} url={imageUrl} name={name} dim={dim} />
-        {soldFor ? <span className="rcpt-sold-tag">Sold for {soldFor}</span> : null}
-      </div>
-      <div className="rcpt-title">
-        <h1 className="title">{title}</h1>
-        <Name name={nameOf(card, name)} />
-        {how ? <p className="rcpt-how">{how}</p> : null}
-      </div>
-    </div>
-  );
-}
-
 /** The one row that opens the closing transaction on the explorer. */
 export function TransactionRow({
   signature,
@@ -286,6 +252,7 @@ export function ClosedReceipt({
   imageUrl,
   title,
   dim,
+  sold,
   soldFor,
   how,
   rows,
@@ -303,6 +270,7 @@ export function ClosedReceipt({
   imageUrl?: string;
   title: string;
   dim?: boolean;
+  sold?: boolean;
   soldFor?: string;
   /** Who sold the Card, under its name. */
   how?: string;
@@ -320,9 +288,23 @@ export function ClosedReceipt({
   children?: ReactNode;
   actions: ReactNode;
 }) {
-  return (
-    <main className="screen rcpt-screen">
-      <Head card={card} name={name} imageUrl={imageUrl} title={title} dim={dim} soldFor={soldFor} how={how} />
+  const nameOf = useCardNames([{ card, name }]);
+  const cardName = nameOf(card, name);
+  const art = (
+    <div className="rcpt-slab">
+      <CardImage card={card} url={imageUrl} name={cardName} dim={dim} />
+      {soldFor ? <SaleSeal amount={soldFor} /> : null}
+    </div>
+  );
+  const heading = (
+    <div className="rcpt-title">
+      <h1 className="title">{title}</h1>
+      {sold ? <p className="rcpt-name">{cardName}</p> : <Name name={cardName} />}
+      {how ? <p className="rcpt-how">{how}</p> : null}
+    </div>
+  );
+  const details = (
+    <>
       <div className="rcpt-panel">
         {rows.length > 0 || signature || payout ? (
           <div className="rcpt-group">
@@ -336,6 +318,30 @@ export function ClosedReceipt({
       {tail?.note ? <p className="rcpt-note">{tail.note}</p> : null}
       {children}
       <div className="actions">{actions}</div>
+    </>
+  );
+  if (sold) {
+    return (
+      <main className="screen rcpt-screen sold-receipt">
+        <BackToCards />
+        <div className="sold-layout">
+          {art}
+          <div className="sold-details">
+            {heading}
+            {details}
+          </div>
+        </div>
+      </main>
+    );
+  }
+  return (
+    <main className="screen rcpt-screen">
+      <div className="rcpt-top">
+        <BackToCards className="stage-back" />
+        {art}
+        {heading}
+      </div>
+      {details}
     </main>
   );
 }
