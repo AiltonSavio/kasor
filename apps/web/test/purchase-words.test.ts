@@ -91,6 +91,23 @@ describe("the one message after a rip returns to the Pack screen", () => {
     });
   });
 
+  it("prioritizes a pending Purchase over a balance read error", () => {
+    const paid = view({ payment: "paid" });
+    const balanceError = "Could not read your USDC balance. Try again in a moment.";
+    expect(ripPurchaseMessage(paid, undefined, NOW, balanceError)).toEqual({
+      hint: purchaseNotice(paid, NOW)?.text,
+    });
+    expect(ripPurchaseMessage(undefined, undefined, NOW, balanceError)).toEqual({ error: balanceError });
+  });
+
+  it("explains the locked Rip while a delivered Card waits for finality", () => {
+    const pending = withCard("https://example.com/card", false);
+    expect(ripPurchaseMessage(pending, undefined, NOW)).toEqual({ hint: "Your last pack is still opening." });
+    expect(ripPurchaseMessage(pending, unanswered, NOW)).toEqual({
+      hint: "Your last pack is still opening.",
+    });
+  });
+
   it("shows the expiry verdict alone even if the last list still has a pending Purchase", () => {
     const expired = "Nothing was paid. Your pack was not bought.";
     expect(ripPurchaseMessage(view(), expired, NOW)).toEqual({ error: expired });
