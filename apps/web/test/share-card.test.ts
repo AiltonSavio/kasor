@@ -157,6 +157,7 @@ function recordingContext() {
       const px = Number(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? 10);
       return { width: text.length * px * 0.55 } as TextMetrics;
     },
+    arc() {},
     fillText(text: string, x: number, y: number) {
       const width = ctx.measureText(text).width;
       texts.push({ text, x, y, width, align: ctx.textAlign, fill: String(ctx.fillStyle), font: ctx.font });
@@ -187,35 +188,69 @@ function recordingContext() {
   return { ctx, texts, images, box };
 }
 
-describe("drawing a Rip + Trade card", () => {
-  const lines = shareLines({
-    cardName: "Charizard ex 199/165 PSA 10",
+describe("drawing a Rip + Trade card (round 2, option C: wide for X)", () => {
+  const trade = {
+    simulated: true as const,
+    card: "Card1111",
+    loanNumber: 1n,
+    market: "SOL" as const,
+    side: "long" as const,
+    leverage: 3,
+    collateral: 20n * USDC,
+    status: "closed" as const,
+    requestedAt: 0,
+    entryPrice: 71_370_000n,
+    exitPrice: 73_750_000n,
+  };
+  const facts = (over: Partial<Parameters<typeof shareLines>[0]> = {}) => ({
+    cardName: "2026 #NA Don!! Card PSA 9",
     borrowed: 20n * USDC,
     fee: 200_000n,
-    outcome: { kind: "kept" },
-    venue: { kind: "trade", title: "SOL Long 3x", result: 2n * USDC, practice: true },
+    outcome: { kind: "kept" as const },
+    venue: venueOf({ trade, devnet: true }),
     devnet: true,
+    ...over,
+  });
+  const card = (choice: "pnl" | "roi" | "both" = "both", over = {}) => {
+    const f = facts(over);
+    return { lines: shareLines(f), figures: f.venue ? shareFigures(f.venue, choice) : undefined };
+  };
+  const date = new Date(2026, 10, 30, 19, 2);
+
+  it("is 16:9, the size X shows whole in the timeline", () => {
+    expect(SHARE_WIDTH / SHARE_HEIGHT).toBeCloseTo(16 / 9, 2);
   });
 
-  it("draws the brand, the headline, every row, the tags and the address, inside the card", () => {
+  it("leads with the PNL in large green type, the ROI under it, then the prices, the Card and the tags", () => {
     const { ctx, texts, box } = recordingContext();
-    drawShareCard(ctx, lines, { site: "kasor.app" });
+    drawShareCard(ctx, card(), { date });
     const drawn = texts.map((t) => t.text);
     for (const word of [
-      "KASOR",
-      "Kept the slab",
-      "+ $1.80 practice profit",
-      "Pulled",
-      "Charizard ex 199/165 PSA 10",
-      "Borrowed",
-      "$20.00",
-      "SOL Long 3x",
-      "+$2.00",
+      "SOL Perpetual",
+      "Long",
+      "3x",
+      "+2.00",
+      "USDC",
+      "+10.00%",
+      "Entry Price",
+      "71.37",
+      "Exit Price",
+      "73.75",
+      "Pulled 2026 #NA Don!! Card PSA 9",
+      "Borrowed $20.00 · Kept the slab",
       "Practice trade",
       "Devnet",
-      "kasor.app",
+      "Kasor",
+      "2026-11-30 19:02",
     ])
-      expect(drawn).toContain(word);
+      expect(drawn, word).toContain(word);
+    const size = (t: (typeof texts)[number]) => Number(/(\d+)px/.exec(t.font)?.[1]);
+    const hero = texts.find((t) => t.text === "+2.00");
+    expect(hero?.fill).toBe(SHARE_COLOURS.profit);
+    for (const t of texts)
+      if (t !== hero) expect(size(t), t.text).toBeLessThan(size(hero as (typeof texts)[number]));
+    expect(texts.find((t) => t.text === "+10.00%")?.fill).toBe(SHARE_COLOURS.profit);
+    expect(texts.find((t) => t.text === "Long")?.fill).toBe(SHARE_COLOURS.profit);
     for (const t of texts) {
       const [left, right] = box(t);
       expect(left, t.text).toBeGreaterThanOrEqual(0);
@@ -224,48 +259,60 @@ describe("drawing a Rip + Trade card", () => {
     }
   });
 
-  it("colours the gain and a result by its sign", () => {
+  it("keeps the words clear of the Card's picture at the right", () => {
+    const { ctx, texts, images, box } = recordingContext();
+    drawShareCard(ctx, card(), { date, art: { width: 600, height: 1000 } as CanvasImageSource });
+    const art = images.find((i) => i.h / i.w > 1.5);
+    expect(art).toBeDefined();
+    expect(art?.h && art.w ? art.h / art.w : 0).toBeCloseTo(1000 / 600, 2);
+    expect((art?.x ?? 0) + (art?.w ?? 0)).toBeLessThanOrEqual(SHARE_WIDTH);
+    const footerTop = Math.max(...texts.filter((t) => t.text === "Kasor").map((t) => t.y)) - 60;
+    for (const t of texts.filter((t) => t.y < footerTop))
+      expect(box(t)[1], t.text).toBeLessThanOrEqual(art?.x ?? 0);
+  });
+
+  it("draws a loss in red with a true minus sign", () => {
     const { ctx, texts } = recordingContext();
-    drawShareCard(ctx, lines, { site: "kasor.app" });
-    expect(texts.find((t) => t.text === "+ $1.80 practice profit")?.fill).toBe(SHARE_COLOURS.profit);
-    expect(texts.find((t) => t.text === "+$2.00")?.fill).toBe(SHARE_COLOURS.profit);
-  });
-
-  it("draws the Card's picture inside its frame when there is one, and none otherwise", () => {
-    const withArt = recordingContext();
-    drawShareCard(withArt.ctx, lines, {
-      site: "kasor.app",
-      art: { width: 600, height: 1000 } as CanvasImageSource,
-    });
-    expect(withArt.images).toHaveLength(1);
-    const img = withArt.images[0];
-    expect(img.x).toBeGreaterThanOrEqual(0);
-    expect(img.x + img.w).toBeLessThan(SHARE_WIDTH / 2);
-    expect(img.h / img.w).toBeCloseTo(1000 / 600, 2);
-    const without = recordingContext();
-    drawShareCard(without.ctx, lines, { site: "kasor.app" });
-    expect(without.images).toHaveLength(0);
-  });
-
-  it("cuts a long name or question with an ellipsis rather than running off the card", () => {
-    const long = shareLines({
-      cardName: "Monkey D. Luffy Gear 5 Alternate Art Super Rare Special Parallel Manga Signed Edition 2026",
-      borrowed: 20n * USDC,
-      outcome: { kind: "kept" },
-      venue: {
-        kind: "bet",
-        title:
-          "YES · Will the Federal Reserve cut interest rates by at least fifty basis points at its December meeting?",
-        result: 6n * USDC,
-        practice: false,
+    drawShareCard(
+      ctx,
+      card("both", { venue: venueOf({ trade: { ...trade, side: "short" as const }, devnet: true }) }),
+      {
+        date,
       },
-      devnet: false,
-    });
+    );
+    expect(texts.find((t) => t.text === "−2.00")?.fill).toBe(SHARE_COLOURS.loss);
+    expect(texts.find((t) => t.text === "Short")?.fill).toBe(SHARE_COLOURS.loss);
+  });
+
+  it("leads with the ROI alone when the Player picks it, and with the PNL alone likewise", () => {
+    const roi = recordingContext();
+    drawShareCard(roi.ctx, card("roi"), { date });
+    expect(roi.texts.map((t) => t.text)).toContain("+10.00%");
+    expect(roi.texts.map((t) => t.text)).not.toContain("USDC");
+    const pnl = recordingContext();
+    drawShareCard(pnl.ctx, card("pnl"), { date });
+    expect(pnl.texts.map((t) => t.text)).toContain("+2.00");
+    expect(pnl.texts.map((t) => t.text)).not.toContain("+10.00%");
+  });
+
+  it("leads with what became of the slab when there is no result to show", () => {
+    const { ctx, texts } = recordingContext();
+    drawShareCard(ctx, card("both", { venue: undefined }), { date });
+    const drawn = texts.map((t) => t.text);
+    expect(drawn).toContain("Kept the slab");
+    expect(drawn).toContain("Borrowed $20.00");
+    expect(drawn).not.toContain("USDC");
+  });
+
+  it("cuts a long title or Card name with an ellipsis rather than running into the picture", () => {
     const { ctx, texts, box } = recordingContext();
-    drawShareCard(ctx, long, { site: "kasor.app" });
-    const cut = texts.filter((t) => t.text.endsWith("…"));
-    expect(cut.length).toBeGreaterThanOrEqual(2);
-    for (const t of texts) expect(box(t)[1], t.text).toBeLessThanOrEqual(SHARE_WIDTH);
+    const long = card("both", {
+      cardName: "Monkey D. Luffy Gear 5 Alternate Art Super Rare Special Parallel Manga Signed Edition 2026",
+    });
+    drawShareCard(ctx, long, { date, art: { width: 600, height: 1000 } as CanvasImageSource });
+    const pulled = texts.find((t) => t.text.startsWith("Pulled"));
+    expect(pulled?.text.endsWith("…")).toBe(true);
+    expect(box(pulled as (typeof texts)[number])[1]).toBeLessThan(SHARE_WIDTH * 0.66);
   });
 });
 

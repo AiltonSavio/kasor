@@ -8489,8 +8489,7 @@ html[data-unpinned] .rcpt-screen .actions {
 
 .share-platforms {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  grid-auto-flow: column;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: var(--gap);
 }
 
@@ -8498,4 +8497,14 @@ html[data-unpinned] .rcpt-screen .actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
+}
+
+/* the platform buttons are narrow on a phone: the glyph keeps its size and the label its room */
+.share-platforms .btn {
+  padding-inline: 8px;
+  font-size: 15px;
+}
+
+.share-platforms svg {
+  flex: none;
 }

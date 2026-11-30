@@ -173,9 +173,9 @@ export function shareLines(facts: ShareFacts): ShareLines {
   };
 }
 
-/** The card's size: X's large-image ratio (1.91:1), sharp on a phone and a desktop. */
+/** The card's size: 16:9, which X shows whole in the timeline. */
 export const SHARE_WIDTH = 1200;
-export const SHARE_HEIGHT = 630;
+export const SHARE_HEIGHT = 675;
 
 /** The app's colours as in globals.css, fixed here so the card looks the same in every browser and in tests. */
 export const SHARE_COLOURS = {
@@ -206,23 +206,27 @@ export type ShareContext = Pick<
   | "fillRect"
   | "beginPath"
   | "roundRect"
+  | "arc"
   | "fill"
   | "stroke"
   | "moveTo"
   | "lineTo"
-  | "save"
-  | "restore"
   | "createLinearGradient"
 > & { drawImage(image: CanvasImageSource, x: number, y: number, w: number, h: number): void };
 
 export type ShareFonts = { sans: string; serif: string };
 const FALLBACK_FONTS: ShareFonts = { sans: "system-ui, sans-serif", serif: "Georgia, serif" };
 
-const MARGIN = 56;
-const FRAME = { x: MARGIN, y: MARGIN, w: 360, h: SHARE_HEIGHT - 2 * MARGIN };
-const LEFT = FRAME.x + FRAME.w + MARGIN;
-const RIGHT = SHARE_WIDTH - MARGIN;
-const COLUMN = RIGHT - LEFT;
+/** What one card shows: its words, and the lead figures when the result is known. */
+export type ShareCardContent = { lines: ShareLines; figures: ShareFigures | undefined };
+
+// Round 2, option C (design/ticket-43-share-card/options/C.png): the figures at the left, the Card's picture at the right,
+// a footer band under a brass line.
+const LEFT = 52;
+const RIGHT = SHARE_WIDTH - 52;
+const ART = { x: 790, y: 30, w: RIGHT - 790, h: 548 };
+const TEXT_MAX = ART.x - 32 - LEFT;
+const FOOT_LINE = 592;
 
 /** The text, cut at the last character that fits with "…" after it. */
 function ellipsize(ctx: ShareContext, text: string, maxWidth: number): string {
@@ -253,15 +257,57 @@ function fitText(
 const toneColour = (tone: "profit" | "loss" | undefined) =>
   tone === "profit" ? SHARE_COLOURS.profit : tone === "loss" ? SHARE_COLOURS.loss : SHARE_COLOURS.ivory;
 
+/** "2026-11-30 19:02" in the viewer's own time. */
+function stamp(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
+/** A faint engraved rosette behind the figures, as a banknote's guilloche: fine looped lines in brass. */
+function rosette(ctx: ShareContext, cx: number, cy: number, r: number) {
+  ctx.strokeStyle = "rgba(201, 165, 92, 0.06)";
+  ctx.lineWidth = 1;
+  for (let k = 0; k < 16; k++) {
+    const phase = (k * Math.PI) / 32;
+    ctx.beginPath();
+    for (let i = 0; i <= 720; i++) {
+      const t = (i / 720) * Math.PI * 2;
+      const rr = r * (0.55 + 0.45 * Math.cos(8 * t + phase));
+      const x = cx + rr * Math.cos(t);
+      const y = cy + rr * Math.sin(t);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+/** A dark red pill with its words: the tags that say what was not real money. */
+function pill(ctx: ShareContext, text: string, x: number, top: number, font: string): number {
+  ctx.font = font;
+  const w = ctx.measureText(text).width + 32;
+  ctx.beginPath();
+  ctx.roundRect(x, top, w, 44, 22);
+  ctx.fillStyle = SHARE_COLOURS.oxblood;
+  ctx.fill();
+  ctx.fillStyle = SHARE_COLOURS.oxbloodInk;
+  ctx.textAlign = "center";
+  ctx.fillText(text, x + w / 2, top + 30);
+  ctx.textAlign = "left";
+  return w;
+}
+
 /**
- * Draws a Rip + Trade card: the Card's picture in a brass frame at the left; at the right the brand and the tags, the headline,
- * the rows, and the address of the app.
+ * Draws a Rip + Trade card, Binance-style and wide for X: the market, side and leverage; the PNL large in green or red with the
+ * ROI under it (or one of them, as picked); the entry and exit prices; the pulled Card and the Loan; the practice and devnet
+ * tags; the Card's picture at the right; the Kasor seal, name and date in the footer.
  */
 export function drawShareCard(
   ctx: ShareContext,
-  lines: ShareLines,
-  options: { site: string; art?: CanvasImageSource; fonts?: ShareFonts },
+  content: ShareCardContent,
+  options: { date: Date; art?: CanvasImageSource; seal?: CanvasImageSource; fonts?: ShareFonts },
 ): void {
+  const { lines, figures } = content;
   const fonts = options.fonts ?? FALLBACK_FONTS;
   const sans = (weight: number) => (px: number) => `${weight} ${px}px ${fonts.sans}`;
   const serif = (px: number) => `400 ${px}px ${fonts.serif}`;
@@ -271,81 +317,117 @@ export function drawShareCard(
   ground.addColorStop(1, SHARE_COLOURS.ground);
   ctx.fillStyle = ground;
   ctx.fillRect(0, 0, SHARE_WIDTH, SHARE_HEIGHT);
-
-  // The frame, and the picture fitted inside it whole.
+  rosette(ctx, 640, 120, 190);
   ctx.beginPath();
-  ctx.roundRect(FRAME.x, FRAME.y, FRAME.w, FRAME.h, 18);
-  ctx.fillStyle = SHARE_COLOURS.glass;
-  ctx.fill();
+  ctx.roundRect(2, 2, SHARE_WIDTH - 4, SHARE_HEIGHT - 4, 26);
   ctx.strokeStyle = SHARE_COLOURS.brass;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.stroke();
+
+  // The Card's picture, whole, at the right.
   const art = options.art as { width?: number; height?: number } | undefined;
   if (options.art && art?.width && art.height) {
-    const pad = 18;
-    const scale = Math.min((FRAME.w - 2 * pad) / art.width, (FRAME.h - 2 * pad) / art.height);
+    const scale = Math.min(ART.w / art.width, ART.h / art.height);
     const w = art.width * scale;
     const h = art.height * scale;
-    ctx.drawImage(options.art, FRAME.x + (FRAME.w - w) / 2, FRAME.y + (FRAME.h - h) / 2, w, h);
+    ctx.drawImage(options.art, ART.x + (ART.w - w) / 2, ART.y + (ART.h - h) / 2, w, h);
   }
 
   ctx.textBaseline = "alphabetic";
-  // The brand at the left of the top line, the tags as pills at its right.
   ctx.textAlign = "left";
-  ctx.font = sans(700)(26);
-  ctx.fillStyle = SHARE_COLOURS.brass;
-  ctx.fillText(PRODUCT_NAME.toUpperCase(), LEFT, 100);
-  ctx.font = sans(600)(18);
-  let right = RIGHT;
-  for (const tag of [...lines.tags].reverse()) {
-    const w = ctx.measureText(tag).width + 28;
-    ctx.beginPath();
-    ctx.roundRect(right - w, 72, w, 38, 19);
-    ctx.fillStyle = SHARE_COLOURS.oxblood;
-    ctx.fill();
-    ctx.fillStyle = SHARE_COLOURS.oxbloodInk;
-    ctx.textAlign = "center";
-    ctx.fillText(tag, right - w / 2, 97);
-    right -= w + 10;
+  let y: number;
+  if (figures) {
+    ctx.fillStyle = SHARE_COLOURS.ivory;
+    ctx.fillText(fitText(ctx, figures.title, TEXT_MAX, sans(700), 44, 28), LEFT, 76);
+    // the side and the leverage: "Long | 3x"
+    let x = LEFT;
+    ctx.font = sans(600)(32);
+    if (figures.side) {
+      ctx.fillStyle = toneColour(figures.side.tone);
+      ctx.fillText(figures.side.label, x, 122);
+      x += ctx.measureText(figures.side.label).width + 16;
+    }
+    if (figures.leverage) {
+      ctx.fillStyle = SHARE_COLOURS.steel;
+      if (figures.side) {
+        ctx.fillText("|", x, 122);
+        x += ctx.measureText("|").width + 16;
+      }
+      ctx.fillStyle = SHARE_COLOURS.ivory;
+      ctx.fillText(figures.leverage, x, 122);
+    }
+    // the lead figure, its unit beside it
+    const unit = figures.hero.endsWith(" USDC") ? "USDC" : undefined;
+    const number = unit ? figures.hero.slice(0, -" USDC".length) : figures.hero;
+    ctx.font = sans(800)(124);
+    const unitRoom = unit ? 170 : 0;
+    const hero = fitText(ctx, number, TEXT_MAX - unitRoom, sans(800), 124, 72);
+    ctx.fillStyle = toneColour(figures.tone);
+    ctx.fillText(hero, LEFT, 236);
+    if (unit) {
+      const after = LEFT + ctx.measureText(hero).width + 18;
+      ctx.font = sans(700)(52);
+      ctx.fillStyle = SHARE_COLOURS.ivory;
+      ctx.fillText(unit, after, 236);
+    }
+    if (figures.sub) {
+      ctx.font = sans(700)(52);
+      ctx.fillStyle = toneColour(figures.tone);
+      ctx.fillText(figures.sub, LEFT, 300);
+    }
+    // two figures in columns: where the trade opened and closed, or a bet's stake and payout
+    figures.columns.slice(0, 2).forEach((col, i) => {
+      const cx = LEFT + i * 360;
+      ctx.font = sans(500)(28);
+      ctx.fillStyle = SHARE_COLOURS.steel;
+      ctx.fillText(ellipsize(ctx, col.label, 330), cx, 358);
+      ctx.font = sans(700)(40);
+      ctx.fillStyle = SHARE_COLOURS.ivory;
+      ctx.fillText(ellipsize(ctx, col.value, 330), cx, 404);
+    });
+    y = 458;
+  } else {
+    // no result to show: what became of the slab leads
+    ctx.fillStyle = SHARE_COLOURS.ivory;
+    ctx.fillText(fitText(ctx, lines.lead, TEXT_MAX, serif, 96, 56), LEFT, 236);
+    y = 330;
   }
 
-  // The headline: what became of the slab, then the profit in green.
-  ctx.textAlign = "left";
+  // the pulled Card and the Loan
+  const pulled = lines.rows.find((r) => r.label === "Pulled")?.value;
+  const borrowed = lines.rows.find((r) => r.label === "Borrowed")?.value;
+  ctx.font = sans(500)(30);
   ctx.fillStyle = SHARE_COLOURS.ivory;
-  ctx.fillText(fitText(ctx, lines.lead, COLUMN, serif, 72, 44), LEFT, 196);
-  if (lines.gain) {
-    ctx.fillStyle = SHARE_COLOURS.profit;
-    ctx.fillText(fitText(ctx, lines.gain, COLUMN, serif, 60, 40), LEFT, 264);
+  if (pulled) {
+    ctx.fillText(ellipsize(ctx, `Pulled ${pulled}`, TEXT_MAX), LEFT, y);
+    y += 42;
   }
+  const loan = figures
+    ? [borrowed && `Borrowed ${borrowed}`, lines.lead]
+    : [borrowed && `Borrowed ${borrowed}`];
+  const loanLine = loan.filter(Boolean).join(" · ");
+  if (loanLine) {
+    ctx.fillText(ellipsize(ctx, loanLine, TEXT_MAX), LEFT, y);
+    y += 22;
+  }
+  let px = LEFT;
+  for (const tag of lines.tags) px += pill(ctx, tag, px, y, sans(600)(24)) + 12;
 
-  // The rows: a label at the left, its value at the right, a hairline above each.
-  // without a profit line the rows move up under the headline
-  const top = lines.gain ? 356 : 296;
-  lines.rows.forEach((row, i) => {
-    const y = top + i * 64;
-    ctx.beginPath();
-    ctx.moveTo(LEFT, y - 40);
-    ctx.lineTo(RIGHT, y - 40);
-    ctx.strokeStyle = SHARE_COLOURS.hairline;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.font = sans(500)(24);
-    const label = ellipsize(ctx, row.label, COLUMN * 0.62);
-    const labelWidth = ctx.measureText(label).width;
-    ctx.textAlign = "left";
-    ctx.fillStyle = SHARE_COLOURS.steel;
-    ctx.fillText(label, LEFT, y);
-    ctx.font = sans(600)(28);
-    ctx.textAlign = "right";
-    ctx.fillStyle = toneColour(row.tone);
-    ctx.fillText(ellipsize(ctx, row.value, COLUMN - labelWidth - 32), RIGHT, y);
-  });
-
-  // The address of the app at the foot.
+  // the footer band: a brass line, the seal and the name, the date
+  ctx.beginPath();
+  ctx.moveTo(LEFT, FOOT_LINE);
+  ctx.lineTo(RIGHT, FOOT_LINE);
+  ctx.strokeStyle = SHARE_COLOURS.brass;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  if (options.seal) ctx.drawImage(options.seal, LEFT, FOOT_LINE + 20, 44, 44);
+  ctx.font = serif(46);
+  ctx.fillStyle = SHARE_COLOURS.ivory;
+  ctx.fillText(PRODUCT_NAME, LEFT + (options.seal ? 58 : 0), FOOT_LINE + 58);
+  ctx.font = sans(500)(28);
+  ctx.textAlign = "right";
+  ctx.fillText(stamp(options.date), RIGHT, FOOT_LINE + 56);
   ctx.textAlign = "left";
-  ctx.font = sans(600)(22);
-  ctx.fillStyle = SHARE_COLOURS.brassPale;
-  ctx.fillText(ellipsize(ctx, options.site, COLUMN), LEFT, FRAME.y + FRAME.h);
 }
 
 /**

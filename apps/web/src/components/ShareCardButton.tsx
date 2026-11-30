@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PRODUCT_NAME } from "@/lib/brand";
 import {
+  type ShareCardContent,
   type ShareChoice,
   type ShareFacts,
   type ShareFigures,
@@ -18,10 +19,7 @@ import { Button, buttonClass } from "./Button";
 import { Dialog } from "./Dialog";
 import { Segmented } from "./Segmented";
 
-type Render = (
-  lines: ShareLines,
-  input: { imageUrl?: string; site: string; figures?: ShareFigures },
-) => Promise<Blob>;
+type Render = (content: ShareCardContent, input: { imageUrl?: string }) => Promise<Blob>;
 /** What the last copy did: for Copy image itself, or before a platform opened. */
 type Copied = { by: "button" | "platform"; ok: boolean } | undefined;
 
@@ -33,6 +31,36 @@ const CHOICES: { value: ShareChoice; label: string }[] = [
   { value: "roi", label: "ROI" },
   { value: "both", label: "PNL & ROI" },
 ];
+
+/** Each platform's glyph, drawn simply: X's mark, a paper plane, a chat bubble. */
+const GLYPHS: Record<ShareTarget, ReactNode> = {
+  x: (
+    <path
+      fill="currentColor"
+      d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.65l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"
+    />
+  ),
+  telegram: (
+    <path
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      d="M21.5 3.5 2.5 11l7 2.5m12-10-4 17-8-7m12-10-12 10v6l3-4"
+    />
+  ),
+  whatsapp: (
+    <path
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      d="M3.5 20.5 5 16a8.5 8.5 0 1 1 3.2 3.1zM9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .8c-1-.4-2.4-1.8-2.8-2.8l.8-1-1-2z"
+    />
+  ),
+};
 
 const PLATFORMS: { target: ShareTarget; name: string; label: string }[] = [
   { target: "x", name: "Post on X", label: "X" },
@@ -110,7 +138,7 @@ export function ShareCardButton({
     setError(undefined);
     try {
       const picked = facts.venue ? shareFigures(facts.venue, pick) : undefined;
-      const blob = await render(lines, { imageUrl, site: site ?? shareSite(), figures: picked });
+      const blob = await render({ lines, figures: picked }, { imageUrl });
       setImage({ blob, url: URL.createObjectURL(blob), choice: pick });
       return true;
     } catch {
@@ -183,14 +211,18 @@ export function ShareCardButton({
                     <Button
                       key={p.target}
                       variant="secondary"
+                      size="compact"
                       aria-label={p.name}
                       onClick={() => toPlatform(p.target)}
                     >
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                        {GLYPHS[p.target]}
+                      </svg>
                       {p.label}
                     </Button>
                   ))}
                   {sharesFiles() ? (
-                    <Button variant="secondary" onClick={more}>
+                    <Button variant="secondary" size="compact" onClick={more}>
                       More
                     </Button>
                   ) : null}

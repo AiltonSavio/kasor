@@ -97,7 +97,7 @@ describe("Share on a closed Loan", () => {
     const img = dialog?.querySelector("img");
     expect(img?.getAttribute("src")).toBe("blob:share-1");
     expect(img?.getAttribute("alt")).toBe("SOL Perpetual Long 3x: +2.00 USDC, +10.00%");
-    expect(render.mock.calls[0]?.[1]).toMatchObject({ figures: { hero: "+2.00 USDC", sub: "+10.00%" } });
+    expect(render.mock.calls[0]?.[0]).toMatchObject({ figures: { hero: "+2.00 USDC", sub: "+10.00%" } });
     expect(find(/^PNL & ROI$/)?.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -106,10 +106,10 @@ describe("Share on a closed Loan", () => {
     mount();
     await press(/^Share$/);
     await press(/^ROI$/);
-    expect(render.mock.calls.at(-1)?.[1]).toMatchObject({ figures: { hero: "+10.00%", sub: undefined } });
+    expect(render.mock.calls.at(-1)?.[0]).toMatchObject({ figures: { hero: "+10.00%", sub: undefined } });
     expect(find(/^ROI$/)?.getAttribute("aria-pressed")).toBe("true");
     await press(/^PNL$/);
-    expect(render.mock.calls.at(-1)?.[1]).toMatchObject({ figures: { hero: "+2.00 USDC", sub: undefined } });
+    expect(render.mock.calls.at(-1)?.[0]).toMatchObject({ figures: { hero: "+2.00 USDC", sub: undefined } });
   });
 
   it("copies the image and opens X's composer with the words and the link", async () => {
