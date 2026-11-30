@@ -15,6 +15,7 @@ const hoisted = vi.hoisted(() => ({
   settles: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void }[],
   collects: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
   exits: [] as { resolve: (v: unknown) => void }[],
+  saleOffer: undefined as unknown as typeof import("../src/lib/sale").saleOffer,
 }));
 const pending = <T,>(into: { resolve: (v: T) => void; reject: (e: unknown) => void }[]) =>
   new Promise<T>((resolve, reject) => into.push({ resolve, reject }));
@@ -44,7 +45,7 @@ vi.mock("../src/lib/claim", () => ({
 vi.mock("../src/lib/sale", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/sale")>()),
   prepareSale: vi.fn(async (loan: { principal: bigint; fee: bigint }) =>
-    (await importActual<typeof import("../src/lib/sale")>()).saleOffer(loan, {
+    hoisted.saleOffer(loan, {
       price: "20000000",
       memo: "m",
       expiresAt: Math.floor(Date.now() / 1000) + 600,
@@ -88,6 +89,7 @@ vi.mock("../src/components/Receipt", async (importActual) => ({
   ClosedReceipt: (p: { title: string }) => <p>{p.title} receipt</p>,
 }));
 
+hoisted.saleOffer = (await vi.importActual<typeof import("../src/lib/sale")>("../src/lib/sale")).saleOffer;
 const { LoanView } = await import("../src/components/LoanView");
 
 const DRAWN = {
