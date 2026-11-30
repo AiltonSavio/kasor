@@ -6952,17 +6952,11 @@ html[data-vt="back"]::view-transition-new(root) {
   transform: scale(0.98);
 }
 
-/* the receipt has no box: what is bet, what it pays, and one small line of the rest */
+/* The receipt puts the payout first and the repayment terms underneath. */
 .predict-receipt {
   display: grid;
   gap: 2px;
   margin-top: 8px;
-}
-
-.receipt-small {
-  margin: 0;
-  color: var(--steel);
-  font-size: 18px;
 }
 
 .receipt-big {
@@ -6990,6 +6984,15 @@ html[data-vt="back"]::view-transition-new(root) {
 
 .receipt-line .info {
   margin-left: 4px;
+}
+
+/* Keep both receipt disclosures reachable when neighbouring lines wrap on a phone. */
+.predict-receipt .info-btn {
+  width: 44px;
+  height: 44px;
+}
+.predict-receipt .info-btn::after {
+  inset: 0;
 }
 
 /* what is simulated on devnet, said where the Player commits and where a result is named: a quiet brass-edged note, never a warning */
@@ -8445,20 +8448,4 @@ button.rcpt-name::after {
 /* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */
 html[data-unpinned] .rcpt-screen .actions {
   position: static;
-}
-
-.pm-market-label {
-  display: grid;
-  gap: 0.4rem;
-  font-weight: 600;
-}
-.pm-market-label select {
-  width: 100%;
-  min-width: 0;
-  font: inherit;
-  color: inherit;
-  background: var(--tile);
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  padding: 0.75rem;
 }

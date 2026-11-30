@@ -6,10 +6,10 @@ import { cardPath } from "./routes";
 
 export type TicketSelection =
   | { tab: "perps"; market: MarketKey; side: Side }
-  | { tab: "predictions"; market?: string; side: PmSide };
+  | { tab: "predictions"; market?: string; side?: PmSide };
 
 export const defaultPerps = { tab: "perps", market: DEFAULT_MARKET, side: "long" } as const;
-export const defaultPredictions = { tab: "predictions", side: "yes" } as const;
+export const defaultPredictions = { tab: "predictions" } as const;
 
 export function parseTicketSelection(query: Pick<URLSearchParams, "get">): TicketSelection {
   const market = query.get("market");
@@ -18,7 +18,7 @@ export function parseTicketSelection(query: Pick<URLSearchParams, "get">): Ticke
     return {
       tab: "predictions",
       market: market && isAddress(market) ? market : undefined,
-      side: side === "no" ? "no" : "yes",
+      side: side === null ? undefined : side === "no" ? "no" : "yes",
     };
   }
   return {
@@ -31,6 +31,6 @@ export function parseTicketSelection(query: Pick<URLSearchParams, "get">): Ticke
 export function ticketPath(card: string, choice: TicketSelection = defaultPerps) {
   const query = new URLSearchParams({ tab: choice.tab });
   if (choice.market) query.set("market", choice.market);
-  query.set("side", choice.side);
+  if (choice.side) query.set("side", choice.side);
   return `${cardPath(card)}/trade?${query}`;
 }

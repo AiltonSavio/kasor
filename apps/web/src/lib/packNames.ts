@@ -1,0 +1,98 @@
+/**
+ * Every pack's name, keyed by its machine code (ticket 71; Ailton picked these on 2026-11-30). A pack is named for the scene
+ * engraved in its oval (round 29): the Pokémon tiers each have their own, and a category that shares one scene across prices
+ * takes a word from it per price. A category with no scene takes the price's word (Select, Reserve, Prestige...). Collector
+ * Crypt's own machine and its partner's (`ei...`) can both list one category and price on devnet, so each has a name.
+ *
+ * No Collector Crypt name or brand, no franchise trademark (a ball's name, "Gold" and "Platinum" are Pokémon games), and short
+ * enough for the pack title at 360 px. "Pack" is left out to fit; a sentence adds it (`packInSentence`).
+ */
+export const PACK_NAMES: Readonly<Record<string, string>> = {
+  pokemon_25: "Pokémon Meadow",
+  eipokemon_25: "Pokémon Riverbank",
+  pokemon_50: "Pokémon Storm Peak",
+  eipokemon_50: "Pokémon Lightning",
+  pokemon_100: "Pokémon Sea Arch",
+  eipokemon_100: "Pokémon Sea Arch",
+  pokemon_250: "Pokémon Glacier",
+  eipokemon_250: "Pokémon Aurora",
+  pokemon_500: "Pokémon Frostfall",
+  pokemon_1000: "Pokémon Volcano",
+  eipokemon_1000: "Pokémon Lava Flow",
+  pokemon_2500: "Pokémon Ashfall",
+  eipokemon_2500: "Pokémon Ashfall",
+  pokemon_5000: "Pokémon Starfall",
+  eipokemon_5000: "Pokémon Starfall",
+  eionepiece_25: "One Piece Calm Sea",
+  onepiece_50: "One Piece Fair Wind",
+  eionepiece_50: "One Piece Trade Wind",
+  eionepiece_100: "One Piece Full Sail",
+  onepiece_250: "One Piece High Seas",
+  eionepiece_250: "One Piece Deep Water",
+  onepiece_1000: "One Piece Far Horizon",
+  eionepiece_1000: "One Piece Far Horizon",
+  eionepiece_2500: "One Piece Lost Island",
+  riftbound_50: "Riftbound Ruins",
+  eiriftbound_50: "Riftbound Ruins",
+  riftbound_100: "Riftbound Runestone",
+  eiriftbound_100: "Riftbound Runestone",
+  riftbound_250: "Riftbound Crystal",
+  eiriftbound_250: "Riftbound Crystal",
+  eiriftbound_1000: "Riftbound Skybreak",
+  lorcana_50: "Lorcana Select",
+  eilorcana_50: "Lorcana Select",
+  lorcana_100: "Lorcana Reserve",
+  eilorcana_100: "Lorcana Reserve",
+  eilorcana_250: "Lorcana Prestige",
+  dragonball_50: "Dragon Ball Select",
+  eidragonball_50: "Dragon Ball Select",
+  dragonball_100: "Dragon Ball Reserve",
+  eidragonball_100: "Dragon Ball Reserve",
+  dragonball_250: "Dragon Ball Prestige",
+  eidragonball_250: "Dragon Ball Prestige",
+  eibaseball_25: "Baseball Bullpen",
+  eibaseball_50: "Baseball Dugout",
+  baseball_100: "Baseball Home Plate",
+  eibaseball_100: "Baseball Home Plate",
+  baseball_250: "Baseball Night Game",
+  eibaseball_250: "Baseball Night Game",
+  eibaseball_1000: "Baseball Grand Slam",
+  eifootball_25: "Football Kickoff",
+  eifootball_50: "Football First Down",
+  football_100: "Football Goal Line",
+  eifootball_100: "Football Goal Line",
+  football_250: "Football End Zone",
+  eifootball_250: "Football End Zone",
+  eifootball_1000: "Football Hail Mary",
+  eibasketball_25: "Basketball Tip-Off",
+  eibasketball_50: "Basketball Fast Break",
+  basketball_100: "Basketball Alley-Oop",
+  eibasketball_100: "Basketball Alley-Oop",
+  basketball_250: "Basketball Slam Dunk",
+  eibasketball_250: "Basketball Slam Dunk",
+  eibasketball_1000: "Basketball Last Shot",
+  soccer_50: "Soccer Select",
+  soccer_100: "Soccer Reserve",
+  soccer_250: "Soccer Prestige",
+  sports_100: "Sports Reserve",
+  sports_500: "Sports Signature",
+  anime_75: "Anime Choice",
+  ewatch_250: "Watch Prestige",
+  ewatch_500: "Watch Signature",
+  e10_10: "Gem Mint Ten",
+};
+
+/** A pack whose pulls are mostly other franchises (a Mixed pack) is named by its price, for the treasure chest in its oval. */
+export const MIXED_NAMES: Readonly<Record<number, string>> = {
+  25: "Mixed Trinket",
+  50: "Mixed Coin Purse",
+  100: "Mixed Strongbox",
+  250: "Mixed Treasure Chest",
+  500: "Mixed Treasure Room",
+  1000: "Mixed Hoard",
+  2500: "Mixed Vault",
+  5000: "Mixed Kingdom",
+};
+
+/** "Pokémon Meadow" reads "the Pokémon Meadow pack" in a sentence; a fallback name that already ends in "Pack" is left as it is. */
+export const packInSentence = (name: string): string => (/\bpack$/i.test(name) ? name : `${name} pack`);

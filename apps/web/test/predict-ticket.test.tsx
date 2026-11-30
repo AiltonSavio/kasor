@@ -77,7 +77,7 @@ describe("the prediction ticket asks a question and answers with keys (round 19,
     const html = ticket("g1-a:yes");
     expect(html).toMatch(/aria-pressed="true"[^>]*class="outcome-btn answer-key on"/);
     expect(html).toContain("answer-check");
-    expect(text(html)).toMatch(/You bet \$\d/);
+    expect(text(html)).not.toMatch(/You bet|At least/);
     expect(text(html)).toMatch(/Pays \$[\d.,]+ on Harbor Gulls/);
     expect(text(html)).toMatch(/Place bet · \$\d/);
     expect(html).toContain('class="amount-row');

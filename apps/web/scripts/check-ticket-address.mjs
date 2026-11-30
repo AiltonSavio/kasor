@@ -1,15 +1,17 @@
 // Exercise the Card and ticket through a devnet browser already connected with a throwaway wallet.
 // CARD=<owned Card> CDP_URL=<browser> BASE_URL=<dev server> SHOT_DIR=<folder> node scripts/check-ticket-address.mjs
-// WITH_BORROW=1 borrows and repays once in each venue. Otherwise LOAN_CARD names a Card already backing a Loan.
+// WITH_BORROW=1 borrows and repays in both venues; predictions exercises just the real bet.
+// Otherwise LOAN_CARD names a Card already backing a Loan.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { openTab } from "./cdp.mjs";
 
 const { BASE_URL: base, CARD: card, CDP_URL: cdp, SHOT_DIR: shots, LOAN_CARD: loanCard } = process.env;
-const borrow = process.env.WITH_BORROW === "1";
+const predictionsOnly = process.env.WITH_BORROW === "predictions";
+const borrow = predictionsOnly || process.env.WITH_BORROW === "1";
 if (!base || !card || !cdp || (!borrow && !loanCard))
-  throw Error("Set BASE_URL, CARD, CDP_URL and WITH_BORROW=1 or LOAN_CARD.");
+  throw Error("Set BASE_URL, CARD, CDP_URL and WITH_BORROW=1, WITH_BORROW=predictions or LOAN_CARD.");
 const cardUrl = new URL(`/cards/${card}`, base).href;
 if (shots) mkdirSync(shots, { recursive: true });
 const tab = await openTab(cdp, cardUrl);
@@ -48,6 +50,12 @@ async function place(label, action) {
   await capture(`${label}-result`);
   await click("See your Card");
   await wait("Loan is open on the Card", button("Repay"));
+  if (label === "predictions") {
+    const position = `document.querySelector('[aria-label="Prediction position"]')`;
+    await wait("confirmed NO position on the Card", `(${position})?.textContent.includes("NO tokens") && (${position}).querySelector("a[href*='/tx/']")`);
+    console.log("PASS position", await js(`(${position}).innerText`));
+    await capture("prediction-position");
+  }
   console.log(label, await js('Array.from(document.links, a => a.href).filter(h => h.includes("/tx/"))'));
   const before = await send("Page.getNavigationHistory");
   assert.ok(before.currentIndex > 0);
@@ -88,14 +96,15 @@ try {
   await viewport(1440, 900);
   await click("Borrow and trade");
   await click("Prediction");
-  const select = 'document.querySelector(".pm-market-label select")';
-  await wait("open prediction markets", select);
-  const market = await js(
-    `(() => { const select = ${select}; select.selectedIndex = select.options.length - 1; select.dispatchEvent(new Event("change", { bubbles: true })); return select.value; })()`,
-  );
-  await click("NO ");
-  const selected = `(${select})?.value === ${JSON.stringify(market)} && document.querySelector(".pm-markets [aria-pressed=true]")?.textContent.startsWith("NO")`;
+  const row = 'document.querySelector(".predict-rows li:last-child button")';
+  await wait("open prediction markets", row);
+  await capture("markets-desktop");
+  await js(`(${row}).click()`);
+  await click("No");
+  const selected = 'document.querySelector(".pm-markets [aria-pressed=true] .answer-label")?.textContent === "No"';
   await wait("chosen side", selected);
+  const market = await js('new URLSearchParams(location.search).get("market")');
+  assert.ok(market);
   const ticketUrl = await js("location.href");
   assert.equal(new URL(ticketUrl).pathname, `/cards/${card}/trade`);
   assert.deepEqual(Object.fromEntries(new URL(ticketUrl).searchParams), {
@@ -121,14 +130,16 @@ try {
   await capture("ticket-phone");
   console.log("PASS Predictions market and NO survive reload, Back and Forward", ticketUrl);
   if (borrow) {
-    await place("predictions", "Borrow and buy NO");
-    await click("Borrow and trade");
-    await click("Short");
-    await wait(
-      "selected Short",
-      'document.querySelector(\'fieldset[aria-label="Trade side"] [aria-pressed=true]\')?.textContent === "Short"',
-    );
-    await place("perps", "Open short");
+    await place("predictions", "Place bet");
+    if (!predictionsOnly) {
+      await click("Borrow and trade");
+      await click("Short");
+      await wait(
+        "selected Short",
+        'document.querySelector(\'fieldset[aria-label="Trade side"] [aria-pressed=true]\')?.textContent === "Short"',
+      );
+      await place("perps", "Open short");
+    }
   } else {
     await guard(new URL(`/cards/${loanCard}`, base).href);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   amountAtStep,
   chipActive,
@@ -38,10 +38,10 @@ import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
-import type { PmPick } from "@/lib/pm/market";
+import type { Market, PmPick } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
-import { paysLine, roundWindow } from "@/lib/predict/question";
+import { roundWindow } from "@/lib/predict/question";
 import { placeSimulatedBet } from "@/lib/predict/sim";
 import { gapSecondsFor } from "@/lib/predict/switches";
 import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
@@ -54,6 +54,7 @@ import { defaultPerps, defaultPredictions, type TicketSelection } from "@/lib/ti
 import { tradeQuote } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { useMarketPrices } from "@/lib/useMarketPrices";
+import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
@@ -100,11 +101,6 @@ export type PredictionChoice = ChoiceBase & {
 
 export type TicketChoice = PerpChoice | PredictionChoice | (ChoiceBase & { pm: PmPick });
 
-const contractsText = (micro: bigint) => {
-  const text = (Number(micro) / 1_000_000).toFixed(1).replace(/\.0$/, "");
-  return `${text} contracts`;
-};
-
 /** Leverage is preselected at 3x; 10x stays the top. */
 const DEFAULT_LEVERAGE: Leverage = 3;
 const RANGES: ChartRange[] = ["1H", "1D", "1W"];
@@ -122,6 +118,7 @@ export function TradeTicket({
   onBorrow,
   onBack,
   preview,
+  pmFixture,
   selection,
   onSelect,
 }: {
@@ -133,6 +130,8 @@ export function TradeTicket({
   cannotBorrow?: string;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
+  /** Fixed pm-AMM markets for the screenshot route. */
+  pmFixture?: { markets: Market[]; now: bigint };
   selection?: TicketSelection;
   onSelect?: (selection: TicketSelection) => void;
   /** Dev pages only: fixed data for the Predictions tab, so its states can be seen without the network. */
@@ -217,7 +216,7 @@ export function TradeTicket({
   const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
   useEffect(() => {
     let cancelled = false;
-    if (preview) return;
+    if (preview || pmFixture) return;
     fetchCapabilities().then(
       (c) => !cancelled && setCapabilities(c),
       () => undefined,
@@ -225,8 +224,9 @@ export function TradeTicket({
     return () => {
       cancelled = true;
     };
-  }, [preview]);
-  const [now, setNow] = useState(() => preview?.now ?? BigInt(Math.floor(Date.now() / 1000)));
+  }, [preview, pmFixture]);
+  const previewNow = preview?.now ?? pmFixture?.now;
+  const [now, setNow] = useState(() => previewNow ?? BigInt(Math.floor(Date.now() / 1000)));
   const { prices, stats } = useMarketPrices();
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
   // After the first switch between Perps and Predictions, the panel that arrives fades in (see `.panel-anim`).
@@ -234,7 +234,6 @@ export function TradeTicket({
   const marketsRef = useRef<HTMLFieldSetElement>(null);
   const marketRing = useIndicator(marketsRef, ".market-chip.on", [market, tab]);
 
-  const previewNow = preview?.now;
   useEffect(() => {
     if (previewNow !== undefined) return;
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
@@ -386,8 +385,9 @@ export function TradeTicket({
   };
 
   // The Deadline rule and the Terms link, behind the info button on the "Repay by" tile it explains.
-  const deadlineInfo = (
+  const deadlineInfo = (feeSplit?: ReactNode) => (
     <Info label="the Deadline">
+      {feeSplit}
       <span>
         {windowEnd > 0n
           ? ruleSentence({
@@ -564,7 +564,7 @@ export function TradeTicket({
             disabled={busy}
             options={[
               { value: "perps", label: "Perps" },
-              { value: "predictions", label: preview ? "Predictions" : "Prediction" },
+              { value: "predictions", label: "Predictions" },
             ]}
           />
 
@@ -629,11 +629,17 @@ export function TradeTicket({
             </>
           ) : null}
 
-          {tab === "perps" || !preview || cannotBorrow !== undefined ? amountArea : null}
+          {tab === "perps" || cannotBorrow !== undefined ? amountArea : null}
 
           {tab === "predictions" && !preview ? (
             choice.tab === "predictions" && (
               <PmMarkets
+                fixture={pmFixture?.markets}
+                now={Number(now)}
+                amountArea={cannotBorrow === undefined ? amountArea : null}
+                busy={busy}
+                deadlineInfo={deadlineInfo}
+                onBackToPerps={() => setTab("perps")}
                 selection={choice}
                 onSelect={choose}
                 amount={principal}
@@ -701,11 +707,8 @@ export function TradeTicket({
                       }}
                     />
                     {/* round 19 pick 1: the amount appears once a side is picked (or to say why there is none) */}
-                    {chosen || cannotBorrow !== undefined ? amountArea : null}
+                    {chosen && cannotBorrow === undefined ? amountArea : null}
                     <div className="predict-receipt" aria-live="polite">
-                      {chosen && principal !== undefined ? (
-                        <p className="receipt-small">You bet {formatUsdc(principal)}</p>
-                      ) : null}
                       <p className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}>
                         {quoting ? (
                           <>
@@ -715,32 +718,20 @@ export function TradeTicket({
                             <SkLine width="10em" />
                           </>
                         ) : figures && chosen ? (
-                          <InfoTail
-                            text={paysLine(chosen.label, formatUsdc(figures.payout), figures.fee === null)}
-                          >
-                            <Info label="what the bet buys">
-                              About {contractsText(figures.contracts)}
-                              {figures.fee === null ? " before the fee" : ""}; each pays $1 if the market
-                              settles on {chosen.label}.
-                            </Info>
-                          </InfoTail>
+                          <BetPayout
+                            label={chosen.label}
+                            shares={figures.contracts}
+                            payout={figures.payout}
+                            minimum={minPayout}
+                            requote
+                            estimate={figures.fee === null}
+                          />
                         ) : (
                           `Pick ${outcomesOf(selected, strikeId)
                             .map((o) => o.label)
                             .join(" or ")}`
                         )}
                       </p>
-                      {minPayout !== undefined && chosen && !quoting ? (
-                        <p className="receipt-line receipt-min">
-                          <InfoTail text={`At least ${formatUsdc(minPayout)}, or we ask you first`}>
-                            <Info label="the least it pays">
-                              The price can move before your bet is placed. If it would then pay less than{" "}
-                              {formatUsdc(minPayout)}, nothing is placed until you have seen the new terms and
-                              agreed.
-                            </Info>
-                          </InfoTail>
-                        </p>
-                      ) : null}
                       <p className="receipt-line">
                         <InfoTail
                           text={`${
@@ -753,7 +744,7 @@ export function TradeTicket({
                               : "Too little time left to repay"
                           }`}
                         >
-                          {deadlineInfo}
+                          {deadlineInfo()}
                         </InfoTail>
                       </p>
                       {!realRoute && chosen && principal !== undefined ? (
@@ -800,7 +791,7 @@ export function TradeTicket({
                 <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
                 <Tile
                   label="Repay by"
-                  info={deadlineInfo}
+                  info={deadlineInfo()}
                   wide
                   value={
                     summary?.deadline.ok ? formatDeadline(summary.deadline.deadline) : "Too little time left"
@@ -841,7 +832,13 @@ export function TradeTicket({
               />
             </div>
           ) : null}
-          {perpsTooSmall && !error ? null : (
+          {tab === "predictions" && !preview ? (
+            error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )
+          ) : perpsTooSmall && !error ? null : (
             <PinnedBar className="ticket-bar">
               {error ? (
                 <p className="error" role="alert">
@@ -868,7 +865,7 @@ export function TradeTicket({
                     Open {perps?.side === "short" ? "short" : "long"}
                   </Button>
                 </div>
-              ) : !preview ? null : selected ? (
+              ) : selected ? (
                 <div className="ticket-actions single">{betButton}</div>
               ) : choices.length > 0 ? (
                 <p className="predict-note predict-choose">Choose an event</p>

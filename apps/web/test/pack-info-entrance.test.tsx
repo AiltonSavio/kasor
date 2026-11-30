@@ -37,7 +37,7 @@ vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
 
 describe("the first screen's pack info", () => {
   it("is drawn still on the first render, so no slide follows the skeleton", () => {
-    const pack = { code: "pokemon_100", name: "Pokémon Pack" } as unknown as Pack;
+    const pack = { code: "pokemon_100", name: "Pokémon Sea Arch" } as unknown as Pack;
     const html = renderToStaticMarkup(
       <PackScreen
         packs={[pack]}

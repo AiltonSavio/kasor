@@ -3,7 +3,7 @@
  * in: the engraving's own ink on the bright foils, ivory or brass on the dark ones. Other prices get the CSS pack.
  *
  * A category with a scene of its own (round 29) wears the same pouch with its oval engraved by Astra and printed in the
- * pouch's ink: `public/packs/scene/<category>-<pouch price>.webp`, written by `design/round-29-illustrated-ovals/bake-all.sh`.
+ * pouch's ink: `public/packs/scene/<category>-<scene price>.webp`, written by `design/round-29-illustrated-ovals/bake-all.sh`.
  */
 import { CATEGORIES, MIXED } from "./packs";
 
@@ -45,12 +45,21 @@ export const SCENE_CATEGORIES: readonly string[] = [
   "mixed",
 ];
 
+/**
+ * The prices a category has a scene of its own at, cheapest first: by default one per pouch, all of them the category's one
+ * scene. Every Pokémon price has its own (ticket 70), printed in the pouch of its price, or of the nearest price below.
+ */
+const SCENE_PRICES: Record<string, readonly number[]> = {
+  pokemon: [25, 50, 100, 250, 500, 1000, 2500, 5000],
+};
+
 /** The pouch a pack wears: its category's scene printed in that pouch, else the pouch's own engraving. */
 export const packArtFor = (price: number, category?: string): string => {
-  const pouch = pouchFor(price);
   const id = [...CATEGORIES, MIXED].find((c) => c.label === category)?.id;
-  if (!id || !SCENE_CATEGORIES.includes(id)) return pouch.src;
-  return pouch.src.replace(/pack-(\d+)\.webp$/, `scene/${id}-$1.webp`);
+  if (!id || !SCENE_CATEGORIES.includes(id)) return pouchFor(price).src;
+  const prices = SCENE_PRICES[id] ?? ART_PRICES;
+  const at = [...prices].reverse().find((p) => p <= price) ?? prices[0];
+  return `/packs/scene/${id}-${at}.webp`;
 };
 
 /** The lettering's ink and the shadow that lifts it off the foil: the pouch's own. */
