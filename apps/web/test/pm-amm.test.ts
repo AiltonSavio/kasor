@@ -182,3 +182,12 @@ describe("the swap a Loan pays for", () => {
     });
   });
 });
+
+it("reads the chain through the app's own RPC, whose browser address is a path on the page's origin", async () => {
+  const { rpcEndpoint } = await import("../src/lib/pm/settings");
+  expect(rpcEndpoint("/api/rpc", "https://kasor.example")).toBe("https://kasor.example/api/rpc");
+  expect(rpcEndpoint("https://api.devnet.solana.com", "https://kasor.example")).toBe(
+    "https://api.devnet.solana.com",
+  );
+  expect(rpcEndpoint("https://api.devnet.solana.com", undefined)).toBe("https://api.devnet.solana.com");
+});

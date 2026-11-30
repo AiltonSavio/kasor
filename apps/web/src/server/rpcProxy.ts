@@ -8,6 +8,7 @@ export const RPC_METHODS: ReadonlySet<string> = new Set([
   "getAccountInfo",
   "getBalance",
   "getBlockHeight",
+  "getGenesisHash",
   "getLatestBlockhash",
   "getMultipleAccounts",
   "getProgramAccounts",

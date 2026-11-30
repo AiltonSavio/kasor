@@ -45,6 +45,8 @@ describe("the RPC proxy forwards what the app calls", () => {
       "simulateTransaction",
       "getSignatureStatuses",
       "getLatestBlockhash",
+      // the Prediction venue checks the cluster before a swap is signed
+      "getGenesisHash",
     ])
       expect(RPC_METHODS.has(method), method).toBe(true);
     for (const method of ["requestAirdrop", "getClusterNodes", "getBlock", "getVoteAccounts", "toString"])
