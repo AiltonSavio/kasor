@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { solBalance, usdcBalance } from "@/lib/chain";
 import { describeError } from "@/lib/flow";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
-import { walletRows } from "@/lib/wallet/rows";
+import { connectSheet, walletRows } from "@/lib/wallet/rows";
 import { connectStandardWallet, listStandardWallets, onWalletsChange } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";
 import { Button } from "./Button";
@@ -87,6 +87,7 @@ export function ConnectDialog() {
     demo: process.env.NEXT_PUBLIC_NETWORK !== "mainnet",
   });
 
+  const sheet = connectSheet(rows);
   const demoRow = rows.find((r) => r.kind === "demo");
   const others = rows.filter((r) => r.kind !== "demo");
   const actionFor = (row: (typeof rows)[number]) =>
@@ -98,10 +99,10 @@ export function ConnectDialog() {
         };
 
   return (
-    <Dialog tall open={connectOpen && !wallet} title="Connect wallet" onClose={closeConnect}>
+    <Dialog tall={sheet.tall} open={connectOpen && !wallet} title="Connect wallet" onClose={closeConnect}>
       <div className="connect-body">
-        {others.length === 0 && !demoRow ? (
-          <p className="error">No Solana wallet found in this browser.</p>
+        {sheet.noWalletFound ? (
+          <p className={demoRow ? "muted" : "error"}>No Solana wallet found in this browser.</p>
         ) : null}
         <div className="wallet-rows">
           {others.map((row) => (
