@@ -148,6 +148,62 @@ const steps: Record<string, () => Promise<void>> = {
     check("the wallet's list shows that Card", listed?.card?.address === done.card?.address, listed?.card?.address);
   },
 
+  /** Pays and stops: with the opener switched off the server must hold a paid, unopened pack and nothing more. */
+  async "pay-only"() {
+    const r = await reserve("check-phone");
+    if ("refused" in r) throw new Error("a purchase is already open for this wallet");
+    const s = await call("/api/cc/submitTransaction", {
+      method: "POST",
+      body: JSON.stringify({ signedTransaction: await sign(r.transaction), network: "devnet" }),
+    });
+    check("the signed payment is accepted", s.status === 202);
+    const paid = await follow(r.purchase.id, (v) => v.payment === "paid", 90, "the payment is final");
+    await sleep(15_000);
+    const still = await byId(r.purchase.id);
+    check("paid, and no Card while the opener is off", still.payment === "paid" && !still.card && still.locksWallet, paid.signature);
+    console.log(`PURCHASE ${r.purchase.id}`);
+  },
+
+  /** With no browser and nothing asking: the Purchase named on the command line must reach its Card. */
+  async "await-card"() {
+    const id = process.argv[3] ?? "";
+    const before = await byId(id);
+    check("the Purchase survived the restart", before?.payment === "paid", before?.payment);
+    const done = await follow(id, (v) => v.card?.final === true, 120, "the server delivered the Card");
+    check("the server opened the pack with no browser", done.card?.final === true, done.card?.address);
+    console.log(`CARD ${done.card?.address}`);
+  },
+
+  /**
+   * For a server started with PURCHASE_FORWARD=off: the signed payment is accepted and never sent, so it can only
+   * expire. The server must prove that from finalized blocks before it says nothing was paid.
+   */
+  async expire() {
+    const r = await reserve("check-phone");
+    if ("refused" in r) throw new Error("a purchase is already open for this wallet");
+    const started = Date.now();
+    const s = await call("/api/cc/submitTransaction", {
+      method: "POST",
+      body: JSON.stringify({ signedTransaction: await sign(r.transaction), network: "devnet" }),
+    });
+    check("the signed payment is accepted", s.status === 202);
+    await sleep(20_000);
+    const held = await byId(r.purchase.id);
+    check("it is not called unpaid while it could still land", held.payment === "accepted" && held.locksWallet, held.chain.seen);
+    const done = await follow(r.purchase.id, (v) => v.payment !== "accepted", 420, "the server reached a verdict");
+    check("the server proved the payment expired", done.payment === "expired", `${Math.round((Date.now() - started) / 1000)} s after acceptance`);
+    check("the wallet lock is released", done.locksWallet === false);
+    const next = await reserve("check-phone");
+    check("Rip is available again", !("refused" in next));
+    if (!("refused" in next)) {
+      await call("/api/purchases/cancel", {
+        method: "POST",
+        holder: "check-phone",
+        body: JSON.stringify({ id: next.purchase.id, network: "devnet" }),
+      });
+    }
+  },
+
   async refuse() {
     const stray = await call("/api/cc/submitTransaction", {
       method: "POST",
