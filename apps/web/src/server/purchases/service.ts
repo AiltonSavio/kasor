@@ -700,7 +700,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
   /** Whether a payment found in a finalized block succeeded, from the reader's provider or any of `rpcs` that has it. */
   async function landedOutcome(signature: string, rpcs: ProofRpc[]): Promise<{ err: boolean } | undefined> {
     const meta = obj(obj(await chain.transaction(signature, "finalized").catch(() => undefined))?.meta);
-    if (meta) return { err: meta.err !== null };
+    // only an answer that states the outcome: a meta without `err` says nothing either way
+    if (meta && "err" in meta) return { err: meta.err !== null };
     for (const rpc of rpcs) {
       const outcome = await rpc.transactionOutcome?.(signature).catch(() => undefined);
       if (outcome) return outcome;

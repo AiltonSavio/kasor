@@ -29,6 +29,10 @@ describe("the settings a sale needs", () => {
     expect(
       missingSetting({ ...same, PURCHASE_RPC_URL_2: "https://other.example" }, "devnet"),
     ).toBeUndefined();
+    // with nothing else set the first provider is the network's public one: naming it again is not a second provider
+    expect(
+      missingSetting({ ...devnet, PURCHASE_RPC_URL_2: "https://api.devnet.solana.com/" }, "devnet"),
+    ).toMatch(/same provider/);
     expect(
       missingSetting(
         { ...devnet, RPC_UPSTREAM_URL: "https://a.example", PURCHASE_RPC_URL_2: "https://a.example:1" },

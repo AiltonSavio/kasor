@@ -12,8 +12,9 @@ const mark = (card: string, wallet: string) => `${NETWORK}:${wallet}:${card}`;
 export function markJustRipped(store: Store, card: string, wallet: string, purchaseId?: string): void {
   try {
     store.setItem(KEY, mark(card, wallet));
-    if (purchaseId) store.setItem(PURCHASE_KEY, `${mark(card, wallet)}=${purchaseId}`);
-    else store.removeItem(PURCHASE_KEY);
+    // one entry per wallet and Card, so another wallet's rip in the same tab does not write over this one
+    if (purchaseId) store.setItem(`${PURCHASE_KEY}:${mark(card, wallet)}`, purchaseId);
+    else store.removeItem(`${PURCHASE_KEY}:${mark(card, wallet)}`);
   } catch {
     // storage blocked: the Card's screen simply shows its usual two actions
   }
@@ -43,8 +44,7 @@ export function justRippedPurchase(
 ): string | undefined {
   try {
     if (wallet === undefined) return undefined;
-    const [marked, id] = (store.getItem(PURCHASE_KEY) ?? "").split("=");
-    return marked === mark(card, wallet) && id ? id : undefined;
+    return store.getItem(`${PURCHASE_KEY}:${mark(card, wallet)}`) ?? undefined;
   } catch {
     return undefined;
   }

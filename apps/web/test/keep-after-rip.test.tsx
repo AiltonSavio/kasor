@@ -86,6 +86,10 @@ describe("the rip leaves a one-time flag for the Card it delivered", () => {
     expect(justRippedPurchase(store, "CardB", "Ana")).toBeUndefined();
     markJustRipped(store, "CardB", "Ana");
     expect(justRippedPurchase(store, "CardB", "Ana")).toBeUndefined();
+    // another wallet's rip in the same tab does not write over Ana's
+    markJustRipped(store, "CardZ", "Ben", "purchase-ben");
+    expect(justRippedPurchase(store, "CardA", "Ana")).toBe("purchase-1");
+    expect(justRippedPurchase(store, "CardZ", "Ben")).toBe("purchase-ben");
   });
 
   it("survives blocked storage: no flag, the usual two actions", () => {

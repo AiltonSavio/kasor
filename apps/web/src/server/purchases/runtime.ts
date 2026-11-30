@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { CC_API, NET, NETWORK, type Network, WINDOW_SECS } from "@/lib/config";
+import { CC_API, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
 import { currentPacks } from "@/server/packs";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
@@ -97,13 +97,14 @@ export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): 
   // fuller copies are the ones worth keeping
   const newest = store.count();
   for (const old of kept.slice(0, Math.max(0, kept.length - BACKUPS_KEPT))) {
-    let held = 0;
+    // a copy that cannot be counted is kept: it may be the fuller one
+    let held = Number.POSITIVE_INFINITY;
     try {
       const db = new DatabaseSync(join(dir, old), { readOnly: true });
       held = Number((db.prepare("SELECT count(*) AS c FROM purchases").get() as { c: number }).c);
       db.close();
-    } catch {
-      held = 0; // unreadable: not a backup worth keeping
+    } catch (error) {
+      alertLine("backup-unreadable", { file: old, error: String(error) });
     }
     if (held <= newest) rmSync(join(dir, old), { force: true });
   }
@@ -137,8 +138,8 @@ function sameHost(a: string, b: string): boolean {
 export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string | undefined {
   if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
   // a second provider that is the first under another spelling corroborates nothing, on any network
-  const first = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL;
-  if (env.PURCHASE_RPC_URL_2 && first && sameHost(first, env.PURCHASE_RPC_URL_2)) {
+  const first = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? NETWORKS[network].rpc;
+  if (env.PURCHASE_RPC_URL_2 && sameHost(first, env.PURCHASE_RPC_URL_2)) {
     return "PURCHASE_RPC_URL_2 is the same provider as the first RPC";
   }
   if (network === "mainnet") {

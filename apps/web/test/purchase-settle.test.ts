@@ -1422,6 +1422,33 @@ describe("review round 2", () => {
     expect(store.get(p.id)).toMatchObject({ payment: "paid", paidSlot: 5050 });
   });
 
+  it("round 6, R1: an answer that does not state the outcome records nothing, and the next provider is asked", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    const found = (rpc: ProofRpc) => {
+      const block = rpc.block;
+      rpc.block = async (slot, sigs, commitment) => {
+        const b = await block(slot, sigs, commitment);
+        return b && slot === 5050 ? { ...b, signatures: [p.signature] } : b;
+      };
+      return rpc;
+    };
+    // the reader's provider answers with a meta that has no `err` at all
+    w.transactions.set(p.signature, { slot: 5050, meta: {} });
+    w.operatorRpc = found(linear("archive", blockhash, "one-chain"));
+    expect(
+      await service.command({ id: "q1", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: false });
+    expect(store.get(p.id)).toMatchObject({ payment: "accepted", locksWallet: true });
+    const archive = found(linear("archive", blockhash, "one-chain"));
+    archive.transactionOutcome = async () => ({ err: false });
+    w.operatorRpc = archive;
+    expect(
+      await service.command({ id: "q2", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)?.payment).toBe("paid");
+  });
+
   it("round 6, 15: payments nobody sent through us are read every five seconds, payments in flight every tick", async () => {
     await reserved(await newPlayer(), "idle");
     const flying = await paidFor();

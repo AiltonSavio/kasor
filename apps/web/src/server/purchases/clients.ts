@@ -67,7 +67,8 @@ export function proofRpc(name: string, url: string, fetchFn: typeof fetch = fetc
         signature,
         { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 },
       ]);
-      return r?.meta ? { err: r.meta.err !== null } : undefined;
+      // only an answer that states the outcome: a meta without `err` says nothing either way
+      return r?.meta && "err" in r.meta ? { err: r.meta.err !== null } : undefined;
     },
     finalizedSlot: () => call<number>("getSlot", [{ commitment: "finalized" }]),
     blocks: (from, to) => call<number[]>("getBlocks", [from, to, { commitment: "finalized" }]),
@@ -140,7 +141,7 @@ export function solanaChain(
         { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 },
       ]);
       // without its outcome a transaction is not known to have succeeded: it is not offered for adoption
-      if (!r?.meta) return null;
+      if (!r?.meta || !("err" in r.meta)) return null;
       return {
         transaction: r.transaction[0],
         slot: r.slot,

@@ -179,6 +179,21 @@ describe("a rip through the server", () => {
     expect(new Set(attempts).size).toBe(1);
   });
 
+  it("N6: a 200 whose body was cut off is asked for again under the same attempt, not shown as an error", async () => {
+    let calls = 0;
+    const server = stubPackServer();
+    const first = server.reserve;
+    server.reserve = () => (++calls === 1 ? new Response('{"transac', { status: 200 }) : first());
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined);
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    expect((await rip).card.address).toBe(CARD);
+    const attempts = server.calls.filter((c) => c.url.endsWith("/generatePack")).map((c) => c.body?.attempt);
+    expect(attempts.length).toBe(2);
+    expect(new Set(attempts).size).toBe(1);
+  });
+
   it("N6: an allowance refusal on a repeat of the same reservation is waited out, not shown as too many requests", async () => {
     let calls = 0;
     const server = stubPackServer();

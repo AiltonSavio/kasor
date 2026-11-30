@@ -302,6 +302,7 @@ const steps: Record<string, () => Promise<void>> = {
   async "second-device"() {
     const laptop = await reserve("check-laptop");
     const phone = await reserve("check-phone");
+    let seenValidAt: number | undefined;
     if ("refused" in laptop || "refused" in phone) {
       // leave no Hold behind: the next run would be refused by it for two minutes
       for (const [held, holder] of [
@@ -316,6 +317,25 @@ const steps: Record<string, () => Promise<void>> = {
         });
       }
       throw new Error("a purchase is already open for this wallet");
+    }
+    const laptopHash = getCompiledTransactionMessageDecoder().decode(
+      getTransactionDecoder().decode(new Uint8Array(Buffer.from(laptop.transaction, "base64"))).messageBytes,
+    ).lifetimeToken;
+    // "Not valid" from a node that has not yet seen the hash proves nothing. So: first see it valid at some finalized
+    // slot, then see it not valid at a later one. Only then is it dead, and the status read below is taken after that.
+    const validity = async () => {
+      const res = await fetch("https://api.devnet.solana.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "isBlockhashValid", params: [laptopHash, { commitment: "finalized" }] }),
+      });
+      return ((await res.json()) as { result?: { context: { slot: number }; value: boolean } }).result;
+    };
+    // seen valid on the finalized chain before anything else happens, so a slow delivery cannot use up the window
+    for (let i = 0; i < 10 && seenValidAt === undefined; i++) {
+      const v = await validity().catch(() => undefined);
+      if (v?.value === true) seenValidAt = v.context.slot;
+      else await sleep(2000);
     }
     const s = await call("/api/cc/submitTransaction", {
       method: "POST",
@@ -337,25 +357,15 @@ const steps: Record<string, () => Promise<void>> = {
     check("the laptop's Purchase holds no payment", after.payment === "unsigned" && after.chain.seen === "none", after.payment);
     // and the chain itself, asked of the public RPC rather than the server's, once the laptop's bytes can no longer land
     // (a pack transaction lives about a minute): the phone's payment is there, the laptop's is not
-    const laptopHash = getCompiledTransactionMessageDecoder().decode(
-      getTransactionDecoder().decode(new Uint8Array(Buffer.from(laptop.transaction, "base64"))).messageBytes,
-    ).lifetimeToken;
-    // "Not valid" from a node that has not yet seen the hash proves nothing. So: first see it valid at some finalized
-    // slot, then see it not valid at a later one. Only then is it dead, and the status read below is taken after that.
-    const validity = async () => {
-      const res = await fetch("https://api.devnet.solana.com", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "isBlockhashValid", params: [laptopHash, { commitment: "finalized" }] }),
-      });
-      return ((await res.json()) as { result?: { context: { slot: number }; value: boolean } }).result;
-    };
-    let seenValidAt: number | undefined;
     let dead = false;
+    let deadAt = 0;
     for (let i = 0; i < 90 && !dead; i++) {
       const v = await validity().catch(() => undefined);
       if (v?.value === true) seenValidAt = Math.max(seenValidAt ?? 0, v.context.slot);
-      if (v?.value === false && seenValidAt !== undefined && v.context.slot > seenValidAt) dead = true;
+      if (v?.value === false && seenValidAt !== undefined && v.context.slot > seenValidAt) {
+        dead = true;
+        deadAt = v.context.slot;
+      }
       if (!dead) await sleep(4000);
     }
     check("the laptop's blockhash was seen valid and then dead on the finalized chain", dead, `valid at slot ${seenValidAt}`);
@@ -370,7 +380,13 @@ const steps: Record<string, () => Promise<void>> = {
         params: [[paidView.signature, paymentSignature(laptop.transaction)], { searchTransactionHistory: true }],
       }),
     });
-    const [phoneStatus, laptopStatus] = ((await rpc.json()) as { result: { value: ({ err: unknown } | null)[] } }).result.value;
+    const statuses = ((await rpc.json()) as { result: { context: { slot: number }; value: ({ err: unknown } | null)[] } }).result;
+    const [phoneStatus, laptopStatus] = statuses.value;
+    check(
+      "the status read is at least as recent as the slot where the blockhash was dead",
+      statuses.context.slot >= deadAt,
+      `${statuses.context.slot} >= ${deadAt}`,
+    );
     check(
       "exactly one payment is on chain",
       phoneStatus !== null && phoneStatus?.err === null && laptopStatus === null,

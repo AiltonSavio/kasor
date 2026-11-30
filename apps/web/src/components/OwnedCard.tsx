@@ -19,6 +19,7 @@ import type { Pack } from "@/lib/packs";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
+import type { PurchaseView } from "@/lib/purchaseView";
 import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
@@ -88,6 +89,22 @@ export function OwnedCard({
   // A Card that came straight from the rip needs the server's word that its delivery is final before Sell or Borrow; a
   // Card opened any other way waits only while the server lists it as still arriving.
   const [rippedPurchase, setRippedPurchase] = useState<string>();
+  // A Purchase too old for the wallet's list (50 Cards a page) is asked for by its id; once the server says it delivered
+  // this Card for good, the tab stops asking about it.
+  useEffect(() => {
+    if (!rippedPurchase || purchases === undefined || purchases.some((p) => p.id === rippedPurchase)) return;
+    let live = true;
+    void fetch(`/api/purchases/${rippedPurchase}?network=${NETWORK}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : undefined))
+      .then((body: { purchase?: PurchaseView } | undefined) => {
+        const own = body?.purchase?.card;
+        if (live && own?.address === reveal.card.address && own.final) setRippedPurchase(undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [rippedPurchase, purchases, reveal.card.address]);
   const arriving = !markRead || moneyMustWait(purchases, reveal.card.address, justRipped, rippedPurchase);
   useEffect(() => {
     const purchase = justRippedPurchase(sessionStorage, reveal.card.address, wallet?.address);

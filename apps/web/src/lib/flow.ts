@@ -195,6 +195,7 @@ export async function ripPack(
   };
   let reserved: Awaited<ReturnType<typeof packApi>> | undefined;
   // the server may need 20 s for Collector Crypt and as long again for the chain: keep asking for 100 s in all
+  await holderKey(); // made before the clock starts: waiting for another tab's lock is not part of the 100 s
   const reserveBy = Date.now() + 100_000;
   while (Date.now() < reserveBy) {
     // no single request may outlast what is left of the 100 s
@@ -204,8 +205,12 @@ export async function ripPack(
     );
     // no answer, the server still building it, or its allowance used up by these repeats: ask again for the same
     // reservation, seven seconds apart so the repeats themselves stay inside ten a minute
+    // a 200 whose body was cut off on the way is no answer either
+    const cutOff = reserved?.status === 200 && typeof reserved.body.transaction !== "string";
     const again =
-      reserved?.status === 429 || (reserved?.status === 409 && reserved.body.code === "IN_PROGRESS");
+      cutOff ||
+      reserved?.status === 429 ||
+      (reserved?.status === 409 && reserved.body.code === "IN_PROGRESS");
     if (reserved && !again) break;
     reserved = undefined;
     await sleep(Math.min(7000, Math.max(0, reserveBy - Date.now())));
