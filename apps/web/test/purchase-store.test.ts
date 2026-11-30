@@ -361,6 +361,26 @@ describe("review round 2", () => {
   });
 });
 
+describe("alerts that must not be lost", () => {
+  it("stores the overdue alert with the overdue flag, and keeps it until it is marked sent", () => {
+    const h = accepted();
+    finalized(h.id, T0 + 2000);
+    expect(store.pendingAlerts()).toEqual([]);
+    store.markOverdue(T0 + OVERDUE_MS + 1);
+    const [alert] = store.pendingAlerts();
+    expect(alert).toMatchObject({ event: "paid-overdue", purchaseId: h.id });
+    // the process dies before the alert is sent: it is still there when the file is opened again
+    store.close();
+    store = openPurchaseStore({ file, network: "devnet" });
+    expect(store.pendingAlerts().map((a) => a.id)).toEqual([alert?.id]);
+    store.alertSent(alert?.id as number, T0 + OVERDUE_MS + 5000);
+    expect(store.pendingAlerts()).toEqual([]);
+    // and it is written once: a second pass finds the Purchase already overdue
+    store.markOverdue(T0 + OVERDUE_MS + 10_000);
+    expect(store.pendingAlerts()).toEqual([]);
+  });
+});
+
 describe("what the chain says", () => {
   it("makes only a finalized read final, and keeps a provisional one provisional", () => {
     const h = accepted();
