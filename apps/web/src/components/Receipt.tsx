@@ -289,6 +289,8 @@ export function ClosedReceipt({
   how,
   rows,
   signature,
+  signatureLabel,
+  payout,
   network,
   what,
   tail,
@@ -305,6 +307,10 @@ export function ClosedReceipt({
   how?: string;
   rows: Row[];
   signature?: string;
+  /** The closing transaction's link text, "View transaction" when absent. */
+  signatureLabel?: string;
+  /** The Collect made from this screen: its own row, after the closing transaction's. */
+  payout?: string;
   network: "mainnet" | "devnet";
   /** What the closing transaction is, in the words of its link. */
   what: string;
@@ -317,10 +323,11 @@ export function ClosedReceipt({
     <main className="screen rcpt-screen">
       <Head card={card} name={name} imageUrl={imageUrl} title={title} dim={dim} soldFor={soldFor} how={how} />
       <div className="rcpt-panel">
-        {rows.length > 0 || signature ? (
+        {rows.length > 0 || signature || payout ? (
           <div className="rcpt-group">
             {rows.length > 0 ? <RowList rows={rows} /> : null}
-            <TransactionRow signature={signature} network={network} what={what} />
+            <TransactionRow signature={signature} network={network} what={what} label={signatureLabel} />
+            <TransactionRow signature={payout} network={network} what="collection" label="View payout" />
           </div>
         ) : null}
         {tail?.section}

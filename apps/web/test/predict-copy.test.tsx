@@ -67,7 +67,7 @@ describe("the Result row of a bet on a receipt", () => {
   it("a simulated bet never says its win was paid, claimed or not", () => {
     for (const claim of ["claim-needed", "waiting", "claimed"] as const) {
       expect(result({ kind: "won", payoutMicro: 10_830_000n, claim }, true)).toEqual({
-        value: "Won · $10.83",
+        value: "Won $10.83 (practice)",
         tone: "profit",
       });
     }

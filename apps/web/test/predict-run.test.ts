@@ -371,7 +371,8 @@ describe("placing a bet in the sandbox", () => {
     expect((await read(option.closeTime + 10n, closed)).state.kind).toBe("awaiting-result");
     const won = { ...closed, result: "yes" as const };
     const first = await read(option.closeTime + 20n, won);
-    expect(first.state).toMatchObject({ kind: "won", claim: "claim-needed" });
+    expect(first.state).toMatchObject({ kind: "won", claim: "claimed" });
+    expect(first.canClaim).toBe(false);
     // the first time the result is seen is remembered, so the next read does not move it
     const remembered = saved.at(-1) as StoredBet;
     expect(remembered.kind === "stand-in" && remembered.resolvedAt).toBe(option.closeTime + 20n);
@@ -900,43 +901,6 @@ describe("claiming a win", () => {
       deps: { fetch: (async () => res(400, { message: "Market not settled yet" })) as never, send: vi.fn() },
     });
     expect(out).toMatchObject({ ok: false });
-  });
-
-  it("in the sandbox marks the bet claimed and sends nothing", async () => {
-    const saved: StoredBet[] = [];
-    const sim = {
-      kind: "stand-in",
-      card: CARD,
-      loanNumber: 7n,
-      owner: OWNER,
-      title: "t",
-      label: "l",
-      amount: 5_000_000n,
-      resolvedAt: T0,
-      result: "yes",
-      bet: {
-        simulated: true,
-        marketId: "m",
-        isYes: true,
-        placedAt: T0,
-        fillsAt: T0,
-        closeTime: T0,
-        priceUsd: 500_000n,
-        contractsMicro: 5_000_000n,
-        costMicro: 2_500_000n,
-        feeMicro: 60_000n,
-        claimedAt: null,
-      },
-    } as StoredBet;
-    const out = await runClaim({
-      wallet: wallet(),
-      stored: sim,
-      state: won,
-      onProgress: () => {},
-      deps: { save: (b) => saved.push(b), now: () => T0 + 5n },
-    });
-    expect(out).toEqual({ ok: true });
-    expect(saved[0].kind === "stand-in" && saved[0].bet.claimedAt).toBe(T0 + 5n);
   });
 });
 

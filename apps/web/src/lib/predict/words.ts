@@ -117,8 +117,8 @@ export function receiptBetResult(
 ): { value: string; detail?: string; tone?: "profit" | "loss" } {
   switch (state.kind) {
     case "won": {
+      if (simulated) return { value: `Won ${formatUsd(state.payoutMicro)} (practice)`, tone: "profit" };
       const value = `Won · ${formatUsd(state.payoutMicro)}`;
-      if (simulated) return { value, tone: "profit" };
       const detail =
         state.claim === "claimed"
           ? "Paid to your wallet"

@@ -26,6 +26,8 @@ export type BetRow = Base &
     question: string;
     outcome: RowOutcome;
     deadline?: bigint;
+    /** A practice bet that has won or lost: its figure is a result nothing was paid for, not a position. */
+    practiceResult?: boolean;
   };
 /**
  * A bet whose Loan is closed (repaid, or the Card sold): it has a row of its own until it is over, and the row opens the bet's
@@ -38,7 +40,7 @@ export type LooseBetRow = Base & {
   outcome: RowOutcome;
   /** Undefined until the bet has been read. */
   pnl: bigint | undefined;
-  /** "Open", "Awaiting result", "Won · claim", "Lost". */
+  /** "Open", "Awaiting result", "Won", "Lost". */
   status: string;
   /** Nothing more will happen to it; its figure is a result, no longer a position. */
   over: boolean;
@@ -77,7 +79,7 @@ export function buildSections(rows: YoursRow[]): { sections: Section[]; totals: 
     } else if (r.kind !== "owned") {
       // each row shows its debt rounded up to the cent, so the total is the sum of what the rows show
       totals.owed += owedToTheCent(r.owed);
-      totals.positions += r.pnl ?? 0n;
+      if (!(r.kind === "bet" && r.practiceResult)) totals.positions += r.pnl ?? 0n;
     }
   }
   return { sections, totals };

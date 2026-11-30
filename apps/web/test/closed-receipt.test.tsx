@@ -203,7 +203,7 @@ describe("Card returned", () => {
     expect(words).toContain("Yes BTC above $100k on Friday?");
     expect(words).toContain("Stake $30");
     expect(words).toContain("Entry price 62¢");
-    expect(words).toContain("Result Won · $48.39");
+    expect(words).toContain("Result Won $48.39 (practice)");
     expect(words).toContain("Follow your bet");
     expect(words).toContain("Practice bet: not paid to your wallet.");
   });
@@ -303,6 +303,84 @@ describe("who sold the Card", () => {
     expect(words).toContain("Waiting in Collect $20.70");
     expect(words).toContain("Collect $20.70");
     expect(words).not.toContain("Paid to your wallet");
+  });
+});
+
+describe("after Collect (QA P4)", () => {
+  const words = () =>
+    renderToStaticMarkup(
+      <ClosedLoan
+        card="c"
+        name="x"
+        mine={false}
+        hadTrade
+        exit={{ ...settled, caller: "BOT", toClaim: true, signature: SIG.replace("5UJ", "4UJ") } as never}
+        exitRead
+        claimable={0n}
+        claimLeft={0n}
+        collected={15_900_000n}
+        collectSignature={SIG}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    );
+  it("says the collection once: the row, then View sale and View payout", () => {
+    const html = words();
+    const plain = text(html);
+    expect(plain).toContain("Collected $20.70");
+    expect(plain).not.toContain("It is in your wallet");
+    expect(plain).not.toContain("View collection");
+    expect(plain).not.toContain("Paid to your wallet");
+    expect(plain.toLowerCase()).not.toContain("15.9 usdc");
+    expect(plain).toContain("View sale");
+    expect(plain).toContain("View payout");
+    expect(html).toContain(SIG);
+    expect(html).toContain(SIG.replace("5UJ", "4UJ"));
+  });
+});
+
+describe("after Collect, the receipt names its own transaction (review of P4)", () => {
+  // Ana repays Card A while $14 from Card B's sale waits in Collect: she collects it on Card A's screen.
+  const COLLECT = SIG.replace("5UJ", "4UJ");
+  const collectedOn = (exit: object, mine: boolean) =>
+    renderToStaticMarkup(
+      <ClosedLoan
+        card="c"
+        name="x"
+        mine={mine}
+        hadTrade
+        exit={exit as never}
+        exitRead
+        claimable={0n}
+        claimLeft={0n}
+        collected={14_000_000n}
+        collectSignature={COLLECT}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    );
+  it("a repayment keeps its own label, shows the amount collected, and links the payout", () => {
+    const plain = text(collectedOn(reclaimed, true));
+    expect(plain).not.toContain("View sale");
+    expect(plain).toContain("View transaction");
+    expect(plain).toContain("Collected $14");
+    expect(plain).toContain("View payout");
+  });
+  it("the Card becoming ours keeps its own label and shows the amount collected", () => {
+    const plain = text(
+      collectedOn(
+        { ...reclaimed, kind: "forfeited", principal: 10_000_000n, fee: 300_000n, receiptSwept: 0n },
+        false,
+      ),
+    );
+    expect(plain).not.toContain("View sale");
+    expect(plain).toContain("Collected $14");
+    expect(plain).toContain("View payout");
+  });
+  it("a sale is still View sale, with View payout", () => {
+    const plain = text(collectedOn({ ...settled, caller: "BOT", toClaim: true }, false));
+    expect(plain).toContain("View sale");
+    expect(plain).toContain("View payout");
   });
 });
 

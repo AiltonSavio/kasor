@@ -16,6 +16,7 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
+import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
@@ -56,6 +57,7 @@ export function OwnedCard({
   borrowable,
   onChanged,
   onLoanOpen,
+  onWaiting,
   bets,
 }: {
   reveal: Reveal;
@@ -68,6 +70,8 @@ export function OwnedCard({
   onChanged: () => void | Promise<void>;
   /** A Loan on this Card has just paid out: its screen shows the live Card, then Repay or Give up when one was chosen. */
   onLoanOpen: (then?: "repay" | "giveup") => void;
+  /** A borrow's wait is on the stage (true) or has left it (false). */
+  onWaiting?: (waiting: boolean) => void;
 }) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
@@ -88,6 +92,7 @@ export function OwnedCard({
     amount: string;
     walletName: string;
     plate: string;
+    plateTone?: OutcomeTone;
     principal: bigint;
     owed: bigint;
     figures?: string[];
@@ -200,6 +205,7 @@ export function OwnedCard({
     const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
     if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
       setBusy(false);
+      onWaiting?.(false); // the Card's own read must be allowed to land: this hand-over is by a read
       void handOverToCard({
         closeTicket: () => setSheet(false),
         navigate: () => router.replace(cardPath(card)),
@@ -261,6 +267,7 @@ export function OwnedCard({
       kind: isBet ? "bet" : "trade",
       amount,
       walletName: wallet.name,
+      plateTone: isBet ? outcomeTone(choice.pick.outcomeLabel ?? choice.pick.option.label) : undefined,
       plate: isBet
         ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
         : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
@@ -350,6 +357,12 @@ export function OwnedCard({
       closeWait: () => setWait(undefined),
     });
   // A result stays on the stage long enough to be read, then the screen becomes the live Card; a tap goes at once.
+  const waiting = wait !== undefined && wait.state.phase !== "failed";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reports each change of the wait, not each change of the callback
+  useEffect(() => {
+    onWaiting?.(waiting);
+    return () => onWaiting?.(false);
+  }, [waiting]);
   const placedNow = wait?.state.phase === "done";
   // biome-ignore lint/correctness/useExhaustiveDependencies: the hand-over runs once, when the result arrives
   useEffect(() => {
@@ -398,6 +411,7 @@ export function OwnedCard({
       walletName={wait.walletName}
       card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
       plate={wait.plate}
+      plateTone={wait.plateTone}
       figures={wait.figures}
       owedSplit={
         wait.state.phase === "failed" && wait.state.borrowed

@@ -24,6 +24,7 @@ import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { ofLoan } from "@/lib/receiptText";
 import { offerExpired, prepareSale, type SaleOffer, singleFlight } from "@/lib/sale";
+import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import {
   closeTrade,
@@ -35,6 +36,7 @@ import {
   type SimulatedTrade,
   saveTrade,
 } from "@/lib/trade";
+import { tradeStepLabels } from "@/lib/tradeSteps";
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
@@ -55,30 +57,21 @@ type Result =
   | { kind: "returned"; headline: string; repaid: bigint; fee: bigint; signature?: string }
   | { kind: "sold"; price: bigint; receive: bigint; signature?: string };
 
-const STEPS = [
-  { key: "requested", label: "Order sent" },
-  { key: "open", label: "Filled" },
-  { key: "closed", label: "Closed" },
-] as const;
-
 /** The three separate states of the simulated order, with its prices, under a head that says the trade is simulated. */
 function TradeSteps({ trade }: { trade: SimulatedTrade }) {
-  const at = STEPS.findIndex((s) => s.key === trade.status);
   return (
     <div className="steps-trade">
       <p className="receipt-block-head">
         Your trade <span className="sim-tag">{SIMULATED_TAG}</span>
       </p>
       <ol aria-label="Order status">
-        {STEPS.map((step, i) => (
-          <li key={step.key} className={i <= at ? "done" : ""} aria-current={i === at ? "step" : undefined}>
-            {step.label}
-            {step.key === "open" && trade.entryPrice !== undefined
-              ? ` at ${formatUsdc(trade.entryPrice)}`
-              : ""}
-            {step.key === "closed" && trade.exitPrice !== undefined
-              ? ` at ${formatUsdc(trade.exitPrice)}`
-              : ""}
+        {tradeStepLabels(trade).map((step) => (
+          <li
+            key={step.key}
+            className={step.done ? "done" : ""}
+            aria-current={step.current ? "step" : undefined}
+          >
+            {step.text}
           </li>
         ))}
       </ol>
@@ -555,6 +548,11 @@ export function LoanView({
     // Give up chosen on the screen before: it opens the question with the sale's figures, and sells nothing by itself.
     if (then === "giveup") void openSale();
   }, [then, loan, isPlayer]);
+
+  // The screen changes kind when the Loan closes or a result replaces the live Card: it opens at the top, not where the last one was scrolled.
+  useScrollTopOnChange(
+    loan === undefined || !info ? undefined : `${result?.kind ?? ""}:${loan === null ? "closed" : "open"}`,
+  );
 
   if (failed && loan === undefined) {
     // Repay and Give up stay in reach: pressed now, the Loan is read again and the choice runs as soon as it is.
