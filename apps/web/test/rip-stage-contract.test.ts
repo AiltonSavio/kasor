@@ -22,7 +22,7 @@ describe("the stages a purchase reports", () => {
     });
     const stages: string[] = [];
     await ripPack(wallet, PACK, (s) => stages.push(s));
-    expect(stages).toEqual(["paying", "confirming", "opening", "pricing"]);
+    expect(stages).toEqual(["reserving", "paying", "confirming", "opening", "pricing"]);
   });
 
   it("stay at confirming, with the pack closed, until the server has seen the payment confirmed", async () => {
@@ -55,6 +55,7 @@ describe("the stages a purchase reports", () => {
 
 describe("which stages let the pack be torn", () => {
   it("not while the wallet is asked or the payment is unconfirmed", () => {
+    expect(tearableStage("reserving")).toBe(false);
     expect(tearableStage("paying")).toBe(false);
     expect(tearableStage("confirming")).toBe(false);
   });

@@ -4572,7 +4572,6 @@ body:has(.pinned-bar) {
   gap: 14px;
   transform: translateY(calc(-100% - 14px));
   pointer-events: none;
-  transition: opacity 200ms var(--ease-out);
 }
 
 .rip3d-line {
@@ -4582,7 +4581,6 @@ body:has(.pinned-bar) {
   font-size: 15px;
   font-weight: 500;
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
-  transition: opacity 200ms var(--ease-out);
 }
 
 /* the purchase as a slim brass line under the pack, with one small label */
@@ -4596,7 +4594,6 @@ body:has(.pinned-bar) {
   gap: 10px;
   transform: translateX(-50%);
   pointer-events: none;
-  transition: opacity 240ms var(--ease-out);
 }
 
 .rip3d-progress-track {
@@ -4619,7 +4616,6 @@ body:has(.pinned-bar) {
   margin: 0;
   color: #c8c7c3;
   font-size: 13px;
-  transition: opacity 200ms var(--ease-out);
 }
 
 .btn.rip3d-skip {

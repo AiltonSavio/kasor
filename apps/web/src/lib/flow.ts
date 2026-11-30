@@ -83,12 +83,12 @@ async function signAndSubmit(
 }
 
 /**
- * Where a purchase is, as the rip shows it. "paying": the purchase is built and the wallet is asked. "confirming": the wallet
+ * Where a purchase is, as the rip shows it. "reserving": the Pack is requested. "paying": the wallet is asked. "confirming": the wallet
  * has signed and the payment is sent, not yet known to have landed. "opening": the payment is confirmed (or the pack is known
  * to have opened) and Collector Crypt opens the pack. "pricing": the Card is known, its Buyback Price is awaited. The pack can
  * be torn from "opening" on, never before (`tearableStage`).
  */
-export type RipStage = "paying" | "confirming" | "opening" | "pricing";
+export type RipStage = "reserving" | "paying" | "confirming" | "opening" | "pricing";
 
 export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefined; packType: string };
 
@@ -180,7 +180,7 @@ export async function ripPack(
   /** The Card is known (its price is not yet): what its screen and the rip will need can start loading now. */
   onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string; purchaseId: string }> {
-  onStage("paying");
+  onStage("reserving");
   // One attempt id for this tap, however many times it is sent: if an answer is lost the same reservation comes back,
   // not a second one that the first would then refuse.
   const reservation = {
@@ -230,6 +230,7 @@ export async function ripPack(
 
   let signed: Uint8Array;
   try {
+    onStage("paying");
     signed = await wallet.signTransaction(fromBase64(transaction));
   } catch (error) {
     // nothing was signed: the reservation is given back so Rip is free at once
@@ -330,7 +331,7 @@ export async function ripPackDirect(
   /** The Card is known (its price is not yet): what its screen and the rip will need can start loading now. */
   onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string }> {
-  onStage("paying");
+  onStage("reserving");
   const { status, body } = await ccPost("generatePack", {
     playerAddress: wallet.address,
     packType,
@@ -340,6 +341,7 @@ export async function ripPackDirect(
   const generated = { ...parseGeneratePack(status, body), packType };
   ripMark("pack-built");
 
+  onStage("paying");
   const paymentSignature = await signAndSubmit(wallet, generated.transaction, () => onStage("confirming"));
 
   onStage("opening");

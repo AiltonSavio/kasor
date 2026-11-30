@@ -10,7 +10,7 @@ import type { Rect } from "@/lib/rip3d/handover";
 import { arrivalFrom, packPlace, reflectionOf, ripStage, stageArt, stillPlace } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
-import { type PurchaseStage, ripLine, ripProgress, tearableStage } from "@/lib/rip3d/words";
+import { LATE_CARD_MS, PAYMENT_LABEL, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button } from "../Button";
 import { PackFace } from "../PackArt";
@@ -116,14 +116,18 @@ export function Rip3D(p: Rip3DProps) {
   const [hinting, setHinting] = useState(true);
   const [sceneReady, setSceneReady] = useState(false);
   const [arrived, setArrived] = useState(() => !p.from || still);
-  const arrivedRef = useRef(arrived);
-  arrivedRef.current = arrived;
-  const [opened, setOpened] = useState(false);
+  const [tornForMs, setTornForMs] = useState<number | null>(null);
+  const opened = tornForMs !== null;
   /** The 3D pack is on screen: the scene draws only from then on (until then the flat pack stands in). */
   const shown = useRef(false);
   const skip = useRef<() => void>(() => {});
   const art = packArtFor(p.price, p.category);
   const cardReady = Boolean(p.card);
+  useEffect(() => {
+    if (!opened || cardReady) return;
+    const timer = setTimeout(() => setTornForMs(LATE_CARD_MS), LATE_CARD_MS);
+    return () => clearTimeout(timer);
+  }, [opened, cardReady]);
   const finished = useRef(false);
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));
   const [vh, setVh] = useState(() => (typeof window === "undefined" ? 844 : window.innerHeight));
@@ -213,6 +217,7 @@ export function Rip3D(p: Rip3DProps) {
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
             if (phase === "torn" || phase === "burst" || phase === "done") ripMark(phase);
+            if (phase === "torn") setTornForMs(0);
             if (phase === "done") handPending = true;
             rootEl.dataset.phase = phase;
             if (phase !== "idle") setHinting(false);
@@ -222,8 +227,8 @@ export function Rip3D(p: Rip3DProps) {
             setHinting(state !== "gone");
           },
         });
-        // Not tearable until it is paid for and on screen; the effect below keeps this in step from the next render on.
-        scene.setTearable(tearableStage(latest.current.stage) && arrivedRef.current);
+        // The layout effect opens the gate when the scene and its prompt are on screen together.
+        scene.setTearable(false);
       } catch (error) {
         console.error("rip3d: the scene could not start", error);
         return fallBack();
@@ -461,7 +466,7 @@ export function Rip3D(p: Rip3DProps) {
   const paying = !tearableStage(p.stage);
   const stage = ripStage({ mode, sceneReady, arrived, hinting, paying });
   shown.current = stage.scene;
-  useEffect(() => {
+  useLayoutEffect(() => {
     sceneRef.current?.setTearable(stage.tearable);
   }, [stage.tearable]);
   useEffect(() => {
@@ -503,8 +508,13 @@ export function Rip3D(p: Rip3DProps) {
     if (openReady) openButton.current?.focus({ preventScroll: true });
   }, [openReady]);
 
-  const line = ripLine({ stage: p.stage, walletName: p.walletName, hint: stage.hint, still });
-  const progress = ripProgress(p.stage, cardReady, line);
+  const { line, progress } = ripWords({
+    stage: p.stage,
+    walletName: p.walletName,
+    hint: stage.hint,
+    cardReady,
+    tornForMs,
+  });
   const door = stageArt(view);
   const floorY = place.top + place.height;
   const progressY = still ? floorY + 22 : floorY + Math.max(28, (vh - floorY) * 0.62);
@@ -578,42 +588,33 @@ export function Rip3D(p: Rip3DProps) {
       ) : null}
       {/* The words and buttons come up with the stage and leave with it. */}
       <div ref={chrome} className="rip3d-chrome">
-        {/* One instruction, right above the pack's seal; leaves before the burst. */}
-        <div className="rip3d-words" style={{ top: place.top, opacity: !cardReady || stage.hint ? 1 : 0 }}>
-          <p
-            className={stage.hint ? "rip3d-line rip3d-hint" : "rip3d-line"}
-            style={{ opacity: line ? 1 : 0 }}
-          >
-            {line ?? "\u00a0"}
-          </p>
-        </div>
-        {/* The purchase as a slim brass line under the pack, until the Card is ready. */}
-        <div
-          className="rip3d-progress"
-          style={{ top: progressY, opacity: progress ? 1 : 0 }}
-          aria-hidden={progress ? undefined : true}
-        >
-          <div
-            className="rip3d-progress-track"
-            role="progressbar"
-            aria-label="Opening your pack"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round((progress?.fill ?? 1) * 100)}
-          >
-            <span className="rip3d-progress-fill" style={{ transform: `scaleX(${progress?.fill ?? 1})` }} />
+        {line && (
+          <div className="rip3d-words" style={{ top: place.top }}>
+            <p className={stage.hint ? "rip3d-line rip3d-hint" : "rip3d-line"}>{line}</p>
           </div>
-          <p className="rip3d-progress-label" style={{ opacity: progress?.label ? 1 : 0 }}>
-            {progress?.label ?? "\u00a0"}
-          </p>
-        </div>
+        )}
+        {progress && (
+          <div className="rip3d-progress" style={{ top: progressY }}>
+            <div
+              className="rip3d-progress-track"
+              role="progressbar"
+              aria-label={PAYMENT_LABEL}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress.fill * 100)}
+            >
+              <span className="rip3d-progress-fill" style={{ transform: `scaleX(${progress.fill})` }} />
+            </div>
+            {progress.label && <p className="rip3d-progress-label">{progress.label}</p>}
+          </div>
+        )}
         {still ? (
           <Button
             ref={openButton}
             variant="primary"
             className="rip3d-open"
             disabled={paying || opened}
-            onClick={() => setOpened(true)}
+            onClick={() => setTornForMs(0)}
           >
             Open
           </Button>
@@ -635,7 +636,7 @@ export function Rip3D(p: Rip3DProps) {
         )}
       </div>
       <p className="visually-hidden" aria-live="polite">
-        {line ?? (cardReady ? "Your card is ready" : "Opening your pack")}
+        {line ?? progress?.label ?? (cardReady ? "Your card is ready" : undefined)}
       </p>
     </div>
   );

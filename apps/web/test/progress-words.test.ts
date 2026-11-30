@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { RIP_PROGRESS_LABEL, ripLine } from "../src/lib/rip3d/words";
+import { ripWords } from "../src/lib/rip3d/words";
 import { startWait, WAIT_STEPS, waitReduce, waitWords } from "../src/lib/wait";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 
@@ -29,11 +29,22 @@ function waitLines(): { file: string; text: string }[] {
 
 /** Every line the rip screen can show while the pack is paid for and opened, and its progress label. */
 function ripLines(): { file: string; text: string }[] {
-  const out: string[] = [RIP_PROGRESS_LABEL];
-  for (const stage of ["paying", "opening", "pricing", "delivered", undefined] as const) {
+  const out: string[] = [];
+  for (const stage of [
+    "reserving",
+    "paying",
+    "confirming",
+    "opening",
+    "pricing",
+    "delivered",
+    undefined,
+  ] as const) {
     for (const walletName of ["Phantom", "Demo wallet"]) {
       for (const hint of [false, true]) {
-        for (const still of [false, true]) out.push(ripLine({ stage, walletName, hint, still }) ?? "");
+        for (const tornForMs of [null, 0, 6000]) {
+          const { line, progress } = ripWords({ stage, walletName, hint, tornForMs, cardReady: false });
+          out.push(line ?? "", progress?.label ?? "");
+        }
       }
     }
   }
@@ -73,7 +84,8 @@ describe("the lines shown while something is in flight", () => {
     expect(texts).toContain("Opening the trade");
     expect(texts).toContain("Borrowing $15.61");
     expect(texts).toContain("Approve in your wallet");
-    expect(texts).toContain("Opening your pack");
+    expect(texts).toContain("Paying for your pack");
+    expect(texts).toContain("Your Card is on its way");
     expect(texts).toContain("Swipe across to tear it open, or tap");
   });
 

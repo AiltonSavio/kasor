@@ -104,9 +104,11 @@ describe("the rip screen and its scene's payment gate", () => {
 
   it("hides the progress line from assistive technology when there is no progress to show", async () => {
     await render(props({}));
-    expect(host.querySelector(".rip3d-progress")?.getAttribute("aria-hidden")).toBe("true");
+    expect(host.querySelector('[role="progressbar"]')).toBeNull();
     await render(props({ stage: "paying" }));
-    expect(host.querySelector(".rip3d-progress")?.getAttribute("aria-hidden")).toBeNull();
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute("aria-label")).toBe(
+      "Paying for your pack",
+    );
   });
 });
 
