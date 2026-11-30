@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TicketChart } from "../src/components/TicketChart";
-import { payingLine } from "../src/lib/approval";
+import { walletAsks } from "../src/lib/approval";
 import { CHART_LOADING, chartAfterRead } from "../src/lib/chartLoad";
 
 const points = Array.from({ length: 5 }, (_, i) => ({
@@ -31,14 +31,14 @@ describe("the ticket's chart while it is loading", () => {
   });
 });
 
-describe("the line while the pack is paid for", () => {
-  it("asks a real wallet's owner to approve", () => {
-    expect(payingLine("Phantom")).toBe("Approve in your wallet");
-    expect(payingLine("Backpack")).toBe("Approve in your wallet");
+describe("which wallets ask the Player to approve the payment", () => {
+  it("a real wallet asks", () => {
+    expect(walletAsks("Phantom")).toBe(true);
+    expect(walletAsks("Backpack")).toBe(true);
   });
 
-  it("says what is happening when the demo or dev wallet pays by itself", () => {
-    expect(payingLine("Demo wallet")).toBe("Paying for your pack");
-    expect(payingLine("Dev wallet")).toBe("Paying for your pack");
+  it("the demo and dev wallets pay by themselves", () => {
+    expect(walletAsks("Demo wallet")).toBe(false);
+    expect(walletAsks("Dev wallet")).toBe(false);
   });
 });

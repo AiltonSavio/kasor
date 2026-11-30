@@ -106,39 +106,40 @@ export function describeBet(
 }
 
 /**
- * What a receipt says about a bet, as its own line, in what is known and nothing more: a result that is not in yet is never turned
- * into a cost. On a receipt that also names a real payment (a Card's sale, a Collect), a `simulated` bet says in so many words that
- * its win was not paid, so the two are never read as one sum.
+ * The Result row of a bet on a receipt, in what is known and nothing more: a result that is not in yet is never turned into a
+ * cost. A won real bet says where its winnings are (paid, ready to claim, or soon); a `simulated` bet adds nothing, since its win
+ * was never paid and the line under the panel says so.
  */
-export function receiptBetLine(
+export function receiptBetResult(
   state: BetState,
   formatUsd: (micro: bigint) => string,
   simulated = false,
-): string {
+): { value: string; detail?: string; tone?: "profit" | "loss" } {
   switch (state.kind) {
+    case "won": {
+      const value = `Won · ${formatUsd(state.payoutMicro)}`;
+      if (simulated) return { value, tone: "profit" };
+      const detail =
+        state.claim === "claimed"
+          ? "Paid to your wallet"
+          : state.claim === "claim-needed"
+            ? "Ready to claim"
+            : "Can be claimed soon";
+      return { value, detail, tone: "profit" };
+    }
+    case "lost":
+      return { value: "Lost", tone: "loss" };
+    case "cancelled":
+      return { value: "Cancelled", detail: "Your stake is returned" };
+    case "failed":
+      return { value: "Not placed" };
+    case "awaiting-result":
+      return { value: "Waiting for the result" };
     case "placing":
     case "unfilled":
     case "partly-filled":
     case "open":
-      return "Your bet is still open. Its result is not in yet.";
-    case "awaiting-result":
-      return "Your bet is waiting for the result.";
-    case "won":
-      if (simulated)
-        return `Your practice bet won ${formatUsd(state.payoutMicro)}. It is not paid to your wallet.`;
-      return state.claim === "claimed"
-        ? `Your bet won ${formatUsd(state.payoutMicro)}, paid to your wallet.`
-        : state.claim === "claim-needed"
-          ? `Your bet won ${formatUsd(state.payoutMicro)}. Your winnings are ready to claim.`
-          : `Your bet won ${formatUsd(state.payoutMicro)}. Your winnings can be claimed soon.`;
-    case "lost":
-      return simulated
-        ? "Your practice bet lost. Nothing was taken from your wallet."
-        : "Your bet lost, so there is no payout.";
-    case "cancelled":
-      return "The market was cancelled and your stake is returned.";
-    case "failed":
-      return "The bet was not placed.";
+      return { value: "Still open" };
   }
 }
 

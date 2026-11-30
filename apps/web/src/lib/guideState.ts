@@ -99,3 +99,25 @@ export function guideStepper(total: number) {
   };
   return state;
 }
+
+/** How far a finger must travel sideways for a swipe, and how much more sideways than up or down. */
+const SWIPE_MIN_PX = 48;
+const SWIPE_RATIO = 1.5;
+
+/** A finger's move across the guide as a step: to the left is Next, to the right is Back; anything else is not a swipe. */
+export function guideSwipe(dx: number, dy: number): "next" | "back" | undefined {
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return undefined;
+  return dx < 0 ? "next" : "back";
+}
+
+/** Past this, a finger's move is no longer a tap's jitter. */
+const MOVE_SLOP_PX = 8;
+
+/**
+ * Whether a finger's move so far is the guide's sideways swipe rather than the browser's: the guide then cancels the browser's
+ * own handling, so a swipe neither pans nor starts a fling (a tap that stops a fling is dropped: Got it right after a swipe did
+ * nothing). Up and down stay the browser's, so a step taller than the screen scrolls.
+ */
+export function sidewaysMove(dx: number, dy: number): boolean {
+  return Math.abs(dx) > MOVE_SLOP_PX && Math.abs(dx) > Math.abs(dy);
+}

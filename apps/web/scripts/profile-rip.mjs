@@ -4,8 +4,12 @@
 // texture, the animation, with the frame gaps of the opening screen.
 //
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote
-//   PHONE=1 CDP_URL=http://localhost:9444 BASE_URL=https://<host>:<port> [PACK=eionepiece_25] [OUT=<file.json>] [SHOT=<file.png>] \
-//     node scripts/profile-rip.mjs
+//   [PHONE=1] CDP_URL=http://localhost:9444 BASE_URL=https://<host>:<port> [PACK=eionepiece_25] [OUT=<file.json>] [SHOT=<file.png>] \
+//     [HOW=tap|swipe|skip] node scripts/profile-rip.mjs
+//
+// CDP_URL names the browser to drive and is required; a phone's browser is driven only with PHONE=1, after taking the phone.
+// HOW is how the pack is opened once it asks to be: a tap on it (the default), a swipe along its dotted line, or Skip;
+// TEAR_AFTER_MS (default 300) is how long after it asks.
 //
 // It works on any build: the waits are read from the page's own requests and from what is on the screen. A build that
 // marks its stages (`window.__ripTiming`, src/lib/ripTiming.ts) has those marks reported beside them.
@@ -31,6 +35,7 @@ const CDP = process.env.CDP_URL;
 const BASE = process.env.BASE_URL ?? "http://localhost:3111";
 const PACK = process.env.PACK ?? "eionepiece_25";
 const TEAR = process.env.TEAR !== "0";
+const HOW = process.env.HOW ?? "tap";
 
 const tab = await openTab(CDP, `${BASE}/packs/${PACK}`);
 const { js, waitFor, tap, button, shot } = tab;
@@ -42,9 +47,9 @@ const fail = async (why) => {
   process.exit(1);
 };
 
-// The footer no longer shows a balance: a connected wallet shows as its short address in the header button.
-if (!(await waitFor(`!!${RIP} && /…/.test(document.querySelector(".site-header .pill")?.textContent ?? "")`, 90_000))) {
-  await fail("the pack's page did not show a Rip button and a connected wallet (is a demo wallet connected in this browser?)");
+// funded: Rip names its price and can be pressed (the devnet strip no longer prints the balance)
+if (!(await waitFor(`(() => { const b = ${RIP}; return !!b && !b.disabled && /^Rip/.test(b.textContent.trim()); })()`, 90_000))) {
+  await fail("the pack's page did not offer Rip (is a funded demo wallet connected in this browser?)");
 }
 // the guide of a first purchase is not what is measured
 await js(`localStorage.setItem("card-margin:guide-seen", "1")`);
@@ -83,7 +88,7 @@ await js(`(() => {
       overlay: !!overlay,
       mode: overlay?.dataset.mode,
       phase: overlay?.dataset.phase,
-      status: document.querySelector(".rip3d-status")?.textContent,
+      status: document.querySelector(".rip3d-line")?.textContent,
       hint: !!hint && getComputedStyle(hint).opacity === "1",
       path: location.pathname.startsWith("/cards/") ? "card" : "pack",
       slab: !!slab && slab.complete && slab.naturalWidth > 0,
@@ -105,9 +110,22 @@ await js(`window.__prof.tap = performance.now()`);
 // Tear as soon as the pack asks to be torn, as a Player who is not waiting would.
 if (TEAR) {
   if (await waitFor(`window.__prof.seen.some((s) => s.hint)`, 60_000, 50)) {
-    await sleep(300);
+    await sleep(Number(process.env.TEAR_AFTER_MS ?? 300));
     const { w, h } = await js(`({ w: innerWidth, h: innerHeight })`);
-    await tab.tapAt(w / 2, h * 0.45);
+    if (HOW === "skip") await tap(`document.querySelector(".rip3d-skip")`);
+    else if (HOW === "swipe") {
+      // along the dotted line, from its left end to its right end (window.__rip3d is there in a dev build)
+      const line = await js(`window.__rip3d?.scene?.tearLineOnScreen() ?? { left: 0.2, right: 0.8, y: 0.4 }`);
+      const y = line.y * h + 12;
+      const touch = (type, x) =>
+        tab.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+      await touch("touchStart", line.left * w + 8);
+      for (let i = 1; i <= 20; i++) {
+        await touch("touchMove", line.left * w + 8 + ((line.right - line.left) * w - 16) * (i / 20));
+        await sleep(20);
+      }
+      await touch("touchEnd");
+    } else await tab.tapAt(w / 2, h * 0.45);
   }
 }
 const landed = await waitFor(`window.__prof.seen.some((s) => s.overlay) && !document.querySelector(".rip3d") && location.pathname.startsWith("/cards/")`, 180_000, 100);

@@ -16,7 +16,9 @@ export type TermsNames = {
 
 export type TermsSection = { heading: string; paragraphs: string[] };
 
+import { DECLARED_LIMITS, type LoanTerms } from "./borrow";
 import { EMAIL_ON } from "./emailOn";
+import { formatUsdc } from "./money";
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -37,7 +39,12 @@ export function termsAvailable(input: {
 }
 
 /** The Terms for a Player on mainnet, in plain words. */
-export function mainnetTerms(n: TermsNames, emailOn: boolean = EMAIL_ON): TermsSection[] {
+export function mainnetTerms(
+  n: TermsNames,
+  emailOn: boolean = EMAIL_ON,
+  /** The Config's figures: the page passes the Config it read; the default is the network's declared Config. */
+  limits: LoanTerms = DECLARED_LIMITS,
+): TermsSection[] {
   return [
     {
       heading: "Who runs this",
@@ -51,13 +58,13 @@ export function mainnetTerms(n: TermsNames, emailOn: boolean = EMAIL_ON): TermsS
       paragraphs: [
         `When you borrow, you borrow USDC from a pool against your Card. The lender is ${n.operator}, not ${n.vault} and not ${n.venue}.`,
         "Your Card moves into a custody account that only the program can move. While you owe nothing you can take it back at any time.",
-        "You can borrow at most 75% of the buyback price shown to you, and the Loan is capped.",
+        `You can borrow at most ${limits.maxDrawBps / 100}% of the buyback price shown to you, and the Loan is capped.`,
       ],
     },
     {
       heading: "What it costs",
       paragraphs: [
-        "A fee of 1% of the amount you borrow, charged when you borrow.",
+        `A fee of ${limits.feeBps / 100}% of the amount you borrow, charged when you borrow.`,
         `On packs from machines the operator has adopted from ${n.vault}, there is a Pack Fee of 2% of the pack's price in total: half is taken when the pack is bought, and the other half only if its Card is sold back to ${n.vault}. On a $50 pack that is $0.50 when you buy it, and another $0.50 if the Card is sold back.`,
         `${n.venue} charges its own trading fees on your trade. The amounts on the borrow sheet when you approve are the ones that apply; if they are not what you expect, do not approve.`,
       ],
@@ -87,7 +94,7 @@ export function mainnetTerms(n: TermsNames, emailOn: boolean = EMAIL_ON): TermsS
     {
       heading: "Loan limits",
       paragraphs: [
-        "A Loan is capped at $500 and all Loans together at $1,000. These limits can change, and the admin can change them without an upgrade.",
+        `A Loan is capped at ${formatUsdc(limits.maxLoan)} and all Loans together at ${formatUsdc(limits.maxOutstanding)}. These limits can change, and the admin can change them without an upgrade.`,
       ],
     },
     {
