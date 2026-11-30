@@ -135,10 +135,10 @@ describe("the held header is drawn as what it becomes", () => {
 
   it("the held wallet button reads the short address, or Connect wallet with no wallet, where Your Cards is absent", () => {
     expect(css).toMatch(
-      /\.site-header \.btn\.header-hold::before \{\s*content: var\(--wallet-short, "0000…0000"\);/,
+      /\.site-header \.btn\.header-hold:not\(\.header-cards\)::before \{\s*content: var\(--wallet-short, "0000…0000"\);/,
     );
     expect(css).toMatch(
-      /html\[data-wallet="none"\] \.site-header \.btn\.header-hold::before \{\s*content: "Connect wallet";/,
+      /html\[data-wallet="none"\] \.site-header \.btn\.header-hold:not\(\.header-cards\)::before \{\s*content: "Connect wallet";/,
     );
     expect(css).toMatch(/html\[data-wallet="none"\] \.site-header \.links \.header-hold \{\s*display: none;/);
   });
