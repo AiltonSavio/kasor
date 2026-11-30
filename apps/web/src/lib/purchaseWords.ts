@@ -7,7 +7,9 @@ const CONFIRMING =
   "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.";
 const CONFIRMED =
   "Your last payment is confirmed. The pack will appear here as soon as Collector Crypt opens it.";
-const NOT_OPENED = "Collector Crypt has not opened this pack. Here is your payment.";
+/** Approved by Ailton on 2026-11-30. It promises no refund: none was seen on devnet (61/facts-e1-e7.md, E5b). */
+const NOT_OPENED =
+  "Collector Crypt did not open this pack in time. We are checking with them. Keep your payment's link:";
 const REFUNDED = "Collector Crypt refunded this pack.";
 /** After this long with a confirmed payment and no Card, the payment itself is shown. */
 const SHOW_PAYMENT_AFTER_MS = 10 * 60_000;

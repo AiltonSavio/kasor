@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { createPackRoutes } from "@/server/purchases/routes";
 import type { PurchaseService, Reply } from "@/server/purchases/service";
-import { newPlayer, packFactory, signAs } from "./support/packs";
+import { MEMO, newPlayer, packFactory, signAs } from "./support/packs";
+
+/** A pre-signed transaction that is not a pack: the same shape with a memo of its own, standing in for a sale. */
+const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
+  ixs.map((ix, i) =>
+    i === 1 ? ({ ...ix, programAddress: MEMO, data: new TextEncoder().encode("sale") } as T) : ix,
+  );
 
 type Call = { method: string; args: unknown[] };
 
 function setup(
-  options: { paused?: string; upstream?: (url: string, body: string) => Response | Promise<Response> } = {},
+  options: {
+    paused?: string;
+    configured?: boolean;
+    upstream?: (url: string, body: string) => Response | Promise<Response>;
+  } = {},
 ) {
   const calls: Call[] = [];
   const upstreamCalls: { url: string; body: string }[] = [];
@@ -36,7 +46,8 @@ function setup(
   const routes = createPackRoutes({
     network: "devnet",
     ccApi: "https://cc.example",
-    purchases: () => (options.paused ? { paused: options.paused } : { service }),
+    purchases: () =>
+      options.paused ? { paused: options.paused, configured: options.configured } : { service },
     fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
       upstreamCalls.push({ url: String(url), body: String(init?.body ?? "") });
       return options.upstream
@@ -184,7 +195,7 @@ describe("sales and Quotes through the same proxy", () => {
     const factory = await packFactory();
     const ana = await newPlayer();
     // any pre-signed transaction stands in for a sale: the route knows it only by its message
-    const sale = await factory.build(ana.address);
+    const sale = await factory.build(ana.address, { change: asSale });
     const submitted: string[] = [];
     const { routes, calls } = setup({
       upstream: (url, body) => {
@@ -257,10 +268,46 @@ describe("sales and Quotes through the same proxy", () => {
     expect(calls.map((c) => c.method)).toEqual(["submit"]);
   });
 
+  it("round 6, 6: bytes that carry a pack memo are never forwarded as a sale, even with the purchase file unreadable", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const pack = await factory.build(ana.address);
+    const forwarded: string[] = [];
+    const { routes } = setup({
+      paused: "the purchase file could not be opened",
+      configured: true,
+      upstream: (url, body) => {
+        if (url.endsWith("/buyback"))
+          return new Response(JSON.stringify({ serializedTransaction: pack.transaction }), { status: 200 });
+        forwarded.push(body);
+        return new Response("{}", { status: 200 });
+      },
+    });
+    await routes.cc("buyback", post({}));
+    const res = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: await signAs(ana, pack.transaction) }),
+    );
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "PACKS_PAUSED", pending: "unknown" });
+    expect(forwarded).toEqual([]);
+  });
+
+  it("round 6, 21: a paused server says whether Purchases may be waiting in a file it cannot use", async () => {
+    const none = setup({ paused: "PURCHASE_DB_FILE is not set" });
+    expect(
+      await (await none.routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).json(),
+    ).toMatchObject({ pending: "none" });
+    const unknown = setup({ paused: "the purchase file could not be opened", configured: true });
+    expect(
+      await (await unknown.routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).json(),
+    ).toMatchObject({ pending: "unknown" });
+  });
+
   it("still sells a Card while pack purchases are paused", async () => {
     const factory = await packFactory();
     const ana = await newPlayer();
-    const sale = await factory.build(ana.address);
+    const sale = await factory.build(ana.address, { change: asSale });
     const { routes } = setup({
       paused: "PURCHASE_DB_FILE is not set",
       upstream: (url) =>

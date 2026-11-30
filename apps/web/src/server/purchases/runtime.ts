@@ -93,8 +93,20 @@ export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): 
   const kept = readdirSync(dir)
     .filter((f) => f.startsWith(`purchases-${store.network}-`) && f.endsWith(".sqlite"))
     .sort();
-  for (const old of kept.slice(0, Math.max(0, kept.length - BACKUPS_KEPT)))
-    rmSync(join(dir, old), { force: true });
+  // an older copy is removed only if it holds no more Purchases than the newest: after a restore of an old file the
+  // fuller copies are the ones worth keeping
+  const newest = store.count();
+  for (const old of kept.slice(0, Math.max(0, kept.length - BACKUPS_KEPT))) {
+    let held = 0;
+    try {
+      const db = new DatabaseSync(join(dir, old), { readOnly: true });
+      held = Number((db.prepare("SELECT count(*) AS c FROM purchases").get() as { c: number }).c);
+      db.close();
+    } catch {
+      held = 0; // unreadable: not a backup worth keeping
+    }
+    if (held <= newest) rmSync(join(dir, old), { force: true });
+  }
   return dest;
 }
 
@@ -201,11 +213,18 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     const chain = solanaChain(rpcUrl, proofs);
     // Every provider must serve this network's cluster. No answer is not a yes: until each has answered, nothing is sold
     // and no verdict is written; a wrong answer raises an alert.
+    let missedChecks = 0;
     const checkCluster = async () => {
       const answers = await Promise.all(proofs.map((rpc) => rpc.genesisHash?.().catch(() => undefined)));
       // The first provider is the one the chain reader uses. While it is on the right cluster, payments already made
       // are still read and their packs opened, whatever a second provider says or fails to say.
-      if (answers[0] !== undefined) running.readerOk = answers[0] === GENESIS[NETWORK];
+      // Three checks in a row with no reply and the reader stops too: it is no longer known what it is reading.
+      if (answers[0] !== undefined) {
+        running.readerOk = answers[0] === GENESIS[NETWORK];
+        missedChecks = 0;
+      } else if (++missedChecks >= 3) {
+        running.readerOk = false;
+      }
       if (answers.some((g) => g !== undefined && g !== GENESIS[NETWORK])) {
         running.paused = "an RPC is not on this network's cluster";
         alertLine("genesis-mismatch", { network: NETWORK });
@@ -281,12 +300,16 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
 }
 
 /** The service, or the reason packs are paused. Routes answer 503 PACKS_PAUSED for the latter. */
-export function purchases(use: "sell" | "read" = "sell"): { service: PurchaseService } | { paused: string } {
+export function purchases(
+  use: "sell" | "read" = "sell",
+): { service: PurchaseService } | { paused: string; configured: boolean } {
   const running = slot[KEY];
-  if (!running) return { paused: "the purchase service has not started" };
+  // with a purchase file named, a pause may be hiding Purchases that are waiting: a reader must not take it for "none"
+  const configured = Boolean(process.env.PURCHASE_DB_FILE);
+  if (!running) return { paused: "the purchase service has not started", configured };
   // what is already recorded can always be read and settled; only starting new purchases needs every check to pass
   if (!running.service || (running.paused && use === "sell"))
-    return { paused: running.paused ?? "the purchase service is not running" };
+    return { paused: running.paused ?? "the purchase service is not running", configured };
   return { service: running.service };
 }
 

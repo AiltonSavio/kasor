@@ -191,3 +191,19 @@ export async function checkIssuedPack(
   if (checked.playerSigned) return no("the Player's signature is already present");
   return checked;
 }
+
+/**
+ * Whether these bytes carry a pack memo ("cc-<uuid>:open") in any instruction. Such bytes are a pack payment whatever
+ * else is known about them, and are never handled as anything else.
+ */
+export function carriesPackMemo(bytes: Uint8Array): boolean {
+  try {
+    const message = getCompiledTransactionMessageDecoder().decode(decode(bytes).messageBytes);
+    if (message.version !== "legacy" && message.version !== 0) return false;
+    return message.instructions.some((ix) =>
+      MEMO_OPEN.test(Buffer.from(ix.data ?? new Uint8Array()).toString("utf8")),
+    );
+  } catch {
+    return false;
+  }
+}

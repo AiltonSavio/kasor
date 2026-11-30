@@ -91,10 +91,10 @@ export function OwnedCard({
   const arriving = !markRead || moneyMustWait(purchases, reveal.card.address, justRipped, rippedPurchase);
   useEffect(() => {
     const purchase = justRippedPurchase(sessionStorage, reveal.card.address, wallet?.address);
-    if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) {
-      setJustRipped(true);
-      setRippedPurchase(purchase);
-    }
+    // The Purchase is remembered for the life of the tab, not only for the first look: after a reload Sell and Borrow
+    // still ask about that Purchase's own delivery.
+    setRippedPurchase(purchase);
+    if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
     setMarkRead(true);
   }, [reveal.card.address, wallet?.address]);
   // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.

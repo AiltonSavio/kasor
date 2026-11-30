@@ -13,7 +13,14 @@ import {
   type PackTemplate,
   signaturesVerify,
 } from "./packTx";
-import { type CardInput, type Purchase, type PurchaseStore, type Seen, UNHEARD_WAIT_MS } from "./store";
+import {
+  type CardInput,
+  OVERDUE_MS,
+  type Purchase,
+  type PurchaseStore,
+  type Seen,
+  UNHEARD_WAIT_MS,
+} from "./store";
 
 export type CcAnswer = { status: number; body: unknown; retryAfterMs?: number };
 export type ChainStatus = { status: "processed" | "confirmed" | "finalized"; err: boolean; slot: number };
@@ -100,6 +107,7 @@ const STATUS_PAGE = 256;
 const RECENT_MS = 10 * 60_000;
 const IDLE_DAYS_MS = 7 * 86_400_000;
 const OLD_PAGE_EVERY_MS = 60_000;
+const IDLE_EVERY_MS = 5000;
 const CANDIDATE_RECHECK_MS = 60_000;
 const PROOF_RETRY_MS = 30_000;
 const ORIGIN_RETRY_MS = 5000;
@@ -195,6 +203,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
   const originTried = new Map<string, number>();
   let oldCursor = 0;
   let recentCursor = 0;
+  let idleReadAt = Number.NEGATIVE_INFINITY;
   let oldPageAt = 0;
   let proving = false;
 
@@ -553,6 +562,9 @@ export function createPurchaseService(deps: PurchaseDeps) {
     const urgent = store.urgentSignatures();
     for (let i = 0; i < urgent.length; i += STATUS_PAGE) await readPage(urgent.slice(i, i + STATUS_PAGE));
     const at = now();
+    // payments nobody sent through us are read every five seconds, not every tick
+    if (at - idleReadAt < IDLE_EVERY_MS) return;
+    idleReadAt = at;
     const idle = store.idleSignatures(at - IDLE_DAYS_MS).map((e) => ({ ...e, kind: "payment" as const }));
     // a page a tick, in turn, so the 257th recent signature is read as often as the first
     const recent = idle.filter((e) => e.endedAt >= at - RECENT_MS);
@@ -685,6 +697,17 @@ export function createPurchaseService(deps: PurchaseDeps) {
     );
   }
 
+  /** Whether a payment found in a finalized block succeeded, from the reader's provider or any of `rpcs` that has it. */
+  async function landedOutcome(signature: string, rpcs: ProofRpc[]): Promise<{ err: boolean } | undefined> {
+    const meta = obj(obj(await chain.transaction(signature, "finalized").catch(() => undefined))?.meta);
+    if (meta) return { err: meta.err !== null };
+    for (const rpc of rpcs) {
+      const outcome = await rpc.transactionOutcome?.(signature).catch(() => undefined);
+      if (outcome) return outcome;
+    }
+    return undefined;
+  }
+
   /** Two providers proved the same thing: the same kind of proof, ending at the same block of the one chain. */
   const sameProof = (
     a: Awaited<ReturnType<typeof proveExpiry>>,
@@ -744,12 +767,12 @@ export function createPurchaseService(deps: PurchaseDeps) {
       const results = rpcs.length > 0 ? await Promise.all(rpcs.map((rpc) => proveExpiry(rpc, payment))) : [];
       const landed = results.find((r) => r.verdict === "landed");
       if (landed?.verdict === "landed") {
-        const tx = obj(await chain.transaction(due.signature, "finalized").catch(() => undefined));
-        const meta = obj(tx?.meta);
-        if (tx && meta) {
+        // read from whichever provider has it: the one that found the block is not always the reader's
+        const outcome = await landedOutcome(due.signature, rpcs);
+        if (outcome) {
           store.observe(
             due.id,
-            { seen: "finalized", err: meta.err !== null, contextSlot: landed.slot, slot: landed.slot },
+            { seen: "finalized", err: outcome.err, contextSlot: landed.slot, slot: landed.slot },
             now(),
           );
           return;
@@ -780,13 +803,14 @@ export function createPurchaseService(deps: PurchaseDeps) {
   /** Marks overdue Purchases and raises the alerts that mean a person should look. */
   async function tickHousekeeping(): Promise<void> {
     const at = now();
-    const overdueBefore = new Set(store.unfinished().flatMap((p) => (p.overdueAt === null ? [] : [p.id])));
-    store.markOverdue(at);
-    // a paid pack that has just run out of time, whenever that is noticed (a restart included): a person follows it up
+    // A paid pack that has run out of time: a person follows it up. The alert goes out before the flag is written, so a
+    // process that dies in between says it again when it comes back, rather than never.
     for (const p of store.unfinished()) {
-      if (p.overdueAt !== null && !overdueBefore.has(p.id))
+      const due = p.payment === "paid" && p.card !== "delivered" && p.overdueAt === null && !p.resolution;
+      if (due && p.createdAt < at - OVERDUE_MS)
         deps.alert("paid-overdue", { purchase: p.id, signature: p.signature });
     }
+    store.markOverdue(at);
     // rows are never deleted, so a flood of unsigned reservations shows up here before it fills a disk
     const day = Math.floor(at / 86_400_000);
     if (store.startedSince(at - 86_400_000) > (deps.reservationsADayAlert ?? ROWS_A_DAY_ALERT))
@@ -984,14 +1008,13 @@ export function createPurchaseService(deps: PurchaseDeps) {
         source += `+${hostOf(secondUrl)}`;
       }
       if (result.verdict === "landed") {
-        const landedTx = obj(await chain.transaction(p.signature, "finalized").catch(() => undefined));
-        const meta = obj(landedTx?.meta);
-        if (!meta)
+        const outcome = await landedOutcome(p.signature, [rpc]);
+        if (!outcome)
           return no(`the payment is in slot ${result.slot} but could not be read; run the command again`);
         return finishFor(p, () => {
           store.observe(
             p.id,
-            { seen: "finalized", err: meta.err !== null, contextSlot: result.slot, slot: result.slot },
+            { seen: "finalized", err: outcome.err, contextSlot: result.slot, slot: result.slot },
             now(),
           );
           return {

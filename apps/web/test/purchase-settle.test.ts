@@ -1085,6 +1085,7 @@ describe("review round 1: money paths", () => {
       store.cancel(r.purchase.id, `h${i}`, w.now);
     }
     await service.tickChain();
+    w.now += 5000;
     await service.tickChain();
     expect(new Set(w.statusCalls.flat()).size).toBe(300);
   });
@@ -1401,6 +1402,37 @@ describe("review round 2", () => {
     await restarted.tickHousekeeping();
     expect(w.alerts.filter((a) => a === "paid-overdue").length).toBe(1);
     expect(store.get(p.id)?.overdueAt).not.toBeNull();
+  });
+
+  it("round 6, 3: a payment only the proof's provider can read is still recorded", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    const archive = linear("archive", blockhash, "one-chain");
+    const block = archive.block;
+    archive.block = async (slot, sigs, commitment) => {
+      const b = await block(slot, sigs, commitment);
+      return b && slot === 5050 ? { ...b, signatures: [p.signature] } : b;
+    };
+    archive.transactionOutcome = async (signature) =>
+      signature === p.signature ? { err: false } : undefined;
+    w.operatorRpc = archive; // the reader's own provider has no such transaction (w.transactions is empty)
+    expect(
+      await service.command({ id: "r6", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)).toMatchObject({ payment: "paid", paidSlot: 5050 });
+  });
+
+  it("round 6, 15: payments nobody sent through us are read every five seconds, payments in flight every tick", async () => {
+    await reserved(await newPlayer(), "idle");
+    const flying = await paidFor();
+    w.statusCalls.length = 0;
+    await service.tickChain();
+    await service.tickChain();
+    w.now += 5000;
+    await service.tickChain();
+    const reads = w.statusCalls.flat();
+    expect(reads.filter((s) => s === flying.signature).length).toBe(3);
+    expect(reads.filter((s) => s !== flying.signature).length).toBe(2);
   });
 
   it("round 3: prove honours a named revision, and the same host on another port is not a second provider", async () => {

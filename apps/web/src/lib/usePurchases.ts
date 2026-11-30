@@ -30,10 +30,14 @@ async function read(wallet: string): Promise<void> {
   const entry = entryFor(wallet);
   try {
     const res = await fetch(`/api/purchases?wallet=${wallet}&network=${NETWORK}`, { cache: "no-store" });
-    // A server that sells no packs right now (503) has nothing pending to report: that is an answer, not a silence.
+    // A server with no purchase file at all says so (503, pending "none"): nothing can be waiting, which is an answer.
+    // A server that has one it cannot use says pending "unknown": then this does not know either, and says nothing.
+    const body = (await res.json().catch(() => undefined)) as
+      | (PurchaseList & { pending?: string })
+      | undefined;
     const arrived: PurchaseList | undefined = res.ok
-      ? ((await res.json()) as PurchaseList)
-      : res.status === 503 && !entry.list
+      ? body
+      : res.status === 503 && body?.pending === "none" && !entry.list
         ? { network: NETWORK, wallet, seq: -1, purchases: [] }
         : undefined;
     if (arrived) {

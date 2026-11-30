@@ -22,6 +22,8 @@ export type Block = {
 export interface ProofRpc {
   /** A name for the record, never the URL. */
   host: string;
+  /** Whether a finalized transaction succeeded; undefined when this provider does not have it. */
+  transactionOutcome?(signature: string): Promise<{ err: boolean } | undefined>;
   /** The cluster this provider serves; a proof is only believed from the right one. */
   genesisHash?(): Promise<string>;
   finalizedSlot(): Promise<number>;

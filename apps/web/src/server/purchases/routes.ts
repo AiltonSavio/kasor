@@ -4,7 +4,7 @@
 // the proxy: only the server opens packs.
 import type { Network } from "@/lib/config";
 import { createLimiter, limitMessage } from "@/server/limiter";
-import { messageHashOf, signaturesVerify } from "./packTx";
+import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
 import type { PurchaseService } from "./service";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -16,14 +16,21 @@ export type PackRouteDeps = {
   network: Network;
   ccApi: string;
   /** "sell" for starting a purchase; "read" for what is already recorded, which a pause on new sales does not hide. */
-  purchases: (use?: "sell" | "read") => { service: PurchaseService } | { paused: string };
+  purchases: (
+    use?: "sell" | "read",
+  ) => { service: PurchaseService } | { paused: string; configured?: boolean };
   fetchFn?: typeof fetch;
   now?: () => number;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
-const paused = () => json(503, { error: "Packs are paused for now. Try again later.", code: "PACKS_PAUSED" });
+/**
+ * `pending`: "none" when this server has no purchase file at all, so nothing can be waiting in it; "unknown" when it has
+ * one it cannot use right now. A browser treats the first as an empty list and the second as not knowing.
+ */
+const pausedReply = (pending: "none" | "unknown") =>
+  json(503, { error: "Packs are paused for now. Try again later.", code: "PACKS_PAUSED", pending });
 
 function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
@@ -131,7 +138,9 @@ export function createPackRoutes(deps: PackRouteDeps) {
         // a Purchase's bytes are never a sale, whatever else returned them
         const pack = deps.purchases("read");
         const isPurchase = "service" in pack && pack.service.isPurchase(hash);
-        if (!isPurchase && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS) saleHash = hash;
+        // nor are bytes that carry a pack memo, which holds even when the purchase file cannot be read
+        if (!isPurchase && !carriesPackMemo(bytes) && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS)
+          saleHash = hash;
       } catch {
         // the service refuses it
       }
@@ -147,7 +156,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
     }
 
     const p = deps.purchases();
-    if ("paused" in p) return paused();
+    if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
     const reply = await p.service.submit({ signedTransaction: signed, network: body.network });
     return json(reply.status, reply.body);
   }
@@ -157,7 +166,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
     async cc(endpoint: string, request: Request): Promise<Response> {
       if (endpoint === "generatePack") {
         const p = deps.purchases();
-        if ("paused" in p) return paused();
+        if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
         const tooMany = limited(reserveLimit, request);
         if (tooMany) return tooMany;
         const read = await readBody(request);
@@ -186,7 +195,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
     /** `GET /api/purchases?wallet=&network=[&before=<deliveredAt>:<id>]` */
     async list(request: Request): Promise<Response> {
       const p = deps.purchases("read");
-      if ("paused" in p) return paused();
+      if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
       const tooMany = limited(readLimit, request);
       if (tooMany) return tooMany;
       const params = new URL(request.url).searchParams;
@@ -204,7 +213,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
     /** `GET /api/purchases/<id>?network=` */
     async byId(id: string, request: Request): Promise<Response> {
       const p = deps.purchases("read");
-      if ("paused" in p) return paused();
+      if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
       const tooMany = limited(readLimit, request);
       if (tooMany) return tooMany;
       if (new URL(request.url).searchParams.get("network") !== deps.network) {
@@ -217,7 +226,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
     /** `POST /api/purchases/cancel {id, network}` with the holder key in `x-kasor-holder` */
     async cancel(request: Request): Promise<Response> {
       const p = deps.purchases("read");
-      if ("paused" in p) return paused();
+      if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
       const tooMany = limited(submitLimit, request);
       if (tooMany) return tooMany;
       const read = await readBody(request);

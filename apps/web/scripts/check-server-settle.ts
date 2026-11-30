@@ -340,17 +340,25 @@ const steps: Record<string, () => Promise<void>> = {
     const laptopHash = getCompiledTransactionMessageDecoder().decode(
       getTransactionDecoder().decode(new Uint8Array(Buffer.from(laptop.transaction, "base64"))).messageBytes,
     ).lifetimeToken;
-    let dead = false;
-    for (let i = 0; i < 60 && !dead; i++) {
-      await sleep(5000);
-      const valid = await fetch("https://api.devnet.solana.com", {
+    // "Not valid" from a node that has not yet seen the hash proves nothing. So: first see it valid at some finalized
+    // slot, then see it not valid at a later one. Only then is it dead, and the status read below is taken after that.
+    const validity = async () => {
+      const res = await fetch("https://api.devnet.solana.com", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "isBlockhashValid", params: [laptopHash, { commitment: "finalized" }] }),
       });
-      dead = ((await valid.json()) as { result?: { value: boolean } }).result?.value === false;
+      return ((await res.json()) as { result?: { context: { slot: number }; value: boolean } }).result;
+    };
+    let seenValidAt: number | undefined;
+    let dead = false;
+    for (let i = 0; i < 90 && !dead; i++) {
+      const v = await validity().catch(() => undefined);
+      if (v?.value === true) seenValidAt = Math.max(seenValidAt ?? 0, v.context.slot);
+      if (v?.value === false && seenValidAt !== undefined && v.context.slot > seenValidAt) dead = true;
+      if (!dead) await sleep(4000);
     }
-    check("the laptop's blockhash is dead on the finalized chain", dead);
+    check("the laptop's blockhash was seen valid and then dead on the finalized chain", dead, `valid at slot ${seenValidAt}`);
     const paidView = await byId(phone.purchase.id);
     const rpc = await fetch("https://api.devnet.solana.com", {
       method: "POST",

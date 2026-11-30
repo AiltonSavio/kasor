@@ -37,7 +37,7 @@ describe("the sentence for a purchase", () => {
   it("names an overdue pack and a refunded one, each with its link", () => {
     const paid = view({ payment: "paid", signature: "sig", locksWallet: false, overdue: true });
     expect(purchaseNotice(paid, NOW)).toEqual({
-      text: "Collector Crypt has not opened this pack. Here is your payment.",
+      text: "Collector Crypt did not open this pack in time. We are checking with them. Keep your payment's link:",
       signature: "sig",
     });
     expect(purchaseNotice({ ...paid, resolution: "refunded", resolutionSignature: "refund" }, NOW)).toEqual({

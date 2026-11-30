@@ -62,6 +62,13 @@ export function proofRpc(name: string, url: string, fetchFn: typeof fetch = fetc
   return {
     host: name,
     genesisHash: () => call<string>("getGenesisHash", []),
+    async transactionOutcome(signature) {
+      const r = await call<{ meta: { err: unknown } | null } | null>("getTransaction", [
+        signature,
+        { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 },
+      ]);
+      return r?.meta ? { err: r.meta.err !== null } : undefined;
+    },
     finalizedSlot: () => call<number>("getSlot", [{ commitment: "finalized" }]),
     blocks: (from, to) => call<number[]>("getBlocks", [from, to, { commitment: "finalized" }]),
     async block(slot, withSignatures, commitment) {
