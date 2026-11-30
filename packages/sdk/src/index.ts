@@ -6,6 +6,7 @@ export * from "./forfeit";
 export * from "./generated";
 export * from "./hardBounds";
 export * from "./lookupTable";
+export * from "./pmAmm";
 export * from "./pnft";
 export * from "./pool";
 export * from "./reclaim";
