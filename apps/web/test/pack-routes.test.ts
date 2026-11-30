@@ -16,6 +16,7 @@ function setup(
     paused?: string;
     configured?: boolean;
     upstream?: (url: string, body: string) => Response | Promise<Response>;
+    reserveReply?: Reply;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -29,7 +30,10 @@ function setup(
   const service = {
     network: "devnet",
     reserve: async (...args: unknown[]) =>
-      reply("reserve", { status: 200, body: { transaction: "tx", purchase: { id: "p1" } } })(...args),
+      reply(
+        "reserve",
+        options.reserveReply ?? { status: 200, body: { transaction: "tx", purchase: { id: "p1" } } },
+      )(...args),
     submit: async (...args: unknown[]) =>
       reply("submit", { status: 202, body: { purchase: { id: "p1" } } })(...args),
     cancel: reply("cancel", { status: 200, body: { purchase: { id: "p1" } } }),
@@ -43,7 +47,9 @@ function setup(
       return id === "a".repeat(32) ? { seq: 7, purchase: { id } } : undefined;
     },
   } as unknown as PurchaseService;
+  const bound: { ref: unknown; wallet: string; purchaseId: string }[] = [];
   const routes = createPackRoutes({
+    bindReferral: (input) => bound.push(input),
     network: "devnet",
     ccApi: "https://cc.example",
     purchases: () =>
@@ -58,7 +64,7 @@ function setup(
           });
     }) as typeof fetch,
   });
-  return { routes, calls, upstreamCalls, service };
+  return { routes, calls, upstreamCalls, service, bound };
 }
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -104,6 +110,22 @@ describe("the pack routes", () => {
       },
     ]);
     expect(upstreamCalls).toEqual([]);
+  });
+
+  it("binds the browser's referral code to the Purchase it reserved (ticket 43), and nothing when it was refused", async () => {
+    const body = {
+      playerAddress: "Ana",
+      packType: "onepiece_50",
+      price: "50000000",
+      network: "devnet",
+      attempt: "tap",
+    };
+    const ok = setup();
+    await ok.routes.cc("generatePack", post({ ...body, ref: "cardsio" }, { "x-kasor-holder": "h" }));
+    expect(ok.bound).toEqual([{ ref: "cardsio", wallet: "Ana", purchaseId: "p1" }]);
+    const refused = setup({ reserveReply: { status: 409, body: { code: "HOLD_OPEN" } } });
+    await refused.routes.cc("generatePack", post({ ...body, ref: "cardsio" }, { "x-kasor-holder": "h" }));
+    expect(refused.bound).toEqual([]);
   });
 
   it("no longer forwards openPack, or anything it does not know", async () => {

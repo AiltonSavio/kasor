@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { type ShareFacts, type ShareLines, shareLines } from "@/lib/shareCard";
 import { renderShareImage, shareSite } from "@/lib/shareImage";
+import { useCardNames } from "@/lib/useCardNames";
 import { Button, buttonClass } from "./Button";
 import { Dialog } from "./Dialog";
 
@@ -36,7 +37,8 @@ export function ShareCardButton({
   const [error, setError] = useState<string>();
   const [image, setImage] = useState<{ blob: Blob; url: string }>();
   const [copy, setCopy] = useState<Copy>("idle");
-  const lines = shareLines(facts);
+  const nameOf = useCardNames([{ card, name: facts.cardName }]);
+  const lines = shareLines({ ...facts, cardName: nameOf(card, facts.cardName) });
 
   useEffect(() => (image ? () => URL.revokeObjectURL(image.url) : undefined), [image]);
 

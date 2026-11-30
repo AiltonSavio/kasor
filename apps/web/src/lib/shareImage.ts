@@ -42,7 +42,7 @@ export async function renderShareImage(
   canvas.width = SHARE_WIDTH;
   canvas.height = SHARE_HEIGHT;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("This browser cannot draw images");
+  if (!ctx) throw new Error("This browser cannot make images");
   drawShareCard(ctx, lines, { site: new URL(input.site).host, art, fonts });
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The image was empty"))), "image/png"),

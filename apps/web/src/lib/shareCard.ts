@@ -1,5 +1,4 @@
 import { PRODUCT_NAME } from "./brand";
-import { niceName } from "./cardName";
 import { formatCents } from "./money";
 import { betOutcome } from "./predict/outcome";
 import { betSummary, type StoredBet } from "./predict/store";
@@ -51,6 +50,7 @@ export function venueOf(input: {
 
 /** What a closed Loan's receipt knows, for the card the Player shares. */
 export type ShareFacts = {
+  /** The Card's name as the app shows it (`useCardNames`). */
   cardName: string;
   /** The Loan's principal; undefined when this browser does not remember it. */
   borrowed: bigint | undefined;
@@ -91,7 +91,7 @@ export function shareLines(facts: ShareFacts): ShareLines {
       ? `+ ${formatCents(profit)} ${venue?.practice ? "practice profit" : "profit"}`
       : undefined;
 
-  const rows: ShareRow[] = [{ label: "Pulled", value: niceName(facts.cardName) }];
+  const rows: ShareRow[] = [{ label: "Pulled", value: facts.cardName }];
   if (facts.borrowed !== undefined) rows.push({ label: "Borrowed", value: formatCents(facts.borrowed) });
   if (venue) {
     const tone = venue.result === undefined ? undefined : resultTone(venue.result);
