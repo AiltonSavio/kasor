@@ -3,9 +3,10 @@
 import { address } from "@solana/kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
+import { readWalletPayout } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
-import { browserStore, soldRecord } from "@/lib/history";
+import { browserStore, recordSalePayout, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import { fetchLoanForCard } from "@/lib/loans";
 import { readMayLand } from "@/lib/readLanding";
@@ -27,7 +28,7 @@ type Loaded =
   /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
   | { kind: "loan"; opened?: { then?: "repay" | "giveup" } }
   | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
-  | { kind: "sold"; name: string; imageUrl?: string; price?: bigint; received: bigint; signature?: string }
+  | { kind: "sold"; name: string; imageUrl?: string; received?: bigint; signature?: string }
   | { kind: "other" };
 
 /**
@@ -88,15 +89,21 @@ export function CardScreen({ card }: { card: string }) {
         // Sold from this browser: the record says what was received. Otherwise the loan view says what it can.
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
         // A sale that repaid a Loan is read from the chain: its share may be waiting in Collect, which the record does not know.
-        if (sale && sale.price === undefined)
+        if (viewer && sale && sale.price === undefined) {
+          let received = sale.refund === undefined ? undefined : BigInt(sale.refund);
+          if (received === undefined && sale.signature) {
+            received = await readWalletPayout(sale.signature, viewer);
+            if (received !== undefined)
+              recordSalePayout(browserStore(), viewer, card, sale.signature, received);
+          }
           return setLoaded({
             kind: "sold",
             name: sale.name,
             imageUrl: sale.imageUrl,
-            price: sale.price === undefined ? undefined : BigInt(sale.price),
-            received: BigInt(sale.refund),
+            received,
             signature: sale.signature,
           });
+        }
         return setLoaded(sale ? { kind: "loan" } : { kind: "other" });
       }
       ripMark("screen-read");
@@ -194,7 +201,6 @@ export function CardScreen({ card }: { card: string }) {
           card={card}
           name={loaded.name}
           imageUrl={loaded.imageUrl}
-          price={loaded.price}
           received={loaded.received}
           receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
         >

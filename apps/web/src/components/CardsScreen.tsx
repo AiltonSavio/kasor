@@ -3,8 +3,7 @@
 import { address } from "@solana/kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
-import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
-import { describeError } from "@/lib/flow";
+import { readClaimBalance } from "@/lib/claim";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
@@ -21,7 +20,6 @@ import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
 import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
-import { saveReceipt } from "@/lib/receipts";
 import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
@@ -31,7 +29,6 @@ import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import { Button } from "./Button";
-import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
 import { PendingPacks } from "./PendingPacks";
@@ -39,6 +36,7 @@ import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { Tile } from "./Tile";
+import { WalletCollect } from "./WalletCollect";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
@@ -86,9 +84,6 @@ export function CardsScreen() {
     };
   }, [wallet?.address, delivered]);
   const [claimable, setClaimable] = useState(0n);
-  const [busy, setBusy] = useState(false);
-  const [collectError, setCollectError] = useState<string>();
-  const [collected, setCollected] = useState<{ amount: bigint; signature: string }>();
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
   // Each prediction bet's profit or loss, read again every minute.
@@ -112,25 +107,6 @@ export function CardsScreen() {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
-
-  const collect = async () => {
-    if (!wallet) return;
-    setBusy(true);
-    setCollectError(undefined);
-    try {
-      const signature = await collectClaim(wallet);
-      saveReceipt(wallet.address, "collect", signature);
-      setCollected({
-        amount: (await collectedAmount(signature, wallet.address)) ?? claimable,
-        signature,
-      });
-      await refreshClaim();
-    } catch (e) {
-      setCollectError(describeError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   // The live price of each market with an open position, read again every 30 seconds.
   const marketsInUse = [
@@ -452,12 +428,9 @@ export function CardsScreen() {
       <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
         {owner && <PmWalletPositions owner={owner} onRead={setWalletSides} />}
-        <Collect amount={claimable} busy={busy} onCollect={collect} collected={collected} />
-        {collectError ? (
-          <p className="error" role="alert">
-            {collectError}
-          </p>
-        ) : null}
+        {wallet && (
+          <WalletCollect key={wallet.address} wallet={wallet} balance={claimable} refresh={refreshClaim} />
+        )}
         {!wallet && restoring ? (
           <SkeletonFromLastVisit wallet={undefined} />
         ) : !wallet ? (

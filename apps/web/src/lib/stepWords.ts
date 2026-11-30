@@ -66,3 +66,6 @@ export const RUN_FAILED_LINE: Record<RunKind, string> = {
   giveup: "Your Card was not sold",
   collect: "Your share was not collected",
 };
+
+/** The send succeeded, but its payout details could not be read. */
+export const PAYOUT_CONFIRMED_LINE = "Transaction confirmed";

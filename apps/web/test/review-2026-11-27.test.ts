@@ -82,6 +82,19 @@ describe("the amount a Collect paid is read from its own transaction", () => {
     expect(usdcChange(meta, OWNER, USDC)).toBe(5_900_000n);
   });
 
+  it("keeps the payout unknown when the transaction is missing balance or ownership data", () => {
+    const post = [balance(OWNER, "238576400")];
+    expect(usdcChange({ postTokenBalances: post }, OWNER, USDC)).toBeUndefined();
+    expect(usdcChange({ preTokenBalances: [], postTokenBalances: [] }, OWNER, USDC)).toBeUndefined();
+    expect(
+      usdcChange(
+        { preTokenBalances: [{ ...post[0], owner: undefined }], postTokenBalances: post },
+        OWNER,
+        USDC,
+      ),
+    ).toBeUndefined();
+  });
+
   it("counts a wallet whose USDC account the Collect created, and ignores other mints", () => {
     const meta = {
       preTokenBalances: [balance(OWNER, "7", "OtherMint")],

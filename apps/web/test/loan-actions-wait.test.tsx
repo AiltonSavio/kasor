@@ -59,7 +59,7 @@ vi.mock("../src/lib/claim", () => ({
     await signThen(wallet);
     return pending(hoisted.collects);
   }),
-  collectedAmount: vi.fn(async () => 4_900_000n),
+  readWalletPayout: vi.fn(async () => 4_900_000n),
 }));
 vi.mock("../src/lib/sale", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/sale")>()),
@@ -254,6 +254,28 @@ describe("Give up the Card on the wait", () => {
     expect(text()).toContain("Paid $9.90 to your wallet");
   });
 
+  it("retries the payout read after the confirmed sale without quoting an unverified amount or sending again", async () => {
+    await show(DRAWN);
+    await press("Give up the Card");
+    const button = await saleButton();
+    await act(async () => button.click());
+    await act(async () => hoisted.settles[0].resolve({ signature: REAL_SIGNATURE }));
+    await act(async () => hoisted.exits[0].resolve(undefined));
+    expect(soldRecord(browserStore(), PLAYER, CARD)).toMatchObject({
+      signature: REAL_SIGNATURE,
+      price: "20000000",
+    });
+    expect(soldRecord(browserStore(), PLAYER, CARD)?.refund).toBeUndefined();
+    expect(text()).toContain("Transaction confirmed");
+    expect(text()).not.toContain("Paid $9.90");
+    await press("Try again");
+    await act(async () =>
+      hoisted.exits[1].resolve({ kind: "settled", price: 20_000_000n, toPlayer: 9_950_000n }),
+    );
+    expect(text()).toContain("Paid $9.95 to your wallet");
+    expect(hoisted.settles).toHaveLength(1);
+  });
+
   it("the sale's question steps aside while the wait is up (a modal dialog would cover it), and comes back on Back after a failure", async () => {
     await show(DRAWN);
     await press("Give up the Card");
@@ -298,6 +320,20 @@ describe("Collect on the wait", () => {
     expect(text()).toContain("Paid $4.90 to your wallet");
   });
 
+  it("reads the confirmed Collect again when its transaction data is unavailable", async () => {
+    const { readWalletPayout } = await import("../src/lib/claim");
+    vi.mocked(readWalletPayout).mockResolvedValueOnce(undefined);
+    await show(null);
+    await press("Collect");
+    await act(async () => hoisted.collects[0].resolve(REAL_SIGNATURE));
+    expect(loadReceipt(PLAYER, "collect")?.signature).toBe(REAL_SIGNATURE);
+    expect(text()).toContain("Transaction confirmed");
+    expect(text()).not.toContain("Paid $5");
+    await press("Try again");
+    expect(text()).toContain("Paid $4.90 to your wallet");
+    expect(hoisted.collects).toHaveLength(1);
+  });
+
   it("a double tap sends once and a failure stays with Try again", async () => {
     await show(null);
     await act(async () => {
@@ -311,6 +347,49 @@ describe("Collect on the wait", () => {
     await press("Try again");
     expect(hoisted.collects).toHaveLength(2);
   });
+});
+
+it("Collect from Your Cards shows the same steps for the whole wallet and ends on its payout receipt", async () => {
+  const { WalletCollect } = await import("../src/components/WalletCollect");
+  const wallet = { name: "Demo wallet", address: PLAYER as never, signTransaction: vi.fn() };
+  const refresh = vi.fn();
+  const render = (balance: bigint) =>
+    root.render(<WalletCollect wallet={wallet} balance={balance} refresh={refresh} />);
+  await act(async () => render(5_000_000n));
+  await press("Collect");
+  expect(dots()).toEqual(["now", "todo"]);
+  await act(async () => hoisted.collects[0].resolve(REAL_SIGNATURE));
+  expect(text()).toContain("Paid $4.90 to your wallet");
+  await press("See your receipt");
+  expect(refresh).toHaveBeenCalledOnce();
+  await act(async () => render(0n));
+  expect(text()).toContain("Collected $4.90");
+  expect(document.querySelector(`a[href*="${REAL_SIGNATURE}"]`)).not.toBeNull();
+});
+
+it("leaving an unread wallet Collect shows its signature and disables another Collect while refreshing", async () => {
+  const { WalletCollect } = await import("../src/components/WalletCollect");
+  const { readWalletPayout } = await import("../src/lib/claim");
+  vi.mocked(readWalletPayout).mockResolvedValueOnce(undefined);
+  const wallet = { name: "Demo wallet", address: PLAYER as never, signTransaction: vi.fn() };
+  const refresh = vi.fn(() => new Promise<void>(() => {}));
+  await act(async () =>
+    root.render(<WalletCollect wallet={wallet} balance={5_000_000n} refresh={refresh} />),
+  );
+  await act(async () => {
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "Collect");
+    button?.click();
+    button?.click();
+  });
+  expect(hoisted.collects).toHaveLength(1);
+  await act(async () => hoisted.collects[0].resolve(REAL_SIGNATURE));
+  await press("Back to Your Cards");
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(
+    [...document.querySelectorAll("button")].some((b) => b.textContent === "Collect" && !b.disabled),
+  ).toBe(false);
+  expect(document.querySelector(`a[href*="${REAL_SIGNATURE}"]`)).not.toBeNull();
+  expect(text()).not.toContain("Collected $5");
 });
 
 describe("the records are written when the chain confirms, not when the receipt takes over", () => {

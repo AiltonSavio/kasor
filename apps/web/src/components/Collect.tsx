@@ -15,12 +15,15 @@ export function Collect({
   busy: boolean;
   onCollect: () => void;
   /** The Collect just made from this screen: once nothing is left to collect, a notice of it takes the band's place. */
-  collected?: { amount: bigint; signature: string };
+  collected?: { amount?: bigint; signature: string };
 }) {
   if (amount <= 0n) {
     return collected ? (
       <p className="collected" role="status">
-        <Check /> Collected {formatUsdc(collected.amount)}{" "}
+        <Check />{" "}
+        {collected.amount === undefined
+          ? "Collection confirmed"
+          : `Collected ${formatUsdc(collected.amount)}`}{" "}
         <ExplorerLink
           signature={collected.signature}
           network={NETWORK === "mainnet" ? "mainnet" : "devnet"}

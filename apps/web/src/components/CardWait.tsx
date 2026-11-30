@@ -9,6 +9,7 @@ import { BORROW_STEP_WORDS } from "@/lib/stepWords";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
+import { Seal } from "./Seal";
 
 /** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down); `destructive` is the one that costs the Player the Card. */
 export type WaitAction = {
@@ -52,7 +53,7 @@ export function CardWait({
   /** "$15.61" */
   amount: string;
   walletName: string;
-  card: { address: string; imageUrl?: string; name: string };
+  card: { address: string; imageUrl?: string; name: string } | null;
   /** What the plate under the Card engraves once the position is placed: "Long SOL · 3x · $15.61", "Up · $15.61". */
   plate?: string;
   /** A bet's plate takes its outcome's colour: Up and Yes green, Down and No red. */
@@ -116,7 +117,7 @@ export function CardWait({
       <div className="card-wait-beam" aria-hidden="true" />
       <div className="card-wait-stage">
         <div className={secured && state.phase !== "failed" ? "card-wait-card secured" : "card-wait-card"}>
-          <CardImage card={card.address} url={card.imageUrl} name={card.name} />
+          {card ? <CardImage card={card.address} url={card.imageUrl} name={card.name} /> : <Seal />}
           <span className="card-wait-seal" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />

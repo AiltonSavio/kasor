@@ -3,7 +3,7 @@
 import { address } from "@solana/kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usdcBalance } from "@/lib/chain";
-import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
+import { readClaimBalance } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
@@ -19,7 +19,7 @@ import { type Position, remembered } from "@/lib/pm/position";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
-import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
+import { saveLoanReceipt } from "@/lib/receipts";
 import { ofLoan } from "@/lib/receiptText";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { offerExpired, prepareSale, singleFlight } from "@/lib/sale";
@@ -44,6 +44,7 @@ import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
+import { collectRun } from "./collectRun";
 import { PerpLoan } from "./PerpLoan";
 import { PmPosition } from "./PmPosition";
 import { PmWalletPositions } from "./PmWalletPositions";
@@ -53,7 +54,7 @@ import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
-import { RunLeft, RunStopped, useActionRun, watchApproval } from "./useActionRun";
+import { RunLeft, RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useLoanReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -117,7 +118,7 @@ export function LoanView({
   /** What the Player just collected, kept to say so once the button has gone. */
   const [collected, setCollected] = useState<bigint>();
   const [collectSignature, setCollectSignature] = useState<string>();
-  const [busy, setBusy] = useState<"reclaim" | "settle" | "collect" | "claim" | undefined>();
+  const [busy, setBusy] = useState<"reclaim" | "settle" | "claim" | undefined>();
   const [pm, setPm] = useState<Position | null>(null);
   const [bet, setBet] = useState<StoredBet>();
   const [betRead, setBetRead] = useState<BetRead>();
@@ -454,57 +455,64 @@ export function LoanView({
       walletName: player.name,
       describe: (e) => sendAndConfirmFailure(e) ?? describeError(e),
       onLeave: () => setBusy(undefined),
-      work: async (report) => {
-        setBusy("settle");
-        setError(undefined);
-        try {
-          let offer = shown;
-          if (offerExpired(offer, Math.floor(Date.now() / 1000))) {
-            // The Quote ran out while the Player read it. A new one at the same price is the same sale; another price is put
-            // to them again instead of being sold at.
-            const fresh = await prepareSale(open);
-            if (fresh.split.price !== offer.split.price) {
-              setSale({ phase: "ready", offer: fresh, changed: true });
-              throw new RunStopped(
-                "The price changed while you were reading. Back shows the figures now; nothing was sold.",
-              );
+      work: withConfirmedPayout(
+        async (report) => {
+          setBusy("settle");
+          setError(undefined);
+          try {
+            let offer = shown;
+            if (offerExpired(offer, Math.floor(Date.now() / 1000))) {
+              // The Quote ran out while the Player read it. A new one at the same price is the same sale; another price is put
+              // to them again instead of being sold at.
+              const fresh = await prepareSale(open);
+              if (fresh.split.price !== offer.split.price) {
+                setSale({ phase: "ready", offer: fresh, changed: true });
+                throw new RunStopped(
+                  "The price changed while you were reading. Back shows the figures now; nothing was sold.",
+                );
+              }
+              offer = fresh;
             }
-            offer = fresh;
+            const { signature } = await playerSettle(watchApproval(player, report), open, offer.quote);
+            saveLoanReceipt(refOf(open), "giveup", signature);
+            recordSold(browserStore(), player.address, {
+              card,
+              name: info?.name ?? "Your Card",
+              imageUrl: info?.imageUrl,
+              price: offer.split.price.toString(),
+              at: Date.now(),
+              signature,
+            });
+            closeSimulated();
+            return signature;
+          } catch (e) {
+            throw await afterFailure(e, () => setSale(undefined));
+          } finally {
+            if (report.current()) setBusy(undefined);
           }
-          const { signature } = await playerSettle(watchApproval(player, report), open, offer.quote);
-          // the sale is confirmed; what it repaid and what it paid are read from its own event
-          report.step(1);
-          saveLoanReceipt(refOf(open), "giveup", signature);
+        },
+        async (signature, report) => {
           const event = await fetchExitOf(signature);
+          if (event?.kind !== "settled") return false;
           report.step(2);
-          const done =
-            event?.kind === "settled"
-              ? { price: event.price, received: event.toPlayer }
-              : { price: offer.split.price, received: offer.split.received };
-          report.amount(formatUsdc(done.received));
-          // The Card is gone: Your Cards keeps a record of the sale, with the price and what the Player received. Written now,
-          // so leaving the screen cannot lose it.
+          report.amount(formatUsdc(event.toPlayer));
           recordSold(browserStore(), player.address, {
             card,
             name: info?.name ?? "Your Card",
             imageUrl: info?.imageUrl,
-            refund: done.received.toString(),
-            price: done.price.toString(),
+            refund: event.toPlayer.toString(),
+            price: event.price.toString(),
             at: Date.now(),
             signature,
           });
-          closeSimulated();
           finishing = () => {
             setSale(undefined);
-            setResult({ kind: "sold", signature, price: done.price, receive: done.received });
+            setResult({ kind: "sold", signature, price: event.price, receive: event.toPlayer });
             setLoan(null);
           };
-        } catch (e) {
-          throw await afterFailure(e, () => setSale(undefined));
-        } finally {
-          if (report.current()) setBusy(undefined);
-        }
-      },
+          return true;
+        },
+      ),
       finish: () => finishing?.(),
     });
   };
@@ -524,33 +532,14 @@ export function LoanView({
   /** Collect: the same wait as Borrow. The amount is what the chain says moved. */
   const collect = () => {
     if (!wallet || action.wait) return;
-    const player = wallet;
-    let finishing: (() => void) | undefined;
-    void action.begin({
-      run: "collect",
-      amount: formatUsdc(claimable),
-      walletName: player.name,
-      onLeave: () => setBusy(undefined),
-      work: async (report) => {
-        setBusy("collect");
-        setError(undefined);
-        try {
-          const signature = await collectClaim(watchApproval(player, report));
-          report.step(1);
-          const moved = (await collectedAmount(signature, player.address)) ?? claimable;
-          report.amount(formatUsdc(moved));
-          saveReceipt(player.address, "collect", signature);
-          finishing = () => {
-            setCollectSignature(signature);
-            setCollected(moved);
-            void refreshClaim();
-          };
-        } finally {
-          if (report.current()) setBusy(undefined);
-        }
-      },
-      finish: () => finishing?.(),
-    });
+    void action.begin(
+      collectRun(wallet, claimable, ({ amount, signature }) => {
+        setClaimRead(0n);
+        setCollectSignature(signature);
+        setCollected(amount);
+        void refreshClaim();
+      }),
+    );
   };
 
   // Arriving from the wait's failure with Repay or Give up the Card chosen there (`?then=`): the choice runs once the Loan is
@@ -668,7 +657,7 @@ export function LoanView({
           claimLeft={claimRead}
           collected={collected}
           collectSignature={collectSignature}
-          busy={busy !== undefined}
+          busy={busy !== undefined || !!action.wait}
           onCollect={collect}
         />
       </>

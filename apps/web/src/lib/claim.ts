@@ -39,20 +39,23 @@ export function usdcChange(
   },
   owner: string,
   mint: string = USDC_MINT,
-): bigint {
-  const total = (list: readonly TokenBalance[] | null | undefined) =>
-    (list ?? [])
+): bigint | undefined {
+  const { preTokenBalances: before, postTokenBalances: after } = meta;
+  if (!before || !after?.some((row) => row.mint === mint && row.owner === owner)) return undefined;
+  if ([...before, ...after].some((row) => row.mint === mint && !row.owner)) return undefined;
+  const total = (list: readonly TokenBalance[]) =>
+    list
       .filter((b) => b.mint === mint && b.owner === owner)
       .reduce((sum, b) => sum + BigInt(b.uiTokenAmount.amount), 0n);
-  return total(meta.postTokenBalances) - total(meta.preTokenBalances);
+  return total(after) - total(before);
 }
 
 /**
- * What a Collect paid into the wallet, read from the confirmed transaction. The balance read before the Collect can be short
+ * What a sale or Collect paid into the wallet, read from the confirmed transaction. The balance read before the Collect can be short
  * of it (another sale may have credited the Claim account in between), and the receipt must say what moved. Undefined when
  * the transaction cannot be read.
  */
-export async function collectedAmount(signature: string, owner: Address): Promise<bigint | undefined> {
+export async function readWalletPayout(signature: string, owner: Address): Promise<bigint | undefined> {
   try {
     const tx = await rpc
       .getTransaction(signature as Signature, {
@@ -61,7 +64,7 @@ export async function collectedAmount(signature: string, owner: Address): Promis
         commitment: "confirmed",
       })
       .send();
-    return tx?.meta ? usdcChange(tx.meta as never, owner) : undefined;
+    return tx?.meta && !tx.meta.err ? usdcChange(tx.meta, owner) : undefined;
   } catch {
     return undefined;
   }

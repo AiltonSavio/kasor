@@ -12,6 +12,7 @@ import { Pill } from "./Pill";
  * explorer icon sits inside the row beside the amount received, never as a link of its own under it.
  */
 export function SoldRow({ row: r }: { row: SoldRecord }) {
+  const received = r.refund === undefined ? undefined : formatUsdc(BigInt(r.refund));
   return (
     <li className="yours-row yours-sold">
       <GlowSlab card={r.card} url={r.imageUrl} name={r.name} className="yours-thumb" />
@@ -20,16 +21,18 @@ export function SoldRow({ row: r }: { row: SoldRecord }) {
           {r.name}
         </Link>
         <span className="muted yours-sub">
-          {r.price !== undefined
-            ? `Sold for ${formatUsdc(BigInt(r.price))}, you received ${formatUsdc(BigInt(r.refund))}`
-            : `Sold for ${formatUsdc(BigInt(r.refund))}`}
+          {received === undefined
+            ? "Payout amount unavailable"
+            : r.price !== undefined
+              ? `Sold for ${formatUsdc(BigInt(r.price))}, you received ${received}`
+              : `Sold for ${received}`}
         </span>
       </span>
       <span className="yours-tag">
         <Pill>Sold</Pill>
       </span>
       <span className="yours-result">
-        <span className="yours-pnl tone-flat">{formatUsdc(BigInt(r.refund))}</span>
+        {received && <span className="yours-pnl tone-flat">{received}</span>}
         <ExplorerLink
           signature={r.signature}
           network={NETWORK === "mainnet" ? "mainnet" : "devnet"}

@@ -4,6 +4,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readWalletPayout } from "../src/lib/claim";
 import { type Reveal, SalePriceChanged } from "../src/lib/flow";
 import { browserStore, soldRecord } from "../src/lib/history";
 import { loadReceipt } from "../src/lib/receipts";
@@ -27,6 +28,7 @@ vi.mock("../src/lib/flow", async (importActual) => ({
     });
   }),
 }));
+vi.mock("../src/lib/claim", () => ({ readWalletPayout: vi.fn(async () => 150_000_000n) }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   readLimits: vi.fn(async () => new Promise(() => {})),
@@ -126,6 +128,21 @@ describe("Sell on the wait", () => {
     await act(async () => hoisted.sales[0].resolve({ signature: "sig", refund: 150_000_000n }));
     expect(text()).toContain("Paid $150 to your wallet");
     expect(dots()).toEqual(["done", "done"]);
+  });
+
+  it("rechecks a confirmed sale's payout without selling again or displaying the quoted price as paid", async () => {
+    vi.mocked(readWalletPayout).mockResolvedValueOnce(undefined).mockResolvedValueOnce(151_000_000n);
+    await sell();
+    await act(async () => hoisted.sales[0].resolve({ signature: REAL_SIGNATURE, refund: 150_000_000n }));
+    expect(text()).toContain("Transaction confirmed");
+    expect(text()).not.toContain("Paid $150");
+    expect(loadReceipt(REVEAL.card.address, "sale")?.signature).toBe(REAL_SIGNATURE);
+    const pendingSale = soldRecord(browserStore(), "11111111111111111111111111111111", REVEAL.card.address);
+    expect(pendingSale?.signature).toBe(REAL_SIGNATURE);
+    expect(pendingSale?.refund).toBeUndefined();
+    await press("Try again");
+    expect(hoisted.sales).toHaveLength(1);
+    expect(text()).toContain("Paid $151 to your wallet");
   });
 
   it("a double tap sells once", async () => {

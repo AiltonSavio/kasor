@@ -51,9 +51,30 @@ export type RunStart = {
 export type ActionWait = {
   state: RunState;
   amount: string;
-  walletName: string /** Whether Try again is offered: not after a stop, nor when the send may have landed. */;
+  walletName: string;
+  /** Whether Try again is offered after a failure. */
   retry: boolean;
 };
+
+/** Keep the confirmed signature for the lifetime of this action. A retry after confirmation only reads the payout. */
+export function withConfirmedPayout(
+  send: (report: Report) => Promise<string>,
+  read: (signature: string, report: Report) => Promise<boolean>,
+): RunStart["work"] {
+  let signature: string | undefined;
+  return async (report) => {
+    signature ??= await send(report);
+    report.step(1);
+    try {
+      if (await read(signature, report)) return;
+    } catch {
+      // A failed RPC read has the same recovery as a transaction whose metadata is not available yet.
+    }
+    throw new PayoutUnread("Try again to check the payout.");
+  };
+}
+
+class PayoutUnread extends Error {}
 
 /** One run at a time: a second tap while a run is under way, or Try again pressed twice, starts nothing more. */
 export function useActionRun() {
@@ -92,12 +113,13 @@ export function useActionRun() {
       if (!current()) return;
       const stopped = e instanceof RunStopped;
       const unsure = e instanceof SendMaybeLanded;
-      const message = stopped ? e.message : (run.describe ?? describeError)(e);
+      const payoutUnread = e instanceof PayoutUnread;
+      const message = stopped || payoutUnread ? e.message : (run.describe ?? describeError)(e);
       setWait((w) =>
         w
           ? {
               ...w,
-              state: runReduce(w.state, { type: "failed", message, ...(unsure ? { unsure: true } : {}) }),
+              state: runReduce(w.state, { type: "failed", message, unsure, payoutUnread }),
               retry: !stopped && !unsure,
             }
           : w,
