@@ -66,13 +66,14 @@ export type BorrowOutcome =
  */
 export function settleFailedBet(input: {
   placed: { message: string };
-  signal?: AbortSignal;
+  /** The Player pressed Back on the wait (closing the screen is not leaving: that run's failure is still the Player's to see). */
+  left: boolean;
   save: (bet: StoredBet) => void;
   ref: { card: string; loanNumber: bigint };
   owner: string;
   retry: { loanNumber: bigint; pick: BetPick; title: string };
 }): BorrowOutcome {
-  if (input.signal?.aborted) {
+  if (input.left) {
     return { ok: false, deposited: true, message: "The borrow was stopped.", stopped: true };
   }
   input.save({
@@ -271,6 +272,8 @@ export async function runBorrow(input: {
   clock?: QuoteClock;
   /** Stops the run while it waits for a fresh price (Back, or the screen closing). */
   signal?: AbortSignal;
+  /** True once the Player pressed Back on the wait while the wallet was asked (not when the screen merely closed). */
+  left?: () => boolean;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, onProgress, signal } = input;
   const clock = input.clock ?? realClock;
@@ -423,7 +426,7 @@ export async function runBorrow(input: {
       if (!placed.ok) {
         return settleFailedBet({
           placed,
-          signal,
+          left: input.left?.() ?? false,
           save: input.betDeps?.save ?? saveBet,
           ref,
           owner: wallet.address,

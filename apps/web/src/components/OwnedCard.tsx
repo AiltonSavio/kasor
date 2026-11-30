@@ -329,6 +329,7 @@ export function OwnedCard({
       onProgress: (p) => current() && step({ type: "progress", ...p }),
       confirmBet: askBet,
       signal: stop.signal,
+      left: () => !current(),
     });
     // Left meanwhile (Back while the wallet never answered): this run's outcome belongs to no wait
     if (!current()) return;

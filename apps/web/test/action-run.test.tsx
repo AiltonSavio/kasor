@@ -4,7 +4,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dotsText, useActionRun } from "../src/components/useActionRun";
+import { dotsText, guardWallet, RunLeft, useActionRun } from "../src/components/useActionRun";
 
 type Api = ReturnType<typeof useActionRun>;
 let api: Api;
@@ -212,5 +212,33 @@ describe("the run behind the wait", () => {
     expect(old.current()).toBe(false);
     await act(async () => gate.resolve());
     expect(dotsText(api.wait)).toBe("now todo todo");
+  });
+});
+
+describe("the guarded wallet", () => {
+  const wallet = (sign: () => Promise<Uint8Array>) => ({
+    name: "w",
+    address: "A" as never,
+    signTransaction: sign,
+  });
+
+  it("a run left between two signs never asks the wallet again", async () => {
+    let left = false;
+    const sign = vi.fn(async () => new Uint8Array([1]));
+    const guarded = guardWallet(wallet(sign), { approving: () => undefined, current: () => !left });
+    await guarded.signTransaction(new Uint8Array());
+    left = true;
+    await expect(guarded.signTransaction(new Uint8Array())).rejects.toBeInstanceOf(RunLeft);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it("a signature that returns after the run was left is dropped", async () => {
+    let left = false;
+    const sign = vi.fn(async () => {
+      left = true;
+      return new Uint8Array([1]);
+    });
+    const guarded = guardWallet(wallet(sign), { approving: () => undefined, current: () => !left });
+    await expect(guarded.signTransaction(new Uint8Array())).rejects.toBeInstanceOf(RunLeft);
   });
 });

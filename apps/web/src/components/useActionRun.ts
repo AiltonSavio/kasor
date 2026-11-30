@@ -161,6 +161,7 @@ export function guardWallet(
     name: wallet.name,
     address: wallet.address,
     signTransaction: async (bytes) => {
+      if (!watch.current()) throw new RunLeft();
       watch.approving(true);
       let signed: Uint8Array;
       try {

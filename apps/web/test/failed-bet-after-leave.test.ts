@@ -3,13 +3,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { settleFailedBet } from "../src/lib/borrowRun";
 
-const input = (signal?: AbortSignal) => {
+const input = (left: boolean) => {
   const save = vi.fn();
   return {
     save,
     args: {
       placed: { message: "The Player left this wait before the transaction was sent." },
-      signal,
+      left,
       save,
       ref: { card: "C", loanNumber: 1n },
       owner: "O",
@@ -20,19 +20,25 @@ const input = (signal?: AbortSignal) => {
 
 describe("a bet that was not placed", () => {
   it("after the Player left: nothing is stored and the run stopped with the Card deposited", () => {
-    const stop = new AbortController();
-    stop.abort();
-    const { save, args } = input(stop.signal);
+    const { save, args } = input(true);
     expect(settleFailedBet(args)).toMatchObject({ ok: false, stopped: true, deposited: true });
     expect(save).not.toHaveBeenCalled();
   });
 
   it("otherwise: the failure is stored in the Player's words and the bet can be tried again", () => {
-    const { save, args } = input(new AbortController().signal);
+    const { save, args } = input(false);
     args.placed.message = "You declined in your wallet.";
     expect(settleFailedBet(args)).toMatchObject({ ok: true, betFailed: "You declined in your wallet." });
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "failed", message: "You declined in your wallet." }),
     );
+  });
+
+  it("after the screen was closed (not Back): a bet that really fails is still stored", () => {
+    // closing the screen aborts the run's signal, but the Player did not leave the wait: only `left` says that
+    const { save, args } = input(false);
+    args.placed.message = "The market closed.";
+    expect(settleFailedBet(args)).toMatchObject({ ok: true, betFailed: "The market closed." });
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });
