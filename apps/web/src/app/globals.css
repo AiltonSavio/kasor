@@ -3779,6 +3779,17 @@ body:has(.pinned-bar) {
   font-size: 15px;
 }
 
+/* the "Try again" of a list that could not be read: drawn 21px tall, with a 44px target around it */
+.grid-empty button.link {
+  position: relative;
+}
+
+.grid-empty button.link::after {
+  content: "";
+  position: absolute;
+  inset: -12.5px -4px;
+}
+
 .site-foot button.link {
   position: relative;
   padding: 0;

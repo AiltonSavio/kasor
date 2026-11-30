@@ -68,6 +68,18 @@ const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBL
   (a, b) => (b.length > a.length ? b : a),
 );
 
+// The pack page fixtures stand on a pack code the pack list does not know. Its tabs read answers that are fixed here, so no request
+// of the screen fails and the screenshots read nothing live: no cards and no pulls.
+if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
+  (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
+  const real = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes("/api/packs/dev_fixture_pack")) return real(input, init);
+    return Promise.resolve(Response.json(url.includes("?") ? { items: [] } : { cards: [], pulls: [] }));
+  };
+}
+
 const pack: Pack = {
   code: "onepiece_50",
   name: "One Piece Pack",
@@ -148,7 +160,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (!mounted) return null;
   // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
-    // the code is one the pack list does not know, so the tabs below read nothing live and the screenshots stay the same
+    // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
     const pokemon = {
       ...pack,
       code: "dev_fixture_pack",
