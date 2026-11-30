@@ -922,20 +922,20 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     /** Signatures the chain reader must read every tick: payments in flight, then candidates' deliveries. */
     urgentSignatures(): { id: string; signature: string; kind: "payment" | "delivery" }[] {
       return [
-        ...all("SELECT id, signature FROM purchases WHERE payment = 'accepted' ORDER BY accepted_at").map(
-          (r) => ({
-            id: String(r.id),
-            signature: String(r.signature),
-            kind: "payment" as const,
-          }),
-        ),
-        ...all("SELECT id, open_signature FROM purchases WHERE card = 'candidate' ORDER BY candidate_at").map(
-          (r) => ({
-            id: String(r.id),
-            signature: String(r.open_signature),
-            kind: "delivery" as const,
-          }),
-        ),
+        ...all(
+          "SELECT id, signature FROM purchases WHERE payment = 'accepted' ORDER BY accepted_at, rowid",
+        ).map((r) => ({
+          id: String(r.id),
+          signature: String(r.signature),
+          kind: "payment" as const,
+        })),
+        ...all(
+          "SELECT id, open_signature FROM purchases WHERE card = 'candidate' ORDER BY candidate_at, rowid",
+        ).map((r) => ({
+          id: String(r.id),
+          signature: String(r.open_signature),
+          kind: "delivery" as const,
+        })),
       ];
     },
 
@@ -948,9 +948,24 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       ).map((r) => ({ id: String(r.id), signature: String(r.signature), endedAt: Number(r.t) }));
     },
 
+    /** Accepted payments whose origin block has not been found yet. */
+    needingOrigin(): Purchase[] {
+      return all(
+        "SELECT * FROM purchases WHERE payment = 'accepted' AND origin_slot IS NULL ORDER BY accepted_at, rowid",
+      ).map(toPurchase);
+    },
+
+    /** Every Purchase that still waits for something: a verdict on its payment, or its Card. */
+    unfinished(): Purchase[] {
+      return all(
+        `SELECT * FROM purchases WHERE payment = 'accepted'
+         OR (payment = 'paid' AND card <> 'delivered' AND resolution IS NULL) ORDER BY created_at, rowid`,
+      ).map(toPurchase);
+    },
+
     dueForward(now: number): Purchase[] {
       return all(
-        "SELECT * FROM purchases WHERE payment = 'accepted' AND forward_done = 0 AND forward_next_at <= ? ORDER BY accepted_at",
+        "SELECT * FROM purchases WHERE payment = 'accepted' AND forward_done = 0 AND forward_next_at <= ? ORDER BY accepted_at, rowid",
         now,
       ).map(toPurchase);
     },
@@ -958,14 +973,14 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     dueOpen(now: number): Purchase[] {
       return all(
         `SELECT * FROM purchases WHERE payment IN ('accepted','paid') AND card <> 'delivered' AND resolution IS NULL
-         AND open_hold IS NULL AND open_next_at <= ? ORDER BY open_from`,
+         AND open_hold IS NULL AND open_next_at <= ? ORDER BY open_from, rowid`,
         now,
       ).map(toPurchase);
     },
 
     dueProof(now: number): Purchase[] {
       return all(
-        "SELECT * FROM purchases WHERE payment = 'accepted' AND proof_next_at <= ? ORDER BY accepted_at",
+        "SELECT * FROM purchases WHERE payment = 'accepted' AND proof_next_at <= ? ORDER BY accepted_at, rowid",
         now,
       ).map(toPurchase);
     },
