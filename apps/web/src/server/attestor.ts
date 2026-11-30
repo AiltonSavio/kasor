@@ -15,7 +15,7 @@ import {
   attestDraw as serviceAttestDraw,
   TableError,
 } from "@card-margin/service";
-import { address } from "@solana/kit";
+import { type Address, address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";
 import { NET, serverRpcUrl } from "@/lib/config";
@@ -40,6 +40,8 @@ export type AttestInput = {
   minDeadline: string;
   /** Optional: used once, for a message if the automatic sale fails, and deleted when the Loan closes. */
   email?: string;
+  /** Optional: the bet the Loan pays for, to ride in the same approval (ticket 46). */
+  swap?: { market: string; side: "yes" | "no"; minOutput: string };
 };
 
 /** Lower-case kebab reasons the service returns, plus the one this module adds when it is not configured. */
@@ -88,6 +90,8 @@ export type AttestResult =
         windowEnd: string;
         deadline: string;
       };
+      /** Present when the Draw carries the Player's bet: the market table its transaction also looks addresses up in. */
+      swap?: { table: string };
     }
   | {
       ok: false;
@@ -156,6 +160,17 @@ async function pnftTableProblem(
   });
 }
 
+/**
+ * Bets ride with their Draw when this server names its market table (`PM_LOOKUP_TABLE`) and the market creator the browser
+ * is built with (`NEXT_PUBLIC_PM_CREATOR`). Without either the Attestor answers `swap-unavailable` and the Player bets in a
+ * second approval, as before.
+ */
+function pmFromEnv(): { pm?: { creator: Address; table: Address } } {
+  const creator = process.env.NEXT_PUBLIC_PM_CREATOR;
+  const table = process.env.PM_LOOKUP_TABLE;
+  return creator && table ? { pm: { creator: address(creator), table: address(table) } } : {};
+}
+
 /** Forgets the dependencies built from the environment; only the tests need it. */
 export function resetAttestorDepsForTests() {
   deps = undefined;
@@ -179,6 +194,7 @@ function getDeps(keyFile: string): Promise<Deps> {
       ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? NET.ccApi,
       gate,
       ...(process.env.PNFT_LOOKUP_TABLE ? { pnftLookupTable: address(process.env.PNFT_LOOKUP_TABLE) } : {}),
+      ...pmFromEnv(),
       alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
     });
     jsonLogger().info("attestor-gate", describeGate(gate));
@@ -326,6 +342,7 @@ export async function attestDraw(input: AttestInput): Promise<AttestResult> {
       windowEnd: d.windowEnd.toString(),
       deadline: d.deadline.toString(),
     },
+    ...(outcome.swap ? { swap: { table: outcome.swap.table } } : {}),
   };
 }
 

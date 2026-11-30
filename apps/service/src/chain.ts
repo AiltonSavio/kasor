@@ -51,7 +51,8 @@ export interface BlockhashLifetime {
 export interface Chain {
   getConfig(): Promise<Config>;
   getLoan(address: Address): Promise<Loan | null>;
-  getAccount(address: Address): Promise<RawAccount | null>;
+  /** At `confirmed`; `finalized` for what must not change under a fork, such as the entries of a lookup table. */
+  getAccount(address: Address, options?: { finalized?: boolean }): Promise<RawAccount | null>;
   getLatestBlockhash(): Promise<BlockhashLifetime>;
 }
 
@@ -262,8 +263,10 @@ export function createChain(options: {
   const tablesFor = (standard: number) =>
     standard === STANDARD_PNFT ? options.pnftLookupTables : options.lookupTables;
 
-  const getAccount = async (address: Address): Promise<RawAccount | null> => {
-    const account = await fetchEncodedAccount(rpc, address, { commitment: "confirmed" });
+  const getAccount = async (address: Address, read?: { finalized?: boolean }): Promise<RawAccount | null> => {
+    const account = await fetchEncodedAccount(rpc, address, {
+      commitment: read?.finalized ? "finalized" : "confirmed",
+    });
     return account.exists
       ? { address, owner: account.programAddress, data: new Uint8Array(account.data) }
       : null;

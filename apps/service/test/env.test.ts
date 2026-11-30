@@ -326,3 +326,28 @@ describe("Settle Bot configuration", () => {
     );
   });
 });
+
+describe("bets that ride with their Draw (ticket 46)", () => {
+  const creator = "BVrvVxpEEfYDNmHfNofvzJGUYxDZepzr1aefzdVEbRAn";
+  const table = "9SNhC8YeUQsRB1tWnUDHkBu6hG4MjcuP7wPUZq5Y7NXp";
+
+  it("are off without a market creator and a market table", () => {
+    expect(loadAttestorConfig(attestorEnv).pm).toBeUndefined();
+  });
+
+  it("take our market creator and the table of its markets", () => {
+    expect(loadAttestorConfig({ ...attestorEnv, PM_CREATOR: creator, PM_LOOKUP_TABLE: table }).pm).toEqual({
+      creator,
+      table,
+    });
+  });
+
+  it("refuse one setting without the other", () => {
+    expect(problems(() => loadAttestorConfig({ ...attestorEnv, PM_CREATOR: creator })).join()).toContain(
+      "PM_LOOKUP_TABLE",
+    );
+    expect(problems(() => loadAttestorConfig({ ...attestorEnv, PM_LOOKUP_TABLE: table })).join()).toContain(
+      "PM_CREATOR",
+    );
+  });
+});

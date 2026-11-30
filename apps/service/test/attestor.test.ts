@@ -33,12 +33,11 @@ import {
   attestDraw,
   createAttestor,
 } from "../src/attestor";
-import { expectedQuote, parseQuote, quoteDigest } from "../src/quote";
+import { expectedQuote, parseQuote } from "../src/quote";
 import { decodeV0Message, resolveAccounts } from "../src/transaction";
 import {
   ata,
   CARD,
-  CC_PROGRAM,
   COLLECTION,
   CUSTODY,
   fakeCc,
@@ -48,6 +47,7 @@ import {
   NOW,
   OPEN_GATES,
   POLICY,
+  quoteWithMemo,
   REAL_PRICE,
   REAL_QUOTE,
   REAL_WINDOW_END,
@@ -568,25 +568,6 @@ describe("the Claim account", () => {
 
 describe("the lookup table", () => {
   /** A Quote whose memo has the given length, with the message Collector Crypt would sign for it. */
-  async function quoteWithMemo(length: number, seller: Address = CUSTODY) {
-    const memo = "m".repeat(length);
-    const quote = { ...REAL_QUOTE, memo };
-    const parsed = parseQuote(quote);
-    if ("error" in parsed) throw new Error(parsed.error);
-    const digest = quoteDigest({
-      ccProgram: CC_PROGRAM,
-      seller,
-      asset: CARD,
-      paymentMint: USDC_MINT,
-      quote: parsed.quote,
-    });
-    const data = new Uint8Array(Buffer.from(REAL_QUOTE.ed25519Instruction.data, "base64"));
-    data.set(digest, 112);
-    return {
-      ...quote,
-      ed25519Instruction: { ...quote.ed25519Instruction, data: Buffer.from(data).toString("base64") },
-    };
-  }
 
   it("builds the Draw on the table the service was given, and names only that table", async () => {
     const t = await setup();

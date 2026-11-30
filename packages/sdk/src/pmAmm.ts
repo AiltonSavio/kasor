@@ -39,8 +39,12 @@ export type PmMarket = {
   yesMint: Address;
   noMint: Address;
   vault: Address;
+  /** Unix seconds from which the market trades. */
+  startTs: bigint;
   /** Unix seconds after which nothing more can be bought. */
   endTs: bigint;
+  /** `l_zero`, the pool's liquidity as the program stores it (an I80F48 in 128 bits); zero for a market nobody seeded. */
+  liquidity: bigint;
   resolved: boolean;
   /** 0 before a result, 1 YES, 2 NO. */
   winningSide: number;
@@ -63,7 +67,9 @@ export function decodePmMarket(market: Address, data: Uint8Array): PmMarket {
     yesMint: key(80),
     noMint: key(112),
     vault: key(144),
+    startTs: view.getBigInt64(176, true),
     endTs: view.getBigInt64(184, true),
+    liquidity: view.getBigUint64(192, true) | (view.getBigUint64(200, true) << 64n),
     resolved: data[312] === 1,
     winningSide: data[313] as number,
     group: key(381),

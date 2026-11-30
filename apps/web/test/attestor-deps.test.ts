@@ -41,6 +41,26 @@ describe("the Attestor's dependencies", () => {
     expect(deps.allowance).toBe("off");
     expect(deps.emails).toBe("off");
   });
+  it("carry our market creator and market table, so a bet can ride with its Draw, and none when not given", async () => {
+    const base = {
+      signer,
+      rpcUrl: "https://api.devnet.solana.com",
+      ccApiBase: "https://dev-gacha.collectorcrypt.com",
+      gate: {
+        allowedPlayers: "everyone" as const,
+        allowance: "off" as const,
+        emails: "off" as const,
+        pnft: "off" as const,
+      },
+      loadTable: async () => ({}),
+    };
+    const pm = {
+      creator: "BVrvVxpEEfYDNmHfNofvzJGUYxDZepzr1aefzdVEbRAn" as never,
+      table: "9SNhC8YeUQsRB1tWnUDHkBu6hG4MjcuP7wPUZq5Y7NXp" as never,
+    };
+    expect((await createAttestorDeps({ ...base, pm })).pm).toEqual(pm);
+    expect((await createAttestorDeps(base)).pm).toBeUndefined();
+  });
 });
 
 describe("the Attestor's dependencies for programmable NFTs", () => {
