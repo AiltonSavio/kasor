@@ -62,7 +62,13 @@ vi.mock("../src/components/TradeTicket", () => ({
           p.onBorrow({
             principal: 10_000_000n,
             minDeadline: 0n,
-            pm: { market: "test", side: "yes", minimum: 1, end: 1_800_000_100, title: "Test market" },
+            pm: {
+              market: "test",
+              side: "yes",
+              minimum: 1,
+              end: Math.floor(Date.now() / 1000) + 100,
+              title: "Test market",
+            },
           })
         }
       >
@@ -240,50 +246,40 @@ describe("a refusal for a spent price", () => {
 });
 
 describe("the borrow result", () => {
-  it.each([
-    ["Long", "Trade open"],
-    ["Place bet", "Bet placed"],
-  ])("%s stays until See your Card opens the live Card once", async (button, result) => {
-    await show(false);
-    await startBorrow(false, button);
-    const status = document.querySelector('[role="dialog"] [role="status"]');
-    if (!status) throw new Error("Missing borrow status");
-    const announcements: (string | null)[] = [];
-    const observer = new MutationObserver(() => announcements.push(status.textContent));
-    observer.observe(status, { childList: true, characterData: true, subtree: true });
-    await act(async () => lastRun().resolve({ ok: true }));
-    expect(status.textContent).toBe(result);
-
-    await act(async () => vi.advanceTimersByTime(60_000));
-    expect(hoisted.replace).not.toHaveBeenCalled();
-    expect(onLoanOpen).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="dialog"] [role="status"]')).toBe(status);
-    observer.disconnect();
-    expect(announcements).toEqual([result]);
-    await press("See your Card");
-    await act(async () => vi.advanceTimersByTime(60_000));
-    expect(hoisted.replace.mock.calls).toEqual([[`/cards/${REVEAL.card.address}`]]);
-    expect(onLoanOpen).toHaveBeenCalledTimes(1);
-  });
+  const dialogStatus = () => document.querySelector('[role="dialog"] [role="status"]');
+  const placed = { ok: true } as const;
+  const failed = { ok: true, betFailed: "Order expired" } as const;
 
   it.each([
-    ["Repay with USDC ($10.10)", "repay"],
-    ["Sell Card to repay", "giveup"],
-    ["Not now", undefined],
-  ])("keeps a failed bet on stage until %s", async (button, destination) => {
-    await show(false);
-    await startBorrow(false, "Place bet");
-    await act(async () => lastRun().resolve({ ok: true, betFailed: "Order expired" }));
-    await act(async () => vi.advanceTimersByTime(60_000));
-    expect(onWaiting).toHaveBeenLastCalledWith(true);
-    expect(document.querySelector('[role="dialog"] [role="status"]')?.textContent).toBe(
-      "The bet was not placed",
-    );
-    expect(hoisted.replace).not.toHaveBeenCalled();
-    expect(onLoanOpen).not.toHaveBeenCalled();
+    ["Long", placed, "Trade open", "See your Card", undefined],
+    ["Place bet", placed, "Bet placed", "See your Card", undefined],
+    ["Place bet", failed, "The bet was not placed", "Repay with USDC ($10.10)", "repay"],
+    ["Place bet", failed, "The bet was not placed", "Sell Card to repay", "giveup"],
+    ["Place bet", failed, "The bet was not placed", "Not now", undefined],
+  ] as const)(
+    "after %s, %j announces %s once and waits for %s",
+    async (button, outcome, result, action, destination) => {
+      await show(false);
+      await startBorrow(false, button);
+      const status = dialogStatus();
+      if (!status) throw new Error("Missing borrow status");
+      const announcements: (string | null)[] = [];
+      const observer = new MutationObserver(() => announcements.push(status.textContent));
+      observer.observe(status, { childList: true, characterData: true, subtree: true });
+      await act(async () => lastRun().resolve(outcome));
+      await act(async () => vi.advanceTimersByTime(60_000));
+      observer.disconnect();
 
-    await press(button);
-    expect(onLoanOpen.mock.calls).toEqual([[destination]]);
-    expect(hoisted.replace.mock.calls).toEqual([[`/cards/${REVEAL.card.address}`]]);
-  });
+      expect(dialogStatus()).toBe(status);
+      expect(announcements).toEqual([result]);
+      expect(onWaiting).toHaveBeenLastCalledWith(true);
+      expect(hoisted.replace).not.toHaveBeenCalled();
+      expect(onLoanOpen).not.toHaveBeenCalled();
+
+      await press(action);
+      await act(async () => vi.advanceTimersByTime(60_000));
+      expect(onLoanOpen.mock.calls).toEqual([[destination]]);
+      expect(hoisted.replace.mock.calls).toEqual([[`/cards/${REVEAL.card.address}`]]);
+    },
+  );
 });

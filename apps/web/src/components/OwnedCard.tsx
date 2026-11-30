@@ -441,7 +441,7 @@ export function OwnedCard({
       showLoan: () => onLoanOpen(then),
       closeWait: () => setWait(undefined),
     });
-  // Once the Draw paid out, background Card reads must wait for the Player to choose a result action.
+  // Card reads wait while Borrow runs and, after the Draw pays out, until the Player chooses a result action.
   const waiting = wait !== undefined && (wait.state.phase !== "failed" || wait.state.borrowed);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reports each change of the wait, not each change of the callback
   useEffect(() => {
