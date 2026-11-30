@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { niceName } from "@/lib/cardName";
+import { displayName } from "@/lib/cardName";
 import { mergeByKey } from "@/lib/mergePages";
 import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import { timeAgo } from "@/lib/timeAgo";
@@ -124,7 +124,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
               ) : null}
               {item.tier ? <TierTag tier={item.tier} /> : null}
             </div>
-            <span className="grid-name">{niceName(item.name)}</span>
+            <span className="grid-name">{displayName(item.name, undefined)}</span>
             <span className="grid-value">
               {money(item.insuredValue)}
               {view === "pulls" && item.at ? (

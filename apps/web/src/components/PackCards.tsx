@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { niceName } from "@/lib/cardName";
+import { displayName } from "@/lib/cardName";
 
 type Row = {
   address: string;
@@ -31,7 +31,7 @@ function CardRows({ title, rows }: { title: string; rows: Row[] }) {
               <span className="card-thumb" />
             )}
             <span className="card-row-text">
-              <span className="card-row-name">{niceName(row.name)}</span>
+              <span className="card-row-name">{displayName(row.name, undefined)}</span>
               <span className="muted">{row.tier ? row.tier[0]?.toUpperCase() + row.tier.slice(1) : ""}</span>
             </span>
             <span className="card-row-value">{money(row.insuredValue)}</span>

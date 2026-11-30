@@ -2,7 +2,6 @@
 
 import { address } from "@solana/kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { niceName } from "@/lib/cardName";
 import { usdcBalance } from "@/lib/chain";
 import { collectClaim, collectedAmount, readClaimBalance } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
@@ -35,6 +34,7 @@ import {
   type SimulatedTrade,
   saveTrade,
 } from "@/lib/trade";
+import { useCardNames } from "@/lib/useCardNames";
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
@@ -109,6 +109,7 @@ export function LoanView({
   const { wallet } = useWallet();
   const [loan, setLoan] = useState<OpenLoan | null>();
   const [info, setInfo] = useState<CardInfo>();
+  const nameOf = useCardNames(info ? [{ card, name: info.name }] : []);
   const [trade, setTrade] = useState<SimulatedTrade>();
   const [price, setPrice] = useState<bigint>();
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
@@ -655,7 +656,7 @@ export function LoanView({
         <div className="below center">
           <h1 className="title">Card deposited</h1>
           <p className="subtitle">
-            {niceName(info.name)}. Nothing is owed. Go home to continue or take it back.
+            {nameOf(card, info.name)}. Nothing is owed. Go home to continue or take it back.
           </p>
         </div>
         <div className="actions">
