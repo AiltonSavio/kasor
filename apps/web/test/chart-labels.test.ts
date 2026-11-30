@@ -24,4 +24,12 @@ describe("chart label places", () => {
   it("puts a label under a line too near the top to hold it above", () => {
     expect(labelPlaces([0.05, 0.5, 0.9])[0]).toEqual({ side: "below", lift: 0 });
   });
+  it("stacks two labels that both go under their lines so they do not overlap (Short near liquidation)", () => {
+    // Liquidation at 0.0625 and Mark at 0.1 of a 150 px chart: 9 px and 15 px down, both too near the top
+    const [liq, mark] = labelPlaces([0.0625, 0.1]);
+    expect(liq?.side).toBe("below");
+    expect(mark?.side).toBe("below");
+    const gap = Math.abs((liq?.lift ?? 0) + 0.0625 * 150 - ((mark?.lift ?? 0) + 0.1 * 150));
+    expect(gap).toBeGreaterThanOrEqual(14);
+  });
 });

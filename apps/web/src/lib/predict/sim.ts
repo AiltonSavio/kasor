@@ -109,16 +109,3 @@ export function simulatedState(
   };
   return betState({ order: filled ? "filled" : "created", position });
 }
-
-/** The Player claims a win. Given the market, refuses a bet that has not won. */
-export function claimSimulated(
-  bet: SimBet,
-  now: bigint,
-  market?: Pick<SimMarket, "result" | "resolvedAt">,
-): SimBet {
-  if (market) {
-    const state = simulatedState(bet, market, now);
-    if (state.kind !== "won") throw new Error("This bet has not won");
-  }
-  return { ...bet, claimedAt: now };
-}

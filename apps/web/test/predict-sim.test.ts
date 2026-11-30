@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { selectChoices } from "../src/lib/predict/markets";
-import { claimSimulated, placeSimulatedBet, SIM_FEE_BPS, simulatedState } from "../src/lib/predict/sim";
+import { placeSimulatedBet, SIM_FEE_BPS, simulatedState } from "../src/lib/predict/sim";
 import placed from "./fixtures/predict-order-polymarket.json";
 import { real } from "./helpers/predict-fixtures";
 
@@ -124,13 +124,6 @@ describe("the simulated bet over time", () => {
     const b = bet();
     const resolved = { ...market, result: "yes" as const, resolvedAt: market.closeTime + 3600n };
     expect(simulatedState(b, resolved, market.closeTime + 60n).kind).toBe("awaiting-result");
-  });
-
-  it("refuses to claim a bet that has not won", () => {
-    const b = bet();
-    expect(() =>
-      claimSimulated(b, T0 + 1n, { ...market, result: "no", resolvedAt: market.closeTime }),
-    ).toThrow(/not won/i);
   });
 });
 

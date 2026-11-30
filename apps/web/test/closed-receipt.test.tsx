@@ -339,6 +339,51 @@ describe("after Collect (QA P4)", () => {
   });
 });
 
+describe("after Collect, the receipt names its own transaction (review of P4)", () => {
+  // Ana repays Card A while $14 from Card B's sale waits in Collect: she collects it on Card A's screen.
+  const COLLECT = SIG.replace("5UJ", "4UJ");
+  const collectedOn = (exit: object, mine: boolean) =>
+    renderToStaticMarkup(
+      <ClosedLoan
+        card="c"
+        name="x"
+        mine={mine}
+        hadTrade
+        exit={exit as never}
+        exitRead
+        claimable={0n}
+        claimLeft={0n}
+        collected={14_000_000n}
+        collectSignature={COLLECT}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    );
+  it("a repayment keeps its own label, shows the amount collected, and links the payout", () => {
+    const plain = text(collectedOn(reclaimed, true));
+    expect(plain).not.toContain("View sale");
+    expect(plain).toContain("View transaction");
+    expect(plain).toContain("Collected $14");
+    expect(plain).toContain("View payout");
+  });
+  it("the Card becoming ours keeps its own label and shows the amount collected", () => {
+    const plain = text(
+      collectedOn(
+        { ...reclaimed, kind: "forfeited", principal: 10_000_000n, fee: 300_000n, receiptSwept: 0n },
+        false,
+      ),
+    );
+    expect(plain).not.toContain("View sale");
+    expect(plain).toContain("Collected $14");
+    expect(plain).toContain("View payout");
+  });
+  it("a sale is still View sale, with View payout", () => {
+    const plain = text(collectedOn({ ...settled, caller: "BOT", toClaim: true }, false));
+    expect(plain).toContain("View sale");
+    expect(plain).toContain("View payout");
+  });
+});
+
 describe("Card sold", () => {
   it("states the price and the split, then the payout as the bottom line", () => {
     const words = text(

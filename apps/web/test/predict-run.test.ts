@@ -902,43 +902,6 @@ describe("claiming a win", () => {
     });
     expect(out).toMatchObject({ ok: false });
   });
-
-  it("in the sandbox marks the bet claimed and sends nothing", async () => {
-    const saved: StoredBet[] = [];
-    const sim = {
-      kind: "stand-in",
-      card: CARD,
-      loanNumber: 7n,
-      owner: OWNER,
-      title: "t",
-      label: "l",
-      amount: 5_000_000n,
-      resolvedAt: T0,
-      result: "yes",
-      bet: {
-        simulated: true,
-        marketId: "m",
-        isYes: true,
-        placedAt: T0,
-        fillsAt: T0,
-        closeTime: T0,
-        priceUsd: 500_000n,
-        contractsMicro: 5_000_000n,
-        costMicro: 2_500_000n,
-        feeMicro: 60_000n,
-        claimedAt: null,
-      },
-    } as StoredBet;
-    const out = await runClaim({
-      wallet: wallet(),
-      stored: sim,
-      state: won,
-      onProgress: () => {},
-      deps: { save: (b) => saved.push(b), now: () => T0 + 5n },
-    });
-    expect(out).toEqual({ ok: true });
-    expect(saved[0].kind === "stand-in" && saved[0].bet.claimedAt).toBe(T0 + 5n);
-  });
 });
 
 describe("the price moved between choosing and approving, on the real route", () => {

@@ -88,7 +88,9 @@ export function PriceChart({
               className={`chart-label chart-label-${l.key}${places[i]?.side === "below" ? " chart-label-below" : ""}`}
               style={{
                 top: `${(l.top / H) * 100}%`,
-                ...(places[i]?.lift ? { marginTop: `-${places[i]?.lift}px` } : {}),
+                ...(places[i]?.lift
+                  ? { marginTop: `${places[i]?.side === "below" ? "" : "-"}${places[i]?.lift}px` }
+                  : {}),
               }}
             >
               {l.name} {formatUsdc(l.value)}

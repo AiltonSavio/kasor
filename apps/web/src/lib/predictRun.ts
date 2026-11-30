@@ -15,13 +15,7 @@ import { type BetFiguresRead, computeFigures } from "./predict/figures";
 import type { PredictChoice, PredictOption } from "./predict/markets";
 import { buildOrderRequest, type OrderRefusal } from "./predict/order";
 import { checkClaimTransaction, checkOrderTransaction, checkRoundTransaction } from "./predict/orderCheck";
-import {
-  claimSimulated,
-  placeSimulatedBet,
-  type SimBet,
-  type SimMarket,
-  simulatedState,
-} from "./predict/sim";
+import { placeSimulatedBet, type SimBet, type SimMarket, simulatedState } from "./predict/sim";
 import { type BetState, betState, type Position } from "./predict/state";
 import { loadBet, type StoredBet, saveBet } from "./predict/store";
 import { ROUNDS_ENABLED } from "./predict/switches";
@@ -494,11 +488,7 @@ export async function runClaim(input: {
   if (state.kind !== "won" || state.claim !== "claim-needed")
     return { ok: false, message: "There is nothing to claim yet." };
   try {
-    if (stored.kind === "stand-in") {
-      (deps.save ?? saveBet)({ ...stored, bet: claimSimulated(stored.bet, (deps.now ?? nowSeconds)()) });
-      return { ok: true };
-    }
-    if (stored.kind === "failed" || !stored.positionPubkey)
+    if (stored.kind !== "order" || !stored.positionPubkey)
       return { ok: false, message: "We could not find this bet's position. Try again in a moment." };
     onProgress("Getting your winnings ready");
     const built = await postClaim(stored.positionPubkey, wallet.address, deps.fetch);
