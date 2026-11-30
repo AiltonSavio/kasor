@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { OwnedScreen } from "../src/components/OwnedScreen";
 import type { Reveal } from "../src/lib/flow";
-import { isJustRipped, markJustRipped, takeJustRipped } from "../src/lib/justRipped";
+import { isJustRipped, justRippedPurchase, markJustRipped, takeJustRipped } from "../src/lib/justRipped";
 
 const reveal: Reveal = {
   packType: "onepiece_50",
@@ -76,6 +76,16 @@ describe("the rip leaves a one-time flag for the Card it delivered", () => {
     expect(isJustRipped(store, "CardA", undefined)).toBe(false);
     // Ana's own flag is still there when she comes back
     expect(takeJustRipped(store, "CardA", "Ana")).toBe(true);
+  });
+
+  it("remembers which Purchase the rip was, for that wallet and Card only", () => {
+    const store = memory();
+    markJustRipped(store, "CardA", "Ana", "purchase-1");
+    expect(justRippedPurchase(store, "CardA", "Ana")).toBe("purchase-1");
+    expect(justRippedPurchase(store, "CardA", "Ben")).toBeUndefined();
+    expect(justRippedPurchase(store, "CardB", "Ana")).toBeUndefined();
+    markJustRipped(store, "CardB", "Ana");
+    expect(justRippedPurchase(store, "CardB", "Ana")).toBeUndefined();
   });
 
   it("survives blocked storage: no flag, the usual two actions", () => {

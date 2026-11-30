@@ -109,13 +109,33 @@ const URGENT_AFTER_MS = 90 * 60_000;
 /** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
 const NO_SUCH_PACK = /no spin transaction found/i;
 
+/** A provider's host name for the record: never its path or query, which can carry a key. */
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "unknown";
+  }
+};
 const sameHostName = (a: string, b: string) => {
   try {
-    return new URL(a).host === new URL(b).host;
+    return new URL(a).hostname === new URL(b).hostname;
   } catch {
     return true;
   }
 };
+/**
+ * Whether anything that settles a Purchase changed: its three facts, its Card and its resolution. Routine bookkeeping
+ * (a retry time, a count of tries) does not count, so a long check is not thrown away for it.
+ */
+const sameSettlement = (now: Purchase | undefined, then: Purchase) =>
+  now !== undefined &&
+  now.hold === then.hold &&
+  now.payment === then.payment &&
+  now.card === then.card &&
+  now.openSignature === then.openSignature &&
+  now.resolution === then.resolution &&
+  now.overdueAt === then.overdueAt;
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const obj = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
@@ -393,7 +413,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (valid && !valid.valid) return notSent("EXPIRED_BYTES", current);
 
     // Nothing is awaited from here to `accept`, so what is checked now is what `accept` will find.
-    const refusal = store.acceptRefusal(hash, now());
+    const at = now(); // one moment for the check and for the acceptance: a Hold cannot lapse between them
+    const refusal = store.acceptRefusal(hash, at);
     if (refusal) return notSent(refusal, current);
     // The journal first: no payment is accepted, and so none is forwarded, unless its bytes are on the backup disk.
     try {
@@ -414,7 +435,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
         retry: true,
       });
     }
-    const accepted = store.accept(hash, signed, true, now());
+    const accepted = store.accept(hash, signed, true, at);
     if (accepted.kind === "unknown")
       return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
     if (accepted.kind === "known") return { status: 200, body: { purchase: view(accepted.purchase, true) } };
@@ -696,14 +717,19 @@ export function createPurchaseService(deps: PurchaseDeps) {
       const at = now();
       const [primary] = rpcs;
       if (primary) {
-        for (const p of store.needingOrigin()) {
-          if (!p.blockhash || p.hintSlot === null || at - (originTried.get(p.id) ?? 0) < ORIGIN_RETRY_MS)
-            continue;
+        // the one tried longest ago first, so a slow search for one payment cannot keep the others from their turn
+        const waiting = store
+          .needingOrigin()
+          .filter(
+            (p) => p.blockhash && p.hintSlot !== null && at - (originTried.get(p.id) ?? 0) >= ORIGIN_RETRY_MS,
+          )
+          .sort((a, b) => (originTried.get(a.id) ?? 0) - (originTried.get(b.id) ?? 0));
+        for (const p of waiting.slice(0, 1)) {
+          if (!p.blockhash || p.hintSlot === null) continue;
           const slot = await findOrigin(primary, p.blockhash, p.hintSlot);
           // the wait before the next try counts from the end of this one, so a slow search cannot hog every pass
           originTried.set(p.id, now());
           if (slot !== undefined) store.setOrigin(p.id, slot, now());
-          break; // one search a pass: a due proof is never kept waiting behind a queue of searches
         }
       }
       const [due] = store.dueProof(now());
@@ -761,7 +787,13 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (p.payment === "accepted" && p.acceptedAt !== null && at - p.acceptedAt > 15 * 60_000) {
         alertOnce("accepted-unknown", p.id, { signature: p.signature });
       }
-      if (p.payment === "paid" && p.card === "none" && p.openFrom !== null && at - p.openFrom > 10 * 60_000) {
+      if (
+        p.payment === "paid" &&
+        p.card === "none" &&
+        p.overdueAt === null &&
+        p.openFrom !== null &&
+        at - p.openFrom > 10 * 60_000
+      ) {
         alertOnce("paid-unopened", p.id, { signature: p.signature });
       }
       // Collector Crypt closes an unopened pack two hours after it was built (E5b): 30 minutes before that, say so again
@@ -814,7 +846,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       JSON.parse(
         store.command(id, now(), () =>
           JSON.stringify(
-            seen && store.get(seen.id)?.version !== seen.version
+            seen && !sameSettlement(store.get(seen.id), seen)
               ? {
                   ok: false,
                   message: "the purchase changed while the command was being checked; run it again",
@@ -918,7 +950,9 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (p.payment !== "accepted" || !p.signature || !p.blockhash || p.hintSlot === null) {
         return no("only an accepted payment can be proven expired");
       }
+      if (staleRevision(p)) return no("the purchase has changed since the command was written");
       const rpc = chain.proofRpcFor(rpcUrl);
+      let source = `operator:${hostOf(rpcUrl)}`;
       if (
         deps.genesisHash !== undefined &&
         (await rpc.genesisHash?.().catch(() => undefined)) !== deps.genesisHash
@@ -939,6 +973,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
         if (!sameProof(agreed, result) || !(await sameCluster([rpc, second]))) {
           return no("the second provider did not complete the same proof");
         }
+        source += `+${hostOf(secondUrl)}`;
       }
       if (result.verdict === "landed") {
         const landedTx = obj(await chain.transaction(p.signature, "finalized").catch(() => undefined));
@@ -959,7 +994,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       }
       return finishFor(p, () => {
         if (originSlot !== null) store.setOrigin(p.id, originSlot, now());
-        return store.expire(p.id, { ...result.proof, rpc: "operator" }, now())
+        return store.expire(p.id, { ...result.proof, rpc: source }, now())
           ? { ok: true, message: `purchase ${p.id} is expired (${result.proof.kind} proof)` }
           : { ok: false, message: "the purchase changed meanwhile" };
       });

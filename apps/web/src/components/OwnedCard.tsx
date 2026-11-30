@@ -10,7 +10,7 @@ import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
 import { describeError, type Reveal, SalePriceChanged, sellCard } from "@/lib/flow";
 import { browserStore, recordSold } from "@/lib/history";
-import { takeJustRipped } from "@/lib/justRipped";
+import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { formatOwed, formatUsdc } from "@/lib/money";
@@ -85,9 +85,14 @@ export function OwnedCard({
   const [justRipped, setJustRipped] = useState(false);
   // A Card that came straight from the rip needs the server's word that its delivery is final before Sell or Borrow; a
   // Card opened any other way waits only while the server lists it as still arriving.
-  const arriving = moneyMustWait(purchases, reveal.card.address, justRipped);
+  const [rippedPurchase, setRippedPurchase] = useState<string>();
+  const arriving = moneyMustWait(purchases, reveal.card.address, justRipped, rippedPurchase);
   useEffect(() => {
-    if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
+    const purchase = justRippedPurchase(sessionStorage, reveal.card.address, wallet?.address);
+    if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) {
+      setJustRipped(true);
+      setRippedPurchase(purchase);
+    }
   }, [reveal.card.address, wallet?.address]);
   // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.
   const [wait, setWait] = useState<{

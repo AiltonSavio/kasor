@@ -334,7 +334,9 @@ const steps: Record<string, () => Promise<void>> = {
     await sleep(10_000);
     const after = await byId(laptop.purchase.id);
     check("the laptop's Purchase holds no payment", after.payment === "unsigned" && after.chain.seen === "none", after.payment);
-    // and the chain itself, asked of the public RPC rather than the server's: the phone's payment is there, the laptop's is not
+    // and the chain itself, asked of the public RPC rather than the server's, once the laptop's bytes can no longer land
+    // (a pack transaction lives about a minute): the phone's payment is there, the laptop's is not
+    await sleep(80_000);
     const paidView = await byId(phone.purchase.id);
     const rpc = await fetch("https://api.devnet.solana.com", {
       method: "POST",

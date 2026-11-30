@@ -9,6 +9,7 @@ import { readClaimBalance } from "@/lib/claim";
 import {
   awaitVerdict,
   describeError,
+  NOTHING_PAID,
   nextInCategory,
   PackStillOpening,
   refusalMessage,
@@ -58,6 +59,7 @@ export function App({
   const { wallet, openConnect, fundedTick } = useWallet();
   const { purchases } = usePurchases(wallet?.address);
   const walletNow = useRef(wallet?.address);
+  const ripRun = useRef(0);
   walletNow.current = wallet?.address;
   const router = useRouter();
   const guide = useGuide();
@@ -192,6 +194,7 @@ export function App({
     const rip = ripper.begin(chosen, { walletName: wallet.name, from: pressedPack() });
     setLeaving(false);
     refreshPurchases(wallet.address);
+    const run = ++ripRun.current;
     try {
       const reveal = await ripPack(
         wallet,
@@ -212,7 +215,7 @@ export function App({
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
-      markJustRipped(sessionStorage, reveal.card.address, wallet.address);
+      markJustRipped(sessionStorage, reveal.card.address, wallet.address, reveal.purchaseId);
       // The rip covers the window and lands on the Card's screen itself: the move there is a plain navigation, never a page
       // transition, which would cross-fade and shift the rip.
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
@@ -233,9 +236,12 @@ export function App({
         setError(describeError(e));
         // The rip stopped waiting, the server did not: when it reaches a verdict the page says so.
         if (e instanceof PackStillOpening) {
-          void awaitVerdict(e.purchaseId).then((sentence) => {
-            if (sentence) setError(sentence);
+          void awaitVerdict(e.purchaseId).then((outcome) => {
             refreshPurchases(wallet.address);
+            // only for the rip that started this watch, and only while its wallet is still the one on the page
+            if (ripRun.current !== run || walletNow.current !== wallet.address) return;
+            if (outcome === "nothing-paid") setError(NOTHING_PAID);
+            else if (outcome === "settled") setError(undefined);
           });
         }
       }

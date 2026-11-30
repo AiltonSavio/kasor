@@ -114,7 +114,7 @@ function journalTo(dir: string | undefined) {
 
 function sameHost(a: string, b: string): boolean {
   try {
-    return new URL(a).host === new URL(b).host;
+    return new URL(a).hostname === new URL(b).hostname;
   } catch {
     return true;
   }

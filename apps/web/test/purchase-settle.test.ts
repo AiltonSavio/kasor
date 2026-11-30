@@ -1312,6 +1312,66 @@ describe("review round 2", () => {
     expect(store.get(p.id)?.payment).toBe("expired");
   });
 
+  it("round 3, M1: routine bookkeeping while the archive is read does not throw the operator's proof away", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    const archive = linear("archive", blockhash, "one-chain");
+    const finalizedSlot = archive.finalizedSlot;
+    // while the proof is being read, the server's own lanes write a retry time on the same Purchase
+    archive.finalizedSlot = async () => {
+      store.proofTried(p.id, w.now + 30_000, "no provider", w.now);
+      store.forwarded(p.id, { nextAt: w.now + 2000, done: false }, w.now);
+      return finalizedSlot();
+    };
+    w.operatorRpc = archive;
+    expect(
+      await service.command({ id: "m1", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)).toMatchObject({ payment: "expired", locksWallet: false });
+  });
+
+  it("round 3, M1: but a proof is thrown away when the payment itself moved meanwhile", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    const archive = linear("archive", blockhash, "one-chain");
+    const finalizedSlot = archive.finalizedSlot;
+    archive.finalizedSlot = async () => {
+      store.observe(p.id, { seen: "finalized", err: false, contextSlot: 9, slot: 9 }, w.now);
+      return finalizedSlot();
+    };
+    w.operatorRpc = archive;
+    expect(
+      await service.command({ id: "m2", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: false });
+    expect(store.get(p.id)?.payment).toBe("paid");
+  });
+
+  it("round 3: prove honours a named revision, and the same host on another port is not a second provider", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    w.operatorRpc = linear("archive", blockhash, "one-chain");
+    expect(
+      await service.command({
+        id: "m3",
+        action: "prove",
+        purchase: p.id,
+        rpcUrl: "https://a.example",
+        revision: 1,
+      }),
+    ).toMatchObject({ ok: false });
+    w.proofs = [linear("first", "x"), linear("second", "x")];
+    expect(
+      await service.command({
+        id: "m4",
+        action: "prove",
+        purchase: p.id,
+        rpcUrl: "https://a.example:8899",
+        rpcUrl2: "https://a.example:8900",
+      }),
+    ).toMatchObject({ ok: false });
+    expect(store.get(p.id)?.payment).toBe("accepted");
+  });
+
   it("N7: bytes for a Hold that already ended leave no line in the acceptance journal", async () => {
     const r = await reserved();
     const signed = await signAs(ana, r.transaction);
@@ -1357,14 +1417,28 @@ describe("review round 2", () => {
       },
     };
     w.transactions.set("real-refund", real);
-    // while the refund is being read from the chain, the pack is delivered after all
+    // while the refund is being read from the chain, a Card turns up for the pack after all
     const original = deps(w, store).chain.transaction;
     const racing = createPurchaseService({
       ...deps(w, store),
       chain: {
         ...deps(w, store).chain,
         transaction: async (signature, commitment) => {
-          if (signature === "real-refund") store.opened(p.id, { nextAt: w.now + 1 }, w.now);
+          if (signature === "real-refund") {
+            store.candidate(
+              p.id,
+              {
+                address: CARD_1,
+                name: "A Card",
+                imageUrl: undefined,
+                rarity: undefined,
+                insuredValue: undefined,
+                openSignature: "send-late",
+                awardJson: "{}",
+              },
+              w.now,
+            );
+          }
           return original(signature, commitment);
         },
       },

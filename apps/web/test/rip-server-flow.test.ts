@@ -143,8 +143,34 @@ describe("a rip through the server", () => {
 
   it("13: after the rip stopped waiting, the page still learns that nothing was paid", async () => {
     stubPackServer({ views: [view(), view({ payment: "expired", locksWallet: false })] });
-    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe(NOTHING_PAID);
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("nothing-paid");
+    // a Card, a refund recorded by a person: the waiting sentence no longer applies
     stubPackServer({ views: [view(), withCard()] });
-    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBeUndefined();
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
+    stubPackServer({ views: [view({ payment: "paid", resolution: "refunded" })] });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
+    // nothing decided when the watch runs out
+    stubPackServer({ views: [view()] });
+    expect(await awaitVerdict("p".repeat(32), 20, 1)).toBeUndefined();
+  });
+
+  it("N6: a reservation whose answer was lost is asked for again under the same attempt, never as a second one", async () => {
+    let calls = 0;
+    const server = stubPackServer();
+    const first = server.reserve;
+    server.reserve = () => {
+      calls++;
+      if (calls === 1) throw new TypeError("Failed to fetch");
+      if (calls === 2) return new Response(JSON.stringify({ code: "IN_PROGRESS" }), { status: 409 });
+      return first();
+    };
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined);
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    await rip;
+    const attempts = server.calls.filter((c) => c.url.endsWith("/generatePack")).map((c) => c.body?.attempt);
+    expect(attempts.length).toBe(3);
+    expect(new Set(attempts).size).toBe(1);
   });
 });

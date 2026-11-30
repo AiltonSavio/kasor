@@ -181,20 +181,27 @@ export async function ripPack(
   onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string; purchaseId: string }> {
   onStage("paying");
-  const reserved = await packApi(
-    "/api/cc/generatePack",
-    {
-      method: "POST",
-      body: {
-        playerAddress: wallet.address,
-        packType: pack.code,
-        price: String(Math.round(pack.price * 1_000_000)),
-        network: NETWORK,
-        attempt: crypto.randomUUID(),
-      },
+  // One attempt id for this tap, however many times it is sent: if an answer is lost the same reservation comes back,
+  // not a second one that the first would then refuse.
+  const reservation = {
+    method: "POST" as const,
+    body: {
+      playerAddress: wallet.address,
+      packType: pack.code,
+      price: String(Math.round(pack.price * 1_000_000)),
+      network: NETWORK,
+      attempt: crypto.randomUUID(),
     },
-    45_000,
-  );
+  };
+  let reserved: Awaited<ReturnType<typeof packApi>> | undefined;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    reserved = await packApi("/api/cc/generatePack", reservation, 45_000).catch(() => undefined);
+    // no answer, or the server is still building it: ask again for the same reservation
+    if (reserved && !(reserved.status === 409 && reserved.body.code === "IN_PROGRESS")) break;
+    reserved = undefined;
+    await sleep(2000);
+  }
+  if (!reserved) throw new Error(PACKS_PAUSED);
   const transaction = reserved.body.transaction;
   const purchase = reserved.body.purchase as PurchaseView | undefined;
   if (reserved.status !== 200 || typeof transaction !== "string" || !purchase) {
@@ -452,21 +459,22 @@ export function nextInCategory(list: readonly Pack[], code: string): Pack | unde
 }
 
 /**
- * After a rip stopped waiting: keeps reading the Purchase until the server has a verdict or a Card, so a Player who stays
- * on the page still reads "Nothing was paid" when a payment never landed. Resolves with that sentence, or undefined when
- * the pack opened or the watch ran out.
+ * After a rip stopped waiting: keeps reading the Purchase until the server has settled it, so a Player who stays on the
+ * page reads the outcome. "nothing-paid": the payment failed or was proven expired. "settled": the Card arrived, the
+ * Purchase was resolved, or the reservation ended unpaid, so the waiting sentence no longer applies. Undefined: the
+ * watch ran out with nothing decided.
  */
 export async function awaitVerdict(
   purchaseId: string,
   forMs = 20 * 60_000,
   everyMs = 5000,
-): Promise<string | undefined> {
+): Promise<"nothing-paid" | "settled" | undefined> {
   const deadline = Date.now() + forMs;
   while (Date.now() < deadline) {
     const view = await purchaseById(purchaseId).catch(() => undefined);
-    if (view?.payment === "failed" || view?.payment === "expired") return NOTHING_PAID;
+    if (view?.payment === "failed" || view?.payment === "expired") return "nothing-paid";
     if (view?.card || view?.resolution || (view?.payment === "unsigned" && view.hold !== "live"))
-      return undefined;
+      return "settled";
     await sleep(everyMs);
   }
   return undefined;

@@ -1,6 +1,7 @@
 import { NETWORK } from "./config";
 
 const KEY = "card-margin:just-ripped";
+const PURCHASE_KEY = "card-margin:just-ripped-purchase";
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -8,9 +9,11 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const mark = (card: string, wallet: string) => `${NETWORK}:${wallet}:${card}`;
 
 /** Marks a Card as just ripped by `wallet`, so its screen offers the Reveal's three choices (Keep, Sell, Borrow and trade) once. */
-export function markJustRipped(store: Store, card: string, wallet: string): void {
+export function markJustRipped(store: Store, card: string, wallet: string, purchaseId?: string): void {
   try {
     store.setItem(KEY, mark(card, wallet));
+    if (purchaseId) store.setItem(PURCHASE_KEY, `${mark(card, wallet)}=${purchaseId}`);
+    else store.removeItem(PURCHASE_KEY);
   } catch {
     // storage blocked: the Card's screen simply shows its usual two actions
   }
@@ -26,6 +29,24 @@ export function isJustRipped(
     return wallet !== undefined && store.getItem(KEY) === mark(card, wallet);
   } catch {
     return false;
+  }
+}
+
+/**
+ * The Purchase that rip was, when the mark is this wallet's for this Card: the Card's screen asks the server about that
+ * Purchase's own delivery, because the same Card can have been pulled before.
+ */
+export function justRippedPurchase(
+  store: Pick<Store, "getItem">,
+  card: string,
+  wallet: string | undefined,
+): string | undefined {
+  try {
+    if (wallet === undefined) return undefined;
+    const [marked, id] = (store.getItem(PURCHASE_KEY) ?? "").split("=");
+    return marked === mark(card, wallet) && id ? id : undefined;
+  } catch {
+    return undefined;
   }
 }
 

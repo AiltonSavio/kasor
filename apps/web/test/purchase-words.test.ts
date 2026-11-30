@@ -135,4 +135,12 @@ describe("when Sell and Borrow must wait (review round 2: 9 and N2)", () => {
   it("not for a Card the server knows nothing about, opened from Your Cards", () => {
     expect(moneyMustWait([], CARD, false)).toBe(false);
   });
+  it("N2: for a rip whose Purchase is known, only that Purchase's own final delivery counts", () => {
+    const older = { ...withCard(), id: "older" };
+    expect(moneyMustWait([older], CARD, true, "newer")).toBe(true); // the new one is not listed yet, or was withdrawn
+    expect(
+      moneyMustWait([older, { ...withCard("https://x/a", false), id: "newer" }], CARD, true, "newer"),
+    ).toBe(true);
+    expect(moneyMustWait([older, { ...withCard(), id: "newer" }], CARD, true, "newer")).toBe(false);
+  });
 });

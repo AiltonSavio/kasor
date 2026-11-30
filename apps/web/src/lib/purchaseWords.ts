@@ -102,8 +102,14 @@ export function moneyMustWait(
   purchases: readonly PurchaseView[] | undefined,
   card: string,
   justRipped: boolean,
+  /** The Purchase the rip was, when known: then it is that Purchase's own delivery that must be final. */
+  rippedPurchase?: string,
 ): boolean {
   if (purchases === undefined) return true;
   if (cardArriving(purchases, card)) return true;
+  if (rippedPurchase) {
+    const own = purchases.find((p) => p.id === rippedPurchase);
+    return !(own?.card?.address === card && own.card.final);
+  }
   return justRipped && !cardFinal(purchases, card);
 }
