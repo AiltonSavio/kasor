@@ -2224,7 +2224,12 @@ html.dialog-open {
 
 /* a pack's own page stands its pack on the main page's stage (VaultStage): spotlight, door, the pack's light, floor and reflection */
 .pack-stage {
-  --art-w: clamp(200px, 58vw, 300px);
+  /* The pack is as large as the first screen leaves room for: the window (svh, the small viewport, which stays put when a phone's
+     address bar hides) less what stands above the stage (--stage-top) and the action block under it (--action-h), both measured
+     by PackDetailScreen. A short screen gets a smaller pack, never a clipped one. */
+  --art-gap: 46px;
+  --art-room: calc(100svh - var(--stage-top, 330px) - var(--action-h, 150px) - var(--art-gap));
+  --art-w: clamp(110px, min(58vw, 300px, var(--art-room) * 0.6), 300px);
   --stage-h: calc(var(--art-w) / 0.6 + 64px);
   box-sizing: border-box;
   width: 100%;
@@ -2255,7 +2260,7 @@ body:has(.pinned-bar) {
   display: grid;
   gap: 8px;
   padding: 32px var(--gutter) calc(14px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, rgb(13 13 15 / 0), var(--ground) 42%);
+  background: linear-gradient(to bottom, rgb(13 13 15 / 0), var(--ground) 24%);
   pointer-events: none;
   z-index: 5;
 }
@@ -2279,6 +2284,11 @@ body:has(.pinned-bar) {
 }
 
 @media (min-width: 900px) {
+  /* the action block is in the page here, under the stage's own floor and margins: all of it stays in the first screen too */
+  .pack-stage {
+    --art-gap: 100px;
+  }
+
   .rip-bar {
     display: none;
   }
@@ -3767,6 +3777,17 @@ body:has(.pinned-bar) {
 
 .perp-body .big-label {
   font-size: 15px;
+}
+
+/* the "Try again" of a list that could not be read: drawn 21px tall, with a 44px target around it */
+.grid-empty button.link {
+  position: relative;
+}
+
+.grid-empty button.link::after {
+  content: "";
+  position: absolute;
+  inset: -12.5px -4px;
 }
 
 .site-foot button.link {
