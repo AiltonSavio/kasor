@@ -119,6 +119,15 @@ const press = async (label: string) => {
   if (!b) throw new Error(`no ${label} button: ${text()}`);
   await act(async () => b.click());
 };
+/** The sale's last button, once Collector Crypt's price has been read: asked again until it is there. */
+const saleButton = async () => {
+  const find = () =>
+    [...document.querySelectorAll("button")].find((b) => /^Sell and receive/.test(b.textContent ?? ""));
+  for (let i = 0; i < 50 && !find(); i++) await flush();
+  const b = find();
+  if (!b) throw new Error(`no sale button: ${text()}`);
+  return b;
+};
 const show = async (loan: unknown) => {
   hoisted.loan = loan;
   await act(async () => root.render(<LoanView card={CARD} />));
@@ -181,27 +190,23 @@ describe("Repay on the wait", () => {
 });
 
 describe("Give up the Card on the wait", () => {
-  const OFFER = { received: "$9.90" };
   it("still shows the price and the Loan repaid before the sale, and sells nothing until the last button", async () => {
     await show(DRAWN);
     await press("Give up the Card");
-    await flush();
+    await saleButton();
     expect(text()).toContain("Sale price");
     expect(text()).toContain("Loan repayment");
     expect(text()).toContain("You receive");
     expect(hoisted.settles).toHaveLength(0);
     expect(document.querySelector(".card-wait")).toBeNull();
-    void OFFER;
   });
 
   it("Selling your Card, Loan repaid, Paid to your wallet: each ticked when read from the chain", async () => {
     await show(DRAWN);
     await press("Give up the Card");
     await flush();
-    const last = [...document.querySelectorAll("button")].find((b) =>
-      /^Sell and receive/.test(b.textContent ?? ""),
-    );
-    await act(async () => last?.click());
+    const last = await saleButton();
+    await act(async () => last.click());
     expect(text()).toContain("Selling your Card");
     expect(dots()).toEqual(["now", "todo", "todo"]);
     await act(async () => hoisted.settles[0].resolve({ signature: "sig", price: 20_000_000n }));
@@ -218,12 +223,10 @@ describe("Give up the Card on the wait", () => {
     await show(DRAWN);
     await press("Give up the Card");
     await flush();
-    const last = [...document.querySelectorAll("button")].find((b) =>
-      /^Sell and receive/.test(b.textContent ?? ""),
-    );
+    const last = await saleButton();
     await act(async () => {
-      last?.click();
-      last?.click();
+      last.click();
+      last.click();
     });
     expect(hoisted.settles).toHaveLength(1);
     await act(async () => hoisted.settles[0].reject(new Error("You declined in your wallet.")));
