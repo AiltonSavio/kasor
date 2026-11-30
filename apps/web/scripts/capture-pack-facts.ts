@@ -530,8 +530,8 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
       { searchTransactionHistory: true },
     ]);
     const tooMany = await rpc("getSignatureStatuses", [Array.from({ length: 257 }, () => pack.signature)]);
-    save("e6", {
-      rpc: new URL(RPC).host,
+    save(`e6${process.env.FACTS_RPC_LABEL ? `-${process.env.FACTS_RPC_LABEL}` : ""}`, {
+      rpc: process.env.FACTS_RPC_LABEL ?? new URL(RPC).host,
       searched,
       searchMs,
       searchCalls,
@@ -589,7 +589,7 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
 
 const genesis = await rpc<string>("getGenesisHash");
 if (genesis.result !== DEVNET_GENESIS) {
-  console.error(`refusing: ${new URL(RPC).host} is not devnet`);
+  console.error("refusing: the RPC is not devnet");
   process.exit(2);
 }
 const [step, ...rest] = process.argv.slice(2);
