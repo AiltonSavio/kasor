@@ -1,0 +1,261 @@
+// @vitest-environment happy-dom
+// Ticket 53: Repay, Give up the Card and Collect on a Loan's screen run on the same wait as Borrow: each action's real steps, a
+// tick only on a confirmed transaction or balance change, a failure that stays with Try again, a double tap that sends once, and
+// the sale's price and Loan repayment still shown before the sale.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const PLAYER = "11111111111111111111111111111111";
+const CARD = "So11111111111111111111111111111111111111112";
+const hoisted = vi.hoisted(() => ({
+  loan: undefined as unknown,
+  claim: 5_000_000n,
+  reclaims: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
+  settles: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void }[],
+  collects: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
+  exits: [] as { resolve: (v: unknown) => void }[],
+}));
+const pending = <T,>(into: { resolve: (v: T) => void; reject: (e: unknown) => void }[]) =>
+  new Promise<T>((resolve, reject) => into.push({ resolve, reject }));
+
+vi.mock("../src/lib/loans", () => ({ fetchLoanForCard: vi.fn(async () => hoisted.loan) }));
+vi.mock("../src/lib/useYours", () => ({
+  fetchCardInfo: vi.fn(async () => ({ name: "Shanks", imageUrl: "", owner: PLAYER })),
+}));
+vi.mock("../src/lib/chain", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/chain")>()),
+  usdcBalance: vi.fn(async () => 1_000_000_000n),
+}));
+vi.mock("../src/lib/exits", () => ({
+  reclaimWithDebt: vi.fn(() => pending(hoisted.reclaims)),
+  playerSettle: vi.fn(() => pending(hoisted.settles)),
+}));
+vi.mock("../src/lib/exit", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/exit")>()),
+  fetchExitOf: vi.fn(() => new Promise((resolve) => hoisted.exits.push({ resolve }))),
+  fetchLastExit: vi.fn(async () => undefined),
+}));
+vi.mock("../src/lib/claim", () => ({
+  readClaimBalance: vi.fn(async () => hoisted.claim),
+  collectClaim: vi.fn(() => pending(hoisted.collects)),
+  collectedAmount: vi.fn(async () => 4_900_000n),
+}));
+vi.mock("../src/lib/sale", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/sale")>()),
+  prepareSale: vi.fn(async (loan: { principal: bigint; fee: bigint }) =>
+    (await importActual<typeof import("../src/lib/sale")>()).saleOffer(loan, {
+      price: "20000000",
+      memo: "m",
+      expiresAt: Math.floor(Date.now() / 1000) + 600,
+    } as never),
+  ),
+}));
+vi.mock("../src/lib/loanWatch", () => ({ watchLoan: () => () => undefined }));
+vi.mock("../src/components/WalletContext", () => ({
+  useWallet: () => ({
+    wallet: { name: "Demo wallet", address: PLAYER, signTransaction: vi.fn() },
+    openConnect: vi.fn(),
+  }),
+}));
+vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
+vi.mock("../src/components/CardData", () => ({ CardData: () => null }));
+vi.mock("../src/components/PerpLoan", () => ({
+  PerpLoan: (p: { onReclaim: () => void; onGiveUp: () => void }) => (
+    <div>
+      <button type="button" onClick={p.onReclaim}>
+        Repay
+      </button>
+      <button type="button" onClick={p.onGiveUp}>
+        Give up the Card
+      </button>
+    </div>
+  ),
+}));
+vi.mock("../src/components/ClosedLoan", () => ({
+  ClosedLoan: (p: { onCollect: () => void; collected?: bigint }) => (
+    <div>
+      <button type="button" className="collect" onClick={p.onCollect}>
+        Collect
+      </button>
+      {p.collected !== undefined ? <p>collected {String(p.collected)}</p> : null}
+    </div>
+  ),
+}));
+vi.mock("../src/components/SoldView", () => ({ SoldView: () => <p>Card sold receipt</p> }));
+vi.mock("../src/components/Receipt", async (importActual) => ({
+  ...(await importActual<typeof import("../src/components/Receipt")>()),
+  ClosedReceipt: (p: { title: string }) => <p>{p.title} receipt</p>,
+}));
+
+const { LoanView } = await import("../src/components/LoanView");
+
+const DRAWN = {
+  address: "L",
+  state: "drawn",
+  standard: "core",
+  card: CARD,
+  player: PLAYER,
+  loanNumber: 1n,
+  principal: 10_000_000n,
+  fee: 100_000n,
+  floor: 15_000_000n,
+  windowEnd: 9_999_999_999n,
+  deadline: 9_999_999_999n,
+  depositedAt: 1n,
+  drawnAt: 2n,
+  recoveryAt: 9_999_999_999n,
+};
+
+let root: Root;
+let host: HTMLDivElement;
+const text = () => document.body.textContent ?? "";
+const dots = () =>
+  [...document.querySelectorAll(".wait-dot")].map((d) => d.className.replace("wait-dot ", ""));
+const flush = () => act(async () => {});
+const press = async (label: string) => {
+  const scope = document.querySelector(".card-wait") ?? document;
+  const b = [...scope.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);
+  if (!b) throw new Error(`no ${label} button: ${text()}`);
+  await act(async () => b.click());
+};
+const show = async (loan: unknown) => {
+  hoisted.loan = loan;
+  await act(async () => root.render(<LoanView card={CARD} />));
+  await flush();
+  await flush();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  for (const k of ["reclaims", "settles", "collects", "exits"] as const) hoisted[k].length = 0;
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  window.scrollTo = () => undefined;
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  document.body.innerHTML = "";
+  vi.useRealTimers();
+});
+
+describe("Repay on the wait", () => {
+  it("Repaying $X, ticked only when the transaction is confirmed, then Card returned", async () => {
+    await show(DRAWN);
+    await press("Repay");
+    expect(text()).toContain("Repaying $10.10");
+    expect(dots()).toEqual(["now", "todo"]);
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(dots()).toEqual(["now", "todo"]);
+    await act(async () => hoisted.reclaims[0].resolve("sig"));
+    expect(dots()).toEqual(["done", "done"]);
+    expect(text()).toContain("Card returned");
+    await press("See your receipt");
+    expect(text()).toContain("Card returned receipt");
+  });
+
+  it("a double tap sends once", async () => {
+    await show(DRAWN);
+    await act(async () => {
+      for (const b of [...document.querySelectorAll("button")].filter((x) => x.textContent === "Repay")) {
+        b.click();
+        b.click();
+      }
+    });
+    expect(hoisted.reclaims).toHaveLength(1);
+  });
+
+  it("a failed Repay stays on the wait with Try again", async () => {
+    await show(DRAWN);
+    await press("Repay");
+    await act(async () => hoisted.reclaims[0].reject(new Error("You declined in your wallet.")));
+    expect(text()).toContain("The loan was not repaid");
+    expect(text()).toContain("You declined in your wallet.");
+    expect(dots()).toEqual(["failed", "todo"]);
+    await press("Try again");
+    expect(hoisted.reclaims).toHaveLength(2);
+  });
+});
+
+describe("Give up the Card on the wait", () => {
+  const OFFER = { received: "$9.90" };
+  it("still shows the price and the Loan repaid before the sale, and sells nothing until the last button", async () => {
+    await show(DRAWN);
+    await press("Give up the Card");
+    await flush();
+    expect(text()).toContain("Sale price");
+    expect(text()).toContain("Loan repayment");
+    expect(text()).toContain("You receive");
+    expect(hoisted.settles).toHaveLength(0);
+    expect(document.querySelector(".card-wait")).toBeNull();
+    void OFFER;
+  });
+
+  it("Selling your Card, Loan repaid, Paid to your wallet: each ticked when read from the chain", async () => {
+    await show(DRAWN);
+    await press("Give up the Card");
+    await flush();
+    const last = [...document.querySelectorAll("button")].find((b) =>
+      /^Sell and receive/.test(b.textContent ?? ""),
+    );
+    await act(async () => last?.click());
+    expect(text()).toContain("Selling your Card");
+    expect(dots()).toEqual(["now", "todo", "todo"]);
+    await act(async () => hoisted.settles[0].resolve({ signature: "sig", price: 20_000_000n }));
+    expect(text()).toContain("Repaying your Loan");
+    expect(dots()).toEqual(["done", "now", "todo"]);
+    await act(async () =>
+      hoisted.exits[0].resolve({ kind: "settled", price: 20_000_000n, toPlayer: 9_900_000n }),
+    );
+    expect(dots()).toEqual(["done", "done", "done"]);
+    expect(text()).toContain("Paid $9.90 to your wallet");
+  });
+
+  it("a double tap on the last button sells once; a failure stays with Try again", async () => {
+    await show(DRAWN);
+    await press("Give up the Card");
+    await flush();
+    const last = [...document.querySelectorAll("button")].find((b) =>
+      /^Sell and receive/.test(b.textContent ?? ""),
+    );
+    await act(async () => {
+      last?.click();
+      last?.click();
+    });
+    expect(hoisted.settles).toHaveLength(1);
+    await act(async () => hoisted.settles[0].reject(new Error("You declined in your wallet.")));
+    expect(text()).toContain("Your Card was not sold");
+    expect(dots()).toEqual(["failed", "todo", "todo"]);
+    await press("Try again");
+    expect(hoisted.settles).toHaveLength(2);
+  });
+});
+
+describe("Collect on the wait", () => {
+  it("Collecting $X, then Paid with the amount the chain says moved", async () => {
+    await show(null);
+    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    expect(text()).toContain("Collecting $5");
+    expect(dots()).toEqual(["now", "todo"]);
+    await act(async () => hoisted.collects[0].resolve("sig"));
+    expect(dots()).toEqual(["done", "done"]);
+    expect(text()).toContain("Paid $4.90 to your wallet");
+  });
+
+  it("a double tap sends once and a failure stays with Try again", async () => {
+    await show(null);
+    await act(async () => {
+      const b = document.querySelector(".collect") as HTMLButtonElement;
+      b.click();
+      b.click();
+    });
+    expect(hoisted.collects).toHaveLength(1);
+    await act(async () => hoisted.collects[0].reject(new Error("The network is busy.")));
+    expect(text()).toContain("Your share was not collected");
+    await press("Try again");
+    expect(hoisted.collects).toHaveLength(2);
+  });
+});

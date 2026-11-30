@@ -35,6 +35,7 @@ import {
   waitActions,
   waitReduce,
 } from "@/lib/wait";
+import { ActionWait } from "./ActionWait";
 import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
 import { Button } from "./Button";
@@ -44,6 +45,7 @@ import { OwnedScreen } from "./OwnedScreen";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { TradeTicket } from "./TradeTicket";
+import { RunStopped, useActionRun, watchApproval } from "./useActionRun";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -152,32 +154,51 @@ export function OwnedCard({
 
   const card = reveal.card.address;
 
-  const sell = async () => {
+  const action = useActionRun();
+  const finishSale = useRef<() => void>(undefined);
+  /** Sell: the same wait as Borrow, with its two steps; the receipt takes over once the Card is sold. */
+  const sell = () => {
     if (!wallet) return openConnect();
-    setBusy(true);
-    setError(undefined);
-    try {
-      const { refund, signature } = await sellCard(wallet, card, reveal.buyback);
-      saveReceipt(card, "sale", signature);
-      setSoldReceipt(loadReceipt(card, "sale"));
-      recordSold(browserStore(), wallet.address, {
-        card,
-        name: reveal.card.name,
-        imageUrl: reveal.card.imageUrl,
-        refund: refund.toString(),
-        at: Date.now(),
-        signature,
-      });
-      setSold(refund);
-    } catch (e) {
-      setError(describeError(e));
+    let priceMoved = false;
+    void action.begin({
+      run: "sell",
+      amount: formatUsdc(reveal.buyback),
+      walletName: wallet.name,
+      work: async (report) => {
+        setError(undefined);
+        try {
+          const sold = await sellCard(watchApproval(wallet, report), card, reveal.buyback);
+          report.step(1);
+          report.amount(formatUsdc(sold.refund));
+          const { refund, signature } = sold;
+          finishSale.current = () => {
+            saveReceipt(card, "sale", signature);
+            setSoldReceipt(loadReceipt(card, "sale"));
+            recordSold(browserStore(), wallet.address, {
+              card,
+              name: reveal.card.name,
+              imageUrl: reveal.card.imageUrl,
+              refund: refund.toString(),
+              at: Date.now(),
+              signature,
+            });
+            setSold(refund);
+          };
+        } catch (e) {
+          if (e instanceof SalePriceChanged) {
+            priceMoved = true;
+            throw new RunStopped(describeError(e));
+          }
+          throw e;
+        }
+      },
+      finish: () => finishSale.current?.(),
       // the button named a price Collector Crypt no longer offers: read the Card again so it names the new one
-      if (e instanceof SalePriceChanged) void onChanged();
-    } finally {
-      setBusy(false);
-    }
+      back: () => {
+        if (priceMoved) void onChanged();
+      },
+    });
   };
-
   const step = (event: WaitEvent) => setWait((w) => (w ? { ...w, state: waitReduce(w.state, event) } : w));
   /** A bet whose terms are not the ones shown is put to the Player; the run waits for the answer. */
   const askBet: ConfirmBet = (figures) =>
@@ -496,11 +517,12 @@ export function OwnedCard({
   return (
     <>
       {waitLayer}
+      <ActionWait action={action} card={reveal.card} />
       <OwnedScreen
         reveal={reveal}
         receipt={purchase}
         pack={pack}
-        selling={busy}
+        selling={busy || action.wait !== undefined}
         error={error}
         canAct={wallet !== undefined}
         onSell={sell}

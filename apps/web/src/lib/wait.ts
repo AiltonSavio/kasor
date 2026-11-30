@@ -1,4 +1,5 @@
 import { approvalLine } from "./approval";
+import { BORROW_STEP_WORDS } from "./stepWords";
 
 /**
  * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"): three real steps, reported by the borrow run
@@ -80,9 +81,10 @@ export function waitWords(
   ctx: { kind: "bet" | "trade"; amount: string; walletName: string; now?: number },
 ): { line: string; hint?: string } {
   const now = ctx.now ?? Date.now();
-  if (state.phase === "done") return { line: ctx.kind === "bet" ? "Bet placed" : "Trade open" };
+  const place = ctx.kind === "bet" ? BORROW_STEP_WORDS.placeBet : BORROW_STEP_WORDS.placeTrade;
+  if (state.phase === "done") return { line: place.done(ctx.amount) };
   if (state.phase === "failed") {
-    const line = ctx.kind === "bet" ? "The bet was not placed" : "The trade was not opened";
+    const line = place.failed;
     if (state.freshPriceAt !== undefined) {
       return {
         line,
@@ -99,12 +101,10 @@ export function waitWords(
   }
   const line =
     state.step === "secure"
-      ? "Securing your Card"
+      ? BORROW_STEP_WORDS.secure.doing(ctx.amount)
       : state.step === "borrow"
-        ? `Borrowing ${ctx.amount}`
-        : ctx.kind === "bet"
-          ? "Placing your bet"
-          : "Opening the trade";
+        ? BORROW_STEP_WORDS.borrow.doing(ctx.amount)
+        : place.doing(ctx.amount);
   return state.approving ? { line, hint: approvalLine(ctx.walletName, false) } : { line };
 }
 

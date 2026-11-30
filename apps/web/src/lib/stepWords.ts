@@ -1,0 +1,64 @@
+/**
+ * Every word the wait screen says about a step, in one place: the borrow run's three steps and the steps of Sell, Repay, Give up
+ * and Collect. `name` is what a screen reader hears for the dot, `doing` the line while the step is in progress, `done` the line
+ * once the whole run has ended. `amount` is the dollar figure of that run, "$9.50".
+ */
+export type StepWords = {
+  name: string;
+  doing: (amount: string) => string;
+  done?: (amount: string) => string;
+  /** The line over a run that stopped on this step. */
+  failed?: string;
+};
+
+type PlaceWords = Required<StepWords>;
+
+export const BORROW_STEP_WORDS: {
+  secure: StepWords;
+  borrow: StepWords;
+  placeBet: PlaceWords;
+  placeTrade: PlaceWords;
+} = {
+  secure: { name: "Secure your Card", doing: () => "Securing your Card" },
+  borrow: { name: "Borrow", doing: (amount: string) => `Borrowing ${amount}` },
+  placeBet: {
+    name: "Place your bet",
+    doing: () => "Placing your bet",
+    done: () => "Bet placed",
+    failed: "The bet was not placed",
+  },
+  placeTrade: {
+    name: "Open the trade",
+    doing: () => "Opening the trade",
+    done: () => "Trade open",
+    failed: "The trade was not opened",
+  },
+};
+
+const SELL_CARD: StepWords = { name: "Sell your Card", doing: () => "Selling your Card" };
+const PAID: StepWords = {
+  name: "Paid to your wallet",
+  doing: (a) => `Paying ${a} to your wallet`,
+  done: (a) => `Paid ${a} to your wallet`,
+};
+
+export type RunKind = "sell" | "repay" | "giveup" | "collect";
+
+/** The steps of each run, in order. A run's last step's `done` line is its result. */
+export const RUN_STEP_WORDS: Record<RunKind, readonly StepWords[]> = {
+  sell: [SELL_CARD, PAID],
+  repay: [
+    { name: "Repay your Loan", doing: (a) => `Repaying ${a}` },
+    { name: "Card returned", doing: () => "Returning your Card", done: () => "Card returned" },
+  ],
+  giveup: [SELL_CARD, { name: "Repay your Loan", doing: () => "Repaying your Loan" }, PAID],
+  collect: [{ name: "Collect your share", doing: (a) => `Collecting ${a}` }, PAID],
+};
+
+/** The line over a failed run, naming what did not happen. */
+export const RUN_FAILED_LINE: Record<RunKind, string> = {
+  sell: "Your Card was not sold",
+  repay: "The loan was not repaid",
+  giveup: "Your Card was not sold",
+  collect: "Your share was not collected",
+};
