@@ -17,7 +17,7 @@ describe("a pack's page after its Rip was refused and the pack left the list", (
         pack={undefined}
         loading={false}
         rip={rip}
-        error="This pack is sold out right now. Nothing was charged."
+        refusal="This pack is sold out right now. Nothing was charged."
         offer={{ pack: next, onTake: vi.fn() }}
       />,
     );
@@ -30,5 +30,18 @@ describe("a pack's page after its Rip was refused and the pack left the list", (
   it("still says the pack is not available when nothing explains it", () => {
     const html = renderToStaticMarkup(<PackDetailScreen pack={undefined} loading={false} rip={rip} />);
     expect(html).toContain("This pack is not available right now");
+  });
+
+  it("an old link to a removed pack with a failed balance read still says it is not available", () => {
+    const html = renderToStaticMarkup(
+      <PackDetailScreen
+        pack={undefined}
+        loading={false}
+        rip={rip}
+        error="Could not read your USDC balance. Try again in a moment."
+      />,
+    );
+    expect(html).toContain("This pack is not available right now");
+    expect(html).not.toContain("Could not read your USDC balance");
   });
 });

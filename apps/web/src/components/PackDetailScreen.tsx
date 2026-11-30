@@ -22,11 +22,13 @@ export type PackDetailProps = {
   loading: boolean;
   rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
   error?: string;
+  /** A machine's refusal before any payment: the only message the missing-pack slot shows. */
+  refusal?: string;
   offer?: RipOffer;
 };
 
 /** One pack on its own screen: back arrow, title, the large pack and its Rip button, what's inside. A phone pins the button to the bottom; a wide window keeps it in the page and moves a compact one to the top bar once it has scrolled away. */
-export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetailProps) {
+export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: PackDetailProps) {
   const [hero, setHero] = useState<HTMLDivElement | null>(null);
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   const [heroSeen, setHeroSeen] = useState(true);
@@ -117,9 +119,9 @@ export function PackDetailScreen({ pack, loading, rip, error, offer }: PackDetai
             <PackPageSkeleton />
           ) : (
             <>
-              {error ? (
+              {refusal ? (
                 // The refused pack has left the list: its page keeps the reason and the next pack to try.
-                <RipRefusal error={error} offer={offer} />
+                <RipRefusal error={refusal} offer={offer} />
               ) : (
                 <p className="packs-empty">This pack is not available right now.</p>
               )}

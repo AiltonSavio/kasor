@@ -7,27 +7,27 @@ describe("the Card's name", () => {
     expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", full)).toBe(full);
   });
   it("keeps the on-chain name when it is not cut", () => {
-    expect(displayName("2023 #243 Pachirisu PSA 10 Jap", undefined)).toBe("2023 #243 Pachirisu PSA 10 Jap");
+    expect(displayName("2023 #243 Pachirisu PSA 10 Japan", undefined)).toBe(
+      "2023 #243 Pachirisu PSA 10 Japan",
+    );
     expect(displayName("2025 #193 Kyle Schwarber PSA 9 Topps Heritage", undefined)).toBe(
       "2025 #193 Kyle Schwarber PSA 9 Topps Heritage",
     );
     expect(displayName("2025 #020 We Are! PSA 9", "something else entirely")).toBe("2025 #020 We Are! PSA 9");
   });
-  it("cuts a name of exactly 32 characters at its last whole word when the full name does not continue it", () => {
+  it("keeps a 32-character name whole when the full name does not continue it, or is missing", () => {
     expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", "2019 Other Card PSA 10")).toBe(
-      "2024 #CPABM Braden Montgomery…",
+      "2024 #CPABM Braden Montgomery PS",
+    );
+    expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", "")).toBe("2024 #CPABM Braden Montgomery PS");
+    expect(displayName("1999 #2 Blastoise-Holo PSA 8 Gam", undefined)).toBe(
+      "1999 #2 Blastoise-Holo PSA 8 Gam",
     );
   });
-  it("cuts a name of exactly 32 characters at its last whole word when there is no full name", () => {
-    expect(displayName("2024 #CPABM BRADEN MONTGOMERY PS", "")).toBe("2024 #CPABM Braden Montgomery…");
-    expect(displayName("2025 #083 Charcadet PSA 8 Japane", undefined)).toBe("2025 #083 Charcadet PSA 8…");
-    expect(displayName("Blastoise-Holo PSA 8 Gam".padEnd(32, "x"), undefined)).toBe("Blastoise-Holo PSA 8…");
-  });
-  it("leaves a name that is not 32 characters whole", () => {
-    expect(displayName("Gastly PSA 8 XY Evoluti", undefined)).toBe("Gastly PSA 8 XY Evoluti");
-  });
-  it("keeps a single 32-character word and marks it cut", () => {
-    expect(displayName("A".repeat(32), undefined)).toBe(`A${"a".repeat(31)}…`);
+  it("shows Collector Crypt's full name when it continues a 32-character one", () => {
+    expect(displayName("1999 #2 Blastoise-Holo PSA 8 Gam", "1999 #2 Blastoise-Holo PSA 8 Game")).toBe(
+      "1999 #2 Blastoise-Holo PSA 8 Game",
+    );
   });
 });
 

@@ -43,3 +43,8 @@ export function ripAction({
     note: hasWallet && short !== undefined ? "short" : undefined,
   };
 }
+
+/** Starter funds count as on their way only for the demo wallet they were requested for, never for another one that connects. */
+export function starterIsFor(starterAddress: string | undefined, walletAddress: string | undefined): boolean {
+  return starterAddress !== undefined && starterAddress === walletAddress;
+}

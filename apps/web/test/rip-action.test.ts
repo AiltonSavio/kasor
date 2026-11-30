@@ -1,6 +1,6 @@
 // QA S10: after "Try with a demo wallet" the screen read "Need $25 more" while the starter funds were on their way.
 import { describe, expect, it } from "vitest";
-import { ripAction } from "../src/lib/ripAction";
+import { ripAction, starterIsFor } from "../src/lib/ripAction";
 
 const base = { price: 25, hasWallet: true, balance: 0n, leaving: false, starterOnItsWay: false };
 
@@ -30,5 +30,16 @@ describe("the Rip button", () => {
       disabled: false,
       note: undefined,
     });
+  });
+});
+
+describe("the starter funds belong to one demo wallet (QA review 5)", () => {
+  it("are on their way only while that wallet is connected", () => {
+    expect(starterIsFor("demo1", "demo1")).toBe(true);
+  });
+  it("are not on their way for a real wallet that connects instead, or with no wallet", () => {
+    expect(starterIsFor("demo1", "real1")).toBe(false);
+    expect(starterIsFor("demo1", undefined)).toBe(false);
+    expect(starterIsFor(undefined, "real1")).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import { GridSkeleton } from "./Skeletons";
 type Item = {
   address: string;
   name: string;
+  fullName?: string;
   image?: string;
   insuredValue?: number;
   tier?: string;
@@ -109,7 +110,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
               ) : null}
               {item.tier ? <TierTag tier={item.tier} /> : null}
             </div>
-            <span className="grid-name">{displayName(item.name, undefined)}</span>
+            <span className="grid-name">{displayName(item.name, item.fullName)}</span>
             <span className="grid-value">
               {money(item.insuredValue)}
               {view === "pulls" && item.at ? (

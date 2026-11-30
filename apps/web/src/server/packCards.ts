@@ -5,7 +5,7 @@
 import { address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { rpc } from "../lib/chain";
-import { CC_API, CORE_PROGRAM } from "../lib/config";
+import { CC_API, CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
 import { chainReaders, chunk, METADATA_BATCH, readPnftCard } from "../lib/pnftCards";
@@ -14,6 +14,8 @@ import { WindowLimiter } from "./rateLimit";
 export type PackCard = {
   address: string;
   name: string;
+  /** Collector Crypt's full name, when it continues the on-chain one (which is cut at 32 characters). */
+  fullName?: string;
   image: string | undefined;
   insuredValue: number | undefined;
   tier: string | undefined;
@@ -38,6 +40,18 @@ function parseJson(text: string): Record<string, unknown> {
   }
 }
 
+/** The full name Collector Crypt sends beside a cut one: only when it continues the on-chain name. */
+function fullNameOf(name: string, ...candidates: unknown[]): string | undefined {
+  const base = name.trim().toLowerCase();
+  for (const c of candidates) {
+    const full = str(c)?.trim();
+    if (full && full.length > base.length && full.toLowerCase().startsWith(base)) return full;
+  }
+  return undefined;
+}
+
+const withFullName = (fullName: string | undefined) => (fullName ? { fullName } : {});
+
 /** The cards of `GET /api/getNfts`, in the order the service sends them (highest insured value first). */
 export function parsePackCards(text: string): Page<PackCard> {
   const body = parseJson(text);
@@ -48,7 +62,14 @@ export function parsePackCards(text: string): Page<PackCard> {
     const name = str(n.name);
     if (!addr || !name) return [];
     return [
-      { address: addr, name, image: str(n.image), insuredValue: num(n.insured_value), tier: str(n.rarity) },
+      {
+        address: addr,
+        name,
+        ...withFullName(fullNameOf(name, n.description)),
+        image: str(n.image),
+        insuredValue: num(n.insured_value),
+        tier: str(n.rarity),
+      },
     ];
   });
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
@@ -57,10 +78,10 @@ export function parsePackCards(text: string): Page<PackCard> {
 /** Collector Crypt's devnet test Cards: a name of only digits ("500") or one ending in "cnft" ("500 cnft"). */
 export const isTestCard = (name: string) => /^\d+$/.test(name.trim()) || /cnft$/i.test(name.trim());
 
-/** A page of What's inside: the service's cards without its test Cards. The one filter where the list is built. */
-export function parseListedCards(text: string): Page<PackCard> {
+/** A page of What's inside: on devnet, the service's cards without its test Cards (a mainnet Card named "151" is real). */
+export function parseListedCards(text: string, network: Network = NETWORK): Page<PackCard> {
   const page = parsePackCards(text);
-  return { ...page, items: page.items.filter((c) => !isTestCard(c.name)) };
+  return network === "devnet" ? { ...page, items: page.items.filter((c) => !isTestCard(c.name)) } : page;
 }
 
 /** The pulls of `GET /api/getAllWinners`, newest first. The winner's wallet is dropped: nothing here shows it. */
@@ -80,6 +101,7 @@ export function parsePulls(text: string): Page<Pull> {
       {
         address: addr,
         name,
+        ...withFullName(fullNameOf(name, metadata.description, metadata.json_name)),
         image: str(nft.image) ?? str(obj(files[0]).cc_cdn) ?? str(obj(content.links).image),
         insuredValue: num(r.insuredValue),
         tier: typeof r.prize_tier === "number" ? TIER_BY_PRIZE[r.prize_tier] : undefined,
@@ -191,7 +213,7 @@ export function packPage(code: string, cursor: string | undefined, deps: Deps = 
   return cached(
     `cards|${code}|${cursor ?? ""}`,
     `/api/getNfts?code=${c}&limit=${PAGE_SIZE}${after}`,
-    parseListedCards,
+    (text) => parseListedCards(text),
     deps,
   );
 }

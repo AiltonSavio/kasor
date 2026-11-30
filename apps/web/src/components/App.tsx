@@ -47,11 +47,13 @@ export function App({
   initialPackCode?: string;
   view?: "carousel" | "pack";
 } = {}) {
-  const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterOnItsWay } = useWallet();
+  const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor } = useWallet();
   const router = useRouter();
   const guide = useGuide();
   const ripper = useRip();
   const [error, setError] = useState<string>();
+  /** A machine's refusal before any payment (sold out, paused); never another error. */
+  const [refusal, setRefusal] = useState<string>();
   /** After a pack sold out or paused at Rip: the next pack of its category, offered under the message. */
   const [offer, setOffer] = useState<Pack>();
   const [leaving, setLeaving] = useState(false);
@@ -170,12 +172,13 @@ export function App({
   });
   // The starter funds are on their way until they show in the balance.
   useEffect(() => {
-    if (starterOnItsWay && balance !== undefined && balance > 0n) setStarterOnItsWay(false);
-  }, [starterOnItsWay, balance, setStarterOnItsWay]);
+    if (starterOnItsWay && balance !== undefined && balance > 0n) setStarterFor(undefined);
+  }, [starterOnItsWay, balance, setStarterFor]);
 
   const ripPackNow = async (chosen: Pack) => {
     if (!wallet) return openConnect();
     setError(undefined);
+    setRefusal(undefined);
     setOffer(undefined);
     // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
     // Closing the guide without a step that says so (the X, Escape, a tap beside it, Back) cancels the purchase: nothing is spent.
@@ -210,7 +213,7 @@ export function App({
       if (e instanceof CcError && e.refusal) {
         // The machine refused before any payment: the Player reads that it sold out or is paused, and is offered the next pack of
         // its category. The server remembers the answer, so the pack stays off the list.
-        setError(refusalMessage(e.refusal, chosen.name));
+        setRefusal(refusalMessage(e.refusal, chosen.name));
         setOffer(packs ? nextInCategory(packs, chosen.code) : undefined);
         void fetch("/api/packs", {
           method: "POST",
@@ -245,13 +248,15 @@ export function App({
         pack={named}
         loading={packs === undefined && !packsError}
         rip={rip}
-        error={error}
+        error={error ?? refusal}
+        refusal={refusal}
         offer={
           offer
             ? {
                 pack: offer,
                 onTake: () => {
                   setError(undefined);
+                  setRefusal(undefined);
                   setOffer(undefined);
                   router.push(packPath(offer.code));
                 },
@@ -283,13 +288,14 @@ export function App({
       }}
       collect={<ShareNotice amount={claimable} expected={shareExpected} />}
       rip={rip}
-      error={error}
+      error={error ?? refusal}
       offer={
         offer
           ? {
               pack: offer,
               onTake: () => {
                 setError(undefined);
+                setRefusal(undefined);
                 setOffer(undefined);
                 chosenByPlayer.current = true;
                 setSelected(offer.code);

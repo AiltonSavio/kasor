@@ -112,8 +112,8 @@ export async function evaluatePacks(
     ),
   );
   // A machine whose cards are not mostly its franchise is offered as a Mixed Pack (checked-in contents, `pnpm pack-core`).
-  const parsed = withContents(parseMachines(body), (code) => checkedInFranchise(network, code));
-  const list = candidates(parsed, names, policy.partnerMachines);
+  const parsed = withContents(parseMachines(body), (code) => checkedInFranchise(network, code), network);
+  const list = candidates(parsed, names, policy.partnerMachines, network);
   const verdictOf =
     options.coreVerdict ??
     (options.isCoreMachine

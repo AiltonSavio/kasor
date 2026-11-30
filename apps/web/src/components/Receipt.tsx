@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
-import { displayName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents } from "@/lib/money";
@@ -190,7 +189,7 @@ export function receiptTail(input: {
 function Name({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
   const { short, cut } = shortName(name);
-  const full = displayName(name, undefined);
+  const full = name;
   if (!cut) return <p className="rcpt-name">{short}</p>;
   return (
     <button

@@ -23,8 +23,8 @@ export function buybackShare(input: {
   const price = Number(input.buyback) / 1e6;
   const pct = Math.round((price / insured) * 100);
   const sum = `${formatUsdc(input.buyback)} ÷ ${dollars(insured)} = ${pct}%`;
-  // The insured value itself is in the tile beside this one, in whole dollars. When it has cents, the figure the share was
-  // worked from is given here, so "$22" beside "$22" never reads 98% without a reason (it is $22 of $22.37).
+  // The insured value itself is in the tile beside this one, with its cents. A value with cents is repeated here as the figure
+  // the share was worked from; a whole-dollar value is not, because the tile already says it exactly.
   const text = Number.isInteger(insured)
     ? `${pct}% of insured value`
     : `${pct}% of the ${dollars(insured)} insured value`;
