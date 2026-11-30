@@ -1,8 +1,10 @@
 // The web app's tsconfig is incremental (Next writes that into it on every start), so `tsc --noEmit` reads and writes
-// tsconfig.tsbuildinfo. On 2026-11-29 a stale one let `pnpm verify` pass with real type errors until the file was deleted.
-// Every script that type-checks the app turns the cache off; without it the check takes the same three seconds.
+// tsconfig.tsbuildinfo and believes it. On 2026-11-29, in one worktree, `tsc --noEmit` printed nothing after a module had
+// lost two exports, until that file was deleted; then about 15 errors appeared. The miss could not be reproduced (see the
+// commit that added this file for what was tried), so the cause is unknown. What is certain is that a check which reads no
+// cache cannot be misled by one, and it takes the same three seconds: every script that type-checks the app turns it off.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,10 +39,9 @@ describe("the type check never trusts a cache from an earlier run", () => {
   });
 });
 
-// The hazard itself, on a project of one file: tsc believes a cache that records the files as they are and no error for
-// them, and reports nothing. How a run left the web app such a cache on 2026-11-29 was not found (62 commits replayed in
-// order and shuffled, and 16 planted errors, never produced one), so here the cache is made wrong by hand.
-describe("a cache that wrongly records the files as clean", () => {
+// On a project of one file with an incremental tsconfig, as the app's is: the app's own type-check commands neither
+// write a cache nor touch one that is there, and still find the error.
+describe("the app's type-check commands leave tsc's cache alone", () => {
   const app = fileURLToPath(new URL("..", import.meta.url));
   let project: string;
   afterEach(() => rmSync(project, { recursive: true, force: true }));
@@ -55,7 +56,7 @@ describe("a cache that wrongly records the files as clean", () => {
     return { exit: run.status, output: run.stdout + run.stderr };
   };
 
-  it("fools a cached check, and not the check verify and lint run", () => {
+  it("no cache is written, one that is there is not rewritten, and a type error is reported", () => {
     project = mkdtempSync(join(tmpdir(), "type-check-cache-"));
     writeFileSync(
       join(project, "tsconfig.json"),
@@ -64,32 +65,27 @@ describe("a cache that wrongly records the files as clean", () => {
         include: ["*.ts"],
       }),
     );
-    writeFileSync(join(project, "price.ts"), 'export const price: number = "twenty-five";\n');
-
-    // a cached run sees the error and writes it into its cache
-    expect(check("tsc --noEmit").exit).not.toBe(0);
     const cache = join(project, "tsconfig.tsbuildinfo");
-    const recorded = JSON.parse(readFileSync(cache, "utf8")) as Record<string, unknown>;
-    expect(recorded.semanticDiagnosticsPerFile).toBeDefined();
+    const commands = typeChecks("../package.json");
+    expect(commands.length).toBeGreaterThan(0);
 
-    // the cache now says: these very files, no error
-    delete recorded.semanticDiagnosticsPerFile;
-    writeFileSync(cache, JSON.stringify(recorded));
-    const cached = check("tsc --noEmit");
-    expect(
-      cached,
-      "tsc no longer trusts such a cache: this test and the flag may have had their day",
-    ).toEqual({
-      exit: 0,
-      output: "",
-    });
+    writeFileSync(join(project, "price.ts"), "export const price: number = 25;\n");
+    for (const { name, command } of commands) {
+      expect(check(command), `the type check in "${name}", on a correct file`).toEqual({
+        exit: 0,
+        output: "",
+      });
+      expect(existsSync(cache), `"${name}" wrote a cache`).toBe(false);
+    }
 
-    // the app's own command, read from its scripts
-    for (const { name, command } of typeChecks("../package.json")) {
-      const real = check(command);
-      expect(real.exit, `the type check in "${name}"`).not.toBe(0);
-      expect(real.output).toContain("price.ts");
-      expect(real.output).toContain("TS2322");
+    writeFileSync(cache, "left by an earlier run");
+    writeFileSync(join(project, "price.ts"), 'export const price: number = "twenty-five";\n');
+    for (const { name, command } of commands) {
+      const found = check(command);
+      expect(found.exit, `the type check in "${name}", on a wrong file`).not.toBe(0);
+      expect(found.output).toContain("price.ts");
+      expect(found.output).toContain("TS2322");
+      expect(readFileSync(cache, "utf8")).toBe("left by an earlier run");
     }
   }, 60_000);
 });
