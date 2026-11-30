@@ -22,6 +22,8 @@ export type Block = {
 export interface ProofRpc {
   /** A name for the record, never the URL. */
   host: string;
+  /** The cluster this provider serves; a proof is only believed from the right one. */
+  genesisHash?(): Promise<string>;
   finalizedSlot(): Promise<number>;
   /** Slots that hold a block, at `finalized`. */
   blocks(from: number, to: number): Promise<number[]>;
@@ -84,6 +86,9 @@ async function proveOrphan(
   if (listed.includes(originSlot)) {
     // the finalized chain has a block at that slot, and it is not the payment's
     if (!found) return unknown("the finalized block at the origin's slot could not be read");
+    if (found.blockHeight === null || !found.blockhash || !found.previousBlockhash) {
+      return unknown("the finalized block at the origin's slot came without its height or hashes");
+    }
     return {
       verdict: "expired",
       proof: { kind: "orphan", originSlot, lastSlot: found.slot, lastHash: found.blockhash, rpc: rpc.host },

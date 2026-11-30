@@ -138,6 +138,8 @@ async function packApi(
     headers: { "content-type": "application/json", "x-kasor-holder": await holderKey() },
     body: init ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
+    // a stalled answer must not hold the rip past its own deadline
+    signal: AbortSignal.timeout(15_000),
   });
   return { status: res.status, body: asJson(await res.json().catch(() => ({}))) };
 }
@@ -150,8 +152,11 @@ const purchaseById = async (id: string): Promise<PurchaseView | undefined> => {
 const cancelPurchase = (id: string) =>
   packApi("/api/purchases/cancel", { method: "POST", body: { id, network: NETWORK } }).catch(() => undefined);
 
-/** How long the rip follows a purchase before it tells the Player the pack will appear in Your Cards. */
-const FOLLOW_MS = 150_000;
+/**
+ * How long the rip follows a purchase before it tells the Player the pack will appear in Your Cards: long enough to read
+ * the server's verdict on a payment that never lands, which comes about 160 s after it was accepted.
+ */
+const FOLLOW_MS = 240_000;
 const POLL_MS = 500;
 
 /**
@@ -211,10 +216,14 @@ export async function ripPack(
     // no answer, or one that says try again: the server's record says whether the payment was taken
     const known = definite ? undefined : await purchaseById(purchase.id).catch(() => undefined);
     if (known && known.payment !== "unsigned") break;
-    if (definite || attempt >= 4 || (known && known.hold !== "live")) {
+    if (definite || (known && known.hold !== "live")) {
+      // the server said no to these bytes, or holds the reservation ended and unpaid: it did not send them
       void cancelPurchase(purchase.id);
       throw new Error(NOT_SENT);
     }
+    // Still no clear answer: the payment may have been taken. Nothing is cancelled and nothing is denied; the server's
+    // record decides, and the Player is told where the pack will appear.
+    if (attempt >= 4) throw new PackStillOpening(purchase.id);
     await sleep(1000);
   }
   ripMark("submitted");

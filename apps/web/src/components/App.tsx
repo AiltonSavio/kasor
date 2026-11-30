@@ -50,6 +50,8 @@ export function App({
 } = {}) {
   const { wallet, openConnect, fundedTick } = useWallet();
   const { purchases } = usePurchases(wallet?.address);
+  const walletNow = useRef(wallet?.address);
+  walletNow.current = wallet?.address;
   const router = useRouter();
   const guide = useGuide();
   const ripper = useRip();
@@ -194,6 +196,12 @@ export function App({
           router.prefetch(cardPath(card.address));
         },
       );
+      // The Player switched wallets while the pack opened: the Card is the first wallet's, and this tab must not carry the
+      // other wallet to it. The server has it; that wallet's Your Cards shows it.
+      if (walletNow.current !== wallet.address) {
+        rip.fail();
+        return;
+      }
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.

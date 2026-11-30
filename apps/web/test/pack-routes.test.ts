@@ -27,6 +27,7 @@ function setup(
       calls.push({ method: "list", args: [wallet, before] });
       return { network: "devnet", wallet, seq: 7, purchases: [] };
     },
+    isPurchase: () => false,
     byId: (id: string) => {
       calls.push({ method: "byId", args: [id] });
       return id === "a".repeat(32) ? { seq: 7, purchase: { id } } : undefined;
@@ -46,7 +47,7 @@ function setup(
           });
     }) as typeof fetch,
   });
-  return { routes, calls, upstreamCalls };
+  return { routes, calls, upstreamCalls, service };
 }
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -210,6 +211,29 @@ describe("sales and Quotes through the same proxy", () => {
       post({ signedTransaction: signed, network: "mainnet" }),
     );
     expect(wrongNetwork.status).toBe(400);
+  });
+
+  it("S6: bytes that are a Purchase's go to the purchase service even if a buyback answer returned them", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const pack = await factory.build(ana.address);
+    const forwarded: string[] = [];
+    const { routes, calls, service } = setup({
+      upstream: (url, body) => {
+        if (url.endsWith("/buyback"))
+          return new Response(JSON.stringify({ serializedTransaction: pack.transaction }), { status: 200 });
+        forwarded.push(body);
+        return new Response("{}", { status: 200 });
+      },
+    });
+    (service as unknown as { isPurchase: () => boolean }).isPurchase = () => true;
+    await routes.cc("buyback", post({}));
+    await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: await signAs(ana, pack.transaction), network: "devnet" }),
+    );
+    expect(forwarded).toEqual([]);
+    expect(calls.map((c) => c.method)).toEqual(["submit"]);
   });
 
   it("still sells a Card while pack purchases are paused", async () => {

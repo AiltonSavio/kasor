@@ -45,6 +45,9 @@ async function world() {
     transactions: new Map<string, unknown>(),
     raw: new Map<string, { transaction: string; slot: number; blockTime: number; err: boolean }>(),
     proofs: [] as ProofRpc[],
+    operatorRpc: undefined as ProofRpc | undefined,
+    journalFails: false,
+    onValidCheck: undefined as undefined | (() => void),
   };
   return w;
 }
@@ -61,6 +64,7 @@ function deps(w: World, store: PurchaseStore): PurchaseDeps {
       w.alerts.push(event);
     },
     journal: (line) => {
+      if (w.journalFails) throw new Error("ENOSPC");
       w.journal.push(line);
     },
     cc: {
@@ -85,6 +89,7 @@ function deps(w: World, store: PurchaseStore): PurchaseDeps {
     },
     chain: {
       async blockhashValid(blockhash) {
+        w.onValidCheck?.();
         return { valid: w.validHashes ? w.validHashes.has(blockhash) : true, slot: w.contextSlot };
       },
       async statuses(signatures) {
@@ -102,6 +107,7 @@ function deps(w: World, store: PurchaseStore): PurchaseDeps {
         return w.raw.get(signature) ?? null;
       },
       proofRpcs: () => w.proofs,
+      proofRpcFor: () => w.operatorRpc as ProofRpc,
     },
   };
 }
@@ -675,6 +681,29 @@ describe("a paid pack Collector Crypt no longer knows (E5b)", () => {
   });
 });
 
+describe("a paid pack that stays unopened", () => {
+  it("tells a person after 10 minutes, and again 30 minutes before Collector Crypt's two hours end", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.now = T0 + 9 * 60_000;
+    await service.tickHousekeeping();
+    expect(w.alerts).not.toContain("paid-unopened");
+    w.now = T0 + 11 * 60_000;
+    await service.tickHousekeeping();
+    await service.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "paid-unopened").length).toBe(1);
+    w.now = T0 + 89 * 60_000;
+    await service.tickHousekeeping();
+    expect(w.alerts).not.toContain("paid-unopened-urgent");
+    w.now = T0 + 91 * 60_000;
+    await service.tickHousekeeping();
+    await service.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "paid-unopened-urgent").length).toBe(1);
+    expect(store.get(p.id)).toMatchObject({ payment: "paid", locksWallet: true }); // still being asked for
+  });
+});
+
 describe("a flood of reservations", () => {
   it("tells a person once a day when far more purchases were started than this app sells", async () => {
     const flooded = createPurchaseService({ ...deps(w, store), reservationsADayAlert: 2 });
@@ -951,5 +980,266 @@ describe("operator commands", () => {
 
   it("refuses a command it does not know", async () => {
     expect(await service.command({ id: "x1", action: "delete-everything" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("review round 1: money paths", () => {
+  it("S2: two submits of the same bytes at once both get the accepted Purchase, never a refusal", async () => {
+    const r = await reserved();
+    const signed = await signAs(ana, r.transaction);
+    const hash = store.get(r.id)?.messageHash as string;
+    // while this request waits for the RPC, its twin is accepted
+    w.onValidCheck = () => {
+      w.onValidCheck = undefined;
+      w.validHashes = new Set(); // and by the time the answer comes the hash reads as dead
+      store.accept(hash, signed, true, w.now);
+    };
+    const reply = await service.submit({ signedTransaction: signed, network: "devnet" });
+    expect(reply).toMatchObject({ status: 200, body: { purchase: { payment: "accepted" } } });
+  });
+
+  it("S4: a payment whose journal line cannot be written is not accepted and never forwarded", async () => {
+    const r = await reserved();
+    const signed = await signAs(ana, r.transaction);
+    w.journalFails = true;
+    expect(await service.submit({ signedTransaction: signed, network: "devnet" })).toMatchObject({
+      status: 503,
+      body: { retry: true },
+    });
+    expect(store.get(r.id)).toMatchObject({ payment: "unsigned", hold: "live" });
+    await service.tickForward();
+    expect(w.submits).toEqual([]);
+    expect(w.alerts).toContain("journal-failed");
+    w.journalFails = false;
+    expect((await service.submit({ signedTransaction: signed, network: "devnet" })).status).toBe(202);
+    expect(w.journal.length).toBe(1);
+  });
+
+  it("S1: a payment that lands by another road ends the wallet's other Holds", async () => {
+    const laptop = await reserved(ana, "laptop");
+    const phone = await reserved(ana, "phone");
+    lands(store.get(phone.id)?.signature as string);
+    await service.tickChain();
+    expect(store.get(phone.id)?.payment).toBe("paid");
+    expect(
+      await service.submit({ signedTransaction: await signAs(ana, laptop.transaction), network: "devnet" }),
+    ).toMatchObject({ status: 409, body: { code: "HOLD_OVER" } });
+  });
+
+  it("S23: with 300 payments in flight every one is read on every tick, in pages of at most 256", async () => {
+    const signatures: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      const r = store.reserve({
+        wallet: `w${i}`,
+        packType: "p",
+        price: 1,
+        attempt: `a${i}`,
+        holderHash: `h${i}`,
+        now: w.now,
+      });
+      if (r.kind !== "created") throw new Error("not created");
+      const issued = {
+        memo: `m${i}`,
+        signature: `s${i}`,
+        messageHash: `x${i}`,
+        blockhash: `b${i}`,
+        hintSlot: 1,
+        unsignedTx: "u",
+        amount: 1,
+        mint: "mint",
+        destination: "d",
+      };
+      store.issue(r.purchase.id, issued, w.now);
+      store.accept(`x${i}`, "signed", true, w.now);
+      signatures.push(`s${i}`);
+    }
+    w.statusCalls.length = 0;
+    await service.tickChain();
+    expect(w.statusCalls.map((page) => page.length)).toEqual([256, 44]);
+    expect(w.statusCalls.flat()).toEqual(signatures);
+  });
+
+  it("S15: with more than 256 recent unsigned payments each is read in turn, none starved", async () => {
+    for (let i = 0; i < 300; i++) {
+      const r = store.reserve({
+        wallet: `w${i}`,
+        packType: "p",
+        price: 1,
+        attempt: `a${i}`,
+        holderHash: `h${i}`,
+        now: w.now,
+      });
+      if (r.kind !== "created") throw new Error("not created");
+      const issued = {
+        memo: `m${i}`,
+        signature: `s${i}`,
+        messageHash: `x${i}`,
+        blockhash: `b${i}`,
+        hintSlot: 1,
+        unsignedTx: "u",
+        amount: 1,
+        mint: "mint",
+        destination: "d",
+      };
+      store.issue(r.purchase.id, issued, w.now);
+      store.cancel(r.purchase.id, `h${i}`, w.now);
+    }
+    await service.tickChain();
+    await service.tickChain();
+    expect(new Set(w.statusCalls.flat()).size).toBe(300);
+  });
+
+  it("S5: providers that prove different things do not make a payment expired", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    const chain = (host: string, originHash: string): ProofRpc => {
+      const blocks = new Map<number, Block>();
+      let previous: Block | undefined;
+      for (let slot = 5000; slot < 5200; slot++) {
+        const block: Block = {
+          slot,
+          blockhash: slot === 5001 ? originHash : `${host}-${slot}`,
+          previousBlockhash: previous?.blockhash ?? "genesis",
+          parentSlot: previous?.slot ?? slot - 1,
+          blockHeight: 9000 + slot - 5000,
+          signatures: [],
+        };
+        blocks.set(slot, block);
+        previous = block;
+      }
+      return {
+        host,
+        finalizedSlot: async () => 5199,
+        blocks: async (from, to) => [...blocks.keys()].filter((s) => s >= from && s <= to),
+        block: async (slot) => blocks.get(slot),
+      };
+    };
+    // the first sees the payment's block on the chain and a clean run; the second sees another block at that slot
+    w.proofs = [chain("first", blockhash), chain("second", "some-other-hash")];
+    await service.tickProof();
+    w.now += 151_000;
+    await service.tickProof();
+    expect(store.get(p.id)).toMatchObject({ payment: "accepted", locksWallet: true });
+  });
+});
+
+describe("review round 1: operator commands", () => {
+  it("S11: moving USDC between the Player's own accounts is not a refund; a refund needs a note", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    const mint = w.factory.template.usdcMint;
+    const balance = (accountIndex: number, amount: string) => ({
+      accountIndex,
+      mint,
+      owner: p.wallet,
+      uiTokenAmount: { amount },
+    });
+    w.transactions.set("shuffle", {
+      slot: 1,
+      meta: {
+        err: null,
+        preTokenBalances: [balance(2, "50000000"), balance(3, "0")],
+        postTokenBalances: [balance(2, "0"), balance(3, "50000000")],
+      },
+    });
+    w.transactions.set("real", {
+      slot: 1,
+      meta: { err: null, preTokenBalances: [balance(2, "0")], postTokenBalances: [balance(2, "50000000")] },
+    });
+    expect(
+      await service.command({ id: "f1", action: "refund", purchase: p.id, signature: "shuffle", note: "x" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await service.command({ id: "f2", action: "refund", purchase: p.id, signature: "real" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await service.command({
+        id: "f3",
+        action: "refund",
+        purchase: p.id,
+        signature: "real",
+        note: "x",
+        revision: 1,
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await service.command({ id: "f4", action: "refund", purchase: p.id, signature: "real", note: "seen" }),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("S12: delivers a Card by hand only from this Purchase's own delivery, and frees a disputed Purchase", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    delivers(p, CARD_1, "send-1", "confirmed");
+    await tickAll();
+    delivers(p, CARD_2, "send-2", "confirmed");
+    w.now += 61_000;
+    await service.tickOpen();
+    expect(store.get(p.id)?.openHold).toBe("different-card");
+    w.transactions.set(
+      "other",
+      sendTransaction({
+        memo: "cc-00000000-0000-4000-8000-000000000000",
+        card: CARD_2,
+        wallet: p.wallet,
+        feePayer: w.factory.feePayer,
+      }),
+    );
+    expect(
+      await service.command({
+        id: "d1",
+        action: "deliver",
+        purchase: p.id,
+        signature: "other",
+        card: CARD_2,
+        name: "N",
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await service.command({
+        id: "d2",
+        action: "deliver",
+        purchase: p.id,
+        signature: "send-2",
+        card: CARD_2,
+        name: "The second Card",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)).toMatchObject({
+      card: "delivered",
+      cardAddress: CARD_2,
+      openSignature: "send-2",
+      locksWallet: false,
+    });
+  });
+
+  it("S12: proves an accepted payment expired on a provider the operator names", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    const blocks = new Map<number, Block>();
+    let previous: Block | undefined;
+    for (let slot = 4990; slot < 5200; slot++) {
+      const block: Block = {
+        slot,
+        blockhash: slot === 5001 ? blockhash : `h-${slot}`,
+        previousBlockhash: previous?.blockhash ?? "genesis",
+        parentSlot: previous?.slot ?? slot - 1,
+        blockHeight: 9000 + slot - 4990,
+        signatures: [],
+      };
+      blocks.set(slot, block);
+      previous = block;
+    }
+    w.operatorRpc = {
+      host: "archive",
+      finalizedSlot: async () => 5199,
+      blocks: async (from, to) => [...blocks.keys()].filter((s) => s >= from && s <= to),
+      block: async (slot) => blocks.get(slot),
+    };
+    expect(
+      await service.command({ id: "e1", action: "prove", purchase: p.id, rpcUrl: "https://archive.example" }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)).toMatchObject({ payment: "expired", locksWallet: false });
   });
 });

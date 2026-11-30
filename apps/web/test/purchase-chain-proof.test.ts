@@ -159,6 +159,17 @@ describe("the Expiry proof", () => {
     expect(result).toMatchObject({ verdict: "expired", proof: { kind: "orphan", originSlot: 1004 } });
   });
 
+  it("S5: does not call an origin orphaned from a block that came without its height", async () => {
+    const blocks = chain(slots);
+    (blocks.get(1004) as Block).blockHeight = null;
+    const result = await proveExpiry(rpcOver(blocks), {
+      ...payment,
+      blockhash: "hash-of-a-lost-block",
+      originSlot: 1004,
+    });
+    expect(result).toMatchObject({ verdict: "unknown" });
+  });
+
   it("does not call an origin orphaned because the RPC merely lacks the block", async () => {
     const blocks = chain(slots.filter((s) => s !== 1004));
     // the neighbours are not linked across the gap: a block is missing from this RPC, not from the chain

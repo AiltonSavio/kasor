@@ -13,7 +13,7 @@ import {
   type PackTemplate,
   signaturesVerify,
 } from "./packTx";
-import type { CardInput, Purchase, PurchaseStore, Seen } from "./store";
+import { type CardInput, type Purchase, type PurchaseStore, type Seen, UNHEARD_WAIT_MS } from "./store";
 
 export type CcAnswer = { status: number; body: unknown; retryAfterMs?: number };
 export type ChainStatus = { status: "processed" | "confirmed" | "finalized"; err: boolean; slot: number };
@@ -32,6 +32,8 @@ export type PurchaseDeps = {
   windowMs?: number;
   /** Purchases started in a day, unsigned Holds included, above which a person is told. Default 10,000. */
   reservationsADayAlert?: number;
+  /** This network's genesis hash: a proof is believed only from providers that serve it. */
+  genesisHash?: string;
   /** Switches for the live run; never set on mainnet. */
   forwardOff?: boolean;
   openerOff?: boolean;
@@ -56,6 +58,8 @@ export type PurchaseDeps = {
     ): Promise<{ transaction: string; slot: number; blockTime: number; err: boolean } | null>;
     /** The providers a proof must complete on: all of them. */
     proofRpcs(): ProofRpc[];
+    /** A provider the operator names for one proof, an archival one for an old payment. */
+    proofRpcFor(url: string): ProofRpc;
   };
 };
 
@@ -96,12 +100,12 @@ const STATUS_PAGE = 256;
 const RECENT_MS = 10 * 60_000;
 const IDLE_DAYS_MS = 7 * 86_400_000;
 const OLD_PAGE_EVERY_MS = 60_000;
-const UNHEARD_WAIT_MS = 30_000;
 const CANDIDATE_RECHECK_MS = 60_000;
 const PROOF_RETRY_MS = 30_000;
 const ORIGIN_RETRY_MS = 5000;
 const FRESH_MS = 3 * 60_000;
 const ROWS_A_DAY_ALERT = 10_000;
+const URGENT_AFTER_MS = 90 * 60_000;
 /** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
 const NO_SUCH_PACK = /no spin transaction found/i;
 
@@ -157,10 +161,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const windowMs = (deps.windowMs ?? 30 * 86_400_000) + 86_400_000;
   const forwarding = new Set<string>();
-  const opening = new Set<string>();
+  const opening = { ids: new Set<string>(), fresh: 0, older: 0 };
   const alerted = new Set<string>();
   const originTried = new Map<string, number>();
   let oldCursor = 0;
+  let recentCursor = 0;
   let oldPageAt = 0;
   let proving = false;
 
@@ -321,21 +326,31 @@ export function createPurchaseService(deps: PurchaseDeps) {
         "blockhash not seen valid",
       );
     }
-    const issued = store.issue(
-      id,
-      {
-        memo: checked.memo,
-        signature: checked.signature,
-        messageHash: checked.messageHash,
-        blockhash: checked.blockhash,
-        hintSlot,
-        unsignedTx: transaction,
-        amount: checked.amount,
-        mint: checked.mint,
-        destination: checked.destination,
-      },
-      now(),
-    );
+    let issued: Purchase | undefined;
+    try {
+      issued = store.issue(
+        id,
+        {
+          memo: checked.memo,
+          signature: checked.signature,
+          messageHash: checked.messageHash,
+          blockhash: checked.blockhash,
+          hintSlot,
+          unsignedTx: transaction,
+          amount: checked.amount,
+          mint: checked.mint,
+          destination: checked.destination,
+        },
+        now(),
+      );
+    } catch (error) {
+      // a memo or signature the store already holds: Collector Crypt repeated itself, and nothing may be handed out
+      deps.alert("pack-repeated", { purchase: id, error: String(error) });
+      return fail(
+        refuse(502, "PACK_TEMPLATE", "Collector Crypt's pack is not what was asked for."),
+        String(error),
+      );
+    }
     if (!issued) return refuse(409, "HOLD_OVER", "This purchase was ended before it was ready.");
     return { status: 200, body: { transaction, purchase: view(issued, true) } };
   }
@@ -364,26 +379,36 @@ export function createPurchaseService(deps: PurchaseDeps) {
     const valid = known.blockhash
       ? await chain.blockhashValid(known.blockhash).catch(() => undefined)
       : undefined;
-    if (valid && !valid.valid) return notSent("EXPIRED_BYTES", known);
+    // the wait above let other requests in: a twin of this one may have been accepted meanwhile, and then that is the truth
+    const current = store.get(known.id) ?? known;
+    if (current.payment !== "unsigned") return { status: 200, body: { purchase: view(current, true) } };
+    if (valid && !valid.valid) return notSent("EXPIRED_BYTES", current);
 
+    // The journal first: no payment is accepted, and so none is forwarded, unless its bytes are on the backup disk.
+    try {
+      deps.journal(
+        JSON.stringify({
+          at: now(),
+          id: current.id,
+          network,
+          wallet: current.wallet,
+          memo: current.memo,
+          signature: current.signature,
+          signedTx: signed,
+        }),
+      );
+    } catch (error) {
+      deps.alert("journal-failed", { purchase: current.id, error: String(error) });
+      return refuse(503, "STORE_BUSY", "The payment could not be recorded. It was not sent.", {
+        retry: true,
+      });
+    }
     const accepted = store.accept(hash, signed, true, now());
     if (accepted.kind === "unknown")
       return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
     if (accepted.kind === "known") return { status: 200, body: { purchase: view(accepted.purchase, true) } };
     if (accepted.kind === "refused") return notSent(accepted.code, accepted.purchase);
-    const p = accepted.purchase;
-    deps.journal(
-      JSON.stringify({
-        at: now(),
-        id: p.id,
-        network,
-        wallet: p.wallet,
-        memo: p.memo,
-        signature: p.signature,
-        signedTx: signed,
-      }),
-    );
-    return { status: 202, body: { purchase: view(p, true) } };
+    return { status: 202, body: { purchase: view(accepted.purchase, true) } };
   }
 
   function cancel(input: { id: unknown; holder: unknown; network: unknown }): Reply {
@@ -460,7 +485,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       wallet: p.wallet,
       feePayer: deps.template.feePayer,
     });
-    if (checked.ok) store.deliver(id, checked.slot, at);
+    if (checked.ok) store.deliver(id, checked.slot, at, signature);
     else alertOnce("delivery-mismatch", id, { reason: checked.reason, signature });
   }
 
@@ -495,8 +520,11 @@ export function createPurchaseService(deps: PurchaseDeps) {
     for (let i = 0; i < urgent.length; i += STATUS_PAGE) await readPage(urgent.slice(i, i + STATUS_PAGE));
     const at = now();
     const idle = store.idleSignatures(at - IDLE_DAYS_MS).map((e) => ({ ...e, kind: "payment" as const }));
-    const recent = idle.filter((e) => e.endedAt >= at - RECENT_MS).slice(0, STATUS_PAGE);
-    await readPage(recent);
+    // a page a tick, in turn, so the 257th recent signature is read as often as the first
+    const recent = idle.filter((e) => e.endedAt >= at - RECENT_MS);
+    if (recentCursor >= recent.length) recentCursor = 0;
+    await readPage(recent.slice(recentCursor, recentCursor + STATUS_PAGE));
+    recentCursor += STATUS_PAGE;
     const old = idle.filter((e) => e.endedAt < at - RECENT_MS);
     if (old.length > 0 && at - oldPageAt >= OLD_PAGE_EVERY_MS) {
       oldPageAt = at;
@@ -588,22 +616,43 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (deps.openerOff) return;
     const at = now();
     const ready = store.dueOpen(at).filter((p) => {
-      if (opening.has(p.id) || p.openFrom === null) return false;
+      if (opening.ids.has(p.id) || p.openFrom === null) return false;
       const seenPaid = (p.seen === "confirmed" || p.seen === "finalized") && !p.seenErr;
       return seenPaid || at >= p.openFrom + 5000;
     });
-    const fresh = ready.filter((p) => at - (p.openFrom ?? at) < FRESH_MS).slice(0, 4);
-    const older = ready.filter((p) => at - (p.openFrom ?? at) >= FRESH_MS).slice(0, 2);
+    // each lane has its own places: a slow old pack never holds up a new rip, within a pass or across passes
+    const isFresh = (p: Purchase) => at - (p.openFrom ?? at) < FRESH_MS;
+    const free = { fresh: 4 - opening.fresh, older: 2 - opening.older };
+    const chosen = [
+      ...ready.filter(isFresh).slice(0, Math.max(0, free.fresh)),
+      ...ready.filter((p) => !isFresh(p)).slice(0, Math.max(0, free.older)),
+    ];
     await Promise.all(
-      [...fresh, ...older].map(async (p) => {
-        opening.add(p.id);
+      chosen.map(async (p) => {
+        const lane = isFresh(p) ? "fresh" : "older";
+        opening.ids.add(p.id);
+        opening[lane]++;
         try {
           await openOne(p);
         } finally {
-          opening.delete(p.id);
+          opening.ids.delete(p.id);
+          opening[lane]--;
         }
       }),
     );
+  }
+
+  /** Every proof provider answers with the same genesis hash as the first: they serve one cluster. */
+  async function sameCluster(rpcs: ProofRpc[]): Promise<boolean> {
+    try {
+      const hashes = await Promise.all(rpcs.map((rpc) => rpc.genesisHash?.()));
+      return (
+        hashes.every((h) => h === hashes[0]) &&
+        (deps.genesisHash === undefined || hashes[0] === deps.genesisHash)
+      );
+    } catch {
+      return false;
+    }
   }
 
   /** Finds each accepted payment's origin block early, then proves the oldest overdue one expired, on every provider. */
@@ -621,6 +670,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
           originTried.set(p.id, at);
           const slot = await findOrigin(primary, p.blockhash, p.hintSlot);
           if (slot !== undefined) store.setOrigin(p.id, slot, now());
+          break; // one search a pass: a due proof is never kept waiting behind a queue of searches
         }
       }
       const [due] = store.dueProof(now());
@@ -645,7 +695,12 @@ export function createPurchaseService(deps: PurchaseDeps) {
         }
       }
       const [first] = results;
-      if (first?.verdict === "expired" && results.every((r) => r.verdict === "expired")) {
+      // every provider must complete the proof, and the same proof: one saying "run" and one "orphan" disagree about the chain
+      if (
+        first?.verdict === "expired" &&
+        results.every((r) => r.verdict === "expired" && r.proof.kind === first.proof.kind) &&
+        (await sameCluster(rpcs))
+      ) {
         store.expire(
           due.id,
           { ...first.proof, rpc: results.map((r) => (r.verdict === "expired" ? r.proof.rpc : "")).join("+") },
@@ -676,6 +731,15 @@ export function createPurchaseService(deps: PurchaseDeps) {
       if (p.payment === "paid" && p.card === "none" && p.openFrom !== null && at - p.openFrom > 10 * 60_000) {
         alertOnce("paid-unopened", p.id, { signature: p.signature });
       }
+      // Collector Crypt closes an unopened pack two hours after it was built (E5b): 30 minutes before that, say so again
+      if (
+        p.payment === "paid" &&
+        p.card === "none" &&
+        p.overdueAt === null &&
+        at - p.createdAt > URGENT_AFTER_MS
+      ) {
+        alertOnce("paid-unopened-urgent", p.id, { signature: p.signature, minutesLeft: 30 });
+      }
       if (p.card === "candidate" && p.candidateAt !== null && at - p.candidateAt > 10 * 60_000) {
         alertOnce("candidate-undelivered", p.id, { signature: p.openSignature });
       }
@@ -685,17 +749,19 @@ export function createPurchaseService(deps: PurchaseDeps) {
   type CommandResult = { ok: boolean; message: string; replay?: boolean };
 
   /** Whether `tx` (jsonParsed) paid `amount` of `mint` into a token account owned by `wallet`. */
+  /**
+   * Whether `tx` (jsonParsed) left `wallet` holding exactly `amount` more of `mint`, counted over all its token accounts:
+   * a move between two of the Player's own accounts is not a refund.
+   */
   function paidBack(tx: unknown, wallet: string, mint: string, amount: number): boolean {
     const meta = obj(obj(tx)?.meta);
     if (!meta || meta.err !== null) return false;
-    const balances = (list: unknown) =>
-      (Array.isArray(list) ? list : []).map(obj).filter((b) => b?.owner === wallet && b?.mint === mint);
-    return balances(meta.postTokenBalances).some((post) => {
-      const pre = balances(meta.preTokenBalances).find((b) => b?.accountIndex === post?.accountIndex);
-      const before = BigInt(String(obj(pre?.uiTokenAmount)?.amount ?? "0"));
-      const after = BigInt(String(obj(post?.uiTokenAmount)?.amount ?? "0"));
-      return after - before === BigInt(amount);
-    });
+    const held = (list: unknown) =>
+      (Array.isArray(list) ? list : [])
+        .map(obj)
+        .filter((b) => b?.owner === wallet && b?.mint === mint)
+        .reduce((sum, b) => sum + BigInt(String(obj(b?.uiTokenAmount)?.amount ?? "0")), 0n);
+    return held(meta.postTokenBalances) - held(meta.preTokenBalances) === BigInt(amount);
   }
 
   /**
@@ -756,9 +822,92 @@ export function createPurchaseService(deps: PurchaseDeps) {
     const purchaseId = str(input.purchase);
     const p = purchaseId ? store.get(purchaseId) : undefined;
     const note = str(input.note) ?? "";
+    /** A command may name the revision it was written for; a Purchase that moved on since is left alone. */
+    const staleRevision = (current: Purchase) =>
+      input.revision !== undefined && Number(input.revision) !== current.version;
+
+    if (action === "deliver") {
+      // A delivery the server did not automate (an unknown shape, a dispute): the operator names it, the server checks it.
+      const signature = str(input.signature);
+      const card = str(input.card);
+      const name = str(input.name);
+      if (!p || !signature || !card || !name)
+        return no("deliver needs a purchase, the sending signature, the Card and its name");
+      if (staleRevision(p)) return no("the purchase has changed since the command was written");
+      if (p.payment !== "paid" || p.card === "delivered" || p.resolution || !p.memo) {
+        return no("only a paid, undelivered, unresolved purchase can be delivered");
+      }
+      const tx = await chain.transaction(signature, "finalized").catch(() => null);
+      const checked = checkDelivery(tx, {
+        memo: p.memo,
+        card,
+        wallet: p.wallet,
+        feePayer: deps.template.feePayer,
+      });
+      if (!checked.ok) return no(`that transaction is not this purchase's delivery: ${checked.reason}`);
+      return finish(() => {
+        store.releaseOpening(p.id, now());
+        if (store.get(p.id)?.card === "candidate") store.withdrawCandidate(p.id, now());
+        const input2 = {
+          address: card,
+          name,
+          imageUrl: undefined,
+          rarity: undefined,
+          insuredValue: undefined,
+          openSignature: signature,
+          awardJson: "{}",
+        };
+        store.candidate(p.id, input2, now());
+        return store.deliver(p.id, checked.slot, now(), signature)
+          ? { ok: true, message: `purchase ${p.id} is delivered` }
+          : { ok: false, message: "the purchase changed meanwhile" };
+      });
+    }
+    if (action === "prove") {
+      // An accepted payment the server's own providers cannot prove: the operator names a provider that has the blocks.
+      const rpcUrl = str(input.rpcUrl);
+      if (!p || !rpcUrl) return no("prove needs a purchase and an RPC URL");
+      if (p.payment !== "accepted" || !p.signature || !p.blockhash || p.hintSlot === null) {
+        return no("only an accepted payment can be proven expired");
+      }
+      const rpc = chain.proofRpcFor(rpcUrl);
+      if (
+        deps.genesisHash !== undefined &&
+        (await rpc.genesisHash?.().catch(() => undefined)) !== deps.genesisHash
+      ) {
+        return no("that provider does not serve this network");
+      }
+      const originSlot = p.originSlot ?? (await findOrigin(rpc, p.blockhash, p.hintSlot, 2000)) ?? null;
+      const result = await proveExpiry(rpc, { signature: p.signature, blockhash: p.blockhash, originSlot });
+      if (result.verdict === "unknown") return no(`no proof: ${result.why}`);
+      if (result.verdict === "landed") {
+        const landedTx = obj(await chain.transaction(p.signature, "finalized").catch(() => undefined));
+        const meta = obj(landedTx?.meta);
+        if (!meta)
+          return no(`the payment is in slot ${result.slot} but could not be read; run the command again`);
+        return finish(() => {
+          store.observe(
+            p.id,
+            { seen: "finalized", err: meta.err !== null, contextSlot: result.slot, slot: result.slot },
+            now(),
+          );
+          return {
+            ok: true,
+            message: `the payment landed in slot ${result.slot}: purchase ${p.id} is ${store.get(p.id)?.payment}`,
+          };
+        });
+      }
+      return finish(() => {
+        if (originSlot !== null) store.setOrigin(p.id, originSlot, now());
+        return store.expire(p.id, { ...result.proof, rpc: "operator" }, now())
+          ? { ok: true, message: `purchase ${p.id} is expired (${result.proof.kind} proof)` }
+          : { ok: false, message: "the purchase changed meanwhile" };
+      });
+    }
     if (action === "refund") {
       const signature = str(input.signature);
-      if (!p || !signature) return no("refund needs a purchase and the refund's signature");
+      if (!p || !signature || !note) return no("refund needs a purchase, the refund's signature and a note");
+      if (staleRevision(p)) return no("the purchase has changed since the command was written");
       if (p.payment !== "paid" || p.card === "delivered" || p.resolution)
         return no("only a paid, undelivered purchase can be refunded");
       const tx = await chain.transaction(signature, "finalized").catch(() => null);
@@ -773,6 +922,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
     if (action === "write-off") {
       if (!p) return no("write-off needs a purchase");
+      if (staleRevision(p)) return no("the purchase has changed since the command was written");
       return finish(() =>
         store.resolve(p.id, { kind: "written-off", note }, now())
           ? { ok: true, message: `purchase ${p.id} is written off` }
@@ -787,6 +937,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
 
   return {
     network,
+    /** Whether these bytes' message is a Purchase's: such bytes are never treated as anything else. */
+    isPurchase: (messageHash: string) => store.byMessageHash(messageHash) !== undefined,
     command,
     reserve,
     submit,

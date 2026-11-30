@@ -222,7 +222,7 @@ describe("acceptance and the Wallet lock", () => {
     // the phone's pack is paid and delivered: the lock is released
     finalized(phone.id, T0 + 2000);
     store.candidate(phone.id, CARD, T0 + 3000);
-    store.deliver(phone.id, 1995, T0 + 4000);
+    store.deliver(phone.id, 1995, T0 + 4000, CARD.openSignature);
     expect(store.get(phone.id)).toMatchObject({ card: "delivered", locksWallet: false });
 
     // the laptop's prompt is approved only now, its blockhash still valid
@@ -246,6 +246,77 @@ describe("acceptance and the Wallet lock", () => {
     finalized(old.id, T0 + 5000);
     expect(store.get(old.id)).toMatchObject({ payment: "paid", locksWallet: false, openFrom: T0 + 5000 });
     expect(store.get(current.id)).toMatchObject({ payment: "accepted", locksWallet: true });
+  });
+});
+
+describe("review round 1", () => {
+  it("S1: a payment that lands without passing through us also ends the wallet's other Holds", () => {
+    const phone = live(ANA, PHONE);
+    const laptop = live(ANA, LAPTOP);
+    const ben = live(BEN, "holder-ben");
+    finalized(phone.id, T0 + 2000);
+    expect(store.get(phone.id)).toMatchObject({ payment: "paid", hold: "used", locksWallet: false });
+    expect(store.get(laptop.id)?.hold).toBe("superseded");
+    expect(store.get(ben.id)?.hold).toBe("live");
+    expect(store.accept(laptop.messageHash, "signed-laptop", true, T0 + 3000)).toMatchObject({
+      kind: "refused",
+      code: "HOLD_OVER",
+    });
+  });
+
+  it("S3: a finalized payment is recorded even when its slot is behind a later provisional view", () => {
+    const h = accepted();
+    store.observe(h.id, { seen: "confirmed", err: false, contextSlot: 130 }, T0 + 2000);
+    store.observe(h.id, { seen: "finalized", err: false, contextSlot: 105, slot: 105 }, T0 + 3000);
+    expect(store.get(h.id)).toMatchObject({ payment: "paid", paidSlot: 105 });
+  });
+
+  it("S7: finality is written only for the delivery that was checked, never for a newer or disputed candidate", () => {
+    const h = accepted();
+    finalized(h.id, T0 + 1500);
+    store.candidate(h.id, CARD, T0 + 2000);
+    store.candidate(h.id, { ...CARD, openSignature: "send-1b" }, T0 + 2500);
+    expect(store.deliver(h.id, 1995, T0 + 3000, "send-1")).toBe(false);
+    expect(store.get(h.id)?.card).toBe("candidate");
+    store.candidate(h.id, { ...CARD, address: "card-2", openSignature: "send-2" }, T0 + 3500);
+    expect(store.deliver(h.id, 1995, T0 + 4000, "send-1b")).toBe(false); // disputed: a person decides
+    expect(store.get(h.id)).toMatchObject({ card: "candidate", openHold: "different-card" });
+  });
+
+  it("S8: an openPack call that was in flight when the server died is not repeated for 30 s after the restart", () => {
+    const h = accepted();
+    finalized(h.id, T0 + 1500);
+    store.openStarted(h.id, T0 + 2000);
+    store.close();
+    store = openPurchaseStore({ file, network: "devnet", now: () => T0 + 5000 });
+    expect(store.dueOpen(T0 + 5001).map((p) => p.id)).toEqual([]);
+    expect(store.dueOpen(T0 + 35_001).map((p) => p.id)).toEqual([h.id]);
+  });
+
+  it("S14: no row can be inserted already accepted, and signed bytes cannot be cleared", () => {
+    expect(
+      raw(
+        `INSERT INTO purchases (id, network, wallet, created_at, hold, payment, updated_at, cause) VALUES ('x', 'devnet', 'w', 1, 'used', 'accepted', 1, 'bad')`,
+      ),
+    ).toMatch(/insert/);
+    const h = accepted();
+    expect(raw(`UPDATE purchases SET signed_tx=NULL, version=version+1 WHERE id='${h.id}'`)).toMatch(
+      /signed/,
+    );
+  });
+
+  it("S14: the Wallet lock cannot be dropped while the payment is still in flight or the paid pack unopened", () => {
+    const h = accepted();
+    expect(raw(`UPDATE purchases SET holds_lock=0, version=version+1 WHERE id='${h.id}'`)).toMatch(/lock/);
+    finalized(h.id, T0 + 2000);
+    expect(raw(`UPDATE purchases SET holds_lock=0, version=version+1 WHERE id='${h.id}'`)).toMatch(/lock/);
+  });
+
+  it("S17: stops opening a paid pack seven days after its payment", () => {
+    const h = accepted();
+    finalized(h.id, T0 + 1500);
+    expect(store.dueOpen(T0 + 6 * 86_400_000).length).toBe(1);
+    expect(store.dueOpen(T0 + 8 * 86_400_000).length).toBe(0);
   });
 });
 
@@ -311,9 +382,9 @@ describe("Cards", () => {
     const h = accepted();
     store.candidate(h.id, CARD, T0 + 2000);
     expect(store.get(h.id)).toMatchObject({ card: "candidate", cardAddress: "card-1", locksWallet: true });
-    expect(store.deliver(h.id, 1995, T0 + 3000)).toBe(false);
+    expect(store.deliver(h.id, 1995, T0 + 3000, CARD.openSignature)).toBe(false);
     finalized(h.id, T0 + 4000);
-    expect(store.deliver(h.id, 1995, T0 + 5000)).toBe(true);
+    expect(store.deliver(h.id, 1995, T0 + 5000, CARD.openSignature)).toBe(true);
     expect(store.get(h.id)).toMatchObject({ card: "delivered", deliveredSlot: 1995, locksWallet: false });
     expect(store.candidate(h.id, { ...CARD, address: "card-2", openSignature: "send-2" }, T0 + 6000)).toBe(
       "delivered",
@@ -340,7 +411,7 @@ describe("Cards", () => {
     store.candidate(h.id, CARD, T0 + 2000);
     finalized(h.id, T0 + 3000, true);
     expect(store.get(h.id)).toMatchObject({ payment: "failed", card: "candidate", locksWallet: false });
-    expect(store.deliver(h.id, 1995, T0 + 4000)).toBe(false);
+    expect(store.deliver(h.id, 1995, T0 + 4000, CARD.openSignature)).toBe(false);
   });
 
   it("withdraws a candidate whose delivery left the chain, and can take a new one", () => {
@@ -352,7 +423,7 @@ describe("Cards", () => {
       "candidate",
     );
     finalized(h.id, T0 + 5000);
-    store.deliver(h.id, 1995, T0 + 6000);
+    store.deliver(h.id, 1995, T0 + 6000, "send-2");
     expect(store.withdrawCandidate(h.id, T0 + 7000)).toBe(false);
     expect(raw(`UPDATE purchases SET card='none', version=version+1 WHERE id='${h.id}'`)).toMatch(/card/);
   });
@@ -461,7 +532,7 @@ describe("reads", () => {
     const delivered = accepted(ANA, PHONE, T0);
     finalized(delivered.id, T0 + 2000);
     store.candidate(delivered.id, CARD, T0 + 3000);
-    store.deliver(delivered.id, 1995, T0 + 4000);
+    store.deliver(delivered.id, 1995, T0 + 4000, CARD.openSignature);
     const cancelled = live(ANA, PHONE, T0 + 5000);
     store.cancel(cancelled.id, PHONE, T0 + 5000);
     const failed = accepted(ANA, PHONE, T0 + 6000);
@@ -478,7 +549,7 @@ describe("reads", () => {
     const delivered = accepted(ANA, PHONE, T0);
     finalized(delivered.id, T0 + 2000);
     store.candidate(delivered.id, CARD, T0 + 3000);
-    store.deliver(delivered.id, 1995, T0 + 4000);
+    store.deliver(delivered.id, 1995, T0 + 4000, CARD.openSignature);
     const unopened = accepted(ANA, PHONE, T0 + 5000);
     finalized(unopened.id, T0 + 6000);
     store.markOverdue(T0 + 10 * 86_400_000);

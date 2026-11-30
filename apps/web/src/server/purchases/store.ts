@@ -11,6 +11,10 @@ export const HOLD_MS = 120_000;
 export const OVERDUE_MS = (2 * 60 + 15) * 60_000;
 /** Holds that may exist at once, across all wallets, counting those still being built. */
 export const MAX_HOLDS = 50;
+/** A paid pack is asked for this long after its payment; after that only a person can resolve it. */
+export const OPEN_FOR_MS = 7 * 86_400_000;
+/** An `openPack` call that may have reached Collector Crypt unheard is not repeated for this long. */
+export const UNHEARD_WAIT_MS = 30_000;
 /** The first Expiry proof is tried this long after acceptance. */
 export const PROOF_AFTER_MS = 150_000;
 
@@ -228,6 +232,16 @@ BEGIN SELECT RAISE(ABORT, 'events are never deleted'); END;
 CREATE TRIGGER events_never_changed BEFORE UPDATE ON purchase_events
 BEGIN SELECT RAISE(ABORT, 'events are never changed'); END;
 
+CREATE TRIGGER rows_start_unsigned_or_adopted BEFORE INSERT ON purchases
+WHEN NOT ((NEW.hold = 'reserving' AND NEW.payment = 'unsigned' AND NEW.card = 'none' AND NEW.holds_lock = 0)
+  OR (NEW.hold = 'void' AND NEW.payment = 'paid' AND NEW.card = 'none' AND NEW.holds_lock = 0
+    AND NEW.signed_tx IS NOT NULL AND NEW.signature IS NOT NULL AND NEW.memo IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'insert only a new reservation or an adopted payment'); END;
+
+CREATE TRIGGER signed_bytes_are_fixed BEFORE UPDATE ON purchases
+WHEN OLD.signed_tx IS NOT NULL AND NEW.signed_tx IS NOT OLD.signed_tx
+BEGIN SELECT RAISE(ABORT, 'signed bytes are fixed'); END;
+
 CREATE TRIGGER version_counts_every_write BEFORE UPDATE ON purchases
 WHEN NEW.version <> OLD.version + 1
 BEGIN SELECT RAISE(ABORT, 'every write raises version by one'); END;
@@ -279,6 +293,11 @@ WHEN NEW.holds_lock = 1 AND (
   OR NEW.payment NOT IN ('accepted','paid') OR NEW.card = 'delivered' OR NEW.overdue_at IS NOT NULL
   OR NEW.resolution IS NOT NULL)
 BEGIN SELECT RAISE(ABORT, 'the wallet lock is taken by acceptance and released when the purchase is finished'); END;
+
+CREATE TRIGGER lock_released_only_when_finished BEFORE UPDATE ON purchases
+WHEN OLD.holds_lock = 1 AND NEW.holds_lock = 0 AND NOT (
+  NEW.payment IN ('failed','expired') OR NEW.card = 'delivered' OR NEW.overdue_at IS NOT NULL OR NEW.resolution IS NOT NULL)
+BEGIN SELECT RAISE(ABORT, 'the wallet lock is released only when the purchase is finished'); END;
 
 CREATE TRIGGER card_moves BEFORE UPDATE ON purchases
 WHEN NEW.card <> OLD.card AND NOT (
@@ -441,15 +460,27 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     where: string,
     cause: string,
     now: number,
+    whereParams: SQLInputValue[] = [],
   ): boolean {
     const names = Object.keys(set);
     const sql = `UPDATE purchases SET ${names.map((k) => `${k} = ?`).join(", ")}${names.length ? ", " : ""}version = version + 1, updated_at = ?, cause = ? WHERE id = ? AND (${where})`;
-    return run(sql, ...names.map((k) => set[k] as SQLInputValue), now, cause, id) === 1;
+    return run(sql, ...names.map((k) => set[k] as SQLInputValue), now, cause, id, ...whereParams) === 1;
   }
 
   const lapse = (now: number) => {
     for (const row of all("SELECT id FROM purchases WHERE hold = 'live' AND handed_at <= ?", now - HOLD_MS)) {
       update(String(row.id), { hold: "lapsed" }, "hold = 'live'", "hold-lapsed", now);
+    }
+  };
+
+  const supersedeOthers = (wallet: string, keep: string, now: number) => {
+    for (const other of all(
+      "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND id <> ? AND hold IN ('reserving','live')",
+      network,
+      wallet,
+      keep,
+    )) {
+      update(String(other.id), { hold: "superseded" }, "hold IN ('reserving','live')", "superseded", now);
     }
   };
 
@@ -462,6 +493,22 @@ export function openPurchaseStore(options: { file: string; network: Network; now
         "hold = 'reserving'",
         "start",
         clock(),
+      );
+    }
+  });
+  // An `openPack` call that was in flight when the process died may have awarded unheard: it is not repeated at once.
+  tx(() => {
+    const at = clock();
+    for (const row of all(
+      "SELECT id FROM purchases WHERE open_inflight_at IS NOT NULL AND card <> 'delivered' AND coalesce(open_next_at, 0) < ?",
+      at + UNHEARD_WAIT_MS,
+    )) {
+      update(
+        String(row.id),
+        { open_next_at: at + UNHEARD_WAIT_MS },
+        "card <> 'delivered'",
+        "start-unheard-open",
+        at,
       );
     }
   });
@@ -638,14 +685,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
           "accept",
           now,
         );
-        for (const other of all(
-          "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND id <> ? AND hold IN ('reserving','live')",
-          network,
-          current.wallet,
-          current.id,
-        )) {
-          update(String(other.id), { hold: "superseded" }, "hold IN ('reserving','live')", "superseded", now);
-        }
+        supersedeOthers(current.wallet, current.id, now);
         return { kind: "accepted", purchase: get(current.id) as Purchase };
       });
     },
@@ -655,7 +695,13 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return tx(() => {
         const p = get(id);
         if (!p || p.payment === "paid" || p.payment === "failed") return p;
-        if (p.seenContextSlot !== null && seenNow.contextSlot < p.seenContextSlot) return p;
+        // a finalized fact is final whatever view it came from; only provisional views are ordered by their slot
+        if (
+          seenNow.seen !== "finalized" &&
+          p.seenContextSlot !== null &&
+          seenNow.contextSlot < p.seenContextSlot
+        )
+          return p;
         if (seenNow.seen === "finalized") {
           const set: Record<string, SQLInputValue> = {
             seen: "finalized",
@@ -686,6 +732,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
               now,
             );
           }
+          // the wallet has paid for this pack, by whatever road: its other Holds end, as they do on acceptance
+          if (p.payment === "unsigned") supersedeOthers(p.wallet, id, now);
           return get(id);
         }
         if (p.seen === seenNow.seen && p.seenErr === seenNow.err) return p;
@@ -786,14 +834,16 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     },
 
     /** The candidate's sending transaction is finalized and the Payment is paid. */
-    deliver(id: string, slot: number, now: number): boolean {
+    deliver(id: string, slot: number, now: number, signature: string): boolean {
+      // only the delivery that was read and checked: a newer candidate, or a disputed one, is not made final by it
       return tx(() =>
         update(
           id,
           { card: "delivered", delivered_slot: slot, delivered_at: now, holds_lock: 0 },
-          "card = 'candidate' AND payment = 'paid' AND resolution IS NULL",
+          "card = 'candidate' AND payment = 'paid' AND resolution IS NULL AND open_hold IS NULL AND open_signature = ?",
           "delivered",
           now,
+          [signature],
         ),
       );
     },
@@ -903,6 +953,11 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return tx(() => update(id, { open_hold: reason }, "open_hold IS NULL", "open-hold", now));
     },
 
+    /** The operator has looked: automatic handling of this Purchase's Card may go on. */
+    releaseOpening(id: string, now: number): boolean {
+      return tx(() => update(id, { open_hold: null }, "open_hold IS NOT NULL", "open-release", now));
+    },
+
     proofTried(id: string, nextAt: number, error: string | undefined, now: number): boolean {
       return tx(() =>
         update(
@@ -944,6 +999,8 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       ).map((r) => ({ id: String(r.id), signature: String(r.signature), endedAt: Number(r.t) }));
     },
 
+    count: () => Number(one("SELECT count(*) AS c FROM purchases")?.c ?? 0),
+
     /** How many Purchases were started since `since`: unsigned Holds included, which is what a flood would grow. */
     startedSince(since: number): number {
       return Number(one("SELECT count(*) AS c FROM purchases WHERE created_at >= ?", since)?.c ?? 0);
@@ -974,8 +1031,9 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     dueOpen(now: number): Purchase[] {
       return all(
         `SELECT * FROM purchases WHERE payment IN ('accepted','paid') AND card <> 'delivered' AND resolution IS NULL
-         AND open_hold IS NULL AND open_next_at <= ? ORDER BY open_from, rowid`,
+         AND open_hold IS NULL AND open_next_at <= ? AND open_from >= ? ORDER BY open_from, rowid`,
         now,
+        now - OPEN_FOR_MS,
       ).map(toPurchase);
     },
 

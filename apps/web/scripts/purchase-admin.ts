@@ -3,12 +3,14 @@
 //
 //   PURCHASE_ADMIN_DIR=<folder> pnpm exec tsx scripts/purchase-admin.ts adopt <payment signature>
 //   ...                                                              adopt-wallet <wallet> [RPC_URL=<rpc>]
-//   ...                                                              refund <purchase id> <refund signature> <note>
+//   ...                                                              record-refund <purchase id> <refund signature> <note>
 //   ...                                                              write-off <purchase id> <note>
 //
 // adopt: a finalized pack payment the server has no record of (or gave up on) becomes a paid Purchase and is opened.
 // adopt-wallet: every transaction of the wallet's USDC account is offered for adoption; the server keeps only pack
-// payments. refund / write-off: the operator's verdict on a paid pack Collector Crypt did not open.
+// payments. record-refund: notes a refund Collector Crypt already made (the server checks that transaction paid the
+// pack's amount back to the Player); it sends no money. write-off: the operator's verdict on a paid pack that was
+// neither opened nor refunded.
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -65,7 +67,15 @@ if (action === "adopt" && args[0]) {
         params: [token, { limit: 1000, commitment: "finalized", ...(before ? { before } : {}) }],
       }),
     });
-    const page = ((await res.json()) as { result?: { signature: string; err: unknown }[] }).result ?? [];
+    const answer = (await res.json().catch(() => undefined)) as
+      | { result?: { signature: string; err: unknown }[]; error?: { message: string } }
+      | undefined;
+    // a scan that could not read a page has not covered the wallet: it must fail, not report a short list
+    if (!res.ok || !answer || answer.error || !Array.isArray(answer.result)) {
+      console.error(`the RPC did not return the wallet's transactions (${res.status} ${answer?.error?.message ?? ""}); nothing can be concluded, run it again`);
+      process.exit(1);
+    }
+    const page = answer.result;
     for (const entry of page.filter((e) => e.err === null)) {
       offered++;
       const result = await send({ action: "adopt", signature: entry.signature });
@@ -78,11 +88,11 @@ if (action === "adopt" && args[0]) {
     before = page.at(-1)?.signature;
   }
   console.log(`offered ${offered} transactions; ${adopted} are pack payments the server now holds`);
-} else if (action === "refund" && args[0] && args[1] && args[2]) {
+} else if (action === "record-refund" && args[0] && args[1] && args[2]) {
   console.log(await send({ action: "refund", purchase: args[0], signature: args[1], note: args.slice(2).join(" ") }));
 } else if (action === "write-off" && args[0] && args[1]) {
   console.log(await send({ action: "write-off", purchase: args[0], note: args.slice(1).join(" ") }));
 } else {
-  console.error("usage: purchase-admin.ts adopt <signature> | adopt-wallet <wallet> | refund <purchase> <signature> <note> | write-off <purchase> <note>");
+  console.error("usage: purchase-admin.ts adopt <signature> | adopt-wallet <wallet> | record-refund <purchase> <signature> <note> | write-off <purchase> <note>");
   process.exit(2);
 }

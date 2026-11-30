@@ -423,9 +423,13 @@ export function CardsScreen() {
           </div>
         ) : !yours ? (
           error ? (
-            <p className="muted" aria-live="polite">
-              {error}
-            </p>
+            <>
+              {/* what the server knows from this wallet's packs does not depend on the read that failed */}
+              {fromPacks}
+              <p className="muted" aria-live="polite">
+                {error}
+              </p>
+            </>
           ) : (
             <SkeletonFromLastVisit wallet={wallet.address} />
           )

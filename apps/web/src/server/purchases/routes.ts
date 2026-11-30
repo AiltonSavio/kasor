@@ -15,7 +15,8 @@ const ID = /^[0-9a-f]{32}$/;
 export type PackRouteDeps = {
   network: Network;
   ccApi: string;
-  purchases: () => { service: PurchaseService } | { paused: string };
+  /** "sell" for starting a purchase; "read" for what is already recorded, which a pause on new sales does not hide. */
+  purchases: (use?: "sell" | "read") => { service: PurchaseService } | { paused: string };
   fetchFn?: typeof fetch;
   now?: () => number;
 };
@@ -30,6 +31,8 @@ function clientIp(request: Request): string {
 }
 
 async function readBody(request: Request): Promise<{ text: string } | { status: number }> {
+  // refused on its declared size before a byte is read; the check after reading covers a body that lied
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return { status: 413 };
   const text = await request.text();
   return Buffer.byteLength(text) > MAX_BODY_BYTES ? { status: 413 } : { text };
 }
@@ -111,7 +114,10 @@ export function createPackRoutes(deps: PackRouteDeps) {
       try {
         bytes = new Uint8Array(Buffer.from(signed, "base64"));
         const hash = messageHashOf(bytes);
-        if ((issuedSales.get(hash) ?? 0) >= now() - SALE_MS) saleHash = hash;
+        // a Purchase's bytes are never a sale, whatever else returned them
+        const pack = deps.purchases("read");
+        const isPurchase = "service" in pack && pack.service.isPurchase(hash);
+        if (!isPurchase && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS) saleHash = hash;
       } catch {
         // the service refuses it
       }
@@ -165,7 +171,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
 
     /** `GET /api/purchases?wallet=&network=[&before=<deliveredAt>:<id>]` */
     async list(request: Request): Promise<Response> {
-      const p = deps.purchases();
+      const p = deps.purchases("read");
       if ("paused" in p) return paused();
       const tooMany = limited(readLimit, request);
       if (tooMany) return tooMany;
@@ -183,7 +189,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
 
     /** `GET /api/purchases/<id>?network=` */
     async byId(id: string, request: Request): Promise<Response> {
-      const p = deps.purchases();
+      const p = deps.purchases("read");
       if ("paused" in p) return paused();
       const tooMany = limited(readLimit, request);
       if (tooMany) return tooMany;
@@ -196,8 +202,10 @@ export function createPackRoutes(deps: PackRouteDeps) {
 
     /** `POST /api/purchases/cancel {id, network}` with the holder key in `x-kasor-holder` */
     async cancel(request: Request): Promise<Response> {
-      const p = deps.purchases();
+      const p = deps.purchases("read");
       if ("paused" in p) return paused();
+      const tooMany = limited(submitLimit, request);
+      if (tooMany) return tooMany;
       const read = await readBody(request);
       const body = "text" in read ? parse(read.text) : undefined;
       if (!body) return json(400, { error: "The request is not JSON.", code: "BAD_REQUEST" });

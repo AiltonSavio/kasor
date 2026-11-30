@@ -97,7 +97,11 @@ export async function checkPackMessage(
   if (message.version !== "legacy") return no("the message is not a legacy message");
   const accounts = message.staticAccounts as readonly string[];
   const { header, instructions } = message;
-  if (header.numSignerAccounts !== 2 || decoded.signatures.length !== 2) {
+  if (
+    header.numSignerAccounts !== 2 ||
+    header.numReadonlySignerAccounts !== 1 ||
+    decoded.signatures.length !== 2
+  ) {
     return no("the required signers are not exactly the fee payer and the Player");
   }
   const [[feePayer, feePayerSignature], [player, playerSignature]] = decoded.signatures as [
@@ -122,6 +126,12 @@ export async function checkPackMessage(
   const [budgetA, memoIx, transferIx, budgetB] = instructions;
   if (budgetA?.accountIndices?.length || budgetB?.accountIndices?.length || memoIx?.accountIndices?.length) {
     return no("a compute budget or memo instruction names accounts");
+  }
+
+  // set-compute-unit-limit (2, u32) first, set-compute-unit-price (3, u64) last, as captured
+  const [limitData, priceData] = [budgetA?.data ?? new Uint8Array(), budgetB?.data ?? new Uint8Array()];
+  if (limitData.length !== 5 || limitData[0] !== 2 || priceData.length !== 9 || priceData[0] !== 3) {
+    return no("a compute budget instruction is not the one a pack carries");
   }
 
   const memoText = Buffer.from(memoIx?.data ?? new Uint8Array()).toString("utf8");

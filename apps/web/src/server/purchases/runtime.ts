@@ -81,6 +81,10 @@ export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): 
     const check = copy.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
     if (check.integrity_check !== "ok")
       throw new Error(`the backup failed its check: ${check.integrity_check}`);
+    // nothing is ever deleted, so a copy with fewer Purchases than the file is not a copy of it
+    const copied = Number((copy.prepare("SELECT count(*) AS c FROM purchases").get() as { c: number }).c);
+    if (copied < store.count())
+      throw new Error(`the backup holds ${copied} purchases, the file ${store.count()}`);
   } finally {
     copy.close();
   }
@@ -106,12 +110,23 @@ function journalTo(dir: string | undefined) {
   };
 }
 
+function sameHost(a: string, b: string): boolean {
+  try {
+    return new URL(a).host === new URL(b).host;
+  } catch {
+    return true;
+  }
+}
+
 /** Why packs cannot be sold from this environment, or undefined when everything a sale needs is set. */
 export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string | undefined {
   if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
   if (network === "mainnet") {
     if (!env.PURCHASE_RPC_URL) return "PURCHASE_RPC_URL is not set";
     if (!env.PURCHASE_RPC_URL_2) return "PURCHASE_RPC_URL_2 is not set";
+    if (sameHost(env.PURCHASE_RPC_URL, env.PURCHASE_RPC_URL_2)) {
+      return "PURCHASE_RPC_URL_2 is the same provider as PURCHASE_RPC_URL";
+    }
     if (!env.PURCHASE_BACKUP_DIR) return "PURCHASE_BACKUP_DIR is not set";
     if (env.PURCHASE_OPENER === "off" || env.PURCHASE_FORWARD === "off")
       return "a test switch is set on mainnet";
@@ -179,11 +194,18 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     const proofs = [proofRpc("first", rpcUrl)];
     if (env.PURCHASE_RPC_URL_2) proofs.push(proofRpc("second", env.PURCHASE_RPC_URL_2));
     const chain = solanaChain(rpcUrl, proofs);
+    // Every provider must serve this network's cluster. No answer is not a yes: until each has answered, nothing is sold
+    // and no verdict is written; a wrong answer raises an alert.
     const checkCluster = async () => {
-      const genesis = await chain.genesisHash().catch(() => undefined);
-      if (genesis === undefined) return; // no answer says nothing about the cluster
-      running.paused = genesis === GENESIS[NETWORK] ? undefined : "the RPC is not on this network's cluster";
-      if (running.paused) alertLine("genesis-mismatch", { network: NETWORK });
+      const answers = await Promise.all(proofs.map((rpc) => rpc.genesisHash?.().catch(() => undefined)));
+      if (answers.some((g) => g !== undefined && g !== GENESIS[NETWORK])) {
+        running.paused = "an RPC is not on this network's cluster";
+        alertLine("genesis-mismatch", { network: NETWORK });
+      } else if (answers.some((g) => g === undefined)) {
+        running.paused = running.paused ?? "the RPC has not confirmed its cluster yet";
+      } else {
+        running.paused = undefined;
+      }
     };
     await checkCluster();
 
@@ -198,6 +220,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       alert: alertLine,
       journal: journalTo(backupDir),
       windowMs: WINDOW_SECS * 1000,
+      genesisHash: GENESIS[NETWORK],
       forwardOff: env.PURCHASE_FORWARD === "off",
       openerOff: env.PURCHASE_OPENER === "off",
       cc: collectorCrypt(CC_API),
@@ -208,8 +231,21 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     every(running, "chain", 1000, async () => {
       if (!running.paused) await service.tickChain();
     });
-    every(running, "forward", 500, () => service.tickForward());
-    every(running, "open", 500, () => service.tickOpen());
+    // these two keep their own count of calls in flight, so a pass does not wait for the one before it
+    for (const [lane, tick] of [
+      ["forward", () => service.tickForward()],
+      ["open", () => service.tickOpen()],
+    ] as const) {
+      running.timers.push(
+        setInterval(() => {
+          void tick().catch((error) =>
+            console.error(
+              JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) }),
+            ),
+          );
+        }, 500),
+      );
+    }
     every(running, "proof", 2000, async () => {
       if (!running.paused) await service.tickProof();
     });
@@ -237,10 +273,11 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
 }
 
 /** The service, or the reason packs are paused. Routes answer 503 PACKS_PAUSED for the latter. */
-export function purchases(): { service: PurchaseService } | { paused: string } {
+export function purchases(use: "sell" | "read" = "sell"): { service: PurchaseService } | { paused: string } {
   const running = slot[KEY];
   if (!running) return { paused: "the purchase service has not started" };
-  if (running.paused || !running.service)
+  // what is already recorded can always be read and settled; only starting new purchases needs every check to pass
+  if (!running.service || (running.paused && use === "sell"))
     return { paused: running.paused ?? "the purchase service is not running" };
   return { service: running.service };
 }

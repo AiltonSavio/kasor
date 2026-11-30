@@ -242,6 +242,19 @@ describe("shapes the API never returned", () => {
     if (!result.ok) expect(result.reason).toMatch(reason);
   });
 
+  it("S18: refuses a pack whose compute budget instructions are not the two a pack carries", async () => {
+    const t = await built({
+      change: (ixs) =>
+        [{ ...ixs[0], data: Uint8Array.from([1, 0, 0, 0, 0]) }, ixs[1], ixs[2], ixs[3]] as Instruction[],
+    });
+    const result = await checkIssuedPack(t.bytes, MEMO_TEXT, t.template, {
+      player: t.player,
+      price: 50_000_000,
+    });
+    expect(result).toMatchObject({ ok: false });
+    if (!result.ok) expect(result.reason).toMatch(/compute budget/);
+  });
+
   it("refuses to hand out a pack the Player has already signed", async () => {
     const t = await built({ playerSigns: true });
     const result = await checkIssuedPack(t.bytes, MEMO_TEXT, t.template, {

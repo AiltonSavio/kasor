@@ -204,6 +204,55 @@ const steps: Record<string, () => Promise<void>> = {
     }
   },
 
+  /**
+   * For a server started with PURCHASE_FORWARD=off, which stands for a server killed between accepting a payment and
+   * its first forward: the payment is accepted, nothing is sent, and the Purchase is named for `await-expired`.
+   */
+  async "accept-only"() {
+    const r = await reserve("check-phone");
+    if ("refused" in r) throw new Error("a purchase is already open for this wallet");
+    const s = await call("/api/cc/submitTransaction", {
+      method: "POST",
+      body: JSON.stringify({ signedTransaction: await sign(r.transaction), network: "devnet" }),
+    });
+    check("the signed payment is accepted", s.status === 202);
+    await sleep(8000);
+    const held = await byId(r.purchase.id);
+    check("accepted, and not seen on chain: nothing was sent", held.payment === "accepted" && held.chain.seen === "none", held.signature);
+    console.log(`PURCHASE ${r.purchase.id} ${held.signature} at ${new Date().toISOString()}`);
+  },
+
+  /** After the restart: the payment's bytes are dead. The server must prove that, and the chain must not have it. */
+  async "await-expired"() {
+    const id = process.argv[3] ?? "";
+    const before = await byId(id);
+    check("the accepted payment survived the restart", before?.payment === "accepted" && before.locksWallet, before?.payment);
+    const done = await follow(id, (v) => v.payment !== "accepted", 420, "the server reached a verdict");
+    check("the server proved the payment expired", done.payment === "expired", done.payment);
+    check("the wallet lock is released", done.locksWallet === false);
+    const rpc = await fetch("https://api.devnet.solana.com", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "getSignatureStatuses",
+        params: [[done.signature], { searchTransactionHistory: true }],
+      }),
+    });
+    const status = ((await rpc.json()) as { result: { value: unknown[] } }).result.value[0];
+    check("the chain has no such payment (asked of the public RPC, not the server's)", status === null, JSON.stringify(status));
+    const next = await reserve("check-phone");
+    check("Rip is available again", !("refused" in next));
+    if (!("refused" in next)) {
+      await call("/api/purchases/cancel", {
+        method: "POST",
+        holder: "check-phone",
+        body: JSON.stringify({ id: next.purchase.id, network: "devnet" }),
+      });
+    }
+  },
+
   async refuse() {
     const stray = await call("/api/cc/submitTransaction", {
       method: "POST",
@@ -271,7 +320,7 @@ const steps: Record<string, () => Promise<void>> = {
     });
     check(
       "the laptop's approval, given after the phone's Card arrived, is not sent",
-      late.status === 409 && (late.body.code === "HOLD_OVER" || late.body.code === "EXPIRED_BYTES"),
+      late.status === 409 && late.body.code === "HOLD_OVER",
       `${late.body.code}: ${late.body.error}`,
     );
     await sleep(10_000);

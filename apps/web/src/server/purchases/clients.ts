@@ -61,6 +61,7 @@ export function proofRpc(name: string, url: string, fetchFn: typeof fetch = fetc
   const call = jsonRpc(url, fetchFn);
   return {
     host: name,
+    genesisHash: () => call<string>("getGenesisHash", []),
     finalizedSlot: () => call<number>("getSlot", [{ commitment: "finalized" }]),
     blocks: (from, to) => call<number[]>("getBlocks", [from, to, { commitment: "finalized" }]),
     async block(slot, withSignatures, commitment) {
@@ -131,14 +132,16 @@ export function solanaChain(
         signature,
         { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 },
       ]);
-      if (!r) return null;
+      // without its outcome a transaction is not known to have succeeded: it is not offered for adoption
+      if (!r?.meta) return null;
       return {
         transaction: r.transaction[0],
         slot: r.slot,
         blockTime: r.blockTime ?? 0,
-        err: r.meta?.err != null,
+        err: r.meta.err !== null,
       };
     },
     proofRpcs: () => proofs,
+    proofRpcFor: (rpcUrl) => proofRpc("operator", rpcUrl, fetchFn),
   };
 }

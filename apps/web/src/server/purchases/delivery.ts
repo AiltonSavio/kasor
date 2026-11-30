@@ -16,6 +16,9 @@ const MEMO = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 /** Core's Transfer with no compression proof, as base58: the only data seen on a delivery. */
 const CORE_TRANSFER_DATA = "24o";
 
+/** Token Metadata's Transfer of one token, as base58: the only data seen on a pNFT delivery. */
+const PNFT_TRANSFER_DATA = "D9kCuD4PTuQuyCK";
+
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;
@@ -67,6 +70,8 @@ export function checkDelivery(tx: unknown, expected: DeliveryExpectation): Deliv
     return { ok: true, slot: root.slot };
   }
   if (transfer?.programId === TOKEN_METADATA) {
+    if (transfer.data !== PNFT_TRANSFER_DATA)
+      return no("the token instruction is not the transfer seen on a delivery", true);
     if (!accounts.includes(expected.card)) return no("the transfer moves another Card");
     const holds = (balances: unknown) =>
       list(balances)

@@ -87,3 +87,8 @@ export function leftTheWallet(read: {
   if (read.deliveredAgoMs < SETTLED_MS || read.owner === undefined) return false;
   return read.owner !== read.wallet && read.loanPlayer !== read.wallet;
 }
+
+/** The server lists this Card with its delivery final: what moves money with it may go ahead. */
+export function cardFinal(purchases: readonly PurchaseView[] | undefined, card: string): boolean {
+  return (purchases ?? []).some((p) => p.card?.address === card && p.card.final);
+}

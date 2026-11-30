@@ -19,7 +19,7 @@ import type { Pack } from "@/lib/packs";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
-import { cardArriving } from "@/lib/purchaseWords";
+import { cardArriving, cardFinal } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
@@ -74,7 +74,7 @@ export function OwnedCard({
   const { wallet, openConnect } = useWallet();
   // Straight after a rip the Card's delivery is confirmed but not final for a few seconds: Sell and Borrow wait for it.
   const { purchases } = usePurchases(wallet?.address);
-  const arriving = cardArriving(purchases, reveal.card.address);
+
   const router = useRouter();
   const [limits, setLimits] = useState<LimitsRead>();
   const [sheet, setSheet] = useState(false);
@@ -83,6 +83,11 @@ export function OwnedCard({
   // Set once when this Card's screen opens straight after its rip (the purchase leaves a one-time flag); it holds while the
   // ticket opens and closes, so the three choices are still there when the Player comes back.
   const [justRipped, setJustRipped] = useState(false);
+  // A Card that came straight from the rip needs the server's word that its delivery is final before Sell or Borrow; a
+  // Card opened any other way waits only while the server lists it as still arriving.
+  const arriving = justRipped
+    ? !cardFinal(purchases, reveal.card.address)
+    : cardArriving(purchases, reveal.card.address);
   useEffect(() => {
     if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
   }, [reveal.card.address, wallet?.address]);
