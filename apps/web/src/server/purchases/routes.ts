@@ -31,10 +31,24 @@ function clientIp(request: Request): string {
 }
 
 async function readBody(request: Request): Promise<{ text: string } | { status: number }> {
-  // refused on its declared size before a byte is read; the check after reading covers a body that lied
+  // refused on its declared size before a byte is read, and cut off at the cap while reading: a body with no declared
+  // size, or one that lied, never fills memory
   if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return { status: 413 };
-  const text = await request.text();
-  return Buffer.byteLength(text) > MAX_BODY_BYTES ? { status: 413 } : { text };
+  const reader = request.body?.getReader();
+  if (!reader) return { text: "" };
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return { status: 413 };
+    }
+    chunks.push(value);
+  }
+  return { text: Buffer.concat(chunks).toString("utf8") };
 }
 
 function parse(text: string): Record<string, unknown> | undefined {

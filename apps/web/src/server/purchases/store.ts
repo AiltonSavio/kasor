@@ -1,5 +1,5 @@
 // The Purchase record (ticket 61): one SQLite file per network, owned by one process. A Purchase carries three facts that
-// each only move forward (the Hold, the Payment, the Card); the triggers in SCHEMA refuse every other move, so no caller
+// each only move forward (the Hold, the Payment, the Card); the triggers in TRIGGERS refuse every other move, so no caller
 // can write a state the design does not allow. Every method is one synchronous transaction.
 import { randomBytes } from "node:crypto";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
@@ -105,7 +105,7 @@ export type CardInput = {
 export type Observation = { seen: Seen; err: boolean; contextSlot: number; slot?: number };
 export type Proof = {
   kind: "run" | "orphan";
-  originSlot?: number;
+  originSlot: number;
   lastSlot: number;
   lastHash: string;
   rpc: string;
@@ -134,7 +134,7 @@ export type PurchaseEvent = {
   cause: string;
 };
 
-const SCHEMA = `
+const TABLES = `
 CREATE TABLE meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
 INSERT INTO meta VALUES ('seq', 0);
 
@@ -225,6 +225,10 @@ CREATE INDEX events_by_purchase ON purchase_events (purchase_id, version);
 
 CREATE TABLE admin_commands (id TEXT PRIMARY KEY, at INTEGER NOT NULL, result TEXT NOT NULL);
 
+`;
+
+/** The rules, installed afresh at every open: they are code, and a file made by older code gets today's rules. */
+const TRIGGERS = `
 CREATE TRIGGER purchases_never_deleted BEFORE DELETE ON purchases
 BEGIN SELECT RAISE(ABORT, 'purchases are never deleted'); END;
 CREATE TRIGGER events_never_deleted BEFORE DELETE ON purchase_events
@@ -283,8 +287,8 @@ WHEN NEW.payment = 'accepted' AND OLD.payment <> 'accepted'
 BEGIN SELECT RAISE(ABORT, 'accepted payment needs a live hold, signed bytes and the wallet lock'); END;
 
 CREATE TRIGGER expired_needs_proof BEFORE UPDATE ON purchases
-WHEN NEW.payment = 'expired' AND (NEW.proof_kind IS NULL OR NEW.proof_last_slot IS NULL OR NEW.proof_last_hash IS NULL
-  OR NEW.proof_rpc IS NULL)
+WHEN NEW.payment = 'expired' AND (NEW.proof_kind IS NULL OR NEW.proof_origin_slot IS NULL OR NEW.proof_last_slot IS NULL
+  OR NEW.proof_last_hash IS NULL OR NEW.proof_rpc IS NULL)
 BEGIN SELECT RAISE(ABORT, 'expired needs a proof'); END;
 
 CREATE TRIGGER lock_only_by_acceptance BEFORE UPDATE ON purchases
@@ -419,7 +423,13 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     if (version > SCHEMA_VERSION)
       throw new Error(`the purchase file was written by newer code (version ${version})`);
     db.exec("BEGIN EXCLUSIVE");
-    if (version === 0) db.exec(`${SCHEMA}; PRAGMA user_version = ${SCHEMA_VERSION};`);
+    if (version === 0) db.exec(`${TABLES}; PRAGMA user_version = ${SCHEMA_VERSION};`);
+    for (const row of db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").all() as {
+      name: string;
+    }[]) {
+      db.exec(`DROP TRIGGER "${row.name}"`);
+    }
+    db.exec(TRIGGERS);
     db.exec("COMMIT");
     const other = db.prepare("SELECT network FROM purchases WHERE network <> ? LIMIT 1").get(network) as
       | { network: string }
@@ -649,6 +659,24 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     },
 
     /**
+     * Why these bytes would be refused right now, or undefined when `accept` would take them. Read-only, and synchronous:
+     * a caller that goes straight on to `accept` with nothing awaited in between gets the same answer from it.
+     */
+    acceptRefusal(messageHash: string, now: number): "HOLD_OVER" | "PURCHASE_OPEN" | undefined {
+      const row = one("SELECT * FROM purchases WHERE message_hash = ?", messageHash);
+      if (!row) return undefined;
+      const p = toPurchase(row);
+      if (p.payment !== "unsigned") return undefined;
+      if (p.hold !== "live" || (p.handedAt ?? 0) <= now - HOLD_MS) return "HOLD_OVER";
+      const lock = one(
+        "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
+        network,
+        p.wallet,
+      );
+      return lock ? "PURCHASE_OPEN" : undefined;
+    },
+
+    /**
      * Signed bytes arrive. One transaction decides: a replay gets the truth, a first acceptance takes the Wallet lock and
      * ends every other Hold of the wallet, anything else is refused and nothing is written.
      */
@@ -731,9 +759,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
               p.payment === "expired" ? "chain-paid-after-expired" : "chain-paid",
               now,
             );
+            // the wallet has paid for this pack, by whatever road: its other Holds end, as they do on acceptance.
+            // A payment that failed ends nothing: the wallet's other approvals are still good.
+            if (p.payment === "unsigned") supersedeOthers(p.wallet, id, now);
           }
-          // the wallet has paid for this pack, by whatever road: its other Holds end, as they do on acceptance
-          if (p.payment === "unsigned") supersedeOthers(p.wallet, id, now);
           return get(id);
         }
         if (p.seen === seenNow.seen && p.seenErr === seenNow.err) return p;
@@ -757,7 +786,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
             payment: "expired",
             holds_lock: 0,
             proof_kind: proof.kind,
-            proof_origin_slot: proof.originSlot ?? null,
+            proof_origin_slot: proof.originSlot,
             proof_last_slot: proof.lastSlot,
             proof_last_hash: proof.lastHash,
             proof_rpc: proof.rpc,

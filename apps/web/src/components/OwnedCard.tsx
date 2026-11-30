@@ -19,7 +19,7 @@ import type { Pack } from "@/lib/packs";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
-import { cardArriving, cardFinal } from "@/lib/purchaseWords";
+import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
@@ -85,9 +85,7 @@ export function OwnedCard({
   const [justRipped, setJustRipped] = useState(false);
   // A Card that came straight from the rip needs the server's word that its delivery is final before Sell or Borrow; a
   // Card opened any other way waits only while the server lists it as still arriving.
-  const arriving = justRipped
-    ? !cardFinal(purchases, reveal.card.address)
-    : cardArriving(purchases, reveal.card.address);
+  const arriving = moneyMustWait(purchases, reveal.card.address, justRipped);
   useEffect(() => {
     if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
   }, [reveal.card.address, wallet?.address]);

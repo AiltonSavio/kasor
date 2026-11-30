@@ -320,6 +320,47 @@ describe("review round 1", () => {
   });
 });
 
+describe("review round 2", () => {
+  it("N3: a payment that finalized with an error ends none of the wallet's other Holds", () => {
+    const phone = live(ANA, PHONE);
+    const laptop = live(ANA, LAPTOP);
+    finalized(phone.id, T0 + 2000, true);
+    expect(store.get(phone.id)?.payment).toBe("failed");
+    expect(store.get(laptop.id)?.hold).toBe("live");
+    expect(store.accept(laptop.messageHash, "signed-laptop", true, T0 + 3000).kind).toBe("accepted");
+  });
+
+  it("N4: a file made by older code gets today's rules when it is opened", () => {
+    const h = accepted();
+    store.unsafeExec("DROP TRIGGER payment_moves; DROP TRIGGER purchases_never_deleted;");
+    store.close();
+    store = openPurchaseStore({ file, network: "devnet" });
+    expect(
+      raw(`UPDATE purchases SET payment='unsigned', holds_lock=0, version=version+1 WHERE id='${h.id}'`),
+    ).toMatch(/payment|lock/);
+    expect(raw(`DELETE FROM purchases WHERE id='${h.id}'`)).toMatch(/deleted/);
+  });
+
+  it("14: expired cannot be written without the origin block's slot", () => {
+    const h = accepted();
+    expect(
+      raw(
+        `UPDATE purchases SET payment='expired', holds_lock=0, proof_kind='run', proof_last_slot=1, proof_last_hash='h', proof_rpc='r', version=version+1 WHERE id='${h.id}'`,
+      ),
+    ).toMatch(/proof/);
+  });
+
+  it("N7: says before the journal is written why bytes would be refused, and nothing when they would be taken", () => {
+    const phone = live(ANA, PHONE);
+    const laptop = live(ANA, LAPTOP);
+    expect(store.acceptRefusal(phone.messageHash, T0 + 1000)).toBeUndefined();
+    expect(store.acceptRefusal(phone.messageHash, T0 + HOLD_MS + 1)).toBe("HOLD_OVER");
+    store.accept(phone.messageHash, "signed", true, T0 + 1000);
+    expect(store.acceptRefusal(laptop.messageHash, T0 + 2000)).toBe("HOLD_OVER"); // superseded
+    expect(store.acceptRefusal(phone.messageHash, T0 + 2000)).toBeUndefined(); // a replay: accept answers it
+  });
+});
+
 describe("what the chain says", () => {
   it("makes only a finalized read final, and keeps a provisional one provisional", () => {
     const h = accepted();

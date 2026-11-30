@@ -133,6 +133,27 @@ describe("the pack routes", () => {
     expect(calls).toEqual([]);
   });
 
+  it("19: stops reading a body with no declared size once it passes 16 KB", async () => {
+    const { routes, calls } = setup();
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent++;
+        controller.enqueue(new TextEncoder().encode("x".repeat(8192)));
+        if (sent > 200) controller.close();
+      },
+    });
+    const request = new Request("http://localhost/api/cc/submitTransaction", {
+      method: "POST",
+      headers: { "x-forwarded-for": "10.0.0.9" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect((await routes.cc("submitTransaction", request)).status).toBe(413);
+    expect(sent).toBeLessThan(10);
+    expect(calls).toEqual([]);
+  });
+
   it("limits reservations to 10 a minute from one address", async () => {
     const { routes } = setup();
     const statuses: number[] = [];

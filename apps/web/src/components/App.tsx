@@ -6,7 +6,14 @@ import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claim";
-import { describeError, nextInCategory, refusalMessage, ripPack } from "@/lib/flow";
+import {
+  awaitVerdict,
+  describeError,
+  nextInCategory,
+  PackStillOpening,
+  refusalMessage,
+  ripPack,
+} from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
@@ -224,6 +231,13 @@ export function App({
         void loadPacks();
       } else {
         setError(describeError(e));
+        // The rip stopped waiting, the server did not: when it reaches a verdict the page says so.
+        if (e instanceof PackStillOpening) {
+          void awaitVerdict(e.purchaseId).then((sentence) => {
+            if (sentence) setError(sentence);
+            refreshPurchases(wallet.address);
+          });
+        }
       }
     } finally {
       refreshPurchases(wallet.address);

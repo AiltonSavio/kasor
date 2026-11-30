@@ -4,6 +4,7 @@ import {
   cardArriving,
   leftTheWallet,
   mergePurchases,
+  moneyMustWait,
   purchaseNotice,
   serverCards,
   unfinishedPurchase,
@@ -116,5 +117,22 @@ describe("when a Card the server delivered stops being listed from the pack", ()
     expect(leftTheWallet({ ...base, owner: "CustodyAccount", loanPlayer: "Ana" })).toBe(false);
     // straight after the delivery a node that has not caught up still shows the machine as owner
     expect(leftTheWallet({ ...base, deliveredAgoMs: 20_000 })).toBe(false);
+  });
+});
+
+describe("when Sell and Borrow must wait (review round 2: 9 and N2)", () => {
+  it("while the server has not answered, on any Card", () => {
+    expect(moneyMustWait(undefined, CARD, false)).toBe(true);
+  });
+  it("while any delivery of this Card is not final, even if an older Purchase delivered the same Card", () => {
+    expect(moneyMustWait([withCard(), withCard("https://x/a", false)], CARD, true)).toBe(true);
+    expect(moneyMustWait([withCard(), withCard("https://x/a", false)], CARD, false)).toBe(true);
+  });
+  it("for a Card straight from the rip, until the server lists it as final", () => {
+    expect(moneyMustWait([], CARD, true)).toBe(true);
+    expect(moneyMustWait([withCard()], CARD, true)).toBe(false);
+  });
+  it("not for a Card the server knows nothing about, opened from Your Cards", () => {
+    expect(moneyMustWait([], CARD, false)).toBe(false);
   });
 });

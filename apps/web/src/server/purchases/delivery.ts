@@ -73,6 +73,10 @@ export function checkDelivery(tx: unknown, expected: DeliveryExpectation): Deliv
     if (transfer.data !== PNFT_TRANSFER_DATA)
       return no("the token instruction is not the transfer seen on a delivery", true);
     if (!accounts.includes(expected.card)) return no("the transfer moves another Card");
+    // both lists must be there: an answer without them says nothing about who held the Card before
+    if (!Array.isArray(meta.preTokenBalances) || !Array.isArray(meta.postTokenBalances)) {
+      return no("the sending transaction came without its token balances");
+    }
     const holds = (balances: unknown) =>
       list(balances)
         .map(obj)

@@ -51,6 +51,8 @@ type Running = {
   service?: PurchaseService;
   store?: PurchaseStore;
   paused?: string;
+  /** The chain reader's own provider has confirmed it serves this network. */
+  readerOk?: boolean;
   timers: ReturnType<typeof setInterval>[];
 };
 const KEY = Symbol.for("kasor.purchases");
@@ -198,6 +200,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     // and no verdict is written; a wrong answer raises an alert.
     const checkCluster = async () => {
       const answers = await Promise.all(proofs.map((rpc) => rpc.genesisHash?.().catch(() => undefined)));
+      // The first provider is the one the chain reader uses. While it is on the right cluster, payments already made
+      // are still read and their packs opened, whatever a second provider says or fails to say.
+      if (answers[0] !== undefined) running.readerOk = answers[0] === GENESIS[NETWORK];
       if (answers.some((g) => g !== undefined && g !== GENESIS[NETWORK])) {
         running.paused = "an RPC is not on this network's cluster";
         alertLine("genesis-mismatch", { network: NETWORK });
@@ -229,7 +234,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     running.service = service;
 
     every(running, "chain", 1000, async () => {
-      if (!running.paused) await service.tickChain();
+      if (running.readerOk) await service.tickChain();
     });
     // these two keep their own count of calls in flight, so a pass does not wait for the one before it
     for (const [lane, tick] of [

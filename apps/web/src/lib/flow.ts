@@ -98,6 +98,9 @@ export const NOT_SENT = "Kasor did not send this payment.";
 export const NOTHING_PAID = "Nothing was paid. Your pack was not bought.";
 /** What a Player reads when the rip stops waiting for a pack the server is still opening. */
 export const STILL_OPENING = "Your pack is still opening. It will appear in Your Cards.";
+/** What a Player reads when the server never answered the submit: no promise either way. */
+export const UNCONFIRMED =
+  "We could not confirm this payment yet. Check Your Cards in a moment before you try again.";
 const LAST_STILL_OPENING = "Your last pack is still opening.";
 const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
 const PRICE_CHANGED = "This pack's price has changed. Reload the page and try again.";
@@ -105,8 +108,12 @@ const PACKS_PAUSED = "Packs are paused for a moment. Nothing was paid. Try again
 
 /** The rip stopped waiting, but the purchase goes on: the server opens the pack and Your Cards will show it. */
 export class PackStillOpening extends Error {
-  constructor(readonly purchaseId: string) {
-    super(STILL_OPENING);
+  /** `unconfirmed`: the server never answered the submit, so it is not known whether it holds the payment at all. */
+  constructor(
+    readonly purchaseId: string,
+    readonly unconfirmed = false,
+  ) {
+    super(unconfirmed ? UNCONFIRMED : STILL_OPENING);
     this.name = "PackStillOpening";
   }
 }
@@ -132,6 +139,8 @@ const asJson = (v: unknown): Json => (typeof v === "object" && v !== null ? (v a
 async function packApi(
   path: string,
   init?: { method: "POST"; body: unknown },
+  /** The server may take 20 s for Collector Crypt alone when it reserves; every other call answers from its own record. */
+  timeoutMs = 15_000,
 ): Promise<{ status: number; body: Json }> {
   const res = await fetch(path, {
     method: init?.method ?? "GET",
@@ -139,7 +148,7 @@ async function packApi(
     body: init ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
     // a stalled answer must not hold the rip past its own deadline
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   return { status: res.status, body: asJson(await res.json().catch(() => ({}))) };
 }
@@ -172,16 +181,20 @@ export async function ripPack(
   onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string; purchaseId: string }> {
   onStage("paying");
-  const reserved = await packApi("/api/cc/generatePack", {
-    method: "POST",
-    body: {
-      playerAddress: wallet.address,
-      packType: pack.code,
-      price: String(Math.round(pack.price * 1_000_000)),
-      network: NETWORK,
-      attempt: crypto.randomUUID(),
+  const reserved = await packApi(
+    "/api/cc/generatePack",
+    {
+      method: "POST",
+      body: {
+        playerAddress: wallet.address,
+        packType: pack.code,
+        price: String(Math.round(pack.price * 1_000_000)),
+        network: NETWORK,
+        attempt: crypto.randomUUID(),
+      },
     },
-  });
+    45_000,
+  );
   const transaction = reserved.body.transaction;
   const purchase = reserved.body.purchase as PurchaseView | undefined;
   if (reserved.status !== 200 || typeof transaction !== "string" || !purchase) {
@@ -223,7 +236,7 @@ export async function ripPack(
     }
     // Still no clear answer: the payment may have been taken. Nothing is cancelled and nothing is denied; the server's
     // record decides, and the Player is told where the pack will appear.
-    if (attempt >= 4) throw new PackStillOpening(purchase.id);
+    if (attempt >= 4) throw new PackStillOpening(purchase.id, true);
     await sleep(1000);
   }
   ripMark("submitted");
@@ -436,4 +449,25 @@ export function nextInCategory(list: readonly Pack[], code: string): Pack | unde
   if (!from) return undefined;
   const same = list.filter((p) => p.category.id === from.category.id && p.code !== code);
   return same.find((p) => p.price >= from.price) ?? same.at(-1);
+}
+
+/**
+ * After a rip stopped waiting: keeps reading the Purchase until the server has a verdict or a Card, so a Player who stays
+ * on the page still reads "Nothing was paid" when a payment never landed. Resolves with that sentence, or undefined when
+ * the pack opened or the watch ran out.
+ */
+export async function awaitVerdict(
+  purchaseId: string,
+  forMs = 20 * 60_000,
+  everyMs = 5000,
+): Promise<string | undefined> {
+  const deadline = Date.now() + forMs;
+  while (Date.now() < deadline) {
+    const view = await purchaseById(purchaseId).catch(() => undefined);
+    if (view?.payment === "failed" || view?.payment === "expired") return NOTHING_PAID;
+    if (view?.card || view?.resolution || (view?.payment === "unsigned" && view.hold !== "live"))
+      return undefined;
+    await sleep(everyMs);
+  }
+  return undefined;
 }

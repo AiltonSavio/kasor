@@ -92,3 +92,18 @@ export function leftTheWallet(read: {
 export function cardFinal(purchases: readonly PurchaseView[] | undefined, card: string): boolean {
   return (purchases ?? []).some((p) => p.card?.address === card && p.card.final);
 }
+
+/**
+ * Whether Sell and Borrow must wait on this Card's screen. They wait while the server has not answered yet, while it
+ * lists any delivery of this Card as not final (a Card can be pulled twice: an older, final delivery does not vouch for
+ * a new one), and, for a Card that came straight from the rip, until the server lists it as final.
+ */
+export function moneyMustWait(
+  purchases: readonly PurchaseView[] | undefined,
+  card: string,
+  justRipped: boolean,
+): boolean {
+  if (purchases === undefined) return true;
+  if (cardArriving(purchases, card)) return true;
+  return justRipped && !cardFinal(purchases, card);
+}

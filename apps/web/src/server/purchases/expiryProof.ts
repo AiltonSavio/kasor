@@ -56,8 +56,8 @@ const unknown = (why: string): ExpiryResult => ({ verdict: "unknown", why });
 const follows = (block: Block, previous: Block) =>
   block.parentSlot === previous.slot &&
   block.previousBlockhash === previous.blockhash &&
-  block.blockHeight !== null &&
-  previous.blockHeight !== null &&
+  typeof block.blockHeight === "number" &&
+  typeof previous.blockHeight === "number" &&
   block.blockHeight === previous.blockHeight + 1;
 
 /**
@@ -86,7 +86,7 @@ async function proveOrphan(
   if (listed.includes(originSlot)) {
     // the finalized chain has a block at that slot, and it is not the payment's
     if (!found) return unknown("the finalized block at the origin's slot could not be read");
-    if (found.blockHeight === null || !found.blockhash || !found.previousBlockhash) {
+    if (typeof found.blockHeight !== "number" || !found.blockhash || !found.previousBlockhash) {
       return unknown("the finalized block at the origin's slot came without its height or hashes");
     }
     return {
@@ -122,7 +122,7 @@ export async function proveExpiry(
       return unknown("the finalized chain has not reached the origin");
     const origin = await rpc.block(originSlot, false, "finalized");
     if (!origin || origin.blockhash !== payment.blockhash) return await proveOrphan(rpc, originSlot, origin);
-    if (origin.blockHeight === null) return unknown("the origin block has no height");
+    if (typeof origin.blockHeight !== "number") return unknown("the origin block has no height");
 
     let previous = origin;
     let read = 0;

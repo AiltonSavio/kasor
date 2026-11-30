@@ -1,7 +1,7 @@
 // Ticket 61: the browser's rip only follows what the server knows. The server reserves and checks the pack, takes the
 // signed payment and opens the pack; the browser never asks Collector Crypt to open anything.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { describeError, NOT_SENT, NOTHING_PAID, ripPack } from "../src/lib/flow";
+import { awaitVerdict, describeError, NOT_SENT, NOTHING_PAID, ripPack, UNCONFIRMED } from "../src/lib/flow";
 import { CARD, stubPackServer, view, withCard } from "./support/packServer";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -124,5 +124,27 @@ describe("a rip through the server", () => {
     );
     expect(known).toEqual([CARD]);
     expect(reveal.card.address).toBe(CARD);
+  });
+
+  it("N8: when the server never answers the submit, promises nothing and does not cancel", async () => {
+    const server = stubPackServer({
+      submit: () => Promise.reject(new TypeError("Failed to fetch")),
+      views: [],
+    });
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const error = await rip;
+    vi.useRealTimers();
+    expect(describeError(error)).toBe(UNCONFIRMED);
+    expect(describeError(error)).not.toMatch(/will appear/);
+    expect(urls(server)).not.toContain("POST /api/purchases/cancel");
+  });
+
+  it("13: after the rip stopped waiting, the page still learns that nothing was paid", async () => {
+    stubPackServer({ views: [view(), view({ payment: "expired", locksWallet: false })] });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe(NOTHING_PAID);
+    stubPackServer({ views: [view(), withCard()] });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBeUndefined();
   });
 });

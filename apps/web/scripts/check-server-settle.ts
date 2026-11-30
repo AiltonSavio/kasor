@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import {
   createKeyPairFromPrivateKeyBytes,
   getAddressFromPublicKey,
+  getBase58Decoder,
   getTransactionDecoder,
   getTransactionEncoder,
   partiallySignTransaction,
@@ -53,6 +54,13 @@ async function sign(transaction: string): Promise<string> {
   const decoded = getTransactionDecoder().decode(new Uint8Array(Buffer.from(transaction, "base64")));
   const signed = await partiallySignTransaction([keyPair], decoded);
   return Buffer.from(new Uint8Array(getTransactionEncoder().encode(signed))).toString("base64");
+}
+
+/** A pack's payment signature: the fee payer's, present before the Player signs. */
+function paymentSignature(transaction: string): string {
+  const decoded = getTransactionDecoder().decode(new Uint8Array(Buffer.from(transaction, "base64")));
+  const [first] = Object.values(decoded.signatures);
+  return first ? getBase58Decoder().decode(first) : "";
 }
 
 async function cheapestPack() {
@@ -325,7 +333,25 @@ const steps: Record<string, () => Promise<void>> = {
     );
     await sleep(10_000);
     const after = await byId(laptop.purchase.id);
-    check("exactly one payment was made", after.payment === "unsigned" && after.chain.seen === "none", after.payment);
+    check("the laptop's Purchase holds no payment", after.payment === "unsigned" && after.chain.seen === "none", after.payment);
+    // and the chain itself, asked of the public RPC rather than the server's: the phone's payment is there, the laptop's is not
+    const paidView = await byId(phone.purchase.id);
+    const rpc = await fetch("https://api.devnet.solana.com", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "getSignatureStatuses",
+        params: [[paidView.signature, paymentSignature(laptop.transaction)], { searchTransactionHistory: true }],
+      }),
+    });
+    const [phoneStatus, laptopStatus] = ((await rpc.json()) as { result: { value: ({ err: unknown } | null)[] } }).result.value;
+    check(
+      "exactly one payment is on chain",
+      phoneStatus !== null && phoneStatus?.err === null && laptopStatus === null,
+      JSON.stringify({ phone: phoneStatus !== null, laptop: laptopStatus }),
+    );
   },
 };
 

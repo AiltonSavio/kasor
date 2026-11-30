@@ -724,7 +724,7 @@ describe("a payment that never lands", () => {
     for (const [i, slot] of range(5000, 200).entries()) {
       const block: Block = {
         slot,
-        blockhash: slot === 5001 ? blockhash : `${host}-hash-${slot}`,
+        blockhash: slot === 5001 ? blockhash : `hash-${slot}`,
         previousBlockhash: previous?.blockhash ?? "genesis",
         parentSlot: previous?.slot ?? slot - 1,
         blockHeight: 9000 + i,
@@ -1241,5 +1241,183 @@ describe("review round 1: operator commands", () => {
       await service.command({ id: "e1", action: "prove", purchase: p.id, rpcUrl: "https://archive.example" }),
     ).toMatchObject({ ok: true });
     expect(store.get(p.id)).toMatchObject({ payment: "expired", locksWallet: false });
+  });
+});
+
+describe("review round 2", () => {
+  const linear = (host: string, originHash: string, tailTag = host): ProofRpc => {
+    const blocks = new Map<number, Block>();
+    let previous: Block | undefined;
+    for (let slot = 4990; slot < 5200; slot++) {
+      const block: Block = {
+        slot,
+        blockhash: slot === 5001 ? originHash : slot > 5001 ? `${tailTag}-${slot}` : `shared-${slot}`,
+        previousBlockhash: previous?.blockhash ?? "genesis",
+        parentSlot: previous?.slot ?? slot - 1,
+        blockHeight: 9000 + slot - 4990,
+        signatures: [],
+      };
+      blocks.set(slot, block);
+      previous = block;
+    }
+    return {
+      host,
+      finalizedSlot: async () => 5199,
+      blocks: async (from, to) => [...blocks.keys()].filter((s) => s >= from && s <= to),
+      block: async (slot) => blocks.get(slot),
+    };
+  };
+
+  it("5: two providers whose runs end at different blocks have not proved the same thing", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    w.proofs = [linear("first", blockhash, "chain-a"), linear("second", blockhash, "chain-b")];
+    await service.tickProof();
+    w.now += 151_000;
+    await service.tickProof();
+    expect(store.get(p.id)?.payment).toBe("accepted");
+    w.proofs = [linear("first", blockhash, "one-chain"), linear("second", blockhash, "one-chain")];
+    w.now += 30_000;
+    await service.tickProof();
+    expect(store.get(p.id)?.payment).toBe("expired");
+  });
+
+  it("N1: where two providers are required, the operator's proof needs a second, different one that agrees", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    w.proofs = [linear("first", "not-this-hash"), linear("second", "not-this-hash")]; // the server's own cannot prove it
+    w.operatorRpc = linear("archive", blockhash, "one-chain");
+    expect(
+      await service.command({ id: "v1", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await service.command({
+        id: "v2",
+        action: "prove",
+        purchase: p.id,
+        rpcUrl: "https://a.example",
+        rpcUrl2: "https://a.example/other",
+      }),
+    ).toMatchObject({ ok: false });
+    expect(store.get(p.id)?.payment).toBe("accepted");
+    expect(
+      await service.command({
+        id: "v3",
+        action: "prove",
+        purchase: p.id,
+        rpcUrl: "https://a.example",
+        rpcUrl2: "https://b.example",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)?.payment).toBe("expired");
+  });
+
+  it("N7: bytes for a Hold that already ended leave no line in the acceptance journal", async () => {
+    const r = await reserved();
+    const signed = await signAs(ana, r.transaction);
+    service.cancel({ id: r.id, holder: "phone", network: "devnet" });
+    for (let i = 0; i < 3; i++) {
+      expect((await service.submit({ signedTransaction: signed, network: "devnet" })).status).toBe(409);
+    }
+    expect(w.journal).toEqual([]);
+  });
+
+  it("11: a balance the wallet already had is not a refund when the transaction comes without its balances before", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    const mint = w.factory.template.usdcMint;
+    w.transactions.set("no-pre", {
+      slot: 1,
+      meta: {
+        err: null,
+        postTokenBalances: [
+          { accountIndex: 2, mint, owner: p.wallet, uiTokenAmount: { amount: "50000000" } },
+        ],
+      },
+    });
+    expect(
+      await service.command({ id: "g1", action: "refund", purchase: p.id, signature: "no-pre", note: "x" }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("11: a command checked against a Purchase that changed meanwhile changes nothing", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    const mint = w.factory.template.usdcMint;
+    const real = {
+      slot: 1,
+      meta: {
+        err: null,
+        preTokenBalances: [{ accountIndex: 2, mint, owner: p.wallet, uiTokenAmount: { amount: "0" } }],
+        postTokenBalances: [
+          { accountIndex: 2, mint, owner: p.wallet, uiTokenAmount: { amount: "50000000" } },
+        ],
+      },
+    };
+    w.transactions.set("real-refund", real);
+    // while the refund is being read from the chain, the pack is delivered after all
+    const original = deps(w, store).chain.transaction;
+    const racing = createPurchaseService({
+      ...deps(w, store),
+      chain: {
+        ...deps(w, store).chain,
+        transaction: async (signature, commitment) => {
+          if (signature === "real-refund") store.opened(p.id, { nextAt: w.now + 1 }, w.now);
+          return original(signature, commitment);
+        },
+      },
+    });
+    expect(
+      await racing.command({
+        id: "g2",
+        action: "refund",
+        purchase: p.id,
+        signature: "real-refund",
+        note: "x",
+      }),
+    ).toMatchObject({ ok: false });
+    expect(store.get(p.id)?.resolution).toBeNull();
+  });
+
+  it("17: after a 5xx from Collector Crypt a new pack is not asked for again within 10 s", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.open = async () => ({ status: 502, body: { error: "Bad gateway" } });
+    await service.tickOpen();
+    w.now += 5000;
+    await service.tickOpen();
+    expect(w.opens.length).toBe(1);
+    w.now += 5000;
+    await service.tickOpen();
+    expect(w.opens.length).toBe(2);
+    expect(p.id).toBeTruthy();
+  });
+
+  it("21: a Purchase a person resolved shows its resolution, not a Card that was only a candidate", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    delivers(p, CARD_1, "send-1", "confirmed");
+    await service.tickChain();
+    await service.tickOpen();
+    expect(view(p.id).card).toBeDefined();
+    const mint = w.factory.template.usdcMint;
+    w.transactions.set("refund-x", {
+      slot: 1,
+      meta: {
+        err: null,
+        preTokenBalances: [{ accountIndex: 2, mint, owner: p.wallet, uiTokenAmount: { amount: "0" } }],
+        postTokenBalances: [
+          { accountIndex: 2, mint, owner: p.wallet, uiTokenAmount: { amount: "50000000" } },
+        ],
+      },
+    });
+    expect(
+      await service.command({ id: "h1", action: "refund", purchase: p.id, signature: "refund-x", note: "x" }),
+    ).toMatchObject({ ok: true });
+    expect(view(p.id)).toMatchObject({ resolution: "refunded" });
+    expect(view(p.id).card).toBeUndefined();
   });
 });
