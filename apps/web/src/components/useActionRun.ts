@@ -17,7 +17,17 @@ export type Report = {
   approving: (on: boolean) => void;
   /** The figure the chain says moved, once it is known: "$9.47". */
   amount: (text: string) => void;
+  /** False once the Player has left this wait: nothing more may be sent or shown for it. */
+  current: () => boolean;
 };
+
+/** Thrown at the gap between wallet and chain when the run was left meanwhile: the signed bytes are dropped, nothing is sent. */
+export class RunLeft extends Error {
+  constructor() {
+    super("The Player left this wait before the transaction was sent.");
+    this.name = "RunLeft";
+  }
+}
 
 /** An error that ends a run for good: nothing to try again, the Player goes back to the screen before. */
 export class RunStopped extends Error {}
@@ -32,6 +42,8 @@ export type RunStart = {
   finish: () => void;
   /** Where Back after a failure goes, besides closing the wait. */
   back?: () => void;
+  /** The Player left a wait that never settled: put the screen back to idle (buttons enabled, no pending state). */
+  onLeave?: () => void;
   /** The one sentence for a failure; defaults to the app's own. */
   describe?: (e: unknown) => string;
 };
@@ -49,7 +61,6 @@ export function useActionRun() {
   const flying = useRef(false);
   const last = useRef<RunStart>(undefined);
   const finishing = useRef<(() => void) | undefined>(undefined);
-  const stepAt = useRef(0);
   // each run has a number; leaving a wait that never settles moves it on, so that run's late answers change nothing
   const generation = useRef(0);
 
@@ -57,7 +68,7 @@ export function useActionRun() {
     if (flying.current) return;
     flying.current = true;
     last.current = run;
-    stepAt.current = 0;
+    let at = 0;
     const mine = ++generation.current;
     const current = () => generation.current === mine;
     setWait({ state: startRun(run.run), amount: run.amount, walletName: run.walletName, retry: true });
@@ -66,10 +77,12 @@ export function useActionRun() {
     try {
       await run.work({
         step: (i) => {
-          stepAt.current = Math.max(stepAt.current, i);
+          if (!current()) return;
+          at = Math.max(at, i);
           apply({ type: "progress", step: i, approving: false });
         },
-        approving: (on) => apply({ type: "progress", step: stepAt.current, approving: on }),
+        approving: (on) => apply({ type: "progress", step: at, approving: on }),
+        current,
         amount: (text) => current() && setWait((w) => (w ? { ...w, amount: text } : w)),
       });
       if (!current()) return;
@@ -117,6 +130,7 @@ export function useActionRun() {
   /** A wait that is stuck on the wallet: the Player leaves it; nothing is claimed, and a late answer changes nothing. */
   const leave = useCallback(() => {
     generation.current++;
+    last.current?.onLeave?.();
     flying.current = false;
     setWait(undefined);
   }, []);
@@ -134,18 +148,31 @@ export function useActionRun() {
 /** The dots as words, for tests and logs: "done now todo". */
 export const dotsText = (wait: ActionWait | undefined): string => (wait ? runDots(wait.state).join(" ") : "");
 
-/** The wallet, reporting to the wait while it is being asked to sign: the hint "Approve in your wallet" shows only then. */
-export function watchApproval(wallet: AppWallet, report: Report): AppWallet {
+/**
+ * The wallet, watched: `approving(true)` while it is asked to sign, `approving(false)` the moment the signature is back (before
+ * anything is sent), and, if the run was left meanwhile, the signed bytes are dropped by throwing `RunLeft`, so the caller never
+ * reaches its send.
+ */
+export function guardWallet(
+  wallet: AppWallet,
+  watch: { approving: (on: boolean) => void; current: () => boolean },
+): AppWallet {
   return {
     name: wallet.name,
     address: wallet.address,
     signTransaction: async (bytes) => {
-      report.approving(true);
+      watch.approving(true);
+      let signed: Uint8Array;
       try {
-        return await wallet.signTransaction(bytes);
+        signed = await wallet.signTransaction(bytes);
       } finally {
-        report.approving(false);
+        watch.approving(false);
       }
+      if (!watch.current()) throw new RunLeft();
+      return signed;
     },
   };
 }
+
+/** The wallet of a single-action run: see `guardWallet`. */
+export const watchApproval = (wallet: AppWallet, report: Report): AppWallet => guardWallet(wallet, report);

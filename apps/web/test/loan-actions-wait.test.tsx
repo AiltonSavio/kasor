@@ -17,6 +17,9 @@ const hoisted = vi.hoisted(() => ({
   settles: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void }[],
   collects: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
   exits: [] as { resolve: (v: unknown) => void }[],
+  signFirst: false,
+  signs: [] as ((bytes: Uint8Array) => void)[],
+  submitted: [] as Uint8Array[],
   saleOffer: undefined as unknown as typeof import("../src/lib/sale").saleOffer,
 }));
 const pending = <T,>(into: { resolve: (v: T) => void; reject: (e: unknown) => void }[]) =>
@@ -30,9 +33,20 @@ vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   usdcBalance: vi.fn(async () => 1_000_000_000n),
 }));
+type Signer = { signTransaction: (b: Uint8Array) => Promise<Uint8Array> };
+/** The real calls ask the wallet to sign and only then send: when `signFirst` is on, so do these. */
+const signThen = async (wallet: Signer) => {
+  if (hoisted.signFirst) hoisted.submitted.push(await wallet.signTransaction(new Uint8Array([1])));
+};
 vi.mock("../src/lib/exits", () => ({
-  reclaimWithDebt: vi.fn(() => pending(hoisted.reclaims)),
-  playerSettle: vi.fn(() => pending(hoisted.settles)),
+  reclaimWithDebt: vi.fn(async (wallet: Signer) => {
+    await signThen(wallet);
+    return pending(hoisted.reclaims);
+  }),
+  playerSettle: vi.fn(async (wallet: Signer) => {
+    await signThen(wallet);
+    return pending(hoisted.settles);
+  }),
 }));
 vi.mock("../src/lib/exit", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/exit")>()),
@@ -41,7 +55,10 @@ vi.mock("../src/lib/exit", async (importActual) => ({
 }));
 vi.mock("../src/lib/claim", () => ({
   readClaimBalance: vi.fn(async () => hoisted.claim),
-  collectClaim: vi.fn(() => pending(hoisted.collects)),
+  collectClaim: vi.fn(async (wallet: Signer) => {
+    await signThen(wallet);
+    return pending(hoisted.collects);
+  }),
   collectedAmount: vi.fn(async () => 4_900_000n),
 }));
 vi.mock("../src/lib/sale", async (importActual) => ({
@@ -57,7 +74,14 @@ vi.mock("../src/lib/sale", async (importActual) => ({
 vi.mock("../src/lib/loanWatch", () => ({ watchLoan: () => () => undefined }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
-    wallet: { name: "Demo wallet", address: PLAYER, signTransaction: vi.fn() },
+    wallet: {
+      name: "Demo wallet",
+      address: PLAYER,
+      signTransaction: (_b: Uint8Array) =>
+        new Promise<Uint8Array>((resolve) => {
+          hoisted.signs.push(resolve);
+        }),
+    },
     openConnect: vi.fn(),
   }),
 }));
@@ -144,7 +168,10 @@ const show = async (loan: unknown) => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  for (const k of ["reclaims", "settles", "collects", "exits"] as const) hoisted[k].length = 0;
+  for (const k of ["reclaims", "settles", "collects", "exits", "signs", "submitted"] as const)
+    hoisted[k].length = 0;
+  hoisted.signFirst = false;
+  localStorage.clear();
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -310,5 +337,145 @@ describe("the records are written when the chain confirms, not when the receipt 
     act(() => root.unmount());
     mounted = false;
     expect(loadReceipt(PLAYER, "collect")?.signature).toBe(REAL_SIGNATURE);
+  });
+});
+
+const stuck = () => act(async () => vi.advanceTimersByTime(21_000));
+const sign = (i: number) => act(async () => hoisted.signs[i](new Uint8Array([7])));
+const sendGivenUp = async () => {
+  await press("Give up the Card");
+  const last = await saleButton();
+  await act(async () => last.click());
+};
+
+describe("Back while the wallet never answers cancels the run at the gap between wallet and chain", () => {
+  it("Repay: a sign that returns after Back sends nothing", async () => {
+    hoisted.signFirst = true;
+    await show(DRAWN);
+    await press("Repay");
+    await stuck();
+    await press("Back");
+    await sign(0);
+    expect(hoisted.submitted).toHaveLength(0);
+    expect(hoisted.reclaims).toHaveLength(0);
+    expect(document.querySelector(".card-wait")).toBeNull();
+  });
+
+  it("Give up: a sign that returns after Back sends nothing", async () => {
+    hoisted.signFirst = true;
+    await show(DRAWN);
+    await sendGivenUp();
+    await stuck();
+    await press("Back");
+    await sign(0);
+    expect(hoisted.submitted).toHaveLength(0);
+    expect(hoisted.settles).toHaveLength(0);
+    expect(soldRecord(browserStore(), PLAYER, CARD)).toBeUndefined();
+  });
+
+  it("Collect: a sign that returns after Back sends nothing", async () => {
+    hoisted.signFirst = true;
+    await show(null);
+    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await stuck();
+    await press("Back");
+    await sign(0);
+    expect(hoisted.submitted).toHaveLength(0);
+    expect(hoisted.collects).toHaveLength(0);
+    expect(loadReceipt(PLAYER, "collect")).toBeUndefined();
+  });
+
+  it("there is no Back once the signature is back and the transaction is on its way", async () => {
+    hoisted.signFirst = true;
+    await show(DRAWN);
+    await press("Repay");
+    await sign(0);
+    expect(hoisted.submitted).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect([...document.querySelectorAll(".card-wait button")]).toHaveLength(0);
+  });
+
+  it("after leaving a stuck Give up, the question closes on Back and on Escape", async () => {
+    hoisted.signFirst = true;
+    await show(DRAWN);
+    await sendGivenUp();
+    await stuck();
+    await press("Back");
+    const open = () => document.querySelector("dialog[open]");
+    expect(open()).not.toBeNull();
+    const dialogBack = [...(open() as Element).querySelectorAll("button")].find(
+      (b) => b.textContent === "Back",
+    );
+    expect(dialogBack?.hasAttribute("disabled")).toBe(false);
+    await act(async () => (dialogBack as HTMLButtonElement).click());
+    expect(open()).toBeNull();
+    await sign(0);
+
+    await sendGivenUp();
+    await stuck();
+    await press("Back");
+    expect(open()).not.toBeNull();
+    await act(async () => (open() as Element).dispatchEvent(new Event("cancel", { cancelable: true })));
+    expect(open()).toBeNull();
+  });
+
+  it("after leaving, Repay works again", async () => {
+    hoisted.signFirst = true;
+    await show(DRAWN);
+    await press("Repay");
+    await stuck();
+    await press("Back");
+    await press("Repay");
+    expect(document.querySelector(".card-wait")).not.toBeNull();
+    expect(hoisted.signs).toHaveLength(2);
+  });
+
+  it("after leaving, Collect works again", async () => {
+    hoisted.signFirst = true;
+    await show(null);
+    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await stuck();
+    await press("Back");
+    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    expect(document.querySelector(".card-wait")).not.toBeNull();
+    expect(hoisted.signs).toHaveLength(2);
+  });
+
+  it("an old run's late sign cannot disturb the new run", async () => {
+    hoisted.signFirst = true;
+    await show(DRAWN);
+    await press("Repay");
+    await stuck();
+    await press("Back");
+    await press("Repay");
+    await sign(0);
+    expect(hoisted.submitted).toHaveLength(0);
+    expect(dots()).toEqual(["now", "todo"]);
+    expect(document.querySelector(".card-wait .card-wait-hint")?.textContent).toBe(
+      "Approving with your demo wallet",
+    );
+  });
+});
+
+describe("a send whose answer was lost, then the Loan found closed", () => {
+  it("never says it was not repaid or not sold", async () => {
+    await show(DRAWN);
+    await press("Repay");
+    hoisted.loan = undefined;
+    const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
+    await act(async () => hoisted.reclaims[0].reject(new SendMaybeLanded()));
+    expect(text()).toContain("We can't tell yet if it went through");
+    expect(text()).not.toContain("was not repaid");
+    expect(text()).not.toContain("was not sold");
+  });
+
+  it("the same for Give up", async () => {
+    await show(DRAWN);
+    await sendGivenUp();
+    hoisted.loan = undefined;
+    const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
+    await act(async () => hoisted.settles[0].reject(new SendMaybeLanded()));
+    expect(text()).toContain("We can't tell yet if it went through");
+    expect(text()).not.toContain("was not sold");
   });
 });

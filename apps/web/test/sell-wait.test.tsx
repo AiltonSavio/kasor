@@ -13,15 +13,19 @@ const REAL_SIGNATURE =
   "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";
 const hoisted = vi.hoisted(() => ({
   sales: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void; wallet: unknown }[],
+  /** When on, the sale asks the wallet to sign first, as the real one does, and records what it would have sent. */
+  signFirst: false,
+  signs: [] as ((bytes: Uint8Array) => void)[],
+  submitted: [] as Uint8Array[],
 }));
 vi.mock("../src/lib/flow", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/flow")>()),
-  sellCard: vi.fn(
-    (wallet: unknown) =>
-      new Promise((resolve, reject) => {
-        hoisted.sales.push({ resolve, reject, wallet });
-      }),
-  ),
+  sellCard: vi.fn(async (wallet: { signTransaction: (b: Uint8Array) => Promise<Uint8Array> }) => {
+    if (hoisted.signFirst) hoisted.submitted.push(await wallet.signTransaction(new Uint8Array([1])));
+    return new Promise((resolve, reject) => {
+      hoisted.sales.push({ resolve, reject, wallet });
+    });
+  }),
 }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
@@ -29,7 +33,14 @@ vi.mock("../src/lib/chain", async (importActual) => ({
 }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
-    wallet: { name: "Demo wallet", address: "11111111111111111111111111111111", signTransaction: vi.fn() },
+    wallet: {
+      name: "Demo wallet",
+      address: "11111111111111111111111111111111",
+      signTransaction: (_b: Uint8Array) =>
+        new Promise<Uint8Array>((resolve) => {
+          hoisted.signs.push(resolve);
+        }),
+    },
     openConnect: vi.fn(),
   }),
 }));
@@ -82,6 +93,9 @@ beforeEach(async () => {
     vi.fn(async () => Response.json({ packs: [] })),
   );
   hoisted.sales.length = 0;
+  hoisted.signs.length = 0;
+  hoisted.submitted.length = 0;
+  hoisted.signFirst = false;
   localStorage.clear();
   onChanged = vi.fn(async () => {});
   mounted = true;
@@ -177,5 +191,30 @@ describe("Sell on the wait", () => {
     expect(onChanged).not.toHaveBeenCalled();
     await press("Back");
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("Back while the wallet never answers cancels the run: a sign that returns later sends nothing", async () => {
+    hoisted.signFirst = true;
+    await sell();
+    await act(async () => vi.advanceTimersByTime(21_000));
+    await press("Back");
+    expect(document.querySelector(".card-wait")).toBeNull();
+    await act(async () => hoisted.signs[0](new Uint8Array([7])));
+    expect(hoisted.submitted).toHaveLength(0);
+    expect(hoisted.sales).toHaveLength(0);
+    expect(
+      soldRecord(browserStore(), "11111111111111111111111111111111", REVEAL.card.address),
+    ).toBeUndefined();
+    expect(document.querySelector(".card-wait")).toBeNull();
+  });
+
+  it("there is no Back once the signature is back and the sale is on its way", async () => {
+    hoisted.signFirst = true;
+    await sell();
+    await act(async () => hoisted.signs[0](new Uint8Array([7])));
+    expect(hoisted.submitted).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(60_000));
+    const labels = [...document.querySelectorAll(".card-wait button")].map((b) => b.textContent?.trim());
+    expect(labels).toEqual([]);
   });
 });

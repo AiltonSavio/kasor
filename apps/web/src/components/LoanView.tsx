@@ -22,6 +22,7 @@ import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { ofLoan } from "@/lib/receiptText";
+import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { offerExpired, prepareSale, singleFlight } from "@/lib/sale";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { SIMULATED_TAG } from "@/lib/simulated";
@@ -51,7 +52,7 @@ import { type SaleAsk, SaleConfirm } from "./SaleConfirm";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
-import { RunStopped, useActionRun, watchApproval } from "./useActionRun";
+import { RunLeft, RunStopped, useActionRun, watchApproval } from "./useActionRun";
 import { useLoanReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -405,6 +406,18 @@ export function LoanView({
     return true;
   };
 
+  /**
+   * What a failed Repay or Give up tells the Player: when the Loan has closed meanwhile the screen under the wait shows that. After
+   * a send whose answer was lost the closing may be this very transaction, so the wait never says it failed: the error stays the
+   * one that says it cannot tell. A run the Player left, or stopped, is not looked into.
+   */
+  const afterFailure = async (e: unknown, closed?: () => void): Promise<unknown> => {
+    if (e instanceof RunLeft || e instanceof RunStopped) return e;
+    if (!(await closedMeanwhile())) return e;
+    closed?.();
+    return e instanceof SendMaybeLanded ? e : new RunStopped(LOAN_CLOSED);
+  };
+
   /** Repay: the same wait as Borrow. The result is read from the chain before the receipt takes over. */
   const repay = () => {
     if (!wallet || !loan || action.wait) return;
@@ -415,6 +428,7 @@ export function LoanView({
       amount: formatOwed(owed),
       walletName: wallet.name,
       describe: (e) => sendAndConfirmFailure(e) ?? describeError(e),
+      onLeave: () => setBusy(undefined),
       work: async (report) => {
         setBusy("reclaim");
         setError(undefined);
@@ -428,10 +442,9 @@ export function LoanView({
           closeSimulated();
           result = { kind: "returned", signature, headline: "Card returned", repaid: owed, fee: loan.fee };
         } catch (e) {
-          if (await closedMeanwhile()) throw new RunStopped(LOAN_CLOSED);
-          throw e;
+          throw await afterFailure(e);
         } finally {
-          setBusy(undefined);
+          if (report.current()) setBusy(undefined);
         }
       },
       finish: () => {
@@ -471,6 +484,7 @@ export function LoanView({
       amount: formatUsdc(shown.split.received),
       walletName: player.name,
       describe: (e) => sendAndConfirmFailure(e) ?? describeError(e),
+      onLeave: () => setBusy(undefined),
       work: async (report) => {
         setBusy("settle");
         setError(undefined);
@@ -517,13 +531,9 @@ export function LoanView({
             setLoan(null);
           };
         } catch (e) {
-          if (!(e instanceof RunStopped) && (await closedMeanwhile())) {
-            setSale(undefined);
-            throw new RunStopped(LOAN_CLOSED);
-          }
-          throw e;
+          throw await afterFailure(e, () => setSale(undefined));
         } finally {
-          setBusy(undefined);
+          if (report.current()) setBusy(undefined);
         }
       },
       finish: () => finishing?.(),
@@ -551,6 +561,7 @@ export function LoanView({
       run: "collect",
       amount: formatUsdc(claimable),
       walletName: player.name,
+      onLeave: () => setBusy(undefined),
       work: async (report) => {
         setBusy("collect");
         setError(undefined);
@@ -566,7 +577,7 @@ export function LoanView({
             void refreshClaim();
           };
         } finally {
-          setBusy(undefined);
+          if (report.current()) setBusy(undefined);
         }
       },
       finish: () => finishing?.(),

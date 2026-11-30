@@ -187,4 +187,30 @@ describe("the run behind the wait", () => {
     expect(api.wait?.retry).toBe(false);
     expect(api.wait?.state).toMatchObject({ phase: "failed", unsure: true });
   });
+
+  it("an old run's late step, approval or amount cannot move the new run", async () => {
+    let old!: Parameters<Parameters<typeof start>[0]>[0];
+    const gate = deferred<void>();
+    await act(async () => {
+      void start(async (r) => {
+        old = r;
+        await gate.promise;
+      });
+    });
+    act(() => api.leave());
+    await act(async () => {
+      void start(() => new Promise(() => {}));
+    });
+    act(() => {
+      old.step(2);
+      old.approving(true);
+      old.amount("$99");
+    });
+    expect(dotsText(api.wait)).toBe("now todo todo");
+    expect(api.wait?.state).toMatchObject({ phase: "running", approving: false });
+    expect(api.wait?.amount).toBe("$9.50");
+    expect(old.current()).toBe(false);
+    await act(async () => gate.resolve());
+    expect(dotsText(api.wait)).toBe("now todo todo");
+  });
 });

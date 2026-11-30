@@ -45,7 +45,7 @@ import { OwnedScreen } from "./OwnedScreen";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { TradeTicket } from "./TradeTicket";
-import { RunStopped, useActionRun, watchApproval } from "./useActionRun";
+import { guardWallet, RunStopped, useActionRun, watchApproval } from "./useActionRun";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -114,6 +114,8 @@ export function OwnedCard({
   useEffect(() => () => stopRun.current?.abort(), []);
   // One borrow at a time: Continue pressed twice, or racing the automatic retry, starts one run.
   const running = useRef(false);
+  // Each borrow (and each bet again) has a number; leaving a wait that never settles moves it on, so the old run changes nothing.
+  const borrowGen = useRef(0);
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
@@ -200,6 +202,11 @@ export function OwnedCard({
       },
     });
   };
+  /** The signature is back: the wallet is no longer being waited for, so Back is no longer offered. */
+  const notApproving = () =>
+    setWait((w) =>
+      w && w.state.phase === "running" ? { ...w, state: { ...w.state, approving: false } } : w,
+    );
   const step = (event: WaitEvent) => setWait((w) => (w ? { ...w, state: waitReduce(w.state, event) } : w));
   /** A bet whose terms are not the ones shown is put to the Player; the run waits for the answer. */
   const askBet: ConfirmBet = (figures) =>
@@ -221,6 +228,8 @@ export function OwnedCard({
     const retry = wait?.retry;
     if (!wallet || !retry || busy) return;
     setBusy(true);
+    const mine = ++borrowGen.current;
+    const current = () => borrowGen.current === mine;
     setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
     // The Loan the bet is for must still be open: left up past the Deadline, the Card may have been sold meanwhile, and a
     // bet placed then would be for a Loan that no longer exists.
@@ -237,7 +246,7 @@ export function OwnedCard({
       return;
     }
     const placed = await runBet({
-      wallet,
+      wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
       card,
       loanNumber: retry.loanNumber,
       cardSeen: { name: reveal.card.name, imageUrl: reveal.card.imageUrl },
@@ -245,9 +254,10 @@ export function OwnedCard({
       title: retry.title,
       network: NETWORK === "mainnet" ? "mainnet" : "devnet",
       available: retry.pick.amount,
-      onProgress: (p) => step({ type: "progress", ...p }),
+      onProgress: (p) => current() && step({ type: "progress", ...p }),
       confirm: askBet,
     });
+    if (!current()) return;
     setBusy(false);
     if (placed.ok) {
       setWait((w) => (w ? { ...w, retry: undefined, figures: resultFigures({ bet: placed.bet }) } : w));
@@ -268,10 +278,11 @@ export function OwnedCard({
   const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
     if (!wallet || !limits || running.current) return;
     running.current = true;
+    const mine = ++borrowGen.current;
     try {
-      await runOnce(wallet, limits, choice, retried);
+      await runOnce(wallet, limits, choice, retried, () => borrowGen.current === mine);
     } finally {
-      running.current = false;
+      if (borrowGen.current === mine) running.current = false;
     }
   };
   const runOnce = async (
@@ -279,6 +290,7 @@ export function OwnedCard({
     limits: LimitsRead,
     choice: Parameters<typeof runBorrow>[0]["choice"],
     retried: boolean,
+    current: () => boolean,
   ) => {
     setBusy(true);
     setError(undefined);
@@ -299,15 +311,17 @@ export function OwnedCard({
     const stop = new AbortController();
     stopRun.current = stop;
     const outcome = await runBorrow({
-      wallet,
+      wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
       limits,
       reveal,
       resume: inCustody,
       choice,
-      onProgress: (p) => step({ type: "progress", ...p }),
+      onProgress: (p) => current() && step({ type: "progress", ...p }),
       confirmBet: askBet,
       signal: stop.signal,
     });
+    // Left meanwhile (Back while the wallet never answered): this run's outcome belongs to no wait
+    if (!current()) return;
     setBusy(false);
     // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
     // Return the Card: the words of every such stop name Continue.
@@ -446,6 +460,7 @@ export function OwnedCard({
       }).map((action) => waitButton(action, wait))}
       onLeave={() => {
         // the wallet never answered: the Player leaves; a late answer finds the run stopped
+        borrowGen.current++;
         stopRun.current?.abort();
         running.current = false;
         setBusy(false);
