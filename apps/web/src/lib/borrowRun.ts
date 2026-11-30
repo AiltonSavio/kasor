@@ -20,11 +20,21 @@ import {
   runBet,
   saveBet,
 } from "./predictRun";
+import {
+  DEPOSIT_ALLOWANCE_SECS,
+  freshQuoteAt,
+  freshQuoteReadyAt,
+  isStopped,
+  keptCustodyQuoteExpiry,
+  QUOTE_READY_SECS,
+  type QuoteClock,
+  realClock,
+} from "./quoteWait";
 import { saveLoanReceipt } from "./receipts";
 import { fetchMarketPrice, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
 import { deposit } from "./txs";
 import { type CardInfo, fetchCardInfo } from "./useYours";
-import type { WaitProgress } from "./wait";
+import type { WaitProgress, WaitStep } from "./wait";
 import type { AppWallet } from "./wallet/types";
 
 export type BorrowOutcome =
@@ -34,17 +44,30 @@ export type BorrowOutcome =
   | { ok: true; betFailed: string; retry: { loanNumber: bigint; pick: BetPick; title: string } }
   /**
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
-   * was shown a bet's new terms before the Loan and said no, so nothing was borrowed.
+   * was shown a bet's new terms before the Loan and said no, so nothing was borrowed. `stopped`: the Player pressed Back
+   * while the run waited for a fresh price. `freshPriceAt`: Collector Crypt's price offer ran out, and a fresh one is ready
+   * then (ms).
    */
-  | { ok: false; deposited: boolean; message: string; cannotBorrow?: boolean; cancelled?: boolean };
+  | {
+      ok: false;
+      deposited: boolean;
+      message: string;
+      cannotBorrow?: boolean;
+      cancelled?: boolean;
+      stopped?: boolean;
+      freshPriceAt?: number;
+    };
 
 /**
  * Whether a borrow that stopped can be run again from where it is: the Card is in its Custody and nothing said it cannot be
  * borrowed against (a read that failed, a busy network). A refusal is not continued: the Card's screen offers taking it back.
  */
 export function canContinueAfter(outcome: BorrowOutcome): boolean {
-  return !outcome.ok && outcome.deposited && !outcome.cannotBorrow && !outcome.cancelled;
+  return !outcome.ok && outcome.deposited && !outcome.cannotBorrow && !outcome.cancelled && !outcome.stopped;
 }
+
+/** How many times a run asks Collector Crypt for the Custody's Quote before it goes on with the last one. */
+const QUOTE_ASKS = 4;
 
 /** The window end of a Card whose Reveal does not carry one, from Collector Crypt's own availability answer. */
 async function defaultWindowEnd(card: string): Promise<Date | undefined> {
@@ -187,6 +210,10 @@ export async function preflight(input: {
 /**
  * The Deposit, the Quote that names the Custody, the Attestor's signature, the Draw and the simulated trade, stopping
  * at the first thing that fails. `resume` skips the Deposit for a Card already in its Custody.
+ *
+ * The Deposit comes before the Quote because Collector Crypt quotes only a Custody that holds the Card. A Quote close to its
+ * end is waited out (quoteWait.ts): before the Deposit when this browser was handed it for an earlier borrow, after it when
+ * it is the one Collector Crypt hands back.
  */
 export async function runBorrow(input: {
   wallet: AppWallet;
@@ -204,8 +231,17 @@ export async function runBorrow(input: {
   confirmBet?: ConfirmBet;
   /** The bet's own seams, replaced in tests. */
   betDeps?: RunDeps;
+  /** The clock the waits for a fresh price use, replaced in tests. */
+  clock?: QuoteClock;
+  /** Stops the run while it waits for a fresh price (Back, or the screen closing). */
+  signal?: AbortSignal;
 }): Promise<BorrowOutcome> {
-  const { wallet, limits, reveal, resume, onProgress } = input;
+  const { wallet, limits, reveal, resume, onProgress, signal } = input;
+  const clock = input.clock ?? realClock;
+  const waitForFreshPrice = async (step: WaitStep, at: number) => {
+    onProgress({ step, approving: false, freshPriceAt: at });
+    await clock.sleep(Math.max(0, at - clock.now()), signal);
+  };
   let { choice } = input;
   const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
   const card = address(reveal.card.address);
@@ -224,6 +260,16 @@ export async function runBorrow(input: {
       readCard: input.readCard,
     });
     if (!early.ok) return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
+    if (!resume) {
+      // The Quote this browser was handed last for this Card comes back until it runs out: if it would not outlast the
+      // Deposit and the Attestor's floor, wait for the fresh one while the Card is still in the wallet.
+      const kept = keptCustodyQuoteExpiry(card, Math.floor(clock.now() / 1000));
+      const at =
+        kept === undefined
+          ? undefined
+          : freshQuoteAt(kept, clock.now(), QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS);
+      if (at !== undefined) await waitForFreshPrice("secure", at);
+    }
     if ("pick" in choice) {
       // The bet is what the Player borrows for, so its terms are asked for again while nothing is owed: if the payout has
       // fallen below the minimum the ticket showed, they see the new terms and decide before the Card is deposited.
@@ -239,12 +285,20 @@ export async function runBorrow(input: {
       choice = { ...choice, pick: checked.pick };
     }
     if (!resume) {
+      signal?.throwIfAborted();
       onProgress({ step: "secure", approving: true });
       await deposit(wallet, card, { standard: early.standard, ruleSet: early.ruleSet });
       deposited = true;
     }
     onProgress({ step: "borrow", approving: false });
-    const quote = await requestCustodyQuote(card);
+    let quote = await requestCustodyQuote(card);
+    for (let asked = 1; asked < QUOTE_ASKS; asked++) {
+      const at = freshQuoteAt(quote.expiresAt, clock.now(), QUOTE_READY_SECS);
+      if (at === undefined) break;
+      await waitForFreshPrice("borrow", at);
+      onProgress({ step: "borrow", approving: false });
+      quote = await requestCustodyQuote(card);
+    }
     const range = drawRange(BigInt(quote.price), limits.limits);
     if (!range || choice.principal > range.max) {
       throw new Error(
@@ -274,6 +328,9 @@ export async function runBorrow(input: {
         deposited,
         message: plainAttestMessage(attested, "afterDeposit"),
         cannotBorrow: cannotBorrowReason(attested.reason),
+        ...(attested.reason === "quote-expired"
+          ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now()) }
+          : {}),
       };
     }
     // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
@@ -349,6 +406,7 @@ export async function runBorrow(input: {
     }
     return { ok: true, trade: requested };
   } catch (e) {
+    if (isStopped(e)) return { ok: false, deposited, message: "The borrow was stopped.", stopped: true };
     return { ok: false, deposited, message: describeError(e) };
   }
 }

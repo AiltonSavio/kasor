@@ -2,7 +2,7 @@
 
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { feeFor } from "@/lib/borrow";
 import { type BorrowOutcome, canContinueAfter, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
@@ -99,6 +99,9 @@ export function OwnedCard({
   // fails, so a stopped borrow never falls back to Keep, Sell and Borrow.
   const [depositedHere, setDepositedHere] = useState(false);
   const inCustody = resume || depositedHere;
+  // Stops a borrow that waits for Collector Crypt's fresh price: Back on the wait, or this screen closing.
+  const stopRun = useRef<AbortController>(undefined);
+  useEffect(() => () => stopRun.current?.abort(), []);
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
@@ -245,6 +248,8 @@ export function OwnedCard({
       principal: choice.principal,
       owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
     });
+    const stop = new AbortController();
+    stopRun.current = stop;
     const outcome = await runBorrow({
       wallet,
       limits,
@@ -253,8 +258,18 @@ export function OwnedCard({
       choice,
       onProgress: (p) => step({ type: "progress", ...p }),
       confirmBet: askBet,
+      signal: stop.signal,
     });
     setBusy(false);
+    if (!outcome.ok && outcome.stopped) {
+      // Back while it waited for a fresh price: the wait is closed already; a Card deposited on the way shows as deposited
+      if (outcome.deposited && !inCustody) {
+        setDepositedHere(true);
+        setSheet(false);
+        await Promise.resolve(onChanged()).catch(() => undefined);
+      }
+      return;
+    }
     if (outcome.ok && outcome.betFailed !== undefined) {
       setWait((w) => (w ? { ...w, retry: outcome.retry } : w));
       step({ type: "failed", borrowed: true, message: outcome.betFailed });
@@ -271,7 +286,7 @@ export function OwnedCard({
       return;
     }
     if (canContinueAfter(outcome)) setWait((w) => (w ? { ...w, again: choice } : w));
-    step({ type: "failed", borrowed: false, message: outcome.message });
+    step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt: outcome.freshPriceAt });
     setError(outcome.message);
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
     if (outcome.deposited && !inCustody) {
@@ -329,7 +344,13 @@ export function OwnedCard({
       case "continue":
         return { label: "Continue", onClick: () => (w.again ? void borrow(w.again) : undefined) };
       case "back":
-        return { label: "Back", onClick: () => setWait(undefined) };
+        return {
+          label: "Back",
+          onClick: () => {
+            stopRun.current?.abort();
+            setWait(undefined);
+          },
+        };
     }
   };
   const waitLayer = wait ? (
@@ -350,6 +371,7 @@ export function OwnedCard({
         betRetry: wait.retry !== undefined,
         canContinue: wait.again !== undefined,
       }).map((action) => waitButton(action, wait))}
+      onFreshPrice={wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>) : undefined}
     />
   ) : null;
 

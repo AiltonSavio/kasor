@@ -66,9 +66,9 @@ export const PLAIN: Record<string, string> = {
   "card-not-in-custody": "The Card is not in its Custody yet. Wait a moment and try again, or reload.",
   "player-usdc-account-missing": "Your wallet has no USDC account yet. Get some USDC first, then try again.",
   "no-buyback": "Collector Crypt no longer offers a buyback for this Card, so it cannot be borrowed against.",
-  "quote-expired": "Collector Crypt's price offer expired. Press Borrow again to get a fresh one.",
+  "quote-expired": "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
   "quote-does-not-match":
-    "Collector Crypt's offer did not match this Card. Press Borrow again to get a fresh one.",
+    "Collector Crypt's offer did not match this Card. Press Continue to get a fresh one.",
   "window-ended": "The buyback window for this Card has ended, so it cannot be borrowed against.",
   "window-too-far":
     "Collector Crypt's buyback window for this Card looks wrong, so we will not lend against it.",

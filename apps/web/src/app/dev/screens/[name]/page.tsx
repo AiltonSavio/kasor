@@ -137,6 +137,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // the moment the countdowns of wait-fresh and wait-spent start from
+  const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
   if (name === "owned") {
     return (
@@ -338,24 +340,38 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name.startsWith("wait-")) {
-    // The wait after Place bet / Open trade at each of its states, over the ticket: wait-<secure|borrow|place|done|failed|lost>[-bet].
+    // The wait after Place bet / Open trade at each of its states, over the ticket:
+    // wait-<secure|borrow|place|done|failed|lost|fresh|spent>[-bet]. `fresh` waits 42 s for a fresh price before the Deposit,
+    // `spent` is the refusal of a spent price after it, counting down 42 s.
     const [, at, kindWord] = name.split("-");
     const kind = kindWord === "bet" ? "bet" : "trade";
     const events: WaitEvent[] =
-      at === "secure"
-        ? [{ type: "progress", step: "secure", approving: true }]
-        : at === "borrow"
-          ? [{ type: "progress", step: "borrow", approving: false }]
-          : at === "place"
-            ? [{ type: "progress", step: "place", approving: true }]
-            : at === "done"
-              ? [{ type: "progress", step: "place", approving: false }, { type: "done" }]
-              : at === "failed"
-                ? [{ type: "failed", borrowed: false, message: "You declined in your wallet." }]
-                : [
-                    { type: "progress", step: "place", approving: true },
-                    { type: "failed", borrowed: true, message: "" },
-                  ];
+      at === "fresh"
+        ? [{ type: "progress", step: "secure", approving: false, freshPriceAt: fixtureNow + 42_000 }]
+        : at === "spent"
+          ? [
+              { type: "progress", step: "borrow", approving: false },
+              {
+                type: "failed",
+                borrowed: false,
+                message: "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
+                freshPriceAt: fixtureNow + 42_000,
+              },
+            ]
+          : at === "secure"
+            ? [{ type: "progress", step: "secure", approving: true }]
+            : at === "borrow"
+              ? [{ type: "progress", step: "borrow", approving: false }]
+              : at === "place"
+                ? [{ type: "progress", step: "place", approving: true }]
+                : at === "done"
+                  ? [{ type: "progress", step: "place", approving: false }, { type: "done" }]
+                  : at === "failed"
+                    ? [{ type: "failed", borrowed: false, message: "You declined in your wallet." }]
+                    : [
+                        { type: "progress", step: "place", approving: true },
+                        { type: "failed", borrowed: true, message: "" },
+                      ];
     const state = events.reduce(waitReduce, startWait(false));
     return (
       <>
@@ -385,9 +401,14 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                     { label: "Give up the Card", onClick: () => {} },
                     { label: "Not now", onClick: () => {}, link: true },
                   ]
-                : at === "failed"
+                : at === "failed" || at === "fresh"
                   ? [{ label: "Back", onClick: () => {} }]
-                  : []
+                  : at === "spent"
+                    ? [
+                        { label: "Continue", onClick: () => {} },
+                        { label: "Back", onClick: () => {} },
+                      ]
+                    : []
           }
         />
       </>

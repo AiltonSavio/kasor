@@ -3,6 +3,7 @@ import type { AttestResult } from "@/server/attestor";
 import { type CustodyQuote, parseCustodyQuote } from "./cc";
 import { fromBase64, sendAndConfirm } from "./chain";
 import { CC_API } from "./config";
+import { keepCustodyQuote } from "./quoteWait";
 import { custodyOf } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
@@ -18,7 +19,10 @@ export async function requestCustodyQuote(card: Address): Promise<CustodyQuote> 
       sellerProgram: "card-margin",
     }),
   });
-  return parseCustodyQuote(res.status, await res.json().catch(() => ({})));
+  const quote = parseCustodyQuote(res.status, await res.json().catch(() => ({})));
+  // Collector Crypt hands this same Quote back for 10 minutes: the next borrow of this Card goes by when it runs out.
+  keepCustodyQuote(card, quote.expiresAt);
+  return quote;
 }
 
 export async function requestAttestedDraw(input: {
