@@ -25,14 +25,15 @@ const ART_PRICES = Object.keys(PACK_ART)
   .map(Number)
   .sort((a, b) => a - b);
 
+/** The nearest of `prices` (cheapest first) at or below `price`, and the cheapest below the cheapest. */
+const atOrBelow = (prices: readonly number[], price: number): number =>
+  [...prices].reverse().find((p) => p <= price) ?? prices[0] ?? 25;
+
 /**
  * The pouch a price wears: its own, else the one of the nearest price at or below it (a $2,500 pack wears the $1,000 pouch), and
  * the cheapest pouch below the cheapest price. No pack falls back to the CSS ticket; that stays only for an image that fails.
  */
-const pouchFor = (price: number): PackArtEntry => {
-  const at = [...ART_PRICES].reverse().find((p) => p <= price) ?? ART_PRICES[0];
-  return PACK_ART[at ?? 25] as PackArtEntry;
-};
+const pouchFor = (price: number): PackArtEntry => PACK_ART[atOrBelow(ART_PRICES, price)] as PackArtEntry;
 
 /** The categories whose packs show their engraved scene in the oval. */
 export const SCENE_CATEGORIES: readonly string[] = [
@@ -47,7 +48,8 @@ export const SCENE_CATEGORIES: readonly string[] = [
 
 /**
  * The prices a category has a scene of its own at, cheapest first: by default one per pouch, all of them the category's one
- * scene. Every Pokémon price has its own (ticket 70), printed in the pouch of its price, or of the nearest price below.
+ * scene. Every Pokémon price has its own (ticket 70). `bake-all.sh` prints each in the pouch of its price, or of the nearest
+ * price below, so a list here must hold every pouch price for the scene's pouch to match the lettering's ink.
  */
 const SCENE_PRICES: Record<string, readonly number[]> = {
   pokemon: [25, 50, 100, 250, 500, 1000, 2500, 5000],
@@ -57,9 +59,7 @@ const SCENE_PRICES: Record<string, readonly number[]> = {
 export const packArtFor = (price: number, category?: string): string => {
   const id = [...CATEGORIES, MIXED].find((c) => c.label === category)?.id;
   if (!id || !SCENE_CATEGORIES.includes(id)) return pouchFor(price).src;
-  const prices = SCENE_PRICES[id] ?? ART_PRICES;
-  const at = [...prices].reverse().find((p) => p <= price) ?? prices[0];
-  return `/packs/scene/${id}-${at}.webp`;
+  return `/packs/scene/${id}-${atOrBelow(SCENE_PRICES[id] ?? ART_PRICES, price)}.webp`;
 };
 
 /** The lettering's ink and the shadow that lifts it off the foil: the pouch's own. */
