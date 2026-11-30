@@ -4,7 +4,7 @@ import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { feeFor } from "@/lib/borrow";
-import { type BorrowOutcome, canContinueAfter, runBorrow } from "@/lib/borrowRun";
+import { type BorrowOutcome, continueAfter, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
@@ -94,6 +94,8 @@ export function OwnedCard({
     retry?: Extract<BorrowOutcome, { betFailed: string }>["retry"];
     /** A borrow that stopped with the Card in its Custody: the choice to run again from there. */
     again?: Parameters<typeof runBorrow>[0]["choice"];
+    /** The terms moved since the ticket showed them: Continue opens the ticket again on terms read afresh. */
+    newTerms?: boolean;
   }>();
   // The Card went into its Custody on this screen: it shows as deposited from then on, even when the read that would say so
   // fails, so a stopped borrow never falls back to Keep, Sell and Borrow.
@@ -285,7 +287,14 @@ export function OwnedCard({
       step({ type: "done" });
       return;
     }
-    if (canContinueAfter(outcome)) setWait((w) => (w ? { ...w, again: choice } : w));
+    const next = continueAfter(outcome);
+    if (next === "run-again") setWait((w) => (w ? { ...w, again: choice } : w));
+    if (next === "new-terms") {
+      // the ticket's figures are stale: it closes, and opens again only on limits read afresh
+      setWait((w) => (w ? { ...w, newTerms: true } : w));
+      setLimits(undefined);
+      setSheet(false);
+    }
     step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt: outcome.freshPriceAt });
     setError(outcome.message);
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
@@ -342,7 +351,14 @@ export function OwnedCard({
       case "not-now":
         return { label: "Not now", onClick: () => goToCard(), link: true };
       case "continue":
-        return { label: "Continue", onClick: () => (w.again ? void borrow(w.again) : undefined) };
+        return {
+          label: "Continue",
+          onClick: () => {
+            if (w.again) return void borrow(w.again);
+            setWait(undefined);
+            void openTicket();
+          },
+        };
       case "back":
         return {
           label: "Back",
@@ -371,7 +387,7 @@ export function OwnedCard({
       }
       actions={waitActions(wait.state, {
         betRetry: wait.retry !== undefined,
-        canContinue: wait.again !== undefined,
+        canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
       onFreshPrice={wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>) : undefined}
     />

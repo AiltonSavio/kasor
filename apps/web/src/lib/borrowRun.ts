@@ -1,6 +1,6 @@
 import { type Address, address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
-import { cannotBorrowReason, plainAttestMessage } from "./attestMessages";
+import { cannotBorrowReason, plainAttestMessage, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
 import type { LimitsRead } from "./chain";
@@ -46,7 +46,7 @@ export type BorrowOutcome =
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
    * was shown a bet's new terms before the Loan and said no, so nothing was borrowed. `stopped`: the Player pressed Back
    * while the run waited for a fresh price. `freshPriceAt`: Collector Crypt's price offer ran out, and a fresh one is ready
-   * then (ms).
+   * then (ms). `termsChanged`: the Deadline or the fee moved since the ticket showed them.
    */
   | {
       ok: false;
@@ -56,6 +56,7 @@ export type BorrowOutcome =
       cancelled?: boolean;
       stopped?: boolean;
       freshPriceAt?: number;
+      termsChanged?: boolean;
     };
 
 /**
@@ -63,7 +64,17 @@ export type BorrowOutcome =
  * borrowed against (a read that failed, a busy network). A refusal is not continued: the Card's screen offers taking it back.
  */
 export function canContinueAfter(outcome: BorrowOutcome): boolean {
-  return !outcome.ok && outcome.deposited && !outcome.cannotBorrow && !outcome.cancelled && !outcome.stopped;
+  return continueAfter(outcome) === "run-again";
+}
+
+/**
+ * What Continue does after a borrow that stopped with the Card in its Custody: run it again with the terms already shown, or,
+ * when those terms moved, show the ticket again on terms read afresh. Undefined when there is no Continue.
+ */
+export function continueAfter(outcome: BorrowOutcome): "run-again" | "new-terms" | undefined {
+  if (outcome.ok || !outcome.deposited || outcome.cannotBorrow || outcome.cancelled || outcome.stopped)
+    return undefined;
+  return outcome.termsChanged ? "new-terms" : "run-again";
 }
 
 /** How many times a run asks Collector Crypt for the Custody's Quote before it goes on with the last one. */
@@ -331,6 +342,7 @@ export async function runBorrow(input: {
         ...(attested.reason === "quote-expired"
           ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now()) }
           : {}),
+        ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
       };
     }
     // Before the wallet is asked: the Draw it would sign must say what the ticket showed.

@@ -26,6 +26,9 @@ const CANNOT_BORROW = new Set([
   "rule-set-revision-unreviewed",
 ]);
 
+/** The loan's terms moved since the ticket showed them: the same terms would be refused again, so the ticket is shown anew. */
+export const TERMS_CHANGED = new Set(["deadline-below-min", "fee-above-max"]);
+
 /** True when a smaller amount cannot help: the Card or the wallet is not borrowable right now. */
 export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
 
@@ -46,9 +49,9 @@ export const PLAIN: Record<string, string> = {
   "treasury-not-set": "Borrowing is not open yet.",
   "collector-crypt-busy": "Collector Crypt is busy right now. Try again in a minute.",
   "deadline-below-min":
-    "The Deadline would be earlier than the one you were shown, so nothing was borrowed. Press Borrow again to see the new one.",
+    "The Deadline would be earlier than the one you were shown, so nothing was borrowed. Press Continue to see the new one before you borrow.",
   "fee-above-max":
-    "The fee would be higher than the one you were shown, so nothing was borrowed. Press Borrow again to see the new one.",
+    "The fee would be higher than the one you were shown, so nothing was borrowed. Press Continue to see the new one before you borrow.",
   "terms-version-unsupported": "The terms changed while you were here. Reload the page and try again.",
   "draw-too-large":
     "This Card's offer is too long to send in one step, so it cannot be borrowed against right now.",
