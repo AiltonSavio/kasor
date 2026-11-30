@@ -38,6 +38,8 @@ export async function requestAttestedDraw(input: {
   shown: { termsVersion: number; maxFee: bigint; minDeadline: bigint };
   /** Optional, sent only with this request and never kept in the browser. */
   email?: string;
+  /** Optional: the bet to put in the same transaction (ticket 46). */
+  swap?: { market: string; side: "yes" | "no"; minOutput: string };
 }): Promise<AttestResult> {
   const { shown, email, ...rest } = input;
   const res = await fetch("/api/attest", {

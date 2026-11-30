@@ -48,3 +48,23 @@ export async function loadPnftLookupTable(
   if (!value) throw new Error(TABLE_UNREADABLE);
   return { [table]: parseLookupTable(fromBase64(value.data[0])) };
 }
+
+const ALT_PROGRAM = "AddressLookupTab1e1111111111111111111111111";
+/** `deactivation_slot` of a table nobody has deactivated: u64::MAX, at bytes 4..12. */
+const ACTIVE = 2n ** 64n - 1n;
+
+/**
+ * The market table a Draw that carries a bet also looks addresses up in (ticket 46), read at `finalized` so an entry the Attestor
+ * used cannot be one a fork takes back. It must be a lookup table and not deactivated; its entries are then whatever the chain
+ * holds, and the Draw check compares every address they resolve to with the bet the Player chose.
+ */
+export async function loadMarketTable(table: string): Promise<Record<Address, Address[]>> {
+  const at = address(table);
+  const { value } = await rpc.getAccountInfo(at, { commitment: "finalized", encoding: "base64" }).send();
+  if (!value || value.owner !== ALT_PROGRAM) throw new Error(TABLE_UNREADABLE);
+  const data = fromBase64(value.data[0]);
+  if (data.length < META_SIZE) throw new Error(TABLE_UNREADABLE);
+  const deactivation = new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(4, true);
+  if (deactivation !== ACTIVE) throw new Error(TABLE_UNREADABLE);
+  return { [at]: parseLookupTable(data) };
+}

@@ -24,6 +24,8 @@ const CANNOT_BORROW = new Set([
   "quote-memo-too-long",
   "rule-set-not-allowed",
   "rule-set-revision-unreviewed",
+  "swap-market-closed",
+  "swap-market-invalid",
 ]);
 
 /** The loan's terms moved since the ticket showed them: the same terms would be refused again, so the ticket is shown anew. */
@@ -89,6 +91,13 @@ export const PLAIN: Record<string, string> = {
   "rule-set-not-allowed": "This Card's transfer rules are not ones we accept, so we cannot lend against it.",
   "rule-set-revision-unreviewed":
     "The rules for this kind of Card changed and we have not checked them yet, so we cannot lend against it right now.",
+  "swap-market-closed": "This market stopped taking bets, so nothing was borrowed. Go back and pick another.",
+  "swap-market-invalid":
+    "We cannot lend for a bet on this market, so nothing was borrowed. Go back and pick another.",
+  "swap-unavailable":
+    "The borrow and the bet could not go in one approval. Press Continue to borrow, then bet.",
+  "swap-too-large":
+    "The borrow and the bet could not go in one approval. Press Continue to borrow, then bet.",
 };
 
 /**

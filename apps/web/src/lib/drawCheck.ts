@@ -1,4 +1,11 @@
-import { type DrawCheckField, STANDARD_PNFT, TERMS_VERSION, verifyDrawTransaction } from "@card-margin/sdk";
+import {
+  type DrawCheckField,
+  type PmMarket,
+  type PmSide,
+  STANDARD_PNFT,
+  TERMS_VERSION,
+  verifyDrawTransaction,
+} from "@card-margin/sdk";
 import { type Address, address, getTransactionDecoder } from "@solana/kit";
 import { formatDeadline } from "./borrow";
 import type { CustodyQuote } from "./cc";
@@ -26,6 +33,8 @@ export type ShownDraw = {
   windowEnd: bigint;
   /** The Quote this page fetched: the Draw must carry exactly its fields and its own Ed25519 data. */
   quote: CustodyQuote;
+  /** The bet the ticket showed, when the Draw carries it: the whole principal buys `side` of `market` for at least `minOutput`. */
+  swap?: { market: PmMarket; side: PmSide; minOutput: bigint };
 };
 
 export type DrawCheck = { ok: true } | { ok: false; field: DrawCheckField; message: string };
@@ -106,6 +115,7 @@ export async function checkDrawTransaction(
       memo: shown.quote.memo,
       ed25519Data: shown.quote.ed25519Instruction.data,
     },
+    ...(shown.swap ? { swap: shown.swap } : {}),
   });
   if (result.ok) return { ok: true };
   return stop(result.field, MESSAGES[result.field](shown, result.detail));

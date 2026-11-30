@@ -10,7 +10,9 @@ import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawC
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
+import { loadMarketTable } from "./lookupTable";
 import { formatUsdc } from "./money";
+import type { SwapAsk } from "./pm/bundle";
 import type { SwapRetry } from "./pm/retry";
 import type { StoredBet } from "./predict/store";
 import {
@@ -379,54 +381,72 @@ export async function runBorrow(input: {
       maxFee: feeFor(choice.principal, limits.limits.feeBps),
       minDeadline: choice.minDeadline,
     };
-    const attested = await requestAttestedDraw({
-      card,
-      player: wallet.address,
-      principal: choice.principal,
-      quote,
-      shown,
-      email: choice.email,
+    const refusal = (attested: Extract<Awaited<ReturnType<typeof requestAttestedDraw>>, { ok: false }>) => ({
+      ok: false as const,
+      deposited,
+      message: plainAttestMessage(attested, "afterDeposit"),
+      cannotBorrow: cannotBorrowReason(attested.reason),
+      ...(attested.reason === "quote-expired"
+        ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()) }
+        : {}),
+      ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
     });
-    if (!attested.ok) {
-      return {
-        ok: false,
-        deposited,
-        message: plainAttestMessage(attested, "afterDeposit"),
-        cannotBorrow: cannotBorrowReason(attested.reason),
-        ...(attested.reason === "quote-expired"
-          ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()) }
-          : {}),
-        ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
-      };
-    }
-    // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
-    const verdict = await checkDrawTransaction(
-      attested.transaction,
-      {
-        player: address(wallet.address),
-        card,
-        ...shown,
-        principal: choice.principal,
-        loanNumber: loan.loanNumber,
-        quote,
-        windowEnd: early.windowEnd,
-      },
-      early.deps,
-    );
-    if (!verdict.ok) throw new Error(verdict.message);
-    onProgress({ step: "borrow", approving: true });
-    const borrowSignature = await signAndSendDraw(
-      wallet,
-      attested.transaction,
-      BigInt(attested.lastValidBlockHeight),
-    );
+    const shownDraw = {
+      player: address(wallet.address),
+      card,
+      ...shown,
+      principal: choice.principal,
+      loanNumber: loan.loanNumber,
+      quote,
+      windowEnd: early.windowEnd,
+    };
     const ref = { card, loanNumber: loan.loanNumber };
-    saveLoanReceipt(ref, "borrow", borrowSignature);
+    const ask = (swap?: SwapAsk) =>
+      requestAttestedDraw({
+        card,
+        player: wallet.address,
+        principal: choice.principal,
+        quote,
+        shown,
+        email: choice.email,
+        ...(swap ? { swap } : {}),
+      });
     if ("pm" in choice) {
-      const { buyWithWallet } = await import("./pm/position");
+      // Ticket 46: the borrow and the bet in one approval when the Attestor can bundle them, in two when it cannot.
+      const { pm, principal } = choice;
+      const { drawWithBet, readPmMarket } = await import("./pm/bundle");
+      const { buyWithWallet, remember } = await import("./pm/position");
       const { SWAP_UNCONFIRMED, UNCONFIRMED_WORDS, swapNotMade } = await import("./pm/retry");
-      onProgress({ step: "place", approving: true });
-      const swap = await buyWithWallet(wallet, ref, choice.pm, choice.principal);
+      const position = {
+        market: pm.market,
+        side: pm.side,
+        title: pm.title,
+        end: pm.end,
+        owner: wallet.address,
+      };
+      const placed = await drawWithBet(pm, {
+        ask,
+        check: async (transaction, bet) => {
+          if (!bet) return checkDrawTransaction(transaction, shownDraw, early.deps);
+          const [market, table] = await Promise.all([readPmMarket(pm.market), loadMarketTable(bet.table)]);
+          return checkDrawTransaction(
+            transaction,
+            { ...shownDraw, swap: { market, side: pm.side, minOutput: BigInt(pm.minimum) } },
+            { ...early.deps, lookupTables: { ...early.deps.lookupTables, ...table } },
+          );
+        },
+        send: (transaction, lastValid) => signAndSendDraw(wallet, transaction, lastValid),
+        borrowed: (signature) => saveLoanReceipt(ref, "borrow", signature),
+        remember: (signature) => remember(ref, signature ? { ...position, signature } : position),
+        approving: () => onProgress({ step: "borrow", approving: true }),
+        buy: () => {
+          onProgress({ step: "place", approving: true });
+          return buyWithWallet(wallet, ref, pm, principal);
+        },
+      });
+      if (placed.kind === "refused") return refusal(placed.attested);
+      if (placed.kind === "bundled") return { ok: true };
+      const swap = placed.swap;
       if (swap.placed) return { ok: true };
       if (swap.maybe) return { ok: true, betFailed: SWAP_UNCONFIRMED, words: UNCONFIRMED_WORDS };
       if (input.left?.()) {
@@ -434,10 +454,22 @@ export async function runBorrow(input: {
       }
       return {
         ok: true,
-        betFailed: swapNotMade(choice.principal),
-        retry: { loanNumber: loan.loanNumber, pm: choice.pm, amount: choice.principal },
+        betFailed: swapNotMade(principal),
+        retry: { loanNumber: loan.loanNumber, pm, amount: principal },
       };
     }
+    const attested = await ask();
+    if (!attested.ok) return refusal(attested);
+    // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
+    const verdict = await checkDrawTransaction(attested.transaction, shownDraw, early.deps);
+    if (!verdict.ok) throw new Error(verdict.message);
+    onProgress({ step: "borrow", approving: true });
+    const borrowSignature = await signAndSendDraw(
+      wallet,
+      attested.transaction,
+      BigInt(attested.lastValidBlockHeight),
+    );
+    saveLoanReceipt(ref, "borrow", borrowSignature);
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.
