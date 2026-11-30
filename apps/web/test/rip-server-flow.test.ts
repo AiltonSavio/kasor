@@ -171,7 +171,7 @@ describe("a rip through the server", () => {
     };
     vi.useFakeTimers();
     const rip = ripPack(wallet, PACK, () => undefined);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     vi.useRealTimers();
     await rip;
     const attempts = server.calls.filter((c) => c.url.endsWith("/generatePack")).map((c) => c.body?.attempt);
