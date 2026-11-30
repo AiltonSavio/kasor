@@ -468,20 +468,13 @@ export function OwnedCard({
       showLoan: () => onLoanOpen(then),
       closeWait: () => setWait(undefined),
     });
-  // A result stays on the stage long enough to be read, then the screen becomes the live Card; a tap goes at once.
-  const waiting = wait !== undefined && wait.state.phase !== "failed";
+  // Card reads wait while Borrow runs and, after the Draw pays out, until the Player chooses a result action.
+  const waiting = wait !== undefined && (wait.state.phase !== "failed" || wait.state.borrowed);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reports each change of the wait, not each change of the callback
   useEffect(() => {
     onWaiting?.(waiting);
     return () => onWaiting?.(false);
   }, [waiting]);
-  const placedNow = wait?.state.phase === "done";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the hand-over runs once, when the result arrives
-  useEffect(() => {
-    if (!placedNow) return;
-    const t = setTimeout(() => goToCard(), RESULT_HOLD_MS);
-    return () => clearTimeout(t);
-  }, [placedNow]);
   const waitButton = (action: WaitAction, w: NonNullable<typeof wait>) => {
     switch (action) {
       case "see-card":
@@ -641,9 +634,6 @@ export function OwnedCard({
 
 /** Shown when the Config's limits cannot be read: the ticket never opens on figures that are not the chain's. */
 const LIMITS_UNREAD = "We could not read the loan's terms from the Solana network. Try again in a moment.";
-
-/** How long the result stays on the stage before the screen becomes the live Card. */
-const RESULT_HOLD_MS = 2400;
 
 /** The result's figures in plain text: a trade's entry and liquidation, a bet's payout (and that it waits to fill). */
 function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): string[] {

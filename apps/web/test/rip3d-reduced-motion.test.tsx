@@ -68,10 +68,15 @@ describe("reduced motion: a still pack and a plain Open button", () => {
     expect(host.textContent).toContain("Approve in your wallet");
   });
 
-  it("gives Open the focus once it can be pressed", () => {
+  it("replaces the paying line with a focused, enabled Open button", () => {
     reduce(true);
     render(props({ stage: "paying", walletName: "Phantom" }));
+    render(props({ stage: "confirming", walletName: "Phantom" }));
+    expect(openButton()?.disabled).toBe(true);
+    expect(host.querySelector(".rip3d-progress-label")?.textContent).toBe("Paying for your pack");
     render(props({ stage: "opening", walletName: "Phantom" }));
+    expect(host.querySelector('[role="progressbar"]')).toBeNull();
+    expect(openButton()?.disabled).toBe(false);
     expect(document.activeElement).toBe(openButton());
   });
 
@@ -94,11 +99,26 @@ describe("reduced motion: a still pack and a plain Open button", () => {
     render(props({ stage: "opening", onHandOver }));
     expect(openButton()?.disabled).toBe(false);
     act(() => openButton()?.click());
-    wait(1000);
+    wait(5999);
+    expect(host.querySelector(".rip3d-line")).toBeNull();
+    wait(1);
+    expect(host.querySelector(".rip3d-line")?.textContent).toBe("Your Card is on its way");
     expect(onHandOver).not.toHaveBeenCalled();
     render(props({ stage: "delivered", card: CARD, onHandOver }));
     wait(400);
     expect(onHandOver).toHaveBeenCalledTimes(1);
+  });
+
+  it("on a device without WebGL, times the quiet wait from payment confirmation", () => {
+    reduce(false);
+    render(props({ stage: "confirming", forceNoWebgl: true }));
+    wait(6000);
+    expect(host.querySelector(".rip3d-progress-label")?.textContent).toBe("Paying for your pack");
+    render(props({ stage: "opening", forceNoWebgl: true }));
+    wait(5999);
+    expect(host.querySelector(".rip3d-line")).toBeNull();
+    wait(1);
+    expect(host.querySelector(".rip3d-line")?.textContent).toBe("Your Card is on its way");
   });
 
   it("a device without WebGL (motion allowed) still cross-fades to the Card by itself", () => {

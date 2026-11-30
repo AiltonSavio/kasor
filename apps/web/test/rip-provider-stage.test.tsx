@@ -57,7 +57,7 @@ it("passes the purchase's stage and the wallet to the rip", async () => {
   await act(async () => {
     rip = rips.begin(PACK, { walletName: "Phantom" });
   });
-  expect(seen.at(-1)).toMatchObject({ stage: "paying", walletName: "Phantom" });
+  expect(seen.at(-1)).toMatchObject({ stage: "reserving", walletName: "Phantom" });
   await act(async () => rip.setStage("opening"));
   expect(seen.at(-1)?.stage).toBe("opening");
   await act(async () => rip.setStage("pricing"));

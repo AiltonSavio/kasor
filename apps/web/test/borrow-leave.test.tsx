@@ -241,6 +241,8 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
     await act(async () => hoisted.signs[0](new Uint8Array([7])));
     await act(async () => hoisted.signs[1](new Uint8Array([7])));
     await flush();
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(onLoanOpen).not.toHaveBeenCalled();
     await press("Try the bet again");
     await flush();
     await act(async () => vi.advanceTimersByTime(21_000));
