@@ -15,6 +15,9 @@ export const WAIT_STEPS: readonly WaitStep[] = ["secure", "borrow", "place"];
  */
 export type WaitProgress = { step: WaitStep; approving: boolean; freshPriceAt?: number };
 
+/** Said in place of the failed wait's own sentence, when that would be wrong (the bet may have been placed) or not enough. */
+export type FailedWords = { line?: string; hint: string };
+
 export type WaitEvent =
   | ({ type: "progress" } & WaitProgress)
   | { type: "done" }
@@ -22,12 +25,19 @@ export type WaitEvent =
    * `borrowed`: the Loan paid out before the failure, so the money is in the Player's wallet. `freshPriceAt`: the price offer
    * ran out, and a fresh one is ready then (ms).
    */
-  | { type: "failed"; borrowed: boolean; message: string; freshPriceAt?: number };
+  | { type: "failed"; borrowed: boolean; message: string; freshPriceAt?: number; words?: FailedWords };
 
 export type WaitState =
   | { phase: "running"; step: WaitStep; approving: boolean; freshPriceAt?: number }
   | { phase: "done" }
-  | { phase: "failed"; step: WaitStep; borrowed: boolean; message: string; freshPriceAt?: number };
+  | {
+      phase: "failed";
+      step: WaitStep;
+      borrowed: boolean;
+      message: string;
+      freshPriceAt?: number;
+      words?: FailedWords;
+    };
 
 export type DotState = "done" | "now" | "todo" | "failed";
 
@@ -49,6 +59,7 @@ export function waitReduce(state: WaitState, event: WaitEvent): WaitState {
       step: event.borrowed ? "place" : state.step,
       borrowed: event.borrowed,
       message: event.message,
+      ...(event.words ? { words: event.words } : {}),
       ...(event.freshPriceAt !== undefined && !event.borrowed ? { freshPriceAt: event.freshPriceAt } : {}),
     };
   }
@@ -91,6 +102,7 @@ export function waitWords(
         hint: `Collector Crypt's price offer ran out. A fresh one is ready in ${secondsUntil(state.freshPriceAt, now)} s, and we will try again then. Your Card is safe: Back leaves it in its Custody.`,
       };
     }
+    if (state.words) return { line: state.words.line ?? line, hint: state.words.hint };
     return {
       line,
       hint: state.borrowed ? `The ${ctx.amount} you borrowed is in your wallet.` : state.message,
