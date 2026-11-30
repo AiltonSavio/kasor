@@ -4,8 +4,11 @@
 type Store = Pick<Storage, "getItem" | "setItem">;
 
 const key = (wallet: string) => `card-margin:yours-shape:${wallet}`;
-/** A first visit, or nothing remembered: one section of two rows. */
-export const DEFAULT_SHAPE: readonly number[] = [2];
+/**
+ * A first visit, or nothing remembered: one section of one row, the list of a Player who has kept their first Card. The
+ * server paints this before the browser can read its storage, so two rows shifted the footer by a row for the commonest list.
+ */
+export const DEFAULT_SHAPE: readonly number[] = [1];
 /** More rows than this are below the fold anyway. */
 const MAX_ROWS = 6;
 
@@ -38,18 +41,6 @@ export function saveShape(store: Store, wallet: string, counts: readonly number[
   try {
     store.setItem(key(wallet), JSON.stringify(counts.filter((n) => n > 0)));
     store.setItem(LAST, wallet);
-  } catch {
-    // Storage blocked: the next skeleton is the default one.
-  }
-}
-
-/**
- * A wallet that has just received its first Card from a rip has no remembered shape, and its list is one Card: the skeleton
- * the next visit draws is one row, not the default two. A wallet with a shape keeps it (the list's own save updates it).
- */
-export function seedShapeAfterRip(store: Store, wallet: string): void {
-  try {
-    if (store.getItem(key(wallet)) === null) saveShape(store, wallet, [1]);
   } catch {
     // Storage blocked: the next skeleton is the default one.
   }

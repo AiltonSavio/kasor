@@ -23,7 +23,6 @@ import { ripAction } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
-import { seedShapeAfterRip } from "@/lib/yoursShape";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
@@ -200,7 +199,6 @@ export function App({
         },
       );
       stashReveal(reveal);
-      seedShapeAfterRip(browserStore(), wallet.address);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
       markJustRipped(sessionStorage, reveal.card.address);
