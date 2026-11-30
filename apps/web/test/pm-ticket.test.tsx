@@ -73,6 +73,7 @@ describe("the pm-AMM prediction ticket", () => {
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.useFakeTimers();
+    vi.setSystemTime(200_000);
     node = document.createElement("div");
     root = createRoot(node);
   });
@@ -109,6 +110,17 @@ describe("the pm-AMM prediction ticket", () => {
     expect(node.textContent).toContain("No markets are open.");
     await click("Back to Perps");
     expect(props.onBackToPerps).toHaveBeenCalledOnce();
+  });
+  it("refuses a click at market close even between price reads", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
+    await act(async () => root.render(<Ticket />));
+    await click(market.title);
+    await click("Yes");
+    vi.setSystemTime(market.end * 1000);
+    await click("Place bet");
+    expect(props.onBuy).not.toHaveBeenCalled();
+    expect(node.textContent).toContain("Your selected market has closed.");
+    expect(node.textContent).not.toContain("Place bet");
   });
   it("keeps an open ticket through a failed refresh and waits for fresh prices before placing", async () => {
     const read = vi

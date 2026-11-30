@@ -66,7 +66,7 @@ export function PmMarkets({
   onSelect,
   amount,
   amountArea,
-  now,
+  now: ticketTime,
   deadline,
   fee,
   deadlineInfo,
@@ -90,6 +90,8 @@ export function PmMarkets({
   onBackToPerps: () => void;
   fixture?: Market[];
 }) {
+  const marketTime = () => (fixture ? ticketTime : Math.floor(Date.now() / 1000));
+  const now = marketTime();
   const { feed, failed, retry } = useMarkets(fixture);
   const [closedNotice, setClosedNotice] = useState(false);
   const markets = feed?.markets.filter((m) => m.end > now && !m.winner);
@@ -104,11 +106,11 @@ export function PmMarkets({
       feed?.markets.some((m) => m.market === selected));
   useEffect(() => {
     if (market) lastMarket.current = market.market;
-    if (missing) {
+    if (missing && !busy) {
       setClosedNotice(!!closed);
       onSelect(defaultPredictions);
     }
-  }, [market, missing, closed, onSelect]);
+  }, [market, missing, closed, busy, onSelect]);
 
   const error = failed && (
     <div className="predict-list">
@@ -189,7 +191,7 @@ export function PmMarkets({
   })();
   return (
     <section className="predict-detail pm-markets" aria-label="Predictions">
-      {error}
+      {!side && error}
       <div className="predict-nav">
         <Button
           variant="quiet"
@@ -253,21 +255,27 @@ export function PmMarkets({
             )}
           </div>
           <PinnedBar className="ticket-bar">
+            {error}
             <div className="ticket-actions single">
               <Button
                 variant="primary"
                 className="place-bet"
                 disabled={disabled || failed || !terms}
-                onClick={() =>
-                  terms &&
-                  onBuy({
-                    market: market.market,
-                    side,
-                    minimum: terms.minimum,
-                    title: market.title,
-                    end: market.end,
-                  })
-                }
+                onClick={() => {
+                  if (market.end <= marketTime()) {
+                    setClosedNotice(true);
+                    onSelect(defaultPredictions);
+                    return;
+                  }
+                  if (terms)
+                    onBuy({
+                      market: market.market,
+                      side,
+                      minimum: terms.minimum,
+                      title: market.title,
+                      end: market.end,
+                    });
+                }}
               >
                 {amount !== undefined ? `Place bet · ${formatUsdc(amount)}` : "Place bet"}
               </Button>
