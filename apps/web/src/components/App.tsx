@@ -182,7 +182,7 @@ export function App({
     try {
       const reveal = await ripPack(
         wallet,
-        chosen.code,
+        chosen,
         (stage) => rip.setStage(stage),
         (card) => {
           // While Collector Crypt prices the Card: its facts for the rip's three lines, and its screen's code and data.

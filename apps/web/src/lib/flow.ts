@@ -12,8 +12,10 @@ import {
   parseSubmit,
 } from "./cc";
 import { confirmSignature, fromBase64, toBase64 } from "./chain";
-import { CC_API, PACK_TYPES } from "./config";
+import { CC_API, NETWORK, PACK_TYPES } from "./config";
+import { holderKey } from "./holderKey";
 import type { Pack } from "./packs";
+import type { PurchaseView } from "./purchaseView";
 import { warmCardImage } from "./rip3d/cardImage";
 import { ripMark } from "./ripTiming";
 import {
@@ -64,7 +66,10 @@ async function signAndSubmit(
   ripMark("signed");
   onSigned();
   try {
-    const { status, body } = await ccPost("submitTransaction", { signedTransaction: toBase64(signed) });
+    const { status, body } = await ccPost("submitTransaction", {
+      signedTransaction: toBase64(signed),
+      network: NETWORK,
+    });
     const { signature } = parseSubmit(status, body);
     ripMark("submitted");
     // Collector Crypt's server sent it: wait for it to confirm, which also refreshes the balance on screen.
@@ -87,11 +92,195 @@ export type RipStage = "paying" | "confirming" | "opening" | "pricing";
 
 export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefined; packType: string };
 
+/** What a Player reads when the server refused the signed payment: all the server knows is that it did not send it. */
+export const NOT_SENT = "Kasor did not send this payment.";
+/** What a Player reads when the chain says the payment failed, or proves it can no longer land. */
+export const NOTHING_PAID = "Nothing was paid. Your pack was not bought.";
+/** What a Player reads when the rip stops waiting for a pack the server is still opening. */
+export const STILL_OPENING = "Your pack is still opening. It will appear in Your Cards.";
+const LAST_STILL_OPENING = "Your last pack is still opening.";
+const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
+const PRICE_CHANGED = "This pack's price has changed. Reload the page and try again.";
+const PACKS_PAUSED = "Packs are paused for a moment. Nothing was paid. Try again.";
+
+/** The rip stopped waiting, but the purchase goes on: the server opens the pack and Your Cards will show it. */
+export class PackStillOpening extends Error {
+  constructor(readonly purchaseId: string) {
+    super(STILL_OPENING);
+    this.name = "PackStillOpening";
+  }
+}
+
+const RESERVE_SENTENCES: Record<string, string> = {
+  PURCHASE_OPEN: LAST_STILL_OPENING,
+  HOLD_OPEN: OTHER_TAB,
+  IN_PROGRESS: OTHER_TAB,
+  ATTEMPT_OVER: PACKS_PAUSED,
+  PRICE_CHANGED,
+  PACKS_PAUSED,
+  BUSY: PACKS_PAUSED,
+  BLOCKHASH: PACKS_PAUSED,
+  UPSTREAM: PACKS_PAUSED,
+  PACK_TEMPLATE: PACKS_PAUSED,
+  HOLD_OVER: PACKS_PAUSED,
+  UNKNOWN_PACK: "This pack is not on sale right now.",
+};
+
+type Json = Record<string, unknown>;
+const asJson = (v: unknown): Json => (typeof v === "object" && v !== null ? (v as Json) : {});
+
+async function packApi(
+  path: string,
+  init?: { method: "POST"; body: unknown },
+): Promise<{ status: number; body: Json }> {
+  const res = await fetch(path, {
+    method: init?.method ?? "GET",
+    headers: { "content-type": "application/json", "x-kasor-holder": await holderKey() },
+    body: init ? JSON.stringify(init.body) : undefined,
+    cache: "no-store",
+  });
+  return { status: res.status, body: asJson(await res.json().catch(() => ({}))) };
+}
+
+const purchaseById = async (id: string): Promise<PurchaseView | undefined> => {
+  const { status, body } = await packApi(`/api/purchases/${id}?network=${NETWORK}`);
+  return status === 200 ? (body.purchase as PurchaseView) : undefined;
+};
+
+const cancelPurchase = (id: string) =>
+  packApi("/api/purchases/cancel", { method: "POST", body: { id, network: NETWORK } }).catch(() => undefined);
+
+/** How long the rip follows a purchase before it tells the Player the pack will appear in Your Cards. */
+const FOLLOW_MS = 150_000;
+const POLL_MS = 500;
+
 /**
- * Rips one pack with turbo off (so the Card stays with the Player): generatePack, the wallet signs and the payment is
- * submitted, then openPack, then the Card's Buyback Price, for exactly the machine the Player chose.
+ * Rips one pack. The server reserves it and checks Collector Crypt's transaction before the wallet is asked; the wallet
+ * signs; the server takes the signed payment, forwards it, reads the chain and opens the pack. This only follows what
+ * the server knows about the purchase, so a closed or reloaded tab loses the animation and nothing else.
  */
 export async function ripPack(
+  wallet: AppWallet,
+  pack: { code: string; price: number },
+  onStage: (stage: RipStage) => void,
+  /** The Card is known (its price is not yet): what its screen and the rip will need can start loading now. */
+  onCard?: (card: Card) => void,
+): Promise<Reveal & { paymentSignature: string; purchaseId: string }> {
+  onStage("paying");
+  const reserved = await packApi("/api/cc/generatePack", {
+    method: "POST",
+    body: {
+      playerAddress: wallet.address,
+      packType: pack.code,
+      price: String(Math.round(pack.price * 1_000_000)),
+      network: NETWORK,
+      attempt: crypto.randomUUID(),
+    },
+  });
+  const transaction = reserved.body.transaction;
+  const purchase = reserved.body.purchase as PurchaseView | undefined;
+  if (reserved.status !== 200 || typeof transaction !== "string" || !purchase) {
+    const sentence = RESERVE_SENTENCES[String(reserved.body.code)];
+    if (sentence) throw new Error(sentence);
+    // Collector Crypt's own refusal, passed on by the server: an empty machine is an error for the Player, never a
+    // quiet switch to another machine.
+    parseGeneratePack(reserved.status, reserved.body);
+    throw new CcError("generatePack returned no transaction", reserved.status >= 400 ? reserved.status : 502);
+  }
+  ripMark("pack-built");
+
+  let signed: Uint8Array;
+  try {
+    signed = await wallet.signTransaction(fromBase64(transaction));
+  } catch (error) {
+    // nothing was signed: the reservation is given back so Rip is free at once
+    void cancelPurchase(purchase.id);
+    throw error;
+  }
+  ripMark("signed");
+  onStage("confirming");
+
+  const signedTransaction = toBase64(signed);
+  for (let attempt = 0; ; attempt++) {
+    const sent = await packApi("/api/cc/submitTransaction", {
+      method: "POST",
+      body: { signedTransaction, network: NETWORK },
+    }).catch(() => undefined);
+    if (sent && (sent.status === 200 || sent.status === 202)) break;
+    const definite = sent && (sent.status === 400 || (sent.status === 409 && sent.body.retry === false));
+    // no answer, or one that says try again: the server's record says whether the payment was taken
+    const known = definite ? undefined : await purchaseById(purchase.id).catch(() => undefined);
+    if (known && known.payment !== "unsigned") break;
+    if (definite || attempt >= 4 || (known && known.hold !== "live")) {
+      void cancelPurchase(purchase.id);
+      throw new Error(NOT_SENT);
+    }
+    await sleep(1000);
+  }
+  ripMark("submitted");
+
+  let card: Card | undefined;
+  let paymentSignature = "";
+  let opening = false;
+  const deadline = Date.now() + FOLLOW_MS;
+  while (!card) {
+    const view = await purchaseById(purchase.id).catch(() => undefined);
+    if (view) {
+      if (view.signature) paymentSignature = view.signature;
+      if (view.payment === "failed" || view.payment === "expired") throw new Error(NOTHING_PAID);
+      const confirmed =
+        view.payment === "paid" ||
+        ((view.chain.seen === "confirmed" || view.chain.seen === "finalized") && !view.chain.error);
+      if ((confirmed || view.card) && !opening) {
+        opening = true;
+        ripMark("confirmed");
+        onStage("opening");
+      }
+      if (view.card) {
+        card = {
+          address: view.card.address,
+          name: view.card.name,
+          imageUrl: view.card.imageUrl,
+          insuredValue: view.card.insuredValue,
+          rarity: view.card.rarity,
+        };
+        break;
+      }
+    }
+    if (Date.now() > deadline) throw new PackStillOpening(purchase.id);
+    await sleep(POLL_MS);
+  }
+  ripMark("opened");
+  // The price can take a few seconds to appear; the image, the Card's facts and its screen load meanwhile.
+  warmCardImage(card.imageUrl);
+  onCard?.(card);
+
+  onStage("pricing");
+  let availability: BuybackAvailability = { available: false };
+  for (let attempt = 0; attempt < 20 && !availability.available; attempt++) {
+    const { status, body } = await ccGet(`/api/buyback/available?nft=${card.address}`);
+    availability = parseAvailable(status, body);
+    if (!availability.available) await sleep(1000);
+  }
+  if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
+  ripMark("priced");
+
+  return {
+    card,
+    buyback: availability.price,
+    buybackEndsAt: availability.expiresAt,
+    paymentSignature,
+    packType: pack.code,
+    purchaseId: purchase.id,
+  };
+}
+
+/**
+ * The whole purchase against Collector Crypt itself, with no server of ours in between: generatePack, sign, submit,
+ * openPack, price. For scripts that run on a machine with no Kasor server (the devnet end-to-end run). The app never
+ * calls it: a browser's purchase goes through `ripPack`, which the server records and settles.
+ */
+export async function ripPackDirect(
   wallet: AppWallet,
   packType: string,
   onStage: (stage: RipStage) => void,

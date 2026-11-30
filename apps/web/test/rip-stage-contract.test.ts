@@ -4,67 +4,52 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ripPack } from "../src/lib/flow";
 import { tearableStage } from "../src/lib/rip3d/words";
+import { stubPackServer, view, withCard } from "./support/packServer";
 
-let confirmed: Promise<void> = Promise.resolve();
-vi.mock("../src/lib/chain", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/lib/chain")>()),
-  confirmSignature: () => confirmed,
-}));
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  confirmed = Promise.resolve();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 const wallet = {
   name: "test",
   address: "2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow",
   signTransaction: async (tx: Uint8Array) => tx,
 } as never;
-const json = (body: unknown) => new Response(JSON.stringify(body));
-
-function stubCollectorCrypt() {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => {
-      if (url.endsWith("/generatePack")) return json({ memo: "m", transaction: "AAAA" });
-      if (url.endsWith("/submitTransaction"))
-        return json({ signature: "sig", confirmationStatus: "confirmed" });
-      if (url.endsWith("/openPack"))
-        return json({
-          nft_address: "Card1111111111111111111111111111111111111111",
-          nftWon: { content: { metadata: { name: "Zoro" }, files: [{ cc_cdn: "https://x/a" }] } },
-        });
-      if (url.includes("/api/card-image")) return new Response(new Uint8Array([1]));
-      if (url.includes("/buyback/available")) return json({ available: true, amount: 51_000_000 });
-      throw new Error(`unexpected ${url}`);
-    }),
-  );
-}
+const PACK = { code: "pokemon_25", price: 25 };
 
 describe("the stages a purchase reports", () => {
   it("are paying, confirming once the wallet has signed, opening once the payment is confirmed, then pricing", async () => {
-    stubCollectorCrypt();
+    stubPackServer({
+      views: [view(), view({ chain: { seen: "confirmed", error: false } }), withCard()],
+    });
     const stages: string[] = [];
-    await ripPack(wallet, "pokemon_25", (s) => stages.push(s));
+    await ripPack(wallet, PACK, (s) => stages.push(s));
     expect(stages).toEqual(["paying", "confirming", "opening", "pricing"]);
   });
 
-  it("stay at confirming, with the pack closed, until the payment is confirmed", async () => {
-    stubCollectorCrypt();
-    let land: () => void = () => undefined;
-    confirmed = new Promise<void>((resolve) => {
-      land = resolve;
-    });
+  it("stay at confirming, with the pack closed, until the server has seen the payment confirmed", async () => {
+    const server = stubPackServer({ views: [view()] });
     const stages: string[] = [];
-    const rip = ripPack(wallet, "pokemon_25", (s) => stages.push(s));
+    const rip = ripPack(wallet, PACK, (s) => stages.push(s));
     await vi.waitFor(() => expect(stages).toContain("confirming"));
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.waitFor(() =>
+      expect(server.calls.filter((c) => c.url.includes("/api/purchases/")).length).toBeGreaterThan(0),
+    );
     expect(stages.at(-1)).toBe("confirming");
     expect(tearableStage(stages.at(-1) as never)).toBe(false);
-    land();
+    server.views.push(view({ chain: { seen: "confirmed", error: false } }), withCard());
     await rip;
     expect(stages).toContain("opening");
+  });
+
+  it("stay at confirming while the chain shows the payment with an error that is not final", async () => {
+    const server = stubPackServer({ views: [view({ chain: { seen: "confirmed", error: true } })] });
+    const stages: string[] = [];
+    const rip = ripPack(wallet, PACK, (s) => stages.push(s));
+    await vi.waitFor(() =>
+      expect(server.calls.filter((c) => c.url.includes("/api/purchases/")).length).toBeGreaterThan(1),
+    );
+    expect(stages.at(-1)).toBe("confirming");
+    server.views.push(view({ payment: "failed", locksWallet: false }));
+    await expect(rip).rejects.toThrow("Nothing was paid. Your pack was not bought.");
   });
 });
 

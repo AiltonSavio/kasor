@@ -13,8 +13,8 @@ const wallet = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ripping the chosen pack", () => {
-  it("asks Collector Crypt for exactly the chosen machine, turbo off", async () => {
-    const bodies: { packType: string; turbo: boolean }[] = [];
+  it("asks the server for exactly the chosen machine at the price shown", async () => {
+    const bodies: { packType: string; price: string }[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init?: RequestInit) => {
@@ -24,8 +24,12 @@ describe("ripping the chosen pack", () => {
         });
       }),
     );
-    await expect(ripPack(wallet, "eipokemon_250", () => undefined)).rejects.toBeInstanceOf(CcError);
-    expect(bodies).toEqual([expect.objectContaining({ packType: "eipokemon_250", turbo: false })]);
+    await expect(
+      ripPack(wallet, { code: "eipokemon_250", price: 250 }, () => undefined),
+    ).rejects.toBeInstanceOf(CcError);
+    expect(bodies).toEqual([
+      expect.objectContaining({ packType: "eipokemon_250", price: "250000000", network: "devnet" }),
+    ]);
   });
 
   it("when that machine is empty the error says so and no other machine is tried", async () => {
@@ -33,7 +37,9 @@ describe("ripping the chosen pack", () => {
       async () => new Response(JSON.stringify({ details: "Machine is empty" }), { status: 500 }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const error = await ripPack(wallet, "onepiece_250", () => undefined).catch((e) => e);
+    const error = await ripPack(wallet, { code: "onepiece_250", price: 250 }, () => undefined).catch(
+      (e) => e,
+    );
     expect(error).toBeInstanceOf(CcError);
     expect((error as CcError).machineEmpty).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -58,7 +64,7 @@ describe("a rip the machine refuses: no money moves, the Player reads why and is
       );
       const error = await ripPack(
         { ...(wallet as object), signTransaction } as never,
-        "pokemon_250",
+        { code: "pokemon_250", price: 250 },
         () => undefined,
       ).catch((e) => e);
       expect(error).toBeInstanceOf(CcError);
