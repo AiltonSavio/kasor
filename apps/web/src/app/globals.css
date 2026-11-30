@@ -4924,6 +4924,39 @@ body:has(.pinned-bar) {
   font-size: 14px;
 }
 
+.rule-line {
+  margin: 0;
+  padding: 0 4px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.predict-detail .rule-line {
+  padding: 0;
+}
+
+.rule-check {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rule-check:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.quick-bets .quick-pick {
+  min-width: 56px;
+}
+
+.bet-done {
+  font-weight: 700;
+}
+
 .predict-kind {
   color: var(--muted);
   font-size: 14px;
