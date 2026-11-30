@@ -8,13 +8,13 @@ const within = (limits: (typeof NETWORKS)[keyof typeof NETWORKS]["limits"]) => {
   expect(limits.maxDrawBps).toBeGreaterThan(0);
   expect(limits.maxDrawBps).toBeLessThanOrEqual(HARD_BOUNDS.maxDrawBps);
   expect(limits.feeBps).toBeLessThanOrEqual(HARD_BOUNDS.feeBps);
+  // the share with its fee on top: what a full Loan owes, as a share of the Buyback Price
+  expect(limits.maxDrawBps * (10_000 + limits.feeBps)).toBeLessThanOrEqual(HARD_BOUNDS.maxDebtBps * 10_000);
   expect(limits.maxLoan).toBeLessThanOrEqual(HARD_BOUNDS.maxLoan);
   expect(limits.maxOutstanding).toBeLessThanOrEqual(HARD_BOUNDS.maxOutstanding);
 };
 
 describe("each cluster's declared Config is within the program's hard bounds", () => {
   it("devnet", () => within(NETWORKS.devnet.limits));
-  // Waits on ticket 38: main's program caps the share at 80% (HARD_MAX_DRAW_BPS = 8_000) and mainnet launches at 90%.
-  // Ticket 38 raises the bound to 95%; when it lands this passes and `it.fails` turns red: make it a plain `it`.
-  it.fails("mainnet (waits on ticket 38's 95% bound)", () => within(NETWORKS.mainnet.limits));
+  it("mainnet", () => within(NETWORKS.mainnet.limits));
 });
