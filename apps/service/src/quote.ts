@@ -12,6 +12,9 @@ import {
 
 export const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");
 
+/** The least a Quote must have left when the Attestor signs, unless `QUOTE_MIN_LIFETIME_SECS` is set. The browser waits for a fresh Quote below it plus a margin. */
+export const QUOTE_MIN_LIFETIME_SECS = 60;
+
 const DIGITS = /^\d{1,20}$/;
 const MESSAGE_PREFIX = Buffer.from("cc-buyback-quote-v2");
 

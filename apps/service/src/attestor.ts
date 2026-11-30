@@ -49,7 +49,7 @@ import {
   readPnftMetadata,
 } from "./pnft-asset";
 import { readProgramHash } from "./program-hash";
-import { expectedQuote, parseQuote, quoteIsForCustody } from "./quote";
+import { expectedQuote, parseQuote, QUOTE_MIN_LIFETIME_SECS, quoteIsForCustody } from "./quote";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
 const _COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
@@ -106,7 +106,7 @@ export interface AttestDeps {
   allowedPlayers: readonly Address[] | "everyone";
   /** Where the optional email of a Draw is kept; `off` refuses a request that carries an address. Required. */
   emails: EmailStore | "off";
-  /** A Quote must have this long left, so the Player has time to sign and send. Default 60. */
+  /** A Quote must have this long left, so the Player has time to sign and send. Default `QUOTE_MIN_LIFETIME_SECS`. */
   quoteMinLifetimeSecs?: bigint;
   /**
    * Programmable NFTs, required so it cannot be left out. `off` refuses every pNFT Card plainly: use it on a cluster whose
@@ -790,7 +790,7 @@ async function attest(
     return refuse("no-buyback", "Collector Crypt offers no buyback for this Card.");
   const windowEnd = window.windowEnd;
 
-  const minLifetime = deps.quoteMinLifetimeSecs ?? 60n;
+  const minLifetime = deps.quoteMinLifetimeSecs ?? BigInt(QUOTE_MIN_LIFETIME_SECS);
   if (BigInt(quote.expiresAt) - now < minLifetime) {
     return refuse(
       "quote-expired",

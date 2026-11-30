@@ -21,3 +21,4 @@ export { createAttestorServer } from "./http";
 export { loadSigner } from "./keys";
 export { jsonLogger } from "./log";
 export { TableError } from "./pnft-table";
+export { QUOTE_MIN_LIFETIME_SECS } from "./quote";
