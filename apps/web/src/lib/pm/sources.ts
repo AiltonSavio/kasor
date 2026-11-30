@@ -12,7 +12,7 @@ export const HERMES = "https://hermes.pyth.network";
 /** A price published later than this after the close is not "the first price at the close". */
 const PRICE_SLACK_SECS = 120;
 const PAGE = 1000;
-const PARALLEL = 8;
+const PARALLEL = 4;
 
 type Purchase = { signature: string; blockTime: number };
 
