@@ -724,7 +724,8 @@ export function LoanView({
     <>
       {actionLayer}
       <SaleConfirm
-        ask={sale}
+        // a modal dialog sits above everything: while the wait is up the question steps aside, and is there again on Back
+        ask={action.wait ? undefined : sale}
         selling={busy === "settle"}
         onConfirm={confirmSale}
         onBack={() => setSale(undefined)}

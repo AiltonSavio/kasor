@@ -221,6 +221,21 @@ describe("Give up the Card on the wait", () => {
     expect(text()).toContain("Paid $9.90 to your wallet");
   });
 
+  it("the sale's question steps aside while the wait is up (a modal dialog would cover it), and comes back on Back after a failure", async () => {
+    await show(DRAWN);
+    await press("Give up the Card");
+    const last = await saleButton();
+    expect(document.querySelector("dialog[open]")).not.toBeNull();
+    await act(async () => last.click());
+    expect(document.querySelector(".card-wait")).not.toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await act(async () => hoisted.settles[0].reject(new Error("You declined in your wallet.")));
+    await press("Back");
+    expect(document.querySelector(".card-wait")).toBeNull();
+    expect(document.querySelector("dialog[open]")).not.toBeNull();
+    expect(text()).toContain("Sell and receive");
+  });
+
   it("a double tap on the last button sells once; a failure stays with Try again", async () => {
     await show(DRAWN);
     await press("Give up the Card");
