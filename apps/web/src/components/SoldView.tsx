@@ -31,7 +31,7 @@ export function SoldView({
   name: string;
   imageUrl?: string;
   price?: bigint;
-  received: bigint;
+  received: bigint | undefined;
   receipt?: Receipt;
   /** The closed trade or bet, inside the panel. */
   tail?: ReceiptTail;
@@ -42,7 +42,7 @@ export function SoldView({
   /** Where Done goes. */
   done?: string;
 }) {
-  const split = saleSplit({ price, received });
+  const split = received === undefined ? undefined : saleSplit({ price, received });
   return (
     <ClosedReceipt
       card={card}
@@ -50,8 +50,12 @@ export function SoldView({
       imageUrl={imageUrl}
       title="Card sold"
       sold
-      soldFor={saleSplitText(split).price}
-      rows={saleRows({ price, received, exact: true })}
+      soldFor={split && saleSplitText(split).price}
+      rows={
+        received === undefined
+          ? [{ label: "Payout amount", value: "Unavailable" }]
+          : saleRows({ price, received, exact: true })
+      }
       signature={receipt?.signature}
       network={receipt?.network ?? (NETWORK === "mainnet" ? "mainnet" : "devnet")}
       what="sale"

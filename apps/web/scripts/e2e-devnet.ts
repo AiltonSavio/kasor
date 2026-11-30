@@ -5,6 +5,7 @@
 //
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
+// Add --max to borrow the full amount the sheet offers at the signed price.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
 import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
 import {
@@ -15,7 +16,8 @@ import {
   getTransactionEncoder,
   partiallySignTransaction,
 } from "@solana/kit";
-import { usdcBalance } from "../src/lib/chain";
+import { drawRange, feeFor } from "../src/lib/borrow";
+import { readLimits, usdcBalance } from "../src/lib/chain";
 import { PACK_TYPES } from "../src/lib/config";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +27,7 @@ import { reclaimWithDebt, playerSettle } from "../src/lib/exits";
 import { CcError } from "../src/lib/cc";
 import { ripPackDirect } from "../src/lib/flow";
 import { fetchLoanForCard } from "../src/lib/loans";
-import { formatUsdc } from "../src/lib/money";
+import { formatExact, formatUsdc } from "../src/lib/money";
 import { deposit } from "../src/lib/txs";
 import { fetchCardInfo } from "../src/lib/useYours";
 import type { AppWallet } from "../src/lib/wallet/types";
@@ -92,9 +94,22 @@ log("deposit", await deposit(wallet, card, { standard: "core", ruleSet: null }))
 const loanAfterDeposit = await fetchLoanForCard(card);
 check("Loan is Deposited", loanAfterDeposit?.state === "deposited", `loan number ${loanAfterDeposit?.loanNumber}`);
 
-const principal = reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n < 10_000_000n ? 10_000_000n : reveal.buyback * 3n / 10n / 1_000_000n * 1_000_000n;
 const quote = await requestCustodyQuote(card);
-const shownFee = principal / 100n + (principal % 100n === 0n ? 0n : 1n);
+const { limits } = await readLimits();
+const range = drawRange(BigInt(quote.price), limits);
+if (!range) throw new Error("This Card cannot borrow under the current Config");
+const sample = BigInt(quote.price) * 3n / 10n / 1_000_000n * 1_000_000n;
+const target = process.argv.includes("--max") ? range.max : sample < range.min ? range.min : sample;
+const principal = target > range.max ? range.max : target;
+const shownFee = feeFor(principal, limits.feeBps);
+log("terms (base units)", JSON.stringify({
+  buyback: quote.price,
+  maxDrawBps: limits.maxDrawBps,
+  feeBps: limits.feeBps,
+  principal: String(principal),
+  fee: String(shownFee),
+  debt: String(principal + shownFee),
+}));
 const shownDeadline = BigInt(Math.floor(Date.now() / 1000) + 60);
 const attested = await attestDraw({
   card,
@@ -130,8 +145,8 @@ log("draw", drawSignature);
 const loan = await fetchLoanForCard(card);
 check(
   "Loan is Drawn with the amounts asked",
-  loan?.state === "drawn" && loan.principal === principal && loan.fee === principal / 100n + (principal % 100n === 0n ? 0n : 1n),
-  `principal ${formatUsdc(loan?.principal ?? 0n)}, fee ${formatUsdc(loan?.fee ?? 0n)}, deadline ${loan?.deadline}`,
+  loan?.state === "drawn" && loan.principal === principal && loan.fee === shownFee && principal + loan.fee <= BigInt(quote.price),
+  `principal ${formatUsdc(loan?.principal ?? 0n)}, fee ${formatExact(loan?.fee ?? 0n)}, deadline ${loan?.deadline}`,
 );
 if (!loan) process.exit(1);
 

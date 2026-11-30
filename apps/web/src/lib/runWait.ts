@@ -1,5 +1,11 @@
 import { approvalLine } from "./approval";
-import { RUN_FAILED_LINE, RUN_STEP_WORDS, RUN_UNSURE_LINE, type RunKind } from "./stepWords";
+import {
+  PAYOUT_CONFIRMED_LINE,
+  RUN_FAILED_LINE,
+  RUN_STEP_WORDS,
+  RUN_UNSURE_LINE,
+  type RunKind,
+} from "./stepWords";
 import type { DotState } from "./wait";
 
 export type { RunKind };
@@ -12,12 +18,19 @@ export type { RunKind };
 export type RunState =
   | { run: RunKind; phase: "running"; step: number; approving: boolean }
   | { run: RunKind; phase: "done" }
-  | { run: RunKind; phase: "failed"; step: number; message: string; unsure?: boolean };
+  | {
+      run: RunKind;
+      phase: "failed";
+      step: number;
+      message: string;
+      unsure?: boolean;
+      payoutUnread?: boolean;
+    };
 
 export type RunEvent =
   | { type: "progress"; step: number; approving: boolean }
   | { type: "done" }
-  | { type: "failed"; message: string; unsure?: boolean };
+  | { type: "failed"; message: string; unsure?: boolean; payoutUnread?: boolean };
 
 export const startRun = (run: RunKind): RunState => ({ run, phase: "running", step: 0, approving: false });
 
@@ -34,6 +47,7 @@ export function runReduce(state: RunState, event: RunEvent): RunState {
       step: state.step,
       message: event.message,
       ...(event.unsure ? { unsure: true } : {}),
+      ...(event.payoutUnread ? { payoutUnread: true } : {}),
     };
   const last = RUN_STEP_WORDS[state.run].length - 1;
   const step = Math.min(Math.max(event.step, state.step), last);
@@ -61,6 +75,7 @@ export function runWords(
     return { line: (last.done ?? last.doing)(ctx.amount) };
   }
   if (state.phase === "failed") {
+    if (state.payoutUnread) return { line: PAYOUT_CONFIRMED_LINE, hint: state.message };
     return { line: state.unsure ? RUN_UNSURE_LINE : RUN_FAILED_LINE[state.run], hint: state.message };
   }
   const line = steps[state.step].doing(ctx.amount);

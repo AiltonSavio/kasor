@@ -13,23 +13,28 @@ export function ActionWait({
   card,
 }: {
   action: ReturnType<typeof useActionRun>;
-  card: { address: string; imageUrl?: string; name: string };
+  card: { address: string; imageUrl?: string; name: string } | null;
 }) {
   const { wait } = action;
   if (!wait) return null;
+  const checkCards = card
+    ? { label: "Check Your Cards", href: CARDS }
+    : { label: "Back to Your Cards", onClick: action.dismiss };
   const actions: WaitAction[] =
     wait.state.phase === "done"
       ? [{ label: "See your receipt", onClick: action.proceed }]
       : wait.state.phase === "failed" && wait.state.unsure
         ? [
             // it may have gone through: the Player looks before anything is sent again
-            { label: "Check Your Cards", href: CARDS },
+            checkCards,
             { label: "Back", onClick: action.dismiss, link: true },
           ]
         : wait.state.phase === "failed"
           ? [
               ...(wait.retry ? [{ label: "Try again", onClick: action.retry }] : []),
-              { label: "Back", onClick: action.dismiss, link: wait.retry },
+              wait.state.payoutUnread
+                ? { ...checkCards, link: true }
+                : { label: "Back", onClick: action.dismiss, link: wait.retry },
             ]
           : [];
   return (

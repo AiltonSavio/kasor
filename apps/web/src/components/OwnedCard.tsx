@@ -7,9 +7,10 @@ import { feeFor } from "@/lib/borrow";
 import { type BorrowOutcome, continueAfter, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
+import { readWalletPayout } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import { describeError, type Reveal, SalePriceChanged, sellCard } from "@/lib/flow";
-import { browserStore, recordSold } from "@/lib/history";
+import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
@@ -50,7 +51,7 @@ import { OwnedScreen } from "./OwnedScreen";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { TradeTicket } from "./TradeTicket";
-import { guardWallet, RunStopped, useActionRun, watchApproval } from "./useActionRun";
+import { guardWallet, RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -201,35 +202,40 @@ export function OwnedCard({
       run: "sell",
       amount: formatUsdc(reveal.buyback),
       walletName: wallet.name,
-      work: async (report) => {
-        setError(undefined);
-        try {
-          const sold = await sellCard(watchApproval(wallet, report), card, reveal.buyback);
-          report.step(1);
-          report.amount(formatUsdc(sold.refund));
-          const { refund, signature } = sold;
-          // the sale is confirmed: its records are written now, so leaving the screen cannot lose them
-          saveReceipt(card, "sale", signature);
-          recordSold(browserStore(), wallet.address, {
-            card,
-            name: reveal.card.name,
-            imageUrl: reveal.card.imageUrl,
-            refund: refund.toString(),
-            at: Date.now(),
-            signature,
-          });
+      work: withConfirmedPayout(
+        async (report) => {
+          setError(undefined);
+          try {
+            const { signature } = await sellCard(watchApproval(wallet, report), card, reveal.buyback);
+            saveReceipt(card, "sale", signature);
+            recordSold(browserStore(), wallet.address, {
+              card,
+              name: reveal.card.name,
+              imageUrl: reveal.card.imageUrl,
+              at: Date.now(),
+              signature,
+            });
+            return signature;
+          } catch (e) {
+            if (e instanceof SalePriceChanged) {
+              priceMoved = true;
+              throw new RunStopped(describeError(e));
+            }
+            throw e;
+          }
+        },
+        async (signature, report) => {
+          const refund = await readWalletPayout(signature, wallet.address);
+          if (refund === undefined) return false;
+          report.amount(formatUsdc(refund));
+          recordSalePayout(browserStore(), wallet.address, card, signature, refund);
           finishSale.current = () => {
             setSoldReceipt(loadReceipt(card, "sale"));
             setSold(refund);
           };
-        } catch (e) {
-          if (e instanceof SalePriceChanged) {
-            priceMoved = true;
-            throw new RunStopped(describeError(e));
-          }
-          throw e;
-        }
-      },
+          return true;
+        },
+      ),
       finish: () => finishSale.current?.(),
       // the button named a price Collector Crypt no longer offers: read the Card again so it names the new one
       back: () => {

@@ -1,8 +1,19 @@
 import { findClaimTokenAddress } from "@card-margin/sdk";
 import type { Address, Signature } from "@solana/kit";
 import { rpc } from "./chain";
+import { readWalletPayout } from "./claim";
 import { USDC_MINT } from "./config";
 import { exitFromLogs } from "./exit";
+import { browserStore, recordSalePayout, type SoldRecord } from "./history";
+
+/** Use the amount already recorded, or recover the Player's own sale from its confirmed signature. */
+export async function readSalePayout(sale: SoldRecord, wallet: Address): Promise<bigint | undefined> {
+  if (sale.refund !== undefined) return BigInt(sale.refund);
+  if (!sale.signature) return undefined;
+  const amount = await readWalletPayout(sale.signature, wallet);
+  if (amount !== undefined) recordSalePayout(browserStore(), wallet, sale.card, sale.signature, amount);
+  return amount;
+}
 
 /** A Card sold for this Player, read from the chain's own Settled event: the Bot's sale after a Deadline, or their give-up. */
 export type SettledSale = { card: string; price: bigint; received: bigint; at: number; signature?: string };

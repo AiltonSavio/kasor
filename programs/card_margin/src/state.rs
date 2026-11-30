@@ -8,8 +8,13 @@ pub const CUSTODY_SEED: &[u8] = b"custody";
 pub const CLAIM_SEED: &[u8] = b"claim";
 
 pub const USDC: u64 = 1_000_000;
-pub const HARD_MAX_DRAW_BPS: u16 = 8_000;
+pub const HARD_MAX_DRAW_BPS: u16 = 9_500;
 pub const HARD_MAX_FEE_BPS: u16 = 500;
+/// The most a full Loan may owe (the share with its fee on top) as a share of the Buyback Price it was drawn against,
+/// before rounding: `max_draw_bps * (10_000 + fee_bps) <= HARD_MAX_DEBT_BPS * 10_000`. Settle refuses a price below
+/// the debt, so the rest, about 4%, is how far a later price may fall before the Card can no longer be sold. The fee
+/// rounds up to a base unit, so the debt is at most `ceil(0.96 * price)`, which never passes the price.
+pub const HARD_MAX_DEBT_BPS: u16 = 9_600;
 pub const HARD_MAX_LOAN: u64 = 500 * USDC;
 pub const HARD_MAX_OUTSTANDING: u64 = 5_000 * USDC;
 pub const HARD_MAX_WINDOW_SECS: i64 = 31 * 86_400;
@@ -96,6 +101,9 @@ impl Limits {
     pub fn validate(&self) -> Result<()> {
         let ok = (1..=HARD_MAX_DRAW_BPS).contains(&self.max_draw_bps)
             && self.fee_bps <= HARD_MAX_FEE_BPS
+            && u64::from(self.max_draw_bps)
+                .saturating_mul(u64::from(self.fee_bps).saturating_add(10_000))
+                <= u64::from(HARD_MAX_DEBT_BPS).saturating_mul(10_000)
             && self.min_draw > 0
             && self.min_draw <= self.max_loan
             && self.max_loan <= HARD_MAX_LOAN

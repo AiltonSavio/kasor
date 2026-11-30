@@ -14,9 +14,9 @@ use card_margin::{
     quote::{parse_ed25519_data, QuoteArgs},
     rules::{check_caller_and_price, forfeit_start, payout},
     state::{
-        Limits, LoanState, GRACE_SECS, HARD_MAX_DRAW_BPS, HARD_MAX_FEE_BPS, HARD_MAX_LOAN,
-        HARD_MAX_OUTSTANDING, HARD_MAX_WINDOW_SECS, RECOVERY_SECS, SHORTEST_LONGEST_LOAN_SECS,
-        STANDARD_WINDOW_SECS,
+        Limits, LoanState, GRACE_SECS, HARD_MAX_DEBT_BPS, HARD_MAX_DRAW_BPS, HARD_MAX_FEE_BPS,
+        HARD_MAX_LOAN, HARD_MAX_OUTSTANDING, HARD_MAX_WINDOW_SECS, RECOVERY_SECS,
+        SHORTEST_LONGEST_LOAN_SECS, STANDARD_WINDOW_SECS,
     },
 };
 use common::*;
@@ -194,6 +194,10 @@ proptest! {
             Ok(()) => {
                 prop_assert!((1..=HARD_MAX_DRAW_BPS).contains(&limits.max_draw_bps));
                 prop_assert!(limits.fee_bps <= HARD_MAX_FEE_BPS);
+                prop_assert!(
+                    u64::from(limits.max_draw_bps) * (10_000 + u64::from(limits.fee_bps))
+                        <= u64::from(HARD_MAX_DEBT_BPS) * 10_000
+                );
                 prop_assert!(limits.min_draw > 0 && limits.min_draw <= limits.max_loan);
                 prop_assert!(limits.max_loan <= HARD_MAX_LOAN);
                 prop_assert!(limits.max_loan <= limits.max_outstanding);
@@ -375,11 +379,11 @@ struct CoreModel {
 }
 
 impl CoreModel {
-    fn new() -> Self {
+    fn new(fee_bps: u16) -> Self {
         let mut w = initialized_with_treasury();
         let limits = Limits {
-            max_draw_bps: 7_500,
-            fee_bps: 100,
+            max_draw_bps: 9_500,
+            fee_bps,
             min_draw: 10 * USDC,
             max_loan: 60 * USDC,
             max_outstanding: 120 * USDC,
@@ -599,6 +603,7 @@ impl CoreModel {
                     assert_eq!(l.loan_number, *loan_number);
                     assert_eq!(l.principal, *principal);
                     assert_eq!(l.fee, *fee);
+                    assert!(l.principal.checked_add(l.fee).unwrap() <= l.floor);
                 }
                 SlotPhase::Settled => {
                     assert_eq!(
@@ -676,10 +681,10 @@ impl CoreModel {
                         ed25519_ix_index: 0,
                     },
                 );
+                let pool_bal = self.w.h.token_balance(&pool_token());
                 let res = self.w.h.send(&player, &[&attestor], &[ed_ix, ix]);
                 let share_limit =
                     (u128::from(price) * u128::from(self.limits.max_draw_bps)) / 10_000;
-                let pool_bal = self.w.h.token_balance(&pool_token());
                 if self.paused {
                     refused(res, "Paused", "draw while paused");
                 } else if u128::from(principal) > share_limit {
@@ -912,9 +917,23 @@ proptest! {
 
     #[test]
     fn stateful_core_litesvm_invariants(
+        fee_bps in prop_oneof![Just(0u16), Just(100), Just(105), 0..=105u16],
         ops in prop::collection::vec(core_op_strategy(), 10..=26),
     ) {
-        let mut model = CoreModel::new();
+        let mut model = CoreModel::new(fee_bps);
+        // Every sequence opens at exactly 95% before exercising other operations.
+        for op in [
+            CoreOp::Deposit { slot: 0 },
+            CoreOp::Draw {
+                slot: 0,
+                principal_usdc: 19,
+                price_usdc: 20,
+                window_hours: 72,
+            },
+        ] {
+            model.apply(&op);
+            model.check_invariants(0, &op);
+        }
         for (step, op) in ops.iter().enumerate() {
             model.apply(op);
             model.check_invariants(step, op);

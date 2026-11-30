@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { SoldRow } from "../src/components/SoldRow";
 import { SoldView } from "../src/components/SoldView";
 import { saleSplit } from "../src/lib/saleSplit";
 
@@ -44,6 +45,20 @@ describe("a sold Card says what it sold for and where the money went", () => {
     expect(words).toMatch(/Loan repaid \u2212\$16\.09/);
     expect(words).toMatch(/Paid to you \$5\.16/);
     expect(html).toContain('aria-label="Back to Your Cards"');
+  });
+
+  it("keeps the transaction link in the list and receipt while the confirmed sale's payout is unread", () => {
+    const signature =
+      "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
+    const row = renderToStaticMarkup(<SoldRow row={{ card: "c", name: "Slowbro", at: 1, signature }} />);
+    const receipt = renderToStaticMarkup(
+      <SoldView card="c" name="Slowbro" received={undefined} receipt={{ signature, network: "devnet" }} />,
+    );
+    for (const html of [row, receipt]) {
+      expect(text(html)).toMatch(/Payout amount unavailable/i);
+      expect(html).toContain(`/tx/${signature}`);
+      expect(text(html)).not.toMatch(/Paid to you|\$0/);
+    }
   });
 
   it("a direct Sell lists no Loan line", () => {

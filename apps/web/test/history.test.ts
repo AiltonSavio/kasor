@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { windowLeft } from "../src/lib/cardData";
-import { readSold, recordSold, type SoldRecord, soldRecord } from "../src/lib/history";
+import { readSold, recordSalePayout, recordSold, type SoldRecord, soldRecord } from "../src/lib/history";
 
 const memory = () => {
   const data = new Map<string, string>();
@@ -34,6 +34,16 @@ describe("Cards this browser saw sold", () => {
     expect(soldRecord(store, "ana", "c1")?.refund).toBe("53550000");
     expect(soldRecord(store, "ana", "nope")).toBeUndefined();
   });
+  it("fills a confirmed sale's payout by signature and preserves a later sale of the same Card", () => {
+    const store = memory();
+    const pending = { card: "c", name: "Luffy", at: 10, signature: "second" };
+    recordSold(store, "ana", pending);
+    recordSalePayout(store, "ana", "c", "first", 5_000_000n);
+    expect(readSold(store, "ana")).toEqual([pending]);
+    recordSalePayout(store, "ana", "c", "second", 12_000_000n);
+    expect(readSold(store, "ana")).toEqual([{ ...pending, refund: "12000000" }]);
+  });
+
   it("survives damaged storage", () => {
     const store = memory();
     store.setItem("card-margin:sold:ana", "{not json");
