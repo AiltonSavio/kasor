@@ -9,6 +9,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -270,6 +271,24 @@ export function GuideStory({
 
   const s = stepper.current;
   const step = steps[s.index] ?? steps[0];
+  // A step taller than the screen scrolls inside the body (a small phone, large text). The body then takes focus itself, so
+  // a keyboard can scroll it; a step that fits adds no stop between the X and Next.
+  const body = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const shown = s.index;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each step is measured when it is shown
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const measure = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    // the step's art arrives after its words, and the window can turn or resize
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(el);
+    if (el.firstElementChild) sizes.observe(el.firstElementChild);
+    return () => sizes.disconnect();
+  }, [shown]);
   const last = s.index === steps.length - 1;
   const coming = steps[s.index + 1];
   if (coming) for (const src of ART[coming.figure.kind]) preload(src, { as: "image" });
@@ -328,7 +347,11 @@ export function GuideStory({
         </div>
       </div>
       <div className="story-beam" aria-hidden="true" />
-      <div className="story-body guide">
+      <div
+        ref={body}
+        className="story-body guide"
+        {...(scrolls ? { tabIndex: 0, role: "group", "aria-label": `${s.counter}: ${step.title}` } : {})}
+      >
         <div className={`story-block g-step-${s.index + 1}`} key={s.index}>
           <div className="story-figure">
             <Figure figure={step.figure} />
