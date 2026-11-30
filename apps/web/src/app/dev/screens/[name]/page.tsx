@@ -401,14 +401,16 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                     { label: "Give up the Card", onClick: () => {} },
                     { label: "Not now", onClick: () => {}, link: true },
                   ]
-                : at === "failed" || at === "fresh"
-                  ? [{ label: "Back", onClick: () => {} }]
-                  : at === "spent"
-                    ? [
-                        { label: "Continue", onClick: () => {} },
-                        { label: "Back", onClick: () => {} },
-                      ]
-                    : []
+                : at === "fresh"
+                  ? [{ label: "Back", onClick: () => {}, link: true }]
+                  : at === "failed"
+                    ? [{ label: "Back", onClick: () => {} }]
+                    : at === "spent"
+                      ? [
+                          { label: "Continue", onClick: () => {} },
+                          { label: "Back", onClick: () => {} },
+                        ]
+                      : []
           }
         />
       </>

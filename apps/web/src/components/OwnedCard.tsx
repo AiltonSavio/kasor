@@ -346,6 +346,8 @@ export function OwnedCard({
       case "back":
         return {
           label: "Back",
+          // while the wait counts down, Back is the quiet way out under it, not the screen's main button
+          link: w.state.phase === "running",
           onClick: () => {
             stopRun.current?.abort();
             setWait(undefined);

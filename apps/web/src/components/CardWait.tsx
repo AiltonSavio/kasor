@@ -6,7 +6,7 @@ import { focusQuietly } from "@/lib/quietFocus";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { CardImage } from "./CardImage";
 
-/** A way on from the wait; `link` draws it as a plain text link (the least of three). */
+/** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down). */
 export type WaitAction = { label: string; onClick: () => void; link?: boolean };
 
 /**
@@ -154,7 +154,7 @@ export function CardWait({
               <button
                 key={a.label}
                 type="button"
-                className={i === 0 ? "btn primary" : a.link ? "link-btn" : "btn-quiet"}
+                className={a.link ? "link-btn" : i === 0 ? "btn primary" : "btn-quiet"}
                 onClick={a.onClick}
               >
                 {a.label}
