@@ -7,26 +7,36 @@ import { CATEGORIES, MIXED } from "../src/lib/packs";
 
 const labelOf = (id: string) => [...CATEGORIES, MIXED].find((c) => c.id === id)?.label;
 
+/** The oval the scene is printed into, in the 600 x 1000 pouch: the geometry of `design/round-29-illustrated-ovals/bake.sh`. */
+const OVAL = { cx: 300, cy: 510, rx: 223, ry: 102.5 };
+/** How far out from the centre the samples go (in squared oval radii), so the guilloche frame stays out of them. */
+const INSIDE_FRAME = 0.85;
+
 /**
- * The grey levels inside a pouch's oval (cx 300, cy 510, rx 223, ry 102.5 in the 600 x 1000 pouch), kept clear of the frame.
- * The bake prints the art so it reads as a positive in every ink, so one scene in two pouches correlates at 0.95 or more
- * and two different scenes at about 0.1.
+ * The grey levels inside a pouch's oval. The bake prints the art so it reads as a positive in every ink, so one scene in two
+ * pouches correlates at 0.95 or more and two different scenes at about 0.1.
  */
 const ovalOf = async (file: string): Promise<number[]> => {
-  const box = { left: 75, top: 406, width: 450, height: 208 };
+  const box = {
+    left: Math.floor(OVAL.cx - OVAL.rx),
+    top: Math.floor(OVAL.cy - OVAL.ry),
+    width: Math.ceil(2 * OVAL.rx),
+    height: Math.ceil(2 * OVAL.ry),
+  };
   const grey = await sharp(file).extract(box).greyscale().raw().toBuffer();
   const values: number[] = [];
   for (let y = 0; y < box.height; y++) {
     for (let x = 0; x < box.width; x++) {
-      const dx = (box.left + x - 300) / 223;
-      const dy = (box.top + y - 510) / 102.5;
-      if (dx * dx + dy * dy < 0.85) values.push(grey[y * box.width + x] ?? 0);
+      const dx = (box.left + x - OVAL.cx) / OVAL.rx;
+      const dy = (box.top + y - OVAL.cy) / OVAL.ry;
+      if (dx * dx + dy * dy < INSIDE_FRAME) values.push(grey[y * box.width + x] ?? 0);
     }
   }
   return values;
 };
 
 const correlation = (a: number[], b: number[]): number => {
+  expect(a.length).toBe(b.length);
   const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
   const [ma, mb] = [mean(a), mean(b)];
   let ab = 0;
