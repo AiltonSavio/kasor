@@ -13,14 +13,7 @@ import {
   type PackTemplate,
   signaturesVerify,
 } from "./packTx";
-import {
-  type CardInput,
-  OVERDUE_MS,
-  type Purchase,
-  type PurchaseStore,
-  type Seen,
-  UNHEARD_WAIT_MS,
-} from "./store";
+import { type CardInput, type Purchase, type PurchaseStore, type Seen, UNHEARD_WAIT_MS } from "./store";
 
 export type CcAnswer = { status: number; body: unknown; retryAfterMs?: number };
 export type ChainStatus = { status: "processed" | "confirmed" | "finalized"; err: boolean; slot: number };
@@ -44,6 +37,7 @@ export type PurchaseDeps = {
   /** Switches for the live run; never set on mainnet. */
   forwardOff?: boolean;
   openerOff?: boolean;
+  proverOff?: boolean;
   cc: {
     generatePack(player: string, packType: string): Promise<CcAnswer>;
     submit(signedTransaction: string): Promise<CcAnswer>;
@@ -736,7 +730,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
 
   /** Finds each accepted payment's origin block early, then proves the oldest overdue one expired, on every provider. */
   async function tickProof(): Promise<void> {
-    if (proving) return;
+    if (proving || deps.proverOff) return;
     proving = true;
     try {
       const rpcs = chain.proofRpcs();
@@ -804,14 +798,17 @@ export function createPurchaseService(deps: PurchaseDeps) {
   /** Marks overdue Purchases and raises the alerts that mean a person should look. */
   async function tickHousekeeping(): Promise<void> {
     const at = now();
-    // A paid pack that has run out of time: a person follows it up. The alert goes out before the flag is written, so a
-    // process that dies in between says it again when it comes back, rather than never.
-    for (const p of store.unfinished()) {
-      const due = p.payment === "paid" && p.card !== "delivered" && p.overdueAt === null && !p.resolution;
-      if (due && p.createdAt < at - OVERDUE_MS)
-        deps.alert("paid-overdue", { purchase: p.id, signature: p.signature });
-    }
+    // A paid pack that has run out of time: the store writes its alert with the flag, and it stays there until it has
+    // been sent. A crash, or a sending that throws, leaves it for the next pass.
     store.markOverdue(at);
+    for (const pending of store.pendingAlerts()) {
+      try {
+        deps.alert(pending.event, pending.detail);
+        store.alertSent(pending.id, now());
+      } catch {
+        break; // still pending: tried again on the next pass
+      }
+    }
     // rows are never deleted, so a flood of unsigned reservations shows up here before it fills a disk
     const day = Math.floor(at / 86_400_000);
     if (store.startedSince(at - 86_400_000) > (deps.reservationsADayAlert ?? ROWS_A_DAY_ALERT))

@@ -146,8 +146,9 @@ export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string
     if (!env.PURCHASE_RPC_URL) return "PURCHASE_RPC_URL is not set";
     if (!env.PURCHASE_RPC_URL_2) return "PURCHASE_RPC_URL_2 is not set";
     if (!env.PURCHASE_BACKUP_DIR) return "PURCHASE_BACKUP_DIR is not set";
-    if (env.PURCHASE_OPENER === "off" || env.PURCHASE_FORWARD === "off")
+    if (env.PURCHASE_OPENER === "off" || env.PURCHASE_FORWARD === "off" || env.PURCHASE_PROVER === "off") {
       return "a test switch is set on mainnet";
+    }
     if (!existsSync(env.PURCHASE_DB_FILE) && env.PURCHASE_DB_INIT !== "1") {
       return "the purchase file does not exist and PURCHASE_DB_INIT is not 1";
     }
@@ -251,6 +252,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       genesisHash: GENESIS[NETWORK],
       forwardOff: env.PURCHASE_FORWARD === "off",
       openerOff: env.PURCHASE_OPENER === "off",
+      proverOff: env.PURCHASE_PROVER === "off",
       cc: collectorCrypt(CC_API),
       chain,
     });

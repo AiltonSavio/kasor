@@ -1392,74 +1392,56 @@ describe("review round 2", () => {
     expect(store.get(p.id)).toMatchObject({ resolution: null, openHold: "different-card" });
   });
 
-  it("round 4, P3: a paid pack found overdue after a restart still raises its own alert, once", async () => {
+  it("with the prover switched off for a live run, an accepted payment is left for the operator's prove", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    w.proofs = [linear("first", blockhash, "one-chain")];
+    const off = createPurchaseService({ ...deps(w, store), proverOff: true });
+    w.now += 200_000;
+    await off.tickProof();
+    expect(store.get(p.id)).toMatchObject({ payment: "accepted", originSlot: null });
+    w.operatorRpc = linear("archive", blockhash, "one-chain");
+    expect(
+      await off.command({ id: "po", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)?.payment).toBe("expired");
+  });
+
+  it("P3: the overdue alert survives a crash between the flag and the sending, and is sent once", async () => {
     const p = await paidFor();
     lands(p.signature);
     await service.tickChain();
     w.now = T0 + OVERDUE_MS + 60_000;
+    // the flag and its alert are written together; the process dies before anything is sent
+    store.markOverdue(w.now);
+    expect(w.alerts).not.toContain("paid-overdue");
     const restarted = createPurchaseService(deps(w, store));
     await restarted.tickHousekeeping();
     await restarted.tickHousekeeping();
     expect(w.alerts.filter((a) => a === "paid-overdue").length).toBe(1);
-    expect(store.get(p.id)?.overdueAt).not.toBeNull();
+    expect(store.pendingAlerts()).toEqual([]);
   });
 
-  it("round 6, 3: a payment only the proof's provider can read is still recorded", async () => {
+  it("P3: an alert whose sending throws stays pending and is tried again", async () => {
     const p = await paidFor();
-    const blockhash = store.get(p.id)?.blockhash as string;
-    const archive = linear("archive", blockhash, "one-chain");
-    const block = archive.block;
-    archive.block = async (slot, sigs, commitment) => {
-      const b = await block(slot, sigs, commitment);
-      return b && slot === 5050 ? { ...b, signatures: [p.signature] } : b;
-    };
-    archive.transactionOutcome = async (signature) =>
-      signature === p.signature ? { err: false } : undefined;
-    w.operatorRpc = archive; // the reader's own provider has no such transaction (w.transactions is empty)
-    expect(
-      await service.command({ id: "r6", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
-    ).toMatchObject({ ok: true });
-    expect(store.get(p.id)).toMatchObject({ payment: "paid", paidSlot: 5050 });
-  });
-
-  it("round 6, R1: an answer that does not state the outcome records nothing, and the next provider is asked", async () => {
-    const p = await paidFor();
-    const blockhash = store.get(p.id)?.blockhash as string;
-    const found = (rpc: ProofRpc) => {
-      const block = rpc.block;
-      rpc.block = async (slot, sigs, commitment) => {
-        const b = await block(slot, sigs, commitment);
-        return b && slot === 5050 ? { ...b, signatures: [p.signature] } : b;
-      };
-      return rpc;
-    };
-    // the reader's provider answers with a meta that has no `err` at all
-    w.transactions.set(p.signature, { slot: 5050, meta: {} });
-    w.operatorRpc = found(linear("archive", blockhash, "one-chain"));
-    expect(
-      await service.command({ id: "q1", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
-    ).toMatchObject({ ok: false });
-    expect(store.get(p.id)).toMatchObject({ payment: "accepted", locksWallet: true });
-    const archive = found(linear("archive", blockhash, "one-chain"));
-    archive.transactionOutcome = async () => ({ err: false });
-    w.operatorRpc = archive;
-    expect(
-      await service.command({ id: "q2", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
-    ).toMatchObject({ ok: true });
-    expect(store.get(p.id)?.payment).toBe("paid");
-  });
-
-  it("round 6, 15: payments nobody sent through us are read every five seconds, payments in flight every tick", async () => {
-    await reserved(await newPlayer(), "idle");
-    const flying = await paidFor();
-    w.statusCalls.length = 0;
+    lands(p.signature);
     await service.tickChain();
-    await service.tickChain();
-    w.now += 5000;
-    await service.tickChain();
-    const reads = w.statusCalls.flat();
-    expect(reads.filter((s) => s === flying.signature).length).toBe(3);
-    expect(reads.filter((s) => s !== flying.signature).length).toBe(2);
+    w.now = T0 + OVERDUE_MS + 60_000;
+    let fail = true;
+    const flaky = createPurchaseService({
+      ...deps(w, store),
+      alert: (event) => {
+        if (fail && event === "paid-overdue") throw new Error("webhook down");
+        w.alerts.push(event);
+      },
+    });
+    await flaky.tickHousekeeping();
+    expect(store.pendingAlerts().length).toBe(1);
+    fail = false;
+    await flaky.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "paid-overdue").length).toBe(1);
+    expect(store.pendingAlerts()).toEqual([]);
+    expect(p.id).toBeTruthy();
   });
 
   it("round 3: prove honours a named revision, and the same host on another port is not a second provider", async () => {

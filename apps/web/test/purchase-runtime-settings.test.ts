@@ -57,6 +57,7 @@ describe("the settings a sale needs", () => {
       /PURCHASE_BACKUP_DIR/,
     );
     expect(missingSetting({ ...base, PURCHASE_OPENER: "off" }, "mainnet")).toMatch(/test switch/);
+    expect(missingSetting({ ...base, PURCHASE_PROVER: "off" }, "mainnet")).toMatch(/test switch/);
     expect(missingSetting({ ...base, PURCHASE_DB_INIT: undefined }, "mainnet")).toMatch(/does not exist/);
     // everything set: still no packs until a mainnet treasury account has been captured and reviewed (ticket 16)
     expect(missingSetting(base, "mainnet")).toMatch(/treasury/);

@@ -430,6 +430,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       db.exec(`DROP TRIGGER "${row.name}"`);
     }
     db.exec(TRIGGERS);
+    // Alerts that must reach a person are written with the change that causes them and kept until sent.
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS pending_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL, sent_at INTEGER)",
+    );
     db.exec("COMMIT");
     const other = db.prepare("SELECT network FROM purchases WHERE network <> ? LIMIT 1").get(network) as
       | { network: string }
@@ -887,11 +891,34 @@ export function openPurchaseStore(options: { file: string; network: Network; now
         )) {
           if (
             update(String(row.id), { overdue_at: now, holds_lock: 0 }, "overdue_at IS NULL", "overdue", now)
-          )
+          ) {
+            // in the same transaction as the flag: a process that dies before sending it still has it to send
+            const p = get(String(row.id));
+            run(
+              "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, 'paid-overdue', ?, ?)",
+              String(row.id),
+              JSON.stringify({ purchase: String(row.id), signature: p?.signature ?? null }),
+              now,
+            );
             count++;
+          }
         }
         return count;
       });
+    },
+
+    /** Alerts written with their cause and not yet sent, oldest first. */
+    pendingAlerts(): { id: number; purchaseId: string; event: string; detail: Record<string, unknown> }[] {
+      return all("SELECT * FROM pending_alerts WHERE sent_at IS NULL ORDER BY id").map((r) => ({
+        id: Number(r.id),
+        purchaseId: String(r.purchase_id),
+        event: String(r.event),
+        detail: JSON.parse(String(r.detail)) as Record<string, unknown>,
+      }));
+    },
+
+    alertSent(id: number, now: number): void {
+      run("UPDATE pending_alerts SET sent_at = ? WHERE id = ? AND sent_at IS NULL", now, id);
     },
 
     /** The operator's verdict on a paid Purchase Collector Crypt did not open. */
