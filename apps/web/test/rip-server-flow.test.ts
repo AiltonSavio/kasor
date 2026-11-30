@@ -1,0 +1,210 @@
+// Ticket 61: the browser's rip only follows what the server knows. The server reserves and checks the pack, takes the
+// signed payment and opens the pack; the browser never asks Collector Crypt to open anything.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { awaitVerdict, describeError, NOT_SENT, NOTHING_PAID, ripPack, UNCONFIRMED } from "../src/lib/flow";
+import { CARD, stubPackServer, view, withCard } from "./support/packServer";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const wallet = {
+  name: "test",
+  address: "2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow",
+  signTransaction: async (tx: Uint8Array) => tx,
+} as never;
+const PACK = { code: "pokemon_25", price: 25 };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const urls = (server: ReturnType<typeof stubPackServer>) =>
+  server.calls.map((c) => `${c.method} ${c.url.replace(/\?.*/, "")}`);
+
+describe("a rip through the server", () => {
+  it("reserves, signs, submits and follows the Purchase; it never asks Collector Crypt to open the pack", async () => {
+    const server = stubPackServer();
+    const reveal = await ripPack(wallet, PACK, () => undefined);
+    expect(reveal).toMatchObject({
+      card: { address: CARD, name: "Zoro" },
+      buyback: 51_000_000n,
+      paymentSignature: "sig",
+      packType: "pokemon_25",
+      purchaseId: "p".repeat(32),
+    });
+    expect(urls(server).slice(0, 3)).toEqual([
+      "POST /api/cc/generatePack",
+      "POST /api/cc/submitTransaction",
+      `GET /api/purchases/${"p".repeat(32)}`,
+    ]);
+    expect(server.calls.some((c) => c.url.includes("openPack"))).toBe(false);
+    expect(server.calls[0]?.body).toMatchObject({ network: "devnet", price: "25000000" });
+    expect(server.calls[1]?.body).toMatchObject({ network: "devnet", signedTransaction: "AAAA" });
+  });
+
+  it("sends the same browser key with the reservation and with its cancel", async () => {
+    const server = stubPackServer();
+    const declined = {
+      ...(wallet as object),
+      signTransaction: async () => Promise.reject(new Error("User rejected")),
+    };
+    await expect(ripPack(declined as never, PACK, () => undefined)).rejects.toThrow();
+    await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
+    const [reserve, cancel] = [server.calls[0], server.calls.find((c) => c.url.endsWith("/cancel"))];
+    expect(reserve?.holder).toMatch(/^[0-9a-f]{32}$/);
+    expect(cancel?.holder).toBe(reserve?.holder);
+    expect(cancel?.body).toMatchObject({ id: "p".repeat(32), network: "devnet" });
+    expect(urls(server)).not.toContain("POST /api/cc/submitTransaction");
+  });
+
+  const refusals: [string, number, string][] = [
+    ["PURCHASE_OPEN", 409, "Your last pack is still opening."],
+    ["HOLD_OPEN", 409, "A pack is already being bought in another tab. Finish it there first."],
+    ["PRICE_CHANGED", 409, "This pack's price has changed. Reload the page and try again."],
+    ["PACKS_PAUSED", 503, "Packs are paused for a moment. Nothing was paid. Try again."],
+    ["PACK_TEMPLATE", 502, "Packs are paused for a moment. Nothing was paid. Try again."],
+  ];
+  it.each(refusals)(
+    "a reservation refused with %s reads plainly and the wallet is never asked",
+    async (code, status, sentence) => {
+      const signTransaction = vi.fn(async (tx: Uint8Array) => tx);
+      stubPackServer({ reserve: () => json({ error: "x", code }, status) });
+      const error = await ripPack(
+        { ...(wallet as object), signTransaction } as never,
+        PACK,
+        () => undefined,
+      ).catch((e) => e);
+      expect(describeError(error)).toBe(sentence);
+      expect(signTransaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it("when the server refuses the signed payment, says only that Kasor did not send it, and gives the reservation back", async () => {
+    const server = stubPackServer({
+      submit: () => json({ error: "Kasor did not send this payment.", code: "HOLD_OVER", retry: false }, 409),
+    });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(describeError(error)).toBe(NOT_SENT);
+    expect(describeError(error)).not.toMatch(/not bought|nothing was paid/i);
+    await vi.waitFor(() => expect(urls(server)).toContain("POST /api/purchases/cancel"));
+  });
+
+  it("when the submit gets no answer, asks the server what it holds instead of guessing", async () => {
+    const server = stubPackServer({
+      submit: () => Promise.reject(new TypeError("Failed to fetch")),
+      views: [view({ payment: "accepted" }), withCard()],
+    });
+    const reveal = await ripPack(wallet, PACK, () => undefined);
+    expect(reveal.card.address).toBe(CARD);
+    expect(urls(server).filter((u) => u === "POST /api/cc/submitTransaction").length).toBe(1);
+  });
+
+  it("sends the same bytes again when the server holds nothing yet and the reservation is still live", async () => {
+    let tries = 0;
+    const server = stubPackServer({
+      submit: () =>
+        ++tries === 1 ? json({ error: "busy", code: "TOO_MANY" }, 429) : json({ purchase: view() }, 202),
+      views: [view({ payment: "unsigned", hold: "live" }), withCard()],
+    });
+    await ripPack(wallet, PACK, () => undefined);
+    const submits = server.calls.filter((c) => c.url.endsWith("/submitTransaction"));
+    expect(submits.length).toBe(2);
+    expect(submits[1]?.body).toEqual(submits[0]?.body);
+  });
+
+  it("reads Nothing was paid only from the server's verdict", async () => {
+    stubPackServer({ views: [view(), view({ payment: "expired", locksWallet: false })] });
+    const error = await ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    expect(describeError(error)).toBe(NOTHING_PAID);
+  });
+
+  it("shows a Card the server has checked on chain even before its delivery is final", async () => {
+    stubPackServer({ views: [withCard("https://x/a", false)] });
+    const known: string[] = [];
+    const reveal = await ripPack(
+      wallet,
+      PACK,
+      () => undefined,
+      (card) => known.push(card.address),
+    );
+    expect(known).toEqual([CARD]);
+    expect(reveal.card.address).toBe(CARD);
+  });
+
+  it("N8: when the server never answers the submit, promises nothing and does not cancel", async () => {
+    const server = stubPackServer({
+      submit: () => Promise.reject(new TypeError("Failed to fetch")),
+      views: [],
+    });
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const error = await rip;
+    vi.useRealTimers();
+    expect(describeError(error)).toBe(UNCONFIRMED);
+    expect(describeError(error)).not.toMatch(/will appear/);
+    expect(urls(server)).not.toContain("POST /api/purchases/cancel");
+  });
+
+  it("13: after the rip stopped waiting, the page still learns that nothing was paid", async () => {
+    stubPackServer({ views: [view(), view({ payment: "expired", locksWallet: false })] });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("nothing-paid");
+    // a Card, a refund recorded by a person: the waiting sentence no longer applies
+    stubPackServer({ views: [view(), withCard()] });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
+    stubPackServer({ views: [view({ payment: "paid", resolution: "refunded" })] });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
+    // P2: a Card whose delivery is not final ends nothing, because the payment under it can still fail
+    stubPackServer({
+      views: [withCard("https://x/a", false), view({ payment: "failed", locksWallet: false })],
+    });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("nothing-paid");
+    // nothing decided when the watch runs out
+    stubPackServer({ views: [view()] });
+    expect(await awaitVerdict("p".repeat(32), 20, 1)).toBeUndefined();
+  });
+
+  it("N6: a reservation whose answer was lost is asked for again under the same attempt, never as a second one", async () => {
+    let calls = 0;
+    const server = stubPackServer();
+    const first = server.reserve;
+    server.reserve = () => {
+      calls++;
+      if (calls === 1) throw new TypeError("Failed to fetch");
+      if (calls === 2) return new Response(JSON.stringify({ code: "IN_PROGRESS" }), { status: 409 });
+      return first();
+    };
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined);
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.useRealTimers();
+    await rip;
+    const attempts = server.calls.filter((c) => c.url.endsWith("/generatePack")).map((c) => c.body?.attempt);
+    expect(attempts.length).toBe(3);
+    expect(new Set(attempts).size).toBe(1);
+  });
+
+  it("N6: a 200 whose body was cut off is asked for again under the same attempt, not shown as an error", async () => {
+    let calls = 0;
+    const server = stubPackServer();
+    const first = server.reserve;
+    server.reserve = () => (++calls === 1 ? new Response('{"transac', { status: 200 }) : first());
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined);
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    expect((await rip).card.address).toBe(CARD);
+    const attempts = server.calls.filter((c) => c.url.endsWith("/generatePack")).map((c) => c.body?.attempt);
+    expect(attempts.length).toBe(2);
+    expect(new Set(attempts).size).toBe(1);
+  });
+
+  it("N6: an allowance refusal on a repeat of the same reservation is waited out, not shown as too many requests", async () => {
+    let calls = 0;
+    const server = stubPackServer();
+    const first = server.reserve;
+    server.reserve = () =>
+      ++calls < 3 ? new Response(JSON.stringify({ code: "TOO_MANY" }), { status: 429 }) : first();
+    vi.useFakeTimers();
+    const rip = ripPack(wallet, PACK, () => undefined);
+    await vi.advanceTimersByTimeAsync(20_000);
+    vi.useRealTimers();
+    expect((await rip).card.address).toBe(CARD);
+    expect(calls).toBe(3);
+  });
+});
