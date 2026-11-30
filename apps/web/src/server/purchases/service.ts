@@ -37,6 +37,7 @@ export type PurchaseDeps = {
   /** Switches for the live run; never set on mainnet. */
   forwardOff?: boolean;
   openerOff?: boolean;
+  proverOff?: boolean;
   cc: {
     generatePack(player: string, packType: string): Promise<CcAnswer>;
     submit(signedTransaction: string): Promise<CcAnswer>;
@@ -729,7 +730,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
 
   /** Finds each accepted payment's origin block early, then proves the oldest overdue one expired, on every provider. */
   async function tickProof(): Promise<void> {
-    if (proving) return;
+    if (proving || deps.proverOff) return;
     proving = true;
     try {
       const rpcs = chain.proofRpcs();

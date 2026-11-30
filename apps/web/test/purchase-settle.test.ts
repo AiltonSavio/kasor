@@ -1392,6 +1392,21 @@ describe("review round 2", () => {
     expect(store.get(p.id)).toMatchObject({ resolution: null, openHold: "different-card" });
   });
 
+  it("with the prover switched off for a live run, an accepted payment is left for the operator's prove", async () => {
+    const p = await paidFor();
+    const blockhash = store.get(p.id)?.blockhash as string;
+    w.proofs = [linear("first", blockhash, "one-chain")];
+    const off = createPurchaseService({ ...deps(w, store), proverOff: true });
+    w.now += 200_000;
+    await off.tickProof();
+    expect(store.get(p.id)).toMatchObject({ payment: "accepted", originSlot: null });
+    w.operatorRpc = linear("archive", blockhash, "one-chain");
+    expect(
+      await off.command({ id: "po", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
+    ).toMatchObject({ ok: true });
+    expect(store.get(p.id)?.payment).toBe("expired");
+  });
+
   it("P3: the overdue alert survives a crash between the flag and the sending, and is sent once", async () => {
     const p = await paidFor();
     lands(p.signature);
