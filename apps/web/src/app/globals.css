@@ -5382,8 +5382,11 @@ html[data-wallet="none"] .site-header .links .header-hold {
 .info-pop {
   transform-origin: var(--ox, 50%) top;
   animation: pop-in var(--dur-quick) var(--ease-out);
-  position: absolute;
-  top: calc(100% + 8px);
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: 100dvh;
+  overflow: auto;
   z-index: 50;
   width: min(300px, calc(100vw - 24px));
   padding: 12px 14px;
@@ -5408,11 +5411,6 @@ html[data-wallet="none"] .site-header .links .header-hold {
 
 .info-pop[hidden] {
   display: none;
-}
-
-.info-pop.above {
-  top: auto;
-  bottom: calc(100% + 8px);
 }
 
 .info-pop a {

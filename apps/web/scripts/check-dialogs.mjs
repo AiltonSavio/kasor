@@ -111,6 +111,81 @@ const OPENERS = {
 await send("Page.enable");
 await send("Runtime.enable");
 await send("Log.enable");
+// Open the actual disclosure near the pinned bar on a phone, or at its natural position above
+// the in-flow bar on desktop. Card and Loan disclosures also exercise the usual below placement.
+async function checkInfoBoxes(screen, path, viewport) {
+  const nearBar = screen === "perps" || screen === "predictions";
+  const tag = `${viewport} ${screen}`;
+  await send("Page.navigate", { url: `${BASE}${path}` });
+  const ready = [
+    `location.pathname === ${JSON.stringify(path)}`,
+    hydrated(".info-btn"),
+    '!!document.querySelector(".pinned-bar button")',
+  ];
+  if (screen === "perps") ready.push('!!document.getElementById("ticket-email-note")');
+  if (!(await must(`${tag} has info buttons and actions`, ready.join(" && ")))) return;
+  await js("document.fonts.ready.then(() => true)");
+  const ids = await js(`[...document.querySelectorAll(".info-btn")].filter(b => b.getClientRects().length).map(b => b.getAttribute("aria-controls"))`);
+  check(`${tag} has a visible info button`, ids.length > 0);
+  let openedAbove = false;
+  for (const [index, id] of ids.entries()) {
+    const box = `document.getElementById(${JSON.stringify(id)})`;
+    const trigger = `document.querySelector('[aria-controls="' + CSS.escape(${JSON.stringify(id)}) + '"]')`;
+    const at = await js(`(async () => {
+      const button = ${trigger};
+      const bar = document.querySelector(".pinned-bar");
+      button.scrollIntoView({ block: "center", behavior: "instant" });
+      if (${nearBar} && getComputedStyle(bar).position === "fixed")
+        window.scrollBy({ top: button.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 12, behavior: "instant" });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const r = button.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, label: button.getAttribute("aria-label") };
+    })()`);
+    await click(at.x, at.y);
+    const name = `${tag} ${at.label}`;
+    if (!(await must(`${name} opens`, `${trigger}.getAttribute("aria-expanded") === "true" && ${box}.offsetHeight > 0`))) continue;
+    await js(`Promise.all(${box}.getAnimations().map(a => a.finished)).then(() => true)`);
+    const result = await js(`(() => {
+      const pop = ${box};
+      const r = pop.getBoundingClientRect(), b = ${trigger}.getBoundingClientRect();
+      const bar = document.querySelector(".pinned-bar").getBoundingClientRect();
+      const above = r.bottom <= b.top;
+      return {
+        fits: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+        clear: r.bottom <= bar.top || r.top >= bar.bottom || r.right <= bar.left || r.left >= bar.right,
+        readable: [r.top + 8, r.bottom - 8].every(y =>
+          [r.left + 12, r.right - 12].every(x => pop.contains(document.elementFromPoint(x, y)))),
+        below: r.top >= b.bottom,
+        above
+      };
+    })()`);
+    openedAbove ||= result.above;
+    check(`${name} is inside the window and clear of the action bar`,
+      result.fits && result.clear && result.readable, JSON.stringify(result));
+    if (screen === "card" || screen === "loan-overdue")
+      check(`${name} still opens below with room to spare`, result.below);
+    await shot(`info-${screen}-${index + 1}-${viewport}.png`);
+    await key("Escape", 27);
+  }
+  if (nearBar) check(`${tag} opens above a button near the bar`, openedAbove);
+}
+// Exercise the optional email disclosure too, regardless of the local Attestor configuration.
+const capabilitiesFixture = await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+  const originalFetch = window.fetch;
+  window.fetch = (input, init) => input === "/api/attest/capabilities"
+    ? Promise.resolve(Response.json({ borrowing: true, email: true }))
+    : originalFetch(input, init);
+` });
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  const viewport = `${width}x${height}`;
+  await checkInfoBoxes("perps", "/dev/screens/ticket", viewport);
+  await checkInfoBoxes("predictions", "/dev/screens/predict-event", viewport);
+  await checkInfoBoxes("card", "/dev/screens/owned", viewport);
+  await checkInfoBoxes("loan", "/dev/forfeit/live", viewport);
+  await checkInfoBoxes("loan-overdue", "/dev/forfeit/overdue", viewport);
+}
+await send("Page.removeScriptToEvaluateOnNewDocument", capabilitiesFixture);
 for (const [width, height] of [[1896, 943], [390, 844]]) {
   const tag = `${width}x${height} sale confirmation`;
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
