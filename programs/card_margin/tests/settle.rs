@@ -1,7 +1,7 @@
 mod common;
 
 use card_margin::quote::QuoteArgs;
-use card_margin::state::LoanState;
+use card_margin::state::{Limits, LoanState};
 use common::*;
 use solana_sdk::{
     pubkey::Pubkey,
@@ -198,6 +198,50 @@ fn event(logs: &[String], name: &str) -> Vec<u8> {
 
 fn u64_at(data: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(data[at..at + 8].try_into().unwrap())
+}
+
+#[test]
+fn maximum_draw_settles_the_signed_price_including_the_rounded_fee() {
+    // All amounts are USDC base units. 105 bps is the largest fee the Config takes at a 95% share. At 21 the share
+    // rounds down; at 20 and at 2 the fee rounds up to the entire remainder.
+    for (price, principal, fee_bps, fee, remainder) in [
+        (50 * USDC, 47_500_000, 0, 0, 2_500_000),
+        (50 * USDC, 47_500_000, 100, 475_000, 2_025_000),
+        (50 * USDC, 47_500_000, 105, 498_750, 2_001_250),
+        (21, 19, 100, 1, 1),
+        (20, 19, 105, 1, 0),
+        (2, 1, 105, 1, 0),
+    ] {
+        let mut s = setup();
+        let limits = Limits {
+            max_draw_bps: 9_500,
+            fee_bps,
+            min_draw: 1,
+            ..default_limits()
+        };
+        let ix = update_config_ix(&s.w.admin.pubkey(), s.w.attestor, limits);
+        s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+        let mut a = Attempt::valid(&s).priced(price);
+        a.principal = principal + 1;
+        refused(
+            run(&mut s, &a),
+            "AboveShareLimit",
+            "one base unit above the share",
+        );
+        a.principal = principal;
+        a.max_fee = Some(fee);
+        run(&mut s, &a).unwrap();
+        let l = loan(&s.w, &s.card).unwrap();
+        assert_eq!((l.principal, l.fee), (principal, fee));
+        assert_eq!(s.w.h.token_balance(&s.player_token), principal);
+        let pool = s.w.h.token_balance(&pool_token());
+        let sale = Sale::by_player(&s, price);
+        settle(&mut s, &sale).unwrap();
+        assert_eq!(s.w.h.token_balance(&pool_token()) - pool, principal + fee);
+        assert_eq!(s.w.h.token_balance(&s.player_token) - principal, remainder);
+        assert!(loan(&s.w, &s.card).is_none());
+        assert_eq!(config(&s.w).outstanding_principal, 0);
+    }
 }
 
 #[test]

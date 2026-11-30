@@ -4,8 +4,10 @@
  * copy to the program's source.
  */
 export const HARD_BOUNDS = {
-  maxDrawBps: 8_000,
+  maxDrawBps: 9_500,
   feeBps: 500,
+  /** The share with its fee on top: `maxDrawBps * (10_000 + feeBps) <= maxDebtBps * 10_000`. */
+  maxDebtBps: 9_600,
   maxLoan: 500_000_000n,
   maxOutstanding: 5_000_000_000n,
 } as const;

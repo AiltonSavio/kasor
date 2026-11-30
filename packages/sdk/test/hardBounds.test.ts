@@ -14,8 +14,9 @@ const rust = (name: string): bigint => {
 };
 
 describe("the hard bounds are the program's", () => {
-  it("max share, max fee, max Loan and max outstanding match state.rs", () => {
+  it("max share, max fee, max debt share, max Loan and max outstanding match state.rs", () => {
     expect(BigInt(HARD_BOUNDS.maxDrawBps)).toBe(rust("HARD_MAX_DRAW_BPS"));
+    expect(BigInt(HARD_BOUNDS.maxDebtBps)).toBe(rust("HARD_MAX_DEBT_BPS"));
     expect(BigInt(HARD_BOUNDS.feeBps)).toBe(rust("HARD_MAX_FEE_BPS"));
     expect(HARD_BOUNDS.maxLoan).toBe(rust("HARD_MAX_LOAN"));
     expect(HARD_BOUNDS.maxOutstanding).toBe(rust("HARD_MAX_OUTSTANDING"));

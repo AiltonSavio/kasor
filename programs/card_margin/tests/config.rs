@@ -103,9 +103,25 @@ fn out_of_bounds() -> Vec<(&'static str, Limits)> {
     let d = default_limits;
     vec![
         (
-            "share above 80%",
+            "share above 95%",
             Limits {
-                max_draw_bps: 8_001,
+                max_draw_bps: 9_501,
+                ..d()
+            },
+        ),
+        (
+            "share and fee that together pass 96% of the price",
+            Limits {
+                max_draw_bps: 9_500,
+                fee_bps: 106,
+                ..d()
+            },
+        ),
+        (
+            "the largest fee with a share that takes the debt past 96%",
+            Limits {
+                max_draw_bps: 9_143,
+                fee_bps: 500,
                 ..d()
             },
         ),
@@ -220,8 +236,8 @@ fn update_config_changes_the_attestor_and_the_limits() {
     let mut w = initialized();
     let attestor = Pubkey::new_unique();
     let limits = Limits {
-        max_draw_bps: 8_000,
-        fee_bps: 250,
+        max_draw_bps: 9_500,
+        fee_bps: 105,
         longest_loan_secs: Some(900),
         max_window_secs: 31 * 86_400,
         ..default_limits()
@@ -233,6 +249,22 @@ fn update_config_changes_the_attestor_and_the_limits() {
     assert_eq!(c.limits, limits);
     assert_eq!(c.admin, w.admin.pubkey());
     assert_eq!(c.cc_policy, pk(POLICY));
+}
+
+#[test]
+fn a_share_and_fee_that_keep_the_debt_within_96_percent_are_accepted() {
+    // 9_375 * 10_240 is exactly 96%; 9_142 is the largest share the largest fee leaves room for.
+    for (max_draw_bps, fee_bps) in [(9_375, 240), (9_142, 500)] {
+        let mut w = initialized();
+        let limits = Limits {
+            max_draw_bps,
+            fee_bps,
+            ..default_limits()
+        };
+        let ix = update_config_ix(&w.admin.pubkey(), w.attestor, limits);
+        w.h.send(&w.admin, &[], &[ix]).unwrap();
+        assert_eq!(config(&w).limits, limits);
+    }
 }
 
 #[test]

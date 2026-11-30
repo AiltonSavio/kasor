@@ -4,7 +4,7 @@
 //! wrong reader cannot pass.
 mod common;
 
-use card_margin::state::LoanState;
+use card_margin::state::{Limits, LoanState};
 use common::*;
 use solana_sdk::{
     pubkey::Pubkey,
@@ -175,6 +175,49 @@ fn the_player_settles_and_every_lamport_is_accounted_for() {
         s.lamports(&token_record(&k.mint, &destination_token)),
         NEW_RECORD_RENT
     );
+}
+
+#[test]
+fn a_pnft_drawn_at_the_95_percent_ceiling_settles_at_the_signed_price() {
+    // USDC base units; the same amounts as the Core cases in settle.rs, through `draw_pnft` and `settle_pnft`.
+    for (price, principal, fee_bps, fee, remainder) in [
+        (50 * USDC, 47_500_000, 0, 0, 2_500_000),
+        (50 * USDC, 47_500_000, 105, 498_750, 2_001_250),
+        (21, 19, 100, 1, 1),
+        (20, 19, 105, 1, 0),
+    ] {
+        let mut s = pnft_deposited();
+        let limits = Limits {
+            max_draw_bps: 9_500,
+            fee_bps,
+            min_draw: 1,
+            ..default_limits()
+        };
+        let ix = update_config_ix(&s.w.admin.pubkey(), s.w.attestor, limits);
+        s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
+        let mut d = PnftDraw {
+            principal: principal + 1,
+            price,
+            ..PnftDraw::valid()
+        };
+        assert_refused(
+            s.draw(&d),
+            "AboveShareLimit",
+            "one base unit above the share",
+        );
+        d.principal = principal;
+        s.draw(&d).expect("a Draw of the whole share");
+        let l = s.loan().unwrap();
+        assert_eq!((l.principal, l.fee), (principal, fee));
+        let pool = s.w.h.token_balance(&pool_token());
+        let usdc = s.w.h.token_balance(&s.player_usdc);
+        let sale = s.sale_by_player(price);
+        s.settle(&sale).expect("the Player's Settle");
+        assert_eq!(s.w.h.token_balance(&pool_token()) - pool, principal + fee);
+        assert_eq!(s.w.h.token_balance(&s.player_usdc) - usdc, remainder);
+        assert!(s.loan().is_none());
+        assert_eq!(config(&s.w).outstanding_principal, 0);
+    }
 }
 
 /// Token Metadata's own reader, in the real binary, moves a Card whose Custody record is in the older 47-byte form.
