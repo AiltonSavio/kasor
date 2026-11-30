@@ -12,7 +12,7 @@ import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatCents, formatOwedCents } from "@/lib/money";
 import type { ClosedSides } from "@/lib/pm/holdings";
-import { positionsFor, remembered } from "@/lib/pm/position";
+import { listsClosedPosition, positionsFor, remembered } from "@/lib/pm/position";
 import { cents, positionState } from "@/lib/position";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
 import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
@@ -296,6 +296,8 @@ export function CardsScreen() {
         "Prediction";
       const ended =
         walletSides?.owner === owner ? walletSides?.closed[`${position.market}:${position.side}`] : undefined;
+      const over = !!position.claim || !!ended;
+      if (!listsClosedPosition(position, over, Math.floor(Date.now() / 1000))) continue;
       out.push({
         kind: "loose-bet",
         ...ref,
@@ -305,7 +307,7 @@ export function CardsScreen() {
         outcome: { label: position.side.toUpperCase(), tone: outcomeTone(position.side) },
         pnl: undefined,
         status: position.claim ? "Claimed" : (ended ?? "View position"),
-        over: !!position.claim || !!ended,
+        over,
       });
     }
     for (const bet of loose) {

@@ -6,4 +6,15 @@ export const rpcEndpoint = (
   rpc: string = RPC_URL,
   origin: string | undefined = typeof window === "undefined" ? undefined : window.location.origin,
 ) => (origin && rpc.startsWith("/") ? new URL(rpc, origin).href : rpc);
-export const marketClient = () => connect(NETWORK, rpcEndpoint());
+/** One client for the page: the cluster is checked when it is made, and a check that failed is made again on the next read. */
+export function memoClient<T>(make: () => Promise<T>): () => Promise<T> {
+  let made: Promise<T> | undefined;
+  return () => {
+    made ??= make().catch((e) => {
+      made = undefined;
+      throw e;
+    });
+    return made;
+  };
+}
+export const marketClient = memoClient(() => connect(NETWORK, rpcEndpoint()));

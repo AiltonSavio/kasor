@@ -1,12 +1,20 @@
 import { sendAndConfirm } from "../chain";
 import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
+import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
+import { SendMaybeLanded } from "../rpcRetry";
 import type { AppWallet } from "../wallet/types";
 import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
 import { builder, marketClient } from "./settings";
 
-export type Position = Omit<PmPick, "minimum"> & { owner: string; signature?: string; claim?: string };
+export type Position = Omit<PmPick, "minimum" | "end"> & {
+  owner: string;
+  /** When the market closes, in seconds. Records kept before this was stored have none. */
+  end?: number;
+  signature?: string;
+  claim?: string;
+};
 export function remember(ref: LoanRef, position: Position) {
   try {
     localStorage.setItem(loanKey(`pm-${NETWORK}`, ref), JSON.stringify(position));
@@ -43,29 +51,31 @@ export function positionsFor(owner: string) {
   return rows;
 }
 /**
- * The swap a Loan pays for. A swap that was never signed (declined, the market unreadable, or the Player left the wait) reached
- * nothing, so nothing is remembered. Once signed, the position is remembered before the send: an answer lost on the way may
- * still be a swap that landed, and the Card then settles it from the wallet's balance.
+ * The swap a Loan pays for. The position is remembered when the chain confirms the swap. A swap that was never signed
+ * (declined, the market unreadable, or the Player left the wait) or that the chain refused reached nothing, so nothing is
+ * remembered. Only a send whose answer was lost may still have landed: the position is then remembered without its swap, and
+ * the Card settles it from the wallet's balance.
  */
 export async function buyForLoan<Signed>(
   ref: LoanRef,
   position: Position,
   deps: { sign: () => Promise<Signed>; send: (signed: Signed) => Promise<string> },
-): Promise<{ sent: false } | { sent: true; signature?: string }> {
-  let signed: Signed;
+): Promise<{ placed: true; signature: string } | { placed: false; maybe: boolean }> {
   try {
-    signed = await deps.sign();
-  } catch {
-    return { sent: false };
-  }
-  remember(ref, position);
-  try {
-    const signature = await deps.send(signed);
+    const signature = await deps.send(await deps.sign());
     remember(ref, { ...position, signature });
-    return { sent: true, signature };
-  } catch {
-    return { sent: true };
+    return { placed: true, signature };
+  } catch (e) {
+    const maybe = e instanceof SendMaybeLanded;
+    if (maybe) remember(ref, position);
+    return { placed: false, maybe };
   }
+}
+
+/** Whether a position whose Loan has closed is still listed: always until it is over, and for three days after its market closed. */
+export function listsClosedPosition(position: Position, over: boolean, now: number): boolean {
+  if (!over || position.end === undefined) return true;
+  return now < position.end + Number(OVER_BET_SHOWN_SECONDS);
 }
 export async function prepare(order: Order) {
   if (!builder) throw new Error("Prediction is unavailable.");

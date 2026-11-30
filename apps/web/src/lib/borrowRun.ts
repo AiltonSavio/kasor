@@ -430,7 +430,13 @@ export async function runBorrow(input: {
       onProgress({ step: "place", approving: true });
       const swap = await buyForLoan(
         ref,
-        { ...choice.pm, owner: wallet.address },
+        {
+          market: choice.pm.market,
+          side: choice.pm.side,
+          title: choice.pm.title,
+          end: choice.pm.end,
+          owner: wallet.address,
+        },
         {
           sign: async () => {
             if (!pmOrder) throw new Error("Market details are unavailable.");
@@ -440,13 +446,15 @@ export async function runBorrow(input: {
           send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
         },
       );
-      if (swap.sent && swap.signature) return { ok: true };
-      if (!swap.sent && input.left?.()) {
+      if (swap.placed) return { ok: true };
+      if (!swap.maybe && input.left?.()) {
         return { ok: false, deposited: true, message: "The borrow was stopped.", stopped: true };
       }
       return {
         ok: true,
-        betFailed: "Your Loan is open. Check your wallet position on the Card before placing another bet.",
+        betFailed: swap.maybe
+          ? "Your Loan is open. We could not confirm the swap: it may have gone through. Check your position on the Card."
+          : `Your Loan is open and the ${formatUsdc(choice.principal)} is in your wallet. The swap was not made. Repay the Loan to take your Card back.`,
       };
     }
     if ("pick" in choice) {

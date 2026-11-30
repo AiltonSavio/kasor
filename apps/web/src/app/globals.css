@@ -8389,8 +8389,8 @@ html[data-unpinned] .rcpt-screen .actions {
   min-width: 0;
   font: inherit;
   color: inherit;
-  background: var(--surface, #11161c);
-  border: 1px solid var(--line, #38434f);
+  background: var(--tile);
+  border: 1px solid var(--line);
   border-radius: 0.65rem;
   padding: 0.75rem;
 }

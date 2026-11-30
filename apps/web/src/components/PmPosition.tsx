@@ -55,7 +55,7 @@ export function PmPosition({ position, loan }: { position: Position; loan?: Loan
     };
   }, [fetchPosition]);
   const won = read?.winner === (position.side === "yes" ? 1 : 2);
-  async function collect() {
+  async function claimWinnings() {
     if (!wallet || !read || busy || !won || read.amount <= 0) return;
     setBusy(true);
     setError("");
@@ -103,7 +103,11 @@ export function PmPosition({ position, loan }: { position: Position; loan?: Loan
                 : `Market closes ${formatDeadline(BigInt(read.end))}.`}
           </p>
           {won && read.amount > 0 && (
-            <Button variant="primary" disabled={busy || wallet?.address !== position.owner} onClick={collect}>
+            <Button
+              variant="primary"
+              disabled={busy || wallet?.address !== position.owner}
+              onClick={claimWinnings}
+            >
               {busy ? "Claiming…" : `Claim ${formatUsdc(BigInt(read.amount))} for this market`}
             </Button>
           )}

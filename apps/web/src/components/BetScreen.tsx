@@ -122,7 +122,7 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
         <main className="screen">
           <PmPosition loan={ref} position={pm} />
           <div className="actions">
-            <Button variant="primary" href={CARDS}>
+            <Button variant="secondary" href={CARDS}>
               Your Cards
             </Button>
           </div>

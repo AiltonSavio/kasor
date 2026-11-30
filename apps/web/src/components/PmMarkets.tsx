@@ -84,12 +84,7 @@ export function PmMarkets({
       <p>Market closes {formatDeadline(BigInt(market.end))}. Kasor posts the result after close.</p>
       <div className="ticket-actions">
         {(["yes", "no"] as const).map((s) => (
-          <Button
-            variant={s === side ? "primary" : "secondary"}
-            key={s}
-            aria-pressed={s === side}
-            onClick={() => setSide(s)}
-          >
+          <Button size="chip" selected={s === side} key={s} onClick={() => setSide(s)}>
             {s.toUpperCase()} {quotes[s] ? `${(100 * quotes[s].price).toFixed(1)}¢` : ""}
           </Button>
         ))}
@@ -117,7 +112,14 @@ export function PmMarkets({
         variant="primary"
         disabled={disabled || !terms}
         onClick={() =>
-          terms && onBuy({ market: market.market, side, minimum: terms.minimum, title: market.title })
+          terms &&
+          onBuy({
+            market: market.market,
+            side,
+            minimum: terms.minimum,
+            title: market.title,
+            end: market.end,
+          })
         }
       >
         Borrow and buy {side.toUpperCase()}

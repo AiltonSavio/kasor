@@ -1,4 +1,7 @@
 /**
+ * A Prediction on the pm-AMM venue is never practice: its swap is a real transaction on every network, and nothing here applies
+ * to it.
+ *
  * On devnet the trade or bet a Loan pays for is practice: it is followed at the real market's price and result, but no order
  * exists, the borrowed USDC stays in the Player's wallet, and a win is a figure on screen, not money. The Loan, its repayment,
  * the Card's sale and Collect are real devnet transactions. Every screen that names a practice result says so in these words,

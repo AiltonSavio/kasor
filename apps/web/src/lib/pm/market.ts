@@ -1,5 +1,6 @@
 import { estimateSwapOutput, priceFromReserves } from "@pm-amm/sdk/math";
 
+import { showsNeverShown } from "../playerWords";
 import networks from "./networks.json";
 
 export const PROGRAM = networks.program;
@@ -25,7 +26,8 @@ export type Market = {
   no: number;
   winner: number;
 };
-export type PmPick = { market: string; side: PmSide; minimum: number; title: string };
+/** `end`: when the market closes, in seconds. */
+export type PmPick = { market: string; side: PmSide; minimum: number; title: string; end: number };
 export function fundingRoute(network: Network, loanMint: string, marketMint: string) {
   if (loanMint === marketMint && loanMint === (network === "devnet" ? DEV_LOAN : MAIN_USDC)) return "direct";
   throw new Error("This market takes a different currency from your Loan.");
@@ -36,6 +38,7 @@ export function eligibleMarket(m: Market, creator: string, now: number) {
   // Operator supplies a wall-clock expiry; initialization takes a few seconds to land.
   return (
     m.creator === creator &&
+    !showsNeverShown(m.title) &&
     m.start <= now &&
     m.end > now &&
     duration >= 43200 &&

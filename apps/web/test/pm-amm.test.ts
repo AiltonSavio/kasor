@@ -42,6 +42,8 @@ describe("Kasor Prediction", () => {
     expect(eligibleMarket(market, "another", 200)).toBe(false);
     expect(eligibleMarket({ ...market, end: 500 }, "builder", 200)).toBe(false);
     expect(eligibleMarket(market, "builder", 43300)).toBe(false);
+    // a title with a word a Player never reads is left out, as an event from any other feed is
+    expect(eligibleMarket({ ...market, title: "Will the final end in a Draw?" }, "builder", 200)).toBe(false);
     const quote = marketQuote(market, "yes", 1000000, 200);
     expect(quote.fee).toBe(20000);
     expect(quote.price).toBeCloseTo(0.5);
@@ -150,7 +152,7 @@ describe("the swap a Loan pays for", () => {
           return "swap";
         },
       });
-      expect(result).toEqual({ sent: false });
+      expect(result).toEqual({ placed: false, maybe: false });
       expect(sends).toBe(0);
       expect(remembered(ref)).toBeNull();
     });
@@ -163,22 +165,37 @@ describe("the swap a Loan pays for", () => {
         sign: async () => "signed",
         send: async () => "swap",
       });
-      expect(result).toEqual({ sent: true, signature: "swap" });
+      expect(result).toEqual({ placed: true, signature: "swap" });
       expect(remembered(ref)).toEqual({ ...position, signature: "swap" });
     });
   });
 
-  it("signed but the send's answer was lost: the position stays, without a swap, for the wallet balance to settle", async () => {
+  it("signed but the send's answer was lost: the position is remembered without a swap, for the wallet balance to settle", async () => {
+    const { buyForLoan, remembered } = await import("../src/lib/pm/position");
+    const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
+    await withStore(async () => {
+      const result = await buyForLoan(ref, position, {
+        sign: async () => "signed",
+        send: async () => {
+          throw new SendMaybeLanded();
+        },
+      });
+      expect(result).toEqual({ placed: false, maybe: true });
+      expect(remembered(ref)).toEqual(position);
+    });
+  });
+
+  it("signed but refused by the chain (no SOL for the token account, a price past the minimum): nothing is remembered", async () => {
     const { buyForLoan, remembered } = await import("../src/lib/pm/position");
     await withStore(async () => {
       const result = await buyForLoan(ref, position, {
         sign: async () => "signed",
         send: async () => {
-          throw new Error("timeout");
+          throw new Error("Transaction simulation failed: custom program error 0x1777");
         },
       });
-      expect(result).toEqual({ sent: true });
-      expect(remembered(ref)).toEqual(position);
+      expect(result).toEqual({ placed: false, maybe: false });
+      expect(remembered(ref)).toBeNull();
     });
   });
 });
@@ -190,4 +207,29 @@ it("reads the chain through the app's own RPC, whose browser address is a path o
     "https://api.devnet.solana.com",
   );
   expect(rpcEndpoint("https://api.devnet.solana.com", undefined)).toBe("https://api.devnet.solana.com");
+});
+
+it("lists a position from a closed Loan until three days after its market closed, once nothing more can happen to it", async () => {
+  const { listsClosedPosition } = await import("../src/lib/pm/position");
+  const day = 86_400;
+  const position = { market: "m", title: "Question?", side: "yes" as const, owner: "w", end: 1000 };
+  expect(listsClosedPosition(position, false, 1000 + 30 * day)).toBe(true);
+  expect(listsClosedPosition(position, true, 1000 + 2 * day)).toBe(true);
+  expect(listsClosedPosition(position, true, 1000 + 3 * day)).toBe(false);
+  // a record from before the close was kept has no date to count from
+  expect(listsClosedPosition({ ...position, end: undefined }, true, 1000 + 30 * day)).toBe(true);
+});
+
+it("checks the cluster once, not on every read of a position", async () => {
+  const { memoClient } = await import("../src/lib/pm/settings");
+  let connects = 0;
+  const client = memoClient(async () => {
+    connects++;
+    if (connects === 1) throw new Error("offline");
+    return "client";
+  });
+  await expect(client()).rejects.toThrow("offline");
+  expect(await client()).toBe("client");
+  expect(await client()).toBe("client");
+  expect(connects).toBe(2);
 });

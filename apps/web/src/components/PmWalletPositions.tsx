@@ -3,6 +3,7 @@
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 import { useEffect, useState } from "react";
+import { showsNeverShown } from "@/lib/playerWords";
 import { ata, creatorMarkets, readMarket } from "@/lib/pm/client";
 import { type ClosedSides, closedPositionSides, type Holding, unlinkedHoldings } from "@/lib/pm/holdings";
 import { positionsFor } from "@/lib/pm/position";
@@ -42,8 +43,9 @@ export function PmWalletPositions({
           no: account.noMint.toBase58(),
           winner: account.winningSide,
         }));
+        const shown = sides.filter((m) => !showsNeverShown(m.title));
         const holdings = unlinkedHoldings(
-          sides,
+          shown,
           owned,
           positionsFor(owner)
             .filter((p) => p.position.signature)
