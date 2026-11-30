@@ -3612,6 +3612,7 @@ body:has(.pinned-bar) {
 }
 
 .btn.chip.quick-pick {
+  flex-direction: column;
   min-height: 44px;
   font-size: 16px;
   font-weight: 700;
@@ -4948,7 +4949,7 @@ body:has(.pinned-bar) {
 }
 
 .btn.predict-back::after {
-  inset: -7px 0;
+  inset: -9px 0;
 }
 
 .predict-outcomes,
@@ -5541,9 +5542,7 @@ html[data-wallet="none"] .site-header .links .header-hold {
 
 /* a button still to come: its own box (height, radius, padding), filled like a skeleton */
 :is(.btn).sk-btn {
-  border-color: transparent;
   background: rgb(157 177 198 / 0.07);
-  box-shadow: none;
 }
 
 /* one skeleton line per line of a clamped title */
@@ -5747,7 +5746,6 @@ html[data-wallet="none"] .site-header .links .header-hold {
 
 @media (hover: hover) {
   .seg-c:not(.on, :disabled):hover,
-  .quick-pick:not(.on, :disabled):hover,
   .market-chip:not(.on):hover {
     background-color: rgb(157 177 198 / 0.12);
   }
@@ -6193,33 +6191,6 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 /* ---- pending, success, error ---- */
-.pending-dots {
-  display: inline-flex;
-  gap: 3px;
-  margin-left: 4px;
-  vertical-align: middle;
-}
-
-.pending-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: pending-pulse 1200ms var(--ease-out) infinite;
-}
-
-@keyframes pending-pulse {
-  0%,
-  60%,
-  100% {
-    opacity: 0.25;
-  }
-
-  30% {
-    opacity: 1;
-  }
-}
-
 /* the brass check draws itself in 240 ms, and the receipt line it belongs to rises in */
 .check-mark {
   display: inline-block;
@@ -6270,11 +6241,6 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pending-dot {
-    animation: none;
-    opacity: 0.7;
-  }
-
   .check-path {
     animation: none;
   }
@@ -6808,7 +6774,6 @@ html[data-vt="back"]::view-transition-new(root) {
   .seg-c.on:hover:not(:disabled),
   .quick-pick.on:hover:not(:disabled) {
     filter: brightness(1.06);
-    box-shadow: 0 0 0 1px var(--brass-pale);
   }
 
   .quick-pick {

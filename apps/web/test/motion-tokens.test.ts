@@ -104,8 +104,9 @@ describe("lists and changed figures", () => {
 });
 
 describe("pending, success and error", () => {
-  it("a pending label keeps its size and pulses three dots in turn over 1.2 s; the check draws in 200 ms", () => {
-    expect(css).toMatch(/animation: pending-pulse 1200ms/);
+  it("a pending button keeps its size and turns a ring over 800 ms, with no dots left; the check draws in 200 ms", () => {
+    expect(css).toMatch(/\.btn-spinner \{[^}]*animation: btn-spin 800ms linear infinite/);
+    expect(css).not.toMatch(/pending-dot|pending-pulse/);
     expect(css).toMatch(/\.check-path \{[^}]*animation: check-draw var\(--dur-quick\)/);
   });
 

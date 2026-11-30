@@ -17,7 +17,6 @@ import { Countdown } from "./Countdown";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
-import { Pending } from "./Pending";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 
@@ -128,23 +127,32 @@ export function PredictionLoan(p: Props) {
               </p>
             ) : null}
             {read.canClaim ? (
-              <Button variant="primary" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onClaim}>
-                {p.busy === "claim" ? (
-                  <Pending>Claiming</Pending>
-                ) : (
-                  claimLabel(formatUsdc(f.paysIfRightUsd ?? 0n), isSimulated(bet))
-                )}
+              <Button
+                variant="primary"
+                disabled={!p.isPlayer || p.busy !== undefined}
+                onClick={p.onClaim}
+                pending={p.busy === "claim"}
+              >
+                {p.busy === "claim"
+                  ? "Claiming"
+                  : claimLabel(formatUsdc(f.paysIfRightUsd ?? 0n), isSimulated(bet))}
               </Button>
             ) : null}
             <Button
+              pending={p.busy === "reclaim"}
               variant={read.canClaim ? "secondary" : "primary"}
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
-              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
+              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatOwed(owed)}`}
             </Button>
-            <Button variant="destructive" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onGiveUp}>
-              {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
+            <Button
+              variant="destructive"
+              disabled={!p.isPlayer || p.busy !== undefined}
+              onClick={p.onGiveUp}
+              pending={p.busy === "settle"}
+            >
+              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
             </Button>
           </PinnedBar>
         </div>

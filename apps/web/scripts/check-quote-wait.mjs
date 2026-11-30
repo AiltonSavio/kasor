@@ -78,9 +78,9 @@ async function borrow(label) {
   const start = await js(`${HELD}`) ? "Borrow and trade" : "Continue";
   note(`${label}: press ${start}`, { kept: await js(KEPT), now: Math.floor(Date.now() / 1000) });
   await tap(button(start));
-  await must("the trade ticket", `!!document.querySelector(".btn-long:not([disabled])")`, 60_000);
+  await must("the trade ticket", `!!document.querySelector(".btn.up:not([disabled])")`, 60_000);
   await sleep(1000);
-  await tap(`document.querySelector(".btn-long")`);
+  await tap(`document.querySelector(".btn.up")`);
   await must("the wait screen", `!!document.querySelector(".card-wait")`, 30_000);
   const seen = [];
   let countdown;

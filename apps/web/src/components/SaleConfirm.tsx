@@ -3,7 +3,6 @@
 import { type SaleOffer, saleConfirmWords } from "@/lib/sale";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
-import { Pending } from "./Pending";
 import { SkLine } from "./Skeletons";
 
 export type SaleAsk =
@@ -68,8 +67,13 @@ export function SaleConfirm({
         )}
         <div className="actions">
           {ask?.phase === "failed" ? null : (
-            <Button variant="primary" disabled={words === undefined || selling} onClick={onConfirm}>
-              {selling ? <Pending>Selling your Card</Pending> : (words?.yes ?? "Sell the Card")}
+            <Button
+              variant="primary"
+              disabled={words === undefined || selling}
+              onClick={onConfirm}
+              pending={selling}
+            >
+              {selling ? "Selling your Card" : (words?.yes ?? "Sell the Card")}
             </Button>
           )}
           <Button disabled={selling} onClick={onBack}>

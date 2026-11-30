@@ -16,7 +16,6 @@ import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
-import { Pending } from "./Pending";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { PriceChart } from "./PriceChart";
@@ -165,11 +164,21 @@ export function PerpLoan(p: Props) {
                 {p.error}
               </p>
             ) : null}
-            <Button variant="primary" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onReclaim}>
-              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
+            <Button
+              variant="primary"
+              disabled={!p.isPlayer || p.busy !== undefined}
+              onClick={p.onReclaim}
+              pending={p.busy === "reclaim"}
+            >
+              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatOwed(owed)}`}
             </Button>
-            <Button variant="destructive" disabled={!p.isPlayer || p.busy !== undefined} onClick={p.onGiveUp}>
-              {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
+            <Button
+              variant="destructive"
+              disabled={!p.isPlayer || p.busy !== undefined}
+              onClick={p.onGiveUp}
+              pending={p.busy === "settle"}
+            >
+              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
             </Button>
           </PinnedBar>
         </div>

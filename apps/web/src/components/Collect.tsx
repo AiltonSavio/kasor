@@ -2,7 +2,7 @@ import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
 import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
-import { Check, Pending } from "./Pending";
+import { Check } from "./Pending";
 
 /** Shown on Your Cards when a stranger's Settle credited the Player's Claim account: one compact band with the amount and a Collect button. */
 export function Collect({
@@ -34,8 +34,8 @@ export function Collect({
       <p className="collect-text">
         Your share is ready <span className="collect-amount">{formatUsdc(amount)}</span>
       </p>
-      <Button variant="primary" size="small" disabled={busy} onClick={onCollect}>
-        {busy ? <Pending>Collecting</Pending> : "Collect"}
+      <Button variant="primary" size="small" disabled={busy} onClick={onCollect} pending={busy}>
+        {busy ? "Collecting" : "Collect"}
       </Button>
     </section>
   );

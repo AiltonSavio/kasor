@@ -41,7 +41,6 @@ import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
-import { Pending } from "./Pending";
 import { PerpLoan } from "./PerpLoan";
 import { PredictionLoan } from "./PredictionLoan";
 import { ClosedReceipt, DoneButton, receiptTail } from "./Receipt";
@@ -768,11 +767,21 @@ export function LoanUnread({
       <div className="actions">
         {canAct ? (
           <>
-            <Button variant="primary" disabled={pending !== undefined} onClick={onRepay}>
-              {pending === "repay" ? <Pending>Reading the Loan</Pending> : "Repay"}
+            <Button
+              variant="primary"
+              disabled={pending !== undefined}
+              onClick={onRepay}
+              pending={pending === "repay"}
+            >
+              {pending === "repay" ? "Reading the Loan" : "Repay"}
             </Button>
-            <Button variant="destructive" disabled={pending !== undefined} onClick={onGiveUp}>
-              {pending === "giveup" ? <Pending>Reading the Loan</Pending> : "Give up the Card"}
+            <Button
+              variant="destructive"
+              disabled={pending !== undefined}
+              onClick={onGiveUp}
+              pending={pending === "giveup"}
+            >
+              {pending === "giveup" ? "Reading the Loan" : "Give up the Card"}
             </Button>
           </>
         ) : null}

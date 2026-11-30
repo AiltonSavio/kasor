@@ -1,15 +1,3 @@
-import { Spinner } from "./Button";
-
-/** A pending label ("Repaying", "Selling your Card"): a small ring turning, then the words, so the button keeps its size. */
-export function Pending({ children }: { children: string }) {
-  return (
-    <>
-      <Spinner />
-      {children}
-    </>
-  );
-}
-
 /** A brass check that draws itself: the mark of a thing that went through. */
 export function Check() {
   return (

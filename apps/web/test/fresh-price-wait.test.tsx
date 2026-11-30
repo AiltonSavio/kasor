@@ -135,6 +135,29 @@ describe("the wait on screen", () => {
     ]);
   });
 
+  it("draws a destructive way on, Give up the Card, in the oxblood variant, as everywhere else", () => {
+    act(() =>
+      root.render(
+        <CardWait
+          state={waitingBeforeDeposit}
+          kind="trade"
+          amount="$15.61"
+          walletName="Demo wallet"
+          card={{ address: "So11111111111111111111111111111111111111112", name: "Shanks" }}
+          plate="Long SOL · 3x · $15.61"
+          actions={[
+            { label: "Repay $16", onClick: () => {} },
+            { label: "Give up the Card", onClick: () => {}, destructive: true },
+          ]}
+        />,
+      ),
+    );
+    const give = [...document.querySelectorAll(".card-wait-actions button")].find(
+      (b) => b.textContent === "Give up the Card",
+    );
+    expect(give?.className).toContain("destructive");
+  });
+
   it("tries again by itself when the fresh price is ready, once, and not after the Player left", () => {
     const again = vi.fn();
     show(refused, again);

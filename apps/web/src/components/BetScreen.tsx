@@ -18,7 +18,6 @@ import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
-import { Pending } from "./Pending";
 import { PinnedBar } from "./PinnedBar";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton } from "./Skeletons";
@@ -167,12 +166,10 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
                 </p>
               ) : null}
               {shown.canClaim ? (
-                <Button variant="primary" disabled={!mine || busy} onClick={claim}>
-                  {busy ? (
-                    <Pending>Claiming</Pending>
-                  ) : (
-                    claimLabel(formatUsdc(shown.figures.paysIfRightUsd ?? 0n), isSimulated(bet))
-                  )}
+                <Button variant="primary" disabled={!mine || busy} onClick={claim} pending={busy}>
+                  {busy
+                    ? "Claiming"
+                    : claimLabel(formatUsdc(shown.figures.paysIfRightUsd ?? 0n), isSimulated(bet))}
                 </Button>
               ) : null}
               <Button href={cardPath(card)}>See the Card</Button>

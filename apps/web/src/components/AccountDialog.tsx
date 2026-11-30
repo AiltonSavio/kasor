@@ -7,7 +7,6 @@ import { AccountHead } from "./AccountHead";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Num } from "./Num";
-import { Pending } from "./Pending";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
@@ -60,8 +59,8 @@ export function AccountDialog() {
             </span>
           </div>
           {fundingAction === "starter" ? (
-            <Button variant="primary" onClick={starter} disabled={busy}>
-              {busy ? <Pending>Getting starter funds</Pending> : "Get starter funds"}
+            <Button variant="primary" onClick={starter} disabled={busy} pending={busy}>
+              {busy ? "Getting starter funds" : "Get starter funds"}
             </Button>
           ) : fundingAction === "faucet" ? (
             <Button variant="primary" onClick={faucet} disabled={busy}>

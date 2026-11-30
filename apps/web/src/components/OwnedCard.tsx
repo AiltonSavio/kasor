@@ -366,7 +366,7 @@ export function OwnedCard({
       case "repay":
         return { label: `Repay ${formatOwed(w.owed)}`, onClick: () => goToCard("repay") };
       case "give-up":
-        return { label: "Give up the Card", onClick: () => goToCard("giveup") };
+        return { label: "Give up the Card", onClick: () => goToCard("giveup"), destructive: true };
       case "not-now":
         return { label: "Not now", onClick: () => goToCard(), link: true };
       case "continue":

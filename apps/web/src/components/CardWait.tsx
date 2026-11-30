@@ -7,8 +7,8 @@ import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 
-/** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down). */
-export type WaitAction = { label: string; onClick: () => void; link?: boolean };
+/** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down); `destructive` is the one that costs the Player the Card. */
+export type WaitAction = { label: string; onClick: () => void; link?: boolean; destructive?: boolean };
 
 /**
  * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"). The page blurs and dims, the Card rises
@@ -154,7 +154,7 @@ export function CardWait({
             {actions.map((a, i) => (
               <Button
                 key={a.label}
-                variant={a.link ? "quiet" : i === 0 ? "primary" : "secondary"}
+                variant={a.link ? "quiet" : a.destructive ? "destructive" : i === 0 ? "primary" : "secondary"}
                 size={a.link ? "text" : i === 0 ? "default" : "compact"}
                 onClick={a.onClick}
               >
