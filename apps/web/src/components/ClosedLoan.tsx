@@ -1,11 +1,9 @@
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
-import { formatExact, formatOwedCents, formatUsdc } from "@/lib/money";
-import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
+import { formatOwedCents, formatUsdc } from "@/lib/money";
 import { useCardNames } from "@/lib/useCardNames";
 import { Button } from "./Button";
-import { Check } from "./Pending";
-import { ClosedReceipt, DoneButton, type ReceiptTail, type Row, TransactionRow } from "./Receipt";
+import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
 import { saleRows } from "./SoldView";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
@@ -76,6 +74,14 @@ export function ClosedLoan(p: {
     note = "This Card has no Loan: it was returned or sold.";
   }
   const share = claimNote(p.exit, p.claimLeft);
+  // The Collect just made: the receipt's rows say it, with a link to the closing transaction and one to the payout.
+  const collectedHere = p.collected !== undefined && p.claimable === 0n && p.collectSignature !== undefined;
+  // A sale's own rows say its share; a Collect that also took other Cards' shares adds the total.
+  if (collectedHere && p.collected !== undefined) {
+    if (!sale) rows.push({ label: "Collected", value: formatUsdc(p.collected) });
+    else if (p.collected > sale.toPlayer)
+      rows.push({ label: "Collected in all", value: formatUsdc(p.collected) });
+  }
   return (
     <ClosedReceipt
       card={p.card}
@@ -87,6 +93,8 @@ export function ClosedLoan(p: {
       how={sale ? saleHow(sale) : undefined}
       rows={rows}
       signature={p.exit?.signature}
+      signatureLabel={collectedHere && p.exit?.kind === "settled" ? "View sale" : undefined}
+      payout={collectedHere ? p.collectSignature : undefined}
       network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
       what={exitWhat(p.exit)}
       tail={p.steps}
@@ -103,23 +111,6 @@ export function ClosedLoan(p: {
     >
       {note ? <p className="rcpt-note">{note}</p> : null}
       {share ? <p className="rcpt-note">{share}</p> : null}
-      {p.collected !== undefined && p.claimable === 0n ? (
-        <>
-          <p className="collected" role="status">
-            <Check /> Collected {formatUsdc(p.collected)}. It is in your wallet.
-          </p>
-          <TransactionRow
-            signature={p.collectSignature}
-            network={NETWORK === "mainnet" ? "mainnet" : "devnet"}
-            what="collection"
-            label="View collection"
-          />
-          <p className="paid-line">
-            <span className="paid-tag">{WALLET_TRANSFER_TAG}</span>
-            <span className="confirm-exact">{formatExact(p.collected)}</span>
-          </p>
-        </>
-      ) : null}
       {p.error ? (
         <p className="error" role="alert">
           {p.error}

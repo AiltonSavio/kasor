@@ -8,8 +8,6 @@ import { type BetState, betState, type Position } from "./state";
 export const SIM_FEE_BPS = 260n;
 /** How long the sandbox leaves an order unfilled, as a keeper would. */
 export const SIM_FILL_DELAY_SECONDS = 20n;
-/** A winning position nobody claims is claimed for the Player by Jupiter's keepers this long after the result. */
-const AUTO_CLAIM_SECONDS = 24n * 3600n;
 const MIN_ORDER = 5_000_000n;
 const CENT = 10_000n;
 const CONTRACT_STEP = 10_000n; // fills round down to 0.01 of a contract
@@ -87,8 +85,8 @@ export function simulatedState(
   const closed = now >= bet.closeTime;
   const known = closed && market.result !== null && market.resolvedAt !== null && now >= market.resolvedAt;
   const won = known && (market.result === "yes") === bet.isYes;
-  const autoClaimed = known && market.resolvedAt !== null && now >= market.resolvedAt + AUTO_CLAIM_SECONDS;
-  const claimed = won && ((bet.claimedAt !== null && now >= bet.claimedAt) || autoClaimed);
+  // A practice win pays nothing, so there is nothing to claim: it is a result at once, never a claim to make.
+  const claimed = won;
   const position: Position = {
     pubkey: null,
     marketId: bet.marketId,
@@ -110,17 +108,4 @@ export function simulatedState(
     result: known ? market.result : null,
   };
   return betState({ order: filled ? "filled" : "created", position });
-}
-
-/** The Player claims a win. Given the market, refuses a bet that has not won. */
-export function claimSimulated(
-  bet: SimBet,
-  now: bigint,
-  market?: Pick<SimMarket, "result" | "resolvedAt">,
-): SimBet {
-  if (market) {
-    const state = simulatedState(bet, market, now);
-    if (state.kind !== "won") throw new Error("This bet has not won");
-  }
-  return { ...bet, claimedAt: now };
 }

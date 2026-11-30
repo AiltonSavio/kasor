@@ -458,6 +458,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           walletName="Phantom"
           card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
           plate={kind === "bet" ? "Up · $15.61" : "Long SOL · 3x · $15.61"}
+          plateTone={kind === "bet" ? "profit" : undefined}
           figures={kind === "bet" ? ["Pays $24.14 on Up"] : ["Entry $71.21", "Liquidation $47.47"]}
           owedSplit={at === "lost" ? "$15.61 borrowed + $0.15 fee" : undefined}
           actions={

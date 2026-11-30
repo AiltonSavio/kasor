@@ -7215,6 +7215,21 @@ html[data-vt="back"]::view-transition-new(root) {
   visibility: hidden;
 }
 
+.card-wait-plate.engraved.tone-profit,
+.card-wait-plate.engraved.tone-loss {
+  background: rgb(8 10 14 / 0.82);
+}
+
+.card-wait-plate.engraved.tone-profit {
+  border-color: var(--profit);
+  color: var(--profit);
+}
+
+.card-wait-plate.engraved.tone-loss {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+
 .card-wait-plate.struck {
   visibility: visible;
   border-color: var(--line);

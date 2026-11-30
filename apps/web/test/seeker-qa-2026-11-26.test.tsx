@@ -364,7 +364,7 @@ describe("4. a simulated win is never said to be paid", () => {
     expect(text(panel)).toContain("This was a practice bet. Nothing was paid to your wallet.");
     const receipt = renderToStaticMarkup(<BetReceipt bet={down} read={read(won("claimed"))} />);
     expect(receipt).toContain('<span class="sim-tag">PRACTICE</span>');
-    expect(text(receipt)).toContain("Result Won · $10.83");
+    expect(text(receipt)).toContain("Result Won $10.83 (practice)");
     expect(text(receipt)).toContain("Practice bet: not paid to your wallet.");
     const real: PlacedBet = {
       kind: "order",
@@ -402,7 +402,7 @@ describe("4. a simulated win is never said to be paid", () => {
     const words = text(html);
     expect(words).toContain("Paid to you $5.90 Paid to your wallet · 5.9 USDC");
     expect(words).toContain("Your bet PRACTICE");
-    expect(words).toContain("Result Won · $10.83");
+    expect(words).toContain("Result Won $10.83 (practice)");
     expect(words).toContain("Practice bet: not paid to your wallet.");
     expect(html.indexOf("5.9 USDC")).toBeLessThan(html.indexOf("sim-tag"));
   });

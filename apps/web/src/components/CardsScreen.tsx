@@ -50,6 +50,8 @@ export function CardsScreen() {
   const [now, setNow] = useState(() => new Date());
   // Each prediction bet's profit or loss, read again every minute.
   const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
+  /** Cards whose practice bet has won or lost: a result, not a position. */
+  const [practiceDone, setPracticeDone] = useState<Record<string, boolean>>({});
 
   const refreshClaim = useCallback(async () => {
     if (!wallet) return setClaimable(0n);
@@ -140,6 +142,7 @@ export function CardsScreen() {
         if (cancelled) return;
         const pnl = r.figures.pnlUsd;
         setBetPnl((c) => withBetMark(c, card, pnl));
+        setPracticeDone((c) => ({ ...c, [card]: stored.kind === "stand-in" && betIsOver(r.state) }));
       }
     };
     const again = () => {
@@ -229,6 +232,7 @@ export function CardsScreen() {
           ...base,
           kind: "bet",
           pnl: betPnl[item.card.address],
+          practiceResult: practiceDone[item.card.address] === true,
           owed: item.loan.principal + item.loan.fee,
           question: sum.title,
           outcome: betOutcome(bet),
@@ -288,7 +292,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices, betPnl, loose, looseReads, owner]);
+  }, [yours, prices, betPnl, practiceDone, loose, looseReads, owner]);
 
   // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
   // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
