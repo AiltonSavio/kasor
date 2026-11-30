@@ -944,6 +944,11 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       ).map((r) => ({ id: String(r.id), signature: String(r.signature), endedAt: Number(r.t) }));
     },
 
+    /** How many Purchases were started since `since`: unsigned Holds included, which is what a flood would grow. */
+    startedSince(since: number): number {
+      return Number(one("SELECT count(*) AS c FROM purchases WHERE created_at >= ?", since)?.c ?? 0);
+    },
+
     /** Accepted payments whose origin block has not been found yet. */
     needingOrigin(): Purchase[] {
       return all(

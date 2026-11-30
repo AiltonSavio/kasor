@@ -675,6 +675,18 @@ describe("a paid pack Collector Crypt no longer knows (E5b)", () => {
   });
 });
 
+describe("a flood of reservations", () => {
+  it("tells a person once a day when far more purchases were started than this app sells", async () => {
+    const flooded = createPurchaseService({ ...deps(w, store), reservationsADayAlert: 2 });
+    for (let i = 0; i < 3; i++) await reserved(await newPlayer(), `flood-${i}`);
+    await flooded.tickHousekeeping();
+    await flooded.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "many-reservations").length).toBe(1);
+    await service.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "many-reservations").length).toBe(1); // the default is far higher
+  });
+});
+
 describe("a payment that never lands", () => {
   const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
   function provider(host: string, blockhash: string, extra: Partial<ProofRpc> = {}): ProofRpc {

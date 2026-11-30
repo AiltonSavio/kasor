@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cardArriving,
+  leftTheWallet,
   mergePurchases,
   purchaseNotice,
   serverCards,
@@ -101,5 +102,19 @@ describe("a Card whose delivery is not final yet", () => {
     expect(cardArriving([withCard()], CARD)).toBe(false);
     expect(cardArriving([withCard("https://x/a", false)], "AnotherCard")).toBe(false);
     expect(cardArriving(undefined, CARD)).toBe(false);
+  });
+});
+
+describe("when a Card the server delivered stops being listed from the pack", () => {
+  const base = { wallet: "Ana", owner: "Ben", loanPlayer: undefined, deliveredAgoMs: 5 * 60_000 };
+  it("only when the chain says another wallet owns it, some time after the delivery", () => {
+    expect(leftTheWallet(base)).toBe(true);
+  });
+  it("never because a read failed, lagged, or the Card sits in our custody for the Player's Loan", () => {
+    expect(leftTheWallet({ ...base, owner: undefined })).toBe(false);
+    expect(leftTheWallet({ ...base, owner: "Ana" })).toBe(false);
+    expect(leftTheWallet({ ...base, owner: "CustodyAccount", loanPlayer: "Ana" })).toBe(false);
+    // straight after the delivery a node that has not caught up still shows the machine as owner
+    expect(leftTheWallet({ ...base, deliveredAgoMs: 20_000 })).toBe(false);
   });
 });

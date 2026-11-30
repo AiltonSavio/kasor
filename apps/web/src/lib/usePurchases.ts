@@ -70,7 +70,9 @@ function schedule(wallet: string) {
 export function refreshPurchases(wallet: string): void {
   void read(wallet).finally(() => schedule(wallet));
   try {
-    new BroadcastChannel(CHANNEL).postMessage(wallet);
+    const channel = new BroadcastChannel(CHANNEL);
+    channel.postMessage(wallet);
+    channel.close();
   } catch {
     // no BroadcastChannel: the other tabs read on their own clock
   }

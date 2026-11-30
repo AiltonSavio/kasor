@@ -69,3 +69,21 @@ export function mergePurchases(
 export function cardArriving(purchases: readonly PurchaseView[] | undefined, card: string): boolean {
   return (purchases ?? []).some((p) => p.card?.address === card && !p.card.final);
 }
+
+/** A delivered Card is trusted to have left only this long after its delivery: a lagging node still shows the machine. */
+const SETTLED_MS = 60_000;
+
+/**
+ * Whether a Card the server delivered has left the wallet, so its "from your pack" row can go: only when a read names
+ * another owner, well after the delivery, and the Card is not in custody for this Player's own Loan. A read that failed
+ * or has no owner retires nothing.
+ */
+export function leftTheWallet(read: {
+  wallet: string;
+  owner: string | undefined;
+  loanPlayer: string | undefined;
+  deliveredAgoMs: number;
+}): boolean {
+  if (read.deliveredAgoMs < SETTLED_MS || read.owner === undefined) return false;
+  return read.owner !== read.wallet && read.loanPlayer !== read.wallet;
+}

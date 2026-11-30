@@ -123,20 +123,36 @@ export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string
   return undefined;
 }
 
-function every(running: Running, ms: number, work: () => Promise<void>) {
-  let busy = false;
+/** A lane that has not finished one pass after this long is reported once. */
+const LANE_LATE_MS = 30_000;
+
+/** Runs `work` every `ms`, never two passes at once; a pass still running after 30 s raises one alert. */
+export function every(
+  running: { timers: ReturnType<typeof setInterval>[] },
+  lane: string,
+  ms: number,
+  work: () => Promise<void>,
+  alert: (event: string, detail?: Record<string, unknown>) => void = alertLine,
+) {
+  let busySince = 0;
+  let reported = false;
   running.timers.push(
     setInterval(() => {
-      if (busy) {
+      if (busySince) {
+        if (!reported && Date.now() - busySince > LANE_LATE_MS) {
+          reported = true;
+          alert("lane-late", { lane, seconds: Math.round((Date.now() - busySince) / 1000) });
+        }
         return;
       }
-      busy = true;
+      busySince = Date.now();
       void work()
         .catch((error) =>
-          console.error(JSON.stringify({ level: "error", msg: "purchase-lane", error: String(error) })),
+          console.error(JSON.stringify({ level: "error", msg: "purchase-lane", lane, error: String(error) })),
         )
         .finally(() => {
-          busy = false;
+          busySince = 0;
+          reported = false;
         });
     }, ms),
   );
@@ -189,21 +205,23 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     });
     running.service = service;
 
-    every(running, 1000, async () => {
+    every(running, "chain", 1000, async () => {
       if (!running.paused) await service.tickChain();
     });
-    every(running, 500, () => service.tickForward());
-    every(running, 500, () => service.tickOpen());
-    every(running, 2000, async () => {
+    every(running, "forward", 500, () => service.tickForward());
+    every(running, "open", 500, () => service.tickOpen());
+    every(running, "proof", 2000, async () => {
       if (!running.paused) await service.tickProof();
     });
-    every(running, 30_000, () => service.tickHousekeeping());
-    every(running, 60_000, checkCluster);
+    every(running, "housekeeping", 30_000, () => service.tickHousekeeping());
+    every(running, "cluster", 60_000, checkCluster);
     const adminDir = env.PURCHASE_ADMIN_DIR;
     if (adminDir)
-      every(running, 5000, () => applyCommandFiles(adminDir, (command) => service.command(command)));
+      every(running, "commands", 5000, () =>
+        applyCommandFiles(adminDir, (command) => service.command(command)),
+      );
     if (backupDir) {
-      every(running, BACKUP_EVERY_MS, async () => {
+      every(running, "backup", BACKUP_EVERY_MS, async () => {
         try {
           backupNow(store, backupDir);
         } catch (error) {

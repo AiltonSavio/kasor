@@ -30,6 +30,8 @@ export type PurchaseDeps = {
   wait?: (ms: number) => Promise<void>;
   /** How long a Buyback Window is on this network: delivered Cards are listed that long, plus a day. */
   windowMs?: number;
+  /** Purchases started in a day, unsigned Holds included, above which a person is told. Default 10,000. */
+  reservationsADayAlert?: number;
   /** Switches for the live run; never set on mainnet. */
   forwardOff?: boolean;
   openerOff?: boolean;
@@ -99,6 +101,7 @@ const CANDIDATE_RECHECK_MS = 60_000;
 const PROOF_RETRY_MS = 30_000;
 const ORIGIN_RETRY_MS = 5000;
 const FRESH_MS = 3 * 60_000;
+const ROWS_A_DAY_ALERT = 10_000;
 /** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
 const NO_SUCH_PACK = /no spin transaction found/i;
 
@@ -662,6 +665,10 @@ export function createPurchaseService(deps: PurchaseDeps) {
   async function tickHousekeeping(): Promise<void> {
     const at = now();
     store.markOverdue(at);
+    // rows are never deleted, so a flood of unsigned reservations shows up here before it fills a disk
+    const day = Math.floor(at / 86_400_000);
+    if (store.startedSince(at - 86_400_000) > (deps.reservationsADayAlert ?? ROWS_A_DAY_ALERT))
+      alertOnce("many-reservations", `day-${day}`);
     for (const p of store.unfinished()) {
       if (p.payment === "accepted" && p.acceptedAt !== null && at - p.acceptedAt > 15 * 60_000) {
         alertOnce("accepted-unknown", p.id, { signature: p.signature });

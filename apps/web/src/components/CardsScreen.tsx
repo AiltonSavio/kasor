@@ -8,6 +8,7 @@ import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
+import { fetchLoanForCard } from "@/lib/loans";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
@@ -17,7 +18,7 @@ import { betOutcome } from "@/lib/predict/outcome";
 import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
-import { unfinishedPurchase } from "@/lib/purchaseWords";
+import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
 import { saveReceipt } from "@/lib/receipts";
 import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
@@ -46,6 +47,41 @@ export function CardsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
   const { yours, error } = useYours(wallet?.address);
   const { purchases } = usePurchases(wallet?.address);
+  // Cards the server delivered that the chain now shows with another owner (sold or moved elsewhere): no row from the pack.
+  const [gone, setGone] = useState<string[]>([]);
+  const delivered = (purchases ?? [])
+    .flatMap((p) => (p.card?.final ? [`${p.card.address}:${p.updatedAt}`] : []))
+    .join();
+  useEffect(() => {
+    const viewer = wallet?.address;
+    if (!viewer || !delivered) return setGone([]);
+    let live = true;
+    void Promise.all(
+      delivered.split(",").map(async (entry) => {
+        const [card, at] = entry.split(":") as [string, string];
+        try {
+          const [info, loan] = await Promise.all([
+            fetchCardInfo(address(card)),
+            fetchLoanForCard(address(card)),
+          ]);
+          const left = leftTheWallet({
+            wallet: viewer,
+            owner: info.owner,
+            loanPlayer: loan?.player,
+            deliveredAgoMs: Date.now() - Number(at),
+          });
+          return left ? [card] : [];
+        } catch {
+          return []; // a failed read retires nothing
+        }
+      }),
+    ).then((cards) => {
+      if (live) setGone(cards.flat());
+    });
+    return () => {
+      live = false;
+    };
+  }, [wallet?.address, delivered]);
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
@@ -356,6 +392,7 @@ export function CardsScreen() {
   const shownCards = new Set<string>([
     ...rows.flatMap((r) => (r.kind === "loose-bet" ? [] : [r.card as string])),
     ...sold.map((r) => r.card),
+    ...gone,
   ]);
   const fromPacks = wallet ? (
     <PendingPacks purchases={purchases ?? []} shown={shownCards} now={now.getTime()} />
