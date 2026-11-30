@@ -50,6 +50,45 @@ describe("the cards a pack holds (real devnet response)", () => {
   });
 });
 
+describe("a card's full name (QA S8)", () => {
+  it("takes Collector Crypt's description when it continues the cut name, and drops one that does not", () => {
+    const { items } = parsePackCards(
+      JSON.stringify({
+        nfts: [
+          {
+            nft_address: "a",
+            name: "1999 #2 Blastoise-Holo PSA 8 Gam",
+            description: "1999 #2 Blastoise-Holo PSA 8 Game",
+          },
+          { nft_address: "b", name: "2025 #083 Charcadet PSA 8", description: "2025 #083 Charcadet PSA 8" },
+          { nft_address: "c", name: "Other", description: "Something else entirely" },
+        ],
+      }),
+    );
+    expect(items.map((i) => i.fullName)).toEqual(["1999 #2 Blastoise-Holo PSA 8 Game", undefined, undefined]);
+  });
+  it("reads a pull's full name from its metadata, trimming the cut name's trailing space", () => {
+    const { items } = parsePulls(
+      JSON.stringify({
+        data: [
+          {
+            nft: {
+              id: "x",
+              content: {
+                metadata: {
+                  name: "2026 #087 Espurr PSA 9 Japanese ",
+                  description: "2026 #087 Espurr PSA 9 Japanese M3-Nullifying Zero",
+                },
+              },
+            },
+          },
+        ],
+      }),
+    );
+    expect(items[0]?.fullName).toBe("2026 #087 Espurr PSA 9 Japanese M3-Nullifying Zero");
+  });
+});
+
 describe("the latest pulls (real devnet response)", () => {
   const { items: pulls, nextCursor } = parsePulls(winners);
   it("reads the card, its image, value, tier and time, without the winner's wallet", () => {
@@ -555,5 +594,39 @@ describe("reading accounts in batches", () => {
   it("gives one short batch for a short list and none for an empty one", () => {
     expect(batchesOf(["x", "y"])).toEqual([["x", "y"]]);
     expect(batchesOf([])).toEqual([]);
+  });
+});
+
+describe("What's inside leaves out Collector Crypt's devnet test Cards (QA P7)", () => {
+  const body = JSON.stringify({
+    nfts: [
+      { nft_address: "a", name: "500", insured_value: 500 },
+      { nft_address: "b", name: "500 cnft", insured_value: 500 },
+      { nft_address: "c", name: "Some Card CNFT", insured_value: 5 },
+      { nft_address: "d", name: "2025 #083 Charcadet PSA 8", insured_value: 13 },
+      { nft_address: "e", name: "Pikachu 500", insured_value: 9 },
+    ],
+    hasMore: true,
+    nextCursor: "n2",
+  });
+  it("drops names of only digits or ending in cnft, keeps the cursor and every other Card", async () => {
+    const { parseListedCards } = await import("../src/server/packCards");
+    const page = parseListedCards(body);
+    expect(page.items.map((i) => i.address)).toEqual(["d", "e"]);
+    expect(page.nextCursor).toBe("n2");
+  });
+  it('keeps every Card on mainnet, where a Card named "151" is real', async () => {
+    const { parseListedCards } = await import("../src/server/packCards");
+    const page = parseListedCards(body, "mainnet");
+    expect(page.items.map((i) => i.address)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(parseListedCards(body, "devnet").items.map((i) => i.address)).toEqual(["d", "e"]);
+  });
+  it("the page a pack serves is filtered", async () => {
+    const { packPage } = await import("../src/server/packCards");
+    const page = await packPage("pokemon_25", undefined, {
+      fetchFn: async () => new Response(body),
+      store: new Map(),
+    } as never);
+    expect(page?.items.map((i) => i.address)).toEqual(["d", "e"]);
   });
 });

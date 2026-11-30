@@ -67,6 +67,21 @@ function PnlText({ pnl }: { pnl: bigint }) {
   );
 }
 
+/**
+ * What is owed and the time left on a line of their own. A countdown ("7m 36s") is glued to the amount with no-break spaces, so
+ * it never drops onto a line alone; a word like "Deadline passed" may still wrap.
+ */
+function OwedLine({ owed, deadline, now }: { owed: bigint; deadline: bigint | undefined; now: bigint }) {
+  const left = deadline === undefined ? undefined : formatCountdown(deadline - now);
+  const tail =
+    left === undefined
+      ? ""
+      : /^\d/.test(left)
+        ? `\u00a0·\u00a0${left.replaceAll(" ", "\u00a0")}`
+        : ` · ${left}`;
+  return <span className="yours-sub-line">{`Owed\u00a0${formatOwed(owed)}${tail}`}</span>;
+}
+
 function Perp({ row, now }: { row: PerpRow; now: bigint }) {
   return (
     <Frame
@@ -74,8 +89,10 @@ function Perp({ row, now }: { row: PerpRow; now: bigint }) {
       glow={positionState(row.pnl)}
       sub={
         <>
-          <MarketLogo market={row.market} size={20} /> {row.market} · Owed {formatOwed(row.owed)}
-          {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
+          <span className="yours-sub-line">
+            <MarketLogo market={row.market} size={20} /> {row.market}
+          </span>
+          <OwedLine owed={row.owed} deadline={row.deadline} now={now} />
         </>
       }
       tag={<Pill tone={row.side === "long" ? "profit" : "loss"}>{positionWord(row.side, row.leverage)}</Pill>}
@@ -91,8 +108,8 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
       glow={row.pnl === undefined ? undefined : positionState(row.pnl)}
       sub={
         <>
-          {row.question} · Owed {formatOwed(row.owed)}
-          {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
+          <span className="yours-sub-line">{row.question}</span>
+          <OwedLine owed={row.owed} deadline={row.deadline} now={now} />
         </>
       }
       tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}

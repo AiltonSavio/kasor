@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
-import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents } from "@/lib/money";
@@ -21,6 +20,7 @@ import {
 import { betPath } from "@/lib/routes";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import type { SimulatedTrade } from "@/lib/trade";
+import { useCardNames } from "@/lib/useCardNames";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
@@ -189,7 +189,7 @@ export function receiptTail(input: {
 function Name({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
   const { short, cut } = shortName(name);
-  const full = niceName(name);
+  const full = name;
   if (!cut) return <p className="rcpt-name">{short}</p>;
   return (
     <button
@@ -222,6 +222,7 @@ function Head({
   soldFor?: string;
   how?: string;
 }) {
+  const nameOf = useCardNames([{ card, name }]);
   return (
     <div className="rcpt-top">
       <BackToCards className="stage-back" />
@@ -231,7 +232,7 @@ function Head({
       </div>
       <div className="rcpt-title">
         <h1 className="title">{title}</h1>
-        <Name name={name} />
+        <Name name={nameOf(card, name)} />
         {how ? <p className="rcpt-how">{how}</p> : null}
       </div>
     </div>

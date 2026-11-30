@@ -1,7 +1,17 @@
 "use client";
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { onConfirmed } from "@/lib/confirmed";
+import { starterIsFor } from "@/lib/ripAction";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import type { AppWallet } from "@/lib/wallet/types";
 import { rememberWalletAddress } from "@/lib/walletHint";
@@ -27,6 +37,10 @@ type Ctx = {
   /** Counts up when starter funds arrive, so a screen showing balances reads them again. */
   fundedTick: number;
   notifyFunded: () => void;
+  /** True from a demo wallet's connection until its starter funds show in its balance (or fail), so no screen reads "$0" meanwhile. */
+  starterOnItsWay: boolean;
+  /** Names the demo wallet whose starter funds are on their way, or nothing when none are. */
+  setStarterFor: (address: string | undefined) => void;
 };
 
 const WalletContext = createContext<Ctx>({
@@ -42,6 +56,8 @@ const WalletContext = createContext<Ctx>({
   closeAccount: () => undefined,
   fundedTick: 0,
   notifyFunded: () => undefined,
+  starterOnItsWay: false,
+  setStarterFor: () => undefined,
 });
 
 /** The connected wallet, shared by every page so a Loan screen can act for the Player. */
@@ -60,6 +76,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const closeAccount = useCallback(() => setAccountOpen(false), []);
   const [fundedTick, setFundedTick] = useState(0);
   const notifyFunded = useCallback(() => setFundedTick((n) => n + 1), []);
+  const [starterAddress, setStarterAddress] = useState<string>();
+  const starterTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // A starter delivery that never shows must not hold the screen on "Adding" forever.
+  const setStarterFor = useCallback((address: string | undefined) => {
+    clearTimeout(starterTimer.current);
+    if (address) starterTimer.current = setTimeout(() => setStarterAddress(undefined), 40_000);
+    setStarterAddress(address);
+  }, []);
+  const starterOnItsWay = starterIsFor(starterAddress, wallet?.address);
   // Every confirmed transaction may have moved the Player's USDC: the balances are read again without a reload.
   useEffect(() => onConfirmed(notifyFunded), [notifyFunded]);
 
@@ -128,6 +153,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       closeAccount,
       fundedTick,
       notifyFunded,
+      starterOnItsWay,
+      setStarterFor,
     }),
     [
       wallet,
@@ -142,6 +169,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       closeAccount,
       fundedTick,
       notifyFunded,
+      starterOnItsWay,
+      setStarterFor,
     ],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

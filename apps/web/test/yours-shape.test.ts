@@ -24,13 +24,13 @@ describe("the Your Cards skeleton draws the sections the list had last time", ()
     expect(readShape(store, "ben")).toEqual(DEFAULT_SHAPE);
   });
 
-  it("draws one section of two rows on a first visit, with no wallet, or from damaged storage", () => {
+  it("draws one section of one row on a first visit, with no wallet, or from damaged storage", () => {
     const store = memory();
-    expect(readShape(store, undefined)).toEqual([2]);
+    expect(readShape(store, undefined)).toEqual([1]);
     store.setItem("card-margin:yours-shape:ana", "{oops");
-    expect(readShape(store, "ana")).toEqual([2]);
+    expect(readShape(store, "ana")).toEqual([1]);
     saveShape(store, "cy", [0, 0]);
-    expect(readShape(store, "cy")).toEqual([2]);
+    expect(readShape(store, "cy")).toEqual([1]);
   });
 
   it("caps a long section at six rows: the rest is below the fold", () => {
@@ -70,5 +70,11 @@ describe("the list's measured heights (QA 2026-11-27, defect 6)", () => {
     expect(lastListWallet(store)).toBeUndefined();
     saveShape(store, "ana", [1, 1]);
     expect(lastListWallet(store)).toBe("ana");
+  });
+});
+
+describe("a first paint with no remembered list (QA P2)", () => {
+  it("is one row, so a wallet's first kept Card does not move the footer", () => {
+    expect(readShape(memory(), "new-wallet")).toEqual([1]);
   });
 });

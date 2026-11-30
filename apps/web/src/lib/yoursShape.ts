@@ -4,8 +4,11 @@
 type Store = Pick<Storage, "getItem" | "setItem">;
 
 const key = (wallet: string) => `card-margin:yours-shape:${wallet}`;
-/** A first visit, or nothing remembered: one section of two rows. */
-export const DEFAULT_SHAPE: readonly number[] = [2];
+/**
+ * A first visit, or nothing remembered: one section of one row, the list of a Player who has kept their first Card. The
+ * server paints this before the browser can read its storage, so two rows shifted the footer by a row for the commonest list.
+ */
+export const DEFAULT_SHAPE: readonly number[] = [1];
 /** More rows than this are below the fold anyway. */
 const MAX_ROWS = 6;
 

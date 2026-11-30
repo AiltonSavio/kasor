@@ -1,7 +1,7 @@
-import { niceName } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
 import { formatOwedCents, formatUsdc } from "@/lib/money";
+import { useCardNames } from "@/lib/useCardNames";
 import { Button } from "./Button";
 import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
 import { saleRows } from "./SoldView";
@@ -42,6 +42,7 @@ export function ClosedLoan(p: {
   busy: boolean;
   onCollect: () => void;
 }) {
+  const nameOf = useCardNames([{ card: p.card, name: p.name }]);
   const becameOurs = p.exit?.kind === "forfeited";
   const sold = !p.mine && !becameOurs && (p.hadTrade || p.exit?.kind === "settled");
   const sale = sold && p.exitRead && p.exit?.kind === "settled" ? p.exit : undefined;
@@ -66,7 +67,7 @@ export function ClosedLoan(p: {
   } else if (becameOurs && p.exitRead) {
     note = exitMessage(p.exit, p.claimLeft);
   } else if (p.mine) {
-    note = `You have ${niceName(p.name)} back.`;
+    note = `You have ${nameOf(p.card, p.name)} back.`;
   } else if (sold) {
     note = p.exitRead ? exitMessage(p.exit, p.claimLeft) : "Checking what happened to this Loan.";
   } else {

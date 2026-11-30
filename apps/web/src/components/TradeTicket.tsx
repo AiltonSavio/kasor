@@ -30,7 +30,6 @@ import {
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
 import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
-import { niceName } from "@/lib/cardName";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
@@ -60,6 +59,7 @@ import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
+import { useCardNames } from "@/lib/useCardNames";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
@@ -150,6 +150,7 @@ export function TradeTicket({
     quote?: Quote | "none";
   };
 }) {
+  const nameOf = useCardNames([{ card: reveal.card.address, name: reveal.card.name }]);
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
   // the new one fades in, so the two never jump past each other (round 19).
@@ -626,7 +627,7 @@ export function TradeTicket({
               </CardZoom>
             </div>
             <div className="ticket-card-text">
-              <span className="ticket-card-name">{niceName(reveal.card.name)}</span>
+              <span className="ticket-card-name">{nameOf(reveal.card.address, reveal.card.name)}</span>
               <span className="muted">Borrow up to {borrowUpTo}</span>
             </div>
           </div>

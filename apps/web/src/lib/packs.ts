@@ -1,5 +1,5 @@
 import { CcError } from "./cc";
-import type { Network } from "./config";
+import { NETWORK, type Network } from "./config";
 import { maxDraw } from "./money";
 
 const CENT = 10_000n;
@@ -36,11 +36,23 @@ const UNKNOWN_ORDER = 1000;
 /** A pack whose cards are not mostly one franchise: it keeps its price and is named for what it is. */
 export const MIXED: Category = { id: "mixed", label: "Mixed", order: 900, chip: "mixed" };
 
-/**
- * A pack is named for its franchise when at least this share of its pulls are that franchise; below it, it is a Mixed Pack. The
- * same 9 in 10 as the Core rule (`CORE_SHARE_MIN`): CC's pokemon_25 sits near 0.85, so ~1 pull in 7 would not be Pokémon.
- */
+/** A pack is named for its franchise when at least this share of its pulls are that franchise; below it, it is a Mixed Pack. */
 export const FRANCHISE_SHARE_MIN = 0.9;
+
+/**
+ * Ailton decided (2026-11-30) that CC's two devnet $25 Pokémon packs, which hold 82% and 85% Pokémon Cards, are Pokémon packs
+ * under the Pokémon chip. Only those two codes, only on devnet: every other pack, and mainnet, keeps `FRANCHISE_SHARE_MIN`.
+ */
+export const DEVNET_POKEMON_25 = ["pokemon_25", "eipokemon_25"] as const;
+export const DEVNET_POKEMON_25_SHARE_MIN = 0.5;
+
+const isDevnetPokemon25 = (code: string, network: Network) =>
+  network === "devnet" && (DEVNET_POKEMON_25 as readonly string[]).includes(code);
+
+/** The share of a pack's pulls that must be its franchise for the pack to keep its franchise name. */
+export function franchiseShareMin(code: string, network: Network): number {
+  return isDevnetPokemon25(code, network) ? DEVNET_POKEMON_25_SHARE_MIN : FRANCHISE_SHARE_MIN;
+}
 
 export type FranchiseTier = { tier: TierKey; match: number; n: number };
 
@@ -62,10 +74,16 @@ export function franchiseShare(
 }
 
 /** Packs whose checked-in contents are not mostly their franchise become Mixed Packs; one with no known contents keeps its name. */
-export function withContents(packs: readonly Pack[], shareOf: (code: string) => number | undefined): Pack[] {
+export function withContents(
+  packs: readonly Pack[],
+  shareOf: (code: string) => number | undefined,
+  network: Network = NETWORK,
+): Pack[] {
   return packs.map((p) => {
     const share = shareOf(p.code);
-    return share !== undefined && share < FRANCHISE_SHARE_MIN - 1e-9 && p.category.id !== MIXED.id
+    return share !== undefined &&
+      share < franchiseShareMin(p.code, network) - 1e-9 &&
+      p.category.id !== MIXED.id
       ? { ...p, category: MIXED, name: `${MIXED.label} Pack` }
       : p;
   });
@@ -186,8 +204,9 @@ export function candidates(
   packs: Pack[],
   names: Record<string, string> = {},
   partnerMachines = true,
+  network: Network = NETWORK,
 ): Pack[] {
-  return packs
+  const sorted = packs
     .filter(
       (p) =>
         (partnerMachines || p.isPublic) &&
@@ -204,6 +223,40 @@ export function candidates(
         b.buybackPct - a.buybackPct ||
         a.code.localeCompare(b.code),
     );
+  return distinctNames(sorted, names, network);
+}
+
+/**
+ * Two packs of one category and price (Collector Crypt's own devnet $25 Pokémon pack and its partner's) must not both read
+ * "Pokémon Pack · $25". Each of them that has a qualifier in Collector Crypt's own name ("Starter Pokémon Gacha Pack") takes it:
+ * "Starter Pokémon Pack". A pack without one keeps the plain name.
+ */
+export function distinctNames(
+  list: Pack[],
+  names: Record<string, string> = {},
+  network: Network = NETWORK,
+): Pack[] {
+  const seen = new Map<string, number>();
+  const keyOf = (p: Pack) => `${p.price}|${p.name}`;
+  for (const p of list) seen.set(keyOf(p), (seen.get(keyOf(p)) ?? 0) + 1);
+  return list.map((p) => {
+    if (!isDevnetPokemon25(p.code, network) || (seen.get(keyOf(p)) ?? 0) < 2) return p;
+    const qualifier = qualifierOf(p, names[p.code]);
+    return qualifier ? { ...p, name: `${qualifier} ${p.name}` } : p;
+  });
+}
+
+/** The words before the franchise in Collector Crypt's name for a machine: "Starter" in "Starter Pokémon Gacha Pack". */
+function qualifierOf(pack: Pack, apiName: string | undefined): string | undefined {
+  if (!apiName) return undefined;
+  const franchise = pack.category.label.split(" ")[0] ?? "";
+  const at = apiName
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .indexOf(franchise.toLowerCase().normalize("NFD").replace(/\p{M}/gu, ""));
+  const before = at > 0 ? apiName.slice(0, at).trim() : "";
+  return /^[A-Za-z]+$/.test(before) && before.toLowerCase() !== "ei" ? before : undefined;
 }
 
 /** The candidates a probe confirmed rippable, in the same order. Unknown means not offered. */

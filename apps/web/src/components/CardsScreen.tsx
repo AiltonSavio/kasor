@@ -10,7 +10,7 @@ import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
-import { formatOwed, formatUsdc } from "@/lib/money";
+import { formatCents, formatOwedCents } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
 import { betOutcome } from "@/lib/predict/outcome";
@@ -400,8 +400,8 @@ export function CardsScreen() {
         ) : (
           <>
             <div className="stat-row totals3">
-              <Tile label="Cards" value={<Num value={formatUsdc(totals.cards)} />} />
-              <Tile label="Owed" value={<Num value={formatOwed(totals.owed)} />} />
+              <Tile label="Cards" value={<Num value={formatCents(totals.cards)} />} />
+              <Tile label="Owed" value={<Num value={formatOwedCents(totals.owed)} />} />
               <Tile
                 label="Positions"
                 tone={positionsState === "flat" ? undefined : positionsState}
