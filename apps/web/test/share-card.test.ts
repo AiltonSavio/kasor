@@ -1,0 +1,351 @@
+import { describe, expect, it } from "vitest";
+import type { StoredBet } from "@/lib/predict/store";
+import type { BetRead } from "@/lib/predictRun";
+import {
+  closedFacts,
+  drawShareCard,
+  SHARE_COLOURS,
+  SHARE_HEIGHT,
+  SHARE_WIDTH,
+  shareLines,
+  venueOf,
+} from "@/lib/shareCard";
+
+const USDC = 1_000_000n;
+
+describe("the words on a Rip + Trade card", () => {
+  it("says the Player kept the slab and the profit after the borrow fee", () => {
+    // Ana borrowed $20, her SOL Long 3x made $2.00, the 1% fee was $0.20: she kept the Card and $1.80.
+    const lines = shareLines({
+      cardName: "Charizard ex 199/165 PSA 10",
+      borrowed: 20n * USDC,
+      fee: 200_000n,
+      outcome: { kind: "kept" },
+      venue: { kind: "trade", title: "SOL Long 3x", result: 2n * USDC, practice: false },
+      devnet: false,
+    });
+    expect(lines.headline).toBe("Kept the slab + $1.80 profit");
+    expect(lines.tone).toBe("profit");
+    expect(lines.rows).toEqual([
+      { label: "Pulled", value: "Charizard ex 199/165 PSA 10" },
+      { label: "Borrowed", value: "$20.00" },
+      { label: "SOL Long 3x", value: "+$2.00", tone: "profit" },
+    ]);
+    expect(lines.tags).toEqual([]);
+  });
+
+  it("claims no profit when the trade did not cover the fee", () => {
+    const lines = shareLines({
+      cardName: "Pikachu",
+      borrowed: 20n * USDC,
+      fee: 200_000n,
+      outcome: { kind: "kept" },
+      venue: { kind: "trade", title: "SOL Short 2x", result: -4_870_000n, practice: false },
+      devnet: false,
+    });
+    expect(lines.headline).toBe("Kept the slab");
+    expect(lines.tone).toBeUndefined();
+    expect(lines.rows[2]).toEqual({ label: "SOL Short 2x", value: "−$4.87", tone: "loss" });
+  });
+
+  it("says what a sold slab fetched, and the profit when there was one", () => {
+    const lines = shareLines({
+      cardName: "Luffy",
+      borrowed: 30n * USDC,
+      fee: 300_000n,
+      outcome: { kind: "sold", price: 40n * USDC },
+      venue: { kind: "trade", title: "SOL Long 10x", result: 5n * USDC, practice: false },
+      devnet: false,
+    });
+    expect(lines.headline).toBe("Sold the slab for $40.00 + $4.70 profit");
+    const flat = shareLines({
+      cardName: "Luffy",
+      borrowed: 30n * USDC,
+      outcome: { kind: "sold", price: 40n * USDC },
+      devnet: false,
+    });
+    expect(flat.headline).toBe("Sold the slab for $40.00");
+    expect(flat.rows.map((r) => r.label)).toEqual(["Pulled", "Borrowed"]);
+  });
+
+  it("marks a practice trade and devnet, so the card never passes for real money", () => {
+    const lines = shareLines({
+      cardName: "Pikachu",
+      borrowed: 20n * USDC,
+      fee: 200_000n,
+      outcome: { kind: "kept" },
+      venue: { kind: "trade", title: "SOL Long 3x", result: 2n * USDC, practice: true },
+      devnet: true,
+    });
+    expect(lines.headline).toBe("Kept the slab + $1.80 practice profit");
+    expect(lines.tags).toEqual(["Practice trade", "Devnet"]);
+  });
+
+  it("writes a bet as its pick and question, with what it won or lost", () => {
+    const won = shareLines({
+      cardName: "Pikachu",
+      borrowed: 10n * USDC,
+      outcome: { kind: "kept" },
+      venue: { kind: "bet", title: "YES · Will SOL close above $200?", result: 6n * USDC, practice: false },
+      devnet: false,
+    });
+    expect(won.headline).toBe("Kept the slab + $6.00 profit");
+    expect(won.rows[2]).toEqual({
+      label: "YES · Will SOL close above $200?",
+      value: "+$6.00",
+      tone: "profit",
+    });
+    const open = shareLines({
+      cardName: "Pikachu",
+      borrowed: 10n * USDC,
+      outcome: { kind: "kept" },
+      venue: { kind: "bet", title: "NO · Rain?", result: undefined, practice: true },
+      devnet: true,
+    });
+    expect(open.headline).toBe("Kept the slab");
+    expect(open.rows[2]).toEqual({ label: "NO · Rain?", value: "Open" });
+    expect(open.tags).toEqual(["Practice bet", "Devnet"]);
+  });
+
+  it("leaves out what this browser does not know", () => {
+    const lines = shareLines({
+      cardName: "Pikachu",
+      borrowed: undefined,
+      outcome: { kind: "kept" },
+      devnet: false,
+    });
+    expect(lines.headline).toBe("Kept the slab");
+    expect(lines.rows).toEqual([{ label: "Pulled", value: "Pikachu" }]);
+  });
+});
+
+/** A 2D context that records what is drawn; text is as wide as 0.55 em per character. */
+function recordingContext() {
+  const texts: {
+    text: string;
+    x: number;
+    y: number;
+    width: number;
+    align: string;
+    fill: string;
+    font: string;
+  }[] = [];
+  const images: { x: number; y: number; w: number; h: number }[] = [];
+  const ctx = {
+    font: "10px sans-serif",
+    fillStyle: "#000" as string | CanvasGradient,
+    strokeStyle: "#000" as string | CanvasGradient,
+    textAlign: "left" as CanvasTextAlign,
+    textBaseline: "alphabetic" as CanvasTextBaseline,
+    lineWidth: 1,
+    measureText(text: string) {
+      const px = Number(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? 10);
+      return { width: text.length * px * 0.55 } as TextMetrics;
+    },
+    fillText(text: string, x: number, y: number) {
+      const width = ctx.measureText(text).width;
+      texts.push({ text, x, y, width, align: ctx.textAlign, fill: String(ctx.fillStyle), font: ctx.font });
+    },
+    drawImage(_img: unknown, x: number, y: number, w: number, h: number) {
+      images.push({ x, y, w, h });
+    },
+    fillRect() {},
+    strokeRect() {},
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+    stroke() {},
+    moveTo() {},
+    lineTo() {},
+    save() {},
+    restore() {},
+    clip() {},
+    createLinearGradient: () => ({ addColorStop() {} }) as unknown as CanvasGradient,
+  };
+  /** Where a text's left and right edges are, whatever its alignment. */
+  const box = (t: (typeof texts)[number]) =>
+    t.align === "right"
+      ? [t.x - t.width, t.x]
+      : t.align === "center"
+        ? [t.x - t.width / 2, t.x + t.width / 2]
+        : [t.x, t.x + t.width];
+  return { ctx, texts, images, box };
+}
+
+describe("drawing a Rip + Trade card", () => {
+  const lines = shareLines({
+    cardName: "Charizard ex 199/165 PSA 10",
+    borrowed: 20n * USDC,
+    fee: 200_000n,
+    outcome: { kind: "kept" },
+    venue: { kind: "trade", title: "SOL Long 3x", result: 2n * USDC, practice: true },
+    devnet: true,
+  });
+
+  it("draws the brand, the headline, every row, the tags and the address, inside the card", () => {
+    const { ctx, texts, box } = recordingContext();
+    drawShareCard(ctx, lines, { site: "kasor.app" });
+    const drawn = texts.map((t) => t.text);
+    for (const word of [
+      "KASOR",
+      "Kept the slab",
+      "+ $1.80 practice profit",
+      "Pulled",
+      "Charizard ex 199/165 PSA 10",
+      "Borrowed",
+      "$20.00",
+      "SOL Long 3x",
+      "+$2.00",
+      "Practice trade",
+      "Devnet",
+      "kasor.app",
+    ])
+      expect(drawn).toContain(word);
+    for (const t of texts) {
+      const [left, right] = box(t);
+      expect(left, t.text).toBeGreaterThanOrEqual(0);
+      expect(right, t.text).toBeLessThanOrEqual(SHARE_WIDTH);
+      expect(t.y, t.text).toBeLessThanOrEqual(SHARE_HEIGHT);
+    }
+  });
+
+  it("colours the gain and a result by its sign", () => {
+    const { ctx, texts } = recordingContext();
+    drawShareCard(ctx, lines, { site: "kasor.app" });
+    expect(texts.find((t) => t.text === "+ $1.80 practice profit")?.fill).toBe(SHARE_COLOURS.profit);
+    expect(texts.find((t) => t.text === "+$2.00")?.fill).toBe(SHARE_COLOURS.profit);
+  });
+
+  it("draws the Card's picture inside its frame when there is one, and none otherwise", () => {
+    const withArt = recordingContext();
+    drawShareCard(withArt.ctx, lines, {
+      site: "kasor.app",
+      art: { width: 600, height: 1000 } as CanvasImageSource,
+    });
+    expect(withArt.images).toHaveLength(1);
+    const img = withArt.images[0];
+    expect(img.x).toBeGreaterThanOrEqual(0);
+    expect(img.x + img.w).toBeLessThan(SHARE_WIDTH / 2);
+    expect(img.h / img.w).toBeCloseTo(1000 / 600, 2);
+    const without = recordingContext();
+    drawShareCard(without.ctx, lines, { site: "kasor.app" });
+    expect(without.images).toHaveLength(0);
+  });
+
+  it("cuts a long name or question with an ellipsis rather than running off the card", () => {
+    const long = shareLines({
+      cardName: "Monkey D. Luffy Gear 5 Alternate Art Super Rare Special Parallel Manga Signed Edition 2026",
+      borrowed: 20n * USDC,
+      outcome: { kind: "kept" },
+      venue: {
+        kind: "bet",
+        title:
+          "YES · Will the Federal Reserve cut interest rates by at least fifty basis points at its December meeting?",
+        result: 6n * USDC,
+        practice: false,
+      },
+      devnet: false,
+    });
+    const { ctx, texts, box } = recordingContext();
+    drawShareCard(ctx, long, { site: "kasor.app" });
+    const cut = texts.filter((t) => t.text.endsWith("…"));
+    expect(cut.length).toBeGreaterThanOrEqual(2);
+    for (const t of texts) expect(box(t)[1], t.text).toBeLessThanOrEqual(SHARE_WIDTH);
+  });
+});
+
+describe("the trade or bet a receipt remembers, as the card's row", () => {
+  const trade = {
+    simulated: true as const,
+    card: "Card1111",
+    loanNumber: 1n,
+    market: "SOL" as const,
+    side: "long" as const,
+    leverage: 3,
+    collateral: 20n * USDC,
+    status: "closed" as const,
+    requestedAt: 0,
+    entryPrice: 100n * USDC,
+    exitPrice: 110n * USDC,
+  };
+
+  it("a closed trade: its title, its result and always practice", () => {
+    // $20 at 3x is a $60 position; SOL went from $100 to $110, 10%: +$6.00.
+    expect(venueOf({ trade, devnet: false })).toEqual({
+      kind: "trade",
+      title: "SOL Long 3x",
+      result: 6n * USDC,
+      practice: true,
+    });
+    expect(venueOf({ trade: { ...trade, exitPrice: undefined }, devnet: false })?.result).toBeUndefined();
+  });
+
+  it("a bet: its pick and question, what it won above the stake or the stake it lost", () => {
+    const bet = {
+      kind: "stand-in" as const,
+      card: "Card1111",
+      loanNumber: 1n,
+      owner: "Owner",
+      title: "Will SOL close above $200?",
+      label: "YES",
+      amount: 10n * USDC,
+      bet: { isYes: true, closeTime: 0n },
+    } as unknown as StoredBet;
+    const won = { state: { kind: "won", payoutMicro: 16n * USDC, claim: "claimed" } } as unknown as BetRead;
+    const lost = { state: { kind: "lost" } } as unknown as BetRead;
+    expect(venueOf({ bet, read: won, devnet: true })).toEqual({
+      kind: "bet",
+      title: "YES · Will SOL close above $200?",
+      result: 6n * USDC,
+      practice: true,
+    });
+    expect(venueOf({ bet, read: lost, devnet: false })).toMatchObject({
+      result: -10n * USDC,
+      practice: false,
+    });
+    expect(venueOf({ bet, devnet: false })?.result).toBeUndefined();
+    expect(venueOf({ bet: { kind: "failed" } as StoredBet, devnet: false })).toBeUndefined();
+  });
+});
+
+describe("a closed Loan's facts for its card", () => {
+  it("takes the borrow fee from what was repaid above the principal", () => {
+    // Ben borrowed $20 and repaid $20.20: the fee was $0.20.
+    expect(
+      closedFacts({
+        cardName: "Pikachu",
+        principal: 20n * USDC,
+        end: { kind: "repaid", repaid: 20_200_000n },
+        devnet: false,
+      }),
+    ).toEqual({
+      cardName: "Pikachu",
+      borrowed: 20n * USDC,
+      fee: 200_000n,
+      outcome: { kind: "kept" },
+      devnet: false,
+    });
+  });
+
+  it("takes the fee from a sale: the price less what the Player received and the principal", () => {
+    // The Card sold for $40, the Loan took $20.20 of it, Ben received $19.80.
+    expect(
+      closedFacts({
+        cardName: "Pikachu",
+        principal: 20n * USDC,
+        end: { kind: "sold", price: 40n * USDC, received: 19_800_000n },
+        devnet: true,
+      }),
+    ).toMatchObject({ borrowed: 20n * USDC, fee: 200_000n, outcome: { kind: "sold", price: 40n * USDC } });
+  });
+
+  it("knows no fee without the principal", () => {
+    const facts = closedFacts({
+      cardName: "Pikachu",
+      end: { kind: "repaid", repaid: 20_200_000n },
+      devnet: false,
+    });
+    expect(facts.fee).toBeUndefined();
+    expect(facts.borrowed).toBeUndefined();
+  });
+});
