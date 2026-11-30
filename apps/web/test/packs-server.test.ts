@@ -66,10 +66,8 @@ describe("listPacks", () => {
     expect(new Set(packs.map((p) => p.category.id))).toEqual(
       new Set(["pokemon", "onepiece", "riftbound", "baseball", "football", "basketball"]),
     );
-    // The two $25 Pokémon packs are Pokémon packs with names of their own (QA P13).
-    const p25 = packs.filter((p) => p.category.id === "pokemon" && p.price === 25);
-    expect(p25.length).toBeGreaterThan(0);
-    expect(new Set(p25.map((p) => p.name)).size).toBe(p25.length);
+    // pokemon_1000 (87% Pokémon) is a Pokémon pack, no longer a Mixed one.
+    expect(packs.find((p) => p.code === "pokemon_1000")?.category.id).toBe("pokemon");
     // Every candidate is probed once: none is skipped because another at its price already rips.
     expect(new Set(cc.probed).size).toBe(cc.probed.length);
   });
