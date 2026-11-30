@@ -61,3 +61,11 @@ export function mergePurchases(
   if (current && current.wallet === wallet && arrived.seq < current.seq) return current;
   return arrived;
 }
+
+/**
+ * The server has checked this Card's delivery on chain but it is not final yet (a few seconds after a rip): the Card is
+ * shown, and what moves money with it waits.
+ */
+export function cardArriving(purchases: readonly PurchaseView[] | undefined, card: string): boolean {
+  return (purchases ?? []).some((p) => p.card?.address === card && !p.card.final);
+}

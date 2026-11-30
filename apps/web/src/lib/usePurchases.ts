@@ -52,7 +52,10 @@ function schedule(wallet: string) {
   const entry = entryFor(wallet);
   clearTimeout(entry.timer);
   if (entry.users === 0) return;
-  const busy = entry.list?.purchases.some(unfinishedPurchase) ?? false;
+  // a pack still opening, or a Card whose delivery is not final yet: read every second until it settles
+  const busy =
+    entry.list?.purchases.some((p) => unfinishedPurchase(p) || (p.card !== undefined && !p.card.final)) ??
+    false;
   entry.timer = setTimeout(
     () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden" && !busy)

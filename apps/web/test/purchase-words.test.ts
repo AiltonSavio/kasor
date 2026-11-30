@@ -1,6 +1,12 @@
 // Ticket 61: what a Player reads about a paid pack comes from the server's row only, one sentence per state.
 import { describe, expect, it } from "vitest";
-import { mergePurchases, purchaseNotice, serverCards, unfinishedPurchase } from "../src/lib/purchaseWords";
+import {
+  cardArriving,
+  mergePurchases,
+  purchaseNotice,
+  serverCards,
+  unfinishedPurchase,
+} from "../src/lib/purchaseWords";
 import { CARD, view, withCard } from "./support/packServer";
 
 const NOW = 1_000_000;
@@ -86,5 +92,14 @@ describe("answers out of order", () => {
   it("drops an answer for another wallet or network", () => {
     expect(mergePurchases(fresh, { ...fresh, seq: 20, wallet: "Ben" }, "Ana", "devnet")).toBe(fresh);
     expect(mergePurchases(undefined, { ...fresh, network: "mainnet" }, "Ana", "devnet")).toBeUndefined();
+  });
+});
+
+describe("a Card whose delivery is not final yet", () => {
+  it("is arriving: Sell and Borrow wait for it; a delivered Card, another Card and an unknown list are not", () => {
+    expect(cardArriving([withCard("https://x/a", false)], CARD)).toBe(true);
+    expect(cardArriving([withCard()], CARD)).toBe(false);
+    expect(cardArriving([withCard("https://x/a", false)], "AnotherCard")).toBe(false);
+    expect(cardArriving(undefined, CARD)).toBe(false);
   });
 });

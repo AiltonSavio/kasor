@@ -19,11 +19,13 @@ import type { Pack } from "@/lib/packs";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
+import { cardArriving } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
 import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
+import { usePurchases } from "@/lib/usePurchases";
 import {
   handOverToCard,
   handOverToLoan,
@@ -70,6 +72,9 @@ export function OwnedCard({
   onLoanOpen: (then?: "repay" | "giveup") => void;
 }) {
   const { wallet, openConnect } = useWallet();
+  // Straight after a rip the Card's delivery is confirmed but not final for a few seconds: Sell and Borrow wait for it.
+  const { purchases } = usePurchases(wallet?.address);
+  const arriving = cardArriving(purchases, reveal.card.address);
   const router = useRouter();
   const [limits, setLimits] = useState<LimitsRead>();
   const [sheet, setSheet] = useState(false);
@@ -488,7 +493,7 @@ export function OwnedCard({
         pack={pack}
         selling={busy}
         error={error}
-        canAct={wallet !== undefined}
+        canAct={wallet !== undefined && !arriving}
         onSell={sell}
         onKeep={() => router.push(CARDS)}
         justRipped={justRipped}
