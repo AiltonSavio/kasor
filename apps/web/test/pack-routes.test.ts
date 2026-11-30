@@ -1,0 +1,367 @@
+import { describe, expect, it } from "vitest";
+import { createPackRoutes } from "@/server/purchases/routes";
+import type { PurchaseService, Reply } from "@/server/purchases/service";
+import { MEMO, newPlayer, packFactory, signAs } from "./support/packs";
+
+/** A pre-signed transaction that is not a pack: the same shape with a memo of its own, standing in for a sale. */
+const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
+  ixs.map((ix, i) =>
+    i === 1 ? ({ ...ix, programAddress: MEMO, data: new TextEncoder().encode("sale") } as T) : ix,
+  );
+
+type Call = { method: string; args: unknown[] };
+
+function setup(
+  options: {
+    paused?: string;
+    configured?: boolean;
+    upstream?: (url: string, body: string) => Response | Promise<Response>;
+  } = {},
+) {
+  const calls: Call[] = [];
+  const upstreamCalls: { url: string; body: string }[] = [];
+  const reply =
+    (method: string, r: Reply) =>
+    (...args: unknown[]) => {
+      calls.push({ method, args });
+      return r;
+    };
+  const service = {
+    network: "devnet",
+    reserve: async (...args: unknown[]) =>
+      reply("reserve", { status: 200, body: { transaction: "tx", purchase: { id: "p1" } } })(...args),
+    submit: async (...args: unknown[]) =>
+      reply("submit", { status: 202, body: { purchase: { id: "p1" } } })(...args),
+    cancel: reply("cancel", { status: 200, body: { purchase: { id: "p1" } } }),
+    list: (wallet: string, before: unknown) => {
+      calls.push({ method: "list", args: [wallet, before] });
+      return { network: "devnet", wallet, seq: 7, purchases: [] };
+    },
+    isPurchase: () => false,
+    byId: (id: string) => {
+      calls.push({ method: "byId", args: [id] });
+      return id === "a".repeat(32) ? { seq: 7, purchase: { id } } : undefined;
+    },
+  } as unknown as PurchaseService;
+  const routes = createPackRoutes({
+    network: "devnet",
+    ccApi: "https://cc.example",
+    purchases: () =>
+      options.paused ? { paused: options.paused, configured: options.configured } : { service },
+    fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
+      upstreamCalls.push({ url: String(url), body: String(init?.body ?? "") });
+      return options.upstream
+        ? options.upstream(String(url), String(init?.body ?? ""))
+        : new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+    }) as typeof fetch,
+  });
+  return { routes, calls, upstreamCalls, service };
+}
+
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  new Request("http://localhost/api/cc/x", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": "10.0.0.1", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+const get = (url: string) =>
+  new Request(`http://localhost${url}`, { headers: { "x-forwarded-for": "10.0.0.1" } });
+
+describe("the pack routes", () => {
+  it("reserves through the service with the browser's holder key, never by forwarding the browser's body", async () => {
+    const { routes, calls, upstreamCalls } = setup();
+    const res = await routes.cc(
+      "generatePack",
+      post(
+        {
+          playerAddress: "Ana",
+          packType: "onepiece_50",
+          price: "50000000",
+          network: "devnet",
+          attempt: "tap",
+          turbo: true,
+        },
+        { "x-kasor-holder": "holder-key" },
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(calls).toEqual([
+      {
+        method: "reserve",
+        args: [
+          {
+            playerAddress: "Ana",
+            packType: "onepiece_50",
+            price: "50000000",
+            network: "devnet",
+            attempt: "tap",
+            holder: "holder-key",
+          },
+        ],
+      },
+    ]);
+    expect(upstreamCalls).toEqual([]);
+  });
+
+  it("no longer forwards openPack, or anything it does not know", async () => {
+    const { routes, upstreamCalls } = setup();
+    expect((await routes.cc("openPack", post({ memo: "cc-1" }))).status).toBe(404);
+    expect((await routes.cc("anything/else", post({}))).status).toBe(404);
+    expect(upstreamCalls).toEqual([]);
+  });
+
+  it("sells no pack while purchases are paused, and says so", async () => {
+    const { routes, upstreamCalls } = setup({ paused: "PURCHASE_DB_FILE is not set" });
+    const reserve = await routes.cc("generatePack", post({}));
+    expect(reserve.status).toBe(503);
+    expect(await reserve.json()).toMatchObject({ code: "PACKS_PAUSED" });
+    const submit = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: "AAAA", network: "devnet" }),
+    );
+    expect(submit.status).toBe(503);
+    expect((await routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).status).toBe(503);
+    expect(upstreamCalls).toEqual([]);
+  });
+
+  it("hands a submitted transaction to the service, which decides", async () => {
+    const { routes, calls, upstreamCalls } = setup();
+    const res = await routes.cc("submitTransaction", post({ signedTransaction: "AAAA", network: "devnet" }));
+    expect(res.status).toBe(202);
+    expect(calls[0]).toEqual({ method: "submit", args: [{ signedTransaction: "AAAA", network: "devnet" }] });
+    expect(upstreamCalls).toEqual([]);
+  });
+
+  it("refuses a body over 16 KB and a body that is not JSON", async () => {
+    const { routes, calls } = setup();
+    expect(
+      (await routes.cc("submitTransaction", post({ signedTransaction: "A".repeat(17_000) }))).status,
+    ).toBe(413);
+    expect((await routes.cc("submitTransaction", post("{not json"))).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it("19: stops reading a body with no declared size once it passes 16 KB", async () => {
+    const { routes, calls } = setup();
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent++;
+        controller.enqueue(new TextEncoder().encode("x".repeat(8192)));
+        if (sent > 200) controller.close();
+      },
+    });
+    const request = new Request("http://localhost/api/cc/submitTransaction", {
+      method: "POST",
+      headers: { "x-forwarded-for": "10.0.0.9" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect((await routes.cc("submitTransaction", request)).status).toBe(413);
+    expect(sent).toBeLessThan(10);
+    expect(calls).toEqual([]);
+  });
+
+  it("limits reservations to 10 a minute from one address", async () => {
+    const { routes } = setup();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) statuses.push((await routes.cc("generatePack", post({}))).status);
+    expect(statuses.slice(0, 10).every((s) => s === 200)).toBe(true);
+    expect(statuses[10]).toBe(429);
+    const other = await routes.cc("generatePack", post({}, { "x-forwarded-for": "10.0.0.2" }));
+    expect(other.status).toBe(200);
+  });
+});
+
+describe("sales and Quotes through the same proxy", () => {
+  it("forwards a Quote request and the bulk price read unchanged, byte for byte", async () => {
+    const quote = '{"quote":{"price":"29750000"}}';
+    const { routes, upstreamCalls } = setup({ upstream: () => new Response(quote, { status: 200 }) });
+    const body = '{"playerAddress":"Ana","nftAddress":"Card","sellerProgram":"Custody"}';
+    const res = await routes.cc("buyback", post(body));
+    expect(await res.text()).toBe(quote);
+    expect(upstreamCalls).toEqual([{ url: "https://cc.example/api/buyback", body }]);
+    await routes.cc("buyback/available/bulk", post('{"nfts":["Card"]}'));
+    expect(upstreamCalls[1]).toEqual({
+      url: "https://cc.example/api/buyback/available/bulk",
+      body: '{"nfts":["Card"]}',
+    });
+  });
+
+  it("forwards a signed sale only when this server issued it and every signature verifies", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    // any pre-signed transaction stands in for a sale: the route knows it only by its message
+    const sale = await factory.build(ana.address, { change: asSale });
+    const submitted: string[] = [];
+    const { routes, calls } = setup({
+      upstream: (url, body) => {
+        if (url.endsWith("/buyback")) {
+          return new Response(
+            JSON.stringify({ success: true, serializedTransaction: sale.transaction, refundAmount: "1" }),
+            {
+              status: 200,
+            },
+          );
+        }
+        submitted.push(body);
+        return new Response(
+          JSON.stringify({ success: true, signature: "sale-sig", confirmationStatus: "finalized" }),
+          {
+            status: 200,
+          },
+        );
+      },
+    });
+    const signed = await signAs(ana, sale.transaction);
+
+    // not issued yet: it goes to the service like any unknown bytes
+    await routes.cc("submitTransaction", post({ signedTransaction: signed, network: "devnet" }));
+    expect(calls.map((c) => c.method)).toEqual(["submit"]);
+    expect(submitted).toEqual([]);
+
+    await routes.cc("buyback", post({ playerAddress: ana.address, nftAddress: "Card" }));
+
+    // issued, but the Player's signature is missing: not forwarded
+    const unsigned = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: sale.transaction, network: "devnet" }),
+    );
+    expect(unsigned.status).toBe(400);
+    expect(submitted).toEqual([]);
+
+    const ok = await routes.cc("submitTransaction", post({ signedTransaction: signed }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ signature: "sale-sig" });
+    expect(submitted).toEqual([JSON.stringify({ signedTransaction: signed })]);
+
+    const wrongNetwork = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: signed, network: "mainnet" }),
+    );
+    expect(wrongNetwork.status).toBe(400);
+  });
+
+  it("S6: bytes that are a Purchase's go to the purchase service even if a buyback answer returned them", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const pack = await factory.build(ana.address);
+    const forwarded: string[] = [];
+    const { routes, calls, service } = setup({
+      upstream: (url, body) => {
+        if (url.endsWith("/buyback"))
+          return new Response(JSON.stringify({ serializedTransaction: pack.transaction }), { status: 200 });
+        forwarded.push(body);
+        return new Response("{}", { status: 200 });
+      },
+    });
+    (service as unknown as { isPurchase: () => boolean }).isPurchase = () => true;
+    await routes.cc("buyback", post({}));
+    await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: await signAs(ana, pack.transaction), network: "devnet" }),
+    );
+    expect(forwarded).toEqual([]);
+    expect(calls.map((c) => c.method)).toEqual(["submit"]);
+  });
+
+  it("round 6, 6: bytes that carry a pack memo are never forwarded as a sale, even with the purchase file unreadable", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const pack = await factory.build(ana.address);
+    const forwarded: string[] = [];
+    const { routes } = setup({
+      paused: "the purchase file could not be opened",
+      configured: true,
+      upstream: (url, body) => {
+        if (url.endsWith("/buyback"))
+          return new Response(JSON.stringify({ serializedTransaction: pack.transaction }), { status: 200 });
+        forwarded.push(body);
+        return new Response("{}", { status: 200 });
+      },
+    });
+    await routes.cc("buyback", post({}));
+    const res = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: await signAs(ana, pack.transaction) }),
+    );
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "PACKS_PAUSED", pending: "unknown" });
+    expect(forwarded).toEqual([]);
+  });
+
+  it("round 6, 21: a paused server says whether Purchases may be waiting in a file it cannot use", async () => {
+    const none = setup({ paused: "PURCHASE_DB_FILE is not set" });
+    expect(
+      await (await none.routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).json(),
+    ).toMatchObject({ pending: "none" });
+    const unknown = setup({ paused: "the purchase file could not be opened", configured: true });
+    expect(
+      await (await unknown.routes.list(get("/api/purchases?wallet=Ana&network=devnet"))).json(),
+    ).toMatchObject({ pending: "unknown" });
+  });
+
+  it("still sells a Card while pack purchases are paused", async () => {
+    const factory = await packFactory();
+    const ana = await newPlayer();
+    const sale = await factory.build(ana.address, { change: asSale });
+    const { routes } = setup({
+      paused: "PURCHASE_DB_FILE is not set",
+      upstream: (url) =>
+        new Response(
+          JSON.stringify(
+            url.endsWith("/buyback")
+              ? { serializedTransaction: sale.transaction }
+              : { success: true, signature: "s" },
+          ),
+          { status: 200 },
+        ),
+    });
+    await routes.cc("buyback", post({}));
+    const res = await routes.cc(
+      "submitTransaction",
+      post({ signedTransaction: await signAs(ana, sale.transaction) }),
+    );
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("reading purchases", () => {
+  it("lists a wallet's purchases for this network only", async () => {
+    const { routes, calls } = setup();
+    const res = await routes.list(get("/api/purchases?wallet=Ana&network=devnet&before=1700000000000:abc"));
+    expect(await res.json()).toEqual({ network: "devnet", wallet: "Ana", seq: 7, purchases: [] });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(calls[0]).toEqual({ method: "list", args: ["Ana", { deliveredAt: 1700000000000, id: "abc" }] });
+    expect((await routes.list(get("/api/purchases?wallet=Ana&network=mainnet"))).status).toBe(400);
+    expect((await routes.list(get("/api/purchases?network=devnet"))).status).toBe(400);
+  });
+
+  it("answers by id, 404 for an id it does not have, and never for a malformed one", async () => {
+    const { routes, calls } = setup();
+    const id = "a".repeat(32);
+    expect(await (await routes.byId(id, get(`/api/purchases/${id}?network=devnet`))).json()).toEqual({
+      seq: 7,
+      purchase: { id },
+    });
+    expect((await routes.byId("b".repeat(32), get("/api/purchases/x?network=devnet"))).status).toBe(404);
+    expect((await routes.byId("../etc", get("/api/purchases/x?network=devnet"))).status).toBe(404);
+    expect((await routes.byId(id, get(`/api/purchases/${id}?network=mainnet`))).status).toBe(400);
+    expect(calls.filter((c) => c.method === "byId").length).toBe(2);
+  });
+
+  it("cancels with the holder key from the header", async () => {
+    const { routes, calls } = setup();
+    const res = await routes.cancel(
+      post({ id: "p1", network: "devnet" }, { "x-kasor-holder": "holder-key" }),
+    );
+    expect(res.status).toBe(200);
+    expect(calls[0]).toEqual({
+      method: "cancel",
+      args: [{ id: "p1", network: "devnet", holder: "holder-key" }],
+    });
+  });
+});

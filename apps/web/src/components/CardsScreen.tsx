@@ -8,6 +8,7 @@ import { describeError } from "@/lib/flow";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
+import { fetchLoanForCard } from "@/lib/loans";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatCents, formatOwedCents } from "@/lib/money";
@@ -19,11 +20,13 @@ import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
 import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
+import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
 import { saveReceipt } from "@/lib/receipts";
 import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
+import { usePurchases } from "@/lib/usePurchases";
 import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
@@ -31,6 +34,7 @@ import { Button } from "./Button";
 import { Collect } from "./Collect";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
+import { PendingPacks } from "./PendingPacks";
 import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
@@ -45,6 +49,42 @@ const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 export function CardsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
   const { yours, error } = useYours(wallet?.address);
+  const { purchases } = usePurchases(wallet?.address);
+  // Cards the server delivered that the chain now shows with another owner (sold or moved elsewhere): no row from the pack.
+  const [gone, setGone] = useState<string[]>([]);
+  const delivered = (purchases ?? [])
+    .flatMap((p) => (p.card?.final ? [`${p.card.address}:${p.updatedAt}`] : []))
+    .join();
+  useEffect(() => {
+    const viewer = wallet?.address;
+    if (!viewer || !delivered) return setGone([]);
+    let live = true;
+    void Promise.all(
+      delivered.split(",").map(async (entry) => {
+        const [card, at] = entry.split(":") as [string, string];
+        try {
+          const [info, loan] = await Promise.all([
+            fetchCardInfo(address(card)),
+            fetchLoanForCard(address(card)),
+          ]);
+          const left = leftTheWallet({
+            wallet: viewer,
+            owner: info.owner,
+            loanPlayer: loan?.player,
+            deliveredAgoMs: Date.now() - Number(at),
+          });
+          return left ? [card] : [];
+        } catch {
+          return []; // a failed read retires nothing
+        }
+      }),
+    ).then((cards) => {
+      if (live) setGone(cards.flat());
+    });
+    return () => {
+      live = false;
+    };
+  }, [wallet?.address, delivered]);
   const [claimable, setClaimable] = useState(0n);
   const [busy, setBusy] = useState(false);
   const [collectError, setCollectError] = useState<string>();
@@ -391,6 +431,19 @@ export function CardsScreen() {
   const main = useRef<HTMLElement>(null);
   useListSizes(main, yours !== undefined ? wallet?.address : undefined);
   const positions = totals.positions;
+  // What the server knows from this wallet's packs that no row here shows yet: a pack still opening, a Card just delivered.
+  const shownCards = new Set<string>([
+    ...rows.flatMap((r) => (r.kind === "loose-bet" ? [] : [r.card as string])),
+    ...sold.map((r) => r.card),
+    ...gone,
+  ]);
+  const fromPacks = wallet ? (
+    <PendingPacks purchases={purchases ?? []} shown={shownCards} now={now.getTime()} />
+  ) : null;
+  const packsKnown = purchases !== undefined;
+  const packsPending = (purchases ?? []).some(
+    (p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)),
+  );
   const positionsState = positionState(positions);
 
   return (
@@ -414,12 +467,21 @@ export function CardsScreen() {
           </div>
         ) : !yours ? (
           error ? (
-            <p className="muted" aria-live="polite">
-              {error}
-            </p>
+            <>
+              {/* what the server knows from this wallet's packs does not depend on the read that failed */}
+              {fromPacks}
+              <p className="muted" aria-live="polite">
+                {error}
+              </p>
+            </>
           ) : (
             <SkeletonFromLastVisit wallet={wallet.address} />
           )
+        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && packsPending ? (
+          fromPacks
+        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && !packsKnown ? (
+          // no invitation to rip before the server has said whether a pack is still opening
+          <SkeletonFromLastVisit wallet={wallet.address} />
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <div className="cards-empty">
             <div className="empty-packs" aria-hidden="true">
@@ -454,6 +516,7 @@ export function CardsScreen() {
                 }
               />
             </div>
+            {fromPacks}
             <div className="content-in">
               <YoursList rows={named} now={nowSeconds} />
             </div>

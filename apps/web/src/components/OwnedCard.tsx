@@ -10,7 +10,7 @@ import { type LimitsRead, readLimits } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
 import { describeError, type Reveal, SalePriceChanged, sellCard } from "@/lib/flow";
 import { browserStore, recordSold } from "@/lib/history";
-import { takeJustRipped } from "@/lib/justRipped";
+import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { formatOwed, formatUsdc } from "@/lib/money";
@@ -20,11 +20,14 @@ import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
 import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
+import type { PurchaseView } from "@/lib/purchaseView";
+import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
 import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
+import { usePurchases } from "@/lib/usePurchases";
 import {
   handOverToCard,
   handOverToLoan,
@@ -76,6 +79,9 @@ export function OwnedCard({
   onWaiting?: (waiting: boolean) => void;
 }) {
   const { wallet, openConnect } = useWallet();
+  // Straight after a rip the Card's delivery is confirmed but not final for a few seconds: Sell and Borrow wait for it.
+  const { purchases } = usePurchases(wallet?.address);
+
   const router = useRouter();
   const [limits, setLimits] = useState<LimitsRead>();
   const [sheet, setSheet] = useState(false);
@@ -84,9 +90,36 @@ export function OwnedCard({
   // Set once when this Card's screen opens straight after its rip (the purchase leaves a one-time flag); it holds while the
   // ticket opens and closes, so the three choices are still there when the Player comes back.
   const [justRipped, setJustRipped] = useState(false);
+  // false until the mark has been read: Sell and Borrow stay off for that first moment, whatever the list says
+  const [markRead, setMarkRead] = useState(false);
+  // A Card that came straight from the rip needs the server's word that its delivery is final before Sell or Borrow; a
+  // Card opened any other way waits only while the server lists it as still arriving.
+  const [rippedPurchase, setRippedPurchase] = useState<string>();
+  // A Purchase too old for the wallet's list (50 Cards a page) is asked for by its id; once the server says it delivered
+  // this Card for good, the tab stops asking about it.
   useEffect(() => {
-    if (takeJustRipped(sessionStorage, reveal.card.address)) setJustRipped(true);
-  }, [reveal.card.address]);
+    if (!rippedPurchase || purchases === undefined || purchases.some((p) => p.id === rippedPurchase)) return;
+    let live = true;
+    void fetch(`/api/purchases/${rippedPurchase}?network=${NETWORK}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : undefined))
+      .then((body: { purchase?: PurchaseView } | undefined) => {
+        const own = body?.purchase?.card;
+        if (live && own?.address === reveal.card.address && own.final) setRippedPurchase(undefined);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [rippedPurchase, purchases, reveal.card.address]);
+  const arriving = !markRead || moneyMustWait(purchases, reveal.card.address, justRipped, rippedPurchase);
+  useEffect(() => {
+    const purchase = justRippedPurchase(sessionStorage, reveal.card.address, wallet?.address);
+    // The Purchase is remembered for the life of the tab, not only for the first look: after a reload Sell and Borrow
+    // still ask about that Purchase's own delivery.
+    setRippedPurchase(purchase);
+    if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
+    setMarkRead(true);
+  }, [reveal.card.address, wallet?.address]);
   // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.
   const [wait, setWait] = useState<{
     state: WaitState;
@@ -561,7 +594,7 @@ export function OwnedCard({
         pack={pack}
         selling={busy || action.wait !== undefined}
         error={error}
-        canAct={wallet !== undefined}
+        canAct={wallet !== undefined && !arriving}
         onSell={sell}
         onKeep={() => router.push(CARDS)}
         justRipped={justRipped}

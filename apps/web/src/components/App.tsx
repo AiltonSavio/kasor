@@ -6,7 +6,15 @@ import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claim";
-import { describeError, nextInCategory, refusalMessage, ripPack } from "@/lib/flow";
+import {
+  awaitVerdict,
+  describeError,
+  NOTHING_PAID,
+  nextInCategory,
+  PackStillOpening,
+  refusalMessage,
+  ripPack,
+} from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
@@ -18,11 +26,13 @@ import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
+import { purchaseNotice } from "@/lib/purchaseWords";
 import { saveReceipt } from "@/lib/receipts";
 import { ripAction } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
+import { refreshPurchases, usePurchases } from "@/lib/usePurchases";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackScreen } from "./PackScreen";
@@ -48,6 +58,10 @@ export function App({
   view?: "carousel" | "pack";
 } = {}) {
   const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor } = useWallet();
+  const { purchases } = usePurchases(wallet?.address);
+  const walletNow = useRef(wallet?.address);
+  const ripRun = useRef(0);
+  walletNow.current = wallet?.address;
   const router = useRouter();
   const guide = useGuide();
   const ripper = useRip();
@@ -177,6 +191,8 @@ export function App({
 
   const ripPackNow = async (chosen: Pack) => {
     if (!wallet) return openConnect();
+    // a new tap: the watch of an earlier rip must not write its outcome over this one
+    const run = ++ripRun.current;
     setError(undefined);
     setRefusal(undefined);
     setOffer(undefined);
@@ -190,10 +206,11 @@ export function App({
     // The 3D rip takes the window: the Player tears the pack while the payment goes through.
     const rip = ripper.begin(chosen, { walletName: wallet.name, from: pressedPack() });
     setLeaving(false);
+    refreshPurchases(wallet.address);
     try {
       const reveal = await ripPack(
         wallet,
-        chosen.code,
+        chosen,
         (stage) => rip.setStage(stage),
         (card) => {
           // While Collector Crypt prices the Card: its facts for the rip's three lines, and its screen's code and data.
@@ -201,10 +218,16 @@ export function App({
           router.prefetch(cardPath(card.address));
         },
       );
+      // The Player switched wallets while the pack opened: the Card is the first wallet's, and this tab must not carry the
+      // other wallet to it. The server has it; that wallet's Your Cards shows it.
+      if (walletNow.current !== wallet.address) {
+        rip.fail();
+        return;
+      }
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       // The Card's screen offers Keep, Sell and Borrow and trade, once, because it was just ripped.
-      markJustRipped(sessionStorage, reveal.card.address);
+      markJustRipped(sessionStorage, reveal.card.address, wallet.address, reveal.purchaseId);
       // The rip covers the window and lands on the Card's screen itself: the move there is a plain navigation, never a page
       // transition, which would cross-fade and shift the rip.
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
@@ -223,21 +246,39 @@ export function App({
         void loadPacks();
       } else {
         setError(describeError(e));
+        // The rip stopped waiting, the server did not: when it reaches a verdict the page says so.
+        if (e instanceof PackStillOpening) {
+          void awaitVerdict(e.purchaseId).then((outcome) => {
+            refreshPurchases(wallet.address);
+            // only for the rip that started this watch, and only while its wallet is still the one on the page
+            if (ripRun.current !== run || walletNow.current !== wallet.address) return;
+            if (outcome === "nothing-paid") setError(NOTHING_PAID);
+            else if (outcome === "settled") setError(undefined);
+          });
+        }
       }
+    } finally {
+      refreshPurchases(wallet.address);
     }
   };
 
+  // A payment in flight or a paid pack not yet opened, as the server knows it: Rip waits for it on every tab and device.
+  const pending = purchases?.find((p) => p.locksWallet);
+  const pendingNotice = pending ? purchaseNotice(pending, Date.now()) : undefined;
   const rip = {
     label: action.label,
-    disabled: action.disabled,
+    disabled: action.disabled || pending !== undefined,
     onRip: ripPackNow,
-    hint:
-      action.note === "short" && pack ? (
-        <p className="muted pack-hint">
-          This pack costs {formatPrice(pack.price)}. Your balance is{" "}
-          {balance !== undefined ? formatUsdc(balance) : "unknown"}.
-        </p>
-      ) : undefined,
+    hint: pending ? (
+      <p className="muted pack-hint" aria-live="polite">
+        {pendingNotice?.text ?? "Your last pack is still opening."}
+      </p>
+    ) : action.note === "short" && pack ? (
+      <p className="muted pack-hint">
+        This pack costs {formatPrice(pack.price)}. Your balance is{" "}
+        {balance !== undefined ? formatUsdc(balance) : "unknown"}.
+      </p>
+    ) : undefined,
   };
 
   if (view === "pack") {

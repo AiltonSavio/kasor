@@ -23,7 +23,7 @@ import { removeKeyFile, saveKeyFile } from "./e2e-keys";
 import { requestCustodyQuote, signAndSendDraw } from "../src/lib/draw";
 import { reclaimWithDebt, playerSettle } from "../src/lib/exits";
 import { CcError } from "../src/lib/cc";
-import { ripPack } from "../src/lib/flow";
+import { ripPackDirect } from "../src/lib/flow";
 import { fetchLoanForCard } from "../src/lib/loans";
 import { formatUsdc } from "../src/lib/money";
 import { deposit } from "../src/lib/txs";
@@ -77,7 +77,7 @@ check("USDC arrived", (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc 
 const reveal = await (async () => {
   for (const code of PACK_TYPES) {
     try {
-      return await ripPack(wallet, code, (stage) => log("rip", stage));
+      return await ripPackDirect(wallet, code, (stage) => log("rip", stage));
     } catch (e) {
       if (!(e instanceof CcError && e.machineEmpty)) throw e;
     }

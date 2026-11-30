@@ -1,0 +1,146 @@
+// Ticket 61: what a Player reads about a paid pack comes from the server's row only, one sentence per state.
+import { describe, expect, it } from "vitest";
+import {
+  cardArriving,
+  leftTheWallet,
+  mergePurchases,
+  moneyMustWait,
+  purchaseNotice,
+  serverCards,
+  unfinishedPurchase,
+} from "../src/lib/purchaseWords";
+import { CARD, view, withCard } from "./support/packServer";
+
+const NOW = 1_000_000;
+
+describe("the sentence for a purchase", () => {
+  it("is 'still being confirmed' until the payment is seen confirmed without error", () => {
+    expect(purchaseNotice(view(), NOW)?.text).toBe(
+      "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.",
+    );
+    expect(purchaseNotice(view({ chain: { seen: "confirmed", error: true } }), NOW)?.text).toMatch(
+      /still being confirmed/,
+    );
+  });
+
+  it("is 'payment is confirmed' once it is, and shows the payment after ten minutes", () => {
+    const confirmed = view({ chain: { seen: "confirmed", error: false }, signature: "sig", acceptedAt: NOW });
+    expect(purchaseNotice(confirmed, NOW + 60_000)).toEqual({
+      text: "Your last payment is confirmed. The pack will appear here as soon as Collector Crypt opens it.",
+      signature: undefined,
+    });
+    expect(purchaseNotice({ ...confirmed, payment: "paid" }, NOW + 11 * 60_000)).toMatchObject({
+      signature: "sig",
+    });
+  });
+
+  it("names an overdue pack and a refunded one, each with its link", () => {
+    const paid = view({ payment: "paid", signature: "sig", locksWallet: false, overdue: true });
+    expect(purchaseNotice(paid, NOW)).toEqual({
+      text: "Collector Crypt did not open this pack in time. We are checking with them. Keep your payment's link:",
+      signature: "sig",
+    });
+    expect(purchaseNotice({ ...paid, resolution: "refunded", resolutionSignature: "refund" }, NOW)).toEqual({
+      text: "Collector Crypt refunded this pack.",
+      signature: "refund",
+    });
+  });
+
+  it("says nothing once the Card is there, delivered or still being finalized", () => {
+    expect(purchaseNotice(withCard(), NOW)).toBeUndefined();
+    expect(purchaseNotice(withCard("https://x/a", false), NOW)).toBeUndefined();
+    expect(purchaseNotice({ ...withCard(), overdue: true }, NOW)).toBeUndefined();
+  });
+
+  it("never uses a word a Player must not read", () => {
+    const states = [
+      view(),
+      view({ payment: "paid" }),
+      view({ payment: "paid", overdue: true }),
+      view({ payment: "paid", resolution: "written-off", overdue: true }),
+    ];
+    for (const state of states)
+      expect(purchaseNotice(state, NOW)?.text).not.toMatch(
+        /forfeit|pNFT|Core|Metaplex|Draw|Reclaim|simulated|memo/i,
+      );
+  });
+});
+
+describe("what counts as unfinished, and which Cards the server knows", () => {
+  it("a payment in flight and a paid pack with no Card are unfinished; a Card or a resolution is not", () => {
+    expect(unfinishedPurchase(view())).toBe(true);
+    expect(unfinishedPurchase(view({ payment: "paid", overdue: true, locksWallet: false }))).toBe(true);
+    expect(unfinishedPurchase(withCard())).toBe(false);
+    expect(unfinishedPurchase(view({ payment: "paid", resolution: "refunded" }))).toBe(false);
+  });
+
+  it("lists the server's Cards that the screen does not already show", () => {
+    const list = [withCard(), view()];
+    expect(serverCards(list, new Set())).toEqual([
+      { address: CARD, name: "Zoro", imageUrl: "https://x/a", final: true },
+    ]);
+    expect(serverCards(list, new Set([CARD]))).toEqual([]);
+  });
+});
+
+describe("answers out of order", () => {
+  const fresh = { network: "devnet", wallet: "Ana", seq: 9, purchases: [view()] };
+  it("keeps the newer list when an older one arrives late, so an old empty list cannot erase a pending pack", () => {
+    expect(mergePurchases(fresh, { ...fresh, seq: 4, purchases: [] }, "Ana", "devnet")).toBe(fresh);
+    const newer = { ...fresh, seq: 12, purchases: [] };
+    expect(mergePurchases(fresh, newer, "Ana", "devnet")).toBe(newer);
+    expect(mergePurchases(undefined, fresh, "Ana", "devnet")).toBe(fresh);
+  });
+  it("drops an answer for another wallet or network", () => {
+    expect(mergePurchases(fresh, { ...fresh, seq: 20, wallet: "Ben" }, "Ana", "devnet")).toBe(fresh);
+    expect(mergePurchases(undefined, { ...fresh, network: "mainnet" }, "Ana", "devnet")).toBeUndefined();
+  });
+});
+
+describe("a Card whose delivery is not final yet", () => {
+  it("is arriving: Sell and Borrow wait for it; a delivered Card, another Card and an unknown list are not", () => {
+    expect(cardArriving([withCard("https://x/a", false)], CARD)).toBe(true);
+    expect(cardArriving([withCard()], CARD)).toBe(false);
+    expect(cardArriving([withCard("https://x/a", false)], "AnotherCard")).toBe(false);
+    expect(cardArriving(undefined, CARD)).toBe(false);
+  });
+});
+
+describe("when a Card the server delivered stops being listed from the pack", () => {
+  const base = { wallet: "Ana", owner: "Ben", loanPlayer: undefined, deliveredAgoMs: 5 * 60_000 };
+  it("only when the chain says another wallet owns it, some time after the delivery", () => {
+    expect(leftTheWallet(base)).toBe(true);
+  });
+  it("never because a read failed, lagged, or the Card sits in our custody for the Player's Loan", () => {
+    expect(leftTheWallet({ ...base, owner: undefined })).toBe(false);
+    expect(leftTheWallet({ ...base, owner: "Ana" })).toBe(false);
+    expect(leftTheWallet({ ...base, owner: "CustodyAccount", loanPlayer: "Ana" })).toBe(false);
+    // straight after the delivery a node that has not caught up still shows the machine as owner
+    expect(leftTheWallet({ ...base, deliveredAgoMs: 20_000 })).toBe(false);
+  });
+});
+
+describe("when Sell and Borrow must wait (review round 2: 9 and N2)", () => {
+  it("while the server has not answered, on any Card", () => {
+    expect(moneyMustWait(undefined, CARD, false)).toBe(true);
+  });
+  it("while any delivery of this Card is not final, even if an older Purchase delivered the same Card", () => {
+    expect(moneyMustWait([withCard(), withCard("https://x/a", false)], CARD, true)).toBe(true);
+    expect(moneyMustWait([withCard(), withCard("https://x/a", false)], CARD, false)).toBe(true);
+  });
+  it("for a Card straight from the rip, until the server lists it as final", () => {
+    expect(moneyMustWait([], CARD, true)).toBe(true);
+    expect(moneyMustWait([withCard()], CARD, true)).toBe(false);
+  });
+  it("not for a Card the server knows nothing about, opened from Your Cards", () => {
+    expect(moneyMustWait([], CARD, false)).toBe(false);
+  });
+  it("N2: for a rip whose Purchase is known, only that Purchase's own final delivery counts", () => {
+    const older = { ...withCard(), id: "older" };
+    expect(moneyMustWait([older], CARD, true, "newer")).toBe(true); // the new one is not listed yet, or was withdrawn
+    expect(
+      moneyMustWait([older, { ...withCard("https://x/a", false), id: "newer" }], CARD, true, "newer"),
+    ).toBe(true);
+    expect(moneyMustWait([older, { ...withCard(), id: "newer" }], CARD, true, "newer")).toBe(false);
+  });
+});
