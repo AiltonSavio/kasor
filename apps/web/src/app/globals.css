@@ -7775,6 +7775,12 @@ dialog.story::backdrop {
   animation: story-in var(--dur-base) var(--ease-out);
 }
 
+/* while a step scrolls, the body takes the keyboard's focus (GuideStory): the ring is drawn inside it */
+.story-body:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
+}
+
 /* a step taller than the space starts at its top, where it can be scrolled to, rather than past it */
 @supports (align-content: safe center) {
   .story-body {
@@ -8395,7 +8401,15 @@ dialog:focus,
 }
 
 button.rcpt-name {
+  position: relative;
   cursor: pointer;
+}
+
+/* the cut name is 21 px of text: 12 px more above and below, unseen, makes a 45 px target */
+button.rcpt-name::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
 }
 
 .rcpt-panel {
@@ -8518,6 +8532,7 @@ button.rcpt-name {
 }
 
 .rcpt-link {
+  position: relative;
   display: block;
   padding: 11px 0;
   border-top: 1px solid rgb(157 177 198 / 0.18);
@@ -8525,6 +8540,13 @@ button.rcpt-name {
   font-size: 17px;
   font-weight: 600;
   text-decoration: none;
+}
+
+/* the row is 42 px with its padding: 2 px more above and below, unseen, makes a 46 px target */
+.rcpt-link::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
 }
 
 .rcpt-group > .rcpt-link:first-child {
