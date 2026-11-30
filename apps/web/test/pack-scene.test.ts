@@ -89,8 +89,8 @@ describe("the engraved scenes in the oval (round 29)", () => {
   });
 
   it("wear the pouch of the nearest price at or below, like every pack", () => {
-    expect(packArtFor(2500, "One Piece")).toBe("/packs/scene/onepiece-1000.webp");
-    expect(packArtFor(75, "Pokémon")).toBe("/packs/scene/pokemon-50.webp");
+    expect(packArtFor(4000, "One Piece")).toBe("/packs/scene/onepiece-2500.webp");
+    expect(packArtFor(150, "Pokémon")).toBe("/packs/scene/pokemon-100.webp");
     expect(packArtFor(10, "Baseball")).toBe("/packs/scene/baseball-25.webp");
   });
 
@@ -106,13 +106,18 @@ describe("the engraved scenes in the oval (round 29)", () => {
     }
   });
 
-  it("print each Pokémon scene in the pouch whose ink the pack's lettering uses", async () => {
-    for (const price of POKEMON_PRICES) {
-      const scene = await foilOf(join(__dirname, "..", "public", packArtFor(price, "Pokémon")));
-      const pouch = await foilOf(join(__dirname, "..", "public", packArtFor(price)));
-      scene.forEach((channel, i) => {
-        expect(Math.abs(channel - (pouch[i] ?? 0)), `$${price}: ${scene} against ${pouch}`).toBeLessThan(8);
-      });
+  it("print every scene in the pouch whose ink the pack's lettering uses", async () => {
+    for (const id of SCENE_CATEGORIES) {
+      for (const price of PACK_ART_PRICES) {
+        const scene = await foilOf(join(__dirname, "..", "public", packArtFor(price, labelOf(id))));
+        const pouch = await foilOf(join(__dirname, "..", "public", packArtFor(price)));
+        scene.forEach((channel, i) => {
+          expect(
+            Math.abs(channel - (pouch[i] ?? 0)),
+            `${id} $${price}: ${scene} against ${pouch}`,
+          ).toBeLessThan(8);
+        });
+      }
     }
   });
 

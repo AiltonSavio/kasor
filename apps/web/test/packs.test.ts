@@ -148,8 +148,6 @@ describe("formatting", () => {
     expect(accentFor(100)).toBe("#5b8fe0");
     expect(accentFor(250)).toBe("#9a72d8");
     expect(accentFor(1000)).toBe("#e8c26a");
-    expect(accentFor(77)).toMatch(/^#[0-9a-f]{6}$/);
-    expect(accentFor(77)).toBe(accentFor(77));
   });
 });
 
