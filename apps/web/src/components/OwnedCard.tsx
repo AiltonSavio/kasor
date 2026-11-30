@@ -274,6 +274,16 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
+  // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
+  // Return the Card: the words of every such stop name Continue.
+  const landDeposited = async () => {
+    setSheet(false);
+    if (inCustody) return;
+    setDepositedHere(true);
+    // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
+    await Promise.resolve(onChanged()).catch(() => undefined);
+  };
+
   /** `retried`: this run is the automatic retry after a spent price; a second refusal then waits for Continue. */
   const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
     if (!wallet || !limits || running.current) return;
@@ -323,15 +333,6 @@ export function OwnedCard({
     // Left meanwhile (Back while the wallet never answered): this run's outcome belongs to no wait
     if (!current()) return;
     setBusy(false);
-    // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
-    // Return the Card: the words of every such stop name Continue.
-    const landDeposited = async () => {
-      setSheet(false);
-      if (inCustody) return;
-      setDepositedHere(true);
-      // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
-      await Promise.resolve(onChanged()).catch(() => undefined);
-    };
     if (!outcome.ok && outcome.stopped) {
       // Back while it waited for a fresh price: the wait is closed already
       if (outcome.deposited) await landDeposited();
@@ -459,12 +460,16 @@ export function OwnedCard({
         canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
       onLeave={() => {
-        // the wallet never answered: the Player leaves; a late answer finds the run stopped
+        // the wallet never answered: the Player leaves; a late answer finds the run stopped. The screen lands on what is on chain:
+        // past Secure the Card is in its Custody (Continue, Return the Card); at the bet, the Loan has paid out (the Loan).
+        const at = wait.state.phase === "running" ? wait.state.step : "secure";
         borrowGen.current++;
         stopRun.current?.abort();
         running.current = false;
         setBusy(false);
         setWait(undefined);
+        if (at === "place") goToCard();
+        else if (at === "borrow") void landDeposited();
       }}
       onFreshPrice={
         wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>, true) : undefined

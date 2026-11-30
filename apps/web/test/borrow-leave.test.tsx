@@ -13,6 +13,10 @@ const hoisted = vi.hoisted(() => ({
   /** What each run would have sent to the chain: the deposit, then the Draw. */
   sent: [] as string[],
   runs: 0,
+  /** After the Draw, the run asks the wallet to sign the bet. */
+  betStage: false,
+  /** After the Draw, the run ends with the bet not placed, so the wait offers the bet again. */
+  betFailed: false,
 }));
 
 /** A run shaped like the real one: it reports the wallet is asked, signs, and only then sends (deposit, then Draw). */
@@ -31,12 +35,46 @@ vi.mock("../src/lib/borrowRun", async (importActual) => ({
         input.onProgress({ step: "borrow", approving: true });
         await input.wallet.signTransaction(new Uint8Array([2]));
         hoisted.sent.push("draw");
+        if (hoisted.betFailed) {
+          return {
+            ok: true,
+            betFailed: "The bet was not placed.",
+            retry: { loanNumber: 1n, pick: { amount: 5_000_000n }, title: "t" },
+          };
+        }
+        if (hoisted.betStage) {
+          input.onProgress({ step: "place", approving: true });
+          await input.wallet.signTransaction(new Uint8Array([3]));
+          hoisted.sent.push("bet");
+        }
         return new Promise(() => {});
       } catch (e) {
         return { ok: false, deposited: false, message: e instanceof Error ? e.message : "stopped" };
       }
     },
   ),
+}));
+vi.mock("../src/lib/predictRun", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/predictRun")>()),
+  runBet: vi.fn(
+    async (input: {
+      wallet: { signTransaction: (b: Uint8Array) => Promise<Uint8Array> };
+      onProgress: (p: { step: "secure" | "borrow" | "place"; approving: boolean }) => void;
+    }) => {
+      try {
+        input.onProgress({ step: "place", approving: true });
+        await input.wallet.signTransaction(new Uint8Array([4]));
+        hoisted.sent.push("bet");
+        return new Promise(() => {});
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : "stopped" };
+      }
+    },
+  ),
+}));
+vi.mock("../src/lib/loans", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/loans")>()),
+  fetchLoanForCard: vi.fn(async () => ({ state: "drawn", loanNumber: 1n })),
 }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
@@ -95,6 +133,8 @@ const REVEAL: Reveal = {
 
 let root: Root;
 let host: HTMLDivElement;
+let onChanged: ReturnType<typeof vi.fn<() => Promise<void>>>;
+let onLoanOpen: ReturnType<typeof vi.fn<(then?: "repay" | "giveup") => void>>;
 const flush = () => act(async () => {});
 const text = () => document.body.textContent ?? "";
 const waitButtons = () =>
@@ -121,18 +161,16 @@ beforeEach(async () => {
   hoisted.signs.length = 0;
   hoisted.sent.length = 0;
   hoisted.runs = 0;
+  hoisted.betStage = false;
+  hoisted.betFailed = false;
+  onChanged = vi.fn(async () => {});
+  onLoanOpen = vi.fn();
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <OwnedCard
-        reveal={REVEAL}
-        resume={false}
-        borrowable
-        onChanged={async () => {}}
-        onLoanOpen={() => {}}
-      />,
+      <OwnedCard reveal={REVEAL} resume={false} borrowable onChanged={onChanged} onLoanOpen={onLoanOpen} />,
     ),
   );
   await flush();
@@ -166,6 +204,52 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
     await press("Back");
     await act(async () => hoisted.signs[1](new Uint8Array([7])));
     expect(hoisted.sent).toEqual(["deposit"]);
+    // the deposit landed: the screen says the Card is in its Custody, with Continue and Return the Card
+    expect(text()).toContain("Card deposited");
+    const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    expect(buttons).toContain("Continue");
+    expect(buttons).toContain("Return the Card");
+    expect(document.querySelector(".ticket-long")).toBeNull();
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("leaving before the Card is deposited lands nowhere new", async () => {
+    await startBorrow();
+    await act(async () => vi.advanceTimersByTime(21_000));
+    await press("Back");
+    expect(text()).not.toContain("Card deposited");
+    expect(onLoanOpen).not.toHaveBeenCalled();
+  });
+
+  it("leaving during the bet's approval lands on the Loan, which has paid out", async () => {
+    hoisted.betStage = true;
+    await startBorrow();
+    await act(async () => hoisted.signs[0](new Uint8Array([7])));
+    await act(async () => hoisted.signs[1](new Uint8Array([7])));
+    await act(async () => vi.advanceTimersByTime(21_000));
+    await press("Back");
+    await flush();
+    await act(async () => hoisted.signs[2](new Uint8Array([7])));
+    expect(hoisted.sent).toEqual(["deposit", "draw"]);
+    expect(onLoanOpen).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".card-wait")).toBeNull();
+  });
+
+  it("leaving the bet-again wait lands on the Loan too", async () => {
+    hoisted.betFailed = true;
+    await startBorrow();
+    await act(async () => hoisted.signs[0](new Uint8Array([7])));
+    await act(async () => hoisted.signs[1](new Uint8Array([7])));
+    await flush();
+    await press("Try the bet again");
+    await flush();
+    await act(async () => vi.advanceTimersByTime(21_000));
+    await press("Back");
+    await flush();
+    await act(async () => hoisted.signs[2](new Uint8Array([7])));
+    expect(hoisted.sent).toEqual(["deposit", "draw"]);
+    expect(onLoanOpen).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".card-wait")).toBeNull();
   });
 
   it("there is no Back once a signature is back and the send is on its way", async () => {
