@@ -44,6 +44,18 @@ export function saveShape(store: Store, wallet: string, counts: readonly number[
 }
 
 /**
+ * A wallet that has just received its first Card from a rip has no remembered shape, and its list is one Card: the skeleton
+ * the next visit draws is one row, not the default two. A wallet with a shape keeps it (the list's own save updates it).
+ */
+export function seedShapeAfterRip(store: Store, wallet: string): void {
+  try {
+    if (store.getItem(key(wallet)) === null) saveShape(store, wallet, [1]);
+  } catch {
+    // Storage blocked: the next skeleton is the default one.
+  }
+}
+
+/**
  * The measured heights of the list the last time it showed at this window width: the tiles' row and each section's box, in
  * order. With them the skeleton draws the very boxes the list fills, so nothing below moves when it arrives (QA 2026-11-27,
  * defect 6: rows of different kinds are 152 to 186 px tall, a skeleton row 166). Kept only for the width they were measured at.

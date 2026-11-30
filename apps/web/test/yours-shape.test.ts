@@ -6,6 +6,7 @@ import {
   readSizes,
   saveShape,
   saveSizes,
+  seedShapeAfterRip,
 } from "../src/lib/yoursShape";
 
 const memory = () => {
@@ -70,5 +71,21 @@ describe("the list's measured heights (QA 2026-11-27, defect 6)", () => {
     expect(lastListWallet(store)).toBeUndefined();
     saveShape(store, "ana", [1, 1]);
     expect(lastListWallet(store)).toBe("ana");
+  });
+});
+
+describe("a wallet's first rip (QA P2)", () => {
+  it("leaves a one-row skeleton for the one Card it now holds, instead of the default two rows", () => {
+    const store = memory();
+    seedShapeAfterRip(store, "ana");
+    expect(readShape(store, "ana")).toEqual([1]);
+    expect(lastListWallet(store)).toBe("ana");
+  });
+
+  it("keeps a shape that is already remembered", () => {
+    const store = memory();
+    saveShape(store, "ana", [3, 2]);
+    seedShapeAfterRip(store, "ana");
+    expect(readShape(store, "ana")).toEqual([3, 2]);
   });
 });

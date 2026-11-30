@@ -29,6 +29,12 @@ describe("Your Cards, drawn", () => {
     expect(out).toContain(`On a prediction market<span class="yours-count">1</span>`);
     expect(out).toContain(`Owned<span class="yours-count">1</span>`);
   });
+  it("keeps what is owed and the time left on one unbreakable line (QA P15)", () => {
+    for (const row of [longRow, betRow]) {
+      const out = html([row]);
+      expect(out).toMatch(/<span class="yours-sub-line">Owed \$[\d.,]+ · [^<]+<\/span>/);
+    }
+  });
   it("leaves out a section with no rows", () => {
     const out = html([owned]);
     expect(out).toContain("Owned");
@@ -93,5 +99,15 @@ describe("the marks of a bet follow the latest read", () => {
     expect(withBetMark(first, "A", -190_000n)).toEqual({ A: -190_000n });
     expect(withBetMark(first, "A", null)).toEqual({});
     expect(first).toEqual({ A: 10_060_000n });
+  });
+});
+
+describe("the totals tiles use one money format (QA P15)", () => {
+  it("shows Cards, Owed and Positions in dollars and cents", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/components/CardsScreen.tsx", import.meta.url), "utf8");
+    expect(src).toContain("formatCents(totals.cards)");
+    expect(src).toContain("formatOwedCents(totals.owed)");
+    expect(src).toContain("cents(positions < 0n ? -positions : positions)");
   });
 });

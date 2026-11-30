@@ -67,6 +67,16 @@ function PnlText({ pnl }: { pnl: bigint }) {
   );
 }
 
+/** What is owed and the time left, on one line that never breaks: the countdown does not drop onto a line of its own. */
+function OwedLine({ owed, deadline, now }: { owed: bigint; deadline: bigint | undefined; now: bigint }) {
+  return (
+    <span className="yours-sub-line">
+      Owed {formatOwed(owed)}
+      {deadline !== undefined ? ` · ${formatCountdown(deadline - now)}` : ""}
+    </span>
+  );
+}
+
 function Perp({ row, now }: { row: PerpRow; now: bigint }) {
   return (
     <Frame
@@ -74,8 +84,10 @@ function Perp({ row, now }: { row: PerpRow; now: bigint }) {
       glow={positionState(row.pnl)}
       sub={
         <>
-          <MarketLogo market={row.market} size={20} /> {row.market} · Owed {formatOwed(row.owed)}
-          {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
+          <span className="yours-sub-line">
+            <MarketLogo market={row.market} size={20} /> {row.market}
+          </span>
+          <OwedLine owed={row.owed} deadline={row.deadline} now={now} />
         </>
       }
       tag={<Pill tone={row.side === "long" ? "profit" : "loss"}>{positionWord(row.side, row.leverage)}</Pill>}
@@ -91,8 +103,8 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
       glow={row.pnl === undefined ? undefined : positionState(row.pnl)}
       sub={
         <>
-          {row.question} · Owed {formatOwed(row.owed)}
-          {row.deadline !== undefined ? ` · ${formatCountdown(row.deadline - now)}` : ""}
+          <span className="yours-sub-line yours-sub-wrap">{row.question}</span>
+          <OwedLine owed={row.owed} deadline={row.deadline} now={now} />
         </>
       }
       tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
