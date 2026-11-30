@@ -37,10 +37,11 @@ const UNKNOWN_ORDER = 1000;
 export const MIXED: Category = { id: "mixed", label: "Mixed", order: 900, chip: "mixed" };
 
 /**
- * A pack is named for its franchise when at least this share of its pulls are that franchise; below it, it is a Mixed Pack. The
- * same 9 in 10 as the Core rule (`CORE_SHARE_MIN`): CC's pokemon_25 sits near 0.85, so ~1 pull in 7 would not be Pokémon.
+ * A pack is named for its franchise when at least half of its pulls are that franchise; below it, it is a Mixed Pack. CC's two
+ * $25 Pokémon packs hold 82% and 85% Pokémon Cards: Ailton decided (2026-11-30) that they are Pokémon packs, filed under the
+ * Pokémon chip, and that the Mixed Pack is for a pack whose Cards are mostly something else.
  */
-export const FRANCHISE_SHARE_MIN = 0.9;
+export const FRANCHISE_SHARE_MIN = 0.5;
 
 export type FranchiseTier = { tier: TierKey; match: number; n: number };
 
@@ -187,7 +188,7 @@ export function candidates(
   names: Record<string, string> = {},
   partnerMachines = true,
 ): Pack[] {
-  return packs
+  const sorted = packs
     .filter(
       (p) =>
         (partnerMachines || p.isPublic) &&
@@ -204,6 +205,36 @@ export function candidates(
         b.buybackPct - a.buybackPct ||
         a.code.localeCompare(b.code),
     );
+  return distinctNames(sorted, names);
+}
+
+/**
+ * Two packs of one category and price (Collector Crypt's own $25 Pokémon pack and its partner's) must not both read
+ * "Pokémon Pack · $25". Each of them that has a qualifier in Collector Crypt's own name ("Starter Pokémon Gacha Pack") takes it:
+ * "Starter Pokémon Pack". A pack without one keeps the plain name.
+ */
+export function distinctNames(list: Pack[], names: Record<string, string> = {}): Pack[] {
+  const seen = new Map<string, number>();
+  const keyOf = (p: Pack) => `${p.price}|${p.name}`;
+  for (const p of list) seen.set(keyOf(p), (seen.get(keyOf(p)) ?? 0) + 1);
+  return list.map((p) => {
+    if ((seen.get(keyOf(p)) ?? 0) < 2) return p;
+    const qualifier = qualifierOf(p, names[p.code]);
+    return qualifier ? { ...p, name: `${qualifier} ${p.name}` } : p;
+  });
+}
+
+/** The words before the franchise in Collector Crypt's name for a machine: "Starter" in "Starter Pokémon Gacha Pack". */
+function qualifierOf(pack: Pack, apiName: string | undefined): string | undefined {
+  if (!apiName) return undefined;
+  const franchise = pack.category.label.split(" ")[0] ?? "";
+  const at = apiName
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .indexOf(franchise.toLowerCase().normalize("NFD").replace(/\p{M}/gu, ""));
+  const before = at > 0 ? apiName.slice(0, at).trim() : "";
+  return /^[A-Za-z]+$/.test(before) && before.toLowerCase() !== "ei" ? before : undefined;
 }
 
 /** The candidates a probe confirmed rippable, in the same order. Unknown means not offered. */

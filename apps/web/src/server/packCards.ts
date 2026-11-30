@@ -54,6 +54,15 @@ export function parsePackCards(text: string): Page<PackCard> {
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
 }
 
+/** Collector Crypt's devnet test Cards: a name of only digits ("500") or one ending in "cnft" ("500 cnft"). */
+export const isTestCard = (name: string) => /^\d+$/.test(name.trim()) || /cnft$/i.test(name.trim());
+
+/** A page of What's inside: the service's cards without its test Cards. The one filter where the list is built. */
+export function parseListedCards(text: string): Page<PackCard> {
+  const page = parsePackCards(text);
+  return { ...page, items: page.items.filter((c) => !isTestCard(c.name)) };
+}
+
 /** The pulls of `GET /api/getAllWinners`, newest first. The winner's wallet is dropped: nothing here shows it. */
 export function parsePulls(text: string): Page<Pull> {
   const body = parseJson(text);
@@ -182,7 +191,7 @@ export function packPage(code: string, cursor: string | undefined, deps: Deps = 
   return cached(
     `cards|${code}|${cursor ?? ""}`,
     `/api/getNfts?code=${c}&limit=${PAGE_SIZE}${after}`,
-    parsePackCards,
+    parseListedCards,
     deps,
   );
 }

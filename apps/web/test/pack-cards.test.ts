@@ -557,3 +557,31 @@ describe("reading accounts in batches", () => {
     expect(batchesOf([])).toEqual([]);
   });
 });
+
+describe("What's inside leaves out Collector Crypt's devnet test Cards (QA P7)", () => {
+  const body = JSON.stringify({
+    nfts: [
+      { nft_address: "a", name: "500", insured_value: 500 },
+      { nft_address: "b", name: "500 cnft", insured_value: 500 },
+      { nft_address: "c", name: "Some Card CNFT", insured_value: 5 },
+      { nft_address: "d", name: "2025 #083 Charcadet PSA 8", insured_value: 13 },
+      { nft_address: "e", name: "Pikachu 500", insured_value: 9 },
+    ],
+    hasMore: true,
+    nextCursor: "n2",
+  });
+  it("drops names of only digits or ending in cnft, keeps the cursor and every other Card", async () => {
+    const { parseListedCards } = await import("../src/server/packCards");
+    const page = parseListedCards(body);
+    expect(page.items.map((i) => i.address)).toEqual(["d", "e"]);
+    expect(page.nextCursor).toBe("n2");
+  });
+  it("the page a pack serves is filtered", async () => {
+    const { packPage } = await import("../src/server/packCards");
+    const page = await packPage("pokemon_25", undefined, {
+      fetchFn: async () => new Response(body),
+      store: new Map(),
+    } as never);
+    expect(page?.items.map((i) => i.address)).toEqual(["d", "e"]);
+  });
+});

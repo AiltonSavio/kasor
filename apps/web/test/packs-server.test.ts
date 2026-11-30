@@ -64,8 +64,12 @@ describe("listPacks", () => {
     const keys = packs.map((p) => [p.category.order, p.price] as const);
     expect(keys).toEqual([...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
     expect(new Set(packs.map((p) => p.category.id))).toEqual(
-      new Set(["pokemon", "onepiece", "riftbound", "baseball", "football", "basketball", "mixed"]),
+      new Set(["pokemon", "onepiece", "riftbound", "baseball", "football", "basketball"]),
     );
+    // The two $25 Pokémon packs are Pokémon packs with names of their own (QA P13).
+    const p25 = packs.filter((p) => p.category.id === "pokemon" && p.price === 25);
+    expect(p25.length).toBeGreaterThan(0);
+    expect(new Set(p25.map((p) => p.name)).size).toBe(p25.length);
     // Every candidate is probed once: none is skipped because another at its price already rips.
     expect(new Set(cc.probed).size).toBe(cc.probed.length);
   });
