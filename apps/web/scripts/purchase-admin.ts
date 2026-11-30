@@ -1,0 +1,88 @@
+// Operator commands for the purchase service (ticket 61). The server owns the purchase file, so this writes a command
+// into PURCHASE_ADMIN_DIR and waits for the server's result. Run it as the service's user.
+//
+//   PURCHASE_ADMIN_DIR=<folder> pnpm exec tsx scripts/purchase-admin.ts adopt <payment signature>
+//   ...                                                              adopt-wallet <wallet> [RPC_URL=<rpc>]
+//   ...                                                              refund <purchase id> <refund signature> <note>
+//   ...                                                              write-off <purchase id> <note>
+//
+// adopt: a finalized pack payment the server has no record of (or gave up on) becomes a paid Purchase and is opened.
+// adopt-wallet: every transaction of the wallet's USDC account is offered for adoption; the server keeps only pack
+// payments. refund / write-off: the operator's verdict on a paid pack Collector Crypt did not open.
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { address } from "@solana/kit";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { NET } from "../src/lib/config";
+
+const dir = process.env.PURCHASE_ADMIN_DIR;
+if (!dir) {
+  console.error("PURCHASE_ADMIN_DIR must name the server's command folder");
+  process.exit(2);
+}
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function send(command: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
+  const id = randomUUID();
+  const path = join(dir as string, `${id}.json`);
+  writeFileSync(`${path}.tmp`, JSON.stringify({ id, ...command }), { mode: 0o600 });
+  renameSync(`${path}.tmp`, path);
+  const resultPath = join(dir as string, `${id}.result.json`);
+  for (let i = 0; i < 120; i++) {
+    if (existsSync(resultPath)) {
+      const result = JSON.parse(readFileSync(resultPath, "utf8")) as { ok: boolean; message: string };
+      rmSync(resultPath, { force: true });
+      return result;
+    }
+    await sleep(500);
+  }
+  return { ok: false, message: `no result after 60 s: is the server running with PURCHASE_ADMIN_DIR=${dir}? The command is still in the folder.` };
+}
+
+const [action, ...args] = process.argv.slice(2);
+if (action === "adopt" && args[0]) {
+  console.log(await send({ action: "adopt", signature: args[0] }));
+} else if (action === "adopt-wallet" && args[0]) {
+  const rpc = process.env.RPC_URL ?? NET.rpc;
+  const [token] = await findAssociatedTokenPda({
+    owner: address(args[0]),
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: address(NET.usdcMint),
+  });
+  let before: string | undefined;
+  let offered = 0;
+  let adopted = 0;
+  for (;;) {
+    const res = await fetch(rpc, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "getSignaturesForAddress",
+        params: [token, { limit: 1000, commitment: "finalized", ...(before ? { before } : {}) }],
+      }),
+    });
+    const page = ((await res.json()) as { result?: { signature: string; err: unknown }[] }).result ?? [];
+    for (const entry of page.filter((e) => e.err === null)) {
+      offered++;
+      const result = await send({ action: "adopt", signature: entry.signature });
+      if (result.ok) {
+        adopted++;
+        console.log(`${entry.signature}: ${result.message}`);
+      }
+    }
+    if (page.length < 1000) break;
+    before = page.at(-1)?.signature;
+  }
+  console.log(`offered ${offered} transactions; ${adopted} are pack payments the server now holds`);
+} else if (action === "refund" && args[0] && args[1] && args[2]) {
+  console.log(await send({ action: "refund", purchase: args[0], signature: args[1], note: args.slice(2).join(" ") }));
+} else if (action === "write-off" && args[0] && args[1]) {
+  console.log(await send({ action: "write-off", purchase: args[0], note: args.slice(1).join(" ") }));
+} else {
+  console.error("usage: purchase-admin.ts adopt <signature> | adopt-wallet <wallet> | refund <purchase> <signature> <note> | write-off <purchase> <note>");
+  process.exit(2);
+}

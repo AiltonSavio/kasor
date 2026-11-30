@@ -121,6 +121,24 @@ export function solanaChain(
         signature,
         { encoding: "jsonParsed", commitment, maxSupportedTransactionVersion: 0 },
       ]),
+    async rawTransaction(signature) {
+      const r = await call<{
+        slot: number;
+        blockTime: number | null;
+        meta: { err: unknown } | null;
+        transaction: [string, string];
+      } | null>("getTransaction", [
+        signature,
+        { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 },
+      ]);
+      if (!r) return null;
+      return {
+        transaction: r.transaction[0],
+        slot: r.slot,
+        blockTime: r.blockTime ?? 0,
+        err: r.meta?.err != null,
+      };
+    },
     proofRpcs: () => proofs,
   };
 }

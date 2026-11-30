@@ -1024,6 +1024,59 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     },
 
     /**
+     * A finalized pack payment found on chain that the server never recorded: a paid Purchase with no Hold, no Wallet lock
+     * and no pack type, due for opening now.
+     */
+    adopt(
+      payment: {
+        wallet: string;
+        memo: string;
+        signature: string;
+        messageHash: string;
+        blockhash: string;
+        amount: number;
+        mint: string;
+        destination: string;
+        slot: number;
+        createdAt: number;
+        signedTx: string;
+      },
+      now: number,
+    ): Purchase {
+      return tx(() => {
+        const id = randomBytes(16).toString("hex");
+        run(
+          `INSERT INTO purchases (id, network, wallet, created_at, hold, payment, memo, signature, message_hash, blockhash,
+             amount, mint, destination, signed_tx, seen, paid_slot, open_from, open_next_at, forward_done, updated_at, cause)
+           VALUES (?, ?, ?, ?, 'void', 'paid', ?, ?, ?, ?, ?, ?, ?, ?, 'finalized', ?, ?, ?, 1, ?, 'adopted')`,
+          id,
+          network,
+          payment.wallet,
+          payment.createdAt,
+          payment.memo,
+          payment.signature,
+          payment.messageHash,
+          payment.blockhash,
+          payment.amount,
+          payment.mint,
+          payment.destination,
+          payment.signedTx,
+          payment.slot,
+          now,
+          now,
+          now,
+        );
+        return get(id) as Purchase;
+      });
+    },
+
+    /** The result of an operator command already applied, if it was. */
+    commandResult(id: string): string | undefined {
+      const seen = one("SELECT result FROM admin_commands WHERE id = ?", id);
+      return seen ? String(seen.result) : undefined;
+    },
+
+    /**
      * An operator command, applied once: its id and result are written with the change it makes. A command seen before
      * returns its first result and changes nothing.
      */

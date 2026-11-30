@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { CC_API, NET, NETWORK, type Network, WINDOW_SECS } from "@/lib/config";
 import { currentPacks } from "@/server/packs";
+import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
 import type { PackTemplate } from "./packTx";
 import { createPurchaseService, type PurchaseService } from "./service";
@@ -198,6 +199,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     });
     every(running, 30_000, () => service.tickHousekeeping());
     every(running, 60_000, checkCluster);
+    const adminDir = env.PURCHASE_ADMIN_DIR;
+    if (adminDir)
+      every(running, 5000, () => applyCommandFiles(adminDir, (command) => service.command(command)));
     if (backupDir) {
       every(running, BACKUP_EVERY_MS, async () => {
         try {

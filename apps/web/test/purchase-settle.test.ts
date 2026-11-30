@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { KeyPairSigner } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Block, ProofRpc } from "@/server/purchases/expiryProof";
+import { checkPackMessage } from "@/server/purchases/packTx";
 import { createPurchaseService, type PurchaseDeps, type PurchaseService } from "@/server/purchases/service";
 import { HOLD_MS, OVERDUE_MS, openPurchaseStore, type PurchaseStore } from "@/server/purchases/store";
 import { newPlayer, openAnswer, packFactory, sendTransaction, signAs } from "./support/packs";
@@ -42,6 +43,7 @@ async function world() {
     statusDown: false,
     sent: [] as string[],
     transactions: new Map<string, unknown>(),
+    raw: new Map<string, { transaction: string; slot: number; blockTime: number; err: boolean }>(),
     proofs: [] as ProofRpc[],
   };
   return w;
@@ -95,6 +97,9 @@ function deps(w: World, store: PurchaseStore): PurchaseDeps {
       },
       async transaction(signature) {
         return w.transactions.get(signature) ?? null;
+      },
+      async rawTransaction(signature) {
+        return w.raw.get(signature) ?? null;
       },
       proofRpcs: () => w.proofs,
     },
@@ -748,5 +753,154 @@ describe("what a browser is told", () => {
       purchase: { id: r.id, hold: "cancelled", payment: "unsigned" },
     });
     expect(service.byId("0".repeat(32))).toBeUndefined();
+  });
+});
+
+describe("operator commands", () => {
+  /** A refund as the chain shows it: the Player's USDC account went up by the amount. */
+  const refundTx = (wallet: string, amount: number, mint = w.factory.template.usdcMint) => ({
+    slot: 6000,
+    meta: {
+      err: null,
+      preTokenBalances: [{ accountIndex: 2, mint, owner: wallet, uiTokenAmount: { amount: "1000000" } }],
+      postTokenBalances: [
+        { accountIndex: 2, mint, owner: wallet, uiTokenAmount: { amount: String(1_000_000 + amount) } },
+      ],
+    },
+  });
+
+  it("adopts a pack payment found on chain that the server never recorded, and opens it", async () => {
+    const pack = await w.factory.build(ana.address);
+    const signed = await signAs(ana, pack.transaction);
+    const checked = await checkPackMessage(new Uint8Array(Buffer.from(signed, "base64")), w.factory.template);
+    const landed = checked.ok ? checked.signature : "";
+    w.raw.set(landed, { transaction: signed, slot: 7000, blockTime: 1_799_999_000, err: false });
+    const result = await service.command({ id: "c1", action: "adopt", signature: landed });
+    expect(result).toMatchObject({ ok: true });
+    const [adopted] = service.list(ana.address, undefined).purchases;
+    expect(adopted).toMatchObject({ payment: "paid", locksWallet: false, packType: null });
+    const row = store.get((adopted as { id: string }).id);
+    expect(row).toMatchObject({ memo: pack.memo, paidSlot: 7000, hold: "void", amount: 50_000_000 });
+    delivers({ memo: pack.memo, wallet: ana.address });
+    await service.tickOpen();
+    await service.tickChain();
+    expect(store.get((adopted as { id: string }).id)?.card).toBe("delivered");
+    // the same command again, and the same payment under a new command, change nothing
+    expect(await service.command({ id: "c1", action: "adopt", signature: landed })).toMatchObject({
+      replay: true,
+    });
+    expect(await service.command({ id: "c2", action: "adopt", signature: landed })).toMatchObject({
+      ok: true,
+    });
+    expect(service.list(ana.address, undefined).purchases.length).toBe(1);
+  });
+
+  it("adopting a payment the server issued and gave up on repairs that row instead of adding one", async () => {
+    const r = await reserved();
+    service.cancel({ id: r.id, holder: "phone", network: "devnet" });
+    const signed = await signAs(ana, r.transaction);
+    const signature = store.get(r.id)?.signature as string;
+    w.raw.set(signature, { transaction: signed, slot: 7001, blockTime: 1_799_999_000, err: false });
+    expect(await service.command({ id: "c3", action: "adopt", signature })).toMatchObject({ ok: true });
+    expect(store.get(r.id)).toMatchObject({ payment: "paid", paidSlot: 7001, openFrom: w.now });
+  });
+
+  it("does not adopt a failed transaction, one that is not a pack payment, or one the chain does not have", async () => {
+    const pack = await w.factory.build(ana.address);
+    w.raw.set("failed", {
+      transaction: await signAs(ana, pack.transaction),
+      slot: 1,
+      blockTime: 1,
+      err: true,
+    });
+    const other = await (await packFactory()).build(ana.address);
+    w.raw.set("stranger", {
+      transaction: await signAs(ana, other.transaction),
+      slot: 1,
+      blockTime: 1,
+      err: false,
+    });
+    for (const signature of ["failed", "stranger", "missing"]) {
+      expect(await service.command({ id: `n-${signature}`, action: "adopt", signature })).toMatchObject({
+        ok: false,
+      });
+    }
+    expect(service.list(ana.address, undefined).purchases).toEqual([]);
+  });
+
+  it("records a refund only for a paid, undelivered Purchase, with a transaction that paid the amount back", async () => {
+    const p = await paidFor();
+    w.transactions.set("refund-1", refundTx(p.wallet, 50_000_000));
+    w.transactions.set("refund-small", refundTx(p.wallet, 25_000_000));
+    expect(
+      await service.command({
+        id: "r0",
+        action: "refund",
+        purchase: p.id,
+        signature: "refund-1",
+        note: "E5",
+      }),
+    ).toMatchObject({
+      ok: false, // the payment is still in flight
+    });
+    lands(p.signature);
+    await service.tickChain();
+    expect(
+      await service.command({
+        id: "r1",
+        action: "refund",
+        purchase: p.id,
+        signature: "refund-small",
+        note: "x",
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await service.command({ id: "r2", action: "refund", purchase: p.id, signature: "missing", note: "x" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await service.command({
+        id: "r3",
+        action: "refund",
+        purchase: p.id,
+        signature: "refund-1",
+        note: "seen in explorer",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(view(p.id)).toMatchObject({
+      resolution: "refunded",
+      resolutionSignature: "refund-1",
+      locksWallet: false,
+    });
+    // nothing is delivered afterwards, and an answer that arrives raises an alert
+    delivers(p);
+    await service.tickOpen();
+    expect(store.get(p.id)?.card).toBe("none");
+  });
+
+  it("writes off only an overdue Purchase, with a note", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    expect(
+      await service.command({ id: "w1", action: "write-off", purchase: p.id, note: "why" }),
+    ).toMatchObject({ ok: false });
+    w.now = T0 + OVERDUE_MS + 1000;
+    await service.tickHousekeeping();
+    expect(await service.command({ id: "w2", action: "write-off", purchase: p.id, note: "" })).toMatchObject({
+      ok: false,
+    });
+    expect(
+      await service.command({
+        id: "w3",
+        action: "write-off",
+        purchase: p.id,
+        note: "Collector Crypt never opened it",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(view(p.id)).toMatchObject({ resolution: "written-off" });
+  });
+
+  it("refuses a command it does not know", async () => {
+    expect(await service.command({ id: "x1", action: "delete-everything" })).toMatchObject({ ok: false });
   });
 });

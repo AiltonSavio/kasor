@@ -6,7 +6,13 @@ import { isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import { checkDelivery } from "./delivery";
 import { findOrigin, type ProofRpc, proveExpiry } from "./expiryProof";
-import { checkIssuedPack, messageHashOf, type PackTemplate, signaturesVerify } from "./packTx";
+import {
+  checkIssuedPack,
+  checkPackMessage,
+  messageHashOf,
+  type PackTemplate,
+  signaturesVerify,
+} from "./packTx";
 import type { CardInput, Purchase, PurchaseStore, Seen } from "./store";
 
 export type CcAnswer = { status: number; body: unknown; retryAfterMs?: number };
@@ -42,6 +48,10 @@ export type PurchaseDeps = {
     send(signedTransaction: string): Promise<void>;
     /** `getTransaction` with jsonParsed; null when not found. */
     transaction(signature: string, commitment: "confirmed" | "finalized"): Promise<unknown>;
+    /** A finalized transaction's own bytes (base64), for adoption; null when the chain does not have it. */
+    rawTransaction(
+      signature: string,
+    ): Promise<{ transaction: string; slot: number; blockTime: number; err: boolean } | null>;
     /** The providers a proof must complete on: all of them. */
     proofRpcs(): ProofRpc[];
   };
@@ -650,8 +660,112 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
   }
 
+  type CommandResult = { ok: boolean; message: string; replay?: boolean };
+
+  /** Whether `tx` (jsonParsed) paid `amount` of `mint` into a token account owned by `wallet`. */
+  function paidBack(tx: unknown, wallet: string, mint: string, amount: number): boolean {
+    const meta = obj(obj(tx)?.meta);
+    if (!meta || meta.err !== null) return false;
+    const balances = (list: unknown) =>
+      (Array.isArray(list) ? list : []).map(obj).filter((b) => b?.owner === wallet && b?.mint === mint);
+    return balances(meta.postTokenBalances).some((post) => {
+      const pre = balances(meta.preTokenBalances).find((b) => b?.accountIndex === post?.accountIndex);
+      const before = BigInt(String(obj(pre?.uiTokenAmount)?.amount ?? "0"));
+      const after = BigInt(String(obj(post?.uiTokenAmount)?.amount ?? "0"));
+      return after - before === BigInt(amount);
+    });
+  }
+
+  /**
+   * One operator command, applied at most once (its id and result are written with the change). What it reads from the
+   * chain is read first; the change itself is one transaction.
+   */
+  async function command(input: Record<string, unknown>): Promise<CommandResult> {
+    const id = str(input.id);
+    const action = str(input.action);
+    if (!id || !action) return { ok: false, message: "a command needs an id and an action" };
+    const before = store.commandResult(id);
+    if (before !== undefined) return { ...(JSON.parse(before) as CommandResult), replay: true };
+    const finish = (apply: () => CommandResult): CommandResult =>
+      JSON.parse(store.command(id, now(), () => JSON.stringify(apply())).result) as CommandResult;
+    const no = (message: string): CommandResult => ({ ok: false, message });
+
+    if (action === "adopt") {
+      const signature = str(input.signature);
+      if (!signature) return no("adopt needs a signature");
+      const raw = await chain.rawTransaction(signature).catch(() => null);
+      if (!raw) return no("the chain has no finalized transaction with that signature");
+      if (raw.err) return no("that transaction failed: nothing was paid");
+      const bytes = new Uint8Array(Buffer.from(raw.transaction, "base64"));
+      const checked = await checkPackMessage(bytes, deps.template);
+      if (!checked.ok) return no(`not a pack payment: ${checked.reason}`);
+      if (checked.signature !== signature || !signaturesVerify(bytes))
+        return no("the transaction is not fully signed");
+      return finish(() => {
+        const known = store.bySignature(signature);
+        if (known) {
+          store.observe(
+            known.id,
+            { seen: "finalized", err: false, contextSlot: raw.slot, slot: raw.slot },
+            now(),
+          );
+          return { ok: true, message: `purchase ${known.id} is ${store.get(known.id)?.payment}` };
+        }
+        const adopted = store.adopt(
+          {
+            wallet: checked.player,
+            memo: checked.memo,
+            signature,
+            messageHash: checked.messageHash,
+            blockhash: checked.blockhash,
+            amount: checked.amount,
+            mint: checked.mint,
+            destination: checked.destination,
+            slot: raw.slot,
+            createdAt: raw.blockTime * 1000,
+            signedTx: raw.transaction,
+          },
+          now(),
+        );
+        return { ok: true, message: `adopted as purchase ${adopted.id}` };
+      });
+    }
+
+    const purchaseId = str(input.purchase);
+    const p = purchaseId ? store.get(purchaseId) : undefined;
+    const note = str(input.note) ?? "";
+    if (action === "refund") {
+      const signature = str(input.signature);
+      if (!p || !signature) return no("refund needs a purchase and the refund's signature");
+      if (p.payment !== "paid" || p.card === "delivered" || p.resolution)
+        return no("only a paid, undelivered purchase can be refunded");
+      const tx = await chain.transaction(signature, "finalized").catch(() => null);
+      if (!tx || !p.mint || p.amount === null || !paidBack(tx, p.wallet, p.mint, p.amount)) {
+        return no("that transaction is not a finalized payment of the pack's amount back to the Player");
+      }
+      return finish(() =>
+        store.resolve(p.id, { kind: "refunded", signature, note }, now())
+          ? { ok: true, message: `purchase ${p.id} is refunded` }
+          : { ok: false, message: "the purchase changed meanwhile" },
+      );
+    }
+    if (action === "write-off") {
+      if (!p) return no("write-off needs a purchase");
+      return finish(() =>
+        store.resolve(p.id, { kind: "written-off", note }, now())
+          ? { ok: true, message: `purchase ${p.id} is written off` }
+          : {
+              ok: false,
+              message: "only an overdue, paid, undelivered purchase can be written off, with a note",
+            },
+      );
+    }
+    return no(`unknown action ${action}`);
+  }
+
   return {
     network,
+    command,
     reserve,
     submit,
     cancel,
