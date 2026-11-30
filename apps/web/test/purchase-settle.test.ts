@@ -638,6 +638,43 @@ describe("opening", () => {
   });
 });
 
+describe("a paid pack Collector Crypt no longer knows (E5b)", () => {
+  const forgotten = async () => ({ status: 400, body: { error: "No spin transaction found for memo" } });
+
+  it("stops asking once the pack is overdue and Collector Crypt answers that the memo does not exist, and alerts once", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.open = forgotten;
+    w.now = T0 + OVERDUE_MS + 1000;
+    await service.tickHousekeeping();
+    await service.tickOpen();
+    expect(store.get(p.id)).toMatchObject({
+      payment: "paid",
+      card: "none",
+      openHold: "pack-closed-upstream",
+    });
+    expect(w.alerts.filter((a) => a === "pack-closed").length).toBe(1);
+    const asked = w.opens.length;
+    w.now += 3_600_000;
+    await service.tickOpen();
+    expect(w.opens.length).toBe(asked);
+    expect(view(p.id)).toMatchObject({ payment: "paid", overdue: true, locksWallet: false });
+  });
+
+  it("keeps asking when the same answer comes before the pack is overdue: it is not a verdict then", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.open = forgotten;
+    await service.tickOpen();
+    expect(store.get(p.id)?.openHold).toBeNull();
+    w.now += 1500;
+    await service.tickOpen();
+    expect(w.opens.length).toBe(2);
+  });
+});
+
 describe("a payment that never lands", () => {
   const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
   function provider(host: string, blockhash: string, extra: Partial<ProofRpc> = {}): ProofRpc {

@@ -99,6 +99,8 @@ const CANDIDATE_RECHECK_MS = 60_000;
 const PROOF_RETRY_MS = 30_000;
 const ORIGIN_RETRY_MS = 5000;
 const FRESH_MS = 3 * 60_000;
+/** What `openPack` answers for a memo it does not have, which is also what it answers for a pack past its two hours. */
+const NO_SUCH_PACK = /no spin transaction found/i;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const obj = (v: unknown): Record<string, unknown> | undefined =>
@@ -526,6 +528,19 @@ export function createPurchaseService(deps: PurchaseDeps) {
     const read = readOpenAnswer(answer.status, answer.body);
     if (read.kind === "waiting") {
       store.opened(p.id, { nextAt: cadence }, at);
+      return;
+    }
+    if (
+      read.kind === "bad" &&
+      p.overdueAt !== null &&
+      answer.status === 400 &&
+      NO_SUCH_PACK.test(String(obj(answer.body)?.error))
+    ) {
+      // Seen on devnet 2 h 23 min after an unopened pack was paid (61/facts-e1-e7.md, E5b): Collector Crypt answers as it
+      // does for a memo it never issued. Asking again cannot open it; a person follows up the refund.
+      store.holdOpening(p.id, "pack-closed-upstream", at);
+      deps.alert("pack-closed", { purchase: p.id, signature: p.signature });
+      store.opened(p.id, { nextAt: cadence, error: "Collector Crypt no longer knows this pack" }, at);
       return;
     }
     if (read.kind === "bad") {
