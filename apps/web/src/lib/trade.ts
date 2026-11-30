@@ -5,11 +5,14 @@ import { MARKETS, type MarketKey, marketOf } from "./markets";
 export type TradeStatus = "requested" | "open" | "closed";
 
 /**
- * A simulated devnet trade: no order exists anywhere. It has three separate states, as a real order would:
- * requested (sent, no price yet), open (filled at an entry price) and closed (exited at an exit price).
+ * The perp trade a Loan paid for. On devnet it is practice (`simulated`): no order exists anywhere. On mainnet it is a real
+ * order on Phoenix, and `phoenix` holds what Phoenix answered. Either has three states: requested (sent, no price yet), open
+ * (filled at an entry price) and closed (exited at an exit price).
  */
 export type SimulatedTrade = {
-  simulated: true;
+  simulated: boolean;
+  /** A real Phoenix trade: the open's signature, its size in lots and Phoenix's liquidation price (USD micro-units). */
+  phoenix?: { signature: string; lots: string; liquidation?: string };
   card: string;
   /** The Loan the trade was made with: a Card can back several Loans, one after another. */
   loanNumber: bigint;

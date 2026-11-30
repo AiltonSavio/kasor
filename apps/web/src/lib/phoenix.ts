@@ -79,7 +79,8 @@ const u32 = (data: number[], at: number) =>
 
 /**
  * Phoenix's register instructions for the Player's wallet, accepted only as exactly what the Player agreed to pay for:
- * `register_trader` of the Player's own main account at 32 positions, paid by the Player, then
+ * `register_trader` of the Player's own main account at 32 positions, paid by the Player (left out by Phoenix for a wallet it
+ * registered earlier), then
  * `set_trader_capabilities_delegated` on that account, which Phoenix's onboarder co-signs when the transaction goes back
  * through `send-register-ixs`. Anything else, such as another account, a bigger one or an extra instruction, is refused.
  */
@@ -89,19 +90,23 @@ export async function phoenixOnboardingInstructions(body: unknown, wallet: Addre
     throw new Error("Phoenix returned no onboarding instructions");
   }
   const account = await phoenixTraderAccount(wallet);
-  const [register, enable, ...extra] = answer.instructions;
+  // A wallet registered earlier gets only the enabling instruction; a new one gets the register first.
+  const [first, second, ...extra] = answer.instructions;
+  const register = second ? first : undefined;
+  const enable = second ?? first;
   const key = (ix: typeof register, i: number) => ix?.keys[i];
   const registerIsTheirs =
-    register?.programId === PHOENIX_PROGRAM &&
-    startsWith(register.data, REGISTER_TRADER) &&
-    key(register, 3)?.pubkey === wallet &&
-    key(register, 3)?.isSigner === true &&
-    key(register, 4)?.pubkey === wallet &&
-    key(register, 5)?.pubkey === account &&
-    u32(register.data, 8) === MAX_POSITIONS &&
-    register.data[16] === 0 &&
-    register.data[17] === 0 &&
-    register.data.length === 18;
+    register === undefined ||
+    (register.programId === PHOENIX_PROGRAM &&
+      startsWith(register.data, REGISTER_TRADER) &&
+      key(register, 3)?.pubkey === wallet &&
+      key(register, 3)?.isSigner === true &&
+      key(register, 4)?.pubkey === wallet &&
+      key(register, 5)?.pubkey === account &&
+      u32(register.data, 8) === MAX_POSITIONS &&
+      register.data[16] === 0 &&
+      register.data[17] === 0 &&
+      register.data.length === 18);
   const enableIsTheirs =
     enable?.programId === PHOENIX_PROGRAM &&
     startsWith(enable.data, SET_TRADER_CAPABILITIES_DELEGATED) &&
@@ -248,4 +253,13 @@ function liquidationMicro(price: MarginValue | undefined, side: Side): bigint | 
   const scale = 10n ** BigInt(decimals - 6);
   const down = BigInt(value) / scale;
   return side === "long" && down * scale !== BigInt(value) ? down + 1n : down;
+}
+
+/** `GET /v1/market/{symbol}/mark-price` in USD micro-units. */
+export function parsePhoenixMarkPrice(body: unknown): bigint {
+  const price = (body as { markPrice?: { price?: unknown } })?.markPrice?.price;
+  if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
+    throw new Error("Phoenix returned no mark price");
+  }
+  return BigInt(Math.round(price * 1_000_000));
 }

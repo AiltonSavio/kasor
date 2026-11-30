@@ -3,6 +3,7 @@ import { AccountRole, address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import {
   parsePhoenixExchange,
+  parsePhoenixMarkPrice,
   phoenixAccountStatus,
   phoenixOnboardingInstructions,
   phoenixPosition,
@@ -12,6 +13,7 @@ import {
 import { phoenixOpenInstructions } from "../src/lib/phoenixOpen";
 import register from "./fixtures/phoenix-build-register-ixs.json";
 import exchangeAnswer from "./fixtures/phoenix-exchange.json";
+import mark from "./fixtures/phoenix-mark-sol.json";
 import fresh from "./fixtures/phoenix-trader-state-fresh.json";
 import trading from "./fixtures/phoenix-trader-state-sol-short.json";
 
@@ -262,5 +264,15 @@ describe("phoenixPosition: the Loan's market in the Player's Phoenix account", (
     expect(() => phoenixPosition({ error: "rate limited" }, "SOL")).toThrow(
       "Phoenix returned no trader state",
     );
+  });
+});
+
+describe("parsePhoenixMarkPrice", () => {
+  it("reads Phoenix's SOL mark price in USD micro-units", () => {
+    expect(parsePhoenixMarkPrice(mark)).toBe(71_010_000n);
+  });
+
+  it("refuses an answer with no price", () => {
+    expect(() => parsePhoenixMarkPrice({ markPrice: {} })).toThrow("Phoenix returned no mark price");
   });
 });
