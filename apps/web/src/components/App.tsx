@@ -19,6 +19,7 @@ import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { saveReceipt } from "@/lib/receipts";
+import { ripAction } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
@@ -46,7 +47,7 @@ export function App({
   initialPackCode?: string;
   view?: "carousel" | "pack";
 } = {}) {
-  const { wallet, openConnect, fundedTick } = useWallet();
+  const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterOnItsWay } = useWallet();
   const router = useRouter();
   const guide = useGuide();
   const ripper = useRip();
@@ -160,10 +161,17 @@ export function App({
     }, 600);
     return () => clearTimeout(t);
   }, [warmPrice, warmCategory]);
-  const price = pack ? BigInt(pack.price) * 1_000_000n : undefined;
-  const afford = balance !== undefined && price !== undefined && balance >= price;
-  const needMore =
-    price !== undefined && balance !== undefined && balance < price ? price - balance : undefined;
+  const action = ripAction({
+    price: pack?.price,
+    hasWallet: wallet !== undefined,
+    balance,
+    leaving,
+    starterOnItsWay,
+  });
+  // The starter funds are on their way until they show in the balance.
+  useEffect(() => {
+    if (starterOnItsWay && balance !== undefined && balance > 0n) setStarterOnItsWay(false);
+  }, [starterOnItsWay, balance, setStarterOnItsWay]);
 
   const ripPackNow = async (chosen: Pack) => {
     if (!wallet) return openConnect();
@@ -217,17 +225,13 @@ export function App({
   };
 
   const rip = {
-    label: pack
-      ? wallet && needMore !== undefined
-        ? `Need ${formatUsdc(needMore)} more`
-        : `Rip · ${formatPrice(pack.price)}`
-      : "Rip",
-    disabled: leaving || (wallet !== undefined && !afford),
+    label: action.label,
+    disabled: action.disabled,
     onRip: ripPackNow,
     hint:
-      wallet && needMore !== undefined ? (
+      action.note === "short" && pack ? (
         <p className="muted pack-hint">
-          This pack costs {pack ? formatPrice(pack.price) : ""}. Your balance is{" "}
+          This pack costs {formatPrice(pack.price)}. Your balance is{" "}
           {balance !== undefined ? formatUsdc(balance) : "unknown"}.
         </p>
       ) : undefined,

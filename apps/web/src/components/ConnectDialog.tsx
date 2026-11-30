@@ -14,7 +14,7 @@ import { useWallet } from "./WalletContext";
 
 /** Connect a wallet: the wallets the browser reports through the wallet standard, then the demo wallet. From any screen. */
 export function ConnectDialog() {
-  const { wallet, chooseWallet, connectOpen, closeConnect, notifyFunded } = useWallet();
+  const { wallet, chooseWallet, connectOpen, closeConnect, notifyFunded, setStarterOnItsWay } = useWallet();
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [devAvailable, setDevAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,19 +60,26 @@ export function ConnectDialog() {
       const { openDemoWallet } = await import("@/lib/wallet/demo");
       const demo = await openDemoWallet();
       chooseWallet(demo);
+      setStarterOnItsWay(true);
       const [usdc, lamports] = await Promise.all([usdcBalance(demo.address), solBalance(demo.address)]);
       if (usdc === 0n && lamports === 0n) {
         const { requestStarterFunds } = await import("@/lib/drip");
         const r = await requestStarterFunds(demo.address);
-        if (!r.ok) setError(r.message);
+        if (!r.ok) {
+          setError(r.message);
+          setStarterOnItsWay(false);
+        }
         notifyFunded();
+      } else {
+        setStarterOnItsWay(false);
       }
     } catch (e) {
+      setStarterOnItsWay(false);
       setError(describeError(e));
     } finally {
       setBusy(false);
     }
-  }, [chooseWallet, notifyFunded]);
+  }, [chooseWallet, notifyFunded, setStarterOnItsWay]);
 
   const rows = walletRows({
     detected: wallets.map((w) => ({ name: w.name, icon: w.icon })),
