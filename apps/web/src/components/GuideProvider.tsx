@@ -373,11 +373,11 @@ export function GuideStory({
       </div>
       <div className="story-actions guide-actions">
         {/* on step 1 Back keeps its place, unseen and out of reach, so Next has the same box on every step */}
-        <button type="button" className="story-back" aria-label="Back" onClick={back} inert={s.index === 0}>
+        <Button variant="quiet" className="story-back" aria-label="Back" onClick={back} inert={s.index === 0}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
-        </button>
+        </Button>
         <Button variant="primary" className="story-next" onClick={next}>
           {last ? "Got it" : "Next"}
         </Button>

@@ -7632,16 +7632,8 @@ dialog.story::backdrop {
 .story-back {
   flex: none;
   margin-left: -14px;
-  display: grid;
-  place-items: center;
   width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--steel);
-  cursor: pointer;
+  padding-inline: 0;
 }
 
 /* the figures (G1 · Spotlit object): one real object under the beam, standing on the vault's floor with a soft reflection */
@@ -8112,13 +8104,13 @@ dialog.story::backdrop {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :is(.story-x, .story-back) {
+  .story-x {
     transition:
       background-color 180ms var(--ease-out),
       color 180ms var(--ease-out);
   }
 
-  :is(.story-x, .story-back):hover {
+  .story-x:hover {
     background-color: rgb(157 177 198 / 0.14);
     color: var(--ice);
   }
