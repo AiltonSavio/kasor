@@ -26,7 +26,7 @@ import { chosenPack } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
-import { purchaseNotice } from "@/lib/purchaseWords";
+import { ripPurchaseMessage } from "@/lib/purchaseWords";
 import { saveReceipt } from "@/lib/receipts";
 import { ripAction } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
@@ -65,7 +65,7 @@ export function App({
   const router = useRouter();
   const guide = useGuide();
   const ripper = useRip();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<string | PackStillOpening>();
   /** A machine's refusal before any payment (sold out, paused); never another error. */
   const [refusal, setRefusal] = useState<string>();
   /** After a pack sold out or paused at Rip: the next pack of its category, offered under the message. */
@@ -245,7 +245,7 @@ export function App({
         }).catch(() => undefined);
         void loadPacks();
       } else {
-        setError(describeError(e));
+        setError(e instanceof PackStillOpening ? e : describeError(e));
         // The rip stopped waiting, the server did not: when it reaches a verdict the page says so.
         if (e instanceof PackStillOpening) {
           void awaitVerdict(e.purchaseId).then((outcome) => {
@@ -264,16 +264,16 @@ export function App({
 
   // A payment in flight or a paid pack not yet opened, as the server knows it: Rip waits for it on every tab and device.
   const pending = purchases?.find((p) => p.locksWallet);
-  const pendingNotice = pending ? purchaseNotice(pending, Date.now()) : undefined;
+  const message = ripPurchaseMessage(pending, error ?? refusal, Date.now());
   const rip = {
     label: action.label,
     disabled: action.disabled || pending !== undefined,
     onRip: ripPackNow,
-    hint: pending ? (
+    hint: message.hint ? (
       <p className="muted pack-hint" aria-live="polite">
-        {pendingNotice?.text ?? "Your last pack is still opening."}
+        {message.hint}
       </p>
-    ) : action.note === "short" && pack ? (
+    ) : !message.error && !pending && action.note === "short" && pack ? (
       <p className="muted pack-hint">
         This pack costs {formatPrice(pack.price)}. Your balance is{" "}
         {balance !== undefined ? formatUsdc(balance) : "unknown"}.
@@ -289,7 +289,7 @@ export function App({
         pack={named}
         loading={packs === undefined && !packsError}
         rip={rip}
-        error={error ?? refusal}
+        error={message.error}
         refusal={refusal}
         offer={
           offer
@@ -329,7 +329,7 @@ export function App({
       }}
       collect={<ShareNotice amount={claimable} expected={shareExpected} />}
       rip={rip}
-      error={error ?? refusal}
+      error={message.error}
       offer={
         offer
           ? {

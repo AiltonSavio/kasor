@@ -109,6 +109,18 @@ describe("reduced motion: a still pack and a plain Open button", () => {
     expect(onHandOver).toHaveBeenCalledTimes(1);
   });
 
+  it("on a device without WebGL, times the quiet wait from payment confirmation", () => {
+    reduce(false);
+    render(props({ stage: "confirming", forceNoWebgl: true }));
+    wait(6000);
+    expect(host.querySelector(".rip3d-progress-label")?.textContent).toBe("Paying for your pack");
+    render(props({ stage: "opening", forceNoWebgl: true }));
+    wait(5999);
+    expect(host.querySelector(".rip3d-line")).toBeNull();
+    wait(1);
+    expect(host.querySelector(".rip3d-line")?.textContent).toBe("Your Card is on its way");
+  });
+
   it("a device without WebGL (motion allowed) still cross-fades to the Card by itself", () => {
     reduce(false);
     const onHandOver = vi.fn();

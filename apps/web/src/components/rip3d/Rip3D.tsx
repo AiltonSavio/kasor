@@ -10,7 +10,7 @@ import type { Rect } from "@/lib/rip3d/handover";
 import { arrivalFrom, packPlace, reflectionOf, ripStage, stageArt, stillPlace } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
-import { LATE_CARD_MS, PAYMENT_LABEL, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
+import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button } from "../Button";
 import { PackFace } from "../PackArt";
@@ -59,7 +59,7 @@ export type Rip3DProps = {
   expectImage?: string;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
-  /** Where the purchase is. While it is "paying" the pack cannot be torn and its dotted line is hidden. None: no purchase (dev). */
+  /** The Pack stays sealed until payment confirmation. No stage means a preview without a purchase. */
   stage?: PurchaseStage;
   /** The paying wallet's name: a real wallet asks the Player to approve, a built-in one pays by itself. */
   walletName?: string;
@@ -123,11 +123,14 @@ export function Rip3D(p: Rip3DProps) {
   const skip = useRef<() => void>(() => {});
   const art = packArtFor(p.price, p.category);
   const cardReady = Boolean(p.card);
+  const paying = !tearableStage(p.stage);
+  // Without WebGL the Pack opens automatically once paid. Its Card can be late too.
+  const waitingForCard = opened || (mode === "fade" && !still && !paying);
   useEffect(() => {
-    if (!opened || cardReady) return;
+    if (!waitingForCard || cardReady) return;
     const timer = setTimeout(() => setTornForMs(LATE_CARD_MS), LATE_CARD_MS);
     return () => clearTimeout(timer);
-  }, [opened, cardReady]);
+  }, [waitingForCard, cardReady]);
   const finished = useRef(false);
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));
   const [vh, setVh] = useState(() => (typeof window === "undefined" ? 844 : window.innerHeight));
@@ -463,7 +466,6 @@ export function Rip3D(p: Rip3DProps) {
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
   // Until the 3D scene is up and the pack has arrived, the flat pack stands in its place; the tear waits for the payment.
-  const paying = !tearableStage(p.stage);
   const stage = ripStage({ mode, sceneReady, arrived, hinting, paying });
   shown.current = stage.scene;
   useLayoutEffect(() => {
@@ -511,7 +513,7 @@ export function Rip3D(p: Rip3DProps) {
   const { line, progress } = ripWords({
     stage: p.stage,
     walletName: p.walletName,
-    hint: stage.hint,
+    action: stage.hint ? "tear" : mode === "3d" && stage.flatPack ? "preparing" : "none",
     cardReady,
     tornForMs,
   });
@@ -598,7 +600,7 @@ export function Rip3D(p: Rip3DProps) {
             <div
               className="rip3d-progress-track"
               role="progressbar"
-              aria-label={PAYMENT_LABEL}
+              aria-label="Pack progress"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(progress.fill * 100)}

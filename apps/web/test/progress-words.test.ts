@@ -40,9 +40,9 @@ function ripLines(): { file: string; text: string }[] {
     undefined,
   ] as const) {
     for (const walletName of ["Phantom", "Demo wallet"]) {
-      for (const hint of [false, true]) {
+      for (const action of ["tear", "preparing", "none"] as const) {
         for (const tornForMs of [null, 0, 6000]) {
-          const { line, progress } = ripWords({ stage, walletName, hint, tornForMs, cardReady: false });
+          const { line, progress } = ripWords({ stage, walletName, action, tornForMs, cardReady: false });
           out.push(line ?? "", progress?.label ?? "");
         }
       }

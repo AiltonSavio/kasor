@@ -106,9 +106,7 @@ describe("the rip screen and its scene's payment gate", () => {
     await render(props({}));
     expect(host.querySelector('[role="progressbar"]')).toBeNull();
     await render(props({ stage: "paying" }));
-    expect(host.querySelector('[role="progressbar"]')?.getAttribute("aria-label")).toBe(
-      "Paying for your pack",
-    );
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute("aria-label")).toBe("Pack progress");
   });
 });
 

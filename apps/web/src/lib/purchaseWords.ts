@@ -3,6 +3,8 @@ import type { PurchaseView } from "./purchaseView";
 
 export type PurchaseList = { network: string; wallet: string; seq: number; purchases: PurchaseView[] };
 
+export const LAST_STILL_OPENING = "Your last pack is still opening.";
+
 const CONFIRMING =
   "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.";
 const CONFIRMED =
@@ -30,6 +32,25 @@ export function purchaseNotice(
   if (!confirmed) return { text: CONFIRMING, signature: undefined };
   const waited = now - (p.acceptedAt ?? p.createdAt) > SHOW_PAYMENT_AFTER_MS;
   return { text: CONFIRMED, signature: waited ? p.signature : undefined };
+}
+
+/** One Pack-screen message after the overlay closes. Only the same Purchase can supersede an unanswered submit. */
+export function ripPurchaseMessage(
+  pending: PurchaseView | undefined,
+  problem: string | { purchaseId: string; message: string } | undefined,
+  now: number,
+): { error?: string; hint?: string } {
+  const notice = pending && purchaseNotice(pending, now);
+  if (typeof problem === "string") {
+    if (problem === LAST_STILL_OPENING && notice) return { hint: notice.text };
+    return { error: problem };
+  }
+  if (problem && (pending?.id !== problem.purchaseId || (!notice && !pending.card))) {
+    return { error: problem.message };
+  }
+  if (notice) return { hint: notice.text };
+  if (pending && !pending.card) return { hint: LAST_STILL_OPENING };
+  return {};
 }
 
 /** A payment in flight, or a paid pack with no Card and no resolution: Your Cards must not invite another Rip. */

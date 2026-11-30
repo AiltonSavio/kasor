@@ -4,7 +4,7 @@ import { ripWords } from "@/lib/rip3d/words";
 const base = {
   stage: "opening" as const,
   walletName: "Demo wallet",
-  hint: false,
+  action: "none" as const,
   cardReady: false,
   tornForMs: null,
 };
@@ -32,12 +32,17 @@ describe("what the Player sees during a rip", () => {
   it.each(["opening", "pricing", "delivered", undefined] as const)(
     "at %s replaces payment progress with just the gesture the Player can make",
     (stage) => {
-      expect(ripWords({ ...base, stage, hint: true })).toEqual({
+      expect(ripWords({ ...base, stage, action: "tear" })).toEqual({
         line: "Swipe across to tear it open, or tap",
       });
-      expect(ripWords({ ...base, stage, hint: false })).toEqual({});
+      expect(ripWords({ ...base, stage, action: "none" })).toEqual({});
     },
   );
+
+  it("keeps the line until the paid Pack is on screen, without still labelling it as paying", () => {
+    expect(ripWords({ ...base, action: "preparing" })).toEqual({ progress: { fill: 1 } });
+    expect(ripWords({ ...base, action: "tear" })).toEqual({ line: "Swipe across to tear it open, or tap" });
+  });
 
   it("after a tear or Open, waits six seconds before saying the Card is on its way", () => {
     expect(ripWords({ ...base, tornForMs: 0 })).toEqual({});
