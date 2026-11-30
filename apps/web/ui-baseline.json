@@ -129,13 +129,13 @@
   "allow": [
     {
       "rule": "tap-target",
-      "screen": "^predict-(event|quote|strikes)-",
+      "screen": "^predict-(event|quote|strikes|up|down)-",
       "match": "info-btn \"More about the least it pays\"",
       "why": "the receipt lines are 30 px apart, so two info buttons on neighbouring lines cannot each take 44 px; a mis-tap only opens the neighbouring explanation (Ailton, 2026-11-29)"
     },
     {
       "rule": "tap-target",
-      "screen": "^predict-strikes-",
+      "screen": "^predict-(strikes|up)-",
       "match": "info-btn \"More about what the bet buys\"",
       "why": "the receipt lines are 30 px apart, so two info buttons on neighbouring lines cannot each take 44 px; a mis-tap only opens the neighbouring explanation (Ailton, 2026-11-29)"
     },
