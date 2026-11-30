@@ -23,6 +23,9 @@ describe("the Borrow ticket address", () => {
   it("opens Predictions without a market while the open markets are being read", () => {
     roundTrip({ tab: "predictions", side: "yes" });
   });
+  it("remembers an opened market before a side is chosen", () => {
+    roundTrip({ tab: "predictions", market: pm });
+  });
   it("defaults each unknown choice independently", () => {
     expect(parse("tab=nope&market=BTC&side=short")).toEqual({ tab: "perps", market: "BTC", side: "short" });
     expect(parse("market=constructor&side=yes")).toEqual({ tab: "perps", market: "SOL", side: "long" });

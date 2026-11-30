@@ -1,145 +1,280 @@
 "use client";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
-import { formatOwed, formatUsdc } from "@/lib/money";
-import { type Market, marketQuote, type PmPick, type PmSide } from "@/lib/pm/market";
-import type { TicketSelection } from "@/lib/ticketAddress";
+import { formatExact, formatOwed, formatUsdc } from "@/lib/money";
+import { type Market, marketQuote, type PmPick, yesPrice } from "@/lib/pm/market";
+import { defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
+import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
+import { InfoTail } from "./InfoTail";
+import { PinnedBar } from "./PinnedBar";
+import { AnswerKey, MarketRow } from "./PredictionPanel";
+import { SkLine } from "./Skeletons";
+
+type Selection = Extract<TicketSelection, { tab: "predictions" }>;
+type Feed = { markets: Market[]; closed?: string[] };
+const label = { yes: "Yes", no: "No" };
+const cents = (price: number) => `${(price * 100).toFixed(1)}¢`;
+
+function useMarkets(fixture?: Market[]) {
+  const [feed, setFeed] = useState<Feed>();
+  const [failed, setFailed] = useState(false);
+  const retryNow = useRef<() => void>(undefined);
+  useEffect(() => {
+    if (fixture) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let reading = false;
+    async function refresh() {
+      if (reading) return;
+      reading = true;
+      clearTimeout(timer);
+      try {
+        const res = await fetch("/api/pm/markets", { signal: controller.signal, cache: "no-store" });
+        if (!res.ok) throw new Error();
+        const data: Feed = await res.json();
+        if (!controller.signal.aborted) {
+          setFeed(data);
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      } finally {
+        reading = false;
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 10_000);
+      }
+    }
+    retryNow.current = () => {
+      void refresh();
+    };
+    void refresh();
+    return () => {
+      retryNow.current = undefined;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [fixture]);
+  return {
+    feed: fixture ? { markets: fixture } : feed,
+    failed,
+    retry: () => retryNow.current?.(),
+  };
+}
 
 export function PmMarkets({
   selection,
   onSelect,
   amount,
+  amountArea,
+  now,
   deadline,
   fee,
+  deadlineInfo,
+  busy,
   disabled,
   onBuy,
+  onBackToPerps,
+  fixture,
 }: {
-  selection: Extract<TicketSelection, { tab: "predictions" }>;
-  onSelect: (next: Extract<TicketSelection, { tab: "predictions" }>) => void;
+  selection: Selection;
+  onSelect: (next: Selection) => void;
   amount?: bigint;
+  amountArea: ReactNode;
+  now: number;
   deadline?: bigint;
   fee?: bigint;
+  deadlineInfo: (split?: ReactNode) => ReactNode;
+  busy: boolean;
   disabled: boolean;
   onBuy: (pick: PmPick) => void;
+  onBackToPerps: () => void;
+  fixture?: Market[];
 }) {
-  const [feed, setFeed] = useState<{ markets: Market[]; closed?: string[] }>();
-  const markets = feed?.markets;
-  const [error, setError] = useState(false);
+  const { feed, failed, retry } = useMarkets(fixture);
+  const [closedNotice, setClosedNotice] = useState(false);
+  const markets = feed?.markets.filter((m) => m.end > now && !m.winner);
   const { market: selected, side } = selection;
+  const market = markets?.find((m) => m.market === selected);
+  const missing = !!markets && !!selected && !market;
+  const lastMarket = useRef<string>(undefined);
+  const closed =
+    missing &&
+    (lastMarket.current === selected ||
+      feed?.closed?.includes(selected) ||
+      feed?.markets.some((m) => m.market === selected));
   useEffect(() => {
-    const controller = new AbortController();
-    async function refresh() {
-      try {
-        const res = await fetch("/api/pm/markets", { signal: controller.signal, cache: "no-store" });
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        if (!controller.signal.aborted) {
-          setFeed(data);
-          setError(false);
-        }
-      } catch {
-        if (!controller.signal.aborted) setError(true);
-      }
+    if (market) lastMarket.current = market.market;
+    if (missing) {
+      setClosedNotice(!!closed);
+      onSelect(defaultPredictions);
     }
-    void refresh();
-    const id = setInterval(refresh, 10000);
-    return () => {
-      controller.abort();
-      clearInterval(id);
-    };
-  }, []);
-  const closed = !!selected && feed?.closed?.includes(selected);
-  const market = markets?.find((m) => m.market === selected) ?? (closed ? undefined : markets?.[0]);
-  useEffect(() => {
-    if (market && market.market !== selected) onSelect({ tab: "predictions", market: market.market, side });
-  }, [market, selected, side, onSelect]);
-  if (error) return <p role="status">Markets could not be read. Trying again shortly.</p>;
-  if (closed)
+  }, [market, missing, closed, onSelect]);
+
+  const error = failed && (
+    <div className="predict-list">
+      <p role="alert">
+        {feed ? "We could not refresh the market prices." : "We could not load the markets."}
+      </p>
+      <Button size="small" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+  if (!feed && failed) return error;
+  if (!feed)
     return (
-      <div className="predict-detail">
-        <p role="status">
-          Your selected market has closed.{" "}
-          {markets?.length ? "Select another market." : "No open Kasor markets."}
-        </p>
-        {markets?.map((m) => (
-          <Button key={m.market} onClick={() => onSelect({ ...selection, market: m.market })}>
-            {m.title}
-          </Button>
-        ))}
+      <section aria-busy="true" aria-label="Loading markets" className="predict-list">
+        <h2 className="predict-heading">
+          <span className="visually-hidden">Loading markets</span>
+          <SkLine width="8em" />
+        </h2>
+        <ul className="predict-rows" aria-hidden="true">
+          {["78%", "64%", "85%"].map((width) => (
+            <li className="predict-row" key={width}>
+              <div className="predict-row-main">
+                <SkLine width={width} />
+                <SkLine width="45%" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  if (!market)
+    return (
+      <div className="predict-list">
+        {error}
+        {(closed || closedNotice) && <p role="status">Your selected market has closed.</p>}
+        {markets?.length ? (
+          <>
+            <h2 className="predict-heading">Choose a market</h2>
+            <ul className="predict-rows">
+              {markets.map((m) => (
+                <MarketRow
+                  key={m.market}
+                  title={m.title}
+                  disabled={busy}
+                  onSelect={() => {
+                    setClosedNotice(false);
+                    onSelect({ tab: "predictions", market: m.market });
+                  }}
+                >
+                  <span className="predict-row-meta">
+                    <span className="predict-chip">Closes {formatDeadline(BigInt(m.end))}</span>
+                    <span className="predict-price tone-profit">Yes {cents(yesPrice(m, now))}</span>
+                  </span>
+                </MarketRow>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            <p>No markets are open.</p>
+            <Button size="small" onClick={onBackToPerps}>
+              Back to Perps
+            </Button>
+          </>
+        )}
       </div>
     );
-  if (!market) return <p role="status">{markets ? "No open Kasor markets." : "Reading markets…"}</p>;
-  const now = Math.floor(Date.now() / 1000);
-  const quote = (s: PmSide) => {
-    try {
-      return marketQuote(market, s, Number(amount), now);
-    } catch {
-      return undefined;
+  const yes = yesPrice(market, now);
+  const terms = (() => {
+    if (side && amount !== undefined) {
+      try {
+        return marketQuote(market, side, Number(amount), now);
+      } catch {
+        return undefined;
+      }
     }
-  };
-  const quotes = { yes: quote("yes"), no: quote("no") };
-  const terms = quotes[side];
+  })();
   return (
-    <section className="predict-detail pm-markets" aria-label="Prediction">
-      <label className="pm-market-label">
-        Market{" "}
-        <select value={market.market} onChange={(e) => onSelect({ ...selection, market: e.target.value })}>
-          {markets?.map((m) => (
-            <option key={m.market} value={m.market}>
-              {m.title}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p>Market closes {formatDeadline(BigInt(market.end))}. Kasor posts the result after close.</p>
-      <div className="ticket-actions">
-        {(["yes", "no"] as const).map((s) => (
-          <Button
-            size="chip"
-            selected={s === side}
-            key={s}
-            onClick={() => onSelect({ ...selection, market: market.market, side: s })}
-          >
-            {s.toUpperCase()} {quotes[s] ? `${(100 * quotes[s].price).toFixed(1)}¢` : ""}
-          </Button>
-        ))}
+    <section className="predict-detail pm-markets" aria-label="Predictions">
+      {error}
+      <div className="predict-nav">
+        <Button
+          variant="quiet"
+          size="text"
+          className="predict-back"
+          disabled={busy}
+          onClick={() => onSelect(defaultPredictions)}
+        >
+          ‹ All markets
+        </Button>
       </div>
-      {terms && (
-        <p>
-          Estimated payout if {side.toUpperCase()} wins <strong>{formatUsdc(BigInt(terms.payout))}</strong>.
-          Swap fee {formatUsdc(BigInt(terms.fee))} included. Minimum payout{" "}
-          {formatUsdc(BigInt(terms.minimum))}. A loss pays $0.
-        </p>
+      <div className="predict-outcomes">
+        <h2 className="predict-question">{market.title}</h2>
+        <p className="predict-subline">Closes {formatDeadline(BigInt(market.end))}</p>
+        <fieldset className="answer-keys" aria-label="Your answer">
+          {(["yes", "no"] as const).map((s) => (
+            <AnswerKey
+              key={s}
+              label={label[s]}
+              price={cents(s === "yes" ? yes : 1 - yes)}
+              on={side === s}
+              disabled={busy}
+              onClick={() => onSelect({ ...selection, side: s })}
+            />
+          ))}
+        </fieldset>
+      </div>
+      {side && (
+        <>
+          {amountArea}
+          <div className="predict-receipt" aria-live="polite">
+            {terms ? (
+              <p className="receipt-big">
+                <BetPayout
+                  label={label[side]}
+                  payout={BigInt(terms.payout)}
+                  minimum={BigInt(terms.minimum)}
+                />
+              </p>
+            ) : (
+              amount !== undefined && <p role="status">A payout is unavailable for this amount.</p>
+            )}
+            {deadline !== undefined && (
+              <p className="receipt-line">
+                <InfoTail
+                  text={`${terms && fee !== undefined ? `Fee ${formatOwed(BigInt(terms.fee) + fee)} · ` : ""}Repay by ${formatDeadline(deadline)}`}
+                >
+                  {deadlineInfo(
+                    terms && fee !== undefined && (
+                      <span>
+                        The swap fee of {formatExact(BigInt(terms.fee))} comes out of the bet. The borrow fee
+                        of {formatExact(fee)} is added to your Loan.{" "}
+                      </span>
+                    ),
+                  )}
+                </InfoTail>
+              </p>
+            )}
+            {deadline !== undefined && BigInt(market.end) > deadline && (
+              <p className="receipt-line">Your Loan is due before this market closes.</p>
+            )}
+          </div>
+          <PinnedBar className="ticket-bar">
+            <div className="ticket-actions single">
+              <Button
+                variant="primary"
+                className="place-bet"
+                disabled={disabled || failed || !terms}
+                onClick={() =>
+                  terms &&
+                  onBuy({
+                    market: market.market,
+                    side,
+                    minimum: terms.minimum,
+                    title: market.title,
+                    end: market.end,
+                  })
+                }
+              >
+                {amount !== undefined ? `Place bet · ${formatUsdc(amount)}` : "Place bet"}
+              </Button>
+            </div>
+          </PinnedBar>
+        </>
       )}
-      {deadline && (
-        <p>
-          Repay by {formatDeadline(deadline)}
-          {fee !== undefined && amount !== undefined
-            ? ` · Borrow fee ${formatOwed(fee)} · Owed ${formatOwed(amount + fee)}`
-            : ""}
-          .{" "}
-          {BigInt(market.end) > deadline
-            ? "Your Loan is due before this market closes."
-            : "The market result does not extend your Loan."}
-        </p>
-      )}
-      <Button
-        variant="primary"
-        disabled={disabled || !terms}
-        onClick={() =>
-          terms &&
-          onBuy({
-            market: market.market,
-            side,
-            minimum: terms.minimum,
-            title: market.title,
-            end: market.end,
-          })
-        }
-      >
-        Borrow and buy {side.toUpperCase()}
-      </Button>
     </section>
   );
 }

@@ -47,6 +47,7 @@ import { CONNECTION_LOST, GENERIC_FAILURE, NETWORK_BUSY } from "@/lib/rpcRetry";
 import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait";
 import { saleOffer } from "@/lib/sale";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
+import type { TicketSelection } from "@/lib/ticketAddress";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
@@ -153,6 +154,41 @@ const devBet: StoredBet = {
   result: "yes",
 };
 
+function PmTicketFixture() {
+  const now = Date.UTC(2026, 10, 27, 12) / 1000;
+  const market = {
+    market: "So11111111111111111111111111111111111111112",
+    title: "Will the first finalized slot after close be even?",
+    start: now - 11259,
+    last: now - 2283,
+    end: now + 32000,
+    liquidity: 301294.84713592025,
+    yes: 27753913.333161183,
+    no: 17506341.148593873,
+    winner: 0,
+    creator: "fixture",
+    mint: "fixture",
+  };
+  const [selection, onSelect] = useState<TicketSelection>({
+    tab: "predictions",
+    market: market.market,
+    side: "yes",
+  });
+  return (
+    <TradeTicket
+      reveal={{ ...reveal, buyback: 26_350_000n, buybackEndsAt: new Date((now + 12 * 3600) * 1000) }}
+      limits={SPEC_LIMITS}
+      busy={false}
+      error={undefined}
+      onBorrow={() => {}}
+      onBack={() => {}}
+      pmFixture={{ markets: [market], now: BigInt(now) }}
+      selection={selection}
+      onSelect={onSelect}
+    />
+  );
+}
+
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
   if (process.env.NODE_ENV === "production") notFound();
@@ -248,6 +284,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
+  if (name === "pm-ticket") return <PmTicketFixture />;
   if (name === "ticket") {
     return (
       <TradeTicket
