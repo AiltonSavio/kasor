@@ -55,15 +55,13 @@ describe("the prediction ticket asks a question and answers with keys (round 19,
     ).toHaveLength(2);
     expect(html).not.toContain('class="stat-tile');
     expect(css).toMatch(/\.answer-keys \{\s*display: grid;/);
-    expect(css).toMatch(
-      /\.outcome-btn\.answer-key \{[^}]*border-radius: var\(--radius-pill\);[^}]*box-shadow:/,
-    );
+    expect(css).toMatch(/\.outcome-btn\.answer-key \{[^}]*border-radius: var\(--radius-button\);/);
   });
 
   it("before a pick the receipt asks for one and Place bet waits", () => {
     const words = text(ticket());
     expect(words).toContain("Pick Harbor Gulls or Ridge Wolves");
-    expect(ticket()).toMatch(/<button type="button" class="btn primary btn-place" disabled="">/);
+    expect(ticket()).toMatch(/<button type="button" class="btn primary place-bet" disabled="">/);
   });
 
   it("before a pick there is no amount: no field, chips, slider, 'You bet', nor an amount on the button (phone test defect 8)", () => {

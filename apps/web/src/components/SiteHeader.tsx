@@ -7,6 +7,7 @@ import { PRODUCT_NAME } from "@/lib/brand";
 import { cardsIcon } from "@/lib/cardsIcon";
 import { CARDS, HOME } from "@/lib/routes";
 import { AccountMenu } from "./AccountMenu";
+import { Button, buttonClass } from "./Button";
 import { IconSvg } from "./CategoryGlyph";
 import { Seal } from "./Seal";
 import { useWallet } from "./WalletContext";
@@ -25,30 +26,30 @@ export function SiteHeader({ action }: { action?: ReactNode } = {}) {
       </Link>
       {holding ? (
         <span className="links" aria-hidden="true">
-          <span className="header-cards header-hold">
+          <span className={buttonClass({ size: "chip", className: "header-cards header-hold" })}>
             <IconSvg className="header-cards-icon" size={16} id="slab" shapes={cardsIcon()} />
             Your Cards
           </span>
         </span>
       ) : headerHasCards(wallet) ? (
         <nav className="links" aria-label="Sections">
-          <Link href={CARDS} className="header-cards">
+          <Button href={CARDS} size="chip" className="header-cards">
             <IconSvg className="header-cards-icon" size={16} id="slab" shapes={cardsIcon()} />
             Your Cards
-          </Link>
+          </Button>
         </nav>
       ) : (
         <span className="links" />
       )}
       {action}
       {holding ? (
-        <span className="pill header-hold" aria-hidden="true" />
+        <span className={buttonClass({ size: "chip", className: "header-hold" })} aria-hidden="true" />
       ) : pillAction(wallet) === "account" && wallet ? (
         <AccountMenu address={wallet.address} />
       ) : (
-        <button type="button" className="pill" onClick={openConnect} aria-haspopup="dialog">
+        <Button size="chip" onClick={openConnect} aria-haspopup="dialog">
           Connect wallet
-        </button>
+        </Button>
       )}
     </header>
   );

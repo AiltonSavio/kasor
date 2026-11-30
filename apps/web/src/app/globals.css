@@ -27,6 +27,11 @@
   --font: var(--font-sans), system-ui, sans-serif;
   --font-display: var(--font-serif), "Times New Roman", serif;
   --radius-pill: 999px;
+  /* the family of buttons, chips and segmented controls (ticket 48) */
+  --radius-button: 10px;
+  --charcoal: #1b2129;
+  --oxblood: #3b1a18;
+  --oxblood-ink: #f1b8af;
   /* the chips row over the home carousel; 0 wherever a carousel has none */
   --chips-h: 0px;
   --radius-tile: 16px;
@@ -73,37 +78,98 @@ ul {
   margin: 0;
 }
 
-/* ---- buttons ---- */
-.btn,
-.pill {
+/* ---- buttons: the one family (ticket 48, direction B "Flat brass") ----
+   Drawn only by components/Button.tsx. Flat fills, 10 px corners, no border, no gradient, no shadow. A new button is a
+   variant or a size of this block, never a class of its own elsewhere (test/button-family.test.ts fails on one). */
+/* button-family:start */
+.btn {
+  --btn-fill: var(--charcoal);
+  --btn-fill-pressed: #232b35;
+  --btn-fill-disabled: #22272e;
+  --btn-ink: var(--ivory);
+  --btn-ink-disabled: var(--steel);
   font-family: var(--font);
   font-weight: 700;
   font-size: 18px;
   line-height: 1.1;
   min-height: 56px;
   padding: 6px 18px;
-  border-radius: var(--radius-pill);
-  border: 2px solid var(--ink);
-  background: transparent;
-  color: var(--ink);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--btn-fill);
+  color: var(--btn-ink);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   text-decoration: none;
   transition:
     transform var(--dur-quick) var(--ease-out),
     opacity 160ms var(--ease-out),
     background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
     color 160ms var(--ease-out);
 }
 
-.pill {
-  min-height: 44px;
-  font-size: 15px;
+.btn.primary {
+  --btn-fill: var(--brass-pale);
+  --btn-fill-pressed: var(--brass);
+  --btn-fill-disabled: color-mix(in srgb, var(--brass-pale) 36%, var(--ground));
+  --btn-ink: var(--on-accent);
+  --btn-ink-disabled: color-mix(in srgb, var(--on-accent) 70%, var(--brass-pale));
+  min-height: 64px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.btn.destructive {
+  min-height: 48px;
+  font-size: 17px;
+  --btn-fill: var(--oxblood);
+  --btn-fill-pressed: #2b1210;
+  --btn-fill-disabled: color-mix(in srgb, var(--oxblood) 50%, var(--ground));
+  --btn-ink: var(--oxblood-ink);
+  --btn-ink-disabled: color-mix(in srgb, var(--oxblood-ink) 50%, var(--ground));
+}
+
+/* the two position colours of a Long and a Short, flat */
+.btn.up {
+  --btn-fill: var(--long);
+  --btn-fill-pressed: #34914a;
+  --btn-fill-disabled: color-mix(in srgb, var(--long) 40%, var(--ground));
+  --btn-ink: #fff;
+  --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--long));
+}
+
+.btn.down {
+  --btn-fill: var(--short);
+  --btn-fill-pressed: #c4434d;
+  --btn-fill-disabled: color-mix(in srgb, var(--short) 40%, var(--ground));
+  --btn-ink: #fff;
+  --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--short));
+}
+
+.btn.up,
+.btn.down {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* words with no box: brass on the ground */
+.btn.quiet {
+  --btn-fill: transparent;
+  --btn-fill-pressed: rgb(230 201 138 / 0.1);
+  --btn-fill-disabled: transparent;
+  --btn-ink: var(--brass-pale);
+  --btn-ink-disabled: var(--steel);
+  min-height: 48px;
+  font-size: 17px;
   font-weight: 600;
-  white-space: nowrap;
+}
+
+.btn.compact {
+  min-height: 48px;
+  font-size: 17px;
 }
 
 .btn.small {
@@ -113,24 +179,51 @@ ul {
   font-weight: 600;
 }
 
-/* a 44px target around the 40px button: the inset starts inside its 2px border */
-.btn.small::after {
+/* a 44px target around the 40px button */
+.btn.small::after,
+.btn.chip::after {
   content: "";
   position: absolute;
   inset: -4px 0;
 }
 
-.btn.primary {
-  background: linear-gradient(180deg, var(--brass-pale), var(--brass));
-  border-color: var(--brass);
-  color: var(--on-accent);
-  min-height: 64px;
-  font-size: 22px;
-  font-weight: 800;
+/* a chip: a control of a row (the pack categories, the header's Your Cards and wallet) */
+.btn.chip {
+  position: relative;
+  display: inline-flex;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn.chip.on {
+  --btn-fill: var(--brass-pale);
+  --btn-fill-pressed: var(--brass);
+  --btn-ink: var(--on-accent);
+}
+
+/* a line of words inside a row (Skip, Try again, Show all): as wide as its words, a 44px target */
+.btn.text {
+  position: relative;
+  display: inline-flex;
+  width: auto;
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.btn.text::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
 }
 
 .btn.two-line {
   flex-direction: column;
+  gap: 0;
 }
 
 .btn .sub {
@@ -139,13 +232,41 @@ ul {
   margin-top: 2px;
 }
 
-.btn:disabled {
-  opacity: 0.55;
+.btn:active:not(:disabled) {
+  background: var(--btn-fill-pressed);
+}
+
+/* disabled is the same fill, dimmed, so a brass button still reads as the primary one */
+.btn:disabled:not([aria-busy="true"], :has(> .btn-spinner)) {
+  background: var(--btn-fill-disabled);
+  color: var(--btn-ink-disabled);
   cursor: default;
 }
 
+/* pending: the same fill and ink, a small ring turning left of the label; the button keeps its size */
+.btn[aria-busy="true"],
+.btn:has(> .btn-spinner) {
+  cursor: progress;
+}
+
+.btn-spinner {
+  flex: none;
+  animation: btn-spin 800ms linear infinite;
+}
+
+@keyframes btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-spinner {
+    animation-duration: 2400ms;
+  }
+}
+
 .btn:focus-visible,
-.pill:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 3px;
@@ -154,6 +275,7 @@ a:focus-visible {
 .btn.primary:focus-visible {
   outline-color: var(--ink);
 }
+/* button-family:end */
 
 .error {
   color: var(--error);
@@ -572,16 +694,6 @@ a:focus-visible {
   font-size: 14px;
 }
 
-.chip {
-  background: transparent;
-  border: 1.5px solid var(--ink);
-  border-radius: var(--radius-pill);
-  padding: 4px 12px;
-  font-weight: 600;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
 .facts {
   margin: 16px 0 0;
   display: grid;
@@ -657,15 +769,6 @@ a.btn {
 .numbers .muted {
   font-size: 15px;
   font-weight: 500;
-}
-
-.chip.amber {
-  background: var(--amber);
-  color: var(--on-accent);
-  border-color: var(--amber);
-  font-size: 26px;
-  font-weight: 800;
-  padding: 6px 22px;
 }
 
 .steps-trade {
@@ -777,31 +880,6 @@ a.btn {
   gap: 4px;
 }
 
-.link-btn {
-  position: relative;
-  font-family: var(--font);
-  font-weight: 500;
-  font-size: 15px;
-  color: var(--ink);
-  background: none;
-  border: 0;
-  padding: 10px 8px;
-  cursor: pointer;
-  border-radius: 8px;
-}
-
-.link-btn:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 2px;
-}
-
-/* 39px tall with its padding: 2.5px more above and below makes a 44px target */
-.link-btn::after {
-  content: "";
-  position: absolute;
-  inset: -2.5px 0;
-}
-
 .packs-main {
   flex: 1;
   display: flex;
@@ -853,57 +931,20 @@ a.btn {
   box-sizing: border-box;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 38px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: rgb(17 22 28 / 0.88);
-  color: var(--ink);
-  font: 600 14px / 1 var(--font);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    transform var(--dur-press) var(--ease-out),
-    border-color 160ms var(--ease-out),
-    background-color 160ms var(--ease-out),
-    color 160ms var(--ease-out);
-}
-
 .chip-glyph {
   flex: none;
   color: var(--steel);
   transition: color 160ms var(--ease-out);
 }
 
-.chip.on {
-  border-color: rgb(255 236 190 / 0.45);
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(110 70 0 / 0.22)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  color: #1a1206;
-}
-
-.chip.on .chip-glyph {
+.btn.chip.on .chip-glyph {
   color: #3d2a08;
-}
-
-.chip:active {
-  transform: scale(0.97);
-}
-
-.chip:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: 2px;
 }
 
 .sk-chip {
   display: inline-block;
-  height: 38px;
-  border-radius: var(--radius-pill);
+  height: 40px;
+  border-radius: var(--radius-button);
 }
 
 .chip-empty {
@@ -1338,15 +1379,6 @@ a.btn {
 .btn.rip {
   width: 100%;
   margin-top: 6px;
-  border: 1px solid rgb(255 236 190 / 0.45);
-  border-radius: 20px;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(110 70 0 / 0.22)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    inset 0 -2px 0 rgb(80 55 10 / 0.35),
-    0 8px 22px rgb(0 0 0 / 0.55);
 }
 
 .pack-hint {
@@ -1471,7 +1503,7 @@ html.dialog-open {
   height: 44px;
   margin-right: -10px;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -1856,7 +1888,7 @@ html.dialog-open {
   font-size: 17px;
 }
 
-.b-actions .link-btn {
+.b-actions .btn.text {
   justify-self: center;
 }
 
@@ -1932,24 +1964,9 @@ html.dialog-open {
     font-size: 17px;
   }
 
-  .site-header .link-btn {
-    font-size: 14px;
-    padding: 10px 6px;
-    white-space: nowrap;
-  }
-
-  .site-header .pill {
-    position: relative;
+  .site-header .btn.chip {
     font-size: 13px;
-    padding: 6px 12px;
-    min-height: 40px;
-  }
-
-  /* a 44px target around the 40px pill: the inset starts inside its 2px border */
-  .site-header .pill::after {
-    content: "";
-    position: absolute;
-    inset: -4px 0;
+    padding: 0 12px;
   }
 }
 
@@ -2019,10 +2036,6 @@ html.dialog-open {
   margin-right: 12px;
 }
 
-.site-header .link-btn {
-  text-decoration: none;
-}
-
 .site-foot {
   max-width: 1200px;
   margin: 0 auto;
@@ -2056,6 +2069,11 @@ html.dialog-open {
   font-weight: 800;
   font-size: 20px;
   margin-top: 8px;
+}
+
+/* a quiet text button that starts a line sits on the text edge, its tap padding hanging outside */
+p > .btn.text:first-child {
+  margin-left: -8px;
 }
 
 .terms-list {
@@ -2205,7 +2223,7 @@ html.dialog-open {
   width: 44px;
   height: 44px;
   margin-left: -10px;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   color: var(--ink);
 }
 
@@ -2768,7 +2786,7 @@ body:has(.pinned-bar) {
   z-index: 5;
 }
 
-.action-bar .link-btn {
+.action-bar .btn.text {
   justify-self: center;
 }
 
@@ -3286,9 +3304,9 @@ body:has(.pinned-bar) {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--tile);
-  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-button);
+  border: 0;
+  background: var(--charcoal);
 }
 
 .seg-c {
@@ -3297,7 +3315,7 @@ body:has(.pinned-bar) {
   min-height: 40px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   background: transparent;
   color: var(--ink);
   font-family: var(--font);
@@ -3318,7 +3336,7 @@ body:has(.pinned-bar) {
 }
 
 .seg-c.on {
-  background: #fbf3e6;
+  background: var(--brass-pale);
   color: var(--on-accent);
 }
 
@@ -3337,38 +3355,6 @@ body:has(.pinned-bar) {
   color: var(--muted);
   font-weight: 600;
   font-size: 12px;
-}
-
-.btn-long,
-.btn-short {
-  min-height: 56px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  color: #fff;
-  font-family: var(--font);
-  font-weight: 800;
-  font-size: 22px;
-  cursor: pointer;
-}
-
-.btn-long {
-  background: var(--long);
-}
-
-.btn-short {
-  background: var(--short);
-}
-
-.btn-long:disabled,
-.btn-short:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.btn-long:focus-visible,
-.btn-short:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 3px;
 }
 
 /* ---- the trade ticket (direction C) ---- */
@@ -3488,9 +3474,9 @@ body:has(.pinned-bar) {
   gap: 4px;
   justify-items: start;
   padding: 10px 12px;
-  border: 1px solid var(--tile-line);
-  border-radius: 14px;
-  background: var(--tile);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--charcoal);
   color: var(--ink);
   font-family: var(--font);
   text-align: left;
@@ -3504,9 +3490,8 @@ body:has(.pinned-bar) {
 }
 
 .market-chip.on {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
-  background: #232328;
+  box-shadow: 0 0 0 1.5px var(--brass-pale);
+  background: #232b35;
 }
 
 .market-logo {
@@ -3626,28 +3611,11 @@ body:has(.pinned-bar) {
   gap: 8px;
 }
 
-.quick-pick {
+.btn.chip.quick-pick {
+  flex-direction: column;
   min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--tile-line);
-  border-radius: var(--radius-pill);
-  background: var(--tile);
-  color: var(--ink);
-  font-family: var(--font);
-  font-weight: 700;
   font-size: 16px;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-press) var(--ease-out),
-    border-color var(--dur-press) var(--ease-out),
-    color var(--dur-press) var(--ease-out),
-    opacity 160ms var(--ease-out),
-    transform var(--dur-quick) var(--ease-out);
-}
-
-.quick-pick:disabled {
-  opacity: 0.5;
-  cursor: default;
+  font-weight: 700;
 }
 
 .amount-note {
@@ -4307,35 +4275,6 @@ body:has(.pinned-bar) {
   }
 }
 
-.btn-quiet {
-  width: 100%;
-  min-height: 48px;
-  border: 1px solid var(--tile-line);
-  border-radius: var(--radius-pill);
-  background: var(--tile);
-  color: var(--ink);
-  font-family: var(--font);
-  font-weight: 700;
-  font-size: 17px;
-  cursor: pointer;
-}
-
-.btn-quiet:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.btn-quiet:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 3px;
-}
-
-.quick-pick.on {
-  border-color: var(--ink);
-  background: #fbf3e6;
-  color: var(--on-accent);
-}
-
 .amount-slider {
   --fill: 0%;
   width: 100%;
@@ -4662,30 +4601,11 @@ body:has(.pinned-bar) {
   transition: opacity 200ms var(--ease-out);
 }
 
-.rip3d-skip {
+.btn.rip3d-skip {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
   right: 14px;
   min-width: 64px;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 10px;
-  background: #1b2129;
-  color: var(--ivory);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.rip3d-skip:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.rip3d-skip:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 2px;
 }
 
 /* reduced motion: the still pack's plain Open, where the Rip button stood */
@@ -5022,22 +4942,14 @@ body:has(.pinned-bar) {
   margin-top: 10px;
 }
 
-.predict-back {
-  position: relative;
+.btn.predict-back {
   justify-self: start;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--font);
-  font-weight: 700;
-  font-size: 15px;
-  cursor: pointer;
+  min-height: 0;
+  padding: 6px 0;
 }
 
-.predict-back::after {
-  content: "";
-  position: absolute;
-  inset: -7px 0;
+.btn.predict-back::after {
+  inset: -9px 0;
 }
 
 .predict-outcomes,
@@ -5082,7 +4994,7 @@ body:has(.pinned-bar) {
   min-height: 72px;
   padding: 8px 10px;
   border: 1px solid var(--tile-line);
-  border-radius: 20px;
+  border-radius: var(--radius-button);
   background: var(--tile);
   color: var(--ink);
   font-family: var(--font);
@@ -5147,34 +5059,11 @@ body:has(.pinned-bar) {
   grid-template-columns: 1fr;
 }
 
-/* Place bet: the one primary action of a prediction, in brushed brass like Rip (round 19) */
-.btn.primary.btn-place {
+/* Place bet: the one primary action of a prediction, full width */
+.btn.primary.place-bet {
   width: 100%;
   min-height: 60px;
-  border: 1px solid rgb(255 236 190 / 0.45);
-  border-radius: 20px;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(110 70 0 / 0.22)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    inset 0 -2px 0 rgb(80 55 10 / 0.35),
-    0 8px 22px rgb(0 0 0 / 0.55);
   font-size: 21px;
-}
-
-.btn.primary.btn-place:disabled {
-  border-color: var(--tile-line);
-  background: var(--tile);
-  box-shadow: none;
-  color: var(--muted);
-  opacity: 1;
-  cursor: default;
-}
-
-.btn-place:focus-visible {
-  outline: 3px solid var(--amber);
-  outline-offset: 3px;
 }
 
 /* The ticket column shows the list or the event, never both, at every width: Predictions keeps the Perps page layout (round 20). */
@@ -5377,25 +5266,10 @@ body:has(.pinned-bar) {
   box-shadow: inset 0 0 0 2px var(--brass);
 }
 
-/* Your Cards: a solid chip, so it reads over the spotlight art behind the header */
+/* Your Cards: a chip (components/Button.tsx); only its icon gap is its own */
 .site-header .header-cards {
-  display: inline-flex;
-  align-items: center;
   gap: 7px;
-  min-height: 40px;
-  padding: 6px 14px 6px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: rgb(17 22 28 / 0.88);
-  backdrop-filter: blur(8px);
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-  transition:
-    transform var(--dur-press) var(--ease-out),
-    border-color 160ms var(--ease-out);
+  padding: 0 14px 0 12px;
 }
 
 .header-cards-icon {
@@ -5403,31 +5277,17 @@ body:has(.pinned-bar) {
   flex: none;
 }
 
-.site-header .header-cards:active {
-  transform: scale(0.97);
-}
-
-@media (hover: hover) {
-  .site-header .header-cards:hover {
-    border-color: var(--steel);
-  }
-}
-
 /* Until the app knows whether a remembered wallet comes back, Your Cards and the wallet button are held. The page knows
    before the app does (the script in the body, lib/walletHint): the held controls are drawn as what they become, so nothing
    in the header changes when the app starts. */
 .site-header .header-hold {
-  display: inline-flex;
-  align-items: center;
   pointer-events: none;
   user-select: none;
 }
 
 /* only when the page cannot tell (storage blocked, a wallet with no address remembered yet): quiet blocks of the same size */
 html:not([data-wallet]) .site-header .header-hold {
-  border-color: transparent;
   background: rgb(157 177 198 / 0.07);
-  backdrop-filter: none;
   color: transparent;
 }
 
@@ -5436,11 +5296,11 @@ html:not([data-wallet]) .site-header .header-hold .header-cards-icon {
 }
 
 /* the held button's text; ::after is the tap area of every header pill */
-.site-header .pill.header-hold::before {
+.site-header .btn.header-hold::before {
   content: var(--wallet-short, "0000…0000");
 }
 
-html[data-wallet="none"] .site-header .pill.header-hold::before {
+html[data-wallet="none"] .site-header .btn.header-hold::before {
   content: "Connect wallet";
 }
 
@@ -5450,7 +5310,7 @@ html[data-wallet="none"] .site-header .links .header-hold {
 
 @media (max-width: 380px) {
   .site-header .header-cards {
-    padding: 6px 10px;
+    padding: 0 10px;
   }
 
   .header-cards-icon {
@@ -5475,7 +5335,7 @@ html[data-wallet="none"] .site-header .links .header-hold {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--steel);
   cursor: pointer;
@@ -5681,10 +5541,8 @@ html[data-wallet="none"] .site-header .links .header-hold {
 }
 
 /* a button still to come: its own box (height, radius, padding), filled like a skeleton */
-:is(.btn, .btn-quiet).sk-btn {
-  border-color: transparent;
+:is(.btn).sk-btn {
   background: rgb(157 177 198 / 0.07);
-  box-shadow: none;
 }
 
 /* one skeleton line per line of a clamped title */
@@ -5880,18 +5738,7 @@ html[data-wallet="none"] .site-header .links .header-hold {
 }
 
 /* ---- press and hover feedback, one rule for every pressable thing ---- */
-:is(
-  .btn,
-  .pill,
-  .link-btn,
-  .btn-quiet,
-  .seg-c,
-  .quick-pick,
-  .market-chip,
-  .tab,
-  .menu-item,
-  .info-btn
-):active:not(:disabled) {
+:is(.btn, .seg-c, .quick-pick, .market-chip, .tab, .menu-item, .info-btn):active:not(:disabled) {
   transform: scale(0.97);
   filter: brightness(0.94);
   transition-duration: var(--dur-press);
@@ -5899,30 +5746,17 @@ html[data-wallet="none"] .site-header .links .header-hold {
 
 @media (hover: hover) {
   .seg-c:not(.on, :disabled):hover,
-  .quick-pick:not(.on, :disabled):hover,
   .market-chip:not(.on):hover {
     background-color: rgb(157 177 198 / 0.12);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(
-    .btn,
-    .pill,
-    .link-btn,
-    .btn-quiet,
-    .seg-c,
-    .quick-pick,
-    .market-chip,
-    .tab,
-    .menu-item,
-    .info-btn
-  ):active:not(:disabled) {
+  :is(.btn, .seg-c, .quick-pick, .market-chip, .tab, .menu-item, .info-btn):active:not(:disabled) {
     transform: none;
   }
 
   .btn,
-  .pill,
   .seg-c,
   .quick-pick,
   .market-chip {
@@ -5947,8 +5781,8 @@ html[data-wallet="none"] .site-header .links .header-hold {
 .seg-indicator {
   z-index: 2;
   overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: #fbf3e6;
+  border-radius: 8px;
+  background: var(--brass-pale);
 }
 
 /* the dark copy of the labels inside the pill, laid out exactly as the row is, moved the opposite way */
@@ -5970,10 +5804,9 @@ html[data-wallet="none"] .site-header .links .header-hold {
 }
 
 .market-ring {
-  border: 1px solid var(--ink);
-  border-radius: 14px;
-  box-shadow: 0 0 0 1px var(--ink);
-  background: #232328;
+  border-radius: var(--radius-button);
+  box-shadow: 0 0 0 1.5px var(--brass-pale);
+  background: #232b35;
 }
 
 /* ease-out, not ease-in-out: a tap moves the pill on the very next frame (measured: the in-out curve had moved it 4% after
@@ -6358,33 +6191,6 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 /* ---- pending, success, error ---- */
-.pending-dots {
-  display: inline-flex;
-  gap: 3px;
-  margin-left: 4px;
-  vertical-align: middle;
-}
-
-.pending-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: pending-pulse 1200ms var(--ease-out) infinite;
-}
-
-@keyframes pending-pulse {
-  0%,
-  60%,
-  100% {
-    opacity: 0.25;
-  }
-
-  30% {
-    opacity: 1;
-  }
-}
-
 /* the brass check draws itself in 240 ms, and the receipt line it belongs to rises in */
 .check-mark {
   display: inline-block;
@@ -6410,7 +6216,8 @@ html[data-vt="back"]::view-transition-new(root) {
 
 /* a failed action: its primary button turns red-edged and shakes once (4 px, two cycles, 240 ms) */
 :has(> .error[role="alert"]) > .btn.primary {
-  border-color: var(--error);
+  outline: 2px solid var(--error);
+  outline-offset: 2px;
   animation: shake 240ms var(--ease-out);
 }
 
@@ -6434,11 +6241,6 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pending-dot {
-    animation: none;
-    opacity: 0.7;
-  }
-
   .check-path {
     animation: none;
   }
@@ -6624,7 +6426,7 @@ html[data-vt="back"]::view-transition-new(root) {
   height: 44px;
   padding: 0;
   border: 1.5px solid var(--line);
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: rgb(13 13 15 / 0.6);
   color: var(--ink);
   cursor: pointer;
@@ -6821,45 +6623,12 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* the brass buttons brighten and a band of light sweeps across them */
-  .btn.primary {
-    position: relative;
-    overflow: hidden;
-    isolation: isolate;
-    transition:
-      transform 180ms var(--ease-out),
-      filter 180ms var(--ease-out),
-      opacity 160ms var(--ease-out);
+  /* every button takes a light wash under the pointer; the outcomes and event rows take one and a brighter edge */
+  .btn:hover:not(:disabled, :active) {
+    background: color-mix(in srgb, var(--btn-fill) 90%, var(--ivory));
   }
 
-  .btn.primary::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(100deg, transparent 30%, rgb(255 250 235 / 0.4) 50%, transparent 70%);
-    transform: translateX(-120%);
-    pointer-events: none;
-  }
-
-  .btn.primary:hover:not(:disabled, :active) {
-    filter: brightness(1.07);
-  }
-
-  /* the solid trade buttons brighten */
-  :is(.btn-long, .btn-short, .btn-place) {
-    transition:
-      transform 180ms var(--ease-out),
-      filter 180ms var(--ease-out),
-      opacity 160ms var(--ease-out);
-  }
-
-  :is(.btn-long, .btn-short, .btn-place):hover:not(:disabled, :active) {
-    filter: brightness(1.1);
-  }
-
-  /* outlined and quiet buttons, the header's chips, outcomes and event rows take a light wash and a brighter edge */
-  :is(.btn:not(.primary), .pill, .btn-quiet, .outcome-btn, .predict-row, .site-header .header-cards) {
+  :is(.outcome-btn, .predict-row) {
     transition:
       transform 180ms var(--ease-out),
       background-color 180ms var(--ease-out),
@@ -6868,12 +6637,7 @@ html[data-vt="back"]::view-transition-new(root) {
       opacity 160ms var(--ease-out);
   }
 
-  :is(.btn:not(.primary), .pill, .site-header .header-cards):hover:not(:disabled, :active) {
-    border-color: var(--ivory);
-    background-color: rgb(244 239 228 / 0.07);
-  }
-
-  :is(.btn-quiet, .outcome-btn:not(.on), .predict-row:not(.on)):hover:not(:disabled, :active) {
+  :is(.outcome-btn:not(.on), .predict-row:not(.on)):hover:not(:disabled, :active) {
     border-color: var(--line);
     background-color: color-mix(in srgb, var(--tile) 88%, var(--ivory));
   }
@@ -6918,13 +6682,8 @@ html[data-vt="back"]::view-transition-new(root) {
     color: var(--ice);
   }
 
-  :is(.rip3d-skip, .predict-back):hover {
-    color: var(--ice);
-    border-color: var(--steel);
-  }
-
   /* words that are links brighten, their underline turns brass */
-  :is(a:not([class]), .link, .link-btn, .yours-stretch) {
+  :is(a:not([class]), .link, .yours-stretch) {
     transition:
       color 180ms var(--ease-out),
       text-decoration-color 180ms var(--ease-out),
@@ -6934,10 +6693,6 @@ html[data-vt="back"]::view-transition-new(root) {
   :is(a:not([class]), .link):hover {
     color: var(--ice);
     text-decoration-color: var(--brass);
-  }
-
-  .link-btn:hover:not(:disabled) {
-    color: var(--brass-pale);
   }
 
   .yours-row:hover .yours-name,
@@ -6955,18 +6710,8 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .btn.primary:hover:not(:disabled, :active),
-  :is(.btn-long, .btn-short, .btn-place):hover:not(:disabled, :active),
-  :is(.btn:not(.primary), .pill, .btn-quiet, .outcome-btn, .site-header .header-cards):hover:not(
-    :disabled,
-    :active
-  ) {
+  .outcome-btn:hover:not(:disabled, :active) {
     transform: translateY(-1px);
-  }
-
-  .btn.primary:hover:not(:disabled)::after {
-    transform: translateX(120%);
-    transition: transform 750ms var(--ease-out);
   }
 
   .predict-row:hover:not(:disabled, :active, .on) {
@@ -6977,15 +6722,7 @@ html[data-vt="back"]::view-transition-new(root) {
     transform: scale(1.3);
   }
 
-  .chip:hover:not(:active) {
-    transform: translateY(-1px);
-  }
-
-  .chip:not(.on):hover {
-    border-color: var(--steel);
-  }
-
-  .chip:not(.on):hover .chip-glyph {
+  .btn.chip:not(.on):hover .chip-glyph {
     color: var(--brass-pale);
   }
 
@@ -7037,7 +6774,6 @@ html[data-vt="back"]::view-transition-new(root) {
   .seg-c.on:hover:not(:disabled),
   .quick-pick.on:hover:not(:disabled) {
     filter: brightness(1.06);
-    box-shadow: 0 0 0 1px var(--brass-pale);
   }
 
   .quick-pick {
@@ -7096,10 +6832,6 @@ html[data-vt="back"]::view-transition-new(root) {
   gap: 12px;
 }
 
-.predict-nav .predict-back {
-  padding: 6px 0;
-}
-
 .predict-window {
   color: var(--steel);
   font-size: 15px;
@@ -7146,12 +6878,8 @@ html[data-vt="back"]::view-transition-new(root) {
   min-height: 66px;
   padding: 0 24px;
   border: 1px solid rgb(232 241 250 / 0.16);
-  border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, #1b222b, #0d1116);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.09),
-    inset 0 -2px 0 rgb(0 0 0 / 0.55),
-    0 6px 16px rgb(0 0 0 / 0.5);
+  border-radius: var(--radius-button);
+  background: var(--charcoal);
   color: var(--ice);
   text-align: left;
 }
@@ -7175,14 +6903,8 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 .outcome-btn.answer-key.on {
-  border-color: rgb(255 236 190 / 0.55);
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(110 70 0 / 0.2)),
-    url("/vault/brass.webp") center / cover no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    inset 0 -2px 0 rgb(80 55 10 / 0.35),
-    0 8px 20px rgb(0 0 0 / 0.5);
+  border-color: var(--brass-pale);
+  background: var(--brass-pale);
   color: var(--on-accent);
 }
 
@@ -7200,20 +6922,15 @@ html[data-vt="back"]::view-transition-new(root) {
 .outcome-btn.answer-key.on.tone-profit {
   background: var(--profit);
   color: var(--ground);
-  box-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
 }
 
 .outcome-btn.answer-key.on.tone-loss {
   background: var(--loss);
   color: var(--ground);
-  box-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
 }
 
 .outcome-btn.answer-key:active:not(:disabled) {
-  transform: translateY(1px) scale(0.99);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.06),
-    0 2px 6px rgb(0 0 0 / 0.5);
+  transform: scale(0.98);
 }
 
 /* the receipt has no box: what is bet, what it pays, and one small line of the rest */
@@ -7631,7 +7348,7 @@ html[data-vt="back"]::view-transition-new(root) {
   transition: width var(--dur-base) var(--ease-out);
 }
 
-.card-wait-actions .link-btn {
+.card-wait-actions .btn.text {
   justify-self: center;
   color: var(--steel);
 }
@@ -7749,7 +7466,7 @@ dialog.story::backdrop {
   margin-right: -10px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -7872,7 +7589,7 @@ dialog.story::backdrop {
   height: 48px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--steel);
   cursor: pointer;

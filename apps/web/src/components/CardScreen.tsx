@@ -1,7 +1,6 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
@@ -13,6 +12,7 @@ import { ripMark } from "@/lib/ripTiming";
 import { CARDS } from "@/lib/routes";
 import { fetchCardInfo } from "@/lib/useYours";
 import { CardBets } from "./BetReceipt";
+import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
@@ -149,19 +149,16 @@ export function CardScreen({ card }: { card: string }) {
           <h1 className="title">Could not read this Card</h1>
           <p className="subtitle">The Solana network did not answer.</p>
           <div className="actions">
-            <button
-              type="button"
-              className="btn primary"
+            <Button
+              variant="primary"
               onClick={() => {
                 setFailed(false);
                 void load();
               }}
             >
               Try again
-            </button>
-            <Link className="btn secondary" href={CARDS}>
-              Your Cards
-            </Link>
+            </Button>
+            <Button href={CARDS}>Your Cards</Button>
           </div>
         </main>
       ) : !loaded ? (

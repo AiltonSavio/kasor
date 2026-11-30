@@ -1,14 +1,13 @@
 "use client";
 
-/**
- * The sandbox line at the foot of every screen: a button for starter funds
- * or devnet USDC, and a note on the demo wallet. Absent without a wallet.
- */
-import { Pending } from "./Pending";
+import { Button } from "./Button";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
-/** Nothing on mainnet: no starter funds, no devnet USDC, no demo wallet, so no element and no funds read. */
+/**
+ * The sandbox line at the foot of every screen: a button for starter funds or devnet USDC, and a note on the demo wallet.
+ * Absent without a wallet. Nothing on mainnet: no starter funds, no devnet USDC, no demo wallet, so no element and no funds read.
+ */
 export function DevnetStrip() {
   return MAINNET ? null : <DevnetLine />;
 }
@@ -27,13 +26,13 @@ function DevnetLine() {
   return (
     <div className="devnet">
       {fundingAction === "starter" ? (
-        <button type="button" className="btn secondary small" onClick={starter} disabled={busy}>
-          {busy ? <Pending>Getting starter funds</Pending> : "Get starter funds"}
-        </button>
+        <Button size="small" onClick={starter} disabled={busy} pending={busy}>
+          {busy ? "Getting starter funds" : "Get starter funds"}
+        </Button>
       ) : fundingAction === "faucet" ? (
-        <button type="button" className="btn secondary small" onClick={faucet} disabled={busy}>
+        <Button size="small" onClick={faucet} disabled={busy}>
           Get {faucetAmount.toString()} devnet USDC
-        </button>
+        </Button>
       ) : null}
       {error ? (
         <p className="error" role="alert">

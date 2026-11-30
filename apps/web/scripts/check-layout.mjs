@@ -331,10 +331,10 @@ if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictio
         if (!panel) return JSON.stringify({ missing: "event panel" });
         // the amount appears only once a side is picked (phone test 2026-11-26, defect 8)
         const picked = !!panel.querySelector(".answer-key.on");
-        const need = [".predict-question", ".answer-keys", ...(picked ? [".amount-row"] : []), ".receipt-big", ".receipt-line", ".btn-place"];
+        const need = [".predict-question", ".answer-keys", ...(picked ? [".amount-row"] : []), ".receipt-big", ".receipt-line", ".place-bet"];
         const out = [];
         for (const sel of need) {
-          const el = sel === ".btn-place" ? document.querySelector(sel) : panel.querySelector(sel);
+          const el = sel === ".place-bet" ? document.querySelector(sel) : panel.querySelector(sel);
           if (!el) { out.push(sel + " missing"); continue; }
           const r = el.getBoundingClientRect();
           if (r.top < 0 || r.bottom > innerHeight) out.push(sel + " out of view (" + Math.round(r.top) + " to " + Math.round(r.bottom) + " of " + innerHeight + ")");
@@ -367,15 +367,15 @@ if (!ONLY || ONLY.includes("chips")) {
       await send("Page.reload", {});
       await sleep(1500);
     }
-    await waitFor(`document.querySelectorAll(".chip").length > 2 && !!document.querySelector(".carousel-item")`, 60000);
-    const chips = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll(".chip")].map((c) => c.dataset.chip))`));
+    await waitFor(`document.querySelectorAll(".btn.chip[data-chip]").length > 2 && !!document.querySelector(".carousel-item")`, 60000);
+    const chips = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll(".btn.chip[data-chip]")].map((c) => c.dataset.chip))`));
     for (const chip of [...chips.filter((c) => c !== "all").slice(0, 4), "all"]) {
       // Every frame after the switch is sampled: the fan must stand at its settled spacing in each, never a frame bunched.
       await js(`(() => {
         window.__gaps = [];
         const t0 = performance.now();
         const gap = ${GAP.replace(/`/g, "")};
-        document.querySelector('.chip[data-chip="${chip}"]').click();
+        document.querySelector('.btn.chip[data-chip="${chip}"]').click();
         const tick = () => {
           window.__gaps.push(${GAP});
           if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
@@ -430,7 +430,7 @@ async function checkRoutes() {
     const cs = col && getComputedStyle(col);
     const cr = col && col.getBoundingClientRect();
     const cards = document.querySelector(".site-header .header-cards")?.getBoundingClientRect();
-    const wallet = document.querySelector(".site-header .account-menu, .site-header > .pill")?.getBoundingClientRect();
+    const wallet = document.querySelector(".site-header .account-menu, .site-header > .btn.chip:not(.header-cards)")?.getBoundingClientRect();
     return JSON.stringify({
       left: Math.round(r.left), right: Math.round(r.right),
       colLeft: col ? Math.round(cr.left + parseFloat(cs.paddingLeft)) : null,
@@ -469,12 +469,12 @@ async function checkRoutes() {
 /** A throwaway demo wallet in this profile, made from the header's Connect wallet. */
 async function connectDemoWallet() {
   await open("/", 1440, 900, "100%");
-  const connected = await js(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`);
+  const connected = await js(`!/Connect wallet/.test(document.querySelector(".site-header .btn.chip:not(.header-cards)")?.textContent ?? "Connect wallet")`);
   if (connected) return;
-  await js(`document.querySelector(".site-header .pill").click()`);
+  await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
   await waitFor(`!!document.querySelector("dialog[open]")`);
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet"))?.click()`);
-  await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`, 60000);
+  await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .btn.chip:not(.header-cards)")?.textContent ?? "Connect wallet")`, 60000);
   await sleep(1500);
 }
 
@@ -564,14 +564,14 @@ async function checkWalletScreens() {
     for (const [mode, scale] of MODES) {
       await open("/", w, h, scale);
       // Connect wallet
-      await js(`document.querySelector(".site-header .pill").click()`);
+      await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
       await waitFor(`!!document.querySelector("dialog[open]")`);
       await sleep(500);
       await drawn(scale);
       let issues = JSON.parse(await js(ANALYSE));
       report(issues.length === 0, `${w}x${h}, ${mode}: Connect wallet dialog`, issues.slice(0, 4).join("; "));
       const created = await js(`(() => { const b = [...document.querySelectorAll("dialog[open] .btn")].find((x) => x.textContent.includes("demo wallet")); if (b) b.click(); return !!b; })()`);
-      if (created) await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .pill")?.textContent ?? "Connect wallet")`, 60000);
+      if (created) await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .btn.chip:not(.header-cards)")?.textContent ?? "Connect wallet")`, 60000);
       await sleep(1500);
       await open("/cards", w, h, scale);
       // The empty state of a connected wallet, once its list has arrived. Until then the screen is the list's skeleton, which
@@ -582,7 +582,7 @@ async function checkWalletScreens() {
         issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
         report(issues.length === 0, `${w}x${h}, ${mode}: Your Cards, empty`, issues.slice(0, 4).join("; "));
       } else {
-        const shows = await js(`(document.querySelector('[aria-busy="true"]') ? "still the skeleton" : JSON.stringify((document.querySelector("main")?.innerText ?? "").trim().replace(/\\s+/g, " ").slice(0, 60))) + ", wallet button: " + JSON.stringify(document.querySelector(".site-header .pill")?.textContent ?? "")`);
+        const shows = await js(`(document.querySelector('[aria-busy="true"]') ? "still the skeleton" : JSON.stringify((document.querySelector("main")?.innerText ?? "").trim().replace(/\\s+/g, " ").slice(0, 60))) + ", wallet button: " + JSON.stringify(document.querySelector(".site-header .btn.chip:not(.header-cards)")?.textContent ?? "")`);
         report(false, `${w}x${h}, ${mode}: Your Cards, empty`, `the wallet's empty list did not arrive in 60 s; the screen shows ${shows}`);
         continue;
       }
@@ -597,7 +597,7 @@ async function checkWalletScreens() {
         await open("/cards", w, h, scale);
       }
       // account menu
-      await js(`document.querySelector(".site-header .pill").click()`);
+      await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
       if (!(await waitFor(`!!document.querySelector('.account-menu [role="menu"]')`, 8000))) report(false, `${w}x${h}, ${mode}: account menu opens`);
       await sleep(700);
       await drawn(scale);

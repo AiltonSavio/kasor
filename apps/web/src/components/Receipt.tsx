@@ -22,6 +22,7 @@ import { betPath } from "@/lib/routes";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import type { SimulatedTrade } from "@/lib/trade";
 import { BackToCards } from "./BackToCards";
+import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 
 /** The practice trade's line under the panel, and the practice bet's. */
@@ -268,9 +269,9 @@ export function TransactionRow({
 /** The one primary button under a receipt. */
 export function DoneButton({ href, secondary }: { href: string; secondary?: boolean }) {
   return (
-    <Link className={secondary ? "btn secondary" : "btn primary"} href={href}>
+    <Button variant={secondary ? "secondary" : "primary"} href={href}>
       Done
-    </Link>
+    </Button>
   );
 }
 

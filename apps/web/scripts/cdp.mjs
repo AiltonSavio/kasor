@@ -219,7 +219,7 @@ async function attach(cdpUrl, target) {
   };
   /** The first button (or link) whose text contains `text`, as an expression for `tap`. */
   const button = (text) =>
-    `[...document.querySelectorAll("button, a.btn, a.btn-quiet, a.receipt-link")].find((b) => b.offsetParent !== null && !b.disabled && b.textContent.replace(/\\s+/g, " ").includes(${JSON.stringify(text)}))`;
+    `[...document.querySelectorAll("button, a.btn, a.receipt-link")].find((b) => b.offsetParent !== null && !b.disabled && b.textContent.replace(/\\s+/g, " ").includes(${JSON.stringify(text)}))`;
   const shot = async (file) => {
     const { data } = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(file, Buffer.from(data, "base64"));

@@ -12,6 +12,7 @@ import { gestureOf } from "@/lib/rip3d/swipe";
 import { detailAt } from "@/lib/rip3d/timeline";
 import { type PurchaseStage, ripLine, ripProgress, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
+import { Button } from "../Button";
 import { PackFace } from "../PackArt";
 
 type Entry = typeof import("./entry");
@@ -607,18 +608,18 @@ export function Rip3D(p: Rip3DProps) {
           </p>
         </div>
         {still ? (
-          <button
+          <Button
             ref={openButton}
-            type="button"
-            className="btn primary rip3d-open"
+            variant="primary"
+            className="rip3d-open"
             disabled={paying || opened}
             onClick={() => setOpened(true)}
           >
             Open
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
+          <Button
+            size="small"
             className="rip3d-skip"
             disabled={paying}
             onClick={() => {
@@ -630,7 +631,7 @@ export function Rip3D(p: Rip3DProps) {
             }}
           >
             Skip
-          </button>
+          </Button>
         )}
       </div>
       <p className="visually-hidden" aria-live="polite">

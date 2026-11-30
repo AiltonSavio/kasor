@@ -31,6 +31,7 @@ import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
 import { useLoanLimits } from "@/lib/useLoanLimits";
+import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 
@@ -335,9 +336,9 @@ export function GuideStory({
             {s.counter}: {step.title}
           </span>
           {purchase ? (
-            <button type="button" className="link-btn story-skip" onClick={() => onEnd("skipped")}>
+            <Button variant="quiet" size="text" className="story-skip" onClick={() => onEnd("skipped")}>
               Skip
-            </button>
+            </Button>
           ) : null}
           <button type="button" className="story-x" aria-label="Close" onClick={close}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -378,9 +379,9 @@ export function GuideStory({
             </svg>
           </button>
         ) : null}
-        <button type="button" className="btn primary story-next" onClick={next}>
+        <Button variant="primary" className="story-next" onClick={next}>
           {last ? "Got it" : "Next"}
-        </button>
+        </Button>
       </div>
     </StoryDialog>
   );

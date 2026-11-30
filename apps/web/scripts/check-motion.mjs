@@ -41,7 +41,7 @@ const WATCH = `(() => {
   const controls = () => {
     const h = document.querySelector(".site-header");
     if (!h) return null;
-    return [...h.querySelectorAll(".wordmark, .links > *, .pill")]
+    return [...h.querySelectorAll(".wordmark, .links > *, .btn.chip")]
       .filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0)
       .map((el) => {
         const r = el.getBoundingClientRect();
@@ -220,8 +220,8 @@ if (process.env.WITH_RIP) {
   await tab.send("Page.navigate", { url: `${BASE}/` });
   await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
   // the real Connect wallet button, not the held one of the first moments
-  await tab.waitFor(`document.querySelector(".site-header button.pill")?.textContent === "Connect wallet"`);
-  await tab.js(`document.querySelector(".site-header button.pill").click()`);
+  await tab.waitFor(`document.querySelector(".site-header button.btn.chip:not(.header-cards)")?.textContent === "Connect wallet"`);
+  await tab.js(`document.querySelector(".site-header button.btn.chip:not(.header-cards)").click()`);
   await tab.waitFor(`[...document.querySelectorAll("dialog[open] .btn")].some((b) => b.textContent.includes("demo wallet"))`);
   await tab.js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   // funded when the wallet is connected and the chosen pack can be ripped: Rip names its price, no longer what is missing

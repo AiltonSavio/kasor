@@ -10,13 +10,13 @@ import type { BetRead } from "@/lib/predictRun";
 import type { Receipt } from "@/lib/receipts";
 import { useCardNames } from "@/lib/useCardNames";
 import { BetPanel, isSimulated, MarketClosesTile } from "./BetPanel";
+import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
 import { DeadlineInfo } from "./DeadlineInfo";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
-import { Pending } from "./Pending";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 
@@ -127,35 +127,33 @@ export function PredictionLoan(p: Props) {
               </p>
             ) : null}
             {read.canClaim ? (
-              <button
-                type="button"
-                className="btn primary"
+              <Button
+                variant="primary"
                 disabled={!p.isPlayer || p.busy !== undefined}
                 onClick={p.onClaim}
+                pending={p.busy === "claim"}
               >
-                {p.busy === "claim" ? (
-                  <Pending>Claiming</Pending>
-                ) : (
-                  claimLabel(formatUsdc(f.paysIfRightUsd ?? 0n), isSimulated(bet))
-                )}
-              </button>
+                {p.busy === "claim"
+                  ? "Claiming"
+                  : claimLabel(formatUsdc(f.paysIfRightUsd ?? 0n), isSimulated(bet))}
+              </Button>
             ) : null}
-            <button
-              type="button"
-              className={read.canClaim ? "btn secondary" : "btn primary"}
+            <Button
+              pending={p.busy === "reclaim"}
+              variant={read.canClaim ? "secondary" : "primary"}
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onReclaim}
             >
-              {p.busy === "reclaim" ? <Pending>Repaying</Pending> : `Repay ${formatOwed(owed)}`}
-            </button>
-            <button
-              type="button"
-              className={left <= 0n ? "btn secondary" : "btn-quiet"}
+              {p.busy === "reclaim" ? "Repaying" : `Repay ${formatOwed(owed)}`}
+            </Button>
+            <Button
+              variant="destructive"
               disabled={!p.isPlayer || p.busy !== undefined}
               onClick={p.onGiveUp}
+              pending={p.busy === "settle"}
             >
-              {p.busy === "settle" ? <Pending>Selling your Card</Pending> : "Give up the Card"}
-            </button>
+              {p.busy === "settle" ? "Selling your Card" : "Give up the Card"}
+            </Button>
           </PinnedBar>
         </div>
       </div>

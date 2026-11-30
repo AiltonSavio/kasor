@@ -1,17 +1,3 @@
-/** A pending label ("Repaying", "Selling your Card"): the words, then three dots that pulse in turn, so the button keeps its size. */
-export function Pending({ children }: { children: string }) {
-  return (
-    <>
-      {children}
-      <span className="pending-dots" aria-hidden="true">
-        <span className="pending-dot" />
-        <span className="pending-dot" style={{ animationDelay: "160ms" }} />
-        <span className="pending-dot" style={{ animationDelay: "320ms" }} />
-      </span>
-    </>
-  );
-}
-
 /** A brass check that draws itself: the mark of a thing that went through. */
 export function Check() {
   return (

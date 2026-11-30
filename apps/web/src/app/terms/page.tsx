@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Button } from "@/components/Button";
 import { GuideLink } from "@/components/GuideLink";
 import { SiteHeader } from "@/components/SiteHeader";
 import type { LoanTerms } from "@/lib/borrow";
@@ -35,12 +35,12 @@ export default async function Page() {
           ))}
         </ol>
         <p>
-          <GuideLink className="link-btn" />
+          <GuideLink variant="button" />
         </p>
         <p>
-          <Link href={HOME} className="link-btn">
+          <Button variant="quiet" size="text" href={HOME}>
             Back to the packs
-          </Link>
+          </Button>
         </p>
       </main>
     </div>
@@ -71,12 +71,12 @@ function MainnetPage({ limits }: { limits: LoanTerms }) {
           </ol>
         </section>
         <p>
-          <GuideLink className="link-btn" />
+          <GuideLink variant="button" />
         </p>
         <p>
-          <Link href={HOME} className="link-btn">
+          <Button variant="quiet" size="text" href={HOME}>
             Back to the packs
-          </Link>
+          </Button>
         </p>
       </main>
     </div>

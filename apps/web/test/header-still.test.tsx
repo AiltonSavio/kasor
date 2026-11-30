@@ -122,31 +122,29 @@ describe("the held header is drawn as what it becomes", () => {
     state.restoring = true;
     const html = renderToStaticMarkup(<SiteHeader />);
     expect(html).toMatch(
-      /<span class="header-cards header-hold"><svg class="header-cards-icon"[^>]*data-icon="slab"/,
+      /<span class="btn secondary chip header-cards header-hold"><svg class="header-cards-icon"[^>]*data-icon="slab"/,
     );
-    expect(html).toContain('<span class="pill header-hold" aria-hidden="true"></span>');
+    expect(html).toContain('<span class="btn secondary chip header-hold" aria-hidden="true"></span>');
     expect(html).not.toContain("Connect wallet");
   });
 
   it("the quiet blocks are the look only when the page does not know", () => {
     expect(css).toMatch(/html:not\(\[data-wallet\]\) \.site-header \.header-hold \{[^}]*color: transparent;/);
-    expect(css).toMatch(
-      /\n\.site-header \.header-hold \{\s*display: inline-flex;\s*align-items: center;\s*pointer-events: none;\s*user-select: none;\s*\}/,
-    );
+    expect(css).toMatch(/\n\.site-header \.header-hold \{\s*pointer-events: none;\s*user-select: none;\s*\}/);
   });
 
   it("the held wallet button reads the short address, or Connect wallet with no wallet, where Your Cards is absent", () => {
     expect(css).toMatch(
-      /\.site-header \.pill\.header-hold::before \{\s*content: var\(--wallet-short, "0000…0000"\);/,
+      /\.site-header \.btn\.header-hold::before \{\s*content: var\(--wallet-short, "0000…0000"\);/,
     );
     expect(css).toMatch(
-      /html\[data-wallet="none"\] \.site-header \.pill\.header-hold::before \{\s*content: "Connect wallet";/,
+      /html\[data-wallet="none"\] \.site-header \.btn\.header-hold::before \{\s*content: "Connect wallet";/,
     );
     expect(css).toMatch(/html\[data-wallet="none"\] \.site-header \.links \.header-hold \{\s*display: none;/);
   });
 
   it("the held button's text is not in ::after, which every header pill uses for its tap area", () => {
-    expect(css).toMatch(/\.site-header \.pill::after \{\s*content: "";\s*position: absolute;/);
+    expect(css).toMatch(/\.btn\.small::after,\s*\.btn\.chip::after \{\s*content: "";\s*position: absolute;/);
     expect(css).not.toMatch(/header-hold::after/);
   });
 

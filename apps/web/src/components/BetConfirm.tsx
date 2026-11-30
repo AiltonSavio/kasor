@@ -3,6 +3,7 @@
 import { formatUsdc } from "@/lib/money";
 import { formatCents } from "@/lib/predict/view";
 import type { BetFigures } from "@/lib/predictRun";
+import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
 const dollars = (units: bigint | null) => (units === null ? "—" : formatUsdc(units));
@@ -88,12 +89,12 @@ export function BetConfirm({
           </dl>
           <p className="muted confirm-note">{words.note}</p>
           <div className="actions">
-            <button type="button" className="btn primary" onClick={() => confirm?.answer(true)}>
+            <Button variant="primary" onClick={() => confirm?.answer(true)}>
               {words.yes}
-            </button>
-            <button type="button" className="btn-quiet" onClick={() => confirm?.answer(false)}>
+            </Button>
+            <Button size="compact" onClick={() => confirm?.answer(false)}>
               Don't bet
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

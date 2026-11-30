@@ -4,9 +4,9 @@ import { useEffect, useReducer } from "react";
 import { accountMenuReducer, COPIED_MS, copyAddress, initialMenu } from "@/lib/accountMenu";
 import { formatUsdc } from "@/lib/money";
 import { AccountHead } from "./AccountHead";
+import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Num } from "./Num";
-import { Pending } from "./Pending";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
@@ -59,22 +59,22 @@ export function AccountDialog() {
             </span>
           </div>
           {fundingAction === "starter" ? (
-            <button type="button" className="btn primary" onClick={starter} disabled={busy}>
-              {busy ? <Pending>Getting starter funds</Pending> : "Get starter funds"}
-            </button>
+            <Button variant="primary" onClick={starter} disabled={busy} pending={busy}>
+              {busy ? "Getting starter funds" : "Get starter funds"}
+            </Button>
           ) : fundingAction === "faucet" ? (
-            <button type="button" className="btn primary" onClick={faucet} disabled={busy}>
+            <Button variant="primary" onClick={faucet} disabled={busy}>
               Get {faucetAmount.toString()} devnet USDC
-            </button>
+            </Button>
           ) : null}
           {error ? (
             <p className="error" role="alert">
               {error}
             </p>
           ) : null}
-          <button type="button" className="link-btn account-out" onClick={disconnect}>
+          <Button variant="quiet" size="text" className="account-out" onClick={disconnect}>
             Disconnect
-          </button>
+          </Button>
         </div>
       ) : null}
     </Dialog>

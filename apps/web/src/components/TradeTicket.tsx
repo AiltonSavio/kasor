@@ -61,6 +61,7 @@ import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
 import { tradeQuote } from "@/lib/trade";
 import { useMarketPrices } from "@/lib/useMarketPrices";
+import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
@@ -489,10 +490,10 @@ export function TradeTicket({
     </Info>
   );
   const betButton = (
-    <button type="button" className="btn primary btn-place" disabled={!canBet} onClick={placeBet}>
+    <Button variant="primary" className="place-bet" disabled={!canBet} onClick={placeBet}>
       {/* the amount is named only on a button that can be pressed: before a pick there is no amount yet */}
       {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
-    </button>
+    </Button>
   );
 
   // The amount, or why there is none: on Perps under the chart, on Predictions under the answer keys (round 19).
@@ -512,9 +513,7 @@ export function TradeTicket({
             </Info>
           </InfoTail>
         </p>
-        <button
-          type="button"
-          className="btn secondary"
+        <Button
           disabled={busy}
           onClick={() => {
             setSwitched(true);
@@ -522,7 +521,7 @@ export function TradeTicket({
           }}
         >
           Bet with Predictions
-        </button>
+        </Button>
       </div>
     ) : (
       <>
@@ -557,15 +556,11 @@ export function TradeTicket({
                 ["Max", 1],
               ] as const
             ).map(([label, share]) => (
-              <button
+              <Button
                 key={label}
-                type="button"
-                aria-pressed={range !== undefined && inRange && chipActive(range, principal, share)}
-                className={
-                  range !== undefined && inRange && chipActive(range, principal, share)
-                    ? "quick-pick on"
-                    : "quick-pick"
-                }
+                size="chip"
+                className="quick-pick"
+                selected={range !== undefined && inRange && chipActive(range, principal, share)}
                 disabled={busy || !range || chipBelowMinimum(range, share)}
                 onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
               >
@@ -573,7 +568,7 @@ export function TradeTicket({
                 {range && chipBelowMinimum(range, share) ? (
                   <span className="quick-min">Min {formatUsdc(range.min)}</span>
                 ) : null}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -739,14 +734,15 @@ export function TradeTicket({
                 {selected ? (
                   <>
                     <div className="predict-nav">
-                      <button
-                        type="button"
+                      <Button
+                        variant="quiet"
+                        size="text"
                         className="predict-back"
                         disabled={busy}
                         onClick={() => selectEvent(undefined)}
                       >
                         ‹ All events
-                      </button>
+                      </Button>
                       {roundWindow(selected.title) ? (
                         <span className="predict-window">{roundWindow(selected.title)}</span>
                       ) : null}
@@ -918,17 +914,12 @@ export function TradeTicket({
               ) : null}
               {perpsTooSmall ? null : tab === "perps" ? (
                 <div className="ticket-actions">
-                  <button type="button" className="btn-long" disabled={!canAct} onClick={() => start("long")}>
+                  <Button variant="up" disabled={!canAct} onClick={() => start("long")}>
                     Long
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-short"
-                    disabled={!canAct}
-                    onClick={() => start("short")}
-                  >
+                  </Button>
+                  <Button variant="down" disabled={!canAct} onClick={() => start("short")}>
                     Short
-                  </button>
+                  </Button>
                 </div>
               ) : selected ? (
                 <div className="ticket-actions single">{betButton}</div>

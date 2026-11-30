@@ -29,7 +29,7 @@ describe("the motion tokens", () => {
   });
 
   it("cross-fades a disabled primary instead of snapping it", () => {
-    expect(css).toMatch(/\.btn,\s*\.pill \{[^}]*transition:[^}]*opacity 160ms/);
+    expect(css).toMatch(/\.btn \{[^}]*transition:[^}]*background-color 160ms/);
   });
 });
 
@@ -104,14 +104,15 @@ describe("lists and changed figures", () => {
 });
 
 describe("pending, success and error", () => {
-  it("a pending label keeps its size and pulses three dots in turn over 1.2 s; the check draws in 200 ms", () => {
-    expect(css).toMatch(/animation: pending-pulse 1200ms/);
+  it("a pending button keeps its size and turns a ring over 800 ms, with no dots left; the check draws in 200 ms", () => {
+    expect(css).toMatch(/\.btn-spinner \{[^}]*animation: btn-spin 800ms linear infinite/);
+    expect(css).not.toMatch(/pending-dot|pending-pulse/);
     expect(css).toMatch(/\.check-path \{[^}]*animation: check-draw var\(--dur-quick\)/);
   });
 
-  it("a failed action's primary button gets a red edge and one 240 ms shake, only colour under reduced motion", () => {
+  it("a failed action's primary button gets a red ring and one 240 ms shake, only colour under reduced motion", () => {
     expect(css).toMatch(
-      /:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*border-color: var\(--error\);\s*animation: shake 240ms/,
+      /:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*outline: 2px solid var\(--error\);\s*outline-offset: 2px;\s*animation: shake 240ms/,
     );
     expect(css).toMatch(
       /prefers-reduced-motion: reduce\) \{[\s\S]*?:has\(> \.error\[role="alert"\]\) > \.btn\.primary \{\s*animation: none/,

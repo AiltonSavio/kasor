@@ -8,6 +8,7 @@ import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import { walletRows } from "@/lib/wallet/rows";
 import { connectStandardWallet, listStandardWallets, onWalletsChange } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";
+import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { useWallet } from "./WalletContext";
 
@@ -126,9 +127,9 @@ export function ConnectDialog() {
         ) : null}
         {demoRow ? (
           <div className="connect-foot">
-            <button type="button" className="btn secondary" disabled={busy} onClick={tryDemo}>
+            <Button disabled={busy} onClick={tryDemo}>
               {demoRow.name}
-            </button>
+            </Button>
             <p className="muted">
               A throwaway devnet wallet in this browser. No real value; the sandbox gives it starter funds.
             </p>

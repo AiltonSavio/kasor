@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { cardPath } from "@/lib/routes";
 import type { LoanItem } from "@/lib/useYours";
+import { Button } from "./Button";
 
 /** The Player's Cards that need a decision, found on chain so a reload never loses one. */
 export function Yours({
@@ -28,28 +28,23 @@ export function Yours({
           <li key={item.loan.address} className="tile your">
             <span className="your-name">{item.card.name}</span>
             {item.loan.state === "drawn" ? (
-              <Link className="btn secondary small" href={cardPath(item.card.address)}>
+              <Button size="small" href={cardPath(item.card.address)}>
                 Loan open
-              </Link>
+              </Button>
             ) : (
               <span className="your-actions">
                 <span className="muted">Deposited, nothing owed</span>
-                <button
-                  type="button"
-                  className="btn primary small"
+                <Button
+                  variant="primary"
+                  size="small"
                   disabled={busy || !item.buyback?.available}
                   onClick={() => onContinue(item)}
                 >
                   Continue
-                </button>
-                <button
-                  type="button"
-                  className="btn secondary small"
-                  disabled={busy}
-                  onClick={() => onReturn(item)}
-                >
+                </Button>
+                <Button size="small" disabled={busy} onClick={() => onReturn(item)}>
                   Return the Card
-                </button>
+                </Button>
               </span>
             )}
           </li>
@@ -59,14 +54,9 @@ export function Yours({
             <span className="your-name">{reveal.card.name}</span>
             <span className="your-actions">
               <span className="muted">Buyback {formatUsdc(reveal.buyback)}</span>
-              <button
-                type="button"
-                className="btn secondary small"
-                disabled={busy}
-                onClick={() => onOpen(reveal)}
-              >
+              <Button size="small" disabled={busy} onClick={() => onOpen(reveal)}>
                 Open
-              </button>
+              </Button>
             </span>
           </li>
         ))}

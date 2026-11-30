@@ -208,6 +208,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
+  if (name === "ticket-minimum") {
+    // A pull worth $26: bought back at $24, of which $18 can be borrowed. 25% and 50% are under the $10 smallest Loan,
+    // so those two chips are disabled and say "Min $10" under their percentage.
+    return (
+      <TradeTicket
+        reveal={{ ...reveal, buyback: 24_000_000n }}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        onBorrow={() => {}}
+        onBack={() => {}}
+      />
+    );
+  }
   if (name === "ticket-small" || name === "predict-small") {
     // A pull worth $12.75: bought back at $10.84, of which $8.13 can be borrowed. Too little for a perp, enough for a bet.
     const smallReveal: Reveal = { ...reveal, buyback: 10_840_000n };

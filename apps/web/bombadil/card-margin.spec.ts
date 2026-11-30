@@ -87,18 +87,18 @@ const screen = extract(({ document, window }) => ({
   path: window.location.pathname,
   width: window.innerWidth,
   dialog: document.querySelector("dialog[open]")?.getAttribute("aria-label") ?? null,
-  account: Boolean(document.querySelector(".pill[aria-label^='Account ']")),
-  connect: Boolean(document.querySelector(".topbar .pill:not([aria-label])")),
+  account: Boolean(document.querySelector(".btn.chip[aria-label^='Account ']")),
+  connect: Boolean(document.querySelector(".topbar .btn.chip:not(.header-cards, [aria-label])")),
 }));
 
 const openConnect = registerCustomAction("openConnect", async (document) => {
-  document.querySelector<HTMLButtonElement>(".topbar .pill:not([aria-label])")?.click();
+  document.querySelector<HTMLButtonElement>(".topbar .btn.chip:not(.header-cards, [aria-label])")?.click();
 });
 const tryDemo = registerCustomAction("tryDemoWallet", async (document) => {
   document.querySelector<HTMLButtonElement>("dialog[open] .connect-foot button:not(:disabled)")?.click();
 });
 const account = registerCustomAction("openAccount", async (document) => {
-  document.querySelector<HTMLButtonElement>(".pill[aria-label^='Account ']")?.click();
+  document.querySelector<HTMLButtonElement>(".btn.chip[aria-label^='Account ']")?.click();
 });
 
 const canvasBounds = extract(({ document }) => {

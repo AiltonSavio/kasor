@@ -163,7 +163,9 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
     const selling = renderToStaticMarkup(
       <SaleConfirm ask={{ phase: "ready", offer }} selling onConfirm={() => {}} onBack={() => {}} />,
     );
-    expect(selling).toMatch(/<button type="button" class="btn primary" disabled="">Selling your Card/);
+    expect(selling).toMatch(
+      /<button type="button" class="btn primary" disabled="" aria-busy="true"><svg class="btn-spinner"[^>]*>.*<\/svg>Selling your Card/,
+    );
     expect(selling).toMatch(/<button type="button" class="btn secondary" disabled="">Back<\/button>/);
   });
 

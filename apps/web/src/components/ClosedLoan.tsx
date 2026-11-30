@@ -3,6 +3,7 @@ import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
 import { formatExact, formatOwedCents, formatUsdc } from "@/lib/money";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
+import { Button } from "./Button";
 import { Check } from "./Pending";
 import { ClosedReceipt, DoneButton, type ReceiptTail, type Row, TransactionRow } from "./Receipt";
 import { saleRows } from "./SoldView";
@@ -91,9 +92,9 @@ export function ClosedLoan(p: {
       actions={
         <>
           {p.claimable > 0n ? (
-            <button type="button" className="btn primary" disabled={p.busy} onClick={p.onCollect}>
+            <Button variant="primary" disabled={p.busy} onClick={p.onCollect}>
               Collect {formatUsdc(p.claimable)}
-            </button>
+            </Button>
           ) : null}
           <DoneButton href="/" secondary={p.claimable > 0n} />
         </>
