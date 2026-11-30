@@ -132,11 +132,19 @@ const swipe = async (fromX, toX, y = 420) => {
 
 await load("/dev/guide/1");
 await waitFor(`!!document.querySelector("dialog.story[open]")`);
-check("step 1 has no Back", !(await js(`!!document.querySelector(".story-back")`)));
+check("step 1 reserves Back’s place and keeps it hidden and inert", await js(`(() => {
+  const back = document.querySelector('button[aria-label="Back"]');
+  return back?.inert && getComputedStyle(back).visibility === "hidden" && back.getBoundingClientRect().width > 0;
+})()`));
 await tap(`document.querySelector(".story-next")`);
 await settle();
 check("a tap on Next goes to step 2", (await step())?.startsWith("Step 2 of 6"), await step());
-await tap(`document.querySelector(".story-back")`);
+check("Back is the shared quiet button with a 48 px touch target", await js(`(() => {
+  const back = document.querySelector('button[aria-label="Back"]');
+  const box = back?.getBoundingClientRect();
+  return back?.matches(".btn.quiet") && !back.inert && box.width >= 48 && box.height >= 48;
+})()`));
+await tap(`document.querySelector('button[aria-label="Back"]')`);
 await settle();
 check("a tap on Back returns to step 1", (await step())?.startsWith("Step 1 of 6"), await step());
 await swipe(330, 80);
