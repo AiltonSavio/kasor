@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { buildFaucetTransaction, sendAndConfirm, solBalance, usdcBalance } from "@/lib/chain";
 import { FAUCET_USDC } from "@/lib/config";
-import { describeError } from "@/lib/flow";
+import { describeFundsError } from "@/lib/flow";
 import { onPlayerReturns } from "@/lib/onReturn";
 import { withRetries } from "@/lib/rpcRetry";
 import { useWallet } from "./WalletContext";
@@ -65,7 +65,7 @@ export function useFunds() {
       setSol(undefined);
       notifyFunded();
     } catch (e) {
-      setError(describeError(e));
+      setError(describeFundsError(e));
     } finally {
       setBusy(false);
     }

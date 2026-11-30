@@ -30,7 +30,7 @@ describe("waitForConfirmation", () => {
         deps([{ err: { InstructionError: [0, "Custom"] }, confirmed: false }], [100n]),
         150n,
       ),
-    ).rejects.toThrow(/failed on chain/);
+    ).rejects.toThrow(/failed on the Solana network/);
   });
   it("reports a transaction that never landed as expired once the chain is past its last valid block height", async () => {
     await expect(waitForConfirmation(deps([undefined], [100n, 151n]), 150n)).rejects.toBeInstanceOf(

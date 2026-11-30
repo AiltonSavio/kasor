@@ -1,0 +1,62 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PackScreen, type PackScreenProps } from "../src/components/PackScreen";
+import type { Pack } from "../src/lib/packs";
+
+vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
+vi.mock("../src/components/PackCarousel", () => ({ PackCarousel: () => null }));
+vi.mock("../src/components/PackTabs", () => ({ PackTabs: () => null }));
+vi.mock("../src/components/PackFacts", () => ({ PackFacts: () => null }));
+vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const packs = [
+  { code: "pokemon_100", name: "Pokémon Pack" },
+  { code: "onepiece_25", name: "One Piece Pack" },
+] as unknown as Pack[];
+
+const props = (index: number): PackScreenProps => ({
+  packs,
+  total: 2,
+  chips: [],
+  chip: "all",
+  onChip: () => undefined,
+  packsError: false,
+  onRetryPacks: () => undefined,
+  index,
+  onIndex: () => undefined,
+  onOpen: () => undefined,
+  collect: null,
+  rip: { label: "Rip", disabled: false, onRip: () => undefined },
+  leaving: false,
+});
+
+let host: HTMLElement;
+let root: Root;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const info = () => host.querySelector(".pack-info")?.className;
+
+describe("the pack info's entrance on a real pack change", () => {
+  it("is still for the first pack, slides in for another pack, and keeps sliding while it is shown", async () => {
+    await act(async () => root.render(<PackScreen {...props(0)} />));
+    expect(info()).toBe("pack-info still");
+    await act(async () => root.render(<PackScreen {...props(1)} />));
+    expect(info()).toBe("pack-info");
+    await act(async () => root.render(<PackScreen {...props(1)} />));
+    expect(info()).toBe("pack-info");
+    await act(async () => root.render(<PackScreen {...props(0)} />));
+    expect(info()).toBe("pack-info");
+  });
+});

@@ -4,9 +4,10 @@
 // texture, the animation, with the frame gaps of the opening screen.
 //
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote
-//   CDP_URL=http://localhost:9444 BASE_URL=https://<host>:<port> [PACK=eionepiece_25] [OUT=<file.json>] [SHOT=<file.png>] \
+//   [PHONE=1] CDP_URL=http://localhost:9444 BASE_URL=https://<host>:<port> [PACK=eionepiece_25] [OUT=<file.json>] [SHOT=<file.png>] \
 //     [HOW=tap|swipe|skip] node scripts/profile-rip.mjs
 //
+// CDP_URL names the browser to drive and is required; a phone's browser is driven only with PHONE=1, after taking the phone.
 // HOW is how the pack is opened once it asks to be: a tap on it (the default), a swipe along its dotted line, or Skip;
 // TEAR_AFTER_MS (default 300) is how long after it asks.
 //
@@ -16,7 +17,21 @@
 import { writeFileSync } from "node:fs";
 import { openTab, sleep } from "./cdp.mjs";
 
-const CDP = process.env.CDP_URL ?? "http://localhost:9222";
+// The browser to drive is named, never guessed: a default port may be an `adb forward` to someone's phone. A phone's browser
+// is driven only with PHONE=1, after taking the phone (`phone-take`).
+if (!process.env.CDP_URL) {
+  console.error("profile-rip: set CDP_URL to the DevTools address of the browser to drive (see the header of this file)");
+  process.exit(2);
+}
+const CDP = process.env.CDP_URL;
+{
+  const version = await (await fetch(`${CDP}/json/version`)).json();
+  console.log(`profile-rip: driving ${version.Browser} at ${CDP}`);
+  if (/Android/i.test(version["User-Agent"] ?? "") && process.env.PHONE !== "1") {
+    console.error("profile-rip: that is a phone's browser; take the phone first and run again with PHONE=1");
+    process.exit(2);
+  }
+}
 const BASE = process.env.BASE_URL ?? "http://localhost:3111";
 const PACK = process.env.PACK ?? "eionepiece_25";
 const TEAR = process.env.TEAR !== "0";

@@ -11,6 +11,7 @@ import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
@@ -34,6 +35,7 @@ import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
+import { COLLECTOR_TROUBLE } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
@@ -41,6 +43,7 @@ import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
+import { CONNECTION_LOST, GENERIC_FAILURE, NETWORK_BUSY } from "@/lib/rpcRetry";
 import { saleOffer } from "@/lib/sale";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
@@ -59,6 +62,23 @@ const reveal: Reveal = {
     rarity: "Common",
   },
 };
+
+/** The longest sentence the pack page can print above its button, so the layout is checked against the worst case. */
+const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBLE, GENERIC_FAILURE].reduce(
+  (a, b) => (b.length > a.length ? b : a),
+);
+
+// The pack page fixtures stand on a pack code the pack list does not know. Its tabs read answers that are fixed here, so no request
+// of the screen fails and the screenshots read nothing live: no cards and no pulls.
+if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
+  (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
+  const real = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes("/api/packs/dev_fixture_pack")) return real(input, init);
+    return Promise.resolve(Response.json(url.includes("?") ? { items: [] } : { cards: [], pulls: [] }));
+  };
+}
 
 const pack: Pack = {
   code: "onepiece_50",
@@ -140,6 +160,40 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
+  // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
+  if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
+    // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
+    const pokemon = {
+      ...pack,
+      code: "dev_fixture_pack",
+      name: "Pokémon Pack",
+      category: categoryOf("eipokemon_250"),
+      price: 250,
+    };
+    return (
+      <PackDetailScreen
+        pack={pokemon}
+        loading={false}
+        rip={{
+          label: "Need $200 more",
+          disabled: true,
+          hint: <p className="muted pack-hint">This pack costs $250. Your balance is $50.</p>,
+          onRip: () => {},
+        }}
+        error={
+          name === "pack-page-error"
+            ? LONGEST_PACK_PAGE_ERROR
+            : name === "pack-page-offer"
+              ? "This Pokémon Pack just sold out."
+              : undefined
+        }
+        offer={
+          name === "pack-page-offer" ? { pack: { ...pokemon, price: 100 }, onTake: () => {} } : undefined
+        }
+      />
+    );
+  }
+
   if (name === "owned") {
     return (
       <OwnedScreen
