@@ -75,9 +75,12 @@ export function ClosedLoan(p: {
   const share = claimNote(p.exit, p.claimLeft);
   // The Collect just made: the receipt's rows say it, with a link to the closing transaction and one to the payout.
   const collectedHere = p.collected !== undefined && p.claimable === 0n && p.collectSignature !== undefined;
-  // A sale's own rows already say what was collected; any other exit gets a row for the share it collected here.
-  if (collectedHere && !sale && p.collected !== undefined)
-    rows.push({ label: "Collected", value: formatUsdc(p.collected) });
+  // A sale's own rows say its share; a Collect that also took other Cards' shares adds the total.
+  if (collectedHere && p.collected !== undefined) {
+    if (!sale) rows.push({ label: "Collected", value: formatUsdc(p.collected) });
+    else if (p.collected > sale.toPlayer)
+      rows.push({ label: "Collected in all", value: formatUsdc(p.collected) });
+  }
   return (
     <ClosedReceipt
       card={p.card}
