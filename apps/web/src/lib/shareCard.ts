@@ -15,7 +15,41 @@ export type ShareVenue = {
   result: bigint | undefined;
   /** A practice trade or bet: no money moved, and the card says so. */
   practice: boolean;
+  /** The card's title: "SOL Perpetual", or a bet's question. */
+  heading?: string;
+  /** "Long" or "Short", a bet's pick, coloured by direction. */
+  side?: { label: string; tone: "profit" | "loss" };
+  leverage?: number;
+  /** What the result is a return on: a trade's collateral, a bet's stake. */
+  base?: bigint;
+  /** Two figures under the PNL: where a trade opened and closed, a bet's stake and payout. */
+  columns?: { label: string; value: string }[];
 };
+
+/** Which figure leads the card: the PNL in USDC, the return on what was put in, or both. */
+export type ShareChoice = "pnl" | "roi" | "both";
+
+export type ShareFigures = {
+  title: string;
+  side?: { label: string; tone: "profit" | "loss" };
+  leverage?: string;
+  /** The large figure. */
+  hero: string;
+  /** The figure under it, when both are shown. */
+  sub?: string;
+  tone: "profit" | "loss" | undefined;
+  columns: { label: string; value: string }[];
+};
+
+/** USD micro-units or USDC base units as a plain figure: 58868480000 reads "58,868.48". */
+function plain(micro: bigint): string {
+  return formatCents(micro < 0n ? -micro : micro).slice(1);
+}
+
+/** A signed figure with a true minus sign, or none when it rounds to nothing. */
+function signed(text: string, negative: boolean, zero: boolean): string {
+  return zero ? text : `${negative ? "−" : "+"}${text}`;
+}
 
 /**
  * The trade or bet a receipt remembers, as the card's row. A trade is practice on every network in this version; a bet is
@@ -28,7 +62,21 @@ export function venueOf(input: {
   devnet: boolean;
 }): ShareVenue | undefined {
   const { trade, bet } = input;
-  if (trade) return { kind: "trade", title: tradeTitle(trade), result: tradeResult(trade), practice: true };
+  if (trade)
+    return {
+      kind: "trade",
+      title: tradeTitle(trade),
+      result: tradeResult(trade),
+      practice: true,
+      heading: `${trade.market} Perpetual`,
+      side: trade.side === "long" ? { label: "Long", tone: "profit" } : { label: "Short", tone: "loss" },
+      leverage: trade.leverage,
+      base: trade.collateral,
+      columns: [
+        { label: "Entry Price", value: trade.entryPrice === undefined ? "—" : plain(trade.entryPrice) },
+        { label: "Exit Price", value: trade.exitPrice === undefined ? "—" : plain(trade.exitPrice) },
+      ],
+    };
   if (!bet || bet.kind === "failed") return undefined;
   const { amount, title } = betSummary(bet);
   const state = input.read?.state;
@@ -40,11 +88,19 @@ export function venueOf(input: {
         : state?.kind === "cancelled"
           ? 0n
           : undefined;
+  const outcome = betOutcome(bet);
   return {
     kind: "bet",
-    title: `${betOutcome(bet).label} · ${title}`,
+    title: `${outcome.label} · ${title}`,
     result,
     practice: input.devnet && bet.kind === "stand-in",
+    heading: title,
+    side: { label: outcome.label, tone: outcome.tone === "loss" ? "loss" : "profit" },
+    base: amount,
+    columns: [
+      { label: "Stake", value: plain(amount) },
+      { label: "Payout", value: result === undefined ? "—" : plain(amount + result) },
+    ],
   };
 }
 
@@ -313,5 +369,34 @@ export function closedFacts(input: {
     outcome: end.kind === "repaid" ? { kind: "kept" } : { kind: "sold", price: end.price },
     ...(input.venue ? { venue: input.venue } : {}),
     devnet: input.devnet,
+  };
+}
+
+/**
+ * The card's lead figures, Binance-style: the PNL in USDC and the return on what was put in (a trade's collateral, a bet's
+ * stake), one or both as the Player picks, with the title, the side and two figures under them. None while the result is
+ * unknown.
+ */
+export function shareFigures(venue: ShareVenue, choice: ShareChoice): ShareFigures | undefined {
+  if (venue.result === undefined || !venue.heading) return undefined;
+  const result = venue.result;
+  const tone = resultTone(result);
+  const pnlText = formatCents(result < 0n ? -result : result).slice(1);
+  const pnl = `${signed(pnlText, result < 0n, tone === undefined)} USDC`;
+  let roi: string | undefined;
+  if (venue.base !== undefined && venue.base > 0n) {
+    const bps = (result * 10_000n) / venue.base;
+    const abs = bps < 0n ? -bps : bps;
+    roi = `${signed(`${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}`, bps < 0n, bps === 0n)}%`;
+  }
+  const hero = choice === "roi" && roi ? roi : pnl;
+  return {
+    title: venue.heading,
+    ...(venue.side ? { side: venue.side } : {}),
+    ...(venue.leverage ? { leverage: `${venue.leverage}x` } : {}),
+    hero,
+    sub: choice === "both" ? roi : undefined,
+    tone,
+    columns: venue.columns ?? [],
   };
 }

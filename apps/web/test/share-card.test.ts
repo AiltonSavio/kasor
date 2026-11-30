@@ -7,6 +7,7 @@ import {
   SHARE_COLOURS,
   SHARE_HEIGHT,
   SHARE_WIDTH,
+  shareFigures,
   shareLines,
   venueOf,
 } from "@/lib/shareCard";
@@ -285,7 +286,7 @@ describe("the trade or bet a receipt remembers, as the card's row", () => {
 
   it("a closed trade: its title, its result and always practice", () => {
     // $20 at 3x is a $60 position; SOL went from $100 to $110, 10%: +$6.00.
-    expect(venueOf({ trade, devnet: false })).toEqual({
+    expect(venueOf({ trade, devnet: false })).toMatchObject({
       kind: "trade",
       title: "SOL Long 3x",
       result: 6n * USDC,
@@ -307,7 +308,7 @@ describe("the trade or bet a receipt remembers, as the card's row", () => {
     } as unknown as StoredBet;
     const won = { state: { kind: "won", payoutMicro: 16n * USDC, claim: "claimed" } } as unknown as BetRead;
     const lost = { state: { kind: "lost" } } as unknown as BetRead;
-    expect(venueOf({ bet, read: won, devnet: true })).toEqual({
+    expect(venueOf({ bet, read: won, devnet: true })).toMatchObject({
       kind: "bet",
       title: "YES · Will SOL close above $200?",
       result: 6n * USDC,
@@ -361,5 +362,80 @@ describe("a closed Loan's facts for its card", () => {
     });
     expect(facts.fee).toBeUndefined();
     expect(facts.borrowed).toBeUndefined();
+  });
+});
+
+describe("the PNL figures on the card", () => {
+  const trade = {
+    simulated: true as const,
+    card: "Card1111",
+    loanNumber: 1n,
+    market: "SOL" as const,
+    side: "long" as const,
+    leverage: 3,
+    collateral: 20n * USDC,
+    status: "closed" as const,
+    requestedAt: 0,
+    entryPrice: 71_370_000n,
+    exitPrice: 73_750_000n,
+  };
+
+  it("leads a trade with its PNL in USDC and its return on the amount borrowed", () => {
+    // $20 at 3x is $60 of SOL; 71.37 to 73.75 is +3.33%, so +$2.00, which is +10.00% of the $20.
+    const venue = venueOf({ trade, devnet: true });
+    expect(venue && shareFigures(venue, "both")).toEqual({
+      title: "SOL Perpetual",
+      side: { label: "Long", tone: "profit" },
+      leverage: "3x",
+      hero: "+2.00 USDC",
+      sub: "+10.00%",
+      tone: "profit",
+      columns: [
+        { label: "Entry Price", value: "71.37" },
+        { label: "Exit Price", value: "73.75" },
+      ],
+    });
+  });
+
+  it("shows only the PNL, or only the return, as the Player picks", () => {
+    const venue = venueOf({ trade: { ...trade, side: "short" as const }, devnet: true });
+    expect(venue && shareFigures(venue, "pnl")).toMatchObject({
+      hero: "−2.00 USDC",
+      sub: undefined,
+      tone: "loss",
+    });
+    expect(venue && shareFigures(venue, "roi")).toMatchObject({ hero: "−10.00%", sub: undefined });
+    expect(venue && shareFigures(venue, "both")?.side).toEqual({ label: "Short", tone: "loss" });
+  });
+
+  it("leads a bet with what it won above its stake, against the stake", () => {
+    const bet = {
+      kind: "stand-in" as const,
+      card: "Card1111",
+      loanNumber: 1n,
+      owner: "Owner",
+      title: "Will SOL close above $200?",
+      label: "YES",
+      amount: 10n * USDC,
+      bet: { isYes: true, closeTime: 0n },
+    } as unknown as StoredBet;
+    const won = { state: { kind: "won", payoutMicro: 16n * USDC, claim: "claimed" } } as unknown as BetRead;
+    const venue = venueOf({ bet, read: won, devnet: false });
+    expect(venue && shareFigures(venue, "both")).toEqual({
+      title: "Will SOL close above $200?",
+      side: { label: "YES", tone: "profit" },
+      hero: "+6.00 USDC",
+      sub: "+60.00%",
+      tone: "profit",
+      columns: [
+        { label: "Stake", value: "10.00" },
+        { label: "Payout", value: "16.00" },
+      ],
+    });
+  });
+
+  it("has no figures while the result is unknown", () => {
+    const venue = venueOf({ trade: { ...trade, exitPrice: undefined }, devnet: false });
+    expect(venue && shareFigures(venue, "both")).toBeUndefined();
   });
 });

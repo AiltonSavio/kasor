@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// Ticket 43: a closed Loan's receipt offers Share. On a phone that can share files it opens the share sheet with the PNG; elsewhere
-// it shows the image with Download and Copy image.
+// Ticket 43: a closed Loan's receipt offers Share. It opens a sheet with the card, a choice of PNL, ROI or both, buttons that
+// open X, Telegram and WhatsApp with the image copied to paste, the phone's own share sheet where it can take a file, Copy
+// image and Download.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,14 +13,31 @@ const facts: ShareFacts = {
   borrowed: 20_000_000n,
   fee: 200_000n,
   outcome: { kind: "kept" },
-  venue: { kind: "trade", title: "SOL Long 3x", result: 2_000_000n, practice: true },
+  venue: {
+    kind: "trade",
+    title: "SOL Long 3x",
+    result: 2_000_000n,
+    practice: true,
+    heading: "SOL Perpetual",
+    side: { label: "Long", tone: "profit" },
+    leverage: 3,
+    base: 20_000_000n,
+    columns: [
+      { label: "Entry Price", value: "71.37" },
+      { label: "Exit Price", value: "73.75" },
+    ],
+  },
   devnet: true,
 };
 
 let root: Root;
 let host: HTMLDivElement;
 const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
-const render = vi.fn(async () => png);
+const render = vi.fn(async (..._args: unknown[]) => png);
+
+class FakeClipboardItem {
+  constructor(public items: Record<string, Blob>) {}
+}
 
 function mount() {
   act(() => {
@@ -35,11 +53,16 @@ function mount() {
   });
 }
 
+const find = (name: RegExp) =>
+  [...document.querySelectorAll("button, a")].find((b) =>
+    name.test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()),
+  ) as HTMLElement | undefined;
+
 async function press(name: RegExp) {
-  const button = [...document.querySelectorAll("button, a")].find((b) => name.test(b.textContent ?? ""));
-  if (!button) throw new Error(`no ${name}`);
+  const el = find(name);
+  if (!el) throw new Error(`no ${name}`);
   await act(async () => {
-    (button as HTMLElement).click();
+    el.click();
   });
 }
 
@@ -65,96 +88,124 @@ afterEach(() => {
 });
 
 describe("Share on a closed Loan", () => {
-  it("opens the phone's share sheet with the card as a PNG and the headline with the app's address", async () => {
-    const share = vi.fn(async () => undefined);
-    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share });
-    mount();
-    await press(/^Share$/);
-    expect(render).toHaveBeenCalledTimes(1);
-    expect(share).toHaveBeenCalledTimes(1);
-    const data = (share.mock.calls[0] as unknown as [ShareData])[0];
-    expect(data.files).toHaveLength(1);
-    const file = data.files?.[0] as File;
-    expect(file.type).toBe("image/png");
-    expect(file.name).toMatch(/^kasor-.*\.png$/);
-    expect(data.text).toContain("Kept the slab + $1.80 practice profit");
-    expect(data.text).toContain("https://kasor.test");
-    expect(document.querySelector("dialog[open]")).toBeNull();
-  });
-
-  it("says nothing when the Player closes the share sheet", async () => {
-    const share = vi.fn(async () => {
-      throw new DOMException("cancelled", "AbortError");
-    });
-    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share });
-    mount();
-    await press(/^Share$/);
-    expect(document.querySelector("[role=alert]")).toBeNull();
-  });
-
-  it("elsewhere shows the image with Download and Copy image, and copies it as a PNG", async () => {
-    const write = vi.fn(async () => undefined);
-    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined, clipboard: { write } });
-    vi.stubGlobal(
-      "ClipboardItem",
-      class {
-        constructor(public items: Record<string, Blob>) {}
-      },
-    );
-    mount();
-    await press(/^Share$/);
-    const dialog = document.querySelector("dialog[open]");
-    expect(dialog).not.toBeNull();
-    const img = dialog?.querySelector("img");
-    expect(img?.getAttribute("src")).toBe("blob:share-1");
-    expect(img?.getAttribute("alt")).toBe("Kept the slab + $1.80 practice profit");
-    const download = [...(dialog?.querySelectorAll("a") ?? [])].find((a) =>
-      /Download/.test(a.textContent ?? ""),
-    );
-    expect(download?.getAttribute("href")).toBe("blob:share-1");
-    expect(download?.getAttribute("download")).toMatch(/^kasor-.*\.png$/);
-    await press(/Copy image/);
-    expect(write).toHaveBeenCalledTimes(1);
-    const item = (write.mock.calls[0] as unknown as [{ items: Record<string, Blob> }[]])[0][0];
-    expect(item.items["image/png"]).toBe(png);
-    expect(dialog?.textContent).toContain("Copied");
-  });
-
-  it("is shown outside the receipt's buttons, and closing it puts focus back on Share", async () => {
+  it("opens the sheet with the card, PNL and ROI both shown at first", async () => {
     vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined });
     mount();
     await press(/^Share$/);
     const dialog = document.querySelector("dialog[open]");
     expect(host.contains(dialog)).toBe(false);
-    const close = dialog?.querySelector<HTMLButtonElement>(".dialog-x");
+    const img = dialog?.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("blob:share-1");
+    expect(img?.getAttribute("alt")).toBe("SOL Perpetual Long 3x: +2.00 USDC, +10.00%");
+    expect(render.mock.calls[0]?.[1]).toMatchObject({ figures: { hero: "+2.00 USDC", sub: "+10.00%" } });
+    expect(find(/^PNL & ROI$/)?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("draws the card again with only the figure the Player picks", async () => {
+    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined });
+    mount();
+    await press(/^Share$/);
+    await press(/^ROI$/);
+    expect(render.mock.calls.at(-1)?.[1]).toMatchObject({ figures: { hero: "+10.00%", sub: undefined } });
+    expect(find(/^ROI$/)?.getAttribute("aria-pressed")).toBe("true");
+    await press(/^PNL$/);
+    expect(render.mock.calls.at(-1)?.[1]).toMatchObject({ figures: { hero: "+2.00 USDC", sub: undefined } });
+  });
+
+  it("copies the image and opens X's composer with the words and the link", async () => {
+    const write = vi.fn(async (_items: unknown[]) => undefined);
+    const open = vi.fn();
+    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined, clipboard: { write } });
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    vi.stubGlobal("open", open);
+    mount();
+    await press(/^Share$/);
+    await press(/^Post on X$/);
+    const items = write.mock.calls[0]?.[0] as FakeClipboardItem[] | undefined;
+    expect(items?.[0]?.items["image/png"]).toBe(png);
+    const url = new URL(String(open.mock.calls[0]?.[0]));
+    expect(url.host).toBe("x.com");
+    expect(url.searchParams.get("text")).toContain("+2.00 USDC");
+    expect(url.searchParams.get("url")).toBe("https://kasor.test");
+    expect(open.mock.calls[0]?.[1]).toBe("_blank");
+    expect(document.querySelector("dialog[open]")?.textContent).toContain(
+      "Image copied: paste it into your post.",
+    );
+  });
+
+  it("opens Telegram and WhatsApp the same way, and says when the image could not be copied", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      canShare: undefined,
+      share: undefined,
+      clipboard: {
+        write: async () => {
+          throw new Error("NotAllowedError");
+        },
+      },
+    });
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    vi.stubGlobal("open", open);
+    mount();
+    await press(/^Share$/);
+    await press(/^Share on Telegram$/);
+    await press(/^Share on WhatsApp$/);
+    expect(open.mock.calls.map((c) => new URL(String(c[0])).host)).toEqual(["t.me", "wa.me"]);
+    expect(document.querySelector("dialog[open]")?.textContent).toMatch(
+      /could not copy the image.*Download/i,
+    );
+  });
+
+  it("offers the phone's own share sheet with the PNG where it can take a file", async () => {
+    const share = vi.fn(async (_data: ShareData) => undefined);
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share });
+    mount();
+    await press(/^Share$/);
+    await press(/^More$/);
+    const data = share.mock.calls[0]?.[0];
+    const file = data?.files?.[0] as File;
+    expect(file.type).toBe("image/png");
+    expect(file.name).toMatch(/^kasor-.*\.png$/);
+    expect(data?.text).toContain("+2.00 USDC");
+  });
+
+  it("has no More button where the browser cannot share a file", async () => {
+    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined });
+    mount();
+    await press(/^Share$/);
+    expect(find(/^More$/)).toBeUndefined();
+  });
+
+  it("downloads and copies the PNG", async () => {
+    const write = vi.fn(async (_items: unknown[]) => undefined);
+    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined, clipboard: { write } });
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    mount();
+    await press(/^Share$/);
+    const download = find(/^Download$/);
+    expect(download?.getAttribute("href")).toBe("blob:share-1");
+    expect(download?.getAttribute("download")).toMatch(/^kasor-.*\.png$/);
+    await press(/^Copy image$/);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(find(/^Copied$/)).toBeDefined();
+  });
+
+  it("puts focus back on Share when the sheet closes", async () => {
+    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined });
+    mount();
+    await press(/^Share$/);
     await act(async () => {
-      close?.click();
+      document.querySelector<HTMLButtonElement>("dialog[open] .dialog-x")?.click();
       await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     });
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(document.activeElement?.textContent).toBe("Share");
   });
 
-  it("says so when the browser refuses to copy an image, and Download still works", async () => {
-    const write = vi.fn(async () => {
-      throw new Error("NotAllowedError");
-    });
-    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined, clipboard: { write } });
-    vi.stubGlobal(
-      "ClipboardItem",
-      class {
-        constructor(public items: Record<string, Blob>) {}
-      },
-    );
-    mount();
-    await press(/^Share$/);
-    await press(/Copy image/);
-    expect(document.querySelector("dialog[open]")?.textContent).toMatch(/could not copy.*Download/i);
-  });
-
   it("says so when the image cannot be made", async () => {
     render.mockRejectedValueOnce(new Error("no canvas"));
-    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share: vi.fn() });
+    vi.stubGlobal("navigator", { ...navigator, canShare: undefined, share: undefined });
     mount();
     await press(/^Share$/);
     expect(document.querySelector("[role=alert]")?.textContent).toMatch(/could not make the image/i);

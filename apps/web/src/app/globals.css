@@ -8486,3 +8486,16 @@ html[data-unpinned] .rcpt-screen .actions {
   border-radius: 12px;
   border: 1px solid var(--hairline);
 }
+
+.share-platforms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: var(--gap);
+}
+
+.share-save {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
