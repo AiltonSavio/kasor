@@ -44,11 +44,11 @@ export function Info({
   useLayoutEffect(() => {
     if (!open || !button.current || !pop.current) return;
     const b = button.current.getBoundingClientRect();
-    const p = pop.current.getBoundingClientRect();
     setPlace(
       popoverPlacement(
         { left: b.left, width: b.width, top: b.top, bottom: b.bottom },
-        { width: p.width, height: p.height },
+        // the layout size: the popover's entrance scales it, and its bounding box would be measured at that scale
+        { width: pop.current.offsetWidth, height: pop.current.offsetHeight },
         { width: window.innerWidth, height: window.innerHeight },
       ),
     );

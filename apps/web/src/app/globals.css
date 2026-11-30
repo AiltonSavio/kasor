@@ -116,7 +116,7 @@ ul {
   --btn-fill-pressed: var(--brass);
   --btn-fill-disabled: color-mix(in srgb, var(--brass-pale) 36%, var(--ground));
   --btn-ink: var(--on-accent);
-  --btn-ink-disabled: color-mix(in srgb, var(--on-accent) 70%, var(--brass-pale));
+  --btn-ink-disabled: var(--brass-pale);
   min-height: 64px;
   font-size: 22px;
   font-weight: 700;
@@ -129,7 +129,7 @@ ul {
   --btn-fill-pressed: #2b1210;
   --btn-fill-disabled: color-mix(in srgb, var(--oxblood) 50%, var(--ground));
   --btn-ink: var(--oxblood-ink);
-  --btn-ink-disabled: color-mix(in srgb, var(--oxblood-ink) 50%, var(--ground));
+  --btn-ink-disabled: color-mix(in srgb, var(--oxblood-ink) 85%, var(--ground));
 }
 
 /* the two position colours of a Long and a Short, flat */
@@ -502,7 +502,7 @@ a:focus-visible {
   width: 100%;
 }
 
-.links a {
+.links a:not(.btn) {
   color: var(--ink);
   text-decoration: none;
   font-weight: 500;
@@ -1293,6 +1293,9 @@ a.btn {
 }
 
 .dot {
+  /* the dot's scale when it is shrunk (.small, .tiny); its tap area below is divided by it so it stays the same size */
+  --ds: 1;
+  position: relative;
   width: 8px;
   height: 8px;
   padding: 0;
@@ -1310,12 +1313,26 @@ a.btn {
   transform: scale(1.25);
 }
 
+/* a 44 px tall tap area around the 8 px dot, as wide as the dot's share of the row (its 8 px and the 8 px gap) so
+   neighbours' areas meet and never overlap */
+.dot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(16px / var(--ds));
+  height: calc(44px / var(--ds));
+  transform: translate(-50%, -50%);
+}
+
 /* past seven packs the row is a window on the chosen one: its edge dots shrink where more packs lie beyond */
 .dot.small {
+  --ds: 0.7;
   transform: scale(0.7);
 }
 
 .dot.tiny {
+  --ds: 0.45;
   transform: scale(0.45);
 }
 
@@ -5299,12 +5316,12 @@ html:not([data-wallet]) .site-header .header-hold .header-cards-icon {
   visibility: hidden;
 }
 
-/* the held button's text; ::after is the tap area of every header pill */
-.site-header .btn.header-hold::before {
+/* the held wallet button's text (Your Cards keeps its own words); ::after is the tap area of every header pill */
+.site-header .btn.header-hold:not(.header-cards)::before {
   content: var(--wallet-short, "0000…0000");
 }
 
-html[data-wallet="none"] .site-header .btn.header-hold::before {
+html[data-wallet="none"] .site-header .btn.header-hold:not(.header-cards)::before {
   content: "Connect wallet";
 }
 
@@ -7407,6 +7424,15 @@ dialog.story[open] {
   justify-items: center;
 }
 
+/* a tall screen: the content has one fixed height, the tallest step's, and the group of bar, content and Next stands in the
+   middle of the screen, so Next sits near the content and in the same place on every step */
+@media (min-height: 900px) {
+  dialog.story[open] {
+    grid-template-rows: auto minmax(0, 720px) auto;
+    align-content: center;
+  }
+}
+
 /* the page behind is not seen at all */
 dialog.story::backdrop {
   background: var(--ground);
@@ -7568,7 +7594,7 @@ dialog.story::backdrop {
   line-height: 1.4;
 }
 
-/* Next takes the whole row; from step 2 the quiet Back sits at its left, its chevron on the page's edge */
+/* Next takes the row beside Back, whose place is kept on every step (hidden on step 1), so Next never moves; the chevron sits on the page's edge */
 .story-actions {
   position: relative;
   z-index: 2;
@@ -7582,6 +7608,10 @@ dialog.story::backdrop {
 .story-next {
   flex: 1;
   min-width: 0;
+}
+
+.story-back[inert] {
+  visibility: hidden;
 }
 
 .story-back {
