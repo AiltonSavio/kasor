@@ -2,6 +2,8 @@
 export const HOME = "/";
 export const CARDS = "/cards";
 export const TERMS = "/terms";
+/** A wallet's own bets on markets, with its own USDC and no Card or Loan. */
+export const PREDICTIONS = "/predictions";
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 /** A bet's own screen: it is found by the Card and the Loan it was placed with, and outlives both. */
@@ -16,6 +18,7 @@ export type Route =
   | { name: "ticket"; card: string }
   | { name: "bet"; card: string; loanNumber: bigint }
   | { name: "terms" }
+  | { name: "predictions" }
   | { name: "unknown" };
 
 /** Which screen a path is. Trailing slashes and a query or hash do not matter. */
@@ -25,6 +28,7 @@ export function parseRoute(path: string): Route {
   const [first, second, third] = parts;
   if (parts.length === 0) return { name: "home" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };
+  if (first === "predictions" && parts.length === 1) return { name: "predictions" };
   if (first === "cards" && parts.length === 1) return { name: "cards" };
   if (first === "cards" && second && parts.length === 2) return { name: "card", card: second };
   if (first === "cards" && second && third === "trade" && parts.length === 3)

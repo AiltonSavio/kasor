@@ -3,6 +3,7 @@ import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
 import type { AppWallet } from "../wallet/types";
+import { placeDirectBet } from "./bets";
 import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
 import { builder, marketClient } from "./settings";
@@ -94,6 +95,18 @@ export function buyWithWallet(wallet: AppWallet, ref: LoanRef, pick: PmPick, amo
       send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
     },
   );
+}
+
+/** A wallet's bet with its own USDC, no Card or Loan behind it: built, signed and confirmed, with nothing remembered but what the wallet then holds. */
+export function betWithOwnUsdc(wallet: AppWallet, pick: PmPick, amount: bigint) {
+  return placeDirectBet(wallet.address, pick, amount, {
+    sign: async (order) => {
+      const prepared = await prepare(order);
+      return { bytes: await wallet.signTransaction(prepared.wire), lastValid: prepared.lastValidBlockHeight };
+    },
+    send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
+    maybeLanded: mayHaveLanded,
+  });
 }
 
 /** Whether a position whose Loan has closed is still listed: always until it is over, and for three days after its market closed. */
