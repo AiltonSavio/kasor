@@ -119,7 +119,8 @@ const hostOf = (url: string) => {
 };
 const sameHostName = (a: string, b: string) => {
   try {
-    return new URL(a).hostname === new URL(b).hostname;
+    const name = (url: string) => new URL(url).hostname.replace(/\.$/, "").toLowerCase();
+    return name(a) === name(b);
   } catch {
     return true;
   }
@@ -135,6 +136,7 @@ const sameSettlement = (now: Purchase | undefined, then: Purchase) =>
   now.card === then.card &&
   now.openSignature === then.openSignature &&
   now.resolution === then.resolution &&
+  now.openHold === then.openHold &&
   now.overdueAt === then.overdueAt;
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const obj = (v: unknown): Record<string, unknown> | undefined =>
@@ -778,7 +780,13 @@ export function createPurchaseService(deps: PurchaseDeps) {
   /** Marks overdue Purchases and raises the alerts that mean a person should look. */
   async function tickHousekeeping(): Promise<void> {
     const at = now();
+    const overdueBefore = new Set(store.unfinished().flatMap((p) => (p.overdueAt === null ? [] : [p.id])));
     store.markOverdue(at);
+    // a paid pack that has just run out of time, whenever that is noticed (a restart included): a person follows it up
+    for (const p of store.unfinished()) {
+      if (p.overdueAt !== null && !overdueBefore.has(p.id))
+        deps.alert("paid-overdue", { purchase: p.id, signature: p.signature });
+    }
     // rows are never deleted, so a flood of unsigned reservations shows up here before it fills a disk
     const day = Math.floor(at / 86_400_000);
     if (store.startedSince(at - 86_400_000) > (deps.reservationsADayAlert ?? ROWS_A_DAY_ALERT))

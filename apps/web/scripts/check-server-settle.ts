@@ -11,6 +11,7 @@ import {
   createKeyPairFromPrivateKeyBytes,
   getAddressFromPublicKey,
   getBase58Decoder,
+  getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   getTransactionEncoder,
   partiallySignTransaction,
@@ -336,7 +337,20 @@ const steps: Record<string, () => Promise<void>> = {
     check("the laptop's Purchase holds no payment", after.payment === "unsigned" && after.chain.seen === "none", after.payment);
     // and the chain itself, asked of the public RPC rather than the server's, once the laptop's bytes can no longer land
     // (a pack transaction lives about a minute): the phone's payment is there, the laptop's is not
-    await sleep(80_000);
+    const laptopHash = getCompiledTransactionMessageDecoder().decode(
+      getTransactionDecoder().decode(new Uint8Array(Buffer.from(laptop.transaction, "base64"))).messageBytes,
+    ).lifetimeToken;
+    let dead = false;
+    for (let i = 0; i < 60 && !dead; i++) {
+      await sleep(5000);
+      const valid = await fetch("https://api.devnet.solana.com", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "isBlockhashValid", params: [laptopHash, { commitment: "finalized" }] }),
+      });
+      dead = ((await valid.json()) as { result?: { value: boolean } }).result?.value === false;
+    }
+    check("the laptop's blockhash is dead on the finalized chain", dead);
     const paidView = await byId(phone.purchase.id);
     const rpc = await fetch("https://api.devnet.solana.com", {
       method: "POST",

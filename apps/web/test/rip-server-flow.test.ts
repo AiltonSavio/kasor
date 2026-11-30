@@ -149,6 +149,11 @@ describe("a rip through the server", () => {
     expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
     stubPackServer({ views: [view({ payment: "paid", resolution: "refunded" })] });
     expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
+    // P2: a Card whose delivery is not final ends nothing, because the payment under it can still fail
+    stubPackServer({
+      views: [withCard("https://x/a", false), view({ payment: "failed", locksWallet: false })],
+    });
+    expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("nothing-paid");
     // nothing decided when the watch runs out
     stubPackServer({ views: [view()] });
     expect(await awaitVerdict("p".repeat(32), 20, 1)).toBeUndefined();

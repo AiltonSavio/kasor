@@ -181,6 +181,8 @@ export function App({
 
   const ripPackNow = async (chosen: Pack) => {
     if (!wallet) return openConnect();
+    // a new tap: the watch of an earlier rip must not write its outcome over this one
+    const run = ++ripRun.current;
     setError(undefined);
     setOffer(undefined);
     // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
@@ -194,7 +196,6 @@ export function App({
     const rip = ripper.begin(chosen, { walletName: wallet.name, from: pressedPack() });
     setLeaving(false);
     refreshPurchases(wallet.address);
-    const run = ++ripRun.current;
     try {
       const reveal = await ripPack(
         wallet,

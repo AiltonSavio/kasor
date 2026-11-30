@@ -83,16 +83,19 @@ export function OwnedCard({
   // Set once when this Card's screen opens straight after its rip (the purchase leaves a one-time flag); it holds while the
   // ticket opens and closes, so the three choices are still there when the Player comes back.
   const [justRipped, setJustRipped] = useState(false);
+  // false until the mark has been read: Sell and Borrow stay off for that first moment, whatever the list says
+  const [markRead, setMarkRead] = useState(false);
   // A Card that came straight from the rip needs the server's word that its delivery is final before Sell or Borrow; a
   // Card opened any other way waits only while the server lists it as still arriving.
   const [rippedPurchase, setRippedPurchase] = useState<string>();
-  const arriving = moneyMustWait(purchases, reveal.card.address, justRipped, rippedPurchase);
+  const arriving = !markRead || moneyMustWait(purchases, reveal.card.address, justRipped, rippedPurchase);
   useEffect(() => {
     const purchase = justRippedPurchase(sessionStorage, reveal.card.address, wallet?.address);
     if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) {
       setJustRipped(true);
       setRippedPurchase(purchase);
     }
+    setMarkRead(true);
   }, [reveal.card.address, wallet?.address]);
   // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.
   const [wait, setWait] = useState<{

@@ -114,7 +114,8 @@ function journalTo(dir: string | undefined) {
 
 function sameHost(a: string, b: string): boolean {
   try {
-    return new URL(a).hostname === new URL(b).hostname;
+    const name = (url: string) => new URL(url).hostname.replace(/\.$/, "").toLowerCase();
+    return name(a) === name(b);
   } catch {
     return true;
   }

@@ -194,7 +194,9 @@ export async function ripPack(
     },
   };
   let reserved: Awaited<ReturnType<typeof packApi>> | undefined;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  // the server may need 20 s for Collector Crypt and as long again for the chain: keep asking for 100 s in all
+  const reserveBy = Date.now() + 100_000;
+  while (Date.now() < reserveBy) {
     reserved = await packApi("/api/cc/generatePack", reservation, 45_000).catch(() => undefined);
     // no answer, or the server is still building it: ask again for the same reservation
     if (reserved && !(reserved.status === 409 && reserved.body.code === "IN_PROGRESS")) break;
@@ -473,7 +475,8 @@ export async function awaitVerdict(
   while (Date.now() < deadline) {
     const view = await purchaseById(purchaseId).catch(() => undefined);
     if (view?.payment === "failed" || view?.payment === "expired") return "nothing-paid";
-    if (view?.card || view?.resolution || (view?.payment === "unsigned" && view.hold !== "live"))
+    // a Card only once its delivery is final: until then the payment under it can still fail
+    if (view?.card?.final || view?.resolution || (view?.payment === "unsigned" && view.hold !== "live"))
       return "settled";
     await sleep(everyMs);
   }

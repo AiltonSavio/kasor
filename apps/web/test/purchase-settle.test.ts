@@ -1346,6 +1346,63 @@ describe("review round 2", () => {
     expect(store.get(p.id)?.payment).toBe("paid");
   });
 
+  it("round 4, P1: a dispute that arrives while a refund is checked stops the refund", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    delivers(p, CARD_1, "send-1", "confirmed");
+    await service.tickChain();
+    await service.tickOpen();
+    const mint = w.factory.template.usdcMint;
+    w.transactions.set("refund-p1", {
+      slot: 1,
+      meta: {
+        err: null,
+        preTokenBalances: [{ accountIndex: 2, mint, owner: p.wallet, uiTokenAmount: { amount: "0" } }],
+        postTokenBalances: [
+          { accountIndex: 2, mint, owner: p.wallet, uiTokenAmount: { amount: "50000000" } },
+        ],
+      },
+    });
+    const original = deps(w, store).chain.transaction;
+    const racing = createPurchaseService({
+      ...deps(w, store),
+      chain: {
+        ...deps(w, store).chain,
+        transaction: async (signature, commitment) => {
+          if (signature === "refund-p1") {
+            const other = {
+              address: CARD_2,
+              name: "Another",
+              imageUrl: undefined,
+              rarity: undefined,
+              insuredValue: undefined,
+              openSignature: "send-2",
+              awardJson: "{}",
+            };
+            expect(store.candidate(p.id, other, w.now)).toBe("conflict");
+          }
+          return original(signature, commitment);
+        },
+      },
+    });
+    expect(
+      await racing.command({ id: "p1", action: "refund", purchase: p.id, signature: "refund-p1", note: "x" }),
+    ).toMatchObject({ ok: false });
+    expect(store.get(p.id)).toMatchObject({ resolution: null, openHold: "different-card" });
+  });
+
+  it("round 4, P3: a paid pack found overdue after a restart still raises its own alert, once", async () => {
+    const p = await paidFor();
+    lands(p.signature);
+    await service.tickChain();
+    w.now = T0 + OVERDUE_MS + 60_000;
+    const restarted = createPurchaseService(deps(w, store));
+    await restarted.tickHousekeeping();
+    await restarted.tickHousekeeping();
+    expect(w.alerts.filter((a) => a === "paid-overdue").length).toBe(1);
+    expect(store.get(p.id)?.overdueAt).not.toBeNull();
+  });
+
   it("round 3: prove honours a named revision, and the same host on another port is not a second provider", async () => {
     const p = await paidFor();
     const blockhash = store.get(p.id)?.blockhash as string;
