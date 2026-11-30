@@ -6,15 +6,20 @@
 //   - the carousel: the chosen pack still bobs, and every position it takes is a whole number of device pixels (at a
 //     part-pixel offset the browser redraws the pack blended between two rows of pixels, and its fine lines shimmer);
 //   - WITH_RIP=1: a rip moves to the Card's address without a View Transition while the rip covers the window.
+//   - RIP_STAGE=1 (ticket 64, on the dev rip screen, no purchase): at 1440x900 and 390x844 the stage covers the window with the
+//     art drawn for its shape while the Pack waits; after the burst, and after Skip, the stage layer is blurred and the Card's
+//     layer (the 3D canvas and its words) is not; the words reach 4.5:1 against the blurred stage behind them; reduced motion
+//     gets the blurred stage without its fade.
 //
-//   BASE_URL=http://localhost:3112 [WITH_RIP=1] [SHOT_DIR=<folder>] node scripts/check-motion.mjs
+//   BASE_URL=http://localhost:3112 [WITH_RIP=1] [RIP_STAGE=1] [SHOT_DIR=<folder>] node scripts/check-motion.mjs
 //
 // Starts its own headless Chromium; the dev server must already be running. WITH_RIP=1 creates a throwaway devnet demo
 // wallet in the script's own profile, takes the starter funds and rips the cheapest pack (needs a funded dev server, as
 // check-dialogs.mjs WITH_WALLET=1 does). Exits 1 if any check fails.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attachTab, sleep, startChromium } from "./cdp.mjs";
+import sharp from "sharp";
+import { attachTab, openTab, sleep, startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
@@ -273,6 +278,122 @@ if (process.env.WITH_RIP) {
   check("rip: the rip is still on screen when the address changes", !!move?.rip, JSON.stringify(move));
   const during = transitions.slice(before).filter((t) => t.rip);
   check("rip: no View Transition starts while the rip is on screen", during.length === 0, JSON.stringify(during.map((t) => ({ t: t.t, path: t.path, animated: t.animated }))));
+}
+
+// ---- the rip's stage (ticket 64): wide art on a wide window, and the stage blurred behind the Card once the pack bursts ----
+if (process.env.RIP_STAGE) {
+  const STAGE = `(() => {
+    const frame = (look) => document.querySelector(".rip3d-door-frame." + look);
+    const sharp = frame("sharp").getBoundingClientRect();
+    const blurred = frame("blurred");
+    return {
+      covers: sharp.left <= 0 && sharp.top <= 0 && sharp.right >= innerWidth && sharp.bottom >= innerHeight,
+      box: [sharp.left, sharp.top, sharp.width, sharp.height].map(Math.round),
+      door: frame("sharp").querySelector("img").getAttribute("src"),
+      blurredDoor: blurred.querySelector("img").getAttribute("src"),
+      blurredOpacity: Number(getComputedStyle(blurred).opacity),
+      revealed: document.querySelector(".rip3d-backdrop").classList.contains("revealed"),
+      // the Card's layer: nothing between it and the window blurs or dims it
+      cardLayer: [document.querySelector(".rip3d canvas"), document.querySelector(".rip3d-details")].flatMap((el) => {
+        const out = [];
+        for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+          const c = getComputedStyle(n);
+          if (c.filter !== "none" || c.backdropFilter !== "none" || Number(c.opacity) < 1) out.push(n.className + " " + c.filter + " " + c.opacity);
+        }
+        return out;
+      }),
+    };
+  })()`;
+  const luminance = ([r, g, b]) => {
+    const lin = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const rgb = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
+
+  async function ripStage(view, { wide, skip = false, reduced = false }) {
+    const name = `${view.width}x${view.height}${skip ? " skip" : ""}${reduced ? " reduced" : ""}`;
+    const url = `${BASE}/dev/rip3d?bar=0&pack=100${reduced ? "&motion=reduce" : "&manual=1"}`;
+    const t = await openTab(chromium.cdpUrl, "about:blank");
+    await t.send("Emulation.setDeviceMetricsOverride", { ...view, deviceScaleFactor: 1, mobile: view.width < 600 });
+    await t.send("Page.navigate", { url });
+    if (!(await t.waitFor(`!!document.querySelector(".rip3d-dev-rest .btn")`, 90_000))) {
+      check(`rip stage ${name}: the dev rip screen opens`, false);
+      return t.close();
+    }
+    await sleep(2000);
+    // reduced motion: record the blurred stage's opacity in the same frame the stage is revealed (no fade: already 1)
+    await t.js(`new MutationObserver((_, o) => {
+      const b = document.querySelector(".rip3d-backdrop");
+      if (b?.classList.contains("revealed")) { window.__revealedOpacity = getComputedStyle(document.querySelector(".rip3d-door-frame.blurred")).opacity; o.disconnect(); }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] })`);
+    await t.js(`document.querySelector(".rip3d-dev-rest .btn").click()`);
+    const advance = async (ms) => {
+      for (let i = 0; i < ms / 16; i++) await t.js(`window.__rip3d.advance(16)`);
+    };
+    if (reduced) {
+      await t.waitFor(`!!document.querySelector(".rip3d-open") && !document.querySelector(".rip3d-open").disabled`, 30_000);
+      const waiting = JSON.parse(await t.js(`JSON.stringify(${STAGE})`));
+      check(`rip stage ${name}: the stage covers the window while the Pack waits`, waiting.covers, JSON.stringify(waiting.box));
+      await t.js(`document.querySelector(".rip3d-open").click()`);
+      const seen = await t.waitFor(`window.__revealedOpacity !== undefined`, 15_000, 10);
+      const at = await t.js(`window.__revealedOpacity`);
+      check(`rip stage ${name}: the blurred stage shows at once, with no fade`, seen && Number(at) === 1, `opacity ${at} in the frame it was revealed`);
+      return t.close();
+    }
+    if (!(await t.waitFor(`!!window.__rip3d?.advance`, 90_000))) {
+      check(`rip stage ${name}: the 3D rip starts`, false);
+      return t.close();
+    }
+    for (let i = 0; i < 60 && !(await t.js(`!!document.querySelector(".rip3d-hint")`)); i++) await advance(160);
+    const waiting = JSON.parse(await t.js(`JSON.stringify(${STAGE})`));
+    if (SHOTS) await t.shot(join(SHOTS, `rip-stage-${name.replace(/ /g, "-")}-waiting.png`));
+    check(`rip stage ${name}: the stage covers the window while the Pack waits`, waiting.covers, JSON.stringify(waiting.box));
+    check(`rip stage ${name}: the ${wide ? "wide" : "portrait"} art is drawn`, wide === waiting.door.includes("-wide"), waiting.door);
+    check(`rip stage ${name}: the stage is sharp while the Pack waits`, !waiting.revealed && waiting.blurredOpacity === 0, JSON.stringify(waiting));
+    // let the Card's image load, then tear (or Skip) and play past the burst and the fade
+    await sleep(3000);
+    if (skip) await t.js(`document.querySelector(".rip3d-skip").click()`);
+    else await t.js(`window.__rip3d.rip()`);
+    // play frame by frame until the stage is revealed, then hold the clock (the overlay stays) while its CSS fade runs
+    const revealed = `!!document.querySelector(".rip3d-backdrop.revealed")`;
+    for (let i = 0; i < 400 && !(await t.js(revealed)); i++) await advance(16);
+    await sleep(800);
+    const after = JSON.parse(await t.js(`JSON.stringify(${STAGE})`));
+    if (SHOTS) await t.shot(join(SHOTS, `rip-stage-${name.replace(/ /g, "-")}-reveal.png`));
+    check(`rip stage ${name}: after the burst the stage is blurred`, after.revealed && after.blurredOpacity === 1 && after.blurredDoor.includes("-blur"), JSON.stringify({ revealed: after.revealed, opacity: after.blurredOpacity, door: after.blurredDoor }));
+    check(`rip stage ${name}: the Card's layer is not blurred or dimmed`, after.cardLayer.length === 0, after.cardLayer.join("; "));
+    if (!skip) {
+      // the first detail word fully in (it rises out of a blur for 380 ms), then the words against what is behind them: the
+      // stage under the words' box, with the words hidden
+      for (let i = 0; i < 40 && !(await t.js(`!!document.querySelector(".rip3d-detail:not([hidden])")`)); i++) await advance(160);
+      await advance(480);
+      const words = JSON.parse(await t.js(`JSON.stringify((() => {
+        const d = [...document.querySelectorAll(".rip3d-detail")].find((n) => !n.hidden);
+        const label = d.querySelector(".rip3d-detail-label"), value = d.querySelector(".rip3d-detail-value");
+        const r = d.getBoundingClientRect();
+        d.style.visibility = "hidden";
+        return { box: { x: r.left, y: r.top, width: r.width, height: r.height, scale: 1 }, label: getComputedStyle(label).color, value: getComputedStyle(value).color };
+      })())`));
+      const { data } = await t.send("Page.captureScreenshot", { format: "png", clip: words.box });
+      await t.js(`document.querySelector(".rip3d-detail:not([hidden])").style.visibility = ""`);
+      const { data: px, info } = await sharp(Buffer.from(data, "base64")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const lums = [];
+      for (let i = 0; i < px.length; i += info.channels) lums.push(luminance([px[i], px[i + 1], px[i + 2]]));
+      lums.sort((a, b) => a - b);
+      const behind = lums[Math.floor(lums.length * 0.98)];
+      for (const [part, color] of [["label", words.label], ["value", words.value]]) {
+        const c = contrast(luminance(rgb(color)), behind);
+        check(`rip stage ${name}: the detail ${part} reaches 4.5:1 against the stage`, c >= 4.5, `${c.toFixed(2)}:1 (${color} over the brightest 2% of the stage behind it)`);
+      }
+    }
+    await t.close();
+  }
+
+  await ripStage({ width: 1440, height: 900 }, { wide: true });
+  await ripStage({ width: 390, height: 844 }, { wide: false });
+  await ripStage({ width: 1440, height: 900 }, { wide: true, skip: true });
+  await ripStage({ width: 390, height: 844 }, { wide: false, reduced: true });
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");

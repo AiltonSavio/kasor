@@ -4401,16 +4401,27 @@ body:has(.pinned-bar) {
   transition: opacity 240ms var(--ease-out);
 }
 
-/* the stage (round 31, S1): the vault door art, and its glow in the pack's colour through the glow art as a luminance mask */
+/* the stage (round 31, S1; wide windows: ticket 64): the vault door art, and its glow in the pack's colour through the glow art as a luminance mask */
 .rip3d-door-frame {
   position: absolute;
   pointer-events: none;
 }
 
-/* a wide window: the door stops growing and its sides fade into the ground */
-.rip3d-door-frame.framed {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+/* once the Card is out (ticket 64): the baked blurred, dimmed copy of the stage fades in over the sharp one; an opacity fade only */
+.rip3d-door-frame.blurred {
+  opacity: 0;
+  will-change: opacity;
+  /* its length is STAGE_REVEAL.fadeMs, set on the element */
+  transition: opacity var(--ease-out);
+}
+
+.rip3d-backdrop.revealed .rip3d-door-frame.blurred {
+  opacity: 1;
+}
+
+/* reduced motion: the blurred stage, without the fade */
+.rip3d[data-motion="reduce"] .rip3d-door-frame.blurred {
+  transition: none;
 }
 
 .rip3d-door,
@@ -4426,8 +4437,7 @@ body:has(.pinned-bar) {
 
 .rip3d-door-glow {
   opacity: 1;
-  -webkit-mask-image: url("/rip/stage-glow.webp");
-  mask-image: url("/rip/stage-glow.webp");
+  /* the art's glow image (set by the stage, per art) as a luminance mask */
   mask-mode: luminance;
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
@@ -4509,7 +4519,8 @@ body:has(.pinned-bar) {
   font-weight: 600;
   font-size: clamp(12px, 1.6vh, 15px);
   letter-spacing: calc(0.16em + var(--track, 0em));
-  color: #c8c7c3;
+  /* ivory over the blurred, dimmed stage (ticket 64, R1) */
+  color: var(--ivory);
 }
 
 .rip3d-detail-value {

@@ -11,7 +11,7 @@ import {
   packPlace,
   reflectionOf,
   ripStage,
-  STAGE_ART,
+  STAGE_ARTS,
   stageArt,
   stillPlace,
 } from "@/lib/rip3d/stage";
@@ -133,33 +133,79 @@ describe("the picked stage (round 31, S1): the pack stands over a polished floor
   });
 });
 
-describe("the vault door art is placed around the pack", () => {
+/** The art's rectangle covers the whole view: no edge of the picture and no ground shows anywhere. */
+function expectCovers(
+  art: { left: number; top: number; width: number; height: number },
+  view: { width: number; height: number },
+) {
+  expect(art.left).toBeLessThanOrEqual(0);
+  expect(art.top).toBeLessThanOrEqual(0);
+  expect(art.left + art.width).toBeGreaterThanOrEqual(view.width);
+  expect(art.top + art.height).toBeGreaterThanOrEqual(view.height);
+}
+
+/** Where the door's ring is drawn on screen, and how big. */
+function ringOnScreen(art: ReturnType<typeof stageArt>) {
+  const a = STAGE_ARTS[art.art];
+  return { x: art.left + a.ringX * art.width, y: art.top + a.ringY * art.height, d: a.ringD * art.height };
+}
+
+describe("a phone gets the portrait vault door, covering the view", () => {
   for (const view of PHONES) {
     it(`covers the screen and stands its ring's centre above the pack's at ${view.width}x${view.height}`, () => {
       const art = stageArt(view);
-      expect(art.left).toBeLessThanOrEqual(0);
-      expect(art.top).toBeLessThanOrEqual(0);
-      expect(art.left + art.width).toBeGreaterThanOrEqual(view.width);
-      expect(art.top + art.height).toBeGreaterThanOrEqual(view.height);
-      expect(art.width / art.height).toBeCloseTo(STAGE_ART.width / STAGE_ART.height, 5);
-      const ringY = art.top + art.height * STAGE_ART.ringY;
+      expect(art.art).toBe("portrait");
+      expectCovers(art, view);
+      expect(art.width / art.height).toBeCloseTo(STAGE_ARTS.portrait.width / STAGE_ARTS.portrait.height, 5);
       const place = packPlace(view);
       const packY = place.top + place.height / 2;
-      expect(ringY).toBeLessThan(packY);
-      expect(packY - ringY).toBeLessThan(view.height * 0.2);
+      const ring = ringOnScreen(art);
+      expect(ring.y).toBeLessThan(packY);
+      expect(packY - ring.y).toBeLessThan(view.height * 0.2);
     });
   }
 });
 
-describe("on a desktop window the door is framed, not blown up", () => {
-  it("stands no taller than a little over the window, centred, with its edges faded", () => {
-    const view = { width: 1440, height: 900 };
-    const art = stageArt(view);
-    expect(art.height).toBeLessThanOrEqual(view.height * 1.3);
-    expect(art.left + art.width / 2).toBeCloseTo(view.width / 2, 5);
-    expect(art.framed).toBe(true);
-  });
-  it("covers a phone, unframed", () => {
-    expect(stageArt({ width: 400, height: 850 }).framed).toBe(false);
-  });
+const WIDE = [
+  { width: 1440, height: 900 },
+  { width: 1512, height: 725 },
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1080 },
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+];
+
+describe("a wide window gets the wide vault art, covering the window, never framed", () => {
+  for (const view of WIDE) {
+    it(`at ${view.width}x${view.height}`, () => {
+      const art = stageArt(view);
+      expect(art.art).toBe("wide");
+      expectCovers(art, view);
+      expect(art.width / art.height).toBeCloseTo(STAGE_ARTS.wide.width / STAGE_ARTS.wide.height, 5);
+      const ring = ringOnScreen(art);
+      expect(ring.x).toBeCloseTo(view.width / 2, 0);
+      const place = packPlace(view);
+      const packY = place.top + place.height / 2;
+      expect(ring.y).toBeLessThan(packY);
+      expect(packY - ring.y).toBeLessThan(view.height * 0.2);
+    });
+  }
+});
+
+describe("resizing across the switch between the two arts does not move the door", () => {
+  for (const height of [640, 900, 1200]) {
+    it(`at a window ${height} px tall`, () => {
+      let width = 300;
+      while (stageArt({ width: width + 1, height }).art === "portrait") width++;
+      const before = stageArt({ width, height });
+      const after = stageArt({ width: width + 1, height });
+      expect(before.art).toBe("portrait");
+      expect(after.art).toBe("wide");
+      const a = ringOnScreen(before);
+      const b = ringOnScreen(after);
+      expect(Math.abs(b.d - a.d) / a.d).toBeLessThan(0.02);
+      expect(Math.abs(b.x - a.x)).toBeLessThan(2);
+      expect(Math.abs(b.y - a.y)).toBeLessThan(height * 0.01);
+    });
+  }
 });

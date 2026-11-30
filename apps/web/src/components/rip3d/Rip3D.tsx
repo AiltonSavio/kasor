@@ -7,9 +7,18 @@ import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
-import { arrivalFrom, packPlace, reflectionOf, ripStage, stageArt, stillPlace } from "@/lib/rip3d/stage";
+import {
+  arrivalFrom,
+  packPlace,
+  reflectionOf,
+  ripStage,
+  STAGE_ARTS,
+  STAGE_REVEAL,
+  stageArt,
+  stillPlace,
+} from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
-import { detailAt } from "@/lib/rip3d/timeline";
+import { BURST_MS, detailAt } from "@/lib/rip3d/timeline";
 import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button } from "../Button";
@@ -23,13 +32,20 @@ export const preloadRip3D = (): Promise<Entry> => {
   return import("./entry");
 };
 
-const STAGE_ART_FILES = ["/rip/stage-door.webp", "/rip/stage-glow.webp"] as const;
 let stageArtAsked = false;
-/** The vault door stage's two images load with the 3D code, so the rip opens on its stage at once. */
+/**
+ * The stage's images for this window's shape, sharp and blurred, load and decode with the 3D code, so the rip opens on its
+ * stage at once and the blurred stage is ready before the burst.
+ */
 function preloadStageArt(): void {
   if (stageArtAsked || typeof Image === "undefined") return;
   stageArtAsked = true;
-  for (const src of STAGE_ART_FILES) new Image().src = src;
+  const art = STAGE_ARTS[stageArt({ width: window.innerWidth, height: window.innerHeight }).art];
+  for (const src of [art.door, art.glow, art.doorBlur, art.glowBlur]) {
+    const image = new Image();
+    image.src = src;
+    image.decode().catch(() => undefined);
+  }
 }
 
 type Detail = { label: "Year" | "Condition" | "Rarity"; value: string; tier?: TierKey };
@@ -139,6 +155,10 @@ export function Rip3D(p: Rip3DProps) {
     setClosing(true);
     setTimeout(() => latest.current.onDone(), CANVAS_FADE_MS + 40);
   }, []);
+  /** The Card is out: the stage blurs and dims behind it (ticket 64). On the backdrop, which React never restyles. */
+  const reveal = useCallback(() => {
+    ground.current?.classList.add("revealed");
+  }, []);
   const handOver = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
@@ -149,6 +169,7 @@ export function Rip3D(p: Rip3DProps) {
   // The plain cross-fade: wait for the Card (and on the still pack for Open), then hand over and fade.
   useEffect(() => {
     if (mode !== "fade" || !cardReady || (still && !opened)) return;
+    reveal();
     const t = setTimeout(
       () => {
         handOver();
@@ -157,7 +178,7 @@ export function Rip3D(p: Rip3DProps) {
       still ? 120 : 200,
     );
     return () => clearTimeout(t);
-  }, [mode, cardReady, handOver, done, still, opened]);
+  }, [mode, cardReady, handOver, done, reveal, still, opened]);
 
   useEffect(() => {
     const onResize = () => {
@@ -325,6 +346,8 @@ export function Rip3D(p: Rip3DProps) {
       };
 
       let fadeStarted = false;
+      let revealedAt: number | undefined;
+      let dimmed = 0;
       let whiteOn = true;
       let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
       let cardSet: string | undefined;
@@ -363,6 +386,16 @@ export function Rip3D(p: Rip3DProps) {
         // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
         if (shown.current) sc.update(now);
         const elapsed = sc.elapsedAfterTear;
+        // From the burst (or a Skip past it) the stage blurs and dims: the baked blurred stage fades in by CSS, and the
+        // scene's own glow dims with it.
+        if (elapsed >= BURST_MS && revealedAt === undefined) {
+          revealedAt = now;
+          reveal();
+        }
+        if (revealedAt !== undefined && dimmed < 1) {
+          dimmed = Math.min(1, (now - revealedAt) / STAGE_REVEAL.fadeMs);
+          sc.setStageDim(1 - (1 - STAGE_REVEAL.glowDim) * dimmed);
+        }
         if (white.current) {
           // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
           const x = sc.exposure;
@@ -461,7 +494,7 @@ export function Rip3D(p: Rip3DProps) {
       renderer?.dispose();
       renderer?.forceContextLoss();
     };
-  }, [mode, art, handOver, done]);
+  }, [mode, art, handOver, done, reveal]);
 
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
@@ -518,6 +551,7 @@ export function Rip3D(p: Rip3DProps) {
     tornForMs,
   });
   const door = stageArt(view);
+  const doorArt = STAGE_ARTS[door.art];
   const floorY = place.top + place.height;
   const progressY = still ? floorY + 22 : floorY + Math.max(28, (vh - floorY) * 0.62);
   return (
@@ -529,17 +563,40 @@ export function Rip3D(p: Rip3DProps) {
       aria-label="Opening your pack"
       tabIndex={-1}
       data-mode={mode}
+      data-motion={still ? "reduce" : undefined}
     >
-      {/* The stage (round 31, S1): the open vault door, its inside glowing in the pack's colour. Faded with the backdrop. */}
+      {/* The stage (round 31, S1; wide windows: ticket 64): the open vault door, its inside glowing in the pack's colour. Its
+          blurred copy fades in over it once the Card is out. */}
       <div ref={ground} className="rip3d-backdrop">
-        <div
-          className={door.framed ? "rip3d-door-frame framed" : "rip3d-door-frame"}
-          style={{ left: door.left, top: door.top, width: door.width, height: door.height }}
-        >
-          {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
-          <img className="rip3d-door" src="/rip/stage-door.webp" alt="" draggable={false} />
-          <div className="rip3d-door-glow" style={{ background: p.accent }} />
-        </div>
+        {(["sharp", "blurred"] as const).map((look) => (
+          <div
+            key={look}
+            className={`rip3d-door-frame ${look}`}
+            style={{
+              left: door.left,
+              top: door.top,
+              width: door.width,
+              height: door.height,
+              transitionDuration: look === "blurred" ? `${STAGE_REVEAL.fadeMs}ms` : undefined,
+            }}
+          >
+            {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
+            <img
+              className="rip3d-door"
+              src={look === "sharp" ? doorArt.door : doorArt.doorBlur}
+              alt=""
+              draggable={false}
+            />
+            <div
+              className="rip3d-door-glow"
+              style={{
+                background: p.accent,
+                maskImage: `url(${look === "sharp" ? doorArt.glow : doorArt.glowBlur})`,
+                WebkitMaskImage: `url(${look === "sharp" ? doorArt.glow : doorArt.glowBlur})`,
+              }}
+            />
+          </div>
+        ))}
         {/* The pack's reflection on the floor, once the pack has arrived; it fades with the stage. */}
         {arrived ? (
           <div
