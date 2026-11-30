@@ -339,13 +339,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
     }
     const known = store.byMessageHash(hash);
-    if (!known) {
-      if (store.isIssuedSale(hash, now()) && signaturesVerify(bytes)) {
-        const answer = await cc.submit(signed);
-        return { status: answer.status, body: answer.body };
-      }
-      return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
-    }
+    if (!known) return refuse(400, "UNKNOWN_TRANSACTION", "This is not a transaction this server issued.");
     if (known.payment !== "unsigned") return { status: 200, body: { purchase: view(known, true) } };
 
     const notSent = (code: string, purchase: Purchase): Reply =>
@@ -390,16 +384,6 @@ export function createPurchaseService(deps: PurchaseDeps) {
       return { status: 200, body: { purchase: view(current, true) } };
     }
     return { status: 200, body: { purchase: view(store.get(input.id) as Purchase, true) } };
-  }
-
-  /** A sale transaction `buyback` just returned: it may be submitted for an hour. */
-  function recordSale(serializedTransaction: string, wallet: string, card: string): void {
-    try {
-      const hash = messageHashOf(new Uint8Array(Buffer.from(serializedTransaction, "base64")));
-      store.recordSale({ messageHash: hash, wallet, card }, now());
-    } catch {
-      // not a transaction: nothing to forward later
-    }
   }
 
   async function forwardOne(p: Purchase): Promise<void> {
@@ -671,7 +655,6 @@ export function createPurchaseService(deps: PurchaseDeps) {
     reserve,
     submit,
     cancel,
-    recordSale,
     view,
     tickForward,
     tickChain,

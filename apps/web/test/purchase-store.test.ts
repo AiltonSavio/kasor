@@ -554,12 +554,3 @@ describe("operator commands", () => {
     expect(store.command("cmd-2", T0, () => "ok")).toEqual({ result: "ok", replay: false });
   });
 });
-
-describe("sales", () => {
-  it("knows a sale transaction this server issued, for an hour", () => {
-    store.recordSale({ messageHash: "sale-1", wallet: ANA, card: "card-1" }, T0);
-    expect(store.isIssuedSale("sale-1", T0 + 60_000)).toBe(true);
-    expect(store.isIssuedSale("sale-2", T0 + 60_000)).toBe(false);
-    expect(store.isIssuedSale("sale-1", T0 + 3_600_001)).toBe(false);
-  });
-});

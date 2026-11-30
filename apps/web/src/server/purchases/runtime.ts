@@ -1,0 +1,233 @@
+// The one owner of the purchase file in this process (ticket 61): opens it, proves the lock, starts the lanes, and hands
+// the service to the routes. Kept on `globalThis` so a reload in development reuses the handle and the timers instead of
+// opening the file twice. When anything a sale needs is missing, there is no service and every pack route answers
+// PACKS_PAUSED: packs are never sold into a place nobody chose.
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { CC_API, NET, NETWORK, type Network, WINDOW_SECS } from "@/lib/config";
+import { currentPacks } from "@/server/packs";
+import { collectorCrypt, proofRpc, solanaChain } from "./clients";
+import type { PackTemplate } from "./packTx";
+import { createPurchaseService, type PurchaseService } from "./service";
+import { openPurchaseStore, type PurchaseStore } from "./store";
+
+const GENESIS: Record<Network, string> = {
+  devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+};
+
+/**
+ * What a pack payment must pay, per network. The devnet treasury was captured on 2026-11-30 (61/facts-e1-e7.md). The
+ * mainnet list is empty until ticket 16 captures and reviews one: until then a mainnet build sells no pack.
+ */
+export const PACK_TEMPLATES: Record<Network, PackTemplate> = {
+  devnet: {
+    feePayer: "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv",
+    usdcMint: NET.usdcMint,
+    treasuries: ["9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq"],
+  },
+  mainnet: {
+    feePayer: "GachaNgyXTU3zFogQ8Z5jR2BLXs8215X2AtEH18VxJq3",
+    usdcMint: NET.usdcMint,
+    treasuries: [],
+  },
+};
+
+const BACKUPS_KEPT = 24;
+const BACKUP_EVERY_MS = 10 * 60_000;
+
+type Running = {
+  service?: PurchaseService;
+  store?: PurchaseStore;
+  paused?: string;
+  timers: ReturnType<typeof setInterval>[];
+};
+const KEY = Symbol.for("kasor.purchases");
+const slot = globalThis as unknown as { [KEY]?: Running };
+
+function alertLine(event: string, detail: Record<string, unknown> = {}) {
+  console.error(JSON.stringify({ level: "error", msg: "purchase-alert", event, ...detail }));
+  const url = process.env.ALERT_WEBHOOK_URL;
+  if (!url?.startsWith("https://")) return;
+  void fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: `Kasor purchase alert: ${event} ${JSON.stringify(detail)}` }),
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => undefined);
+}
+
+/** A checked copy of the whole file, rows still in the write-ahead log included; the oldest beyond 24 is removed. */
+export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): string {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const dest = join(
+    dir,
+    `purchases-${store.network}-${new Date(now).toISOString().replace(/[:.]/g, "-")}.sqlite`,
+  );
+  store.backup(dest);
+  const copy = new DatabaseSync(dest, { readOnly: true });
+  try {
+    const check = copy.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
+    if (check.integrity_check !== "ok")
+      throw new Error(`the backup failed its check: ${check.integrity_check}`);
+  } finally {
+    copy.close();
+  }
+  const kept = readdirSync(dir)
+    .filter((f) => f.startsWith(`purchases-${store.network}-`) && f.endsWith(".sqlite"))
+    .sort();
+  for (const old of kept.slice(0, Math.max(0, kept.length - BACKUPS_KEPT)))
+    rmSync(join(dir, old), { force: true });
+  return dest;
+}
+
+function journalTo(dir: string | undefined) {
+  return (line: string) => {
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const fd = openSync(join(dir, "accepted.jsonl"), "a", 0o600);
+    try {
+      appendFileSync(fd, `${line}\n`);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  };
+}
+
+/** Why packs cannot be sold from this environment, or undefined when everything a sale needs is set. */
+export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string | undefined {
+  if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
+  if (network === "mainnet") {
+    if (!env.PURCHASE_RPC_URL) return "PURCHASE_RPC_URL is not set";
+    if (!env.PURCHASE_RPC_URL_2) return "PURCHASE_RPC_URL_2 is not set";
+    if (!env.PURCHASE_BACKUP_DIR) return "PURCHASE_BACKUP_DIR is not set";
+    if (env.PURCHASE_OPENER === "off" || env.PURCHASE_FORWARD === "off")
+      return "a test switch is set on mainnet";
+    if (!existsSync(env.PURCHASE_DB_FILE) && env.PURCHASE_DB_INIT !== "1") {
+      return "the purchase file does not exist and PURCHASE_DB_INIT is not 1";
+    }
+    if (PACK_TEMPLATES.mainnet.treasuries.length === 0) return "no mainnet treasury has been captured";
+  }
+  return undefined;
+}
+
+function every(running: Running, ms: number, work: () => Promise<void>) {
+  let busy = false;
+  running.timers.push(
+    setInterval(() => {
+      if (busy) {
+        return;
+      }
+      busy = true;
+      void work()
+        .catch((error) =>
+          console.error(JSON.stringify({ level: "error", msg: "purchase-lane", error: String(error) })),
+        )
+        .finally(() => {
+          busy = false;
+        });
+    }, ms),
+  );
+}
+
+/** Called once when the Node server starts (`instrumentation.ts`). Safe to call again: a running owner is kept. */
+export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (slot[KEY]) return;
+  const running: Running = { timers: [] };
+  slot[KEY] = running;
+  const missing = missingSetting(env, NETWORK);
+  if (missing) {
+    running.paused = missing;
+    console.warn(JSON.stringify({ level: "warn", msg: "packs-paused", reason: missing }));
+    return;
+  }
+  try {
+    const store = openPurchaseStore({ file: env.PURCHASE_DB_FILE as string, network: NETWORK });
+    running.store = store;
+    const backupDir = env.PURCHASE_BACKUP_DIR;
+    if (backupDir) backupNow(store, backupDir);
+
+    const rpcUrl = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? NET.rpc;
+    const proofs = [proofRpc("first", rpcUrl)];
+    if (env.PURCHASE_RPC_URL_2) proofs.push(proofRpc("second", env.PURCHASE_RPC_URL_2));
+    const chain = solanaChain(rpcUrl, proofs);
+    const checkCluster = async () => {
+      const genesis = await chain.genesisHash().catch(() => undefined);
+      if (genesis === undefined) return; // no answer says nothing about the cluster
+      running.paused = genesis === GENESIS[NETWORK] ? undefined : "the RPC is not on this network's cluster";
+      if (running.paused) alertLine("genesis-mismatch", { network: NETWORK });
+    };
+    await checkCluster();
+
+    const service = createPurchaseService({
+      store,
+      template: PACK_TEMPLATES[NETWORK],
+      now: Date.now,
+      priceOf: async (packType) => {
+        const pack = (await currentPacks()).find((p) => p.code === packType);
+        return pack ? Math.round(pack.price * 1_000_000) : undefined;
+      },
+      alert: alertLine,
+      journal: journalTo(backupDir),
+      windowMs: WINDOW_SECS * 1000,
+      forwardOff: env.PURCHASE_FORWARD === "off",
+      openerOff: env.PURCHASE_OPENER === "off",
+      cc: collectorCrypt(CC_API),
+      chain,
+    });
+    running.service = service;
+
+    every(running, 1000, async () => {
+      if (!running.paused) await service.tickChain();
+    });
+    every(running, 500, () => service.tickForward());
+    every(running, 500, () => service.tickOpen());
+    every(running, 2000, async () => {
+      if (!running.paused) await service.tickProof();
+    });
+    every(running, 30_000, () => service.tickHousekeeping());
+    every(running, 60_000, checkCluster);
+    if (backupDir) {
+      every(running, BACKUP_EVERY_MS, async () => {
+        try {
+          backupNow(store, backupDir);
+        } catch (error) {
+          alertLine("backup-failed", { error: String(error) });
+        }
+      });
+    }
+    console.log(JSON.stringify({ level: "info", msg: "purchases-started", network: NETWORK }));
+  } catch (error) {
+    running.paused = error instanceof Error ? error.message : "the purchase file could not be opened";
+    console.error(JSON.stringify({ level: "error", msg: "packs-paused", reason: running.paused }));
+  }
+}
+
+/** The service, or the reason packs are paused. Routes answer 503 PACKS_PAUSED for the latter. */
+export function purchases(): { service: PurchaseService } | { paused: string } {
+  const running = slot[KEY];
+  if (!running) return { paused: "the purchase service has not started" };
+  if (running.paused || !running.service)
+    return { paused: running.paused ?? "the purchase service is not running" };
+  return { service: running.service };
+}
+
+/** For tests: stops the timers and closes the file. */
+export function stopPurchases(): void {
+  const running = slot[KEY];
+  if (!running) return;
+  for (const t of running.timers) clearInterval(t);
+  running.store?.close();
+  slot[KEY] = undefined;
+}

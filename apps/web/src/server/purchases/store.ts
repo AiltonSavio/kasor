@@ -11,8 +11,6 @@ export const HOLD_MS = 120_000;
 export const OVERDUE_MS = (2 * 60 + 15) * 60_000;
 /** Holds that may exist at once, across all wallets, counting those still being built. */
 export const MAX_HOLDS = 50;
-/** How long a sale transaction this server issued may be submitted. */
-export const SALE_MS = 3_600_000;
 /** The first Expiry proof is tried this long after acceptance. */
 export const PROOF_AFTER_MS = 150_000;
 
@@ -222,8 +220,6 @@ CREATE TABLE purchase_events (
 CREATE INDEX events_by_purchase ON purchase_events (purchase_id, version);
 
 CREATE TABLE admin_commands (id TEXT PRIMARY KEY, at INTEGER NOT NULL, result TEXT NOT NULL);
-
-CREATE TABLE issued_sales (message_hash TEXT PRIMARY KEY, wallet TEXT NOT NULL, card TEXT NOT NULL, issued_at INTEGER NOT NULL);
 
 CREATE TRIGGER purchases_never_deleted BEFORE DELETE ON purchases
 BEGIN SELECT RAISE(ABORT, 'purchases are never deleted'); END;
@@ -1039,29 +1035,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
         run("INSERT INTO admin_commands (id, at, result) VALUES (?, ?, ?)", id, now, result);
         return { result, replay: false };
       });
-    },
-
-    recordSale(sale: { messageHash: string; wallet: string; card: string }, now: number): void {
-      tx(() => {
-        run("DELETE FROM issued_sales WHERE issued_at < ?", now - SALE_MS);
-        run(
-          "INSERT OR REPLACE INTO issued_sales (message_hash, wallet, card, issued_at) VALUES (?, ?, ?, ?)",
-          sale.messageHash,
-          sale.wallet,
-          sale.card,
-          now,
-        );
-      });
-    },
-
-    isIssuedSale(messageHash: string, now: number): boolean {
-      return (
-        one(
-          "SELECT 1 AS x FROM issued_sales WHERE message_hash = ? AND issued_at >= ?",
-          messageHash,
-          now - SALE_MS,
-        ) !== undefined
-      );
     },
 
     /** A whole, consistent copy through this connection, rows still in the write-ahead log included. */

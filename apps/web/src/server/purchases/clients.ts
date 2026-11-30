@@ -1,0 +1,126 @@
+// The real Collector Crypt and Solana RPC behind the purchase service (ticket 61). Nothing here logs or returns an RPC URL.
+import type { Block, ProofRpc } from "./expiryProof";
+import type { CcAnswer, ChainStatus, PurchaseDeps } from "./service";
+
+const TIMEOUT_MS = 20_000;
+
+function retryAfterMs(headers: Headers): number | undefined {
+  const seconds = Number(headers.get("retry-after"));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
+}
+
+export function collectorCrypt(api: string, fetchFn: typeof fetch = fetch): PurchaseDeps["cc"] {
+  async function post(endpoint: string, payload: unknown): Promise<CcAnswer> {
+    const res = await fetchFn(`${api}/api/${endpoint}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const text = await res.text();
+    let body: unknown = {};
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = { error: text.slice(0, 200) };
+    }
+    return { status: res.status, body, retryAfterMs: retryAfterMs(res.headers) };
+  }
+  return {
+    generatePack: (playerAddress, packType) =>
+      post("generatePack", { playerAddress, packType, turbo: false }),
+    submit: (signedTransaction) => post("submitTransaction", { signedTransaction }),
+    openPack: (memo) => post("openPack", { memo }),
+  };
+}
+
+type RpcError = { code: number; message: string };
+
+export function jsonRpc(url: string, fetchFn: typeof fetch = fetch) {
+  return async function call<T>(method: string, params: unknown[]): Promise<T> {
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`RPC answered ${res.status} to ${method}`);
+    const json = (await res.json()) as { result?: T; error?: RpcError };
+    if (json.error)
+      throw Object.assign(new Error(`RPC ${method}: ${json.error.message}`), { rpcCode: json.error.code });
+    return json.result as T;
+  };
+}
+
+/** Codes an RPC answers for a slot with no block: skipped, or not kept. The proof treats both as "no block here". */
+const NO_BLOCK = new Set([-32004, -32007, -32009, -32001]);
+
+export function proofRpc(name: string, url: string, fetchFn: typeof fetch = fetch): ProofRpc {
+  const call = jsonRpc(url, fetchFn);
+  return {
+    host: name,
+    finalizedSlot: () => call<number>("getSlot", [{ commitment: "finalized" }]),
+    blocks: (from, to) => call<number[]>("getBlocks", [from, to, { commitment: "finalized" }]),
+    async block(slot, withSignatures, commitment) {
+      try {
+        const b = await call<Omit<Block, "slot"> | null>("getBlock", [
+          slot,
+          {
+            commitment,
+            transactionDetails: withSignatures ? "signatures" : "none",
+            rewards: false,
+            maxSupportedTransactionVersion: 0,
+          },
+        ]);
+        return b ? { ...b, slot } : undefined;
+      } catch (error) {
+        if (NO_BLOCK.has((error as { rpcCode?: number }).rpcCode ?? 0)) return undefined;
+        throw error;
+      }
+    },
+  };
+}
+
+export function solanaChain(
+  url: string,
+  proofs: ProofRpc[],
+  fetchFn: typeof fetch = fetch,
+): PurchaseDeps["chain"] & { genesisHash(): Promise<string> } {
+  const call = jsonRpc(url, fetchFn);
+  return {
+    genesisHash: () => call<string>("getGenesisHash", []),
+    async blockhashValid(blockhash) {
+      const r = await call<{ context: { slot: number }; value: boolean }>("isBlockhashValid", [
+        blockhash,
+        { commitment: "confirmed" },
+      ]);
+      return { valid: r.value, slot: r.context.slot };
+    },
+    async statuses(signatures) {
+      const r = await call<{
+        context: { slot: number };
+        value: ({ confirmationStatus: ChainStatus["status"] | null; err: unknown; slot: number } | null)[];
+      }>("getSignatureStatuses", [signatures, { searchTransactionHistory: true }]);
+      return {
+        contextSlot: r.context.slot,
+        values: r.value.map((v) =>
+          v?.confirmationStatus ? { status: v.confirmationStatus, err: v.err !== null, slot: v.slot } : null,
+        ),
+      };
+    },
+    async send(signedTransaction) {
+      await call<string>("sendTransaction", [
+        signedTransaction,
+        { encoding: "base64", skipPreflight: true, maxRetries: 3 },
+      ]);
+    },
+    transaction: (signature, commitment) =>
+      call<unknown>("getTransaction", [
+        signature,
+        { encoding: "jsonParsed", commitment, maxSupportedTransactionVersion: 0 },
+      ]),
+    proofRpcs: () => proofs,
+  };
+}
