@@ -371,7 +371,8 @@ describe("placing a bet in the sandbox", () => {
     expect((await read(option.closeTime + 10n, closed)).state.kind).toBe("awaiting-result");
     const won = { ...closed, result: "yes" as const };
     const first = await read(option.closeTime + 20n, won);
-    expect(first.state).toMatchObject({ kind: "won", claim: "claim-needed" });
+    expect(first.state).toMatchObject({ kind: "won", claim: "claimed" });
+    expect(first.canClaim).toBe(false);
     // the first time the result is seen is remembered, so the next read does not move it
     const remembered = saved.at(-1) as StoredBet;
     expect(remembered.kind === "stand-in" && remembered.resolvedAt).toBe(option.closeTime + 20n);

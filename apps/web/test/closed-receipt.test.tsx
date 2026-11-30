@@ -203,7 +203,7 @@ describe("Card returned", () => {
     expect(words).toContain("Yes BTC above $100k on Friday?");
     expect(words).toContain("Stake $30");
     expect(words).toContain("Entry price 62¢");
-    expect(words).toContain("Result Won · $48.39");
+    expect(words).toContain("Result Won $48.39 (practice)");
     expect(words).toContain("Follow your bet");
     expect(words).toContain("Practice bet: not paid to your wallet.");
   });
