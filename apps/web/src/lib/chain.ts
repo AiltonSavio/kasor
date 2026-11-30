@@ -23,6 +23,7 @@ import {
 import type { Limits } from "./borrow";
 import { RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
 import { announceConfirmed } from "./confirmed";
+import { connectionLost, ON_CHAIN_FAILURE, SendMaybeLanded } from "./rpcRetry";
 
 /** Every read and send asks again when the RPC is busy, so a stretch of 429s does not reach the Player at the first one. */
 export const rpc = createRetryingRpc(RPC_URL);
@@ -204,9 +205,11 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
   for (let i = 0; i < 90; i++) {
     const status = (await read(deps.status, true))?.value;
     if (status?.err) {
-      throw new Error(
-        `The transaction failed on chain: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+      console.error(
+        "transaction failed on chain",
+        JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
       );
+      throw new Error(ON_CHAIN_FAILURE);
     }
     if (status?.confirmed) return;
     const height = lastValidBlockHeight === undefined ? undefined : (await read(deps.blockHeight))?.value;
@@ -214,7 +217,7 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
       // One last look: it may have landed between the two calls.
       const final = await deps.status();
       if (final?.confirmed) return;
-      if (final?.err) throw new Error("The transaction failed on chain");
+      if (final?.err) throw new Error(ON_CHAIN_FAILURE);
       throw new TransactionExpired();
     }
     await deps.sleep(1000);
@@ -259,12 +262,17 @@ export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: 
     const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
     if (height > lastValidBlockHeight) throw new TransactionExpired();
   }
-  const signature = await rpc
-    .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
-      encoding: "base64",
-      preflightCommitment: "confirmed",
-    })
-    .send();
-  await confirmSignature(signature, lastValidBlockHeight);
-  return signature;
+  try {
+    const signature = await rpc
+      .sendTransaction(toBase64(signed) as Base64EncodedWireTransaction, {
+        encoding: "base64",
+        preflightCommitment: "confirmed",
+      })
+      .send();
+    await confirmSignature(signature, lastValidBlockHeight);
+    return signature;
+  } catch (error) {
+    // The transaction was already on its way: a dropped answer does not say it did not land.
+    throw connectionLost(error) ? new SendMaybeLanded(error) : error;
+  }
 }

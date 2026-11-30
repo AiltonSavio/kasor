@@ -134,6 +134,18 @@
       "path": "/dev/reveal"
     },
     {
+      "name": "pack-page",
+      "path": "/dev/screens/pack-page"
+    },
+    {
+      "name": "pack-page-error",
+      "path": "/dev/screens/pack-page-error"
+    },
+    {
+      "name": "pack-page-offer",
+      "path": "/dev/screens/pack-page-offer"
+    },
+    {
       "name": "guide-1",
       "path": "/dev/guide/1",
       "waitFor": "html[data-guide-ready] dialog.story[open]"
@@ -165,6 +177,18 @@
     }
   ],
   "allow": [
+    {
+      "rule": "tap-target",
+      "screen": "^pack-page-",
+      "match": "button.link \"Try again\"",
+      "why": "the fixture's pack is a code the pack list does not know, so its tabs show their read-failure line (kept so the screenshots read nothing live); the real pack page loads them"
+    },
+    {
+      "rule": "failed-request",
+      "screen": "^pack-page-",
+      "match": "dev_fixture_pack",
+      "why": "the fixture's pack is a code the pack list does not know, so the tabs' read answers 503 (kept so the screenshots read nothing live)"
+    },
     {
       "rule": "tap-target",
       "screen": "^predict-(event|quote|strikes|up|down)-",

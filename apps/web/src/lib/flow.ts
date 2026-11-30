@@ -1,4 +1,4 @@
-import type { Signature } from "@solana/kit";
+import { isSolanaError, type Signature } from "@solana/kit";
 import {
   type BuybackAvailability,
   type Card,
@@ -16,7 +16,17 @@ import { CC_API, PACK_TYPES } from "./config";
 import type { Pack } from "./packs";
 import { warmCardImage } from "./rip3d/cardImage";
 import { ripMark } from "./ripTiming";
-import { NETWORK_BUSY, rpcTurnedAway } from "./rpcRetry";
+import {
+  CONNECTION_LOST,
+  connectionLost,
+  DECLINED,
+  FUNDS_LOST,
+  GENERIC_FAILURE,
+  NETWORK_BUSY,
+  rpcTurnedAway,
+  SendMaybeLanded,
+  walletDeclined,
+} from "./rpcRetry";
 import type { AppWallet } from "./wallet/types";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,13 +63,18 @@ async function signAndSubmit(
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
   ripMark("signed");
   onSigned();
-  const { status, body } = await ccPost("submitTransaction", { signedTransaction: toBase64(signed) });
-  const { signature } = parseSubmit(status, body);
-  ripMark("submitted");
-  // Collector Crypt's server sent it: wait for it to confirm, which also refreshes the balance on screen.
-  await confirmSignature(signature as Signature);
-  ripMark("confirmed");
-  return signature;
+  try {
+    const { status, body } = await ccPost("submitTransaction", { signedTransaction: toBase64(signed) });
+    const { signature } = parseSubmit(status, body);
+    ripMark("submitted");
+    // Collector Crypt's server sent it: wait for it to confirm, which also refreshes the balance on screen.
+    await confirmSignature(signature as Signature);
+    ripMark("confirmed");
+    return signature;
+  } catch (error) {
+    // The payment had left: a dropped answer does not say it did not land.
+    throw connectionLost(error) ? new SendMaybeLanded(error) : error;
+  }
 }
 
 /**
@@ -157,11 +172,56 @@ export async function sellCard(
   return { signature, refund };
 }
 
+/** Errors the platform or a library throws, as against the sentences this app writes (plain `Error`s and its own subclasses). */
+function foreignError(error: unknown): boolean {
+  return (
+    !(error instanceof Error) ||
+    error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    error instanceof RangeError ||
+    error instanceof ReferenceError ||
+    (typeof DOMException !== "undefined" && error instanceof DOMException) ||
+    isSolanaError(error)
+  );
+}
+
+/** What the Player reads when a server turned a request away for being too many. */
+export const TOO_MANY = "Too many requests right now. Wait a moment and try again.";
+
+/** What the Player reads when Collector Crypt answered with something the app cannot use. */
+export const COLLECTOR_TROUBLE = "Collector Crypt did not answer properly. Try again in a moment.";
+
+/** The strings `cc.ts` throws for a malformed or failed answer ("generatePack failed", "Unexpected openPack response"...). */
+const CC_DEVELOPER_STRING =
+  /^(unexpected\b|(generatePack|submitTransaction|openPack|buyback)[\w/]*\s+(failed|returned no|response))/i;
+
+/**
+ * What a Player reads for a failed read or action: the app's own sentences as written, a plain one for anything else. A send
+ * whose answer was lost after it left (`SendMaybeLanded`) says to look before trying again; a failure before anything was
+ * signed says only that the network could not be reached.
+ */
 export function describeError(error: unknown): string {
+  if (error instanceof SendMaybeLanded) return error.message;
+  if (walletDeclined(error)) return DECLINED;
   if (error instanceof CcError && error.machineEmpty) return "The pack machine is empty. Try again later.";
   if (rpcTurnedAway(error)) return NETWORK_BUSY;
-  if (error instanceof Error) return error.message;
-  return "Something went wrong";
+  if (connectionLost(error)) return CONNECTION_LOST;
+  if (error instanceof CcError && error.status === 429) return TOO_MANY;
+  if (error instanceof CcError && (CC_DEVELOPER_STRING.test(error.message) || error.fromCollectorCrypt)) {
+    // their words are for developers: the Player reads one plain sentence, the raw text goes to the console
+    if (error.fromCollectorCrypt) console.error(error.message);
+    return COLLECTOR_TROUBLE;
+  }
+  if (foreignError(error)) {
+    console.error(error);
+    return GENERIC_FAILURE;
+  }
+  return (error as Error).message;
+}
+
+/** The same for the funds buttons: what may have changed after a lost answer is the balance. */
+export function describeFundsError(error: unknown): string {
+  return error instanceof SendMaybeLanded ? FUNDS_LOST : describeError(error);
 }
 
 /** What the Player reads when the machine refused the pack (before any payment): sold out, or paused. */

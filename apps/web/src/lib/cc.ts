@@ -4,6 +4,8 @@ export class CcError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    /** The message is Collector Crypt's own text (their `error` or `details`), not a sentence this app wrote. */
+    readonly fromCollectorCrypt = false,
   ) {
     super(message);
     this.name = "CcError";
@@ -41,7 +43,7 @@ export function checkBody(status: number, body: unknown, what: string): Json {
   if (failed) {
     const details = str(json.details);
     const error = str(json.error) ?? `${what} failed`;
-    throw new CcError(details && details !== error ? details : error, status, str(json.code));
+    throw new CcError(details && details !== error ? details : error, status, str(json.code), true);
   }
   return json;
 }
