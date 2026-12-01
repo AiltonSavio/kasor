@@ -21,7 +21,6 @@ Creation seeds the pool in the same transaction. Additional funding is optional.
 ```sh
 node scripts/pm-market.cjs devnet create 24 25 'Will the first finalized slot after close be even?'
 node scripts/pm-market.cjs devnet fund "$MARKET" 5
-node scripts/pm-market.cjs devnet resolve "$MARKET" yes
 ```
 
 On devnet, fund the creator with Kasor's devnet USDC. For an independent sponsor
@@ -35,6 +34,30 @@ The Player needs SOL for swap fees and token account rent. A separate Player's
 5 USDC purchase sends 0.05 USDC to the creator, 0.05 to the protocol, and 4.90
 into the curve. The creator funds the pool at risk and can lose liquidity when
 the market settles.
+
+## Daily operator workflow
+
+A market's title holds its whole rule, and `src/lib/pm/rules.ts` turns a title back into the rule text, data source and a link to check it (the markets route puts it on each market as `rule`). Three templates exist: pack sales in USD over a UTC day, packs bought over a UTC day, and the SOL price at a UTC time. The data is read by `src/lib/pm/sources.ts`, so the answer is never typed in.
+
+Run in `apps/web` with `PM_CREATOR_KEY_FILE` set (mainnet also needs `PM_AUTHORIZE_MAINNET=yes`; mainnet markets wait for ticket 16):
+
+```sh
+# open tomorrow's markets (12 to 48 hours before the data is complete; 25 USDC seed by default)
+pnpm exec tsx scripts/pm-operator.ts devnet create volume 2026-12-05 250000
+pnpm exec tsx scripts/pm-operator.ts devnet create count 2026-12-05 3000
+pnpm exec tsx scripts/pm-operator.ts devnet create sol 2026-12-06T16:00Z --strike 142.35
+
+# settle one market, or every closed market of the creator (safe to run from a timer every few minutes)
+pnpm exec tsx scripts/pm-operator.ts devnet resolve "$MARKET"
+pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
+```
+
+- Pack sales and pack counts read Collector Crypt's USDC treasury account (mainnet `D9CEog…uzQZk`, devnet `9ZSgA3…t7Jq`). A pack purchase is a successful transaction whose memo ends in `:open` and that raises the account's USDC balance; buyback payouts (`:buyback`) are outflows and never count. A day is 00:00 to 24:00 UTC by block time, finalized, and "more than" means strictly more. A day holds tens of thousands of transactions on mainnet: set `PM_DATA_RPC_URL` to a dedicated RPC, because the public one rate-limits.
+- The SOL price reads Pyth Hermes (`/v2/updates/price/<time>`, feed `ef0d8b6f…b56d`): the first price published at or after the close, which must come within 120 s. Hermes now refuses requests without a Pyth API key, so set `PYTH_API_KEY` (from Pyth Terminal); without it a SOL market cannot be settled. Leave out `--strike` to use the price now.
+- `resolve` refuses before the market closes, refuses a market that closes before its data is complete, and prints the numbers and the exact query before it signs. It skips a settled market. A title no template wrote is refused unless you add `--manual yes|no`, which signs that answer with no data check.
+- `resolve-due` settles what it can, prints why it skipped the rest, and exits non-zero if any market failed. The signature is printed before the transaction is sent, so check it before repeating a command that stopped half way.
+- `create ... --qa-minutes 12` (devnet only) opens a short market for testing the settle path. It needs a day that is already complete, and the program takes nothing shorter than 10 minutes. The app does not list it (a market under 12 hours is not offered).
+- Not built: a Grail or Epic pull template. Its only source is Collector Crypt's own API, not data anyone can check on chain.
 
 ## Sharing and referrals
 
