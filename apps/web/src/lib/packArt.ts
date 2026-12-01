@@ -16,12 +16,15 @@ export const SCENE_CATEGORIES: readonly string[] = [
   "basketball",
   "riftbound",
   "mixed",
+  "soccer",
+  "sports",
 ];
 
 /**
- * The scene each named pack wears (ticket 73), keyed by its name (`PACK_NAMES`, or the Mixed name for its price), so two
- * machines with one name, one on each network, share it. The file is `public/packs/scene/<scene>.webp`: the art printed in
- * the pouch of the pack's price by `bake-all.sh`, or for ticket 73's scenes `design/ticket-73-card-game-scenes/bake-named.sh`.
+ * The scene each named pack wears (tickets 73 and 74), keyed by its name (`PACK_NAMES`, or the Mixed name for its price),
+ * so two machines with one name, one on each network, share it. The file is `public/packs/scene/<scene>.webp`: the art
+ * printed in the pouch of the pack's price by `bake-all.sh`, or for the named scenes of tickets 73 and 74 by
+ * `design/ticket-73-card-game-scenes/bake-named.sh`.
  */
 export const PACK_SCENES: Readonly<Record<string, string>> = {
   "Pokémon Meadow": "pokemon-25",
@@ -50,6 +53,26 @@ export const PACK_SCENES: Readonly<Record<string, string>> = {
   "Riftbound Skybreak": "riftbound-skybreak",
   "Mixed Treasure Chest": "mixed-250",
   "Mixed Hoard": "mixed-hoard",
+  "Baseball Bullpen": "baseball-bullpen",
+  "Baseball Dugout": "baseball-dugout",
+  "Baseball Home Plate": "baseball-100",
+  "Baseball Night Game": "baseball-night-game",
+  "Baseball Grand Slam": "baseball-grand-slam",
+  "Basketball Tip-Off": "basketball-tip-off",
+  "Basketball Fast Break": "basketball-fast-break",
+  "Basketball Alley-Oop": "basketball-alley-oop",
+  "Basketball Slam Dunk": "basketball-250",
+  "Basketball Last Shot": "basketball-last-shot",
+  "Football Kickoff": "football-kickoff",
+  "Football First Down": "football-first-down",
+  "Football Goal Line": "football-100",
+  "Football End Zone": "football-end-zone",
+  "Football Hail Mary": "football-hail-mary",
+  "Soccer Select": "soccer-select",
+  "Soccer Reserve": "soccer-100",
+  "Soccer Prestige": "soccer-prestige",
+  "Sports Reserve": "sports-100",
+  "Sports Signature": "sports-signature",
 };
 
 /**
