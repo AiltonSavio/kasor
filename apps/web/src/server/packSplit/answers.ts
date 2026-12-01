@@ -80,3 +80,12 @@ export function valueAnswer(insuredValueCents: number, bounds: readonly bigint[]
   const value = BigInt(insuredValueCents) * 10_000n;
   return bounds.reduce((answer, bound, i) => (value >= bound ? i : answer), 0);
 }
+
+/**
+ * The answer of a value question from Collector Crypt's Quote, exactly as `confirm_delivery` checks it: the Quote's price
+ * against each bound times the machine's buyback rate.
+ */
+export function quotedAnswer(quotePrice: bigint, buybackBps: number, bounds: readonly bigint[]): number {
+  const scaled = quotePrice * 10_000n;
+  return bounds.reduce((answer, bound, i) => (scaled >= bound * BigInt(buybackBps) ? i : answer), 0);
+}

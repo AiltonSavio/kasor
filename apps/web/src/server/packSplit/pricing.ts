@@ -84,19 +84,25 @@ export function splitQuestion(id: QuestionId, machine: Pick<Pack, "price" | "tie
         answers: ["PSA 10", "PSA 9", "PSA 8 or lower", "Not PSA"],
         kind: QUESTION_ATTESTED,
         bounds: [],
-        answerOf: gradeAnswer,
+        answerOf: ATTESTED_ANSWER.grade,
       };
     case "gen1":
-      // two answers: "not a Pokémon" alone is too rare on a Pokémon machine for anyone to take it
       return {
         id,
         answers: ["Gen 1 Pokémon", "Anything else"],
         kind: QUESTION_ATTESTED,
         bounds: [],
-        answerOf: (card) => (gen1Answer(card) === GEN1.first ? 0 : 1),
+        answerOf: ATTESTED_ANSWER.gen1,
       };
   }
 }
+
+/** The questions the server decides from the Card's metadata, and their rules. */
+export const ATTESTED_ANSWER: Record<"grade" | "gen1", (card: CardFacts) => number> = {
+  grade: gradeAnswer,
+  // two answers: "not a Pokémon" alone is too rare on a Pokémon machine for anyone to take it
+  gen1: (card) => (gen1Answer(card) === GEN1.first ? 0 : 1),
+};
 
 /** Each answer's price for a pot, from the machine's recent pulls; undefined when the question is not offered. */
 export function priceQuestion(
