@@ -7,4 +7,7 @@ export async function register() {
   await startPurchases();
   const { startReferrals } = await import("@/server/referrals/runtime");
   startReferrals();
+  // ticket 77: buys, confirms, refunds and closes Pack Splits; off unless its three settings are set, and devnet only
+  const { startSplitRunner } = await import("@/server/packSplit/runtime");
+  await startSplitRunner();
 }

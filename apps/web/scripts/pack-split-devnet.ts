@@ -2,7 +2,7 @@
 // other answer, then the split runner buys the real pack from Collector Crypt, opens it and sends the Card to the winner.
 //
 //   SERVER_KEY_FILE=<server key> ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> STATE_DIR=<dir for the records and the table> \
-//     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] pnpm --filter @card-margin/web pack-split-devnet
+//     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] [BASE_URL=http://localhost:<port>] pnpm --filter @card-margin/web pack-split-devnet
 //
 // Ana and Ben need devnet SOL and USDC. Prints every signature and the checks it made.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -37,7 +37,7 @@ import { COLLECTION } from "../src/lib/config";
 import { parseMachines } from "../src/lib/packs";
 import { splitChain } from "../src/server/packSplit/chain";
 import { mainnetPulls } from "../src/server/packSplit/feed";
-import { openSplit } from "../src/server/packSplit/open";
+import { type OpenSplitReply, openSplit } from "../src/server/packSplit/open";
 import { sharedAddresses } from "../src/server/packSplit/payPack";
 import type { QuestionId } from "../src/server/packSplit/pricing";
 import { splitRecords } from "../src/server/packSplit/records";
@@ -125,9 +125,18 @@ if (existsSync(tableFile)) {
   await new Promise((r) => setTimeout(r, 2_000));
 }
 
-// 1. Ana opens the split through the server's open route
+// 1. Ana opens the split: through a running server's route with BASE_URL, else through the route's code here
+const baseUrl = process.env.BASE_URL;
 const devnetMachines = parseMachines(await (await fetch(`${CC_API}/api/machines`)).json());
-const opened = await openSplit(
+const opened: OpenSplitReply = baseUrl
+  ? await (
+      await fetch(`${baseUrl}/api/split/open`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ player: ana.address, machine, question, answer: anaAnswer }),
+      })
+    ).json()
+  : await openSplit(
   { player: ana.address, machine, question, answer: anaAnswer },
   {
     server,
@@ -220,7 +229,8 @@ while (Date.now() < until) {
   const state = ["Open", "Full", "Paid", "Done", "Refunding", "Reimbursed", "Cancelled"][account.data.state];
   if (state !== last) console.log(`state ${state}`);
   last = state;
-  await runner.tick();
+  // with BASE_URL the server's own runner takes the steps
+  if (!baseUrl) await runner.tick();
   await new Promise((r) => setTimeout(r, 5_000));
 }
 
