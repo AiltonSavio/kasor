@@ -10,18 +10,31 @@ export function splitRecords(
   alert: (event: string, detail?: Record<string, unknown>) => void = () => {},
 ) {
   const all = (): SplitRecord[] => {
-    if (!existsSync(file)) return [];
+    let text = "";
+    try {
+      text = existsSync(file) ? readFileSync(file, "utf8") : "";
+    } catch (error) {
+      // no record is read: the runner still refunds and reimburses from the chain alone
+      alert("split-records-unreadable", { error: String(error) });
+      return [];
+    }
     const records: SplitRecord[] = [];
-    readFileSync(file, "utf8")
-      .split("\n")
-      .forEach((line, i) => {
-        if (!line) return;
-        try {
-          records.push(JSON.parse(line) as SplitRecord);
-        } catch {
-          alert("split-record-unreadable", { line: i + 1 });
+    text.split("\n").forEach((line, i) => {
+      if (!line) return;
+      try {
+        const r = JSON.parse(line) as Partial<SplitRecord> | null;
+        if (
+          typeof r?.question !== "string" ||
+          typeof r.machine !== "string" ||
+          typeof r.questionId !== "string"
+        ) {
+          throw new Error("not a split record");
         }
-      });
+        records.push(r as SplitRecord);
+      } catch {
+        alert("split-record-unreadable", { line: i + 1 });
+      }
+    });
     return records;
   };
   return {
@@ -32,16 +45,24 @@ export function splitRecords(
 }
 
 /** How many packs each split has asked for, by split address, kept in one small JSON file across restarts. */
-export function buyTriesFile(file: string) {
+export function buyTriesFile(
+  file: string,
+  alert: (event: string, detail?: Record<string, unknown>) => void = () => {},
+) {
   let tries: Record<string, BuyTries> = {};
+  let broken = false;
   try {
     if (existsSync(file)) tries = JSON.parse(readFileSync(file, "utf8")) as Record<string, BuyTries>;
-  } catch {
-    tries = {};
+  } catch (error) {
+    // counts that cannot be read are not reset to zero: no split asks for another pack until a person looks
+    broken = true;
+    alert("split-tries-unreadable", { error: String(error) });
   }
   return {
-    get: (split: string) => tries[split],
+    get: (split: string): BuyTries | undefined =>
+      broken ? { count: Number.POSITIVE_INFINITY, nextAt: 0, gaveUp: true } : tries[split],
     set: (split: string, value: BuyTries) => {
+      if (broken) return;
       tries[split] = value;
       writeFileSync(`${file}.next`, JSON.stringify(tries), { mode: 0o600 });
       renameSync(`${file}.next`, file);

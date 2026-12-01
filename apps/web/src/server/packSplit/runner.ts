@@ -5,7 +5,7 @@ import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
 import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
 import { readOpenAnswer } from "../purchases/service";
-import { type CardFacts, cardFacts, quotedAnswer } from "./answers";
+import { factsOf, quotedAnswer, readable } from "./answers";
 import { ATTESTED_ANSWER, type QuestionId } from "./pricing";
 
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
@@ -60,8 +60,8 @@ export type SplitRunnerDeps = {
     close(split: SplitView): Promise<string>;
     /** A finalized transaction, `getTransaction` with jsonParsed; null until it is finalized. */
     deliveryTransaction(signature: string): Promise<unknown>;
-    /** Whether the split holds this Card now. */
-    holds(split: SplitView, card: string): Promise<boolean>;
+    /** Where this Card is now: in the split, in the Treasury, or unknown (unread, or anywhere else). */
+    cardAt(split: SplitView, card: string): Promise<"split" | "treasury" | "unknown">;
   };
 };
 
@@ -73,18 +73,13 @@ const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : undefin
  * split keeps, has ":open" after it.
  */
 const OPEN = ":open";
+const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
 
 /** How many packs a split asks Collector Crypt for before it is left to its refunds, and how far apart. */
 export const BUY_TRIES = 3;
 export const BUY_RETRY_MS = 60_000;
 /** A Card can still arrive for a reimbursed split this long after its decide deadline; after that nobody asks. */
 export const LATE_CARD_SECS = 7 * 86_400;
-
-/** The traits a question is decided from: without them the server waits rather than guess. */
-const NEEDS: Record<"grade" | "gen1", (card: CardFacts) => boolean> = {
-  grade: (card) => card.gradingCompany !== "",
-  gen1: (card) => card.name !== "" && card.category !== "",
-};
 
 export function createSplitRunner(deps: SplitRunnerDeps) {
   const { cc, chain } = deps;
@@ -148,13 +143,10 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       alert(split, "split-open-bad", { fields: read.fields });
       return undefined;
     }
-    const metadata = obj(obj(obj(obj(answer.body)?.nftWon)?.content)?.metadata);
-    const attributes = Array.isArray(metadata?.attributes) ? metadata.attributes : [];
     return {
       card: read.card.address,
       deliverySignature: read.card.openSignature,
-      // the full name: metadata.name is cut at 32 characters
-      facts: cardFacts(attributes, str(metadata?.json_name) ?? str(metadata?.description) ?? ""),
+      facts: factsOf(obj(obj(obj(answer.body)?.nftWon)?.content)?.metadata),
     };
   }
 
@@ -168,8 +160,18 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       wallet: split.address,
       feePayer: split.ccFeePayer,
     });
-    if (!check.ok) alert(split, "split-delivery-unproven", { card, reason: check.reason });
-    return check.ok;
+    if (!check.ok) {
+      alert(split, "split-delivery-unproven", { card, reason: check.reason });
+      return false;
+    }
+    // the split hands over only a Core asset: a pNFT waits for the reimbursement
+    const instructions = obj(obj(obj(tx)?.transaction)?.message)?.instructions;
+    const transfer = Array.isArray(instructions) ? obj(instructions[1]) : undefined;
+    if (transfer?.programId !== CORE_PROGRAM) {
+      alert(split, "split-card-not-core", { card });
+      return false;
+    }
+    return true;
   }
 
   async function confirm(split: SplitView) {
@@ -182,7 +184,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     const { card: address, deliverySignature } = card;
     if (!(await proven(split, address, deliverySignature))) return;
     if (split.question === "grade" || split.question === "gen1") {
-      if (!NEEDS[split.question](card.facts)) {
+      if (!readable(split.question, card.facts)) {
         alert(split, "split-card-unreadable", { card: address });
         return;
       }
@@ -224,9 +226,10 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         if (released.has(split.address) || now > split.decideDeadline + LATE_CARD_SECS) return;
         const card = await delivered(split);
         if (!card) return;
-        // after a restart the Card may already have gone to the Treasury
-        if (await chain.holds(split, card.card)) await chain.releaseLateCard(split, card.card);
-        released.add(split.address);
+        // after a restart the Card may already be in the Treasury; when where it is cannot be read, the next tick asks again
+        const where = await chain.cardAt(split, card.card);
+        if (where === "split") await chain.releaseLateCard(split, card.card);
+        if (where !== "unknown") released.add(split.address);
         return;
       }
       case "Done":

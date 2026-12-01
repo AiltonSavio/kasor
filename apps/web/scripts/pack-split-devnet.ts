@@ -130,6 +130,9 @@ if (existsSync(tableFile)) {
 
 // 1. Ana opens the split: through a running server's route with BASE_URL, else through the route's code here
 const baseUrl = process.env.BASE_URL;
+// a runner here takes the server key's one lock, as the server's lane does, before anyone stakes; held to the end
+const lock = baseUrl ? undefined : holdRunnerLock(server.address);
+if (!baseUrl && !lock) throw new Error("another process runs this server key's splits");
 const devnetMachines = parseMachines(await (await fetch(`${CC_API}/api/machines`)).json());
 const opened: OpenSplitReply = baseUrl
   ? await (
@@ -198,8 +201,6 @@ const logged =
     console.log(`${name}: ${explorer(sig)}`);
     return sig;
   };
-// a runner here takes the server key's one lock, as the server's lane does
-if (!baseUrl && !holdRunnerLock(server.address)) throw new Error("another process runs this server key's splits");
 const runner = createSplitRunner({
   now: Date.now,
   alert: (event, detail) => console.log(`alert ${event} ${JSON.stringify(detail, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`),
@@ -224,7 +225,7 @@ const runner = createSplitRunner({
     releaseLateCard: logged("release", chain.releaseLateCard),
     close: logged("close", chain.close),
     deliveryTransaction: chain.deliveryTransaction,
-    holds: chain.holds,
+    cardAt: chain.cardAt,
   },
 });
 const until = Date.now() + 15 * 60_000;
@@ -253,8 +254,9 @@ const winnerLine = await rpc
   .send()
   .then((s) => s.map((x) => x.signature));
 console.log(`signatures on the split: ${winnerLine.length}`);
-// a run passes only when a Card was confirmed: a timeout or a split closed through its refunds fails it
-if (!reachedDone) {
-  console.error("FAILED: the split never reached Done");
+lock?.close();
+// a run passes only when a Card was confirmed and the split then closed: a timeout or a refund fails it
+if (!reachedDone || account.exists) {
+  console.error(`FAILED: ${reachedDone ? "the split reached Done but did not close" : "the split never reached Done"}`);
   process.exit(1);
 }

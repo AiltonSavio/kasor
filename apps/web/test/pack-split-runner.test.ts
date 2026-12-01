@@ -85,7 +85,7 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       releaseLateCard: act("releaseLateCard"),
       close: act("close"),
       deliveryTransaction: async (signature) => (signature === DELIVERY ? delivery.transaction : null),
-      holds: async () => true,
+      cardAt: async () => "split" as const,
     },
   };
   return { runner: createSplitRunner(deps), actions, alerts, deps };
@@ -216,6 +216,68 @@ describe("confirming the Card", () => {
     expect(alerts).toEqual(["split-delivery-unproven"]);
   });
 
+  it("does not confirm a pNFT the split cannot hand over, and says so", async () => {
+    // the real delivery made into a pNFT one, which the shared delivery check accepts
+    const tx = structuredClone(delivery.transaction) as {
+      meta: Record<string, unknown>;
+      transaction: { message: { instructions: Record<string, unknown>[] } };
+    };
+    tx.transaction.message.instructions[1] = {
+      programId: "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+      data: "D9kCuD4PTuQuyCK",
+      accounts: [CARD, delivery.split],
+    };
+    const balance = (amount: string) => [{ mint: CARD, owner: delivery.split, uiTokenAmount: { amount } }];
+    tx.meta.preTokenBalances = [];
+    tx.meta.postTokenBalances = balance("1");
+    const { runner, actions, alerts, deps } = harness([paid()], { openPack: async () => opened("Gloom") });
+    deps.chain.deliveryTransaction = async () => tx;
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-card-not-core"]);
+  });
+
+  it("waits, rather than read PSA 8 or lower, when a PSA Card's grade is missing", async () => {
+    const bare = opened("Mew EX");
+    const body = bare.body as { nftWon: { content: { metadata: { attributes: { trait_type: string }[] } } } };
+    const metadata = body.nftWon.content.metadata;
+    metadata.attributes = metadata.attributes.filter((a) => a.trait_type !== "The Grade");
+    const { runner, actions, alerts } = harness([paid({ question: "grade" })], {
+      openPack: async () => bare,
+    });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-card-unreadable"]);
+  });
+
+  it("reads only the title of a full name, never the set: a trainer from the 151 set is not Mew", async () => {
+    const bare = opened("Gloom");
+    const body = bare.body as {
+      nftWon: { content: { metadata: { json_name?: string; attributes: { trait_type: string }[] } } };
+    };
+    const metadata = body.nftWon.content.metadata;
+    metadata.json_name = "2023 #203 Erika's Invitation PSA 9 Mew EN-151";
+    metadata.attributes = metadata.attributes.filter((a) => a.trait_type !== "Card Name");
+    const s = paid();
+    const { runner, actions } = harness([s], { openPack: async () => bare });
+    await runner.tick();
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: DELIVERY }]]);
+  });
+
+  it("waits when a full name does not have the year, number, title and grader it is read by", async () => {
+    const bare = opened("Gloom");
+    const body = bare.body as {
+      nftWon: { content: { metadata: { json_name?: string; attributes: { trait_type: string }[] } } };
+    };
+    const metadata = body.nftWon.content.metadata;
+    metadata.json_name = "Charizard Mew collection";
+    metadata.attributes = metadata.attributes.filter((a) => a.trait_type !== "Card Name");
+    const { runner, actions, alerts } = harness([paid()], { openPack: async () => bare });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-card-unreadable"]);
+  });
+
   it("reads a Card with no Card Name trait (as devnet Cards come) by its full metadata name", async () => {
     // split 5's devnet answer had 17 traits and no Card Name; its json_name held the whole name
     const bare = opened("Gloom");
@@ -332,9 +394,23 @@ describe("refunds and cleanup", () => {
     expect(asked).toBe(1);
 
     const restarted = harness([s], { openPack });
-    restarted.deps.chain.holds = async () => false;
+    restarted.deps.chain.cardAt = async () => "treasury";
+    await restarted.runner.tick();
     await restarted.runner.tick();
     expect(restarted.actions).toEqual([]);
+    expect(asked).toBe(2);
+  });
+
+  it("tries again when it cannot tell where the late Card is", async () => {
+    const s = split({ state: "Reimbursed", memo: MEMO });
+    const { runner, actions, deps } = harness([s], { openPack: async () => opened("Gloom") });
+    let where: "unknown" | "split" = "unknown";
+    deps.chain.cardAt = async () => where;
+    await runner.tick();
+    expect(actions).toEqual([]);
+    where = "split";
+    await runner.tick();
+    expect(actions).toEqual([["releaseLateCard", s, CARD]]);
   });
 
   it("stops asking about a reimbursed split a week after its decide deadline", async () => {

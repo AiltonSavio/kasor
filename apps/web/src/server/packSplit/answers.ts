@@ -20,19 +20,49 @@ export type CardFacts = {
 
 type Attribute = { trait_type: string; value: string };
 
+/** Collector Crypt's full names read "<year> #<number> <title> <grader> <grade> <set>". */
+const FULL_NAME = /^\d{4} #\S+ (.+?) (?:PSA|CGC|BGS|SGC|TAG|ACE|HGA|CSG)\b/;
+
 /**
- * `fullName` is the Card's whole metadata name, read when the Card has no "Card Name" trait (devnet Cards have none); its
- * Pokémon comes before its set, so the first species named is still the Card's.
+ * The Card's title from its full name; "" when the name does not have that shape. Only the title is read, never the set
+ * after the grade: "Erika's Invitation PSA 9 Mew EN-151" is a trainer from the 151 set, not Mew.
  */
+export function cardTitle(fullName: string): string {
+  return FULL_NAME.exec(fullName.trim())?.[1]?.trim() ?? "";
+}
+
 export function cardFacts(attributes: readonly Attribute[], fullName = ""): CardFacts {
   const trait = (name: string) => attributes.find((a) => a.trait_type === name)?.value.trim() ?? "";
   return {
-    name: trait("Card Name") || fullName.trim(),
+    // devnet Cards have no "Card Name" trait: their title is read from the full name
+    name: trait("Card Name") || cardTitle(fullName),
     category: trait("Category"),
     gradingCompany: trait("Grading Company"),
     grade: trait("The Grade"),
     insuredValueCents: Math.round(Number(trait("Insured Value")) * 100),
   };
+}
+
+const record = (v: unknown): Record<string, unknown> | undefined =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
+/**
+ * A Card's facts from the metadata Collector Crypt serves (an `openPack` award or a pull of its feed), the one reading for
+ * both pricing and confirming. The full name is `json_name` (or the description): `name` is cut at 32 characters.
+ */
+export function factsOf(metadata: unknown): CardFacts {
+  const m = record(metadata);
+  const attributes = (Array.isArray(m?.attributes) ? m.attributes : []).filter(
+    (a): a is Attribute => typeof record(a)?.trait_type === "string" && typeof record(a)?.value === "string",
+  );
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return cardFacts(attributes, text(m?.json_name) || text(m?.description));
+}
+
+/** Whether a Card has what the question is decided from: without it the server waits rather than guess. */
+export function readable(question: "grade" | "gen1", card: CardFacts): boolean {
+  if (question === "gen1") return card.name !== "" && card.category !== "";
+  return card.gradingCompany !== "" && (card.gradingCompany.toUpperCase() !== "PSA" || card.grade !== "");
 }
 
 /**

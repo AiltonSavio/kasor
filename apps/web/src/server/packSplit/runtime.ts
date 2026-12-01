@@ -45,11 +45,20 @@ function settings(env: NodeJS.ProcessEnv): Settings | { off: string } | undefine
   return { keyFile, recordsFile, table };
 }
 
+const KEY = Symbol.for("kasor.packSplitRunner");
+const slot = globalThis as unknown as {
+  [KEY]?: { timers: ReturnType<typeof setInterval>[]; lock: DatabaseSync };
+};
+
 let deps: Promise<OpenSplitDeps> | undefined;
 
+/**
+ * The open route's dependencies, only in the process whose runner lane holds the server key's lock: a split is signed only
+ * where the runner that buys or refunds it reads the same records.
+ */
 export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<OpenSplitDeps> | undefined {
   const s = settings(env);
-  if (!s || "off" in s) return undefined;
+  if (!s || "off" in s || !slot[KEY]) return undefined;
   deps ??= (async () => {
     const server = await createKeyPairSignerFromBytes(secretOf(s.keyFile));
     const records = splitRecords(s.recordsFile, alert);
@@ -87,11 +96,6 @@ export function holdRunnerLock(serverAddress: string, dir = join(homedir(), ".lo
   }
 }
 
-const KEY = Symbol.for("kasor.packSplitRunner");
-const slot = globalThis as unknown as {
-  [KEY]?: { timers: ReturnType<typeof setInterval>[]; lock: DatabaseSync };
-};
-
 /** Called once when the Node server starts (`instrumentation.ts`). Safe to call again: a running lane is kept. */
 export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (slot[KEY]) return;
@@ -111,7 +115,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   const runner = createSplitRunner({
     now: Date.now,
     alert,
-    buyTries: buyTriesFile(`${s.recordsFile}.tries.json`),
+    buyTries: buyTriesFile(`${s.recordsFile}.tries.json`, alert),
     cc: {
       generatePack: cc.generatePack,
       openPack: cc.openPack,

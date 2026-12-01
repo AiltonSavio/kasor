@@ -1,7 +1,7 @@
 // A machine's recent mainnet pulls from Collector Crypt's public feed (ticket 77, ADR 0006): what a split's prices come
 // from on every network, since devnet pulls say nothing about real odds. The feed pages 200 pulls at a time.
 import { createHash } from "node:crypto";
-import { type CardFacts, cardFacts } from "./answers";
+import { type CardFacts, factsOf } from "./answers";
 
 export const MAINNET_FEED = "https://gacha.collectorcrypt.com";
 const PAGE = 200;
@@ -9,7 +9,6 @@ const PAGES = 5;
 const KEEP_MS = 3_600_000;
 const TIMEOUT_MS = 20_000;
 
-type Attribute = { trait_type: string; value: string };
 const obj = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 
@@ -32,9 +31,10 @@ export function mainnetPulls(options: { api?: string; fetchFn?: typeof fetch; no
       const data = Array.isArray(body?.data) ? body.data : [];
       for (const item of data) {
         const pull = obj(item);
-        const attributes = obj(obj(obj(pull?.nft)?.content)?.metadata)?.attributes;
-        if (typeof pull?.nft_address !== "string" || !Array.isArray(attributes)) continue;
-        cards.push(cardFacts(attributes as Attribute[]));
+        const metadata = obj(obj(pull?.nft)?.content)?.metadata;
+        if (typeof pull?.nft_address !== "string" || !Array.isArray(obj(metadata)?.attributes)) continue;
+        // the same reading as a delivered Card's, so a price and a decision never read one Card two ways
+        cards.push(factsOf(metadata));
         names.push(pull.nft_address);
       }
       cursor = body?.hasMore === true && typeof body.nextCursor === "string" ? body.nextCursor : undefined;

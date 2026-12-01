@@ -168,13 +168,17 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       ]);
     },
 
-    async holds(split, card) {
-      const { value } = await rpc.getAccountInfo(address(card), { encoding: "base64" }).send();
-      // a Core asset's owner follows its one-byte key
-      const owner = value
-        ? getBase58Decoder().decode(getBase64Encoder().encode(value.data[0]).slice(1, 33))
-        : "";
-      return owner === split.address;
+    async cardAt(split, card) {
+      try {
+        const { value } = await rpc.getAccountInfo(address(card), { encoding: "base64" }).send();
+        if (!value) return "unknown";
+        // a Core asset's owner follows its one-byte key
+        const owner = getBase58Decoder().decode(getBase64Encoder().encode(value.data[0]).slice(1, 33));
+        if (owner === split.address) return "split";
+        return owner === (await configNow()).treasury ? "treasury" : "unknown";
+      } catch {
+        return "unknown";
+      }
     },
 
     async splits() {
