@@ -33,7 +33,12 @@ import {
   type SolanaRpcApi,
 } from "@solana/kit";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import {
+  findAssociatedTokenPda,
+  getCreateAssociatedTokenIdempotentInstructionAsync,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@solana-program/token";
+import { jsonRpc } from "../purchases/clients";
 import type { SplitRecord } from "./open";
 import { payPackTransaction } from "./payPack";
 import type { QuestionId } from "./pricing";
@@ -45,6 +50,8 @@ const RESERVATION_SECS = 60;
 
 export type SplitChainOptions = {
   rpc: Rpc<SolanaRpcApi>;
+  /** The same provider's URL, for the one read that must stay plain JSON: the delivery `checkDelivery` reads. */
+  rpcUrl: string;
   server: KeyPairSigner;
   /** The server key's 64-byte secret, for the payment that is built with web3.js. */
   serverSecret: Uint8Array;
@@ -131,6 +138,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       question: record?.questionId as QuestionId | undefined,
       bounds: s.questionKind === 1 ? s.bounds.slice(0, count) : [],
       buybackBps: s.buybackBps,
+      ccFeePayer: s.ccFeePayer,
       pot: s.pot,
       answers: s.answers.slice(0, count).map((a) => ({
         holder: a.holder === DEFAULT_KEY ? undefined : a.holder,
@@ -143,7 +151,32 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     };
   };
 
+  /** A Player may have closed an emptied USDC account: each payout creates the account it pays into first. */
+  const accountFor = async (owner: Address) =>
+    getCreateAssociatedTokenIdempotentInstructionAsync({
+      payer: server,
+      owner,
+      mint: (await configNow()).usdcMint,
+    });
+
   return {
+    async deliveryTransaction(signature) {
+      // kit turns the answer's numbers into bigints; checkDelivery reads the JSON as the purchase flow's client returns it
+      return jsonRpc(options.rpcUrl)("getTransaction", [
+        signature,
+        { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 },
+      ]);
+    },
+
+    async holds(split, card) {
+      const { value } = await rpc.getAccountInfo(address(card), { encoding: "base64" }).send();
+      // a Core asset's owner follows its one-byte key
+      const owner = value
+        ? getBase58Decoder().decode(getBase64Encoder().encode(value.data[0]).slice(1, 33))
+        : "";
+      return owner === split.address;
+    },
+
     async splits() {
       const accounts = await rpc
         .getProgramAccounts(CARD_MARGIN_PROGRAM_ADDRESS, {
@@ -241,6 +274,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       const holder = holderOf(split, answer);
       const at = split.address as Address;
       return send([
+        await accountFor(holder),
         await getRefundStakeInstructionAsync({
           caller: server,
           split: at,
@@ -258,6 +292,8 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       const at = split.address as Address;
       const opener = raw(split).opener;
       return send([
+        await accountFor(holder),
+        await accountFor(opener),
         await getReimburseStakeInstructionAsync({
           caller: server,
           split: at,
@@ -289,6 +325,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       const at = split.address as Address;
       const opener = raw(split).opener;
       return send([
+        await accountFor(opener),
         await getCloseSplitInstructionAsync({
           caller: server,
           split: at,

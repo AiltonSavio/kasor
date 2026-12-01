@@ -41,11 +41,14 @@ import { type OpenSplitReply, openSplit } from "../src/server/packSplit/open";
 import { sharedAddresses } from "../src/server/packSplit/payPack";
 import type { QuestionId } from "../src/server/packSplit/pricing";
 import { splitRecords } from "../src/server/packSplit/records";
+import { holdRunnerLock } from "../src/server/packSplit/runtime";
+import { checkedInVerdict } from "../src/server/packCoreVerdicts";
 import { createSplitRunner } from "../src/server/packSplit/runner";
 import { collectorCrypt } from "../src/server/purchases/clients";
 
 const CC_API = "https://dev-gacha.collectorcrypt.com";
-const rpc = createSolanaRpc(process.env.RPC ?? "https://api.devnet.solana.com");
+const rpcUrl = process.env.RPC ?? "https://api.devnet.solana.com";
+const rpc = createSolanaRpc(rpcUrl);
 const required = (name: string) => {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
@@ -142,6 +145,7 @@ const opened: OpenSplitReply = baseUrl
     server,
     usdcMint,
     packs: async () => devnetMachines.filter((p) => p.code === machine),
+    coreShare: (code) => checkedInVerdict("devnet", code, false)?.share,
     pulls: mainnetPulls(),
     splitConfig: async () => {
       const c = (await fetchSplitConfig(rpc, splitConfigAddress)).data;
@@ -180,6 +184,7 @@ console.log(`Ben takes "${opened.answers[benAnswer]}": ${explorer(joinSig)}`);
 const cc = collectorCrypt(CC_API);
 const chain = splitChain({
   rpc,
+  rpcUrl,
   server,
   serverSecret: secretOf(serverFile),
   lookupTable,
@@ -193,6 +198,8 @@ const logged =
     console.log(`${name}: ${explorer(sig)}`);
     return sig;
   };
+// a runner here takes the server key's one lock, as the server's lane does
+if (!baseUrl && !holdRunnerLock(server.address)) throw new Error("another process runs this server key's splits");
 const runner = createSplitRunner({
   now: Date.now,
   alert: (event, detail) => console.log(`alert ${event} ${JSON.stringify(detail, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`),
@@ -216,10 +223,13 @@ const runner = createSplitRunner({
     reimburse: logged("reimburse", chain.reimburse),
     releaseLateCard: logged("release", chain.releaseLateCard),
     close: logged("close", chain.close),
+    deliveryTransaction: chain.deliveryTransaction,
+    holds: chain.holds,
   },
 });
 const until = Date.now() + 15 * 60_000;
 let last = "";
+let reachedDone = false;
 while (Date.now() < until) {
   const account = await fetchMaybePackSplit(rpc, split);
   if (!account.exists) {
@@ -228,6 +238,7 @@ while (Date.now() < until) {
   }
   const state = ["Open", "Full", "Paid", "Done", "Refunding", "Reimbursed", "Cancelled"][account.data.state];
   if (state !== last) console.log(`state ${state}`);
+  if (state === "Done") reachedDone = true;
   last = state;
   // with BASE_URL the server's own runner takes the steps
   if (!baseUrl) await runner.tick();
@@ -242,3 +253,8 @@ const winnerLine = await rpc
   .send()
   .then((s) => s.map((x) => x.signature));
 console.log(`signatures on the split: ${winnerLine.length}`);
+// a run passes only when a Card was confirmed: a timeout or a split closed through its refunds fails it
+if (!reachedDone) {
+  console.error("FAILED: the split never reached Done");
+  process.exit(1);
+}

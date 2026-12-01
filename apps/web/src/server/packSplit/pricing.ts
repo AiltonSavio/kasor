@@ -22,12 +22,20 @@ export function priceAnswers(input: {
   const total = totals.reduce((a, b) => a + b, 0n);
   if (total === 0n) throw new Error("No pulls to price this question from.");
 
-  // answers whose share would fall below the floor cost the floor; the rest of the pot is shared by value
-  const atFloor = totals.map((t) => (t * pot) / total < floor);
-  const floored = BigInt(atFloor.filter(Boolean).length) * floor;
-  const shared = totals.reduce((sum, t, i) => (atFloor[i] ? sum : sum + t), 0n);
-  const rest = pot - floored;
-  const prices = totals.map((t, i) => (atFloor[i] ? floor : (rest * t) / shared));
+  // answers whose share would fall below the floor cost the floor and the rest of the pot is shared by value, again until
+  // that sharing pushes no other answer below the floor
+  const atFloor = totals.map(() => false);
+  let prices: bigint[] = [];
+  for (;;) {
+    const shared = totals.reduce((sum, t, i) => (atFloor[i] ? sum : sum + t), 0n);
+    const rest = pot - BigInt(atFloor.filter(Boolean).length) * floor;
+    prices = totals.map((t, i) => (atFloor[i] ? floor : shared === 0n ? 0n : (rest * t) / shared));
+    const under = prices.map((p, i) => !atFloor[i] && p < floor);
+    if (!under.includes(true)) break;
+    under.forEach((u, i) => {
+      if (u) atFloor[i] = true;
+    });
+  }
   const dearest = prices.reduce((best, p, i) => (p > prices[best] ? i : best), 0);
   prices[dearest] += pot - prices.reduce((a, b) => a + b, 0n);
   return prices;

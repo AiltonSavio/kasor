@@ -48,6 +48,7 @@ function deps(over: Partial<OpenSplitDeps> = {}) {
     server,
     usdcMint: address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr"),
     packs: async () => [POKEMON_50],
+    coreShare: () => 1,
     pulls: async (code) => (code === "pokemon_50" ? { cards: pulls, snapshot: "snap-1" } : undefined),
     splitConfig: async () => ({ nextSplitId: 4n, maxPot: 250n * USDC, paused: false }),
     blockhash: async () => ({
@@ -109,7 +110,7 @@ describe("opening a split", () => {
         question: Buffer.from(signed.data.question).toString("hex"),
         machine: "pokemon_50",
         questionId: "gen1",
-        rules: "pack-split-answers-v1",
+        rules: "pack-split-answers-v2",
         snapshot: "snap-1",
         prices: ["36231181", "13768819"],
       },
@@ -126,6 +127,28 @@ describe("opening a split", () => {
     const signed = await signedOpen(reply.transaction);
     expect(signed.data.questionKind).toBe(1);
     expect(signed.data.bounds).toEqual([0n, 50n * USDC, 0n, 0n, 0n, 0n]);
+  });
+
+  it("refuses the server's own address as the Player, whose signature would pay the stake", async () => {
+    const { d, records } = deps();
+    const reply = await openSplit(
+      { player: server.address, machine: "pokemon_50", question: "gen1", answer: 0 },
+      d,
+    );
+    expect(reply).toMatchObject({ ok: false, reason: "player-is-server" });
+    expect(records).toEqual([]);
+  });
+
+  it("refuses a machine whose pulls are not Core often enough for the split to move the Card", async () => {
+    // pokemon_50's checked-in devnet verdict on 2026-11-26: 92.33% Core
+    const low = deps({ coreShare: () => 0.9233 });
+    expect(
+      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, low.d),
+    ).toMatchObject({ ok: false, reason: "machine-not-core" });
+    const unknown = deps({ coreShare: () => undefined });
+    expect(
+      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, unknown.d),
+    ).toMatchObject({ ok: false, reason: "machine-not-core" });
   });
 
   it("refuses a machine the server does not offer", async () => {

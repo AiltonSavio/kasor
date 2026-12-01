@@ -3,26 +3,30 @@
 import { describe, expect, it } from "vitest";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "../src/server/packSplit/runner";
 import type { CcAnswer } from "../src/server/purchases/service";
+import delivery from "./fixtures/pack-split-delivery.json";
 import fixture from "./fixtures/pack-split-pulls.json";
 
 const USDC = 1_000_000n;
 const NOW = 1_800_000_000;
 const ANA = "Ana1111111111111111111111111111111111111111";
 const BEN = "Ben1111111111111111111111111111111111111111";
+// a real devnet delivery: Collector Crypt sending split 4's Card to the split (fixture)
 /** The memo as Collector Crypt's answers name it; the chain writes it with ":open" after it. */
-const ANSWER_MEMO = "cc-11111111-2222-3333-4444-555555555555";
+const ANSWER_MEMO = delivery.memo;
 const MEMO = `${ANSWER_MEMO}:open`;
-const CARD = "G4Tm6pk79WqHqQ2Nzz3juSVNF4dGLrWdNhZnQBY8kEQd";
+const CARD = delivery.card;
+const DELIVERY = delivery.signature;
 
 function split(over: Partial<SplitView>): SplitView {
   return {
-    address: "Sp1it11111111111111111111111111111111111111",
+    address: delivery.split,
     id: 7n,
     state: "Full",
     machine: "pokemon_50",
     question: "gen1",
     bounds: [],
     buybackBps: 8_500,
+    ccFeePayer: delivery.feePayer,
     pot: 50n * USDC,
     answers: [
       { holder: ANA, refunded: false },
@@ -49,7 +53,7 @@ function opened(cardName: string): CcAnswer {
         id: CARD,
         content: { metadata: { name: pull.name, attributes: pull.attributes }, files: [] },
       },
-      transactionSignature: "DeliverySig",
+      transactionSignature: DELIVERY,
     },
   };
 }
@@ -80,6 +84,8 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       reimburse: act("reimburse"),
       releaseLateCard: act("releaseLateCard"),
       close: act("close"),
+      deliveryTransaction: async (signature) => (signature === DELIVERY ? delivery.transaction : null),
+      holds: async () => true,
     },
   };
   return { runner: createSplitRunner(deps), actions, alerts, deps };
@@ -136,6 +142,28 @@ describe("not asking Collector Crypt for pack after pack", () => {
     expect(alerts.filter((a) => a === "split-buy-given-up")).toEqual(["split-buy-given-up"]);
   });
 
+  it("keeps its count of tries when the server restarts", async () => {
+    let asked = 0;
+    const tries = new Map();
+    const first = harness([split({})], {
+      generatePack: async () => {
+        asked++;
+        return { status: 429, body: {} };
+      },
+    });
+    first.deps.buyTries = tries;
+    let clock = NOW * 1000;
+    first.deps.now = () => clock;
+    const runner = createSplitRunner(first.deps);
+    for (let i = 0; i < 3; i++) {
+      await runner.tick();
+      clock += 60_000;
+    }
+    const restarted = createSplitRunner(first.deps);
+    await restarted.tick();
+    expect(asked).toBe(3);
+  });
+
   it("counts a refused pack as a try too", async () => {
     let asked = 0;
     const { runner } = harness([split({})], {
@@ -170,7 +198,47 @@ describe("confirming the Card", () => {
     });
     await runner.tick();
     expect(asked).toEqual([ANSWER_MEMO]); // openPack takes the memo without ":open"
-    expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: "DeliverySig" }]]);
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: DELIVERY }]]);
+  });
+
+  it("waits while the delivery transaction is not finalized", async () => {
+    const { runner, actions, deps } = harness([paid()], { openPack: async () => opened("Paldean Wooper") });
+    deps.chain.deliveryTransaction = async () => null;
+    await runner.tick();
+    expect(actions).toEqual([]);
+  });
+
+  it("does not confirm a Card the delivery transaction did not send to this split, and says so", async () => {
+    const other = paid({ address: "Other11111111111111111111111111111111111111" });
+    const { runner, actions, alerts } = harness([other], { openPack: async () => opened("Paldean Wooper") });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-delivery-unproven"]);
+  });
+
+  it("reads a Card with no Card Name trait (as devnet Cards come) by its full metadata name", async () => {
+    // split 5's devnet answer had 17 traits and no Card Name; its json_name held the whole name
+    const bare = opened("Gloom");
+    const body = bare.body as {
+      nftWon: { content: { metadata: { json_name?: string; attributes: { trait_type: string }[] } } };
+    };
+    const metadata = body.nftWon.content.metadata;
+    metadata.json_name = "1999 #4 Charizard-Holo PSA 8 Base Set";
+    metadata.attributes = metadata.attributes.filter((a) => a.trait_type !== "Card Name");
+    const s = paid();
+    const { runner, actions } = harness([s], { openPack: async () => bare });
+    await runner.tick();
+    expect(actions).toEqual([["confirm", s, { answer: 0, card: CARD, deliverySignature: DELIVERY }]]);
+  });
+
+  it("waits, and says so, when Collector Crypt's answer has no metadata to decide the question from", async () => {
+    const bare = opened("Paldean Wooper");
+    const body = bare.body as { nftWon: { content: { metadata: Record<string, unknown> } } };
+    body.nftWon.content.metadata = { name: "2023 Paldean Wooper" };
+    const { runner, actions, alerts } = harness([paid()], { openPack: async () => bare });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-card-unreadable"]);
   });
 
   it("decides a value question from Collector Crypt's Quote, as the program checks it", async () => {
@@ -194,9 +262,7 @@ describe("confirming the Card", () => {
     });
     await runner.tick();
     expect(asked).toEqual([[s.address, CARD]]);
-    expect(actions).toEqual([
-      ["confirm", s, { answer: 1, card: CARD, deliverySignature: "DeliverySig", quote }],
-    ]);
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: DELIVERY, quote }]]);
   });
 
   it("does not confirm a value question without a Quote, and says so", async () => {
@@ -252,6 +318,51 @@ describe("refunds and cleanup", () => {
     expect(actions).toEqual([["releaseLateCard", s, CARD]]);
   });
 
+  it("asks no more once the late Card has gone, and none when the split no longer holds it", async () => {
+    let asked = 0;
+    const s = split({ state: "Reimbursed", memo: MEMO });
+    const openPack = async () => {
+      asked++;
+      return opened("Gloom");
+    };
+    const { runner, actions } = harness([s], { openPack });
+    await runner.tick();
+    await runner.tick();
+    expect(actions).toEqual([["releaseLateCard", s, CARD]]);
+    expect(asked).toBe(1);
+
+    const restarted = harness([s], { openPack });
+    restarted.deps.chain.holds = async () => false;
+    await restarted.runner.tick();
+    expect(restarted.actions).toEqual([]);
+  });
+
+  it("stops asking about a reimbursed split a week after its decide deadline", async () => {
+    let asked = 0;
+    const old = split({ state: "Reimbursed", memo: MEMO, decideDeadline: NOW - 7 * 86_400 - 1 });
+    const { runner } = harness([old], {
+      openPack: async () => {
+        asked++;
+        return opened("Gloom");
+      },
+    });
+    await runner.tick();
+    expect(asked).toBe(0);
+  });
+
+  it("pays the other holders when one refund fails", async () => {
+    const s = split({ buyDeadline: NOW - 1 });
+    const { runner, actions, alerts, deps } = harness([s]);
+    const refund = deps.chain.refund;
+    deps.chain.refund = async (sp, answer) => {
+      if (answer === 0) throw new Error("account not found");
+      return refund(sp, answer);
+    };
+    await runner.tick();
+    expect(actions).toEqual([["refund", s, 1]]);
+    expect(alerts).toEqual(["split-step-failed"]);
+  });
+
   it("closes a finished split, a cancelled one, and one whose stakes are all refunded", async () => {
     const done = split({ state: "Done" });
     const cancelled = split({ id: 8n, state: "Cancelled" });
@@ -295,6 +406,21 @@ describe("refunds and cleanup", () => {
     await runner.tick();
     expect(actions).toEqual([]);
     expect(alerts).toEqual(["split-unknown", "split-unknown"]);
+  });
+
+  it("says a step failed once, not on every tick, until the failure changes", async () => {
+    const s = split({ state: "Done" });
+    const { runner, alerts, deps } = harness([s]);
+    let error = "blockhash not found";
+    deps.chain.close = async () => {
+      throw new Error(error);
+    };
+    await runner.tick();
+    await runner.tick();
+    expect(alerts).toEqual(["split-step-failed"]);
+    error = "insufficient funds";
+    await runner.tick();
+    expect(alerts).toEqual(["split-step-failed", "split-step-failed"]);
   });
 
   it("keeps going when one split's step fails, and says which", async () => {

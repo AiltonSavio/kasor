@@ -28,6 +28,17 @@ describe("a Pack Split's prices", () => {
     expect(prices).toEqual([24_750_000n, 250_000n]);
   });
 
+  it("keeps every answer at the floor or above, even one the first floor pushed below it", () => {
+    // value shares 0.01%, 1%, 40% and 58.99% of a $25 pot, with a $0.25 floor (the review's case)
+    const pulls = [1, 100, 4000, 5899].map((cents, answer) => ({ valueCents: cents, answer }));
+    expect(priceAnswers({ pulls, answers: 4, pot: 25n * USDC, floor: 250_000n })).toEqual([
+      250_000n,
+      250_000n,
+      9_899_989n,
+      14_600_011n,
+    ]);
+  });
+
   it("refuses to price from no history at all", () => {
     expect(() => priceAnswers({ pulls: [], answers: 2, pot: 25n * USDC, floor: 0n })).toThrow(
       "No pulls to price this question from.",

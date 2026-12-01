@@ -2,9 +2,10 @@
 // the one step its state and deadlines allow. Only buying and confirming need the server's key; the rest are steps anyone
 // may take, and the runner takes them so no Player has to.
 import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
+import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
 import { readOpenAnswer } from "../purchases/service";
-import { cardFacts, quotedAnswer } from "./answers";
+import { type CardFacts, cardFacts, quotedAnswer } from "./answers";
 import { ATTESTED_ANSWER, type QuestionId } from "./pricing";
 
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
@@ -23,6 +24,8 @@ export type SplitView = {
   /** A value question's bounds in micro-USDC; empty for an attested one. */
   bounds: bigint[];
   buybackBps: number;
+  /** The key that signs Collector Crypt's pack and delivery transactions, as the split pinned it. */
+  ccFeePayer: string;
   pot: bigint;
   answers: { holder?: string; refunded: boolean }[];
   /** The pack's memo, once paid. */
@@ -34,8 +37,13 @@ export type SplitView = {
 
 export type Confirmation = { answer: number; card: string; deliverySignature: string; quote?: CustodyQuote };
 
+/** How many packs one split has asked for, kept across restarts so a restart never asks again. */
+export type BuyTries = { count: number; nextAt: number; gaveUp: boolean };
+
 export type SplitRunnerDeps = {
   now: () => number;
+  /** Defaults to memory; the server keeps it in a file. */
+  buyTries?: { get(split: string): BuyTries | undefined; set(split: string, tries: BuyTries): void };
   alert: (event: string, detail?: Record<string, unknown>) => void;
   cc: Pick<PurchaseDeps["cc"], "generatePack" | "openPack"> & {
     /** `POST /api/buyback` naming the split as the seller: Collector Crypt's signed Quote for the Card it holds. */
@@ -50,6 +58,10 @@ export type SplitRunnerDeps = {
     reimburse(split: SplitView, answer: number): Promise<string>;
     releaseLateCard(split: SplitView, card: string): Promise<string>;
     close(split: SplitView): Promise<string>;
+    /** A finalized transaction, `getTransaction` with jsonParsed; null until it is finalized. */
+    deliveryTransaction(signature: string): Promise<unknown>;
+    /** Whether the split holds this Card now. */
+    holds(split: SplitView, card: string): Promise<boolean>;
   };
 };
 
@@ -65,27 +77,52 @@ const OPEN = ":open";
 /** How many packs a split asks Collector Crypt for before it is left to its refunds, and how far apart. */
 export const BUY_TRIES = 3;
 export const BUY_RETRY_MS = 60_000;
+/** A Card can still arrive for a reimbursed split this long after its decide deadline; after that nobody asks. */
+export const LATE_CARD_SECS = 7 * 86_400;
+
+/** The traits a question is decided from: without them the server waits rather than guess. */
+const NEEDS: Record<"grade" | "gen1", (card: CardFacts) => boolean> = {
+  grade: (card) => card.gradingCompany !== "",
+  gen1: (card) => card.name !== "" && card.category !== "",
+};
 
 export function createSplitRunner(deps: SplitRunnerDeps) {
-  const { cc, chain, alert } = deps;
-  const buyTries = new Map<string, { count: number; nextAt: number; gaveUp: boolean }>();
+  const { cc, chain } = deps;
+  const buyTries = deps.buyTries ?? new Map<string, BuyTries>();
+  const released = new Set<string>();
+  // a split's alert is repeated only when what it says changes, not on every tick
+  const said = new Map<string, string>();
+  const alert = (split: SplitView, event: string, detail: Record<string, unknown> = {}) => {
+    const key = `${split.address}|${event}`;
+    const text = JSON.stringify(detail, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+    if (said.get(key) === text) return;
+    said.set(key, text);
+    deps.alert(event, { split: split.id, ...detail });
+  };
   const owed = (split: SplitView) =>
     split.answers.flatMap((a, i) => (a.holder !== undefined && !a.refunded ? [i] : []));
 
+  /** Pays every holder still owed; one that fails does not hold up the others. */
   async function payEach(split: SplitView, pay: (split: SplitView, answer: number) => Promise<string>) {
-    for (const answer of owed(split)) await pay(split, answer);
+    for (const answer of owed(split)) {
+      try {
+        await pay(split, answer);
+      } catch (error) {
+        alert(split, "split-step-failed", { state: split.state, answer, error: String(error) });
+      }
+    }
   }
 
   async function buy(split: SplitView) {
     if (!split.machine) {
-      alert("split-unknown", { split: split.id, step: "buy" });
+      alert(split, "split-unknown", { step: "buy" });
       return;
     }
     // every pack asked for stays pending on Collector Crypt's side, so a split asks at most BUY_TRIES times, a minute apart
     const tried = buyTries.get(split.address) ?? { count: 0, nextAt: 0, gaveUp: false };
     if (tried.count >= BUY_TRIES) {
-      if (!tried.gaveUp) alert("split-buy-given-up", { split: split.id, tries: tried.count });
-      tried.gaveUp = true;
+      if (!tried.gaveUp) alert(split, "split-buy-given-up", { tries: tried.count });
+      buyTries.set(split.address, { ...tried, gaveUp: true });
       return;
     }
     if (deps.now() < tried.nextAt) return;
@@ -95,7 +132,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     const transaction = str(body?.transaction);
     const memo = str(body?.memo);
     if (answer.status >= 400 || !transaction || !memo) {
-      alert("split-pack-refused", { split: split.id, status: answer.status });
+      alert(split, "split-pack-refused", { status: answer.status });
       return;
     }
     await chain.buy(split, { transaction, memo: `${memo}${OPEN}` });
@@ -108,7 +145,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     const read = readOpenAnswer(answer.status, answer.body);
     if (read.kind === "waiting") return undefined;
     if (read.kind === "bad") {
-      alert("split-open-bad", { split: split.id, fields: read.fields });
+      alert(split, "split-open-bad", { fields: read.fields });
       return undefined;
     }
     const metadata = obj(obj(obj(obj(answer.body)?.nftWon)?.content)?.metadata);
@@ -116,19 +153,39 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     return {
       card: read.card.address,
       deliverySignature: read.card.openSignature,
-      facts: cardFacts(attributes),
+      // the full name: metadata.name is cut at 32 characters
+      facts: cardFacts(attributes, str(metadata?.json_name) ?? str(metadata?.description) ?? ""),
     };
+  }
+
+  /** True once the delivery transaction, read from the chain, is Collector Crypt sending this Card to this split. */
+  async function proven(split: SplitView, card: string, signature: string) {
+    const tx = await chain.deliveryTransaction(signature);
+    if (!tx || !split.memo) return false;
+    const check = checkDelivery(tx, {
+      memo: split.memo.slice(0, -OPEN.length),
+      card,
+      wallet: split.address,
+      feePayer: split.ccFeePayer,
+    });
+    if (!check.ok) alert(split, "split-delivery-unproven", { card, reason: check.reason });
+    return check.ok;
   }
 
   async function confirm(split: SplitView) {
     if (!split.question) {
-      alert("split-unknown", { split: split.id, step: "confirm" });
+      alert(split, "split-unknown", { step: "confirm" });
       return;
     }
     const card = await delivered(split);
     if (!card) return;
     const { card: address, deliverySignature } = card;
+    if (!(await proven(split, address, deliverySignature))) return;
     if (split.question === "grade" || split.question === "gen1") {
+      if (!NEEDS[split.question](card.facts)) {
+        alert(split, "split-card-unreadable", { card: address });
+        return;
+      }
       const answer = ATTESTED_ANSWER[split.question](card.facts);
       await chain.confirm(split, { answer, card: address, deliverySignature });
       return;
@@ -139,7 +196,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       quote = parseCustodyQuote(reply.status, reply.body);
     } catch (error) {
       if (!(error instanceof CcError)) throw error;
-      alert("split-quote-refused", { split: split.id, status: reply.status });
+      alert(split, "split-quote-refused", { status: reply.status });
       return;
     }
     const answer = quotedAnswer(BigInt(quote.price), split.buybackBps, split.bounds);
@@ -164,8 +221,12 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         else await confirm(split);
         return;
       case "Reimbursed": {
+        if (released.has(split.address) || now > split.decideDeadline + LATE_CARD_SECS) return;
         const card = await delivered(split);
-        if (card) await chain.releaseLateCard(split, card.card);
+        if (!card) return;
+        // after a restart the Card may already have gone to the Treasury
+        if (await chain.holds(split, card.card)) await chain.releaseLateCard(split, card.card);
+        released.add(split.address);
         return;
       }
       case "Done":
@@ -182,7 +243,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         try {
           await step(split, now);
         } catch (error) {
-          alert("split-step-failed", { split: split.id, state: split.state, error: String(error) });
+          alert(split, "split-step-failed", { state: split.state, error: String(error) });
         }
       }
     },

@@ -25,6 +25,12 @@ import { priceQuestion, type QuestionId, splitQuestion } from "./pricing";
 
 const QUESTIONS: readonly QuestionId[] = ["tier", "beat-the-pack", "grade", "gen1"];
 const MAX_ANSWERS = 6;
+/**
+ * The least share of a machine's pulls that must be Core assets. The split can move only a Core asset: a pNFT pull is
+ * never confirmed, its Players are reimbursed from Kasor's pool, and the pNFT stays in the split. Below this, that cost
+ * is too often Kasor's.
+ */
+export const MIN_CORE_SHARE = 0.98;
 
 /** What the server remembers about a split it signed, found again by the question hash the chain holds. */
 export type SplitRecord = {
@@ -45,6 +51,8 @@ export type OpenSplitDeps = {
   usdcMint: Address;
   /** The machines this server offers on its network. */
   packs: () => Promise<Pack[]>;
+  /** The share of the machine's pulls that are Core assets, from its checked-in verdict; undefined when not measured. */
+  coreShare: (code: string) => number | undefined;
   /** The machine's recent mainnet pulls, and a name for that set; undefined when there is no history. */
   pulls: (code: string) => Promise<{ cards: CardFacts[]; snapshot: string } | undefined>;
   splitConfig: () => Promise<{ nextSplitId: bigint; maxPot: bigint; paused: boolean }>;
@@ -71,8 +79,12 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest();
 
 export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Promise<OpenSplitReply> {
   if (!QUESTIONS.includes(input.question)) return refuse("no-such-question", "This question is not asked.");
+  if (input.player === deps.server.address) return refuse("player-is-server", "The server cannot play.");
   const machine = (await deps.packs()).find((p) => p.code === input.machine);
   if (!machine) return refuse("machine-not-offered", "This pack is not offered.");
+  if ((deps.coreShare(machine.code) ?? 0) < MIN_CORE_SHARE) {
+    return refuse("machine-not-core", "This pack can hold Cards a split cannot hand over.");
+  }
   const config = await deps.splitConfig();
   if (config.paused) return refuse("paused", "Pack Splits are paused.");
   const pot = BigInt(Math.round(machine.price * 1_000_000));

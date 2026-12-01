@@ -34,7 +34,7 @@ const card = (facts: Partial<CardFacts>): CardFacts => ({
 
 describe("the published answer rules", () => {
   it("names its version, so a split records which rules decided it", () => {
-    expect(ANSWER_RULES).toBe("pack-split-answers-v1");
+    expect(ANSWER_RULES).toBe("pack-split-answers-v2");
   });
 
   it("reads a pulled Card's facts from its metadata", () => {
@@ -116,6 +116,13 @@ describe("Gen 1", () => {
   it("lets the first Pokémon named decide a Card that names two", () => {
     expect(gen1Answer(card({ name: "Pikachu & Zekrom GX" }))).toBe(GEN1.first);
     expect(gen1Answer(card({ name: "Reshiram & Charizard GX" }))).toBe(GEN1.later);
+  });
+
+  it("calls an item named after a Pokémon (a Doll, a Bag, a Phone) not a Pokémon", () => {
+    for (const name of ["Clefairy Doll", "Eevee Bag", "Rotom Phone"]) {
+      expect(gen1Answer(card({ name })), name).toBe(GEN1.notPokemon);
+    }
+    expect(gen1Answer(card({ name: "Clefairy" }))).toBe(GEN1.first);
   });
 
   it("calls a trainer Card, or a Card outside Pokémon, not a Pokémon", () => {

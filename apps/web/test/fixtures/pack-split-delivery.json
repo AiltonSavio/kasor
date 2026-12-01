@@ -1,0 +1,155 @@
+{
+ "note": "Collector Crypt's delivery of split 4's Card to the split (devnet, 2026-12-01): getTransaction jsonParsed, finalized",
+ "signature": "4t49ymxR143vfgpFB6j9i1gPBqvAJA3G9vSFJg1b36oLAKY5YQkiQR1JCMNQ1FKHtGaazwNkPcSR5CMrTSdTsW4F",
+ "split": "871Jt9jkKFNFfN6HPR9DazKsK8vsmQZDjnhreAoeLUDY",
+ "card": "5GXuBChccmJww2w4P5L89yfETRrojWjWXgSxqP3dNmMa",
+ "memo": "cc-67c48849-1324-4cfa-914d-7874cddd297e",
+ "feePayer": "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv",
+ "transaction": {
+  "blockTime": 1796143256,
+  "meta": {
+   "computeUnitsConsumed": 50980,
+   "costUnits": 53283,
+   "err": null,
+   "fee": 15000,
+   "innerInstructions": [],
+   "logMessages": [
+    "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+    "Program ComputeBudget111111111111111111111111111111 success",
+    "Program CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d invoke [1]",
+    "Program log: Instruction: Transfer",
+    "Program log: programs/mpl-core/src/state/asset.rs:293:Approve",
+    "Program CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d consumed 10178 of 249850 compute units",
+    "Program CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d success",
+    "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr invoke [1]",
+    "Program log: Memo (len 110): \"cc-67c48849-1324-4cfa-914d-7874cddd297e:send:rf87b7a746cd6c60f7158e837edfc1b1d2c9f078843744ad6350973cc6d4031b7\"",
+    "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr consumed 40502 of 239672 compute units",
+    "Program MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr success",
+    "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+    "Program ComputeBudget111111111111111111111111111111 success"
+   ],
+   "postBalances": [
+    1777738272,
+    5331477323,
+    2344600,
+    1962150,
+    3340800,
+    1,
+    15001141440,
+    41509619334
+   ],
+   "postTokenBalances": [],
+   "preBalances": [
+    1777753272,
+    5331477323,
+    2344600,
+    1962150,
+    3340800,
+    1,
+    15001141440,
+    41509619334
+   ],
+   "preTokenBalances": [],
+   "rewards": [],
+   "status": {
+    "Ok": null
+   }
+  },
+  "slot": 528368399,
+  "transaction": {
+   "message": {
+    "accountKeys": [
+     {
+      "pubkey": "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv",
+      "signer": true,
+      "source": "transaction",
+      "writable": true
+     },
+     {
+      "pubkey": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+      "signer": true,
+      "source": "transaction",
+      "writable": false
+     },
+     {
+      "pubkey": "5GXuBChccmJww2w4P5L89yfETRrojWjWXgSxqP3dNmMa",
+      "signer": false,
+      "source": "transaction",
+      "writable": true
+     },
+     {
+      "pubkey": "871Jt9jkKFNFfN6HPR9DazKsK8vsmQZDjnhreAoeLUDY",
+      "signer": false,
+      "source": "transaction",
+      "writable": false
+     },
+     {
+      "pubkey": "CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac",
+      "signer": false,
+      "source": "transaction",
+      "writable": false
+     },
+     {
+      "pubkey": "ComputeBudget111111111111111111111111111111",
+      "signer": false,
+      "source": "transaction",
+      "writable": false
+     },
+     {
+      "pubkey": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+      "signer": false,
+      "source": "transaction",
+      "writable": false
+     },
+     {
+      "pubkey": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+      "signer": false,
+      "source": "transaction",
+      "writable": false
+     }
+    ],
+    "instructions": [
+     {
+      "accounts": [],
+      "data": "HnkkG7",
+      "programId": "ComputeBudget111111111111111111111111111111",
+      "stackHeight": 1
+     },
+     {
+      "accounts": [
+       "5GXuBChccmJww2w4P5L89yfETRrojWjWXgSxqP3dNmMa",
+       "CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac",
+       "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv",
+       "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+       "871Jt9jkKFNFfN6HPR9DazKsK8vsmQZDjnhreAoeLUDY",
+       "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+       "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+      ],
+      "data": "24o",
+      "programId": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+      "stackHeight": 1
+     },
+     {
+      "parsed": "cc-67c48849-1324-4cfa-914d-7874cddd297e:send:rf87b7a746cd6c60f7158e837edfc1b1d2c9f078843744ad6350973cc6d4031b7",
+      "program": "spl-memo",
+      "programId": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+      "stackHeight": 1
+     },
+     {
+      "accounts": [],
+      "data": "3JrxZcfW2vzj",
+      "programId": "ComputeBudget111111111111111111111111111111",
+      "stackHeight": 1
+     }
+    ],
+    "recentBlockhash": "5o6ZzB1rXcbyTEJnKN8PES55RVwqLv2qiG1AqQXw24zw"
+   },
+   "signatures": [
+    "4t49ymxR143vfgpFB6j9i1gPBqvAJA3G9vSFJg1b36oLAKY5YQkiQR1JCMNQ1FKHtGaazwNkPcSR5CMrTSdTsW4F",
+    "53MgjaTC1nacgym47ixPyYxFWRJacBV4pesiGPnH3jooFpktYFeuQXt7BCKoYBzax8ySKGP8Rk414gFTXaaSm7uQ"
+   ]
+  },
+  "transactionIndex": 12,
+  "version": "legacy"
+ }
+}
