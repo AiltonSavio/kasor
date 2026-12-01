@@ -39,7 +39,7 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import { jsonRpc } from "../purchases/clients";
-import type { SplitRecord } from "./open";
+import { recordMatches, type SplitRecord } from "./open";
 import { payPackTransaction } from "./payPack";
 import type { QuestionId } from "./pricing";
 import type { SplitRunnerDeps, SplitStateName, SplitView } from "./runner";
@@ -127,7 +127,19 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
 
   const view = (at: Address, s: PackSplit): SplitView => {
     const question = Buffer.from(s.question).toString("hex");
-    const record = records.byQuestion(question);
+    const found = records.byQuestion(question);
+    // a record that does not hash to what the chain holds is treated as missing: the split is never decided from it
+    const record =
+      found &&
+      recordMatches(found, {
+        splitId: s.splitId,
+        opener: s.opener,
+        machine: s.machine,
+        question: s.question,
+        questionKind: s.questionKind,
+      })
+        ? found
+        : undefined;
     const memo = Buffer.from(s.memo).toString("utf8").replace(/\0+$/, "");
     const count = s.answerCount;
     return {

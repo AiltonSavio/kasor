@@ -93,6 +93,13 @@ describe("pricing a question from a machine's real pulls", () => {
     ]);
   });
 
+  it("prices only from pulls it can read for the question, never counting an unreadable one as an answer", () => {
+    // three Pikachu and three Cards with no readable name: no readable pull ever made "Anything else" true
+    const unreadable = { ...card(30), name: "" };
+    const six = [card(30), card(30), card(30), unreadable, unreadable, unreadable];
+    expect(priceQuestion(splitQuestion("gen1", POKEMON_50), six, POT)).toBeUndefined();
+  });
+
   it("is not offered when an answer happened fewer than 3 times, since nobody would take it and the split would never fill", () => {
     // the 25 pulls hold one Epic (Mew EX)
     expect(priceQuestion(splitQuestion("tier", POKEMON_50), pulls, POT)).toBeUndefined();

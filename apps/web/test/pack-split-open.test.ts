@@ -18,7 +18,7 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Pack } from "../src/lib/packs";
 import { cardFacts } from "../src/server/packSplit/answers";
-import { type OpenSplitDeps, openSplit, type SplitRecord } from "../src/server/packSplit/open";
+import { type OpenSplitDeps, openSplit, recordMatches, type SplitRecord } from "../src/server/packSplit/open";
 import fixture from "./fixtures/pack-split-pulls.json";
 
 const USDC = 1_000_000n;
@@ -115,6 +115,27 @@ describe("opening a split", () => {
         prices: ["36231181", "13768819"],
       },
     ]);
+  });
+
+  it("trusts a record only for the split it was signed for, as the chain's hashes show", async () => {
+    const { d, records } = deps();
+    const reply = await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, d);
+    if (!reply.ok) throw new Error(reply.message);
+    const { data } = await signedOpen(reply.transaction);
+    const onChain = {
+      splitId: data.splitId,
+      opener: PLAYER,
+      machine: data.machine,
+      question: data.question,
+      questionKind: data.questionKind,
+    };
+    const [record] = records;
+    expect(recordMatches(record, onChain)).toBe(true);
+    // a damaged line: another question, another machine, another opener
+    expect(recordMatches({ ...record, questionId: "tier" }, onChain)).toBe(false);
+    expect(recordMatches({ ...record, questionId: "rookie" as "tier" }, onChain)).toBe(false);
+    expect(recordMatches({ ...record, machine: "pokemon_25" }, onChain)).toBe(false);
+    expect(recordMatches(record, { ...onChain, opener: server.address })).toBe(false);
   });
 
   it("puts a value question's bounds in the terms, padded to six", async () => {

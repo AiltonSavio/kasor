@@ -15,6 +15,7 @@ import {
   type KeyPairSigner,
   partiallySignTransaction,
   pipe,
+  type ReadonlyUint8Array,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
@@ -75,6 +76,38 @@ export type OpenSplitReply =
   | { ok: false; reason: string; message: string };
 
 const refuse = (reason: string, message: string): OpenSplitReply => ({ ok: false, reason, message });
+
+/** The question hash `open_split` puts on chain: the rules, the question, the split, its opener and the pulls priced from. */
+const hashOfQuestion = (rules: string, id: string, splitId: bigint, opener: string, snapshot: string) =>
+  sha256(`${rules}|${id}|${splitId}|${opener}|${snapshot}`);
+
+/** What a split holds on chain that its record must agree with. */
+export type SplitOnChain = {
+  splitId: bigint;
+  opener: string;
+  machine: Uint8Array | ReadonlyUint8Array;
+  question: Uint8Array | ReadonlyUint8Array;
+  questionKind: number;
+};
+
+/**
+ * Whether a record is the one the server signed for this split: its machine and question hash to what the chain holds,
+ * and its question is one asked, of the kind the chain holds. Any other record is treated as missing, so the split is
+ * refunded or reimbursed rather than decided from it.
+ */
+export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
+  if (!QUESTIONS.includes(record.questionId)) return false;
+  const kind = record.questionId === "grade" || record.questionId === "gen1" ? 0 : 1;
+  const same = (a: Uint8Array | ReadonlyUint8Array, b: Buffer) => Buffer.from(a).equals(b);
+  return (
+    kind === split.questionKind &&
+    same(split.machine, sha256(record.machine)) &&
+    same(
+      split.question,
+      hashOfQuestion(record.rules, record.questionId, split.splitId, split.opener, record.snapshot),
+    )
+  );
+}
 const sha256 = (text: string) => createHash("sha256").update(text).digest();
 
 export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Promise<OpenSplitReply> {
@@ -101,9 +134,7 @@ export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Pro
   }
 
   const splitId = config.nextSplitId;
-  const questionHash = sha256(
-    `${ANSWER_RULES}|${question.id}|${splitId}|${input.player}|${history.snapshot}`,
-  );
+  const questionHash = hashOfQuestion(ANSWER_RULES, question.id, splitId, input.player, history.snapshot);
   const [split] = await findSplitPda({ splitId });
   const ata = async (owner: Address) =>
     (await findAssociatedTokenPda({ owner, mint: deps.usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];

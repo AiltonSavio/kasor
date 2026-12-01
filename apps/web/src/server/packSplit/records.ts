@@ -53,6 +53,11 @@ export function buyTriesFile(
   let broken = false;
   try {
     if (existsSync(file)) tries = JSON.parse(readFileSync(file, "utf8")) as Record<string, BuyTries>;
+    const sound = (t: Partial<BuyTries> | null) =>
+      Number.isInteger(t?.count) && Number.isFinite(t?.nextAt) && typeof t?.gaveUp === "boolean";
+    if (typeof tries !== "object" || tries === null || !Object.values(tries).every(sound)) {
+      throw new Error("a split's count is not a whole number of tries");
+    }
   } catch (error) {
     // counts that cannot be read are not reset to zero: no split asks for another pack until a person looks
     broken = true;

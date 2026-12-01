@@ -109,36 +109,43 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   if (!lock) return off("another process runs the splits of this server key");
 
   const running = { timers: [] as ReturnType<typeof setInterval>[], lock };
-  slot[KEY] = running;
-  const cc = collectorCrypt(CC_API);
-  const records = splitRecords(s.recordsFile, alert);
-  const runner = createSplitRunner({
-    now: Date.now,
-    alert,
-    buyTries: buyTriesFile(`${s.recordsFile}.tries.json`, alert),
-    cc: {
-      generatePack: cc.generatePack,
-      openPack: cc.openPack,
-      quote: async (seller, card) => {
-        const res = await fetch(`${CC_API}/api/buyback`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "card-margin" }),
-          signal: AbortSignal.timeout(20_000),
-        });
-        return { status: res.status, body: await res.json().catch(() => ({})) };
+  try {
+    const cc = collectorCrypt(CC_API);
+    const records = splitRecords(s.recordsFile, alert);
+    const runner = createSplitRunner({
+      now: Date.now,
+      alert,
+      buyTries: buyTriesFile(`${s.recordsFile}.tries.json`, alert),
+      cc: {
+        generatePack: cc.generatePack,
+        openPack: cc.openPack,
+        quote: async (seller, card) => {
+          const res = await fetch(`${CC_API}/api/buyback`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "card-margin" }),
+            signal: AbortSignal.timeout(20_000),
+          });
+          return { status: res.status, body: await res.json().catch(() => ({})) };
+        },
       },
-    },
-    chain: splitChain({
-      rpc: createSolanaRpc(serverRpcUrl()),
-      rpcUrl: serverRpcUrl(),
-      server,
-      serverSecret: secretOf(s.keyFile),
-      lookupTable: address(s.table),
-      collection: COLLECTION,
-      records,
-    }),
-  });
-  every(running, "pack-split", TICK_MS, runner.tick, alert);
+      chain: splitChain({
+        rpc: createSolanaRpc(serverRpcUrl()),
+        rpcUrl: serverRpcUrl(),
+        server,
+        serverSecret: secretOf(s.keyFile),
+        lookupTable: address(s.table),
+        collection: COLLECTION,
+        records,
+      }),
+    });
+    every(running, "pack-split", TICK_MS, runner.tick, alert);
+  } catch (error) {
+    // nothing is left half started: the lock is let go, and a later start tries again
+    for (const timer of running.timers) clearInterval(timer);
+    lock.close();
+    return off(`the runner could not start: ${String(error)}`);
+  }
+  slot[KEY] = running;
   console.log(JSON.stringify({ level: "info", msg: "pack-split-runner-on", everyMs: TICK_MS }));
 }

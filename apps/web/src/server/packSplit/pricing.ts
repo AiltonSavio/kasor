@@ -2,7 +2,7 @@
 // all the Card value that the machine's recent pulls carried for it, scaled to the pack's price. Prices are in micro-USDC
 // and add up exactly to the pot.
 import type { Pack } from "@/lib/packs";
-import { type CardFacts, GEN1, gen1Answer, gradeAnswer, valueAnswer } from "./answers";
+import { type CardFacts, GEN1, gen1Answer, gradeAnswer, readable, valueAnswer } from "./answers";
 
 /** One past pull of the machine: its Card's insured value and which answer of the question it made true. */
 export type PricedPull = { valueCents: number; answer: number };
@@ -118,7 +118,10 @@ export function priceQuestion(
   pulls: readonly CardFacts[],
   pot: bigint,
 ): bigint[] | undefined {
-  const priced = pulls.map((card) => ({
+  // a pull the rules cannot read for this question is left out, never counted as one of its answers
+  const id = question.id;
+  const readablePulls = id === "grade" || id === "gen1" ? pulls.filter((card) => readable(id, card)) : pulls;
+  const priced = readablePulls.map((card) => ({
     valueCents: card.insuredValueCents,
     answer: question.answerOf(card),
   }));
