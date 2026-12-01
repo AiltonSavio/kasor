@@ -266,8 +266,11 @@ export function TradeTicket({
     };
   }, [market, chartRange]);
 
+  // The server says borrowing is off: the sentence replaces the amount and Long and Short stay disabled, before any amount.
+  const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
   const typed = parseAmount(amountText);
-  const principal = range && typed !== undefined ? clampAmount(typed, range) : undefined;
+  const principal =
+    cannotBorrow === undefined && range && typed !== undefined ? clampAmount(typed, range) : undefined;
   const inRange = range !== undefined && typed !== undefined && typed >= range.min && typed <= range.max;
   const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
   const loanDeadline = deadlineFor(now, windowEnd, limits);
@@ -283,8 +286,6 @@ export function TradeTicket({
     principal === undefined ? undefined : tradeQuote({ side: "long", leverage, principal, price });
   const quoteShort =
     principal === undefined ? undefined : tradeQuote({ side: "short", leverage, principal, price });
-  // The server says borrowing is off: the sentence replaces the amount and Long and Short stay disabled, before any amount.
-  const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
   const emailEntry = capabilities.email ? readEmail(emailText) : ({ kind: "none" } as const);
   const canAct =
     !busy &&
@@ -546,7 +547,7 @@ export function TradeTicket({
             </div>
             <div className="ticket-card-text">
               <span className="ticket-card-name">{nameOf(reveal.card.address, reveal.card.name)}</span>
-              <span className="muted">Borrow up to {borrowUpTo}</span>
+              {cannotBorrow === undefined ? <span className="muted">Borrow up to {borrowUpTo}</span> : null}
             </div>
           </div>
           <div className="ticket-slab">

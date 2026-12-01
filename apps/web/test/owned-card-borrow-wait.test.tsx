@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { BorrowOutcome, runBorrow as RunBorrow } from "../src/lib/borrowRun";
 import type { Reveal } from "../src/lib/flow";
+import { markJustRipped } from "../src/lib/justRipped";
 import { currentAddress, navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
 type RunInput = Parameters<typeof RunBorrow>[0];
@@ -25,7 +26,9 @@ vi.mock("../src/lib/borrowRun", async (importActual) => ({
       }),
   ),
 }));
-vi.mock("../src/lib/usePurchases", () => ({ usePurchases: () => ({ purchases: [] }) }));
+vi.mock("../src/lib/usePurchases", () => ({
+  usePurchases: () => ({ purchases: [{ card: { address: REVEAL.card.address, final: true } }] }),
+}));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   readLimits: vi.fn(async () => ({ limits: SPEC_LIMITS, source: "chain" })),
@@ -43,13 +46,6 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
-vi.mock("../src/components/OwnedScreen", () => ({
-  OwnedScreen: (p: { onBorrow?: () => void }) => (
-    <button type="button" onClick={p.onBorrow}>
-      Borrow and trade
-    </button>
-  ),
-}));
 vi.mock("../src/components/TradeTicket", () => ({
   TradeTicket: (p: { onBorrow: (c: RunInput["choice"]) => void }) => (
     <>
@@ -108,7 +104,9 @@ const text = () => document.body.textContent ?? "";
 /** Presses the button named `label`, on the wait when it is up (the screen under it may have one of the same name). */
 const press = async (label: string) => {
   const scope = document.querySelector(".card-wait") ?? document;
-  const b = [...scope.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);
+  const b = [...scope.querySelectorAll("button")].find((x) =>
+    label === "Borrow and trade" ? x.textContent?.startsWith(label) : x.textContent?.trim() === label,
+  );
   if (!b) throw new Error(`no ${label} button: ${text()}`);
   await act(async () => b.click());
 };
@@ -142,7 +140,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ packs: [] })),
+    vi.fn(async (url: string) => Response.json(url === "/api/packs" ? { packs: [] } : { facts: [] })),
   );
   hoisted.runs.length = 0;
   onLoanOpen.mockClear();
@@ -158,6 +156,23 @@ afterEach(() => {
   document.body.innerHTML = "";
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it("keeps the allowance refusal on the Reveal when the Player goes back, with Keep and Sell available", async () => {
+  markJustRipped(sessionStorage, REVEAL.card.address, "11111111111111111111111111111111");
+  await show(false);
+  await startBorrow(false);
+  const message =
+    "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
+  await act(async () => lastRun().resolve({ ok: false, deposited: false, cannotBorrow: true, message }));
+  await press("Back");
+
+  const buttons = [...host.querySelectorAll("button")];
+  expect(text()).toContain(message);
+  expect(text()).not.toContain("Borrow up to");
+  expect(buttons.find((b) => b.textContent?.startsWith("Borrow and trade"))?.disabled).toBe(true);
+  expect(buttons.find((b) => b.textContent === "Keep")?.disabled).toBe(false);
+  expect(buttons.find((b) => b.textContent?.startsWith("Sell for"))?.disabled).toBe(false);
 });
 
 describe("a run that waits for a fresh price", () => {

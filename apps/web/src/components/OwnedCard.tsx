@@ -727,6 +727,9 @@ export function OwnedCard({
     );
   }
 
+  const borrowRefusal =
+    cannotBorrow ??
+    (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
   return (
     <>
       <ActionWait action={action} card={reveal.card} />
@@ -735,13 +738,13 @@ export function OwnedCard({
         receipt={purchase}
         pack={pack}
         selling={busy || action.wait !== undefined}
-        error={error}
+        error={error === borrowRefusal ? undefined : error}
         canAct={wallet !== undefined && !arriving}
         onSell={sell}
         onKeep={() => router.push(CARDS)}
         justRipped={justRipped}
-        onBorrow={borrowable ? () => void openTicket() : undefined}
-        note={borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back."}
+        onBorrow={borrowRefusal === undefined ? () => void openTicket() : undefined}
+        note={borrowRefusal}
         bets={bets}
       />
     </>

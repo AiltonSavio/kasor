@@ -80,9 +80,10 @@ export function OwnedScreen({
   const cert = fact("Cert number");
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
   const buyback = Number(reveal.buyback) / 1e6;
-  const borrowUpTo = limits
-    ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
-    : undefined;
+  const borrowUpTo =
+    limits && note === undefined
+      ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
+      : undefined;
   // Right after a rip the Reveal offers three choices: Keep, Sell, Borrow and trade. Keep sends nothing: it says the Card is
   // theirs and goes to Your Cards. A Card opened later has its two actions only.
   const keepOffered = justRipped === true && onKeep !== undefined;
