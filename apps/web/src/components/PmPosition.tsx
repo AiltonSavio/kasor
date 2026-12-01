@@ -21,11 +21,14 @@ export function PmPosition({
   position,
   loan,
   onRead,
+  payoutHere = true,
 }: {
   position: Position;
   loan?: LoanRef;
   /** Told each read, so an open Loan's screen can offer the result's one tap. */
   onRead?: (read: PmRead | undefined) => void;
+  /** False while the Loan is open: its winnings are taken with the Repay, so a payout here would leave the debt open. */
+  payoutHere?: boolean;
 }) {
   const { wallet } = useWallet();
   const [read, setRead] = useState<PmRead>();
@@ -116,7 +119,7 @@ export function PmPosition({
                 ? "Market closed. Waiting for Kasor to post the result."
                 : `Market closes ${formatDeadline(BigInt(read.end))}.`}
           </p>
-          {won && read.amount > 0 && (
+          {payoutHere && won && read.amount > 0 && (
             <Button
               variant="primary"
               disabled={busy || wallet?.address !== position.owner}

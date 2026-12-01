@@ -3,7 +3,7 @@ import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
-import type { LimitsRead } from "./chain";
+import { fromBase64, type LimitsRead, sendAndConfirm, transactionSignature } from "./chain";
 import { NETWORK } from "./config";
 import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
@@ -415,7 +415,7 @@ export async function runBorrow(input: {
       // Ticket 46: the borrow and the bet in one approval when the Attestor can bundle them, in two when it cannot.
       const { pm, principal } = choice;
       const { drawWithBet, readPmMarket } = await import("./pm/bundle");
-      const { buyWithWallet, remember } = await import("./pm/position");
+      const { buyWithWallet, forget, remember } = await import("./pm/position");
       const { SWAP_UNCONFIRMED, UNCONFIRMED_WORDS, swapNotMade } = await import("./pm/retry");
       const position = {
         market: pm.market,
@@ -435,9 +435,18 @@ export async function runBorrow(input: {
             { ...early.deps, lookupTables: { ...early.deps.lookupTables, ...table } },
           );
         },
-        send: (transaction, lastValid) => signAndSendDraw(wallet, transaction, lastValid),
+        sign: async (transaction) => {
+          const bytes = await wallet.signTransaction(fromBase64(transaction));
+          return { bytes, signature: transactionSignature(bytes) };
+        },
+        send: (signed, lastValid) => sendAndConfirm(signed.bytes, lastValid),
         borrowed: (signature) => saveLoanReceipt(ref, "borrow", signature),
-        remember: (signature) => remember(ref, signature ? { ...position, signature } : position),
+        track: (state) => {
+          if ("forget" in state) forget(ref);
+          else if ("pending" in state) remember(ref, { ...position, pending: state.pending });
+          else if ("placed" in state) remember(ref, { ...position, signature: state.placed });
+          else remember(ref, { ...position, unplaced: true });
+        },
         approving: () => onProgress({ step: "borrow", approving: true }),
         buy: () => {
           onProgress({ step: "place", approving: true });

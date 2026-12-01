@@ -8,6 +8,7 @@ import {
   type Base64EncodedWireTransaction,
   compileTransaction,
   createTransactionMessage,
+  getBase58Decoder,
   getTransactionEncoder,
   pipe,
   type Signature,
@@ -46,16 +47,15 @@ export function tokenAccountAmount(data: Uint8Array): bigint {
   return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
 }
 
-/** The wallet's USDC; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
-export async function usdcBalance(owner: Address): Promise<bigint> {
-  const [token] = await findAssociatedTokenPda({
-    owner,
-    tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    mint: USDC_MINT,
-  });
+/** The wallet's balance of `mint`; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
+export async function tokenBalance(owner: Address, mint: Address): Promise<bigint> {
+  const [token] = await findAssociatedTokenPda({ owner, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint });
   const { value } = await rpc.getAccountInfo(token, { commitment: "confirmed", encoding: "base64" }).send();
   return value ? tokenAccountAmount(fromBase64(value.data[0])) : 0n;
 }
+
+/** The wallet's USDC; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
+export const usdcBalance = (owner: Address): Promise<bigint> => tokenBalance(owner, USDC_MINT);
 
 /** The Config's accounts a Draw is checked against: who the Attestor is, Collector Crypt's policy and the USDC mint. */
 export type DrawConfig = { attestor: Address; ccPolicy: Address; usdcMint: Address };
@@ -161,6 +161,10 @@ export const toBase64 = (bytes: Uint8Array) => {
 };
 
 export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+/** A signed transaction's id: its first signature (the fee payer's), in base58. The wire starts with the signature count. */
+export const transactionSignature = (signed: Uint8Array): string =>
+  getBase58Decoder().decode(signed.slice(1, 65));
 
 /** The transaction's blockhash expired before it landed: it can never land now, so the Player may try again. */
 export class TransactionExpired extends Error {

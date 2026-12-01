@@ -14,11 +14,11 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { OpenLoan } from "../src/lib/loans";
-import { collectAndRepayInstructions, netAfterRepay } from "../src/lib/pm/winExit";
+import { collectAndRepay, collectAndRepayInstructions, netAfterRepay } from "../src/lib/pm/winExit";
 import { reclaimInstructions } from "../src/lib/standardTx";
-import { MAX_TRANSACTION_BYTES } from "../src/lib/txs";
+import { MAX_TRANSACTION_BYTES, TransactionTooLarge } from "../src/lib/txs";
 
 /** An instruction as the chain sees it: program, accounts with their roles, data. Signer objects are left out. */
 const shape = (ix: Instruction) => ({
@@ -129,5 +129,66 @@ describe("collecting winnings and repaying in one approval", () => {
   it("says what stays in the wallet: the winnings less what is owed, and never less than nothing", () => {
     expect(netAfterRepay(9_510_419n, loan.principal + loan.fee)).toBe(4_460_419n);
     expect(netAfterRepay(1_000_000n, loan.principal + loan.fee)).toBe(0n);
+  });
+});
+
+describe("taking winnings and repaying, as sent", () => {
+  const wallet = (address: Address) => ({ address, signTransaction: async (b: Uint8Array) => b }) as never;
+  function seams(options: { balance?: bigint; tooLargeWithoutTable?: boolean; noTable?: boolean } = {}) {
+    const built: { instructions: Instruction[]; tables?: object }[] = [];
+    const deps = {
+      balance: vi.fn(async () => options.balance ?? 20_000_000n),
+      unsigned: vi.fn(async (_payer: Address, instructions: Instruction[], tables?: object) => {
+        built.push({ instructions, tables });
+        if (options.tooLargeWithoutTable && !tables) throw new TransactionTooLarge();
+        return new Uint8Array([1]);
+      }),
+      pnftTable: vi.fn(async () => {
+        if (options.noTable) throw new Error("capabilities unreachable");
+        return { T: [] };
+      }),
+      forRuleSet: vi.fn(async (_card: Address, build: (ruleSet: Address | null) => Promise<Uint8Array>) =>
+        build(player),
+      ),
+      send: vi.fn(async () => "SIG"),
+    };
+    return { deps, built };
+  }
+
+  it("takes every winning token the wallet holds in the market and repays only this Card's Loan (two Loans, one market)", async () => {
+    // Ana holds 8 winning YES from Card A and 12 from Card B: the redemption is the wallet's 20, the Repay is Card A's alone
+    const { deps, built } = seams({ balance: 20_000_000n });
+    expect(await collectAndRepay(wallet(player), loan, { market, shown: 20_000_000n }, deps)).toBe("SIG");
+    const [claim, ...repay] = built[0]?.instructions ?? [];
+    expect(
+      Buffer.from(claim?.data ?? [])
+        .toString("hex")
+        .slice(16),
+    ).toBe("002d310100000000");
+    expect(repay.map(shape)).toEqual((await reclaimInstructions({ loan, player, ruleSet: null })).map(shape));
+  });
+
+  it("reads the winnings again just before signing, and stops when they changed since the screen read them", async () => {
+    const { deps } = seams({ balance: 12_000_000n });
+    await expect(collectAndRepay(wallet(player), loan, { market, shown: 20_000_000n }, deps)).rejects.toThrow(
+      /changed/,
+    );
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it("builds a pNFT exit without a lookup table when it fits, so an unreachable table does not stop it", async () => {
+    const { deps, built } = seams({ noTable: true });
+    const pnft = { ...loan, standard: "pnft" as const };
+    expect(await collectAndRepay(wallet(player), pnft, { market, shown: 20_000_000n }, deps)).toBe("SIG");
+    expect(deps.pnftTable).not.toHaveBeenCalled();
+    expect(built.map((b) => b.tables)).toEqual([undefined]);
+  });
+
+  it("asks for the pNFT table only when the exit does not fit without it", async () => {
+    const { deps, built } = seams({ tooLargeWithoutTable: true });
+    const pnft = { ...loan, standard: "pnft" as const };
+    expect(await collectAndRepay(wallet(player), pnft, { market, shown: 20_000_000n }, deps)).toBe("SIG");
+    expect(deps.pnftTable).toHaveBeenCalledTimes(1);
+    expect(built.map((b) => b.tables)).toEqual([undefined, { T: [] }]);
   });
 });

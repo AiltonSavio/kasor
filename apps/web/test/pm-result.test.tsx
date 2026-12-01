@@ -44,7 +44,10 @@ describe("a resolved bet on an open Loan", () => {
   it("won: one button takes the winnings and repays, and says what stays in the wallet", () => {
     const { onTake, onSell, button, text } = show();
     expect(text).toContain("Your side won");
-    expect(text).toContain("$4.46");
+    // the redemption is the wallet's, from every bet on the market; the Repay is this Card's alone
+    expect(text).toContain("Your wallet holds $9.51 of winnings on this market, from every bet on it.");
+    expect(text).toContain("repay this Card's $5.05");
+    expect(text).toContain("$4.46 stays in your wallet");
     expect(button?.textContent).toBe("Take winnings and repay");
     act(() => button?.click());
     expect(onTake).toHaveBeenCalledTimes(1);
@@ -53,7 +56,8 @@ describe("a resolved bet on an open Loan", () => {
 
   it("won less than is owed: says the rest comes from the wallet", () => {
     const { text } = show({ winnings: 3_000_000n });
-    expect(text).toContain("the rest of the $5.05 comes from your wallet");
+    expect(text).toContain("repay this Card's $5.05");
+    expect(text).toContain("$2.05 of it comes from your wallet's USDC");
   });
 
   it("lost: one button sells the Card now, before the Deadline's sale", () => {

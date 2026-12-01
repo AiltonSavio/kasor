@@ -7,7 +7,7 @@ type Props = {
   side: "yes" | "no";
   /** The market's result: 0 before it is posted, 1 YES, 2 NO. */
   winner: number;
-  /** The winning tokens in the wallet, in USDC base units (each pays one). */
+  /** The winning tokens the wallet holds in this market, from every bet on it, in USDC base units (each pays one). */
   winnings: bigint;
   /** What the Loan owes now. */
   owed: bigint;
@@ -20,9 +20,9 @@ type Props = {
 };
 
 /**
- * A resolved bet on an open Loan, with the one tap that ends it (ticket 46). A win takes the winnings and repays together, so
- * the Card comes back without waiting for the Deadline's sale. A loss sells the Card now: the change is the Player's today and the
- * Pool's USDC is free again, instead of both waiting for the Deadline.
+ * A resolved bet on an open Loan, with the one tap that ends it (ticket 46). A win takes the wallet's winnings on the market and
+ * repays this Card's Loan together, so the Card comes back without waiting for the Deadline's sale. A loss sells the Card now:
+ * the change is the Player's today and the Pool's USDC is free again, instead of both waiting for the Deadline.
  */
 export function PmResult(p: Props) {
   if (p.winner === 0) return null;
@@ -36,9 +36,11 @@ export function PmResult(p: Props) {
       </h2>
       <p className="pm-result-text">
         {won
-          ? p.winnings >= p.owed
-            ? `Take ${formatUsdc(p.winnings)} of winnings and repay ${owed} in one approval. The Card comes back and ${formatUsdc(netAfterRepay(p.winnings, p.owed))} stays in your wallet.`
-            : `Take ${formatUsdc(p.winnings)} of winnings and repay in one approval: the rest of the ${owed} comes from your wallet. The Card comes back.`
+          ? `Your wallet holds ${formatUsdc(p.winnings)} of winnings on this market, from every bet on it. Take them all and repay this Card's ${owed} in one approval: the Card comes back and ${
+              p.winnings >= p.owed
+                ? `${formatUsdc(netAfterRepay(p.winnings, p.owed))} stays in your wallet.`
+                : `${formatOwed(p.owed - p.winnings)} of it comes from your wallet's USDC.`
+            }`
           : "The bet pays nothing. Sell the Card now to repay the Loan and take the change today, instead of waiting for the sale at the Deadline."}
       </p>
       <Button

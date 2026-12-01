@@ -11,8 +11,16 @@ export type Position = Omit<PmPick, "minimum" | "end"> & {
   owner: string;
   /** When the market closes, in seconds. Records kept before this was stored have none. */
   end?: number;
+  /** The swap's signature, once it confirmed. */
   signature?: string;
   claim?: string;
+  /**
+   * A transaction signed for this bet whose outcome is not known yet (ticket 46): the bundle that carries the swap, or the plain
+   * Draw the swap follows. `reconcileBet` settles it from the chain.
+   */
+  pending?: { signature: string; lastValidBlockHeight: string; via: "bundle" | "borrow" };
+  /** The Loan's Draw confirmed without the swap: the bet is still to buy. */
+  unplaced?: true;
 };
 export function remember(ref: LoanRef, position: Position) {
   try {
@@ -23,6 +31,14 @@ export function remember(ref: LoanRef, position: Position) {
   }
   const latest = lastLoan(ref.card);
   if (!latest || ref.loanNumber > latest.loanNumber) rememberLastLoan(ref);
+}
+/** A bet whose transaction the chain refused: nothing of it is kept. */
+export function forget(ref: LoanRef) {
+  try {
+    localStorage.removeItem(loanKey(`pm-${NETWORK}`, ref));
+  } catch {
+    return;
+  }
 }
 export function remembered(ref: LoanRef) {
   try {
