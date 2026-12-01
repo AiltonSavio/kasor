@@ -115,6 +115,8 @@ export function LoanView({
   const nameOf = useCardNames(info ? [{ card, name: info.name }] : []);
   const [trade, setTrade] = useState<SimulatedTrade>();
   const [price, setPrice] = useState<bigint>();
+  /** Empty Phoenix reads in a row for a real trade: it reads as closed only after several. */
+  const emptyReads = useRef(0);
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [failed, setFailed] = useState(false);
   /** What the Claim account holds for this Player, or undefined until it has been read (a failed read leaves it unknown). */
@@ -300,19 +302,19 @@ export function LoanView({
       try {
         if (!trade.simulated) {
           // A real trade follows Phoenix: its price, its liquidation, and a close made on Phoenix.
-          const owner = loan?.player ?? wallet?.address;
+          const owner = trade.phoenix?.owner;
+          if (!owner) return;
           const [p, state] = await Promise.all([
             fetchPhoenixMarkPrice(trade.market),
-            owner ? fetchPhoenixTraderState(owner) : undefined,
+            fetchPhoenixTraderState(owner),
           ]);
           if (cancelled) return;
           setPrice(p);
-          if (state !== undefined) {
-            const followed = followPhoenixTrade(trade, state, p, Date.now());
-            if (followed !== trade && JSON.stringify(followed, big) !== JSON.stringify(trade, big)) {
-              saveTrade(followed);
-              setTrade(followed);
-            }
+          const followed = followPhoenixTrade(trade, state, p, Date.now(), emptyReads.current);
+          emptyReads.current = followed.emptyReads;
+          if (JSON.stringify(followed.trade, big) !== JSON.stringify(trade, big)) {
+            saveTrade(followed.trade);
+            setTrade(followed.trade);
           }
           return;
         }
@@ -334,7 +336,7 @@ export function LoanView({
       cancelled = true;
       clearInterval(id);
     };
-  }, [trade, loan?.player, wallet?.address]);
+  }, [trade]);
 
   // The Loan is gone but the simulated order is still open: someone else sold the Card, so the order closes now. A real
   // Phoenix trade stays open on Phoenix whatever happens to the Loan; the tick above follows it.
@@ -383,8 +385,9 @@ export function LoanView({
         }
       : undefined;
 
+  // A practice trade ends with its Loan. A real Phoenix trade does not: it stays open on Phoenix, and the Card follows it.
   const closeSimulated = () => {
-    if (!trade || !isFilled(trade)) return trade;
+    if (!trade?.simulated || !isFilled(trade)) return trade;
     const closed = closeTrade(trade, price ?? trade.entryPrice, Date.now());
     saveTrade(closed);
     setTrade(closed);

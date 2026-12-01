@@ -2,6 +2,7 @@
 // recorded Phoenix answer or a stand-in for her wallet; nothing reaches the network.
 import { address, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
+import { ConfirmationUnknown } from "../src/lib/chain";
 import { type PhoenixTradeDeps, phoenixRefusal, placePhoenixTrade } from "../src/lib/phoenixTrade";
 import register from "./fixtures/phoenix-build-register-ixs.json";
 import exchange from "./fixtures/phoenix-exchange.json";
@@ -151,6 +152,38 @@ describe("placePhoenixTrade", () => {
       maybe: false,
       message:
         "Your Loan is open and the $30 is in your wallet. The trade was not made on Phoenix. Try again, or repay the Loan to take your Card back.",
+    });
+  });
+
+  it("never offers the order again when sending ends without knowing whether it landed", async () => {
+    const t = deps({
+      states: [withoutPositions],
+      send: async () => {
+        throw new ConfirmationUnknown("the network did not answer");
+      },
+    });
+    expect(await placePhoenixTrade(anaUp, t.deps)).toEqual({
+      ok: false,
+      maybe: true,
+      message:
+        "Your Loan is open. We could not confirm the trade on Phoenix: it may have gone through. Check your position on the Card.",
+    });
+  });
+
+  it("never says the trade was not made when the order confirmed but Phoenix could not be read back", async () => {
+    let reads = 0;
+    const t = deps({
+      states: [],
+      traderState: async () => {
+        reads += 1;
+        if (reads === 1) return withoutPositions;
+        throw new Error("Phoenix answered 503");
+      },
+    });
+    expect(await placePhoenixTrade(anaUp, t.deps)).toMatchObject({
+      ok: false,
+      maybe: true,
+      signature: "open-signature",
     });
   });
 

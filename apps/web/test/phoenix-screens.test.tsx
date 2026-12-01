@@ -23,7 +23,12 @@ const base: SimulatedTrade = {
 const onPhoenix: SimulatedTrade = {
   ...base,
   simulated: false,
-  phoenix: { signature: "open-signature", lots: "126", liquidation: "47600000" },
+  phoenix: {
+    owner: "9JiF5DRCnwZRXQ5db3SYwwo4Aw6SMxRvWvWmqJ8wu32D",
+    signature: "open-signature",
+    lots: "126",
+    liquidation: "47600000",
+  },
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -33,7 +38,7 @@ describe("perpResultLines: under the result on the wait's last screen", () => {
   });
 
   it("a Phoenix trade with no liquidation price of its own shows only the entry", () => {
-    expect(perpResultLines({ ...onPhoenix, phoenix: { signature: "s", lots: "126" } })).toEqual([
+    expect(perpResultLines({ ...onPhoenix, phoenix: { owner: "o", signature: "s", lots: "126" } })).toEqual([
       "Entry $71.40",
     ]);
   });
@@ -86,24 +91,52 @@ describe("followPhoenixTrade: the live Card follows the position on Phoenix", ()
   });
 
   it("takes Phoenix's latest liquidation price while the position is open", () => {
-    const moved = followPhoenixTrade(
+    const { trade, emptyReads } = followPhoenixTrade(
       onPhoenix,
       state("126", { value: 480_000, decimals: 4, ui: "48.0000" }),
       70_000_000n,
       2_000,
+      2,
     );
-    expect(moved).toMatchObject({ status: "open", phoenix: { liquidation: "48000000" } });
+    expect(trade).toMatchObject({ status: "open", phoenix: { liquidation: "48000000" } });
+    expect(emptyReads).toBe(0);
   });
 
-  it("shows the trade closed, at the price then, once Phoenix holds no position in its market", () => {
-    expect(followPhoenixTrade(onPhoenix, state(undefined), 70_000_000n, 2_000)).toMatchObject({
+  it("does not close the trade on one or two empty reads, which a lagging Phoenix node can answer", () => {
+    const once = followPhoenixTrade(onPhoenix, state(undefined), 70_000_000n, 2_000, 0);
+    expect(once).toEqual({ trade: onPhoenix, emptyReads: 1 });
+    const twice = followPhoenixTrade(onPhoenix, state(undefined), 70_000_000n, 2_000, 1);
+    expect(twice).toEqual({ trade: onPhoenix, emptyReads: 2 });
+  });
+
+  it("shows the trade closed, at the price then, on the third empty read in a row", () => {
+    expect(followPhoenixTrade(onPhoenix, state(undefined), 70_000_000n, 2_000, 2).trade).toMatchObject({
       status: "closed",
       exitPrice: 70_000_000n,
       closedAt: 2_000,
     });
   });
 
+  it("fills an order that may have gone through once Phoenix shows its position", () => {
+    const sent: SimulatedTrade = {
+      ...onPhoenix,
+      status: "requested",
+      entryPrice: undefined,
+      filledAt: undefined,
+      phoenix: { owner: "9JiF5DRCnwZRXQ5db3SYwwo4Aw6SMxRvWvWmqJ8wu32D" },
+    };
+    expect(followPhoenixTrade(sent, state("126"), 70_000_000n, 2_000, 0).trade).toMatchObject({
+      status: "open",
+      entryPrice: 71_400_000n,
+      filledAt: 2_000,
+      phoenix: { lots: "126", liquidation: "47600000" },
+    });
+  });
+
   it("leaves a practice trade alone", () => {
-    expect(followPhoenixTrade(base, state(undefined), 70_000_000n, 2_000)).toBe(base);
+    expect(followPhoenixTrade(base, state(undefined), 70_000_000n, 2_000, 2)).toEqual({
+      trade: base,
+      emptyReads: 0,
+    });
   });
 });

@@ -39,14 +39,24 @@ export async function openPerpTrade(input: {
   if (NETWORK === "mainnet") {
     const placed = await input.place({ wallet: input.wallet, ...choice });
     if (!placed.ok) {
-      return placed.maybe
-        ? { ok: true, betFailed: placed.message }
-        : { ok: true, betFailed: placed.message, retryTrade: { loanNumber: ref.loanNumber, choice } };
+      if (!placed.maybe) {
+        return { ok: true, betFailed: placed.message, retryTrade: { loanNumber: ref.loanNumber, choice } };
+      }
+      saveTrade({
+        ...requested,
+        simulated: false,
+        phoenix: {
+          owner: input.wallet,
+          ...(placed.signature === undefined ? {} : { signature: placed.signature }),
+        },
+      });
+      return { ok: true, betFailed: placed.message };
     }
     const trade: FilledTrade = {
       ...fillTrade(requested, placed.position.entry, now),
       simulated: false,
       phoenix: {
+        owner: input.wallet,
         signature: placed.signature,
         lots: placed.position.lots.toString(),
         ...(placed.position.liquidation === undefined

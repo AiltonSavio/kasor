@@ -11,8 +11,12 @@ export type TradeStatus = "requested" | "open" | "closed";
  */
 export type SimulatedTrade = {
   simulated: boolean;
-  /** A real Phoenix trade: the open's signature, its size in lots and Phoenix's liquidation price (USD micro-units). */
-  phoenix?: { signature: string; lots: string; liquidation?: string };
+  /**
+   * A real Phoenix trade: the wallet whose main Phoenix account holds it, the open's signature, its size in lots and Phoenix's
+   * liquidation price (USD micro-units). An order that may have gone through has only its owner (and signature) until Phoenix
+   * shows the position.
+   */
+  phoenix?: { owner: string; signature?: string; lots?: string; liquidation?: string };
   card: string;
   /** The Loan the trade was made with: a Card can back several Loans, one after another. */
   loanNumber: bigint;

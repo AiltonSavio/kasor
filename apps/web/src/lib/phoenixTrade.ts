@@ -6,7 +6,7 @@
  */
 import type { Address, Instruction } from "@solana/kit";
 import type { Side } from "./borrow";
-import { toBase64 } from "./chain";
+import { mayHaveLanded, toBase64 } from "./chain";
 import type { MarketKey } from "./markets";
 import { formatUsdc } from "./money";
 import {
@@ -53,7 +53,8 @@ export type PhoenixTradeDeps = {
 export type PhoenixTradeOutcome =
   | { ok: true; signature: string; onboarded: boolean; position: PhoenixPosition }
   | { ok: false; maybe: false; message: string }
-  | { ok: false; maybe: true; signature: string; message: string };
+  /** The order may be on Phoenix: never offered again. `signature` when the send returned one. */
+  | { ok: false; maybe: true; signature?: string; message: string };
 
 /** Why a Phoenix trade in `market` would be refused, from the wallet's trader state; undefined when it may go ahead. */
 export function phoenixRefusal(traderState: unknown, market: MarketKey): string | undefined {
@@ -70,6 +71,13 @@ export async function placePhoenixTrade(
     ok: false,
     maybe: false,
     message: `Your Loan is open and the ${formatUsdc(input.principal)} is in your wallet. ${why}`,
+  });
+  const mayHaveFilled = (signature?: string): PhoenixTradeOutcome => ({
+    ok: false,
+    maybe: true,
+    ...(signature === undefined ? {} : { signature }),
+    message:
+      "Your Loan is open. We could not confirm the trade on Phoenix: it may have gone through. Check your position on the Card.",
   });
   const before = await deps.traderState(input.wallet);
   // Checked before the Deposit too; read again here in case the account changed while the Loan was drawn.
@@ -100,18 +108,21 @@ export async function placePhoenixTrade(
       ...input,
       price: await deps.markPrice(input.market),
     });
-    const signature = await deps.send(await sign(instructions));
-    const position = phoenixPosition(await deps.traderState(input.wallet), input.market);
-    if (!position) {
-      return {
-        ok: false,
-        maybe: true,
-        signature,
-        message:
-          "Your Loan is open. We could not confirm the trade on Phoenix: it may have gone through. Check your position on the Card.",
-      };
+    const signed = await sign(instructions);
+    let signature: string;
+    try {
+      signature = await deps.send(signed);
+    } catch (e) {
+      if (mayHaveLanded(e)) return mayHaveFilled();
+      throw e;
     }
-    return { ok: true, signature, onboarded, position };
+    // From here the order is on chain: any failure to read it back is "may have gone through", never "not made".
+    try {
+      const position = phoenixPosition(await deps.traderState(input.wallet), input.market);
+      return position ? { ok: true, signature, onboarded, position } : mayHaveFilled(signature);
+    } catch {
+      return mayHaveFilled(signature);
+    }
   } catch {
     return notPlaced(
       "The trade was not made on Phoenix. Try again, or repay the Loan to take your Card back.",

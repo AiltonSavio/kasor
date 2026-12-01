@@ -41,7 +41,7 @@ describe("openPerpTrade", () => {
         status: "open",
         entryPrice: 71_400_000n,
         collateral: 30_000_000n,
-        phoenix: { signature: "open-signature", lots: "126", liquidation: "47600000" },
+        phoenix: { owner: ana, signature: "open-signature", lots: "126", liquidation: "47600000" },
       },
     });
     const { loadTrade } = await import("../src/lib/trade");
@@ -78,6 +78,13 @@ describe("openPerpTrade", () => {
       price: vi.fn(),
     });
     expect(outcome).toEqual({ ok: true, betFailed: message });
+    // The Card has the order to follow: Phoenix's account is read until the position shows.
+    const { loadTrade } = await import("../src/lib/trade");
+    expect(loadTrade(ref)).toMatchObject({
+      simulated: false,
+      status: "requested",
+      phoenix: { owner: ana, signature: "open-signature" },
+    });
   });
 
   it("on devnet stays a practice trade at the market price and never reaches Phoenix", async () => {
