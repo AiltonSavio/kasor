@@ -8,9 +8,12 @@ import {
   type Base64EncodedWireTransaction,
   compileTransaction,
   createTransactionMessage,
+  getBase58Decoder,
   getTransactionEncoder,
+  isSolanaError,
   pipe,
   type Signature,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
   unwrapOption,
@@ -46,16 +49,15 @@ export function tokenAccountAmount(data: Uint8Array): bigint {
   return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
 }
 
-/** The wallet's USDC; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
-export async function usdcBalance(owner: Address): Promise<bigint> {
-  const [token] = await findAssociatedTokenPda({
-    owner,
-    tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    mint: USDC_MINT,
-  });
+/** The wallet's balance of `mint`; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
+export async function tokenBalance(owner: Address, mint: Address): Promise<bigint> {
+  const [token] = await findAssociatedTokenPda({ owner, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint });
   const { value } = await rpc.getAccountInfo(token, { commitment: "confirmed", encoding: "base64" }).send();
   return value ? tokenAccountAmount(fromBase64(value.data[0])) : 0n;
 }
+
+/** The wallet's USDC; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
+export const usdcBalance = (owner: Address): Promise<bigint> => tokenBalance(owner, USDC_MINT);
 
 /** The Config's accounts a Draw is checked against: who the Attestor is, Collector Crypt's policy and the USDC mint. */
 export type DrawConfig = { attestor: Address; ccPolicy: Address; usdcMint: Address };
@@ -162,6 +164,10 @@ export const toBase64 = (bytes: Uint8Array) => {
 
 export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
+/** A signed transaction's id: its first signature (the fee payer's), in base58. The wire starts with the signature count. */
+export const transactionSignature = (signed: Uint8Array): string =>
+  getBase58Decoder().decode(signed.slice(1, 65));
+
 /** The transaction's blockhash expired before it landed: it can never land now, so the Player may try again. */
 export class TransactionExpired extends Error {
   constructor() {
@@ -178,6 +184,21 @@ export class ConfirmationUnknown extends Error {
     super(message);
     this.name = "ConfirmationUnknown";
   }
+}
+
+/**
+ * Whether a send that failed is known never to have landed: the RPC refused it in preflight, the chain failed it, or its blockhash
+ * expired with the chain never having seen it. Anything else (a lost answer, a gateway error from our own proxy after the
+ * transaction may have gone upstream, an unknown confirmation) is not evidence: what was signed stays pending for the chain to settle.
+ */
+export function definitelyNotLanded(error: unknown): boolean {
+  if (error instanceof TransactionExpired) return true;
+  if (error instanceof Error && error.message === ON_CHAIN_FAILURE) return true;
+  for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; e = e.cause, depth++) {
+    if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE))
+      return true;
+  }
+  return false;
 }
 
 /** Whether a failed send may still have landed: its answer was lost, or its confirmation never came. Never offer the same action again on one. */
@@ -226,10 +247,15 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
     if (status?.confirmed) return;
     const height = lastValidBlockHeight === undefined ? undefined : (await read(deps.blockHeight))?.value;
     if (lastValidBlockHeight !== undefined && height !== undefined && height > lastValidBlockHeight) {
-      // One last look: it may have landed between the two calls.
+      // One last look: it may have landed between the two calls. Its error decides first, as in the loop; a signature the chain
+      // has seen but not yet confirmed proves neither outcome.
       const final = await deps.status();
-      if (final?.confirmed) return;
       if (final?.err) throw new Error(ON_CHAIN_FAILURE);
+      if (final?.confirmed) return;
+      if (final)
+        throw new ConfirmationUnknown(
+          "The transaction has not confirmed yet. Check your wallet before trying again.",
+        );
       throw new TransactionExpired();
     }
     await deps.sleep(1000);

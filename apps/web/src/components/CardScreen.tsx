@@ -8,7 +8,10 @@ import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
+import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
+import { type Position, remembered } from "@/lib/pm/position";
+import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { readMayLand } from "@/lib/readLanding";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS, cardPath } from "@/lib/routes";
@@ -29,7 +32,14 @@ import { useWallet } from "./WalletContext";
 type Loaded =
   /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
   | { kind: "loan"; opened?: { then?: "repay" | "giveup" } }
-  | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
+  | {
+      kind: "owned";
+      reveal: Reveal;
+      resume: boolean;
+      borrowable: boolean;
+      /** A bet kept pending for the deposited Loan: its Draw may yet land, and the chain settles it. */
+      kept?: { ref: LoanRef; position: Position };
+    }
   | { kind: "sold"; name: string; imageUrl?: string; received?: bigint; signature?: string }
   | { kind: "other" };
 
@@ -65,6 +75,12 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
   const fromRip = useRef(false);
   /** Something is on screen already: a later read that fails (the Solana network busy) leaves it there. */
   const shown = useRef(false);
+  /**
+   * The Loan number a borrow and bet just drew: a read that still finds that Loan only deposited is a node catching up, asked
+   * again. A read that finds it drawn, closed, or another Loan ends the expectation.
+   */
+  const drawnExpected = useRef<bigint | undefined>(undefined);
+  const readAgain = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const load = useCallback(async () => {
     const ticket = ++latest.current; // a slower, older read must not replace a newer one
     const setLoaded = (next: Loaded) => {
@@ -94,7 +110,10 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
       infoRead.catch(() => undefined);
       buybackRead.catch(() => undefined);
       const loan = await fetchLoanForCard(cardAddress);
+      const lagging = loan?.state === "deposited" && loan.loanNumber === drawnExpected.current;
+      if (!lagging) drawnExpected.current = undefined;
       if (loan?.state === "drawn") return setLoaded({ kind: "loan" });
+      if (lagging) throw new Error("the chain has not caught up with the borrow and bet");
       const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
       // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
@@ -119,8 +138,11 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
         return setLoaded(sale ? { kind: "loan" } : { kind: "other" });
       }
       ripMark("screen-read");
+      const depositRef = loan?.state === "deposited" ? { card, loanNumber: loan.loanNumber } : undefined;
+      const position = depositRef ? remembered(depositRef) : null;
       setLoaded({
         kind: "owned",
+        ...(depositRef && position?.pending ? { kept: { ref: depositRef, position } } : {}),
         resume: loan?.state === "deposited",
         borrowable: info.borrowable,
         reveal: {
@@ -138,6 +160,30 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
       });
     }
   }, [card, viewer]);
+
+  // A tab closed between signing and sending a bet's Draw comes back here with the Card deposited: the chain settles the bet,
+  // and a Draw that landed reads the Card again, as an open Loan.
+  const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
+  useSettlePending(kept?.ref, kept?.position, (next) => {
+    // a bet that landed drew the Loan: the Card is read until the chain shows that Loan drawn (or closed, or replaced), so
+    // Borrow is never offered on a drawn Loan; after ten tries it shows what the chain says
+    drawnExpected.current = next?.signature !== undefined ? kept?.ref.loanNumber : undefined;
+    const readUntilDrawn = async (left: number) => {
+      if (left === 0) drawnExpected.current = undefined;
+      await load();
+      if (drawnExpected.current !== undefined)
+        readAgain.current = setTimeout(() => void readUntilDrawn(left - 1), 3_000);
+    };
+    void readUntilDrawn(10);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the reads still waiting for this Card stop when it changes or the screen closes
+  useEffect(
+    () => () => {
+      clearTimeout(readAgain.current);
+      drawnExpected.current = undefined;
+    },
+    [card],
+  );
 
   // A direct ticket always waits for a chain read, even if the rip left a cached Reveal.
   const initialTrade = useRef(trade);
@@ -214,6 +260,9 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
         ) : (
           <CardScreenSkeleton label="Opening your Card" />
         )
+      ) : loaded.kind === "owned" && loaded.kept ? (
+        // nothing is offered for a Card whose signed borrow and bet may still land: it becomes an open Loan or the Card again
+        <CardScreenSkeleton label="Checking your borrow and bet with Solana" />
       ) : loaded.kind === "owned" ? (
         <OwnedCard
           checkingTicket={trade && (!lastTrade.current || !checkedForTicket)}

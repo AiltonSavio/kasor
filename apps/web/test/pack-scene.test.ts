@@ -18,14 +18,15 @@ const LISTED = {
   mainnet: listableMachines(mainnet, "mainnet", (code) => checkedInFranchise("mainnet", code)),
 };
 
-/** The categories that have a scene for each pack (ticket 73). */
-const CARD_GAMES = ["pokemon", "onepiece", "riftbound", "mixed"];
+/** Every listed pack, on either network: each has a scene of its own (tickets 73, 74 and 75). */
+const LISTED_PACKS = [...LISTED.devnet, ...LISTED.mainnet];
+
+/** The category of every listed pack, Watch and Gem Mint included, though they show their scenes by name only. */
+const LISTED_CATEGORIES = [...new Set(LISTED_PACKS.map((p) => p.category.id))];
 
 /** Every Pokémon price Kasor can list on devnet or mainnet (ticket 70). */
 const POKEMON_PRICES = [
-  ...new Set(
-    [...LISTED.devnet, ...LISTED.mainnet].filter((p) => p.category.id === "pokemon").map((p) => p.price),
-  ),
+  ...new Set(LISTED_PACKS.filter((p) => p.category.id === "pokemon").map((p) => p.price)),
 ].sort((a, b) => a - b);
 
 const artOf = (p: Pack) => packArtFor({ name: p.name, price: p.price, category: p.category.label });
@@ -142,15 +143,21 @@ describe("the engraved scenes in the oval (round 29)", () => {
   });
 
   it("leave a category without a scene, or no category, on the pouch's own engraving", () => {
-    expect(packArtFor({ price: 50, category: "Lorcana" })).toBe("/packs/pack-50.webp");
+    const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id));
+    expect(bare, "a category without a scene").toBeDefined();
+    expect(packArtFor({ price: 50, category: bare?.label })).toBe("/packs/pack-50.webp");
     expect(packArtFor({ price: 50 })).toBe("/packs/pack-50.webp");
   });
 });
 
-describe("a scene for every card-game pack (ticket 73)", () => {
+describe("a scene for every listed pack (tickets 73, 74 and 75)", () => {
+  it("shows every pack listed on either network a scene, none the pouch's own engraving", () => {
+    for (const p of LISTED_PACKS) expect(artOf(p), `${p.code} (${p.name})`).toMatch(/^\/packs\/scene\//);
+  });
+
   it.each(Object.entries(LISTED))("gives no two packs %s lists the same scene", (_network, list) => {
     const seen = new Map<string, string>();
-    for (const p of list.filter((p) => CARD_GAMES.includes(p.category.id))) {
+    for (const p of list) {
       const src = artOf(p);
       expect(existsSync(join(__dirname, "..", "public", src)), `${p.code}: ${src}`).toBe(true);
       expect(seen.get(src), `${p.code} and ${seen.get(src)} both wear ${src}`).toBeUndefined();
@@ -161,8 +168,7 @@ describe("a scene for every card-game pack (ticket 73)", () => {
   it("gives every listed pack the scene its name names, and names only packs that exist", () => {
     const names = new Set([...Object.values(PACK_NAMES), ...Object.values(MIXED_NAMES)]);
     for (const name of Object.keys(PACK_SCENES)) expect(names.has(name), name).toBe(true);
-    for (const p of [...LISTED.devnet, ...LISTED.mainnet].filter((p) => CARD_GAMES.includes(p.category.id)))
-      expect(PACK_SCENES[p.name], `${p.code} (${p.name})`).toBeDefined();
+    for (const p of LISTED_PACKS) expect(PACK_SCENES[p.name], `${p.code} (${p.name})`).toBeDefined();
   });
 
   it("gives two packs with one name on different networks one scene", () => {
@@ -173,6 +179,11 @@ describe("a scene for every card-game pack (ticket 73)", () => {
     };
     expect(artOf(pack(LISTED.devnet, "eipokemon_100"))).toBe(artOf(pack(LISTED.mainnet, "pokemon_100")));
     expect(artOf(pack(LISTED.devnet, "eiriftbound_50"))).toBe(artOf(pack(LISTED.mainnet, "riftbound_50")));
+    expect(artOf(pack(LISTED.devnet, "eibaseball_250"))).toBe(artOf(pack(LISTED.mainnet, "baseball_250")));
+    expect(artOf(pack(LISTED.devnet, "eilorcana_50"))).toBe(artOf(pack(LISTED.mainnet, "lorcana_50")));
+    expect(artOf(pack(LISTED.devnet, "eidragonball_250"))).toBe(
+      artOf(pack(LISTED.mainnet, "dragonball_250")),
+    );
   });
 
   it("keeps the category's scene at the nearest price for a pack the name table does not know", () => {
@@ -182,23 +193,42 @@ describe("a scene for every card-game pack (ticket 73)", () => {
     expect(packArtFor({ name: "Riftbound Pack", price: 150, category: "Riftbound" })).toBe(
       "/packs/scene/riftbound-100.webp",
     );
+    expect(packArtFor({ name: "Soccer Pack", price: 75, category: "Soccer" })).toBe(
+      "/packs/scene/soccer-75.webp",
+    );
+    expect(packArtFor({ name: "Sports Pack", price: 2500, category: "Sports" })).toBe(
+      "/packs/scene/sports-2500.webp",
+    );
+    expect(packArtFor({ name: "Lorcana Pack", price: 500, category: "Lorcana" })).toBe(
+      "/packs/scene/lorcana-500.webp",
+    );
+    expect(packArtFor({ name: "Dragon Ball Pack", price: 25, category: "Dragon Ball" })).toBe(
+      "/packs/scene/dragonball-25.webp",
+    );
+    expect(packArtFor({ name: "Anime Pack", price: 150, category: "Anime" })).toBe(
+      "/packs/scene/anime-100.webp",
+    );
   });
 
-  it.each(CARD_GAMES)("prints each %s pack a different picture, not one scene in two pouches", async (id) => {
-    const files = [
-      ...new Set([...LISTED.devnet, ...LISTED.mainnet].filter((p) => p.category.id === id).map(artOf)),
-    ];
-    expect(files.length, id).toBeGreaterThan(1);
-    const ovals = await Promise.all(files.map((src) => ovalOf(join(__dirname, "..", "public", src))));
-    for (let i = 0; i < files.length; i++) {
-      for (let j = i + 1; j < files.length; j++) {
-        expect(correlation(ovals[i] ?? [], ovals[j] ?? []), `${files[i]} and ${files[j]}`).toBeLessThan(0.5);
+  it.each(LISTED_CATEGORIES)(
+    "prints each %s pack a different picture, not one scene in two pouches",
+    async (id) => {
+      const packs = LISTED_PACKS.filter((p) => p.category.id === id);
+      const files = [...new Set(packs.map(artOf))];
+      expect(files.length, `${id}: one scene per pack name`).toBe(new Set(packs.map((p) => p.name)).size);
+      const ovals = await Promise.all(files.map((src) => ovalOf(join(__dirname, "..", "public", src))));
+      for (let i = 0; i < files.length; i++) {
+        for (let j = i + 1; j < files.length; j++) {
+          expect(correlation(ovals[i] ?? [], ovals[j] ?? []), `${files[i]} and ${files[j]}`).toBeLessThan(
+            0.5,
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   it("prints every listed pack's scene in the pouch whose ink its lettering uses", async () => {
-    for (const p of [...LISTED.devnet, ...LISTED.mainnet].filter((p) => CARD_GAMES.includes(p.category.id))) {
+    for (const p of LISTED_PACKS) {
       const scene = await foilOf(join(__dirname, "..", "public", artOf(p)));
       const pouch = await foilOf(join(__dirname, "..", "public", packArtFor({ price: p.price })));
       scene.forEach((channel, i) => {

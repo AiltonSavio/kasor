@@ -3,15 +3,25 @@ import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
-import type { LimitsRead } from "./chain";
+import {
+  definitelyNotLanded,
+  fromBase64,
+  type LimitsRead,
+  sendAndConfirm,
+  transactionSignature,
+} from "./chain";
 import { NETWORK } from "./config";
 import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
+import { loadMarketTable } from "./lookupTable";
 import { formatUsdc } from "./money";
-import type { SwapRetry } from "./pm/retry";
+import { openPerpTrade, type PerpChoiceTerms } from "./perpOpen";
+import { fetchPhoenixTraderState, phoenixTradeDeps } from "./phoenixDeps";
+import { phoenixRefusal, placePhoenixTrade } from "./phoenixTrade";
+import type { SwapAsk } from "./pm/bundle";
 import type { StoredBet } from "./predict/store";
 import {
   type BetPick,
@@ -32,7 +42,7 @@ import {
   realClock,
 } from "./quoteWait";
 import { saveLoanReceipt } from "./receipts";
-import { fetchMarketPrice, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
+import { fetchMarketPrice, type SimulatedTrade } from "./trade";
 import { deposit } from "./txs";
 import { type CardInfo, fetchCardInfo } from "./useYours";
 import type { FailedWords, WaitProgress, WaitStep } from "./wait";
@@ -45,9 +55,11 @@ export type BorrowOutcome =
   | {
       ok: true;
       betFailed: string;
-      retry?: { loanNumber: bigint; pick: BetPick; title: string } | SwapRetry;
+      retry?: { loanNumber: bigint; pick: BetPick; title: string };
       /** Said on the wait in place of its own sentence: the swap may have landed. */
       words?: FailedWords;
+      /** A Phoenix order that was refused: what placing it again needs. */
+      retryTrade?: { loanNumber: bigint; choice: PerpChoiceTerms };
     }
   /**
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
@@ -60,6 +72,8 @@ export type BorrowOutcome =
       deposited: boolean;
       message: string;
       cannotBorrow?: boolean;
+      /** A borrow and bet was sent and its answer lost: it may have landed, and the Card's screen reads the chain to find out. */
+      unconfirmed?: boolean;
       cancelled?: boolean;
       stopped?: boolean;
       freshPriceAt?: number;
@@ -110,6 +124,10 @@ export function continueAfter(outcome: BorrowOutcome): "run-again" | "new-terms"
   return outcome.termsChanged ? "new-terms" : "run-again";
 }
 
+/** A borrow and bet that was sent but not confirmed: it may have landed, and the Card's screen finds out from Solana. */
+export const BUNDLE_UNCONFIRMED =
+  "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.";
+
 /** How many times a run asks Collector Crypt for the Custody's Quote before it goes on with the last one. */
 const QUOTE_ASKS = 4;
 
@@ -148,6 +166,8 @@ export async function preflight(input: {
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
   /** What the Card is on chain: its standard decides the Deposit, the Draw check and the exits. */
   readCard?: (card: Address) => Promise<CardInfo>;
+  /** Mainnet perps: the Player's trader state on Phoenix, where the trade is placed. */
+  phoenixState?: (wallet: string) => Promise<unknown>;
 }): Promise<Preflight> {
   const { limits, reveal, choice } = input;
   const range = drawRange(reveal.buyback, limits.limits);
@@ -162,6 +182,23 @@ export async function preflight(input: {
   }
   if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
     return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
+  }
+  // On mainnet the trade is a real Phoenix order in the Player's main account: a position they already hold in the market
+  // would net with the Loan's, so the Loan is refused here, before anything is signed.
+  if (NETWORK === "mainnet" && "side" in choice) {
+    let refusal: string | undefined;
+    try {
+      refusal = phoenixRefusal(
+        await (input.phoenixState ?? fetchPhoenixTraderState)(input.player),
+        choice.market,
+      );
+    } catch {
+      return {
+        ok: false,
+        message: "We could not reach Phoenix, where the trade is placed. Try again in a moment.",
+      };
+    }
+    if (refusal) return { ok: false, message: refusal };
   }
   // What the Card is decides how it is deposited: a Card of a kind the program cannot hold, or a pNFT under a rule set it does
   // not accept, stops here, before anything is signed.
@@ -281,6 +318,9 @@ export async function runBorrow(input: {
   signal?: AbortSignal;
   /** True once the Player pressed Back on the wait while the wallet was asked (not when the screen merely closed). */
   left?: () => boolean;
+  /** Mainnet perps: Phoenix's seams, replaced in tests. */
+  phoenixState?: (wallet: string) => Promise<unknown>;
+  placePhoenix?: (order: Parameters<typeof placePhoenixTrade>[0]) => ReturnType<typeof placePhoenixTrade>;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, onProgress, signal } = input;
   const clock = input.clock ?? realClock;
@@ -305,6 +345,7 @@ export async function runBorrow(input: {
         reveal,
         choice,
         loadDeps: input.loadDeps,
+        phoenixState: input.phoenixState,
         ask: input.ask,
         fetchWindowEnd: input.fetchWindowEnd,
         readCard: input.readCard,
@@ -346,7 +387,8 @@ export async function runBorrow(input: {
       if (early.deps.config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
         throw new Error("The Loan currency cannot fund this market.");
       // the market must take this order now, while nothing is owed
-      const { buyOrder, prepare } = await import("./pm/position");
+      const { prepare } = await import("./pm/position");
+      const { buyOrder } = await import("./pm/bets");
       await prepare(buyOrder(wallet.address, choice.pm, choice.principal));
     }
     if (!resume) {
@@ -379,40 +421,108 @@ export async function runBorrow(input: {
       maxFee: feeFor(choice.principal, limits.limits.feeBps),
       minDeadline: choice.minDeadline,
     };
-    const attested = await requestAttestedDraw({
-      card,
-      player: wallet.address,
-      principal: choice.principal,
-      quote,
-      shown,
-      email: choice.email,
+    const refusal = (attested: Extract<Awaited<ReturnType<typeof requestAttestedDraw>>, { ok: false }>) => ({
+      ok: false as const,
+      deposited,
+      message: plainAttestMessage(attested, "afterDeposit"),
+      cannotBorrow: cannotBorrowReason(attested.reason),
+      ...(attested.reason === "quote-expired"
+        ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()) }
+        : {}),
+      ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
     });
-    if (!attested.ok) {
-      return {
-        ok: false,
-        deposited,
-        message: plainAttestMessage(attested, "afterDeposit"),
-        cannotBorrow: cannotBorrowReason(attested.reason),
-        ...(attested.reason === "quote-expired"
-          ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()) }
-          : {}),
-        ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
-      };
-    }
-    // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
-    const verdict = await checkDrawTransaction(
-      attested.transaction,
-      {
-        player: address(wallet.address),
+    const shownDraw = {
+      player: address(wallet.address),
+      card,
+      ...shown,
+      principal: choice.principal,
+      loanNumber: loan.loanNumber,
+      quote,
+      windowEnd: early.windowEnd,
+    };
+    const ref = { card, loanNumber: loan.loanNumber };
+    const ask = (swap?: SwapAsk) =>
+      requestAttestedDraw({
         card,
-        ...shown,
+        player: wallet.address,
         principal: choice.principal,
-        loanNumber: loan.loanNumber,
         quote,
-        windowEnd: early.windowEnd,
-      },
-      early.deps,
-    );
+        shown,
+        email: choice.email,
+        ...(swap ? { swap } : {}),
+      });
+    if ("pm" in choice) {
+      // Ticket 46: the borrow and the bet in one approval, or nothing (bundle only).
+      const { pm } = choice;
+      const { drawWithBet, readPmMarket } = await import("./pm/bundle");
+      const { keepAttempt, settleAttempt } = await import("./pm/position");
+      const position = {
+        market: pm.market,
+        side: pm.side,
+        title: pm.title,
+        end: pm.end,
+        owner: wallet.address,
+      };
+      let sent = false;
+      let attempt: string | undefined;
+      try {
+        const placed = await drawWithBet(pm, {
+          ask,
+          check: async (transaction, tableAddress) => {
+            const [market, table] = await Promise.all([
+              readPmMarket(pm.market),
+              loadMarketTable(tableAddress),
+            ]);
+            return checkDrawTransaction(
+              transaction,
+              { ...shownDraw, swap: { market, side: pm.side, minOutput: BigInt(pm.minimum) } },
+              { ...early.deps, lookupTables: { ...early.deps.lookupTables, ...table } },
+            );
+          },
+          sign: async (transaction) => {
+            const bytes = await wallet.signTransaction(fromBase64(transaction));
+            return { bytes, signature: transactionSignature(bytes) };
+          },
+          send: (signed, lastValid) => {
+            sent = true;
+            return sendAndConfirm(signed.bytes, lastValid);
+          },
+          borrowed: (signature) => saveLoanReceipt(ref, "borrow", signature),
+          track: (state) => {
+            if ("pending" in state) {
+              attempt = state.pending.signature;
+              return keepAttempt(ref, position, state.pending);
+            }
+            // only this tab's own attempt is settled: another tab's, or the bet that landed, is left as it is
+            if (attempt)
+              settleAttempt(
+                ref,
+                attempt,
+                "placed" in state ? { ...position, signature: state.placed } : null,
+              );
+            return "kept";
+          },
+          approving: () => onProgress({ step: "borrow", approving: true }),
+        });
+        return placed.kind === "refused" ? refusal(placed.attested) : { ok: true };
+      } catch (e) {
+        // sent and not known to have failed: it may have landed, and the Card settles it from the chain
+        if (sent && !definitelyNotLanded(e)) {
+          return {
+            ok: false,
+            deposited: true,
+            unconfirmed: true,
+            message: BUNDLE_UNCONFIRMED,
+            cannotBorrow: true,
+          };
+        }
+        throw e;
+      }
+    }
+    const attested = await ask();
+    if (!attested.ok) return refusal(attested);
+    // Before the wallet is asked: the Draw it would sign must say what the ticket showed.
+    const verdict = await checkDrawTransaction(attested.transaction, shownDraw, early.deps);
     if (!verdict.ok) throw new Error(verdict.message);
     onProgress({ step: "borrow", approving: true });
     const borrowSignature = await signAndSendDraw(
@@ -420,24 +530,7 @@ export async function runBorrow(input: {
       attested.transaction,
       BigInt(attested.lastValidBlockHeight),
     );
-    const ref = { card, loanNumber: loan.loanNumber };
     saveLoanReceipt(ref, "borrow", borrowSignature);
-    if ("pm" in choice) {
-      const { buyWithWallet } = await import("./pm/position");
-      const { SWAP_UNCONFIRMED, UNCONFIRMED_WORDS, swapNotMade } = await import("./pm/retry");
-      onProgress({ step: "place", approving: true });
-      const swap = await buyWithWallet(wallet, ref, choice.pm, choice.principal);
-      if (swap.placed) return { ok: true };
-      if (swap.maybe) return { ok: true, betFailed: SWAP_UNCONFIRMED, words: UNCONFIRMED_WORDS };
-      if (input.left?.()) {
-        return { ok: false, deposited: true, message: "The borrow was stopped.", stopped: true };
-      }
-      return {
-        ok: true,
-        betFailed: swapNotMade(choice.principal),
-        retry: { loanNumber: loan.loanNumber, pm: choice.pm, amount: choice.principal },
-      };
-    }
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.
@@ -467,23 +560,25 @@ export async function runBorrow(input: {
       return { ok: true, bet: placed.bet };
     }
     onProgress({ step: "place", approving: false });
-    const requested = requestSimulatedTrade({
-      ...ref,
-      market: choice.market,
-      side: choice.side,
-      leverage: choice.leverage,
-      collateral: choice.principal,
+    return await openPerpTrade({
+      wallet: address(wallet.address),
+      ref,
+      choice: {
+        principal: choice.principal,
+        market: choice.market,
+        side: choice.side,
+        leverage: choice.leverage,
+      },
       now: Date.now(),
+      place:
+        input.placePhoenix ??
+        ((order) =>
+          placePhoenixTrade(order, {
+            ...phoenixTradeDeps(wallet),
+            approving: (asked) => onProgress({ step: "place", approving: asked }),
+          })),
+      price: fetchMarketPrice,
     });
-    saveTrade(requested);
-    try {
-      const filled = fillTrade(requested, await fetchMarketPrice(choice.market), Date.now());
-      saveTrade(filled);
-      return { ok: true, trade: filled };
-    } catch {
-      // the Card screen fills the order when it can read a price
-    }
-    return { ok: true, trade: requested };
   } catch (e) {
     // only Back stops a run: a wallet that declines throws an AbortError too, and reads as a decline
     if (isStopped(e) && signal?.aborted) {

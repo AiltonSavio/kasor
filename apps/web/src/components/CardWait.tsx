@@ -215,6 +215,7 @@ function waitLabel(state: WaitState | RunState, kind: "bet" | "trade"): string {
     repay: "Repaying your Loan",
     giveup: "Giving up your Card",
     collect: "Collecting your share",
+    close: "Closing your trade",
   }[state.run];
 }
 

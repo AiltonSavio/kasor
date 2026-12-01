@@ -44,7 +44,7 @@ type Props = {
   /** This Card was just ripped: the Reveal's three choices. A Card opened later is not. */
   justRipped?: boolean;
   onBorrow?: () => void;
-  note?: string;
+  borrowRefusal?: string;
   /** The bets placed with this Card on Loans that are now closed. */
   bets?: React.ReactNode;
 };
@@ -61,7 +61,7 @@ export function OwnedScreen({
   onKeep,
   justRipped,
   onBorrow,
-  note,
+  borrowRefusal,
   bets,
 }: Props) {
   const [details, setDetails] = useState<CardDetails>();
@@ -80,9 +80,10 @@ export function OwnedScreen({
   const cert = fact("Cert number");
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
   const buyback = Number(reveal.buyback) / 1e6;
-  const borrowUpTo = limits
-    ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
-    : undefined;
+  const borrowUpTo =
+    limits && borrowRefusal === undefined
+      ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
+      : undefined;
   // Right after a rip the Reveal offers three choices: Keep, Sell, Borrow and trade. Keep sends nothing: it says the Card is
   // theirs and goes to Your Cards. A Card opened later has its two actions only.
   const keepOffered = justRipped === true && onKeep !== undefined;
@@ -226,7 +227,7 @@ export function OwnedScreen({
             <Tile wide label="Listed on Collector Crypt's marketplace" value={dollars(details.askPrice)} />
           ) : null}
 
-          {note ? <p className="muted">{note}</p> : null}
+          {borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
           {bets}
           <PinnedBar className="action-bar">
             {error ? (
@@ -237,7 +238,7 @@ export function OwnedScreen({
             <Button
               variant="primary"
               className="two-line"
-              disabled={selling || !canAct || (!onBorrow && Boolean(note))}
+              disabled={selling || !canAct || borrowRefusal !== undefined}
               onClick={onBorrow}
             >
               Borrow and trade

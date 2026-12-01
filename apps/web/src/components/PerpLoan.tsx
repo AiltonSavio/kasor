@@ -36,6 +36,8 @@ type Props = {
   error?: string;
   position?: React.ReactNode;
   steps?: React.ReactNode;
+  /** A real Phoenix trade: what became of it, and Close trade (ticket 69). */
+  phoenix?: React.ReactNode;
   /** The facts about the Card (set, grade, cert, insured value), under the position. */
   facts?: React.ReactNode;
   /** The borrow's transaction, when this browser kept it. */
@@ -89,16 +91,24 @@ export function PerpLoan(p: Props) {
             </div>
           ) : null}
 
-          {mark && trade ? (
+          {mark && trade && trade.status === "closed" ? (
+            <div className="stat-row">
+              <Tile label="Entry" value={formatUsdc(trade.entryPrice ?? 0n)} />
+              <Tile label="Closed at" value={formatUsdc(trade.exitPrice ?? 0n)} />
+            </div>
+          ) : mark && trade ? (
             <div className="stat-row">
               <Tile label="Size" value={formatUsdc(mark.value)} />
               <Tile label="Entry" value={formatUsdc(trade.entryPrice ?? 0n)} />
               <Tile label="Mark" value={formatUsdc(p.price ?? trade.entryPrice ?? 0n)} />
-              <Tile label="Liquidation" value={formatUsdc(mark.liquidationPrice)} />
+              <Tile
+                label="Liquidation"
+                value={mark.liquidationPrice === undefined ? "None" : formatUsdc(mark.liquidationPrice)}
+              />
             </div>
           ) : null}
 
-          {mark && trade && pnl ? (
+          {mark && trade && pnl && trade.status !== "closed" ? (
             <PriceChart
               points={p.points}
               entry={trade.entryPrice ?? 0n}
@@ -156,6 +166,7 @@ export function PerpLoan(p: Props) {
             </section>
           ) : null}
           {p.steps}
+          {p.phoenix}
           {p.facts}
           {!p.isPlayer ? (
             <p className="muted">Connect the wallet that borrowed to repay with USDC or sell this Card.</p>

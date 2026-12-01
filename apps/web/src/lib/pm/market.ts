@@ -13,6 +13,8 @@ export const GENESIS = {
 };
 export type Network = keyof typeof GENESIS;
 export type PmSide = "yes" | "no";
+/** How a market is resolved: the rule in one sentence, where the data comes from, and a link anyone can open to check it. */
+export type MarketRule = { text: string; source: string; verifyUrl: string };
 export type Market = {
   market: string;
   creator: string;
@@ -25,6 +27,7 @@ export type Market = {
   yes: number;
   no: number;
   winner: number;
+  rule?: MarketRule;
 };
 /** `end`: when the market closes, in seconds. */
 export type PmPick = { market: string; side: PmSide; minimum: number; title: string; end: number };
@@ -32,6 +35,9 @@ export function fundingRoute(network: Network, loanMint: string, marketMint: str
   if (loanMint === marketMint && loanMint === (network === "devnet" ? DEV_LOAN : MAIN_USDC)) return "direct";
   throw new Error("This market takes a different currency from your Loan.");
 }
+
+/** Whether `side` won a market whose result is `winner` (0 before a result, 1 YES, 2 NO, as the program stores it). */
+export const sideWon = (side: PmSide, winner: number): boolean => winner === (side === "yes" ? 1 : 2);
 
 export function eligibleMarket(m: Market, creator: string, now: number) {
   const duration = m.end - m.start;

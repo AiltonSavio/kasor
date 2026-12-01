@@ -1,9 +1,12 @@
 import {
+  type AccountRole,
   type Address,
   address,
   createNoopSigner,
   getBase64Decoder,
   getCompiledTransactionMessageDecoder,
+  type Instruction,
+  isWritableRole,
   type ReadonlyUint8Array,
   type Transaction,
 } from "@solana/kit";
@@ -17,6 +20,7 @@ import {
   getDrawPnftInstructionAsync,
   getDrawPnftInstructionDataDecoder,
 } from "./generated";
+import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
 import { findPnftAddresses, type STANDARD_CORE, STANDARD_PNFT } from "./pnft";
 import { findClaimTokenAddress, findPoolTokenAddress } from "./pool";
 
@@ -62,6 +66,12 @@ type ExpectedDrawCommon = {
     memo: string;
     ed25519Data: string;
   };
+  /**
+   * The bet the Loan pays for, when the Draw carries it: after `draw`, the Player's missing YES and NO token accounts are
+   * created and the whole principal buys `side` of `market` for at least `minOutput`. Absent, the Draw is the three
+   * instructions alone.
+   */
+  swap?: { market: PmMarket; side: PmSide; minOutput: bigint };
 };
 
 export type DrawCheckField =
@@ -78,7 +88,8 @@ export type DrawCheckField =
   | "principal"
   | "loanNumber"
   | "windowEnd"
-  | "quote";
+  | "quote"
+  | "swap";
 
 export type DrawCheckResult = { ok: true } | { ok: false; field: DrawCheckField; detail: string };
 
@@ -150,8 +161,12 @@ export async function verifyDrawTransaction(
   if (staticAccounts[0] !== expected.player) return no("signers", "the fee payer is not the Player");
   if (staticAccounts[1] !== expected.attestor) return no("signers", "the second signer is not the Attestor");
 
-  if (instructions.length !== 3) return no("instructions", `${instructions.length} instructions, not 3`);
-  const [budget, verification, draw] = instructions;
+  // A Draw is three instructions; with its bet, one swap follows, after at most two token accounts are created.
+  const count = instructions.length;
+  if (expected.swap ? count < 4 || count > 6 : count !== 3) {
+    return no("instructions", `${count} instructions, not ${expected.swap ? "a Draw and its swap" : 3}`);
+  }
+  const [budget, verification, draw, ...tail] = instructions;
   if (!budget || !verification || !draw) return no("instructions", "an instruction is missing");
   for (const ix of instructions) {
     if (ix.programAddressIndex >= staticAccounts.length) {
@@ -159,7 +174,9 @@ export async function verifyDrawTransaction(
     }
   }
   const programs = instructions.map((ix) => staticAccounts[ix.programAddressIndex] as Address);
-  if (!sameList(programs, [COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, CARD_MARGIN_PROGRAM_ADDRESS])) {
+  if (
+    !sameList(programs.slice(0, 3), [COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, CARD_MARGIN_PROGRAM_ADDRESS])
+  ) {
     return no("instructions", `the programs are ${programs.join(", ")}`);
   }
 
@@ -170,6 +187,13 @@ export async function verifyDrawTransaction(
     budgetData[0] !== SET_COMPUTE_UNIT_LIMIT
   ) {
     return no("computeBudget", "the compute budget instruction is not a plain unit limit");
+  }
+  const units = new DataView(budgetData.buffer, budgetData.byteOffset + 1, 4).getUint32(0, true);
+  if (expected.swap && units !== BUNDLE_COMPUTE_UNIT_LIMIT) {
+    return no(
+      "computeBudget",
+      `a unit limit of ${units}, not the ${BUNDLE_COMPUTE_UNIT_LIMIT} a Draw with its bet asks for`,
+    );
   }
   if ((verification.accountIndices?.length ?? 0) !== 0) {
     return no("verification", "the Ed25519 instruction lists accounts");
@@ -255,7 +279,7 @@ export async function verifyDrawTransaction(
     windowEnd: expected.windowEnd,
     ed25519IxIndex: args.ed25519IxIndex,
   };
-  let derived: { accounts: readonly { address: Address }[] };
+  let derived: { accounts: readonly { address: Address; role: AccountRole }[] };
   if (expected.standard === STANDARD_PNFT) {
     const a = await findPnftAddresses({ card: expected.card, player: expected.player });
     derived = await getDrawPnftInstructionAsync({
@@ -276,8 +300,123 @@ export async function verifyDrawTransaction(
       `draw account ${at} is ${actual[at] ?? "missing"}, expected ${wanted[at] ?? "none"}`,
     );
   }
+  let rest: Instruction[] = [];
+  if (expected.swap) {
+    const swap = await matchSwap(
+      tail,
+      staticAccounts,
+      accounts,
+      expected.player,
+      expected.principal,
+      expected.swap,
+    );
+    if (!swap) return no("swap", "the instructions after draw are not the swap the Player chose");
+    rest = swap;
+  }
+  return checkRoles(message, accounts, expected.player, [derived, ...rest]);
+}
+
+/**
+ * Whether the message lets each account be written exactly when an instruction it was built from writes it: the fee payer and
+ * the accounts the instructions mark writable, and nothing else. A program could otherwise be handed write access, or the
+ * Attestor be made writable, by a transaction whose addresses and data are all as expected.
+ */
+function checkRoles(
+  message: {
+    header: {
+      numSignerAccounts: number;
+      numReadonlySignerAccounts: number;
+      numReadonlyNonSignerAccounts: number;
+    };
+    staticAccounts: readonly Address[];
+    addressTableLookups?: readonly TableLookup[];
+  },
+  accounts: readonly Address[],
+  player: Address,
+  built: readonly { accounts?: readonly { address: Address; role: AccountRole }[] }[],
+): DrawCheckResult {
+  const writes = new Set<Address>([player]);
+  for (const ix of built)
+    for (const meta of ix.accounts ?? []) if (isWritableRole(meta.role)) writes.add(meta.address);
+  const { header, staticAccounts } = message;
+  const statics = staticAccounts.length;
+  const loadedWritable = (message.addressTableLookups ?? []).reduce(
+    (n, l) => n + l.writableIndexes.length,
+    0,
+  );
+  const writableAt = (i: number) =>
+    i < header.numSignerAccounts
+      ? i < header.numSignerAccounts - header.numReadonlySignerAccounts
+      : i < statics
+        ? i < statics - header.numReadonlyNonSignerAccounts
+        : i < statics + loadedWritable;
+  for (let i = 0; i < accounts.length; i++) {
+    const at = accounts[i] as Address;
+    if (writableAt(i) !== writes.has(at)) {
+      return no(
+        "accounts",
+        `${at} is ${writableAt(i) ? "writable" : "read-only"} in the message, not as built`,
+      );
+    }
+  }
   return { ok: true };
 }
+
+type CompiledInstruction = {
+  programAddressIndex: number;
+  accountIndices?: readonly number[];
+  data?: ReadonlyUint8Array;
+};
+
+/**
+ * The instructions after `draw` when they are, byte for byte, the ones `getPmSwapInstructions` builds for the expected bet with
+ * the whole principal: one of the four ways of creating the Player's YES and NO token accounts, then the swap.
+ */
+async function matchSwap(
+  tail: readonly CompiledInstruction[],
+  staticAccounts: readonly Address[],
+  accounts: readonly Address[],
+  player: Address,
+  principal: bigint,
+  swap: NonNullable<ExpectedDrawCommon["swap"]>,
+): Promise<Instruction[] | undefined> {
+  const creates = tail.length - 1;
+  const ways =
+    creates === 0
+      ? [{ yes: false, no: false }]
+      : creates === 1
+        ? [
+            { yes: true, no: false },
+            { yes: false, no: true },
+          ]
+        : [{ yes: true, no: true }];
+  for (const create of ways) {
+    const wanted = await getPmSwapInstructions({
+      player,
+      market: swap.market,
+      side: swap.side,
+      amountIn: principal,
+      minOutput: swap.minOutput,
+      create,
+    });
+    const same = wanted.every((ix, i) => {
+      const got = tail[i];
+      if (!got || staticAccounts[got.programAddressIndex] !== ix.programAddress) return false;
+      const gotAccounts = (got.accountIndices ?? []).map((at) => accounts[at] as Address);
+      return (
+        sameList(
+          gotAccounts,
+          (ix.accounts ?? []).map((a) => a.address),
+        ) && sameBytes(got.data ?? new Uint8Array(), ix.data ?? new Uint8Array())
+      );
+    });
+    if (same) return wanted;
+  }
+  return undefined;
+}
+
+const sameBytes = (a: ReadonlyUint8Array, b: ReadonlyUint8Array) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
 
 const startsWith = (data: ReadonlyUint8Array, prefix: ReadonlyUint8Array) =>
   data.length >= prefix.length && prefix.every((b, i) => data[i] === b);

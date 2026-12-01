@@ -9,7 +9,7 @@ import {
   menuFocusTarget,
   shortAddress,
 } from "@/lib/accountMenu";
-import { CARDS } from "@/lib/routes";
+import { CARDS, PREDICTIONS } from "@/lib/routes";
 import { usePresence } from "@/lib/usePresence";
 import { Button } from "./Button";
 import { useToast } from "./Toasts";
@@ -20,7 +20,7 @@ const menuItems = (root: HTMLElement | null) => [
 ];
 
 /**
- * The connected wallet's button and the small menu under it: Your Cards, Copy address, Balance and funds (the account
+ * The connected wallet's button and the small menu under it: Your Cards, Predictions, Copy address, Balance and funds (the account
  * dialog, which holds the USDC balance and the starter funds) and Disconnect. A menu button with menu items: arrow keys
  * move, Escape closes and gives focus back to the button, a tap outside or a choice closes it.
  */
@@ -92,6 +92,9 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
         <div className={closing ? "menu closing" : "menu"} role="menu" id={id} aria-label="Account">
           <Link href={CARDS} role="menuitem" className="menu-item" onClick={() => close(false)}>
             Your Cards
+          </Link>
+          <Link href={PREDICTIONS} role="menuitem" className="menu-item" onClick={() => close(false)}>
+            Predictions
           </Link>
           <button type="button" role="menuitem" className="menu-item" onClick={copy}>
             Copy address

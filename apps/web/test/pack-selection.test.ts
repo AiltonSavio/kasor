@@ -3,7 +3,7 @@
 // (a reload of the list, a pack dropping out after a rip found it empty): the same number then names another pack. It remembers
 // the machine code instead.
 import { describe, expect, it } from "vitest";
-import { chosenPack, rippedFrom } from "../src/lib/packSelection";
+import { chosenPack, firstChoice, rippedFrom } from "../src/lib/packSelection";
 import { candidates, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
 
@@ -35,5 +35,27 @@ describe("where a pull sits uses the ripped machine's own ranges (defect 4)", ()
     expect(ei?.tiers.find((t) => t.key === "common")).toMatchObject({ from: 12.5, to: 25 });
     expect(cc?.tiers.find((t) => t.key === "common")).toMatchObject({ from: 13, to: 30 });
     expect(rippedFrom(all, undefined)).toBeUndefined();
+  });
+});
+
+// Ticket 59: the server and the browser's first render pick the same pack from the same inputs (the list, the chip in the
+// address, the last-pack cookie), so the first HTML is the pack the Player keeps seeing.
+describe("the first screen's pack", () => {
+  it("is the last pack when the chip shows it", () => {
+    const last = pokemon[1]?.code as string;
+    expect(firstChoice(all, "all", last)).toEqual({ chip: "all", selected: last });
+    expect(firstChoice(all, "pokemon", last)).toEqual({ chip: "pokemon", selected: last });
+  });
+
+  it("is the chip's first pack when the last pack is in another chip, or there is none", () => {
+    const onepiece = all.find((p) => p.category.chip === "onepiece")?.code as string;
+    expect(firstChoice(all, "pokemon", onepiece)).toEqual({ chip: "pokemon", selected: undefined });
+    expect(firstChoice(all, "pokemon", undefined)).toEqual({ chip: "pokemon", selected: undefined });
+    expect(chosenPack(pokemon, undefined)?.code).toBe(pokemon[0]?.code);
+  });
+
+  it("reads the chip as the address gives it: an unknown chip is All", () => {
+    expect(firstChoice(all, "nonsense", undefined).chip).toBe("all");
+    expect(firstChoice(all, undefined, undefined).chip).toBe("all");
   });
 });

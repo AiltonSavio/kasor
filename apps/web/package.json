@@ -20,6 +20,7 @@
     "@anchor-lang/core": "1.0.1",
     "@card-margin/sdk": "workspace:*",
     "@card-margin/service": "workspace:*",
+    "@ellipsis-labs/rise": "0.10.0",
     "@pm-amm/sdk": "0.2.0",
     "@solana-program/token": "^0.18.0",
     "@solana/kit": "^8.6.0",

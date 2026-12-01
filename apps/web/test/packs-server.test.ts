@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { CoreVerdict } from "../src/lib/coreShare";
 import { candidates, parseMachines } from "../src/lib/packs";
 import {
+  completePacks,
   currentPacks,
   evaluatePacks,
   forgetPackList,
@@ -283,6 +284,26 @@ describe("currentPacks: never a partial row", () => {
       isCoreMachine: async () => true,
     });
     expect(next.length).toBeGreaterThan(partial.length);
+  });
+
+  it("completePacks refuses an incomplete evaluation, so a shared cache never keeps a shrunk row (ticket 59)", async () => {
+    const cc = fakeCc(new Set());
+    const t = 34_000_000_000;
+    await expect(
+      completePacks({
+        fetchFn: cc.fetchFn,
+        limiter: free,
+        now: () => t,
+        isCoreMachine: async (code) => (code.endsWith("_100") ? undefined : true),
+      }),
+    ).rejects.toThrow(/incomplete/);
+    const whole = await completePacks({
+      fetchFn: cc.fetchFn,
+      limiter: free,
+      now: () => t + 1000,
+      isCoreMachine: async () => true,
+    });
+    expect(whole.length).toBeGreaterThan(2);
   });
 
   it("drops a machine a rip found empty from the list at once", async () => {

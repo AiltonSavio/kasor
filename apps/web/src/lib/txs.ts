@@ -23,11 +23,17 @@ import type { AppWallet } from "./wallet/types";
 /** The largest transaction the network carries, in bytes. */
 export const MAX_TRANSACTION_BYTES = 1_232;
 
+/** A transaction over the packet limit: nothing was signed. A caller can build it again on a lookup table. */
+export class TransactionTooLarge extends Error {
+  constructor() {
+    super("This transaction is too large to send, so nothing was signed. Try again in a moment.");
+    this.name = "TransactionTooLarge";
+  }
+}
+
 /** A transaction that does not fit is refused here, before a wallet is asked to sign what could never be sent. */
 export function assertFits(bytes: Uint8Array): Uint8Array {
-  if (bytes.length > MAX_TRANSACTION_BYTES) {
-    throw new Error("This transaction is too large to send, so nothing was signed. Try again in a moment.");
-  }
+  if (bytes.length > MAX_TRANSACTION_BYTES) throw new TransactionTooLarge();
   return bytes;
 }
 
