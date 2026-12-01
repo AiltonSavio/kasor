@@ -312,15 +312,15 @@ export class RipScene {
         aspect: { value: 0.46 },
         swell: { value: 1 },
         fade: { value: 1 },
-        dim: { value: 1 },
+        brightness: { value: 1 },
       },
       vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 glow; uniform vec2 centre; uniform float radius; uniform float aspect; uniform float swell; uniform float fade; uniform float dim; varying vec2 vUv;
+      fragmentShader: `uniform vec3 glow; uniform vec2 centre; uniform float radius; uniform float aspect; uniform float swell; uniform float fade; uniform float brightness; varying vec2 vUv;
         void main() {
           vec2 p = (vUv - centre) * vec2(aspect, 1.0);
           float d = length(p) / radius;
           float a = d < 0.55 ? mix(0.5, 0.16, d / 0.55) : mix(0.16, 0.0, clamp((d - 0.55) / 0.45, 0.0, 1.0));
-          gl_FragColor = vec4(glow, min(1.0, a * swell) * fade * dim);
+          gl_FragColor = vec4(glow, min(1.0, a * swell) * fade * brightness);
           #include <colorspace_fragment>
         }`,
       depthWrite: false,
@@ -529,8 +529,8 @@ export class RipScene {
   }
 
   /** How bright the stage's glow is: 1 while the pack waits, lower once the Card is out so the Card is the focus. */
-  setStageDim(dim: number): void {
-    this.backdrop.uniforms.dim!.value = dim;
+  setStageBrightness(brightness: number): void {
+    this.backdrop.uniforms.brightness!.value = brightness;
   }
 
   /** 1 shows the backdrop, 0 lets the Reveal show through it. The slab stays where it is. */

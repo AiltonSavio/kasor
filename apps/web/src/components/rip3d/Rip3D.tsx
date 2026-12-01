@@ -13,7 +13,8 @@ import {
   reflectionOf,
   ripStage,
   STAGE_ARTS,
-  STAGE_REVEAL,
+  STAGE_BLUR,
+  type StageArtKey,
   stageArt,
   stillPlace,
 } from "@/lib/rip3d/stage";
@@ -28,20 +29,21 @@ type Entry = typeof import("./entry");
 
 /** Starts fetching the 3D code. Call it when a rip is likely (the pack screen shows); the rip itself waits for it. */
 export const preloadRip3D = (): Promise<Entry> => {
-  preloadStageArt();
+  if (typeof window !== "undefined")
+    preloadStageArt(stageArt({ width: window.innerWidth, height: window.innerHeight }).art);
   return import("./entry");
 };
 
-let stageArtAsked = false;
+const stageArtAsked = new Set<StageArtKey>();
 /**
- * The stage's images for this window's shape, sharp and blurred, load and decode with the 3D code, so the rip opens on its
- * stage at once and the blurred stage is ready before the burst.
+ * Loads and decodes a stage art's images, sharp and blurred, once: the art for the window's shape with the 3D code, so the rip
+ * opens on its stage at once, and the other while the rip is open, so a resize or a turn across the switch finds it ready.
  */
-function preloadStageArt(): void {
-  if (stageArtAsked || typeof Image === "undefined") return;
-  stageArtAsked = true;
-  const art = STAGE_ARTS[stageArt({ width: window.innerWidth, height: window.innerHeight }).art];
-  for (const src of [art.door, art.glow, art.doorBlur, art.glowBlur]) {
+function preloadStageArt(art: StageArtKey): void {
+  if (stageArtAsked.has(art) || typeof Image === "undefined") return;
+  stageArtAsked.add(art);
+  const { sharp, blurred } = STAGE_ARTS[art];
+  for (const src of [sharp.door, sharp.glow, blurred.door, blurred.glow]) {
     const image = new Image();
     image.src = src;
     image.decode().catch(() => undefined);
@@ -155,9 +157,13 @@ export function Rip3D(p: Rip3DProps) {
     setClosing(true);
     setTimeout(() => latest.current.onDone(), CANVAS_FADE_MS + 40);
   }, []);
-  /** The Card is out: the stage blurs and dims behind it (ticket 64). On the backdrop, which React never restyles. */
-  const reveal = useCallback(() => {
-    ground.current?.classList.add("revealed");
+  /**
+   * The Card is out: the stage blurs and darkens behind it (ticket 64), fading unless `atOnce` (the Card is handed over right
+   * away, so a fade would never be seen). On the backdrop, which React never restyles.
+   */
+  const blurStage = useCallback((atOnce: boolean) => {
+    ground.current?.classList.add("blurred");
+    if (atOnce) ground.current?.classList.add("at-once");
   }, []);
   const handOver = useCallback(() => {
     if (finished.current) return;
@@ -169,7 +175,7 @@ export function Rip3D(p: Rip3DProps) {
   // The plain cross-fade: wait for the Card (and on the still pack for Open), then hand over and fade.
   useEffect(() => {
     if (mode !== "fade" || !cardReady || (still && !opened)) return;
-    reveal();
+    blurStage(true);
     const t = setTimeout(
       () => {
         handOver();
@@ -178,7 +184,11 @@ export function Rip3D(p: Rip3DProps) {
       still ? 120 : 200,
     );
     return () => clearTimeout(t);
-  }, [mode, cardReady, handOver, done, reveal, still, opened]);
+  }, [mode, cardReady, handOver, done, blurStage, still, opened]);
+
+  useEffect(() => {
+    for (const art of Object.keys(STAGE_ARTS) as StageArtKey[]) preloadStageArt(art);
+  }, []);
 
   useEffect(() => {
     const onResize = () => {
@@ -346,8 +356,8 @@ export function Rip3D(p: Rip3DProps) {
       };
 
       let fadeStarted = false;
-      let revealedAt: number | undefined;
-      let dimmed = 0;
+      let blurredAt: number | undefined;
+      let blurFade = 0;
       let whiteOn = true;
       let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
       let cardSet: string | undefined;
@@ -386,15 +396,18 @@ export function Rip3D(p: Rip3DProps) {
         // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
         if (shown.current) sc.update(now);
         const elapsed = sc.elapsedAfterTear;
-        // From the burst (or a Skip past it) the stage blurs and dims: the baked blurred stage fades in by CSS, and the
-        // scene's own glow dims with it.
-        if (elapsed >= BURST_MS && revealedAt === undefined) {
-          revealedAt = now;
-          reveal();
+        // From the burst the stage blurs and darkens: the baked blurred stage fades in by CSS, and the scene's own glow darkens
+        // with it. A Skip lands past the burst and is handed over at once: the blurred stage shows without its fade.
+        if (elapsed >= BURST_MS && blurredAt === undefined) {
+          blurredAt = now;
+          const atOnce = elapsed >= BURST_MS + STAGE_BLUR.fadeMs;
+          blurStage(atOnce);
+          if (atOnce) blurFade = 1;
+          sc.setStageBrightness(atOnce ? STAGE_BLUR.glowBrightness : 1);
         }
-        if (revealedAt !== undefined && dimmed < 1) {
-          dimmed = Math.min(1, (now - revealedAt) / STAGE_REVEAL.fadeMs);
-          sc.setStageDim(1 - (1 - STAGE_REVEAL.glowDim) * dimmed);
+        if (blurredAt !== undefined && blurFade < 1) {
+          blurFade = Math.min(1, (now - blurredAt) / STAGE_BLUR.fadeMs);
+          sc.setStageBrightness(1 - (1 - STAGE_BLUR.glowBrightness) * blurFade);
         }
         if (white.current) {
           // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
@@ -494,7 +507,7 @@ export function Rip3D(p: Rip3DProps) {
       renderer?.dispose();
       renderer?.forceContextLoss();
     };
-  }, [mode, art, handOver, done, reveal]);
+  }, [mode, art, handOver, done, blurStage]);
 
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
@@ -577,22 +590,17 @@ export function Rip3D(p: Rip3DProps) {
               top: door.top,
               width: door.width,
               height: door.height,
-              transitionDuration: look === "blurred" ? `${STAGE_REVEAL.fadeMs}ms` : undefined,
+              transitionDuration: look === "blurred" ? `${STAGE_BLUR.fadeMs}ms` : undefined,
             }}
           >
             {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
-            <img
-              className="rip3d-door"
-              src={look === "sharp" ? doorArt.door : doorArt.doorBlur}
-              alt=""
-              draggable={false}
-            />
+            <img className="rip3d-door" src={doorArt[look].door} alt="" draggable={false} />
             <div
               className="rip3d-door-glow"
               style={{
                 background: p.accent,
-                maskImage: `url(${look === "sharp" ? doorArt.glow : doorArt.glowBlur})`,
-                WebkitMaskImage: `url(${look === "sharp" ? doorArt.glow : doorArt.glowBlur})`,
+                maskImage: `url(${doorArt[look].glow})`,
+                WebkitMaskImage: `url(${doorArt[look].glow})`,
               }}
             />
           </div>

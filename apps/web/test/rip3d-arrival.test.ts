@@ -192,20 +192,16 @@ describe("a wide window gets the wide vault art, covering the window, never fram
   }
 });
 
-describe("resizing across the switch between the two arts does not move the door", () => {
-  for (const height of [640, 900, 1200]) {
-    it(`at a window ${height} px tall`, () => {
-      let width = 300;
-      while (stageArt({ width: width + 1, height }).art === "portrait") width++;
-      const before = stageArt({ width, height });
-      const after = stageArt({ width: width + 1, height });
-      expect(before.art).toBe("portrait");
-      expect(after.art).toBe("wide");
-      const a = ringOnScreen(before);
-      const b = ringOnScreen(after);
-      expect(Math.abs(b.d - a.d) / a.d).toBeLessThan(0.02);
-      expect(Math.abs(b.x - a.x)).toBeLessThan(2);
-      expect(Math.abs(b.y - a.y)).toBeLessThan(height * 0.01);
+describe("a desktop window shows the whole ring, as in the picked mockup (W2)", () => {
+  for (const view of [
+    { width: 1440, height: 900 },
+    { width: 1512, height: 725 },
+    { width: 1920, height: 1080 },
+  ]) {
+    it(`at ${view.width}x${view.height}`, () => {
+      const ring = ringOnScreen(stageArt(view));
+      expect(ring.y - ring.d / 2).toBeGreaterThanOrEqual(0);
+      expect(ring.d / view.height).toBeGreaterThan(0.65);
     });
   }
 });

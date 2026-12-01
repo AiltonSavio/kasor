@@ -4407,19 +4407,20 @@ body:has(.pinned-bar) {
   pointer-events: none;
 }
 
-/* once the Card is out (ticket 64): the baked blurred, dimmed copy of the stage fades in over the sharp one; an opacity fade only */
+/* once the Card is out (ticket 64): the baked blurred, darkened copy of the stage fades in over the sharp one; an opacity fade only */
 .rip3d-door-frame.blurred {
   opacity: 0;
   will-change: opacity;
-  /* its length is STAGE_REVEAL.fadeMs, set on the element */
+  /* its length is STAGE_BLUR.fadeMs, set on the element */
   transition: opacity var(--ease-out);
 }
 
-.rip3d-backdrop.revealed .rip3d-door-frame.blurred {
+.rip3d-backdrop.blurred .rip3d-door-frame.blurred {
   opacity: 1;
 }
 
-/* reduced motion: the blurred stage, without the fade */
+/* handed over at once (Skip, no 3D) or reduced motion: the blurred stage, without the fade */
+.rip3d-backdrop.at-once .rip3d-door-frame.blurred,
 .rip3d[data-motion="reduce"] .rip3d-door-frame.blurred {
   transition: none;
 }
@@ -4519,7 +4520,7 @@ body:has(.pinned-bar) {
   font-weight: 600;
   font-size: clamp(12px, 1.6vh, 15px);
   letter-spacing: calc(0.16em + var(--track, 0em));
-  /* ivory over the blurred, dimmed stage (ticket 64, R1) */
+  /* ivory over the blurred, darkened stage (ticket 64, R1) */
   color: var(--ivory);
 }
 
