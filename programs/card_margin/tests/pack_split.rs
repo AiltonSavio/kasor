@@ -721,6 +721,8 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
         "before the deadline",
     );
     s.w.h.set_time(NOW + 86_401);
+    // a stray dollar someone sent the reserve must not block the last payout
+    s.w.h.set_token_amount(&reserve_address(0), 26 * USDC);
     for (answer, p) in players.iter().enumerate() {
         let token = get_associated_token_address(&p.pubkey(), &pk(USDC_MINT));
         let before = s.w.h.token_balance(&token);
@@ -750,6 +752,11 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
         split_config(&s.w).in_flight,
         0,
         "out of flight after the last stake"
+    );
+    assert_eq!(
+        s.w.h.token_balance(&reimburse_pool()),
+        476 * USDC,
+        "the stray dollar went to Kasor's pool"
     );
     assert_eq!(pack_split(&s.w, 0).state, SplitState::Reimbursed);
     assert!(

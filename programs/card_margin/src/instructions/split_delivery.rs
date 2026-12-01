@@ -225,6 +225,9 @@ pub struct ReimburseStake<'info> {
     /// CHECK: named by the split; receives the token accounts' rent after the last payout.
     #[account(mut)]
     pub opener: UncheckedAccount<'info>,
+    /// Receives anything left in the reserve after the last payout.
+    #[account(mut, address = reimburse_pool_address(&config.usdc_mint))]
+    pub reimburse_pool: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = get_associated_token_address(&opener.key(), &config.usdc_mint))]
     pub opener_token: Box<Account<'info, TokenAccount>>,
     #[account(address = config.usdc_mint @ CardMarginError::WrongMint)]
@@ -267,7 +270,19 @@ pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Resu
         return Ok(());
     }
 
-    // the last stake: anything someone sent the escrow goes to the opener, then both token accounts close
+    // the last stake: anything someone sent the reserve goes back to Kasor's pool and anything sent the escrow to the
+    // opener, then both token accounts close
+    let reserve_left = a.reserve.amount.saturating_sub(slot.price);
+    if reserve_left > 0 {
+        move_usdc(
+            &a.token_program,
+            &a.split,
+            &a.reserve,
+            &a.usdc_mint,
+            &a.reimburse_pool,
+            reserve_left,
+        )?;
+    }
     if a.escrow.amount > 0 {
         move_usdc(
             &a.token_program,

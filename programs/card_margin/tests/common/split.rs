@@ -273,6 +273,7 @@ pub fn reimburse_stake_ix(
             holder: *holder,
             holder_token: get_associated_token_address(holder, &pk(USDC_MINT)),
             opener: *opener,
+            reimburse_pool: reimburse_pool(),
             opener_token: get_associated_token_address(opener, &pk(USDC_MINT)),
             usdc_mint: pk(USDC_MINT),
             token_program: anchor_spl::token::ID,
