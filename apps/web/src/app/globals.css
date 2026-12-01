@@ -978,7 +978,19 @@ a.btn {
   --carousel-h: clamp(300px, calc(100svh - 390px - var(--chips-h)), 640px);
   /* One glass case holds one pack; its picture is 800 x 1159. */
   --case-w: min(calc((var(--carousel-h) - 44px) * 0.69), 74vw, 440px);
+  /* the distance between two packs' centres: half the window, at most one and a half cases, at least 130px. The carousel's slots
+     are written in it (slotCss), so the server's HTML places every pack before the page's code runs. */
+  --step: max(130px, min(50vw, calc(var(--case-w) * 1.5)));
   --beam: 1;
+}
+
+/* a box one step wide, which a drag reads to turn pixels into packs */
+.carousel-step {
+  position: absolute;
+  width: var(--step);
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* ---- the vault stage (VaultStage), the same on the main page and a pack's page: its size is `--stage-h` ---- */
@@ -4401,16 +4413,28 @@ body:has(.pinned-bar) {
   transition: opacity 240ms var(--ease-out);
 }
 
-/* the stage (round 31, S1): the vault door art, and its glow in the pack's colour through the glow art as a luminance mask */
+/* the stage (round 31, S1; wide windows: ticket 64): the vault door art, and its glow in the pack's colour through the glow art as a luminance mask */
 .rip3d-door-frame {
   position: absolute;
   pointer-events: none;
 }
 
-/* a wide window: the door stops growing and its sides fade into the ground */
-.rip3d-door-frame.framed {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+/* once the Card is out (ticket 64): the baked blurred, darkened copy of the stage fades in over the sharp one; an opacity fade only */
+.rip3d-door-frame.blurred {
+  opacity: 0;
+  will-change: opacity;
+  /* its length is STAGE_BLUR.fadeMs, set on the element */
+  transition: opacity var(--ease-out);
+}
+
+.rip3d-backdrop.blurred .rip3d-door-frame.blurred {
+  opacity: 1;
+}
+
+/* handed over at once (Skip, no 3D) or reduced motion: the blurred stage, without the fade */
+.rip3d-backdrop.at-once .rip3d-door-frame.blurred,
+.rip3d[data-motion="reduce"] .rip3d-door-frame.blurred {
+  transition: none;
 }
 
 .rip3d-door,
@@ -4426,8 +4450,7 @@ body:has(.pinned-bar) {
 
 .rip3d-door-glow {
   opacity: 1;
-  -webkit-mask-image: url("/rip/stage-glow.webp");
-  mask-image: url("/rip/stage-glow.webp");
+  /* the art's glow image (set by the stage, per art) as a luminance mask */
   mask-mode: luminance;
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
@@ -4481,16 +4504,6 @@ body:has(.pinned-bar) {
   display: block;
 }
 
-.rip3d-white {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: white;
-  mix-blend-mode: screen;
-  opacity: 0;
-  display: none;
-}
-
 .rip3d-details {
   position: absolute;
   /* well above the slab and the ribbon circling it (round 19: it sat too low) */
@@ -4509,7 +4522,8 @@ body:has(.pinned-bar) {
   font-weight: 600;
   font-size: clamp(12px, 1.6vh, 15px);
   letter-spacing: calc(0.16em + var(--track, 0em));
-  color: #c8c7c3;
+  /* ivory over the blurred, darkened stage (ticket 64, R1) */
+  color: var(--ivory);
 }
 
 .rip3d-detail-value {
@@ -4954,6 +4968,44 @@ body:has(.pinned-bar) {
   color: var(--amber);
   font-weight: 700;
   font-size: 14px;
+}
+
+.rule-line {
+  margin: 0;
+  padding: 0 4px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.predict-detail .rule-line {
+  padding: 0;
+}
+
+.rule-check {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rule-check:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.quick-bets {
+  gap: 4px;
+}
+
+.quick-bets .quick-pick {
+  min-width: 44px;
+  padding-inline: 8px;
+}
+
+.bet-done {
+  font-weight: 700;
 }
 
 .predict-kind {
@@ -5580,11 +5632,11 @@ html[data-wallet="none"] .site-header .links .header-hold {
   clip-path: inset(2% 11% round 10px);
 }
 
-/* the next pack peeking in from the right, where PackCarousel's slotFor(1) puts it */
+/* the next pack peeking in from the right, where PackCarousel's slotCss(1) puts it */
 .carousel-item.sk-neighbour {
   z-index: 90;
   opacity: 0.45;
-  transform: translate3d(max(130px, min(50vw, calc(var(--case-w) * 1.5))), 0, 0) scale(0.76) rotateY(-34deg);
+  transform: translate3d(var(--step), 0, 0) scale(0.76) rotateY(-34deg);
 }
 
 .sk-carousel .dot {
@@ -8520,4 +8572,361 @@ html[data-unpinned] .rcpt-screen .actions {
 
 .share-platforms svg {
   flex: none;
+}
+
+/* ---- the Predictions page (ticket 45, mockup option B) ---- */
+.predictions-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+
+.predictions-balance {
+  font-weight: 800;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pb {
+  display: grid;
+  gap: 14px;
+}
+
+.pb-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pb-heading {
+  display: none;
+}
+
+.pb-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+  overflow: hidden;
+}
+
+.pb-row {
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.pb-row + .pb-row {
+  border-top: 1px solid var(--hairline);
+}
+
+.pb-row .rule-line {
+  padding: 8px 0 0;
+}
+
+.pb-open-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pb-open-head .predict-chevron {
+  margin-top: 10px;
+}
+
+.pb-open-head + .predict-subline {
+  margin: 4px 0 8px;
+}
+
+.pb-row-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "q chev"
+    "closes closes"
+    "prices prices";
+  align-items: start;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pb-row-btn:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.pb-row-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pb-q {
+  grid-area: q;
+  font-weight: 800;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.pb-row-btn .predict-chevron {
+  grid-area: chev;
+  margin-top: 2px;
+}
+
+.pb-closes {
+  grid-area: closes;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.pb-prices {
+  grid-area: prices;
+  display: flex;
+  gap: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-prices .tone-profit,
+.pos-sub .tone-profit,
+.pos-state.tone-profit {
+  color: var(--profit);
+}
+
+.pb-prices .tone-loss,
+.pos-sub .tone-loss {
+  color: var(--loss);
+}
+
+.pb-ticket {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.pb .answer-keys {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.pb .outcome-btn.answer-key {
+  min-height: 56px;
+  padding: 0 14px;
+  gap: 8px;
+}
+
+/* two keys side by side on a phone have room for the answer, its check and its price, not the arrow */
+.pb .answer-icon,
+.pb .answer-check {
+  display: none;
+}
+
+.pb .answer-label {
+  font-size: 22px;
+}
+
+.pb .answer-price {
+  font-size: 19px;
+}
+
+.pb .rule-line {
+  overflow-wrap: anywhere;
+}
+
+.pb-balance-line {
+  margin: 0;
+}
+
+.pb-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 24px;
+}
+
+.pb-pays {
+  font-weight: 700;
+}
+
+.pb-fee {
+  color: var(--muted);
+}
+
+.pb .quick-bets {
+  gap: 8px;
+}
+
+.pb .quick-bets .quick-pick {
+  min-width: 56px;
+  padding-inline: 14px;
+}
+
+.pb-ticket .place-bet {
+  width: 100%;
+  min-height: 52px;
+}
+
+.pos-section {
+  display: grid;
+  gap: 4px;
+}
+
+.pos-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pos-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.pos-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pos-title {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.pos-sub {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.pos-side {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  flex: none;
+}
+
+.pos-state {
+  font-weight: 700;
+}
+
+@media (min-width: 1024px) {
+  .predictions-head {
+    justify-content: flex-start;
+  }
+
+  .predictions-balance {
+    color: var(--steel);
+    font-weight: 400;
+  }
+
+  /* the page is two columns: the list and the positions on the left, the ticket on the right */
+  .predictions-screen {
+    grid-template-columns: minmax(0, 1fr) 440px;
+    align-items: start;
+    column-gap: 32px;
+  }
+
+  .predictions-screen > * {
+    grid-column: 1;
+  }
+
+  .predictions-screen > .predictions-head {
+    grid-column: 1 / -1;
+  }
+
+  .pb {
+    display: contents;
+  }
+
+  .pb-row-btn .predict-chevron {
+    justify-self: end;
+  }
+
+  .pb-heading {
+    display: block;
+    margin: 0;
+  }
+
+  .pb-list {
+    gap: 10px;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .pb-row {
+    border: 1px solid var(--tile-line);
+    border-radius: 14px;
+    background: var(--tile);
+  }
+
+  .pb-row + .pb-row {
+    border-top: 1px solid var(--tile-line);
+  }
+
+  .pb-row.on {
+    border-color: var(--brass-pale);
+  }
+
+  .pb-row-btn {
+    grid-template-areas:
+      "q chev"
+      "closes prices";
+    align-items: center;
+  }
+
+  .pb-prices {
+    justify-self: end;
+  }
+
+  .pb-panel {
+    grid-column: 2;
+    grid-row: 2 / span 4;
+    position: sticky;
+    top: 16px;
+    padding: 20px;
+    border: 1px solid var(--tile-line);
+    border-radius: 16px;
+    background: var(--tile);
+  }
+
+  .pb-panel .predict-subline {
+    margin: 4px 0 12px;
+  }
+
+  .pb .answer-keys {
+    grid-template-columns: 1fr;
+  }
+
+  .pb .answer-icon,
+  .pb .answer-check {
+    display: block;
+  }
+
+  .pos-row {
+    padding: 12px 16px;
+    border: 1px solid var(--tile-line);
+    border-radius: 14px;
+    background: var(--tile);
+    margin-top: 10px;
+  }
 }

@@ -36,12 +36,15 @@ export function MarketRow({
   disabled,
   onSelect,
   children,
+  footer,
 }: {
   title: string;
   selected?: boolean;
   disabled?: boolean;
   onSelect: () => void;
   children: ReactNode;
+  /** Under the row's button, not inside it: a link cannot sit inside a button. */
+  footer?: ReactNode;
 }) {
   return (
     <li>
@@ -58,6 +61,7 @@ export function MarketRow({
         </span>
         <Chevron />
       </button>
+      {footer}
     </li>
   );
 }

@@ -19,6 +19,33 @@ export function slotFor(d: number, step: number): Slot {
   };
 }
 
+export type SlotCss = {
+  transform: string;
+  opacity: number;
+  zIndex: number;
+  visibility: "hidden" | "visible";
+  near: string;
+};
+
+/** A number for a CSS string, to four places, so float noise never makes two equal slots differ. */
+const fourPlaces = (n: number) => String(Math.round(n * 10_000) / 10_000 || 0);
+
+/**
+ * A slot as the browser draws it, with the distance in `--step` units: the CSS works out the step from the window and the case
+ * (`.carousel`), so the server draws the carousel right before any width is measured, and React's render and the spring's
+ * frames write the same string for the same position.
+ */
+export function slotCss(d: number): SlotCss {
+  const s = slotFor(d, 1);
+  return {
+    transform: `translate3d(calc(var(--step) * ${fourPlaces(s.x)}), 0, 0) scale(${fourPlaces(s.scale)}) rotateY(${fourPlaces(s.rotateY)}deg)`,
+    opacity: Number(fourPlaces(s.opacity)),
+    zIndex: s.z,
+    visibility: s.opacity === 0 ? "hidden" : "visible",
+    near: nearness(d).toFixed(3),
+  };
+}
+
 /** Where a drag of `dx` pixels leaves the position, with friction past the first and last pack. */
 export function dragPosition(start: number, dx: number, step: number, count: number): number {
   const raw = start - dx / step;

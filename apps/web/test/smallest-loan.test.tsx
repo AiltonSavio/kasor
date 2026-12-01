@@ -26,11 +26,12 @@ const small: Reveal = {
     rarity: "Common",
   },
 };
-const ticket = () =>
+const ticket = (cannotBorrow?: string, reveal = small) =>
   text(
     renderToStaticMarkup(
       <TradeTicket
-        reveal={small}
+        reveal={reveal}
+        cannotBorrow={cannotBorrow}
         limits={SPEC_LIMITS}
         busy={false}
         error={undefined}
@@ -41,6 +42,14 @@ const ticket = () =>
   );
 
 describe("the smallest Loan is $5; a perp trade still needs $10", () => {
+  it("shows the allowance refusal without quoting a Draw or a trade funded by it", () => {
+    const refusal =
+      "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
+    const words = ticket(refusal, { ...small, buyback: 51_000_000n });
+    expect(words).toContain(refusal);
+    expect(words).not.toMatch(/Borrow up to|Amount to borrow|you borrow stays in your wallet/i);
+  });
+
   it("the spec's smallest Draw is $5", () => {
     expect(SPEC_LIMITS.minDraw).toBe(5_000_000n);
     expect(drawRange(small.buyback, SPEC_LIMITS)).toEqual({ min: 5_000_000n, max: 8_130_000n });

@@ -1,8 +1,9 @@
-import { sendAndConfirm } from "../chain";
+import { mayHaveLanded, sendAndConfirm } from "../chain";
 import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
 import type { AppWallet } from "../wallet/types";
+import { placeDirectBet } from "./bets";
 import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
 import { builder, marketClient } from "./settings";
@@ -96,22 +97,24 @@ export function positionsFor(owner: string) {
   }
   return rows;
 }
-/** The order that spends `amount` of the Loan's USDC on the pick. */
-export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => ({
-  kind: "buy",
-  market: pick.market,
-  side: pick.side,
-  owner,
-  amount: Number(amount),
-  minimum: pick.minimum,
-});
-
 /** Whether `ref`'s Loan is still open: that Loan number drawn. Its winnings are then taken with the Repay, on the Card's screen. */
 export function loanStillOpen(
   loan: { state: string; loanNumber: bigint } | null | undefined,
   ref: LoanRef,
 ): boolean {
   return loan?.state === "drawn" && loan.loanNumber === ref.loanNumber;
+}
+
+/** A wallet's bet with its own USDC, no Card or Loan behind it: built, signed and confirmed, with nothing remembered but what the wallet then holds. */
+export function betWithOwnUsdc(wallet: AppWallet, pick: PmPick, amount: bigint) {
+  return placeDirectBet(wallet.address, pick, amount, {
+    sign: async (order) => {
+      const prepared = await prepare(order);
+      return { bytes: await wallet.signTransaction(prepared.wire), lastValid: prepared.lastValidBlockHeight };
+    },
+    send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
+    maybeLanded: mayHaveLanded,
+  });
 }
 
 /** Whether a position whose Loan has closed is still listed: always until it is over, and for three days after its market closed. */

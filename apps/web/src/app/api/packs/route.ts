@@ -1,4 +1,5 @@
-import { currentPacks, markEmpty } from "@/server/packs";
+import { forgetEmptyPack } from "@/server/packCatalogue";
+import { currentPacks } from "@/server/packs";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,6 @@ export async function GET() {
 /** The app reports a machine that turned out empty at rip time, so the next list leaves it out. */
 export async function POST(request: Request) {
   const { code } = ((await request.json().catch(() => ({}))) as { code?: string }) ?? {};
-  if (typeof code === "string" && code.length < 64) markEmpty(code);
+  if (typeof code === "string" && code.length < 64) forgetEmptyPack(code);
   return Response.json({ ok: true });
 }

@@ -18,6 +18,9 @@ import { describeError, type Reveal } from "./flow";
 import { fetchLoanForCard } from "./loans";
 import { loadMarketTable } from "./lookupTable";
 import { formatUsdc } from "./money";
+import { openPerpTrade, type PerpChoiceTerms } from "./perpOpen";
+import { fetchPhoenixTraderState, phoenixTradeDeps } from "./phoenixDeps";
+import { phoenixRefusal, placePhoenixTrade } from "./phoenixTrade";
 import type { SwapAsk } from "./pm/bundle";
 import type { StoredBet } from "./predict/store";
 import {
@@ -39,7 +42,7 @@ import {
   realClock,
 } from "./quoteWait";
 import { saveLoanReceipt } from "./receipts";
-import { fetchMarketPrice, fillTrade, requestSimulatedTrade, type SimulatedTrade, saveTrade } from "./trade";
+import { fetchMarketPrice, type SimulatedTrade } from "./trade";
 import { deposit } from "./txs";
 import { type CardInfo, fetchCardInfo } from "./useYours";
 import type { FailedWords, WaitProgress, WaitStep } from "./wait";
@@ -55,6 +58,8 @@ export type BorrowOutcome =
       retry?: { loanNumber: bigint; pick: BetPick; title: string };
       /** Said on the wait in place of its own sentence: the swap may have landed. */
       words?: FailedWords;
+      /** A Phoenix order that was refused: what placing it again needs. */
+      retryTrade?: { loanNumber: bigint; choice: PerpChoiceTerms };
     }
   /**
    * `deposited`: the Card is now in its Custody (or was), so the Player can continue or take it back. `cancelled`: the Player
@@ -161,6 +166,8 @@ export async function preflight(input: {
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
   /** What the Card is on chain: its standard decides the Deposit, the Draw check and the exits. */
   readCard?: (card: Address) => Promise<CardInfo>;
+  /** Mainnet perps: the Player's trader state on Phoenix, where the trade is placed. */
+  phoenixState?: (wallet: string) => Promise<unknown>;
 }): Promise<Preflight> {
   const { limits, reveal, choice } = input;
   const range = drawRange(reveal.buyback, limits.limits);
@@ -175,6 +182,23 @@ export async function preflight(input: {
   }
   if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
     return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
+  }
+  // On mainnet the trade is a real Phoenix order in the Player's main account: a position they already hold in the market
+  // would net with the Loan's, so the Loan is refused here, before anything is signed.
+  if (NETWORK === "mainnet" && "side" in choice) {
+    let refusal: string | undefined;
+    try {
+      refusal = phoenixRefusal(
+        await (input.phoenixState ?? fetchPhoenixTraderState)(input.player),
+        choice.market,
+      );
+    } catch {
+      return {
+        ok: false,
+        message: "We could not reach Phoenix, where the trade is placed. Try again in a moment.",
+      };
+    }
+    if (refusal) return { ok: false, message: refusal };
   }
   // What the Card is decides how it is deposited: a Card of a kind the program cannot hold, or a pNFT under a rule set it does
   // not accept, stops here, before anything is signed.
@@ -294,6 +318,9 @@ export async function runBorrow(input: {
   signal?: AbortSignal;
   /** True once the Player pressed Back on the wait while the wallet was asked (not when the screen merely closed). */
   left?: () => boolean;
+  /** Mainnet perps: Phoenix's seams, replaced in tests. */
+  phoenixState?: (wallet: string) => Promise<unknown>;
+  placePhoenix?: (order: Parameters<typeof placePhoenixTrade>[0]) => ReturnType<typeof placePhoenixTrade>;
 }): Promise<BorrowOutcome> {
   const { wallet, limits, reveal, resume, onProgress, signal } = input;
   const clock = input.clock ?? realClock;
@@ -318,6 +345,7 @@ export async function runBorrow(input: {
         reveal,
         choice,
         loadDeps: input.loadDeps,
+        phoenixState: input.phoenixState,
         ask: input.ask,
         fetchWindowEnd: input.fetchWindowEnd,
         readCard: input.readCard,
@@ -359,7 +387,8 @@ export async function runBorrow(input: {
       if (early.deps.config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
         throw new Error("The Loan currency cannot fund this market.");
       // the market must take this order now, while nothing is owed
-      const { buyOrder, prepare } = await import("./pm/position");
+      const { prepare } = await import("./pm/position");
+      const { buyOrder } = await import("./pm/bets");
       await prepare(buyOrder(wallet.address, choice.pm, choice.principal));
     }
     if (!resume) {
@@ -531,23 +560,25 @@ export async function runBorrow(input: {
       return { ok: true, bet: placed.bet };
     }
     onProgress({ step: "place", approving: false });
-    const requested = requestSimulatedTrade({
-      ...ref,
-      market: choice.market,
-      side: choice.side,
-      leverage: choice.leverage,
-      collateral: choice.principal,
+    return await openPerpTrade({
+      wallet: address(wallet.address),
+      ref,
+      choice: {
+        principal: choice.principal,
+        market: choice.market,
+        side: choice.side,
+        leverage: choice.leverage,
+      },
       now: Date.now(),
+      place:
+        input.placePhoenix ??
+        ((order) =>
+          placePhoenixTrade(order, {
+            ...phoenixTradeDeps(wallet),
+            approving: (asked) => onProgress({ step: "place", approving: asked }),
+          })),
+      price: fetchMarketPrice,
     });
-    saveTrade(requested);
-    try {
-      const filled = fillTrade(requested, await fetchMarketPrice(choice.market), Date.now());
-      saveTrade(filled);
-      return { ok: true, trade: filled };
-    } catch {
-      // the Card screen fills the order when it can read a price
-    }
-    return { ok: true, trade: requested };
   } catch (e) {
     // only Back stops a run: a wallet that declines throws an AbortError too, and reads as a decline
     if (isStopped(e) && signal?.aborted) {

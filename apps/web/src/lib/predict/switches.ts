@@ -37,3 +37,11 @@ export function gapWords(seconds: bigint): string {
 export function shortSeriesFor(network: "mainnet" | "devnet"): boolean {
   return network !== "mainnet";
 }
+
+/**
+ * How long before a Loan's Deadline a pm-AMM market must close to be offered on that Loan: 6 hours on mainnet, so the result is in
+ * before repayment. The sandbox's Loan lasts 15 minutes and a market lasts at least 12 hours, so it keeps every market and asks for no gap.
+ */
+export function pmGapSecondsFor(network: "mainnet" | "devnet"): bigint {
+  return network === "mainnet" ? 21_600n : 0n;
+}

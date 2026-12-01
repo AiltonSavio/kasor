@@ -10,9 +10,12 @@ import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
+import { DirectBets, PredictionsTitle } from "@/components/DirectBets";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
+import { PositionRow } from "@/components/PositionRow";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -39,8 +42,11 @@ import type { Reveal } from "@/lib/flow";
 import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
+import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
-import { categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { buildTitle, ruleFor } from "@/lib/pm/rules";
+import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -156,38 +162,126 @@ const devBet: StoredBet = {
   result: "yes",
 };
 
-function PmTicketFixture() {
-  const now = Date.UTC(2026, 10, 27, 12) / 1000;
-  const market = {
-    market: "So11111111111111111111111111111111111111112",
-    title: "Will the first finalized slot after close be even?",
-    start: now - 11259,
-    last: now - 2283,
-    end: now + 32000,
-    liquidity: 301294.84713592025,
-    yes: 27753913.333161183,
-    no: 17506341.148593873,
-    winner: 0,
-    creator: "fixture",
-    mint: "fixture",
-  };
-  const [selection, onSelect] = useState<TicketSelection>({
-    tab: "predictions",
-    market: market.market,
-    side: "yes",
-  });
+const PM_NOW = Date.UTC(2026, 10, 27, 12) / 1000;
+/** A market written by a template, so the screen shows the rule the app really prints for its title. */
+const pmMarket = (id: string, title: string, closesIn: number) => ({
+  market: id,
+  title,
+  start: PM_NOW - 11259,
+  last: PM_NOW - 2283,
+  end: PM_NOW + closesIn,
+  liquidity: 301294.84713592025,
+  yes: 27753913.333161183,
+  no: 17506341.148593873,
+  winner: 0,
+  creator: "fixture",
+  mint: "fixture",
+  ...rule(title),
+});
+const rule = (title: string) => {
+  const found = ruleFor(title, "mainnet");
+  return found ? { rule: found } : {};
+};
+const PM_MARKETS = [
+  pmMarket(
+    "So11111111111111111111111111111111111111112",
+    buildTitle({ kind: "volume", day: "2026-11-27", threshold: 50000 }),
+    12 * 3600,
+  ),
+  pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
+];
+
+function PmTicketFixture({
+  list,
+  gap,
+}: {
+  /** Show the list of markets instead of the chosen one. */
+  list?: boolean;
+  /** A mainnet Loan whose Deadline leaves no room for any of the markets. */
+  gap?: boolean;
+}) {
+  const [selection, onSelect] = useState<TicketSelection>(
+    list ? { tab: "predictions" } : { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" },
+  );
   return (
     <TradeTicket
-      reveal={{ ...reveal, buyback: 26_350_000n, buybackEndsAt: new Date((now + 12 * 3600) * 1000) }}
+      reveal={{
+        ...reveal,
+        buyback: 26_350_000n,
+        buybackEndsAt: new Date((PM_NOW + (gap ? 14 : 12) * 3600) * 1000),
+      }}
       limits={SPEC_LIMITS}
       busy={false}
       error={undefined}
       onBorrow={() => {}}
       onBack={() => {}}
-      pmFixture={{ markets: [market], now: BigInt(now) }}
+      pmFixture={{
+        markets: gap ? PM_MARKETS.slice(0, 2) : PM_MARKETS,
+        now: BigInt(PM_NOW),
+        ...(gap ? { network: "mainnet" as const } : {}),
+      }}
       selection={selection}
       onSelect={onSelect}
     />
+  );
+}
+
+/** A wallet's own bets: the list of markets, a chosen market, and a wallet with no USDC. */
+function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" }) {
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="cards-screen predictions-screen">
+        <PredictionsTitle balance={view === "empty" ? 0n : 48_200_000n} />
+        <DirectBets
+          balance={view === "empty" ? 0n : 48_200_000n}
+          fixture={{ markets: PM_MARKETS, now: PM_NOW }}
+          initial={
+            view === "chosen" ? { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" } : undefined
+          }
+          onBet={async () => ({ placed: false, maybe: false })}
+        />
+        {view !== "empty" && (
+          <section className="pos-section" aria-labelledby="pos-heading">
+            <h2 id="pos-heading" className="predict-heading">
+              Your positions
+            </h2>
+            <ul className="pos-list">
+              <PositionRow
+                title="Packs bought on 2026-11-26 UTC: more than 280?"
+                side="yes"
+                now={PM_NOW}
+                read={{
+                  title: "Packs bought on 2026-11-26 UTC: more than 280?",
+                  amount: 24_390_000,
+                  worth: 24_390_000,
+                  winner: 1,
+                  end: PM_NOW - 3600,
+                }}
+                busy={false}
+                canClaim
+                onClaim={() => {}}
+              />
+              <PositionRow
+                title="Packs bought on 2026-11-27 UTC: more than 900?"
+                side="no"
+                now={PM_NOW}
+                read={{
+                  title: "Packs bought on 2026-11-27 UTC: more than 900?",
+                  amount: 16_950_000,
+                  worth: 10_000_000,
+                  winner: 0,
+                  end: PM_NOW + 12 * 3600,
+                }}
+                busy={false}
+                canClaim
+                onClaim={() => {}}
+              />
+            </ul>
+          </section>
+        )}
+      </main>
+    </div>
   );
 }
 
@@ -200,6 +294,42 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
+  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (the first category with
+  // no scene), then a scene printed in it (Pokémon).
+  if (name === "pouches") {
+    const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id))?.id;
+    if (!bare)
+      throw new Error("Every category has a scene: pick another way to show the pouches' own engraving");
+    return (
+      <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
+        {[bare, "pokemon"].map((id) => (
+          <div key={id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16 }}>
+            {POUCH_PRICES.map((price) => (
+              <div
+                key={price}
+                style={{
+                  width: 112,
+                  padding: "16px 8px",
+                  background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
+                }}
+              >
+                <PackArt
+                  pack={{
+                    ...pack,
+                    code: `${id}_${price}`,
+                    name: packName({ code: `${id}_${price}`, category: categoryOf(`${id}_${price}`), price }),
+                    category: categoryOf(`${id}_${price}`),
+                    price,
+                  }}
+                  accent={accentFor(price)}
+                />
+              </div>
+            ))}
+          </div>
+        ))}
+      </main>
+    );
+  }
   // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
     // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
@@ -296,6 +426,11 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "pm-ticket") return <PmTicketFixture />;
+  if (name === "pm-markets") return <PmTicketFixture list />;
+  if (name === "pm-gap") return <PmTicketFixture list gap />;
+  if (name === "direct-bets") return <DirectBetsFixture view="list" />;
+  if (name === "direct-bets-chosen") return <DirectBetsFixture view="chosen" />;
+  if (name === "direct-bets-empty") return <DirectBetsFixture view="empty" />;
   if (name === "ticket") {
     return (
       <TradeTicket

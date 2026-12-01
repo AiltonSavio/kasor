@@ -131,7 +131,8 @@ async function revealCrown() {
     let packAmber = 0;
     let painted = 0;
     let fragmentsWithSlab = false;
-    let fullWhite = false;
+    // the share of the 3D canvas painted near white at the glow's peak (the page's own flash is check-motion.mjs RIP_STAGE's)
+    let whiteShare = 1;
     let slabEverMissing = false;
     let biggestJump = 0;
     let previous;
@@ -157,35 +158,36 @@ async function revealCrown() {
       if (Math.abs(ms - rip.scene.playedMs) > 0.001) throw Error("Could not reach frame " + ms);
       const root = document.querySelector(".rip3d");
       crownVisible ||= getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible";
-      const white = Number(getComputedStyle(root.querySelector(".rip3d-white")).opacity);
-      if (ms === 2900) fullWhite = white === 1 && rip.scene.exposure.inner > 600;
       if (ms > 7500) continue;
       ctx.drawImage(root.querySelector("canvas"), 0, 0, canvas.width, canvas.height);
       const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       let amber = 0;
+      let nearWhite = 0;
       for (let i=0; i<px.length; i+=4) {
         if (px[i+3]>210) painted++;
+        if (px[i]>235 && px[i+1]>235 && px[i+2]>235 && px[i+3]>210) nearWhite++;
         if (px[i]>235 && Math.abs(px[i+1]-181)<18 && Math.abs(px[i+2]-42)<18 && px[i+3]>210) amber++;
 
       }
+      if (ms === 2900) whiteShare = nearWhite / (px.length / 4);
       if (ms === 2450) fragmentsWithSlab = rip.scene.fragments.group.visible && rip.scene.card.visible && Math.cos(rip.scene.card.rotation.y) < 0;
       if (ms < 3050) packAmber += amber;
       if (ms === 4500 || ms === 5700 || ms === 6900) {
         const fact = root.querySelector(".rip3d-details > :not([hidden])");
         details.push({label: fact?.firstElementChild.textContent, value: fact?.lastElementChild.textContent,
-          visible: fact && Number(getComputedStyle(fact).opacity) > 0.9 && white === 0,
+          visible: fact && Number(getComputedStyle(fact).opacity) > 0.9,
           back: rip.scene.card.visible && Math.cos(rip.scene.card.rotation.y) < -0.9, amber});
       }
     }
     for (let i=0; i<8; i++) rip.advance(120);
-    return {packAmber, fragmentsWithSlab, fullWhite, slabEverMissing, biggestJump, details, painted, crownVisible};
+    return {packAmber, fragmentsWithSlab, whiteShare, slabEverMissing, biggestJump, details, painted, crownVisible};
   })()`);
   await waitForScene(`!document.querySelector(".rip3d") &&
     getComputedStyle(document.querySelector(".stage .ring")).visibility === "visible" &&
     !!document.querySelector(".ring-spin")`, "The face-up Reveal never showed its ticker", 5000);
-  return { label: "the slab comes out of the foil and never pops in, its glow fills the frame, three details with an orbit, then the face-up crown", before,
+  return { label: "the slab comes out of the foil and never pops in, its glow never whitens the frame, three details with an orbit, then the face-up crown", before,
     ok: before && before.painted > 100 && before.packAmber < 10 && before.fragmentsWithSlab &&
-      before.fullWhite && !before.slabEverMissing && before.biggestJump < 0.9 && !before.crownVisible && before.details.length === 3 &&
+      before.whiteShare < 0.25 && !before.slabEverMissing && before.biggestJump < 0.9 && !before.crownVisible && before.details.length === 3 &&
       before.details.every((d, i) => d.visible && d.back && d.amber > 40 &&
         d.label === ["Year", "Condition", "Rarity"][i] && d.value === ["2026", "Gem MT 10", "Common"][i]) };
 

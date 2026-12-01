@@ -7,9 +7,19 @@ import type { TierKey } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
-import { arrivalFrom, packPlace, reflectionOf, ripStage, stageArt, stillPlace } from "@/lib/rip3d/stage";
+import {
+  arrivalFrom,
+  packPlace,
+  reflectionOf,
+  ripStage,
+  STAGE_ARTS,
+  STAGE_BLUR,
+  type StageArtKey,
+  stageArt,
+  stillPlace,
+} from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
-import { detailAt } from "@/lib/rip3d/timeline";
+import { BURST_MS, detailAt } from "@/lib/rip3d/timeline";
 import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button } from "../Button";
@@ -19,17 +29,25 @@ type Entry = typeof import("./entry");
 
 /** Starts fetching the 3D code. Call it when a rip is likely (the pack screen shows); the rip itself waits for it. */
 export const preloadRip3D = (): Promise<Entry> => {
-  preloadStageArt();
+  if (typeof window !== "undefined")
+    preloadStageArt(stageArt({ width: window.innerWidth, height: window.innerHeight }).art);
   return import("./entry");
 };
 
-const STAGE_ART_FILES = ["/rip/stage-door.webp", "/rip/stage-glow.webp"] as const;
-let stageArtAsked = false;
-/** The vault door stage's two images load with the 3D code, so the rip opens on its stage at once. */
-function preloadStageArt(): void {
-  if (stageArtAsked || typeof Image === "undefined") return;
-  stageArtAsked = true;
-  for (const src of STAGE_ART_FILES) new Image().src = src;
+const stageArtAsked = new Set<StageArtKey>();
+/**
+ * Loads and decodes a stage art's images, sharp and blurred, once: the art for the window's shape with the 3D code, so the rip
+ * opens on its stage at once, and the other while the rip is open, so a resize or a turn across the switch finds it ready.
+ */
+function preloadStageArt(art: StageArtKey): void {
+  if (stageArtAsked.has(art) || typeof Image === "undefined") return;
+  stageArtAsked.add(art);
+  const { sharp, blurred } = STAGE_ARTS[art];
+  for (const src of [sharp.door, sharp.glow, blurred.door, blurred.glow]) {
+    const image = new Image();
+    image.src = src;
+    image.decode().catch(() => undefined);
+  }
 }
 
 type Detail = { label: "Year" | "Condition" | "Rarity"; value: string; tier?: TierKey };
@@ -49,6 +67,8 @@ export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: Frame
 
 export type Rip3DProps = {
   price: number;
+  /** The pack's own name ("Pokémon Meadow"): it picks the scene in the oval. */
+  name?: string;
   /** The franchise name set on the pack ("Pokémon"); the art itself carries no lettering. */
   category?: string;
   /** The pack's band colour as a hex string. */
@@ -95,7 +115,6 @@ const ARRIVAL_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
 export function Rip3D(p: Rip3DProps) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const white = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const flat = useRef<HTMLDivElement>(null);
@@ -121,7 +140,7 @@ export function Rip3D(p: Rip3DProps) {
   /** The 3D pack is on screen: the scene draws only from then on (until then the flat pack stands in). */
   const shown = useRef(false);
   const skip = useRef<() => void>(() => {});
-  const art = packArtFor(p.price, p.category);
+  const art = packArtFor(p);
   const cardReady = Boolean(p.card);
   const paying = !tearableStage(p.stage);
   // Without WebGL the Pack opens automatically once paid. Its Card can be late too.
@@ -139,6 +158,14 @@ export function Rip3D(p: Rip3DProps) {
     setClosing(true);
     setTimeout(() => latest.current.onDone(), CANVAS_FADE_MS + 40);
   }, []);
+  /**
+   * The Card is out: the stage blurs and darkens behind it (ticket 64), fading unless `atOnce` (the Card is handed over right
+   * away, so a fade would never be seen). On the backdrop, which React never restyles.
+   */
+  const blurStage = useCallback((atOnce: boolean) => {
+    ground.current?.classList.add("blurred");
+    if (atOnce) ground.current?.classList.add("at-once");
+  }, []);
   const handOver = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
@@ -149,6 +176,7 @@ export function Rip3D(p: Rip3DProps) {
   // The plain cross-fade: wait for the Card (and on the still pack for Open), then hand over and fade.
   useEffect(() => {
     if (mode !== "fade" || !cardReady || (still && !opened)) return;
+    blurStage(true);
     const t = setTimeout(
       () => {
         handOver();
@@ -157,7 +185,11 @@ export function Rip3D(p: Rip3DProps) {
       still ? 120 : 200,
     );
     return () => clearTimeout(t);
-  }, [mode, cardReady, handOver, done, still, opened]);
+  }, [mode, cardReady, handOver, done, blurStage, still, opened]);
+
+  useEffect(() => {
+    for (const art of Object.keys(STAGE_ARTS) as StageArtKey[]) preloadStageArt(art);
+  }, []);
 
   useEffect(() => {
     const onResize = () => {
@@ -325,7 +357,8 @@ export function Rip3D(p: Rip3DProps) {
       };
 
       let fadeStarted = false;
-      let whiteOn = true;
+      let blurredAt: number | undefined;
+      let blurFade = 0;
       let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
       let cardSet: string | undefined;
       let cardFailed = false;
@@ -363,19 +396,18 @@ export function Rip3D(p: Rip3DProps) {
         // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
         if (shown.current) sc.update(now);
         const elapsed = sc.elapsedAfterTear;
-        if (white.current) {
-          // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
-          const x = sc.exposure;
-          // Only when it is on screen: a full-window blended layer costs a phone's compositor every frame it exists.
-          const on = x.white > 0;
-          if (on || whiteOn) {
-            white.current.style.opacity = String(x.white);
-            white.current.style.background = on
-              ? `radial-gradient(circle at ${x.x.toFixed(1)}px ${x.y.toFixed(1)}px, rgb(${x.tint}) ${x.inner.toFixed(1)}px, rgba(${x.tint},0) ${Math.max(x.outer, x.inner + 1).toFixed(1)}px)`
-              : "";
-            if (on !== whiteOn) white.current.style.display = on ? "block" : "none";
-            whiteOn = on;
-          }
+        // From the burst the stage blurs and darkens: the baked blurred stage fades in by CSS, and the scene's own glow darkens
+        // with it. A Skip lands past the burst and is handed over at once: the blurred stage shows without its fade.
+        if (elapsed >= BURST_MS && blurredAt === undefined) {
+          blurredAt = now;
+          const atOnce = elapsed >= BURST_MS + STAGE_BLUR.fadeMs;
+          blurStage(atOnce);
+          if (atOnce) blurFade = 1;
+          sc.setStageBrightness(atOnce ? STAGE_BLUR.glowBrightness : 1);
+        }
+        if (blurredAt !== undefined && blurFade < 1) {
+          blurFade = Math.min(1, (now - blurredAt) / STAGE_BLUR.fadeMs);
+          sc.setStageBrightness(1 - (1 - STAGE_BLUR.glowBrightness) * blurFade);
         }
         const nodes = details.current?.children;
         if (nodes?.length) {
@@ -461,7 +493,7 @@ export function Rip3D(p: Rip3DProps) {
       renderer?.dispose();
       renderer?.forceContextLoss();
     };
-  }, [mode, art, handOver, done]);
+  }, [mode, art, handOver, done, blurStage]);
 
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
@@ -518,6 +550,7 @@ export function Rip3D(p: Rip3DProps) {
     tornForMs,
   });
   const door = stageArt(view);
+  const doorArt = STAGE_ARTS[door.art];
   const floorY = place.top + place.height;
   const progressY = still ? floorY + 22 : floorY + Math.max(28, (vh - floorY) * 0.62);
   return (
@@ -529,17 +562,35 @@ export function Rip3D(p: Rip3DProps) {
       aria-label="Opening your pack"
       tabIndex={-1}
       data-mode={mode}
+      data-motion={still ? "reduce" : undefined}
     >
-      {/* The stage (round 31, S1): the open vault door, its inside glowing in the pack's colour. Faded with the backdrop. */}
+      {/* The stage (round 31, S1; wide windows: ticket 64): the open vault door, its inside glowing in the pack's colour. Its
+          blurred copy fades in over it once the Card is out. */}
       <div ref={ground} className="rip3d-backdrop">
-        <div
-          className={door.framed ? "rip3d-door-frame framed" : "rip3d-door-frame"}
-          style={{ left: door.left, top: door.top, width: door.width, height: door.height }}
-        >
-          {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
-          <img className="rip3d-door" src="/rip/stage-door.webp" alt="" draggable={false} />
-          <div className="rip3d-door-glow" style={{ background: p.accent }} />
-        </div>
+        {(["sharp", "blurred"] as const).map((look) => (
+          <div
+            key={look}
+            className={`rip3d-door-frame ${look}`}
+            style={{
+              left: door.left,
+              top: door.top,
+              width: door.width,
+              height: door.height,
+              transitionDuration: look === "blurred" ? `${STAGE_BLUR.fadeMs}ms` : undefined,
+            }}
+          >
+            {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
+            <img className="rip3d-door" src={doorArt[look].door} alt="" draggable={false} />
+            <div
+              className="rip3d-door-glow"
+              style={{
+                background: p.accent,
+                maskImage: `url(${doorArt[look].glow})`,
+                WebkitMaskImage: `url(${doorArt[look].glow})`,
+              }}
+            />
+          </div>
+        ))}
         {/* The pack's reflection on the floor, once the pack has arrived; it fades with the stage. */}
         {arrived ? (
           <div
@@ -585,7 +636,6 @@ export function Rip3D(p: Rip3DProps) {
               </div>
             ))}
           </div>
-          <div ref={white} className="rip3d-white" aria-hidden="true" />
         </>
       ) : null}
       {/* The words and buttons come up with the stage and leave with it. */}

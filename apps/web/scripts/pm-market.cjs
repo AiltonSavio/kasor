@@ -1,5 +1,6 @@
-// Usage: node scripts/pm-market.cjs devnet|mainnet create|fund|resolve ...
+// Usage: node scripts/pm-market.cjs devnet|mainnet create|fund ... (resolving is scripts/pm-operator.ts)
 const networks = require("../src/lib/pm/networks.json");
+const lengths = require("../src/lib/pm/lengths.json");
 const { readFileSync } = require("node:fs");
 const { AnchorProvider, Wallet } = require("@anchor-lang/core");
 const { PmAmmClient } = require("@pm-amm/sdk");
@@ -32,7 +33,6 @@ class OperatorProvider extends AnchorProvider {
   }
 }
 
-/** Adds a new market to our market table with the service's own command, which derives the entries the Attestor checks. */
 /** The service's `pm-lookup-table add`, run from apps/service: the key is made absolute, since it was named from here. */
 function tableCommand(network, market, keyFile, rpc) {
   const path = require("node:path");
@@ -43,6 +43,7 @@ function tableCommand(network, market, keyFile, rpc) {
   };
 }
 
+/** Adds a new market to our market table with the service's own command, which derives the entries the Attestor checks. */
 function addToTable(network, market, keyFile, rpc) {
   const { spawnSync } = require("node:child_process");
   const command = tableCommand(network, market, keyFile, rpc);
@@ -53,20 +54,19 @@ function addToTable(network, market, keyFile, rpc) {
     );
 }
 
-async function main() {
-  const [network, action, ...args] = process.argv.slice(2);
-  if (!["devnet", "mainnet"].includes(network) || !["create", "fund", "resolve"].includes(action))
-    throw new Error(
-      "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC | resolve MARKET yes|no",
-    );
-  if (network === "mainnet" && process.env.PM_AUTHORIZE_MAINNET !== "yes")
-    throw new Error("Set PM_AUTHORIZE_MAINNET=yes for an authorized mainnet operation.");
-  // A bet rides with its Draw only on a market in our market table, and is refused otherwise (ticket 46): a market is added to
-  // the table in the same run that creates it.
-  if (action === "create" && !process.env.PM_LOOKUP_TABLE)
+/** A market takes bets only once it is in our market table (ticket 46): it is created only when the table is named. */
+function requireTable() {
+  if (!process.env.PM_LOOKUP_TABLE)
     throw new Error(
       "Set PM_LOOKUP_TABLE to our market table: a market not in it takes no bets (see apps/service: pnpm pm-lookup-table).",
     );
+}
+
+/** Connect as the market operator: network guard, cluster check, signer file, provider and client. */
+async function connectOperator(network) {
+  if (!["devnet", "mainnet"].includes(network)) throw new Error("The network is devnet or mainnet.");
+  if (network === "mainnet" && process.env.PM_AUTHORIZE_MAINNET !== "yes")
+    throw new Error("Set PM_AUTHORIZE_MAINNET=yes for an authorized mainnet operation.");
   const rpc =
     process.env.PM_RPC_URL ??
     (network === "mainnet" ? "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com");
@@ -82,55 +82,62 @@ async function main() {
   });
   const mint = new PublicKey(
     network === "devnet" && process.env.PM_SPONSOR_MUSDC === "yes"
-      ? networks.devnet.sponsorMint : networks[network].loanMint,
+      ? networks.devnet.sponsorMint
+      : networks[network].loanMint,
   );
-  const client = PmAmmClient.fromProvider(
-    provider,
-    new PublicKey(networks.program),
-    mint,
-  );
+  const client = PmAmmClient.fromProvider(provider, new PublicKey(networks.program), mint);
+  return { network, conn, key, mint, client, keyFile: file, rpc };
+}
+
+/**
+ * Open a market: the seed goes into the market's reserves in the same transaction, then the market is added to our market table
+ * (ticket 46), without which it takes no bets. Returns the SDK's result (market address and signature).
+ */
+async function createMarket(op, { title, durationSecs, seed, minSecs = lengths.minSecs }) {
+  requireTable();
+  if (!title.trim() || Buffer.byteLength(title) > 64 || !Number.isSafeInteger(durationSecs) || ![25, 50].includes(seed))
+    throw new Error("Use 25 or 50 USDC and a question up to 64 bytes.");
+  if (durationSecs < minSecs || durationSecs > lengths.maxSecs) throw new Error("A market lasts 12 to 48 hours.");
+  const result = await op.client.send.createMarket({ name: title, durationSecs, depositUsdc: seed, initialPriceBps: 5000 });
+  addToTable(op.network, result.marketPda.toString(), op.keyFile, op.rpc);
+  return result;
+}
+
+async function main() {
+  const [network, action, ...args] = process.argv.slice(2);
+  if (!["create", "fund"].includes(action))
+    throw new Error(
+      "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC. Resolve with pm-operator.ts.",
+    );
+  // before the network is reached: a market created without the table would take no bets
+  if (action === "create") requireTable();
+  const op = await connectOperator(network);
+  const { key, mint, client } = op;
   let result;
   if (action === "create") {
     const [hours, seed, title] = args;
-    if (
-      args.length !== 3 ||
-      !title.trim() ||
-      Buffer.byteLength(title) > 64 ||
-      !(Number(hours) >= 12 && Number(hours) <= 48) ||
-      ![25, 50].includes(Number(seed))
-    )
+    if (args.length !== 3 || !(Number(hours) >= 12 && Number(hours) <= 48))
       throw new Error("Use 12–48 hours, 25 or 50 USDC and a question up to 64 bytes.");
     // Leave landing time inside the duration bounds at either edge.
-    const durationSecs = Math.max(43260, Math.min(172740, Math.round(Number(hours) * 3600)));
-    result = await client.send.createMarket({
-      name: title,
-      durationSecs,
-      depositUsdc: Number(seed),
-      initialPriceBps: 5000,
-    });
+    const durationSecs = Math.max(lengths.minSecs, Math.min(lengths.maxSecs, Math.round(Number(hours) * 3600)));
+    result = await createMarket(op, { title, durationSecs, seed: Number(seed) });
   } else {
     const [address, value] = args;
-    if (args.length !== 2) throw new Error("Supply the market address and amount or result.");
+    if (args.length !== 2) throw new Error("Supply the market address and amount.");
     const market = new PublicKey(address);
     const info = await client.fetchMarket(market);
     if (!info || !info.authority.equals(key.publicKey) || !mint.equals(info.collateralMint))
       throw new Error("Wrong market creator or currency.");
-    if (action === "fund") {
-      const n = Number(value);
-      if (!/^\d+(\.\d{1,6})?$/.test(value) || n <= 0 || !Number.isSafeInteger(Math.round(n * 1e6)))
-        throw new Error("Invalid funding amount.");
-      result = { signature: await client.send.depositLiquidity(market, n) };
-    } else {
-      if (!["yes", "no"].includes(value)) throw new Error("Resolve to yes or no.");
-      result = { signature: await client.send.resolveMarket(market, value) };
-    }
+    const n = Number(value);
+    if (!/^\d+(\.\d{1,6})?$/.test(value) || n <= 0 || !Number.isSafeInteger(Math.round(n * 1e6)))
+      throw new Error("Invalid funding amount.");
+    result = { signature: await client.send.depositLiquidity(market, n) };
   }
   console.log(
     JSON.stringify({ network, action, creator: key.publicKey.toBase58(), mint: mint.toBase58(), ...result }),
   );
-  if (action === "create") addToTable(network, result.marketPda.toString(), file, rpc);
 }
-module.exports = { tableCommand };
+module.exports = { connectOperator, createMarket, OperatorProvider, tableCommand };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);

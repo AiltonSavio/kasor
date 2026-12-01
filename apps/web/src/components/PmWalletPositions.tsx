@@ -9,14 +9,37 @@ import { type ClosedSides, closedPositionSides, type Holding, unlinkedHoldings }
 import { positionsFor } from "@/lib/pm/position";
 import { builder, marketClient } from "@/lib/pm/settings";
 import { PmPosition } from "./PmPosition";
+import { PositionRow } from "./PositionRow";
+import { usePmPosition } from "./usePmPosition";
+
+/** One holding as a row, with its own reading and claim. */
+function HoldingRow({ position }: { position: Holding & { owner: string } }) {
+  const { read, claim, busy, error, claimWinnings, canClaim } = usePmPosition(position);
+  return (
+    <PositionRow
+      title={position.title}
+      side={position.side}
+      read={read}
+      now={Math.floor(Date.now() / 1000)}
+      claim={claim}
+      busy={busy}
+      canClaim={canClaim}
+      error={error}
+      onClaim={claimWinnings}
+    />
+  );
+}
 
 export function PmWalletPositions({
   owner,
   onRead,
+  rows,
   payoutHere = true,
 }: {
   owner: string;
   onRead?: (result: { owner: string; closed: ClosedSides }) => void;
+  /** Show the holdings as compact rows under a "Your positions" heading (the Predictions page) instead of one section each. */
+  rows?: boolean;
   /** False beside an open Loan: winnings are taken with its Repay (ticket 46), never paid out on their own there. */
   payoutHere?: boolean;
 }) {
@@ -74,6 +97,19 @@ export function PmWalletPositions({
   if (result?.owner !== owner) return null;
   if (result.failed)
     return <p role="status">Other prediction positions could not be read from your wallet.</p>;
+  if (rows)
+    return result.holdings.length === 0 ? null : (
+      <section className="pos-section" aria-labelledby="pos-heading">
+        <h2 id="pos-heading" className="predict-heading">
+          Your positions
+        </h2>
+        <ul className="pos-list">
+          {result.holdings.map((h) => (
+            <HoldingRow key={h.market + h.side} position={{ ...h, owner }} />
+          ))}
+        </ul>
+      </section>
+    );
   return result.holdings.map((h) => (
     <PmPosition key={h.market + h.side} position={{ ...h, owner }} payoutHere={payoutHere} />
   ));

@@ -1,3 +1,4 @@
+import { PACK_FOIL } from "./pouch";
 import type { TearControl } from "./tear-control";
 
 /**
@@ -15,6 +16,9 @@ export function tearLineState(s: { tearable: boolean; tear: TearControl; torn: b
 /** A swipe or a tap may start the tear: the pack is paid for, and it is not already torn or tearing by itself. */
 export const canStartTear = (tearable: boolean, tear: TearControl, torn: boolean): boolean =>
   tearable && !torn && tear.mode !== "finish";
+
+/** Where the line starts and ends across the art: a little past the foil on both sides (Ailton, 2026-11-30). */
+export const TEAR_LINE_ENDS = { from: PACK_FOIL.left - 0.05, to: PACK_FOIL.right + 0.05 } as const;
 
 export const TEAR_LINE_FADE_IN_MS = 320;
 const FADE_OUT_MS = 90;

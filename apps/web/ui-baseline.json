@@ -15,6 +15,27 @@
       "waitFor": ".pm-markets .place-bet:not(:disabled)"
     },
     {
+      "name": "pm-markets",
+      "path": "/dev/screens/pm-markets"
+    },
+    {
+      "name": "pm-gap",
+      "path": "/dev/screens/pm-gap"
+    },
+    {
+      "name": "direct-bets",
+      "path": "/dev/screens/direct-bets"
+    },
+    {
+      "name": "direct-bets-chosen",
+      "path": "/dev/screens/direct-bets-chosen",
+      "waitFor": ".pb-ticket .place-bet:not(:disabled)"
+    },
+    {
+      "name": "direct-bets-empty",
+      "path": "/dev/screens/direct-bets-empty"
+    },
+    {
       "name": "predict-list",
       "path": "/dev/screens/predict-list"
     },
@@ -154,6 +175,10 @@
     {
       "name": "pack-page-offer",
       "path": "/dev/screens/pack-page-offer"
+    },
+    {
+      "name": "pouches",
+      "path": "/dev/screens/pouches"
     },
     {
       "name": "guide-1",
