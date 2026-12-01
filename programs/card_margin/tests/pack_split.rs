@@ -289,3 +289,174 @@ fn when_an_answer_stays_empty_each_holder_takes_back_exactly_their_own_price_onc
     assert_eq!(s.w.h.token_balance(&ana_token), 50 * USDC);
     assert_eq!(s.w.h.token_balance(&escrow_address(0)), 0);
 }
+
+// ---------------------------------------------------------------- the pack payment
+
+use card_margin::state::SplitState;
+use solana_sdk::instruction::Instruction;
+use solana_sdk::pubkey::Pubkey;
+
+fn try_pay(
+    s: &mut Splits,
+    signer: &Keypair,
+    pack: &Pack,
+    memo: &str,
+    expiry: i64,
+) -> Result<(), String> {
+    let message = pack_message(&signer.pubkey(), pack);
+    let ixs = s.payment(0, signer, message, memo, expiry);
+    s.w.h.send(&s.server, &[], &ixs)
+}
+
+#[test]
+fn the_server_pays_collector_crypt_for_a_pack_asked_for_by_the_split_and_backs_it_from_kasors_pool()
+{
+    let mut s = splits();
+    s.full(&PRICES);
+    s.pay(0).unwrap();
+    assert_eq!(s.w.h.token_balance(&s.treasury), 25 * USDC);
+    assert_eq!(s.w.h.token_balance(&escrow_address(0)), 0);
+    assert_eq!(
+        s.w.h.token_balance(&reserve_address(0)),
+        25 * USDC,
+        "every paid pot is backed"
+    );
+    assert_eq!(s.w.h.token_balance(&reimburse_pool()), 475 * USDC);
+    let split = pack_split(&s.w, 0);
+    assert_eq!(split.state, SplitState::Paid);
+    assert_eq!(&split.memo[..], MEMO.as_bytes());
+    assert_eq!(split.decide_deadline, NOW + 86_400);
+    assert_eq!(split_config(&s.w).in_flight, 25 * USDC);
+    refused(s.pay(0), "SplitNotFull", "paying twice");
+}
+
+#[test]
+fn a_payment_is_refused_unless_collector_crypt_signed_a_pack_asked_for_by_this_split_at_its_pot() {
+    let mut s = splits();
+    s.full(&PRICES);
+    let cc = s.cc.insecure_clone();
+    let genuine = s.pack_for(0);
+    let mallory = Keypair::new();
+    refused(
+        try_pay(&mut s, &mallory, &genuine, MEMO, NOW + 600),
+        "NotCcSigned",
+        "a message Mallory signed",
+    );
+    let for_mallory = Pack {
+        requester: mallory.pubkey(),
+        ..s.pack_for(0)
+    };
+    refused(
+        try_pay(&mut s, &cc, &for_mallory, MEMO, NOW + 600),
+        "PackNotForSplit",
+        "a pack asked for by another wallet",
+    );
+    let cheaper = Pack {
+        amount: 24 * USDC,
+        ..s.pack_for(0)
+    };
+    refused(
+        try_pay(&mut s, &cc, &cheaper, MEMO, NOW + 600),
+        "PackAmountMismatch",
+        "a pack priced below the pot",
+    );
+    let elsewhere = Pubkey::new_unique();
+    set_token_account(
+        &mut s.w.h.svm,
+        &elsewhere,
+        &pk(USDC_MINT),
+        &Pubkey::new_unique(),
+        0,
+    );
+    let other_treasury = Pack {
+        destination: elsewhere,
+        ..s.pack_for(0)
+    };
+    refused(
+        try_pay(&mut s, &cc, &other_treasury, MEMO, NOW + 600),
+        "PackWrongTreasury",
+        "another treasury",
+    );
+    let other_memo = "cc-00000000-0000-0000-0000-000000000000:open";
+    refused(
+        try_pay(&mut s, &cc, &genuine, other_memo, NOW + 600),
+        "MemoMismatch",
+        "the transaction's memo is another pack's",
+    );
+    refused(
+        try_pay(&mut s, &cc, &genuine, MEMO, NOW),
+        "ReservationExpired",
+        "an expired reservation",
+    );
+
+    let mut ixs = s.payment(
+        0,
+        &cc,
+        pack_message(&cc.pubkey(), &genuine),
+        MEMO,
+        NOW + 600,
+    );
+    let extra: Instruction = solana_sdk::system_instruction::transfer(
+        &s.server.pubkey(),
+        &Pubkey::new_unique(),
+        1_000_000,
+    );
+    ixs.insert(1, extra);
+    refused(
+        s.w.h.send(&s.server, &[], &ixs),
+        "UnexpectedInstruction",
+        "an instruction a payment may not hold",
+    );
+
+    assert_eq!(
+        s.w.h.token_balance(&escrow_address(0)),
+        25 * USDC,
+        "no refusal moved the pot"
+    );
+    assert_eq!(s.w.h.token_balance(&s.treasury), 0);
+}
+
+#[test]
+fn a_payment_is_refused_before_the_split_is_full_after_its_buy_window_above_the_cap_or_by_a_rotated_server(
+) {
+    let mut s = splits();
+    let (ana, _) = stranger(&mut s.w, 50 * USDC);
+    s.open(&ana, &PRICES, 0).unwrap();
+    refused(s.pay(0), "SplitNotFull", "an answer still empty");
+
+    let mut s = splits();
+    s.full(&PRICES);
+    s.w.h.set_time(NOW + 601);
+    let cc = s.cc.insecure_clone();
+    let genuine = s.pack_for(0);
+    refused(
+        try_pay(&mut s, &cc, &genuine, MEMO, NOW + 1_200),
+        "BuyClosed",
+        "after the buy window",
+    );
+
+    let mut s = splits();
+    s.full(&PRICES);
+    let mut low_cap = settings_with(&s.server.pubkey(), &s.cc.pubkey(), &s.treasury);
+    low_cap.in_flight_cap = 20 * USDC;
+    s.w.h
+        .send(
+            &s.w.admin,
+            &[],
+            &[set_split_config_ix(&s.w.admin.pubkey(), low_cap, false)],
+        )
+        .unwrap();
+    refused(s.pay(0), "InFlightCapReached", "a $25 pot above a $20 cap");
+
+    let mut s = splits();
+    s.full(&PRICES);
+    let rotated = settings_with(&Pubkey::new_unique(), &s.cc.pubkey(), &s.treasury);
+    s.w.h
+        .send(
+            &s.w.admin,
+            &[],
+            &[set_split_config_ix(&s.w.admin.pubkey(), rotated, false)],
+        )
+        .unwrap();
+    refused(s.pay(0), "NotSplitServer", "a server key rotated away");
+}

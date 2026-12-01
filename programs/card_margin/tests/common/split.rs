@@ -26,11 +26,35 @@ pub fn escrow_address(id: u64) -> Pubkey {
     get_associated_token_address(&split_address(id), &pk(USDC_MINT))
 }
 
+pub fn reserve_address(id: u64) -> Pubkey {
+    Pubkey::find_program_address(
+        &[b"split_reserve", split_address(id).as_ref()],
+        &card_margin::ID,
+    )
+    .0
+}
+
+pub fn reimburse_authority() -> Pubkey {
+    Pubkey::find_program_address(&[b"reimburse_pool"], &card_margin::ID).0
+}
+
+pub fn reimburse_pool() -> Pubkey {
+    get_associated_token_address(&reimburse_authority(), &pk(USDC_MINT))
+}
+
 pub fn settings(server: &Pubkey) -> SplitSettings {
+    settings_with(server, &Pubkey::new_unique(), &Pubkey::new_unique())
+}
+
+pub fn settings_with(
+    server: &Pubkey,
+    cc_fee_payer: &Pubkey,
+    cc_treasury: &Pubkey,
+) -> SplitSettings {
     SplitSettings {
         server: *server,
-        cc_treasury: Pubkey::new_unique(),
-        cc_fee_payer: Pubkey::new_unique(),
+        cc_treasury: *cc_treasury,
+        cc_fee_payer: *cc_fee_payer,
         in_flight_cap: 250 * USDC,
         max_pot: 250 * USDC,
         join_secs: 1_800,
@@ -46,6 +70,11 @@ pub fn init_split_config_ix(admin: &Pubkey, settings: SplitSettings) -> Instruct
             admin: *admin,
             config: config_address(),
             split_config: split_config_address(),
+            reimburse_authority: reimburse_authority(),
+            reimburse_pool: reimburse_pool(),
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
             system_program: system_program::ID,
         }
         .to_account_metas(None),
@@ -82,6 +111,7 @@ pub fn open_split_ix(
             split_config: split_config_address(),
             split: split_address(split_id),
             escrow: escrow_address(split_id),
+            reserve: reserve_address(split_id),
             opener_token: get_associated_token_address(opener, &pk(USDC_MINT)),
             usdc_mint: pk(USDC_MINT),
             token_program: anchor_spl::token::ID,
@@ -164,25 +194,166 @@ pub fn pack_split(w: &World, id: u64) -> PackSplit {
     PackSplit::try_deserialize(&mut data.as_slice()).unwrap()
 }
 
-/// A Config, split settings and Kasor's server key, ready for splits.
+/// A Config, split settings, Kasor's server key, a stand-in for Collector Crypt's pack signer and treasury, and a
+/// reimbursement pool holding 500 USDC.
 pub struct Splits {
     pub w: World,
     pub server: Keypair,
+    pub cc: Keypair,
+    pub treasury: Pubkey,
 }
 
 pub fn splits() -> Splits {
     let mut w = initialized();
     let server = Keypair::new();
-    w.h.send(
-        &w.admin,
+    w.h.fund(&server.pubkey(), 1_000_000_000);
+    let cc = Keypair::new();
+    let treasury = Pubkey::new_unique();
+    set_token_account(
+        &mut w.h.svm,
+        &treasury,
+        &pk(USDC_MINT),
+        &Pubkey::new_unique(),
+        0,
+    );
+    let ix = init_split_config_ix(
+        &w.admin.pubkey(),
+        settings_with(&server.pubkey(), &cc.pubkey(), &treasury),
+    );
+    w.h.send(&w.admin, &[], &[ix]).unwrap();
+    set_token_account(
+        &mut w.h.svm,
+        &reimburse_pool(),
+        &pk(USDC_MINT),
+        &reimburse_authority(),
+        500 * USDC,
+    );
+    Splits {
+        w,
+        server,
+        cc,
+        treasury,
+    }
+}
+
+/// The parts of a pack message a test can change.
+pub struct Pack {
+    pub requester: Pubkey,
+    pub source: Pubkey,
+    pub destination: Pubkey,
+    pub amount: u64,
+    pub memo: String,
+}
+
+pub const MEMO: &str = "cc-feb28506-fe78-40da-a860-5a68db409316:open";
+
+/// A legacy message shaped as Collector Crypt builds one for a pack: compute budget, the memo, a transferChecked from the
+/// requester to the treasury, compute budget; the fee payer signs first and the requester second.
+pub fn pack_message(fee_payer: &Pubkey, p: &Pack) -> Vec<u8> {
+    use solana_sdk::compute_budget::ComputeBudgetInstruction;
+    let transfer = anchor_spl::token::spl_token::instruction::transfer_checked(
+        &anchor_spl::token::ID,
+        &p.source,
+        &pk(USDC_MINT),
+        &p.destination,
+        &p.requester,
         &[],
-        &[init_split_config_ix(
-            &w.admin.pubkey(),
-            settings(&server.pubkey()),
-        )],
+        p.amount,
+        6,
     )
     .unwrap();
-    Splits { w, server }
+    let memo = Instruction {
+        program_id: card_margin::pack_message::MEMO_PROGRAM,
+        accounts: vec![],
+        data: p.memo.as_bytes().to_vec(),
+    };
+    solana_sdk::message::Message::new(
+        &[
+            ComputeBudgetInstruction::set_compute_unit_limit(50_000),
+            memo,
+            transfer,
+            ComputeBudgetInstruction::set_compute_unit_price(1_000),
+        ],
+        Some(fee_payer),
+    )
+    .serialize()
+}
+
+pub fn pay_pack_ix(server: &Pubkey, split_id: u64, treasury: &Pubkey, expiry: i64) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::PayPack {
+            server: *server,
+            split: split_address(split_id),
+            split_config: split_config_address(),
+            config: config_address(),
+            escrow: escrow_address(split_id),
+            reserve: reserve_address(split_id),
+            reimburse_authority: reimburse_authority(),
+            reimburse_pool: reimburse_pool(),
+            cc_treasury: *treasury,
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+            instructions: solana_sdk::sysvar::instructions::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::PayPack { expiry }.data(),
+    }
+}
+
+impl Splits {
+    /// The pack message Collector Crypt would sign for split `id`, unchanged.
+    pub fn pack_for(&self, id: u64) -> Pack {
+        Pack {
+            requester: split_address(id),
+            source: escrow_address(id),
+            destination: self.treasury,
+            amount: pack_split(&self.w, id).pot,
+            memo: MEMO.to_string(),
+        }
+    }
+
+    /// The whole payment: compute budget, the Ed25519 verification of `message` signed by `signer`, the memo, `pay_pack`.
+    pub fn payment(
+        &self,
+        id: u64,
+        signer: &Keypair,
+        message: Vec<u8>,
+        memo: &str,
+        expiry: i64,
+    ) -> Vec<Instruction> {
+        let signature: [u8; 64] = signer.sign_message(&message).as_ref().try_into().unwrap();
+        vec![
+            compute_budget_ix(400_000),
+            Ed25519Spec::standard(signer.pubkey(), signature, message).instruction(),
+            Instruction {
+                program_id: card_margin::pack_message::MEMO_PROGRAM,
+                accounts: vec![],
+                data: memo.as_bytes().to_vec(),
+            },
+            pay_pack_ix(&self.server.pubkey(), id, &self.treasury, expiry),
+        ]
+    }
+
+    /// Pays split `id`'s pack with a genuine pack message.
+    pub fn pay(&mut self, id: u64) -> Result<(), String> {
+        let message = pack_message(&self.cc.pubkey(), &self.pack_for(id));
+        let ixs = self.payment(id, &self.cc, message, MEMO, NOW + 600);
+        self.w.h.send(&self.server, &[], &ixs)
+    }
+
+    /// Fills split 0: Ana on answer 0, then one more Player per answer.
+    pub fn full(&mut self, prices: &[u64]) -> Vec<Keypair> {
+        let (ana, _) = stranger(&mut self.w, 50 * USDC);
+        self.open(&ana, prices, 0).unwrap();
+        let mut players = vec![ana];
+        for (answer, price) in prices.iter().enumerate().skip(1) {
+            let (p, _) = stranger(&mut self.w, 50 * USDC);
+            self.join(&p, answer as u8, *price).unwrap();
+            players.push(p);
+        }
+        players
+    }
 }
 
 impl Splits {

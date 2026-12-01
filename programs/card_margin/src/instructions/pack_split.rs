@@ -4,7 +4,8 @@
 use crate::errors::CardMarginError;
 use crate::state::{
     Config, PackSplit, SplitAnswer, SplitConfig, SplitSettings, SplitState, CONFIG_SEED,
-    MAX_SPLIT_ANSWERS, PACK_SPLIT_SEED, SPLIT_CONFIG_SEED, SPLIT_VERSION,
+    MAX_SPLIT_ANSWERS, PACK_SPLIT_SEED, REIMBURSE_SEED, SPLIT_CONFIG_SEED, SPLIT_RESERVE_SEED,
+    SPLIT_VERSION,
 };
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken};
@@ -20,6 +21,21 @@ pub struct InitSplitConfig<'info> {
     pub config: Box<Account<'info, Config>>,
     #[account(init, payer = admin, space = 8 + SplitConfig::INIT_SPACE, seeds = [SPLIT_CONFIG_SEED], bump)]
     pub split_config: Box<Account<'info, SplitConfig>>,
+    /// CHECK: a PDA with no data; it only signs for the reimbursement pool.
+    #[account(seeds = [REIMBURSE_SEED], bump)]
+    pub reimburse_authority: UncheckedAccount<'info>,
+    /// Kasor's reimbursement pool, funded by the admin with plain transfers.
+    #[account(
+        init,
+        payer = admin,
+        associated_token::mint = usdc_mint,
+        associated_token::authority = reimburse_authority,
+    )]
+    pub reimburse_pool: Box<Account<'info, TokenAccount>>,
+    #[account(address = config.usdc_mint @ CardMarginError::WrongMint)]
+    pub usdc_mint: Box<Account<'info, Mint>>,
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
 }
 
@@ -86,6 +102,16 @@ pub struct OpenSplit<'info> {
     pub split: Box<Account<'info, PackSplit>>,
     #[account(init, payer = opener, associated_token::mint = usdc_mint, associated_token::authority = split)]
     pub escrow: Box<Account<'info, TokenAccount>>,
+    /// Where Kasor's pool backs the pot once the pack is paid for; the opener pays its rent with the split's.
+    #[account(
+        init,
+        payer = opener,
+        seeds = [SPLIT_RESERVE_SEED, split.key().as_ref()],
+        bump,
+        token::mint = usdc_mint,
+        token::authority = split,
+    )]
+    pub reserve: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = usdc_mint, token::authority = opener)]
     pub opener_token: Box<Account<'info, TokenAccount>>,
     #[account(address = config.usdc_mint @ CardMarginError::WrongMint)]

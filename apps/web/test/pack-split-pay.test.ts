@@ -27,6 +27,7 @@ describe("a Pack Split's pack payment", () => {
           split: key(),
           escrow: key(),
           reserve: key(),
+          reimburseAuthority: key(),
           reimbursePool: key(),
           ccTreasury: key(),
           usdcMint: key(),

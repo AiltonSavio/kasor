@@ -5,6 +5,7 @@ pub mod engine;
 pub mod errors;
 pub mod events;
 pub mod instructions;
+pub mod pack_message;
 pub mod pnft_asset;
 pub mod quote;
 pub mod rules;
@@ -192,5 +193,9 @@ pub mod card_margin {
 
     pub fn refund_stake(ctx: Context<RefundStake>, answer: u8) -> Result<()> {
         instructions::pack_split::refund_stake_handler(ctx, answer)
+    }
+
+    pub fn pay_pack(ctx: Context<PayPack>, expiry: i64) -> Result<()> {
+        instructions::pay_pack::pay_pack_handler(ctx, expiry)
     }
 }

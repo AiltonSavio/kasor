@@ -39,12 +39,12 @@ memo: ReadonlyUint8Array; card: Address | HasAddress; trueAnswer: number;  };
 
 /** Gets the encoder for {@link PackSplitArgs} account data. */
 export function getPackSplitEncoder(): FixedSizeEncoder<PackSplitArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['splitId', getU64Encoder()], ['opener', getAddressEncoder()], ['machine', fixEncoderSize(getBytesEncoder(), 32)], ['buybackBps', getU16Encoder()], ['question', fixEncoderSize(getBytesEncoder(), 32)], ['pot', getU64Encoder()], ['answerCount', getU8Encoder()], ['answers', getArrayEncoder(getSplitAnswerEncoder(), { size: 6 })], ['server', getAddressEncoder()], ['ccTreasury', getAddressEncoder()], ['ccFeePayer', getAddressEncoder()], ['buySecs', getI64Encoder()], ['decideSecs', getI64Encoder()], ['joinDeadline', getI64Encoder()], ['buyDeadline', getI64Encoder()], ['decideDeadline', getI64Encoder()], ['state', getSplitStateEncoder()], ['memo', fixEncoderSize(getBytesEncoder(), 40)], ['card', getAddressEncoder()], ['trueAnswer', getU8Encoder()]]), (value) => ({ ...value, discriminator: PACK_SPLIT_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['splitId', getU64Encoder()], ['opener', getAddressEncoder()], ['machine', fixEncoderSize(getBytesEncoder(), 32)], ['buybackBps', getU16Encoder()], ['question', fixEncoderSize(getBytesEncoder(), 32)], ['pot', getU64Encoder()], ['answerCount', getU8Encoder()], ['answers', getArrayEncoder(getSplitAnswerEncoder(), { size: 6 })], ['server', getAddressEncoder()], ['ccTreasury', getAddressEncoder()], ['ccFeePayer', getAddressEncoder()], ['buySecs', getI64Encoder()], ['decideSecs', getI64Encoder()], ['joinDeadline', getI64Encoder()], ['buyDeadline', getI64Encoder()], ['decideDeadline', getI64Encoder()], ['state', getSplitStateEncoder()], ['memo', fixEncoderSize(getBytesEncoder(), 44)], ['card', getAddressEncoder()], ['trueAnswer', getU8Encoder()]]), (value) => ({ ...value, discriminator: PACK_SPLIT_DISCRIMINATOR }));
 }
 
 /** Gets the decoder for {@link PackSplit} account data. */
 export function getPackSplitDecoder(): FixedSizeDecoder<PackSplit> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['splitId', getU64Decoder()], ['opener', getAddressDecoder()], ['machine', fixDecoderSize(getBytesDecoder(), 32)], ['buybackBps', getU16Decoder()], ['question', fixDecoderSize(getBytesDecoder(), 32)], ['pot', getU64Decoder()], ['answerCount', getU8Decoder()], ['answers', getArrayDecoder(getSplitAnswerDecoder(), { size: 6 })], ['server', getAddressDecoder()], ['ccTreasury', getAddressDecoder()], ['ccFeePayer', getAddressDecoder()], ['buySecs', getI64Decoder()], ['decideSecs', getI64Decoder()], ['joinDeadline', getI64Decoder()], ['buyDeadline', getI64Decoder()], ['decideDeadline', getI64Decoder()], ['state', getSplitStateDecoder()], ['memo', fixDecoderSize(getBytesDecoder(), 40)], ['card', getAddressDecoder()], ['trueAnswer', getU8Decoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['splitId', getU64Decoder()], ['opener', getAddressDecoder()], ['machine', fixDecoderSize(getBytesDecoder(), 32)], ['buybackBps', getU16Decoder()], ['question', fixDecoderSize(getBytesDecoder(), 32)], ['pot', getU64Decoder()], ['answerCount', getU8Decoder()], ['answers', getArrayDecoder(getSplitAnswerDecoder(), { size: 6 })], ['server', getAddressDecoder()], ['ccTreasury', getAddressDecoder()], ['ccFeePayer', getAddressDecoder()], ['buySecs', getI64Decoder()], ['decideSecs', getI64Decoder()], ['joinDeadline', getI64Decoder()], ['buyDeadline', getI64Decoder()], ['decideDeadline', getI64Decoder()], ['state', getSplitStateDecoder()], ['memo', fixDecoderSize(getBytesDecoder(), 44)], ['card', getAddressDecoder()], ['trueAnswer', getU8Decoder()]]);
 }
 
 /** Gets the codec for {@link PackSplit} account data. */
@@ -97,5 +97,5 @@ export async function fetchAllMaybePackSplit(
 }
 
 export function getPackSplitSize(): number {
-  return 581;
+  return 585;
 }

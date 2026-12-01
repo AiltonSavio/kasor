@@ -24,6 +24,8 @@ export type PayPackAccounts = {
   split: PublicKey;
   escrow: PublicKey;
   reserve: PublicKey;
+  /** The PDA `["reimburse_pool"]` that signs for Kasor's reimbursement pool. */
+  reimburseAuthority: PublicKey;
   /** Kasor's reimbursement pool: a program-owned USDC account the program draws each split's reserve from. */
   reimbursePool: PublicKey;
   ccTreasury: PublicKey;
@@ -34,6 +36,7 @@ export type PayPackAccounts = {
 export const sharedAddresses = (a: PayPackAccounts): PublicKey[] => [
   a.config,
   a.splitConfig,
+  a.reimburseAuthority,
   a.reimbursePool,
   a.ccTreasury,
   a.usdcMint,
@@ -86,6 +89,7 @@ export function payPackTransaction(input: {
       r(a.config),
       w(a.escrow),
       w(a.reserve),
+      r(a.reimburseAuthority),
       w(a.reimbursePool),
       w(a.ccTreasury),
       r(a.usdcMint),

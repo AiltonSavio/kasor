@@ -219,6 +219,10 @@ mod version_tests {
 
 pub const SPLIT_CONFIG_SEED: &[u8] = b"split_config";
 pub const PACK_SPLIT_SEED: &[u8] = b"pack_split";
+/// Each split's reserve: the USDC set aside from Kasor's pool when its pack is paid for, so a reimbursement is always backed.
+pub const SPLIT_RESERVE_SEED: &[u8] = b"split_reserve";
+/// The authority of Kasor's reimbursement pool, the USDC the admin keeps to back paid packs.
+pub const REIMBURSE_SEED: &[u8] = b"reimburse_pool";
 pub const SPLIT_VERSION: u8 = 1;
 pub const MAX_SPLIT_ANSWERS: usize = 6;
 pub const HARD_MAX_SPLIT_POT: u64 = 5_000 * USDC;
@@ -344,7 +348,7 @@ pub struct PackSplit {
     pub decide_deadline: i64,
     pub state: SplitState,
     /// The pack's memo once it is paid for (`cc-<uuid>:open`).
-    pub memo: [u8; 40],
+    pub memo: [u8; 44],
     pub card: Pubkey,
     pub true_answer: u8,
 }

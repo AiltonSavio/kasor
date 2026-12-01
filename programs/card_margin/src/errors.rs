@@ -200,4 +200,28 @@ pub enum CardMarginError {
     NotTheHolder,
     #[msg("Nobody holds that answer")]
     AnswerNotHeld,
+    #[msg("The pack message is not exactly a Collector Crypt pack payment")]
+    PackMalformed,
+    #[msg("Every answer must be held before the pack is bought")]
+    SplitNotFull,
+    #[msg("The time to buy this split's pack has passed")]
+    BuyClosed,
+    #[msg("The pack's reservation has expired")]
+    ReservationExpired,
+    #[msg("Paying for this pack would put more USDC in flight than the cap allows")]
+    InFlightCapReached,
+    #[msg("The pack message is not signed by Collector Crypt's pack signer")]
+    NotCcSigned,
+    #[msg("The pack was not asked for by this split, or is not paid from its escrow")]
+    PackNotForSplit,
+    #[msg("The pack is not paid to this split's Collector Crypt treasury")]
+    PackWrongTreasury,
+    #[msg("The pack's price is not the split's pot")]
+    PackAmountMismatch,
+    #[msg("The transaction's memo is not the pack's memo")]
+    MemoMismatch,
+    #[msg("The pack payment's transaction holds an instruction it may not")]
+    UnexpectedInstruction,
+    #[msg("This instruction must be called directly by the transaction")]
+    NotTopLevel,
 }

@@ -1253,6 +1253,136 @@
           }
         },
         {
+          "name": "reimburse_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  105,
+                  109,
+                  98,
+                  117,
+                  114,
+                  115,
+                  101,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "reimburse_pool",
+          "docs": [
+            "Kasor's reimbursement pool, funded by the admin with plain transfers."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "reimburse_authority"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -1713,6 +1843,39 @@
           }
         },
         {
+          "name": "reserve",
+          "docs": [
+            "Where Kasor's pool backs the pot once the pack is paid for; the opener pays its rent with the split's."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
           "name": "opener_token",
           "writable": true
         },
@@ -1768,6 +1931,181 @@
         {
           "name": "answer",
           "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "pay_pack",
+      "discriminator": [
+        167,
+        1,
+        67,
+        121,
+        177,
+        225,
+        211,
+        80
+      ],
+      "accounts": [
+        {
+          "name": "server",
+          "signer": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reimburse_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  105,
+                  109,
+                  98,
+                  117,
+                  114,
+                  115,
+                  101,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "reimburse_pool",
+          "writable": true
+        },
+        {
+          "name": "cc_treasury",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expiry",
+          "type": "i64"
         }
       ]
     },
@@ -3577,6 +3915,66 @@
       "code": 6097,
       "name": "AnswerNotHeld",
       "msg": "Nobody holds that answer"
+    },
+    {
+      "code": 6098,
+      "name": "PackMalformed",
+      "msg": "The pack message is not exactly a Collector Crypt pack payment"
+    },
+    {
+      "code": 6099,
+      "name": "SplitNotFull",
+      "msg": "Every answer must be held before the pack is bought"
+    },
+    {
+      "code": 6100,
+      "name": "BuyClosed",
+      "msg": "The time to buy this split's pack has passed"
+    },
+    {
+      "code": 6101,
+      "name": "ReservationExpired",
+      "msg": "The pack's reservation has expired"
+    },
+    {
+      "code": 6102,
+      "name": "InFlightCapReached",
+      "msg": "Paying for this pack would put more USDC in flight than the cap allows"
+    },
+    {
+      "code": 6103,
+      "name": "NotCcSigned",
+      "msg": "The pack message is not signed by Collector Crypt's pack signer"
+    },
+    {
+      "code": 6104,
+      "name": "PackNotForSplit",
+      "msg": "The pack was not asked for by this split, or is not paid from its escrow"
+    },
+    {
+      "code": 6105,
+      "name": "PackWrongTreasury",
+      "msg": "The pack is not paid to this split's Collector Crypt treasury"
+    },
+    {
+      "code": 6106,
+      "name": "PackAmountMismatch",
+      "msg": "The pack's price is not the split's pot"
+    },
+    {
+      "code": 6107,
+      "name": "MemoMismatch",
+      "msg": "The transaction's memo is not the pack's memo"
+    },
+    {
+      "code": 6108,
+      "name": "UnexpectedInstruction",
+      "msg": "The pack payment's transaction holds an instruction it may not"
+    },
+    {
+      "code": 6109,
+      "name": "NotTopLevel",
+      "msg": "This instruction must be called directly by the transaction"
     }
   ],
   "types": [
@@ -4052,7 +4450,7 @@
             "type": {
               "array": [
                 "u8",
-                40
+                44
               ]
             }
           },

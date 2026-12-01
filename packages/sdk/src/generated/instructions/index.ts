@@ -20,6 +20,7 @@ export * from './initSplitConfig';
 export * from './joinSplit';
 export * from './migrateConfig';
 export * from './openSplit';
+export * from './payPack';
 export * from './reclaim';
 export * from './reclaimPnft';
 export * from './refundStake';

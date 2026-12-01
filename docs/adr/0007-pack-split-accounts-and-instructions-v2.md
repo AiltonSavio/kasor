@@ -103,9 +103,9 @@ It does not bound which holder a confirmed answer sends a Card to. A dishonest o
 - signatures from the server and from a separate fee payer.
 
 Sizes:
-- **1,076 bytes** with one shared address lookup table, 156 bytes under the 1,232-byte limit (`test/pack-split-pay.test.ts`);
-- **1,259 bytes** without the table, 27 over the limit.
+- **1,078 bytes** with one shared address lookup table, 154 bytes under the 1,232-byte limit (`test/pack-split-pay.test.ts`; remeasured after the pool's authority joined the accounts);
+- **1,292 bytes** without the table, 60 over the limit.
 
-So the payment needs the table. The table holds every account that splits share: the Config, the SplitConfig, the reimbursement pool, Collector Crypt's treasury, the USDC mint, the Token program and the instructions sysvar. The split's own accounts (the split, its escrow, its reserve) and the invoked programs stay as plain accounts in the transaction.
+So the payment needs the table. The table holds every account that splits share: the Config, the SplitConfig, the reimbursement pool and its authority, Collector Crypt's treasury, the USDC mint, the Token program and the instructions sysvar. The split's own accounts (the split, its escrow, its reserve) and the invoked programs stay as plain accounts in the transaction.
 
 **The reimbursement pool is program-owned.** It is a USDC account whose authority is a program PDA, `["reimburse_pool"]`, funded by Kasor's admin. `pay_pack` then moves each split's reserve from it with the PDA's seeds, and no reimburser signature has to fit in the payment.

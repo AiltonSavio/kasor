@@ -6,9 +6,9 @@
  * @see https://github.com/codama-idl/codama
  */
 
-import { combineCodec, fixDecoderSize, fixEncoderSize, getBytesDecoder, getBytesEncoder, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
-import { getAccountMetaFactory, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
-import { findConfigPda, findSplitConfigPda } from '../pdas';
+import { combineCodec, fixDecoderSize, fixEncoderSize, getAddressEncoder, getBytesDecoder, getBytesEncoder, getProgramDerivedAddress, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
+import { getAccountMetaFactory, getAddressFromResolvedInstructionAccount, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
+import { findConfigPda, findReimburseAuthorityPda, findSplitConfigPda } from '../pdas';
 import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
 import { getSplitSettingsDecoder, getSplitSettingsEncoder, type SplitSettings, type SplitSettingsArgs } from '../types';
 
@@ -16,8 +16,8 @@ export const INIT_SPLIT_CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Arra
 
 export function getInitSplitConfigDiscriminatorBytes(): ReadonlyUint8Array { return fixEncoderSize(getBytesEncoder(), 8).encode(INIT_SPLIT_CONFIG_DISCRIMINATOR); }
 
-export type InitSplitConfigInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountSplitConfig extends string | AccountMeta<string> = string, TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111", TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
-Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountAdmin extends string ? WritableSignerAccount<TAccountAdmin> & AccountSignerMeta<TAccountAdmin> : TAccountAdmin, TAccountConfig extends string ? ReadonlyAccount<TAccountConfig> : TAccountConfig, TAccountSplitConfig extends string ? WritableAccount<TAccountSplitConfig> : TAccountSplitConfig, TAccountSystemProgram extends string ? ReadonlyAccount<TAccountSystemProgram> : TAccountSystemProgram, ...TRemainingAccounts]>;
+export type InitSplitConfigInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountSplitConfig extends string | AccountMeta<string> = string, TAccountReimburseAuthority extends string | AccountMeta<string> = string, TAccountReimbursePool extends string | AccountMeta<string> = string, TAccountUsdcMint extends string | AccountMeta<string> = string, TAccountTokenProgram extends string | AccountMeta<string> = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", TAccountAssociatedTokenProgram extends string | AccountMeta<string> = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111", TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
+Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountAdmin extends string ? WritableSignerAccount<TAccountAdmin> & AccountSignerMeta<TAccountAdmin> : TAccountAdmin, TAccountConfig extends string ? ReadonlyAccount<TAccountConfig> : TAccountConfig, TAccountSplitConfig extends string ? WritableAccount<TAccountSplitConfig> : TAccountSplitConfig, TAccountReimburseAuthority extends string ? ReadonlyAccount<TAccountReimburseAuthority> : TAccountReimburseAuthority, TAccountReimbursePool extends string ? WritableAccount<TAccountReimbursePool> : TAccountReimbursePool, TAccountUsdcMint extends string ? ReadonlyAccount<TAccountUsdcMint> : TAccountUsdcMint, TAccountTokenProgram extends string ? ReadonlyAccount<TAccountTokenProgram> : TAccountTokenProgram, TAccountAssociatedTokenProgram extends string ? ReadonlyAccount<TAccountAssociatedTokenProgram> : TAccountAssociatedTokenProgram, TAccountSystemProgram extends string ? ReadonlyAccount<TAccountSystemProgram> : TAccountSystemProgram, ...TRemainingAccounts]>;
 
 export type InitSplitConfigInstructionData = { discriminator: ReadonlyUint8Array; settings: SplitSettings;  };
 
@@ -35,15 +35,21 @@ export function getInitSplitConfigInstructionDataCodec(): FixedSizeCodec<InitSpl
     return combineCodec(getInitSplitConfigInstructionDataEncoder(), getInitSplitConfigInstructionDataDecoder());
 }
 
-export type InitSplitConfigAsyncInput<TAccountAdmin extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput> =  {
+export type InitSplitConfigAsyncInput<TAccountAdmin extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput = InstructionAccountInput, TAccountReimburseAuthority extends InstructionAccountInput = InstructionAccountInput, TAccountReimbursePool extends InstructionAccountInput = InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput> =  {
   admin: TAccountAdmin;
 config?: TAccountConfig;
 splitConfig?: TAccountSplitConfig;
+reimburseAuthority?: TAccountReimburseAuthority;
+/** Kasor's reimbursement pool, funded by the admin with plain transfers. */
+reimbursePool?: TAccountReimbursePool;
+usdcMint: TAccountUsdcMint;
+tokenProgram?: TAccountTokenProgram;
+associatedTokenProgram?: TAccountAssociatedTokenProgram;
 systemProgram?: TAccountSystemProgram;
 settings: InitSplitConfigInstructionDataArgs["settings"];
 }
 
-export async function getInitSplitConfigInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: InitSplitConfigAsyncInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig, TAccountSystemProgram>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>>> {
+export async function getInitSplitConfigInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TAccountReimburseAuthority extends InstructionAccountInput, TAccountReimbursePool extends InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput, TAccountAssociatedTokenProgram extends InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: InitSplitConfigAsyncInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig, TAccountReimburseAuthority, TAccountReimbursePool, TAccountUsdcMint, TAccountTokenProgram, TAccountAssociatedTokenProgram, TAccountSystemProgram>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountReimburseAuthority, InstructionAccountInputAddress<TAccountReimburseAuthority>>, ResolvedInstructionAccountMeta<TAccountReimbursePool, InstructionAccountInputAddress<TAccountReimbursePool>>, ResolvedInstructionAccountMeta<TAccountUsdcMint, InstructionAccountInputAddress<TAccountUsdcMint>>, ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>, ResolvedInstructionAccountMeta<TAccountAssociatedTokenProgram, InstructionAccountInputAddress<TAccountAssociatedTokenProgram>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>>> {
   // Program address.
 const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
@@ -52,7 +58,7 @@ const programAddress = typeof programAddressInput === 'string' ? programAddressI
 const getAccountMeta = getAccountMetaFactory(programAddress, 'programId');
 
  // Original accounts.
-const originalAccounts = { admin: { value: input.admin ?? null, isSigner: true, isWritable: true }, config: { value: input.config ?? null, isSigner: false, isWritable: false }, splitConfig: { value: input.splitConfig ?? null, isSigner: false, isWritable: true }, systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false } }
+const originalAccounts = { admin: { value: input.admin ?? null, isSigner: true, isWritable: true }, config: { value: input.config ?? null, isSigner: false, isWritable: false }, splitConfig: { value: input.splitConfig ?? null, isSigner: false, isWritable: true }, reimburseAuthority: { value: input.reimburseAuthority ?? null, isSigner: false, isWritable: false }, reimbursePool: { value: input.reimbursePool ?? null, isSigner: false, isWritable: true }, usdcMint: { value: input.usdcMint ?? null, isSigner: false, isWritable: false }, tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false }, associatedTokenProgram: { value: input.associatedTokenProgram ?? null, isSigner: false, isWritable: false }, systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false } }
 const accounts = originalAccounts as Record<keyof typeof originalAccounts, ResolvedInstructionAccount>;
 
 
@@ -67,22 +73,40 @@ accounts.config.value = await findConfigPda({ programAddress });
 if (!accounts.splitConfig.value) {
 accounts.splitConfig.value = await findSplitConfigPda({ programAddress });
 }
+if (!accounts.reimburseAuthority.value) {
+accounts.reimburseAuthority.value = await findReimburseAuthorityPda({ programAddress });
+}
+if (!accounts.reimbursePool.value) {
+accounts.reimbursePool.value = await getProgramDerivedAddress({ programAddress: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address<"ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL">, seeds: [getAddressEncoder().encode(getAddressFromResolvedInstructionAccount("reimburseAuthority", accounts.reimburseAuthority.value)), getBytesEncoder().encode(new Uint8Array([6, 221, 246, 225, 215, 101, 161, 147, 217, 203, 225, 70, 206, 235, 121, 172, 28, 180, 133, 237, 95, 91, 55, 145, 58, 140, 245, 133, 126, 255, 0, 169])), getAddressEncoder().encode(getAddressFromResolvedInstructionAccount("usdcMint", accounts.usdcMint.value))] });
+}
+if (!accounts.tokenProgram.value) {
+accounts.tokenProgram.value = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
+}
+if (!accounts.associatedTokenProgram.value) {
+accounts.associatedTokenProgram.value = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address<"ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL">;
+}
 if (!accounts.systemProgram.value) {
 accounts.systemProgram.value = "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
 }
 
-return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("config", accounts.config), getAccountMeta("splitConfig", accounts.splitConfig), getAccountMeta("systemProgram", accounts.systemProgram)], data: getInitSplitConfigInstructionDataEncoder().encode(args as InitSplitConfigInstructionDataArgs), programAddress } as InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>>);
+return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("config", accounts.config), getAccountMeta("splitConfig", accounts.splitConfig), getAccountMeta("reimburseAuthority", accounts.reimburseAuthority), getAccountMeta("reimbursePool", accounts.reimbursePool), getAccountMeta("usdcMint", accounts.usdcMint), getAccountMeta("tokenProgram", accounts.tokenProgram), getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram), getAccountMeta("systemProgram", accounts.systemProgram)], data: getInitSplitConfigInstructionDataEncoder().encode(args as InitSplitConfigInstructionDataArgs), programAddress } as InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountReimburseAuthority, InstructionAccountInputAddress<TAccountReimburseAuthority>>, ResolvedInstructionAccountMeta<TAccountReimbursePool, InstructionAccountInputAddress<TAccountReimbursePool>>, ResolvedInstructionAccountMeta<TAccountUsdcMint, InstructionAccountInputAddress<TAccountUsdcMint>>, ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>, ResolvedInstructionAccountMeta<TAccountAssociatedTokenProgram, InstructionAccountInputAddress<TAccountAssociatedTokenProgram>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>>);
 }
 
-export type InitSplitConfigInput<TAccountAdmin extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput> =  {
+export type InitSplitConfigInput<TAccountAdmin extends InstructionSignerInput = InstructionSignerInput, TAccountConfig extends InstructionAccountInput = InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput = InstructionAccountInput, TAccountReimburseAuthority extends InstructionAccountInput = InstructionAccountInput, TAccountReimbursePool extends InstructionAccountInput = InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput> =  {
   admin: TAccountAdmin;
 config: TAccountConfig;
 splitConfig: TAccountSplitConfig;
+reimburseAuthority: TAccountReimburseAuthority;
+/** Kasor's reimbursement pool, funded by the admin with plain transfers. */
+reimbursePool: TAccountReimbursePool;
+usdcMint: TAccountUsdcMint;
+tokenProgram?: TAccountTokenProgram;
+associatedTokenProgram?: TAccountAssociatedTokenProgram;
 systemProgram?: TAccountSystemProgram;
 settings: InitSplitConfigInstructionDataArgs["settings"];
 }
 
-export function getInitSplitConfigInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: InitSplitConfigInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig, TAccountSystemProgram>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>> {
+export function getInitSplitConfigInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TAccountReimburseAuthority extends InstructionAccountInput, TAccountReimbursePool extends InstructionAccountInput, TAccountUsdcMint extends InstructionAccountInput, TAccountTokenProgram extends InstructionAccountInput, TAccountAssociatedTokenProgram extends InstructionAccountInput, TAccountSystemProgram extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: InitSplitConfigInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig, TAccountReimburseAuthority, TAccountReimbursePool, TAccountUsdcMint, TAccountTokenProgram, TAccountAssociatedTokenProgram, TAccountSystemProgram>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountReimburseAuthority, InstructionAccountInputAddress<TAccountReimburseAuthority>>, ResolvedInstructionAccountMeta<TAccountReimbursePool, InstructionAccountInputAddress<TAccountReimbursePool>>, ResolvedInstructionAccountMeta<TAccountUsdcMint, InstructionAccountInputAddress<TAccountUsdcMint>>, ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>, ResolvedInstructionAccountMeta<TAccountAssociatedTokenProgram, InstructionAccountInputAddress<TAccountAssociatedTokenProgram>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>> {
   // Program address.
 const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
@@ -91,7 +115,7 @@ const programAddress = typeof programAddressInput === 'string' ? programAddressI
 const getAccountMeta = getAccountMetaFactory(programAddress, 'programId');
 
  // Original accounts.
-const originalAccounts = { admin: { value: input.admin ?? null, isSigner: true, isWritable: true }, config: { value: input.config ?? null, isSigner: false, isWritable: false }, splitConfig: { value: input.splitConfig ?? null, isSigner: false, isWritable: true }, systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false } }
+const originalAccounts = { admin: { value: input.admin ?? null, isSigner: true, isWritable: true }, config: { value: input.config ?? null, isSigner: false, isWritable: false }, splitConfig: { value: input.splitConfig ?? null, isSigner: false, isWritable: true }, reimburseAuthority: { value: input.reimburseAuthority ?? null, isSigner: false, isWritable: false }, reimbursePool: { value: input.reimbursePool ?? null, isSigner: false, isWritable: true }, usdcMint: { value: input.usdcMint ?? null, isSigner: false, isWritable: false }, tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false }, associatedTokenProgram: { value: input.associatedTokenProgram ?? null, isSigner: false, isWritable: false }, systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false } }
 const accounts = originalAccounts as Record<keyof typeof originalAccounts, ResolvedInstructionAccount>;
 
 
@@ -100,11 +124,17 @@ const args = { ...input,  };
 
 
 // Resolve default values.
+if (!accounts.tokenProgram.value) {
+accounts.tokenProgram.value = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
+}
+if (!accounts.associatedTokenProgram.value) {
+accounts.associatedTokenProgram.value = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address<"ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL">;
+}
 if (!accounts.systemProgram.value) {
 accounts.systemProgram.value = "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
 }
 
-return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("config", accounts.config), getAccountMeta("splitConfig", accounts.splitConfig), getAccountMeta("systemProgram", accounts.systemProgram)], data: getInitSplitConfigInstructionDataEncoder().encode(args as InitSplitConfigInstructionDataArgs), programAddress } as InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>>);
+return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("config", accounts.config), getAccountMeta("splitConfig", accounts.splitConfig), getAccountMeta("reimburseAuthority", accounts.reimburseAuthority), getAccountMeta("reimbursePool", accounts.reimbursePool), getAccountMeta("usdcMint", accounts.usdcMint), getAccountMeta("tokenProgram", accounts.tokenProgram), getAccountMeta("associatedTokenProgram", accounts.associatedTokenProgram), getAccountMeta("systemProgram", accounts.systemProgram)], data: getInitSplitConfigInstructionDataEncoder().encode(args as InitSplitConfigInstructionDataArgs), programAddress } as InitSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>, ResolvedInstructionAccountMeta<TAccountReimburseAuthority, InstructionAccountInputAddress<TAccountReimburseAuthority>>, ResolvedInstructionAccountMeta<TAccountReimbursePool, InstructionAccountInputAddress<TAccountReimbursePool>>, ResolvedInstructionAccountMeta<TAccountUsdcMint, InstructionAccountInputAddress<TAccountUsdcMint>>, ResolvedInstructionAccountMeta<TAccountTokenProgram, InstructionAccountInputAddress<TAccountTokenProgram>>, ResolvedInstructionAccountMeta<TAccountAssociatedTokenProgram, InstructionAccountInputAddress<TAccountAssociatedTokenProgram>>, ResolvedInstructionAccountMeta<TAccountSystemProgram, InstructionAccountInputAddress<TAccountSystemProgram>>>);
 }
 
 export type ParsedInitSplitConfigInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
@@ -112,13 +142,19 @@ accounts: {
 admin: TAccountMetas[0];
 config: TAccountMetas[1];
 splitConfig: TAccountMetas[2];
-systemProgram: TAccountMetas[3];
+reimburseAuthority: TAccountMetas[3];
+/** Kasor's reimbursement pool, funded by the admin with plain transfers. */
+reimbursePool: TAccountMetas[4];
+usdcMint: TAccountMetas[5];
+tokenProgram: TAccountMetas[6];
+associatedTokenProgram: TAccountMetas[7];
+systemProgram: TAccountMetas[8];
 };
 data: InitSplitConfigInstructionData; };
 
 export function parseInitSplitConfigInstruction<TProgram extends string, TAccountMetas extends readonly AccountMeta[]>(instruction: Instruction<TProgram> & InstructionWithAccounts<TAccountMetas> & InstructionWithData<ReadonlyUint8Array>): ParsedInitSplitConfigInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 4) {
-  throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, { actualAccountMetas: instruction.accounts.length, expectedAccountMetas: 4 });
+  if (instruction.accounts.length < 9) {
+  throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, { actualAccountMetas: instruction.accounts.length, expectedAccountMetas: 9 });
 }
 let accountIndex = 0;
 const getNextAccount = () => {
@@ -126,5 +162,5 @@ const getNextAccount = () => {
   accountIndex += 1;
   return accountMeta;
 }
-  return { programAddress: instruction.programAddress, accounts: { admin: getNextAccount(), config: getNextAccount(), splitConfig: getNextAccount(), systemProgram: getNextAccount() }, data: getInitSplitConfigInstructionDataDecoder().decode(instruction.data) };
+  return { programAddress: instruction.programAddress, accounts: { admin: getNextAccount(), config: getNextAccount(), splitConfig: getNextAccount(), reimburseAuthority: getNextAccount(), reimbursePool: getNextAccount(), usdcMint: getNextAccount(), tokenProgram: getNextAccount(), associatedTokenProgram: getNextAccount(), systemProgram: getNextAccount() }, data: getInitSplitConfigInstructionDataDecoder().decode(instruction.data) };
 }
