@@ -13,7 +13,7 @@ pub mod tokens;
 
 use instructions::*;
 use quote::QuoteArgs;
-use state::Limits;
+use state::{Limits, SplitSettings};
 
 declare_id!("DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh");
 
@@ -149,5 +149,48 @@ pub mod card_margin {
 
     pub fn forfeit_pnft(ctx: Context<ForfeitPnft>, expected_loan_number: u64) -> Result<()> {
         instructions::forfeit_pnft::forfeit_pnft_handler(ctx, expected_loan_number)
+    }
+    pub fn init_split_config(ctx: Context<InitSplitConfig>, settings: SplitSettings) -> Result<()> {
+        instructions::pack_split::init_split_config_handler(ctx, settings)
+    }
+
+    pub fn set_split_config(
+        ctx: Context<SetSplitConfig>,
+        settings: SplitSettings,
+        paused: bool,
+    ) -> Result<()> {
+        instructions::pack_split::set_split_config_handler(ctx, settings, paused)
+    }
+
+    pub fn open_split(
+        ctx: Context<OpenSplit>,
+        split_id: u64,
+        machine: [u8; 32],
+        buyback_bps: u16,
+        question: [u8; 32],
+        prices: Vec<u64>,
+        answer: u8,
+    ) -> Result<()> {
+        instructions::pack_split::open_split_handler(
+            ctx,
+            split_id,
+            machine,
+            buyback_bps,
+            question,
+            prices,
+            answer,
+        )
+    }
+
+    pub fn join_split(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Result<()> {
+        instructions::pack_split::join_split_handler(ctx, answer, price)
+    }
+
+    pub fn cancel_split(ctx: Context<CancelSplit>) -> Result<()> {
+        instructions::pack_split::cancel_split_handler(ctx)
+    }
+
+    pub fn refund_stake(ctx: Context<RefundStake>, answer: u8) -> Result<()> {
+        instructions::pack_split::refund_stake_handler(ctx, answer)
     }
 }

@@ -11,3 +11,5 @@ export * from './config';
 export * from './custody';
 export * from './loan';
 export * from './poolAuthority';
+export * from './split';
+export * from './splitConfig';

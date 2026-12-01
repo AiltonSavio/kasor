@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './cancelSplit';
 export * from './claim';
 export * from './depositCard';
 export * from './depositPnft';
@@ -15,11 +16,16 @@ export * from './forfeit';
 export * from './forfeitPnft';
 export * from './fundPool';
 export * from './initialize';
+export * from './initSplitConfig';
+export * from './joinSplit';
 export * from './migrateConfig';
+export * from './openSplit';
 export * from './reclaim';
 export * from './reclaimPnft';
+export * from './refundStake';
 export * from './repayForfeited';
 export * from './setPaused';
+export * from './setSplitConfig';
 export * from './settle';
 export * from './settlePnft';
 export * from './setTreasury';

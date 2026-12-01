@@ -172,4 +172,32 @@ pub enum CardMarginError {
     PayerNotPlainWallet,
     #[msg("A stranger's Settle must be paid by its caller")]
     PayerNotCaller,
+    #[msg("The signer is not the split's Kasor server")]
+    NotSplitServer,
+    #[msg("A split has from 2 to 6 answers")]
+    AnswerCountOutOfBounds,
+    #[msg("The pot is above the largest a split may hold")]
+    PotAboveMax,
+    #[msg("The split has no such answer")]
+    NoSuchAnswer,
+    #[msg("The split id is not the next one")]
+    WrongSplitId,
+    #[msg("Another Player already holds that answer")]
+    AnswerTaken,
+    #[msg("The Player already holds an answer in this split")]
+    AlreadyHoldsAnswer,
+    #[msg("The price is not the one recorded for that answer")]
+    PriceMismatch,
+    #[msg("The split no longer takes Players")]
+    JoinClosed,
+    #[msg("Only an open split held by its opener alone can be cancelled")]
+    SplitNotCancellable,
+    #[msg("Stakes cannot be refunded now")]
+    RefundNotOpen,
+    #[msg("That stake has already been refunded")]
+    AlreadyRefunded,
+    #[msg("The account is not the holder of that answer")]
+    NotTheHolder,
+    #[msg("Nobody holds that answer")]
+    AnswerNotHeld,
 }

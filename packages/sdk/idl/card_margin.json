@@ -8,6 +8,90 @@
   },
   "instructions": [
     {
+      "name": "cancel_split",
+      "discriminator": [
+        162,
+        115,
+        64,
+        201,
+        54,
+        248,
+        206,
+        134
+      ],
+      "accounts": [
+        {
+          "name": "opener",
+          "signer": true,
+          "relations": [
+            "split"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "opener_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "claim",
       "discriminator": [
         62,
@@ -1105,6 +1189,86 @@
       ]
     },
     {
+      "name": "init_split_config",
+      "discriminator": [
+        117,
+        53,
+        99,
+        171,
+        98,
+        186,
+        243,
+        58
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "settings",
+          "type": {
+            "defined": {
+              "name": "SplitSettings"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "initialize",
       "discriminator": [
         175,
@@ -1206,6 +1370,120 @@
       ]
     },
     {
+      "name": "join_split",
+      "discriminator": [
+        19,
+        88,
+        245,
+        109,
+        10,
+        191,
+        51,
+        142
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        },
+        {
+          "name": "price",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "migrate_config",
       "discriminator": [
         92,
@@ -1248,6 +1526,250 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "open_split",
+      "discriminator": [
+        138,
+        46,
+        245,
+        209,
+        176,
+        204,
+        24,
+        21
+      ],
+      "accounts": [
+        {
+          "name": "opener",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "server",
+          "docs": [
+            "Kasor's server approves the machine, the question and the prices by signing."
+          ],
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "split_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "split"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "opener_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "split_id",
+          "type": "u64"
+        },
+        {
+          "name": "machine",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "buyback_bps",
+          "type": "u16"
+        },
+        {
+          "name": "question",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "prices",
+          "type": {
+            "vec": "u64"
+          }
+        },
+        {
+          "name": "answer",
+          "type": "u8"
+        }
+      ]
     },
     {
       "name": "reclaim",
@@ -1554,6 +2076,98 @@
       ]
     },
     {
+      "name": "refund_stake",
+      "discriminator": [
+        185,
+        80,
+        20,
+        3,
+        110,
+        92,
+        178,
+        240
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "holder"
+        },
+        {
+          "name": "holder_token",
+          "docs": [
+            "The holder's canonical USDC account; a caller may recreate it first if the holder closed it."
+          ],
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "repay_forfeited",
       "discriminator": [
         75,
@@ -1660,6 +2274,85 @@
         }
       ],
       "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_split_config",
+      "discriminator": [
+        157,
+        183,
+        178,
+        245,
+        241,
+        5,
+        199,
+        241
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "settings",
+          "type": {
+            "defined": {
+              "name": "SplitSettings"
+            }
+          }
+        },
         {
           "name": "paused",
           "type": "bool"
@@ -2286,6 +2979,32 @@
         182,
         1
       ]
+    },
+    {
+      "name": "PackSplit",
+      "discriminator": [
+        4,
+        218,
+        245,
+        169,
+        90,
+        55,
+        216,
+        199
+      ]
+    },
+    {
+      "name": "SplitConfig",
+      "discriminator": [
+        49,
+        201,
+        50,
+        228,
+        22,
+        142,
+        12,
+        222
+      ]
     }
   ],
   "events": [
@@ -2788,6 +3507,76 @@
       "code": 6083,
       "name": "PayerNotCaller",
       "msg": "A stranger's Settle must be paid by its caller"
+    },
+    {
+      "code": 6084,
+      "name": "NotSplitServer",
+      "msg": "The signer is not the split's Kasor server"
+    },
+    {
+      "code": 6085,
+      "name": "AnswerCountOutOfBounds",
+      "msg": "A split has from 2 to 6 answers"
+    },
+    {
+      "code": 6086,
+      "name": "PotAboveMax",
+      "msg": "The pot is above the largest a split may hold"
+    },
+    {
+      "code": 6087,
+      "name": "NoSuchAnswer",
+      "msg": "The split has no such answer"
+    },
+    {
+      "code": 6088,
+      "name": "WrongSplitId",
+      "msg": "The split id is not the next one"
+    },
+    {
+      "code": 6089,
+      "name": "AnswerTaken",
+      "msg": "Another Player already holds that answer"
+    },
+    {
+      "code": 6090,
+      "name": "AlreadyHoldsAnswer",
+      "msg": "The Player already holds an answer in this split"
+    },
+    {
+      "code": 6091,
+      "name": "PriceMismatch",
+      "msg": "The price is not the one recorded for that answer"
+    },
+    {
+      "code": 6092,
+      "name": "JoinClosed",
+      "msg": "The split no longer takes Players"
+    },
+    {
+      "code": 6093,
+      "name": "SplitNotCancellable",
+      "msg": "Only an open split held by its opener alone can be cancelled"
+    },
+    {
+      "code": 6094,
+      "name": "RefundNotOpen",
+      "msg": "Stakes cannot be refunded now"
+    },
+    {
+      "code": 6095,
+      "name": "AlreadyRefunded",
+      "msg": "That stake has already been refunded"
+    },
+    {
+      "code": 6096,
+      "name": "NotTheHolder",
+      "msg": "The account is not the holder of that answer"
+    },
+    {
+      "code": 6097,
+      "name": "AnswerNotHeld",
+      "msg": "Nobody holds that answer"
     }
   ],
   "types": [
@@ -3140,6 +3929,145 @@
       }
     },
     {
+      "name": "PackSplit",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "split_id",
+            "type": "u64"
+          },
+          {
+            "name": "opener",
+            "type": "pubkey"
+          },
+          {
+            "name": "machine",
+            "docs": [
+              "The hash of the machine's code: the pack must come from it."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "buyback_bps",
+            "docs": [
+              "The machine's buyback rate, which turns a Quote price back into the Card's insured value."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "question",
+            "docs": [
+              "The hash of the question, its classifier version and the pricing snapshot the server approved."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "pot",
+            "type": "u64"
+          },
+          {
+            "name": "answer_count",
+            "type": "u8"
+          },
+          {
+            "name": "answers",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "SplitAnswer"
+                  }
+                },
+                6
+              ]
+            }
+          },
+          {
+            "name": "server",
+            "docs": [
+              "The settings this split opened with."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "cc_treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "cc_fee_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "buy_secs",
+            "type": "i64"
+          },
+          {
+            "name": "decide_secs",
+            "type": "i64"
+          },
+          {
+            "name": "join_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "buy_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "decide_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "state",
+            "type": {
+              "defined": {
+                "name": "SplitState"
+              }
+            }
+          },
+          {
+            "name": "memo",
+            "docs": [
+              "The pack's memo once it is paid for (`cc-<uuid>:open`)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                40
+              ]
+            }
+          },
+          {
+            "name": "card",
+            "type": "pubkey"
+          },
+          {
+            "name": "true_answer",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "QuoteArgs",
       "docs": [
         "The fields of a Quote that the Player passes to `draw`; the rest are known to the program."
@@ -3242,6 +4170,186 @@
           {
             "name": "to_claim",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitAnswer",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "holder",
+            "docs": [
+              "The default key while nobody holds the answer."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "refunded",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "next_split_id",
+            "docs": [
+              "The id the next split takes; never set by an admin."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "revision",
+            "docs": [
+              "Bumped by every change of the settings."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "in_flight",
+            "docs": [
+              "USDC paid for packs whose Card has not been confirmed yet."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "server",
+            "type": "pubkey"
+          },
+          {
+            "name": "cc_treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "cc_fee_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "in_flight_cap",
+            "type": "u64"
+          },
+          {
+            "name": "max_pot",
+            "type": "u64"
+          },
+          {
+            "name": "join_secs",
+            "type": "i64"
+          },
+          {
+            "name": "buy_secs",
+            "type": "i64"
+          },
+          {
+            "name": "decide_secs",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitSettings",
+      "docs": [
+        "What the admin sets for every split opened afterwards; an open split keeps the copy it was opened with."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "server",
+            "docs": [
+              "Kasor's server: it co-signs each split's prices and confirms its reservation, its Card and its answer."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "cc_treasury",
+            "docs": [
+              "Collector Crypt's USDC account that receives pack payments."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "cc_fee_payer",
+            "docs": [
+              "The key that signs Collector Crypt's pack transactions."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "in_flight_cap",
+            "docs": [
+              "The most USDC that may be paid for packs whose Card has not arrived yet."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "max_pot",
+            "type": "u64"
+          },
+          {
+            "name": "join_secs",
+            "type": "i64"
+          },
+          {
+            "name": "buy_secs",
+            "type": "i64"
+          },
+          {
+            "name": "decide_secs",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitState",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Open"
+          },
+          {
+            "name": "Full"
+          },
+          {
+            "name": "Paid"
+          },
+          {
+            "name": "Done"
+          },
+          {
+            "name": "Refunding"
+          },
+          {
+            "name": "Reimbursed"
+          },
+          {
+            "name": "Cancelled"
           }
         ]
       }
