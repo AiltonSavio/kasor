@@ -9518,3 +9518,37 @@ html[data-unpinned] .rcpt-screen .actions {
 .split-pack-stage-art {
   width: 120px;
 }
+
+/* Pack Split (ticket 77): the result's words wait under the rip, then rise in once the Card lands on its slab */
+.split-result {
+  display: contents;
+}
+
+.split-result.waiting > * {
+  opacity: 0;
+}
+
+.split-result.arriving > * {
+  animation: split-result-in 520ms var(--ease-out) both;
+}
+
+.split-result.arriving > :nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.split-result.arriving > :nth-child(n + 3) {
+  animation-delay: 240ms;
+}
+
+@keyframes split-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-result.arriving > * {
+    animation: none;
+  }
+}

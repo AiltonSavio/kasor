@@ -13,6 +13,7 @@ import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { PackArt } from "./PackArt";
 import { SiteHeader } from "./SiteHeader";
+import { SplitRip, splitRipSeen } from "./SplitRip";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
 
@@ -84,6 +85,13 @@ export function SplitPage({ split: address }: { split: string }) {
     void loadCardInfo(decided).then(setCard, () => undefined);
   }, [decided]);
 
+  // a holder sees the Card come out of the pack once, as a rip shows it; the result's words follow it onto the stage
+  const [rip, setRip] = useState<"on" | "handed" | "done">();
+  const holderResult = decided !== undefined && (screen?.stage === "won" || screen?.stage === "lost");
+  useEffect(() => {
+    if (holderResult && rip === undefined) setRip(splitRipSeen(address) ? "done" : "on");
+  }, [holderResult, rip, address]);
+
   if (split === undefined) return <Shell busy />;
   if (split === null || !screen) {
     return (
@@ -130,37 +138,49 @@ export function SplitPage({ split: address }: { split: string }) {
           : `${truth?.holder ?? "Its holder"}'s`;
     return (
       <Shell>
+        {rip === "on" && pack && screen.card ? (
+          <SplitRip
+            split={address}
+            pack={pack}
+            card={screen.card}
+            info={card}
+            onHandOver={() => setRip("handed")}
+            onDone={() => setRip("done")}
+          />
+        ) : null}
         <VaultStage className="split-reveal" glow={hexToRgb(accentFor(pack?.price ?? 25))}>
           <div className="split-reveal-card">
             <CardImage card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} />
           </div>
         </VaultStage>
-        <p className="split-truth">
-          <span>{truth?.label}</span>
-          <span className="split-truth-mark">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
-              <path d="M7.5 12.5l3 3 6-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            True
-          </span>
-        </p>
-        <h1 className="split-verdict">{verdict}</h1>
-        {/* a Card's name on chain is cut at 32 characters; the slab shows the whole one, so a cut name is left out */}
-        {card && card.name.length < 32 ? <p className="split-card-name">{card.name}</p> : null}
-        <div className="split-actions">
-          {screen.stage === "won" ? (
-            <>
-              <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
-                Borrow against it
+        <div className={`split-result${rip === "on" ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
+          <p className="split-truth">
+            <span>{truth?.label}</span>
+            <span className="split-truth-mark">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M7.5 12.5l3 3 6-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              True
+            </span>
+          </p>
+          <h1 className="split-verdict">{verdict}</h1>
+          {/* a Card's name on chain is cut at 32 characters; the slab shows the whole one, so a cut name is left out */}
+          {card && card.name.length < 32 ? <p className="split-card-name">{card.name}</p> : null}
+          <div className="split-actions">
+            {screen.stage === "won" ? (
+              <>
+                <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
+                  Borrow against it
+                </Button>
+                <Button href={cardPath(screen.card)}>See your Card</Button>
+              </>
+            ) : machine ? (
+              <Button variant="primary" href={splitPackPath(machine)}>
+                Split another pack
               </Button>
-              <Button href={cardPath(screen.card)}>See your Card</Button>
-            </>
-          ) : machine ? (
-            <Button variant="primary" href={splitPackPath(machine)}>
-              Split another pack
-            </Button>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </Shell>
     );
