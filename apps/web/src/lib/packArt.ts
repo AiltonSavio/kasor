@@ -2,7 +2,7 @@
  * The art a pack wears: its price's pouch (`./pouches`). A category with a scene of its own (round 29) wears the same pouch
  * with its oval engraved by Astra and printed in the pouch's ink: `public/packs/scene/<category>-<pouch price>.webp`,
  * written by `design/round-29-illustrated-ovals/bake-all.sh` for every pouch. Each Pokémon price has its own scene
- * (ticket 70); the bake picks which scene goes in which pouch. Soccer and Sports got theirs in ticket 74.
+ * (ticket 70); the bake picks which scene goes in which pouch.
  */
 import { CATEGORIES, MIXED } from "./packs";
 import { pouchFor, pouchPriceFor } from "./pouches";
