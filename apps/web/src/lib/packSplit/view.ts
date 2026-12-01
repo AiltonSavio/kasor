@@ -1,0 +1,76 @@
+// What a split's page shows (ticket 77, screens 2A and 3A) to the Player looking at it: the seats around the pack, the
+// step it is at, and once the Card is decided whether it is theirs.
+import type { SplitSummary } from "./types";
+
+export type SplitStage =
+  | "filling"
+  | "buying"
+  | "opening"
+  | "won"
+  | "lost"
+  | "decided"
+  | "refunding"
+  | "refunded"
+  | "reimbursing"
+  | "reimbursed";
+
+export type Seat = { label: string; price: string; holder?: string };
+
+export type SplitScreen = {
+  stage: SplitStage;
+  title: string;
+  taken: number;
+  of: number;
+  /** Seconds left to fill, while filling. */
+  fillsIn?: number;
+  /** The viewer's answer, when they hold one. */
+  mine?: number;
+  seats: Seat[];
+  card?: string;
+  winner?: number;
+};
+
+export const shortAddress = (address: string) => `${address.slice(0, 5)}...${address.slice(-4)}`;
+
+export function splitScreen(split: SplitSummary, me: string | undefined, now: number): SplitScreen {
+  const mineAt = split.answers.findIndex((a) => a.holder !== undefined && a.holder === me);
+  const mine = mineAt >= 0 ? mineAt : undefined;
+  const seats = split.answers.map((a) => {
+    const seat: Seat = { label: a.label, price: a.price };
+    if (a.holder !== undefined) seat.holder = a.holder === me ? "You" : shortAddress(a.holder);
+    return seat;
+  });
+  const base = {
+    title: split.title,
+    taken: split.answers.filter((a) => a.holder !== undefined).length,
+    of: split.answers.length,
+    seats,
+    ...(mine === undefined ? {} : { mine }),
+  };
+  if (split.outcome) {
+    const { card, answer } = split.outcome;
+    const stage = mine === undefined ? "decided" : mine === answer ? "won" : "lost";
+    return { ...base, stage, card, winner: answer };
+  }
+  const allRefunded = split.answers.every((a) => a.holder === undefined || a.refunded);
+  switch (split.state) {
+    case "Open":
+      return now > split.joinDeadline
+        ? { ...base, stage: "refunding" }
+        : { ...base, stage: "filling", fillsIn: split.joinDeadline - now };
+    case "Full":
+      return { ...base, stage: now > split.buyDeadline ? "refunding" : "buying" };
+    case "Paid":
+      return { ...base, stage: now > split.decideDeadline ? "reimbursing" : "opening" };
+    case "Reimbursed":
+      return { ...base, stage: "reimbursed" };
+    case "Refunding":
+    case "Cancelled":
+      return { ...base, stage: allRefunded ? "refunded" : "refunding" };
+    case "Done":
+      // decided, but its outcome not read yet
+      return { ...base, stage: "opening" };
+    case "Closed":
+      return { ...base, stage: "refunded" };
+  }
+}

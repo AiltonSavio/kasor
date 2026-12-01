@@ -54,6 +54,8 @@ export const FLOOR_BPS = 100n;
 /** A question as one machine asks it: its answers in order, how the program checks it, and the rule that decides it. */
 export type SplitQuestion = {
   id: QuestionId;
+  /** The question as the pack asks it. */
+  title: string;
   answers: string[];
   /** The program's question kind: a value question is checked against Collector Crypt's Quote, an attested one is not. */
   kind: typeof QUESTION_ATTESTED | typeof QUESTION_VALUE;
@@ -63,8 +65,14 @@ export type SplitQuestion = {
 };
 
 const usd = (n: number) => BigInt(Math.round(n * 1_000_000));
-const valueQuestion = (id: QuestionId, answers: string[], bounds: bigint[]): SplitQuestion => ({
+const valueQuestion = (
+  id: QuestionId,
+  title: string,
+  answers: string[],
+  bounds: bigint[],
+): SplitQuestion => ({
   id,
+  title,
   answers,
   kind: QUESTION_VALUE,
   bounds,
@@ -78,17 +86,19 @@ export function splitQuestion(id: QuestionId, machine: Pick<Pack, "price" | "tie
       if (!bounds.every((b, i) => i === 0 || b > bounds[i - 1]))
         throw new Error("This machine's tiers do not rise.");
       const names = machine.tiers.map((t) => t.key.charAt(0).toUpperCase() + t.key.slice(1));
-      return valueQuestion(id, names, bounds);
+      return valueQuestion(id, "Which tier?", names, bounds);
     }
     case "beat-the-pack":
       return valueQuestion(
         id,
+        `Worth $${machine.price} or more?`,
         [`Under $${machine.price}`, `$${machine.price} or more`],
         [0n, usd(machine.price)],
       );
     case "grade":
       return {
         id,
+        title: "What grade?",
         answers: ["PSA 10", "PSA 9", "PSA 8 or lower", "Not PSA"],
         kind: QUESTION_ATTESTED,
         bounds: [],
@@ -97,6 +107,7 @@ export function splitQuestion(id: QuestionId, machine: Pick<Pack, "price" | "tie
     case "gen1":
       return {
         id,
+        title: "Is it a Gen 1 Pokémon?",
         answers: ["Gen 1 Pokémon", "Anything else"],
         kind: QUESTION_ATTESTED,
         bounds: [],
@@ -133,4 +144,26 @@ export function priceQuestion(
     pot,
     floor: (pot * FLOOR_BPS) / 10_000n,
   });
+}
+
+/**
+ * Each answer's share of the machine's readable pulls, in whole percents that add up to 100: the largest remainders take
+ * the spare percents, the earlier answer first when they are equal.
+ */
+export function answerOdds(question: SplitQuestion, pulls: readonly CardFacts[]): number[] {
+  const id = question.id;
+  const counted = id === "grade" || id === "gen1" ? pulls.filter((card) => readable(id, card)) : pulls;
+  const counts = question.answers.map(
+    (_, i) => counted.filter((card) => question.answerOf(card) === i).length,
+  );
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (total === 0) return counts.map(() => 0);
+  const exact = counts.map((n) => (100 * n) / total);
+  const odds = exact.map(Math.floor);
+  const spare = 100 - odds.reduce((a, b) => a + b, 0);
+  const byRemainder = exact
+    .map((x, i) => ({ i, r: x - Math.floor(x) }))
+    .sort((a, b) => b.r - a.r || a.i - b.i);
+  for (const { i } of byRemainder.slice(0, spare)) odds[i] += 1;
+  return odds;
 }

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Tier } from "../src/lib/packs";
 import { type CardFacts, cardFacts } from "../src/server/packSplit/answers";
-import { priceAnswers, priceQuestion, splitQuestion } from "../src/server/packSplit/pricing";
+import { answerOdds, priceAnswers, priceQuestion, splitQuestion } from "../src/server/packSplit/pricing";
 import fixture from "./fixtures/pack-split-pulls.json";
 
 const USDC = 1_000_000n;
@@ -103,6 +103,16 @@ describe("pricing a question from a machine's real pulls", () => {
   it("is not offered when an answer happened fewer than 3 times, since nobody would take it and the split would never fill", () => {
     // the 25 pulls hold one Epic (Mew EX)
     expect(priceQuestion(splitQuestion("tier", POKEMON_50), pulls, POT)).toBeUndefined();
+  });
+
+  it("gives each answer's share of the pulls in whole percents that add up to 100", () => {
+    // counted by hand from the 25 fixture pulls: 12 Gen 1 and 13 others; PSA 10 11, PSA 9 4, PSA 8 or lower 3, not PSA 7
+    expect(answerOdds(splitQuestion("gen1", POKEMON_50), pulls)).toEqual([48, 52]);
+    expect(answerOdds(splitQuestion("grade", POKEMON_50), pulls)).toEqual([44, 16, 12, 28]);
+    // a third each for Common, Uncommon and Rare, none Epic: the spare percent goes to the first of the equal remainders
+    expect(answerOdds(splitQuestion("tier", POKEMON_50), [card(30), card(70), card(120)])).toEqual([
+      34, 33, 33, 0,
+    ]);
   });
 
   it("refuses a machine whose tier ranges do not rise", () => {
