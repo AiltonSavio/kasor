@@ -1,8 +1,7 @@
-import { sendAndConfirm } from "../chain";
+import { mayHaveLanded, sendAndConfirm } from "../chain";
 import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
-import { SendMaybeLanded } from "../rpcRetry";
 import type { AppWallet } from "../wallet/types";
 import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
@@ -53,7 +52,7 @@ export function positionsFor(owner: string) {
 /**
  * The swap a Loan pays for. The position is remembered when the chain confirms the swap. A swap that was never signed
  * (declined, the market unreadable, or the Player left the wait) or that the chain refused reached nothing, so nothing is
- * remembered. Only a send whose answer was lost may still have landed: the position is then remembered without its swap, and
+ * remembered. Only a send whose answer was lost, or whose confirmation never came, may still have landed: the position is then remembered without its swap, and
  * the Card settles it from the wallet's balance.
  */
 export async function buyForLoan<Signed>(
@@ -66,10 +65,35 @@ export async function buyForLoan<Signed>(
     remember(ref, { ...position, signature });
     return { placed: true, signature };
   } catch (e) {
-    const maybe = e instanceof SendMaybeLanded;
+    const maybe = mayHaveLanded(e);
     if (maybe) remember(ref, position);
     return { placed: false, maybe };
   }
+}
+
+/** The order that spends `amount` of the Loan's USDC on the pick. */
+export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => ({
+  kind: "buy",
+  market: pick.market,
+  side: pick.side,
+  owner,
+  amount: Number(amount),
+  minimum: pick.minimum,
+});
+
+/** `buyForLoan` with the Player's wallet: the order is built and signed, then sent and confirmed. */
+export function buyWithWallet(wallet: AppWallet, ref: LoanRef, pick: PmPick, amount: bigint) {
+  return buyForLoan(
+    ref,
+    { market: pick.market, side: pick.side, title: pick.title, end: pick.end, owner: wallet.address },
+    {
+      sign: async () => {
+        const order = await prepare(buyOrder(wallet.address, pick, amount));
+        return { bytes: await wallet.signTransaction(order.wire), lastValid: order.lastValidBlockHeight };
+      },
+      send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
+    },
+  );
 }
 
 /** Whether a position whose Loan has closed is still listed: always until it is over, and for three days after its market closed. */

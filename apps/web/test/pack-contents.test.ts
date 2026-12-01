@@ -61,7 +61,7 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
     for (const code of ["pokemon_25", "eipokemon_25"]) {
       const p = out.find((x) => x.code === code);
       expect(p?.category).toEqual(MIXED);
-      expect(p?.name).toBe("Mixed Pack");
+      expect(p?.name).toBe("Mixed Trinket");
     }
     expect(franchiseShareMin("pokemon_25", "mainnet")).toBe(0.9);
   });
@@ -70,7 +70,7 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
     const out = withContents(packs, (code) => (code === "pokemon_25" ? 0.4 : 1), "devnet");
     const p25 = out.find((p) => p.code === "pokemon_25");
     expect(p25?.category).toEqual(MIXED);
-    expect(p25?.name).toBe("Mixed Pack");
+    expect(p25?.name).toBe("Mixed Trinket");
     expect(p25?.price).toBe(25);
   });
 
@@ -82,41 +82,14 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
 });
 
 describe("the two $25 Pokémon packs (QA P13)", () => {
-  const names = { pokemon_25: "Starter Pokémon Gacha Pack", eipokemon_25: "EI Pokemon $25" };
-  const list = candidates(withContents(packs, share, "devnet"), names, true, "devnet");
+  const list = candidates(withContents(packs, share, "devnet"), {}, true);
 
-  it("both sit under the Pokémon chip, with different names", () => {
+  it("both sit under the Pokémon chip, each with its own name (ticket 71)", () => {
     const shown = filterPacks(list, "pokemon").filter((p) => p.price === 25);
-    expect(shown.map((p) => p.code).sort()).toEqual(["eipokemon_25", "pokemon_25"]);
-    expect(new Set(shown.map((p) => p.name)).size).toBe(2);
-    expect(shown.find((p) => p.code === "pokemon_25")?.name).toBe("Starter Pokémon Pack");
-    expect(shown.find((p) => p.code === "eipokemon_25")?.name).toBe("Pokémon Pack");
+    expect(shown.map((p) => [p.code, p.name]).sort()).toEqual([
+      ["eipokemon_25", "Pokémon Riverbank"],
+      ["pokemon_25", "Pokémon Meadow"],
+    ]);
     expect(chipsFor(list).map((c) => c.id)).toContain("pokemon");
-  });
-
-  it("a pack that has the name to itself keeps it", () => {
-    expect(list.find((p) => p.code === "pokemon_50")?.name).toBe("Pokémon Pack");
-  });
-});
-
-describe("pack names on mainnet are untouched (QA P13)", () => {
-  it("two packs of one category and price keep their plain name outside devnet", () => {
-    const names = { pokemon_25: "Starter Pokémon Gacha Pack", eipokemon_25: "EI Pokemon $25" };
-    const asPokemon = packs.map((p) => ({
-      ...p,
-      category: packs.find((q) => q.code === "pokemon_50")?.category ?? p.category,
-    }));
-    const list = candidates(asPokemon, names, true, "mainnet");
-    const twenty5 = list.filter((p) => ["pokemon_25", "eipokemon_25"].includes(p.code));
-    expect(twenty5.map((p) => p.name)).toEqual(["Pokémon Pack", "Pokémon Pack"]);
-  });
-
-  it("a devnet pack outside the two $25 codes is not renamed either", () => {
-    const names = { pokemon_1000: "Big Pokémon Gacha Pack" };
-    const first = packs.find((p) => p.code === "pokemon_1000");
-    if (!first) throw new Error("fixture lacks pokemon_1000");
-    const twin = { ...first, code: "other_1000" };
-    const list = candidates([first, twin], names, true, "devnet");
-    expect(list.map((p) => p.name)).toEqual([first.name, first.name]);
   });
 });

@@ -11,11 +11,13 @@ import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
+import { ShareCardButton } from "@/components/ShareCardButton";
 import { ShareNotice } from "@/components/ShareNotice";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
@@ -35,18 +37,21 @@ import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
-import { COLLECTOR_TROUBLE } from "@/lib/flow";
+import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
-import { categoryOf, type Pack, TIER_KEYS } from "@/lib/packs";
+import { accentFor, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { CONNECTION_LOST, GENERIC_FAILURE, NETWORK_BUSY } from "@/lib/rpcRetry";
 import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait";
 import { saleOffer } from "@/lib/sale";
+import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
+import type { TicketSelection } from "@/lib/ticketAddress";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
@@ -84,7 +89,7 @@ if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean 
 
 const pack: Pack = {
   code: "onepiece_50",
-  name: "One Piece Pack",
+  name: packName({ code: "onepiece_50", category: categoryOf("onepiece_50"), price: 50 }),
   category: categoryOf("onepiece_50"),
   price: 50,
   buybackPct: 85,
@@ -153,6 +158,41 @@ const devBet: StoredBet = {
   result: "yes",
 };
 
+function PmTicketFixture() {
+  const now = Date.UTC(2026, 10, 27, 12) / 1000;
+  const market = {
+    market: "So11111111111111111111111111111111111111112",
+    title: "Will the first finalized slot after close be even?",
+    start: now - 11259,
+    last: now - 2283,
+    end: now + 32000,
+    liquidity: 301294.84713592025,
+    yes: 27753913.333161183,
+    no: 17506341.148593873,
+    winner: 0,
+    creator: "fixture",
+    mint: "fixture",
+  };
+  const [selection, onSelect] = useState<TicketSelection>({
+    tab: "predictions",
+    market: market.market,
+    side: "yes",
+  });
+  return (
+    <TradeTicket
+      reveal={{ ...reveal, buyback: 26_350_000n, buybackEndsAt: new Date((now + 12 * 3600) * 1000) }}
+      limits={SPEC_LIMITS}
+      busy={false}
+      error={undefined}
+      onBorrow={() => {}}
+      onBack={() => {}}
+      pmFixture={{ markets: [market], now: BigInt(now) }}
+      selection={selection}
+      onSelect={onSelect}
+    />
+  );
+}
+
 export default function Page({ params }: { params: Promise<{ name: string }> }) {
   const { name } = use(params);
   if (process.env.NODE_ENV === "production") notFound();
@@ -162,14 +202,36 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
+  // Every pouch, cheapest first, with its lettering and its light (ticket 72): $75, $500 and $5,000 list only on mainnet.
+  if (name === "pouches") {
+    return (
+      <main style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16, padding: 16 }}>
+        {POUCH_PRICES.map((price) => (
+          <div
+            key={price}
+            style={{
+              width: 112,
+              padding: "16px 8px",
+              background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
+            }}
+          >
+            <PackArt
+              pack={{ ...pack, code: `pokemon_${price}`, category: categoryOf("pokemon_25"), price }}
+              accent={accentFor(price)}
+            />
+          </div>
+        ))}
+      </main>
+    );
+  }
   // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
     // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
     const pokemon = {
       ...pack,
       code: "dev_fixture_pack",
-      name: "Pokémon Pack",
-      category: categoryOf("eipokemon_250"),
+      name: packName({ code: "pokemon_250", category: categoryOf("pokemon_250"), price: 250 }),
+      category: categoryOf("pokemon_250"),
       price: 250,
     };
     return (
@@ -186,11 +248,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           name === "pack-page-error"
             ? LONGEST_PACK_PAGE_ERROR
             : name === "pack-page-offer"
-              ? "This Pokémon Pack just sold out."
+              ? refusalMessage("empty", pokemon.name)
               : undefined
         }
         offer={
-          name === "pack-page-offer" ? { pack: { ...pokemon, price: 100 }, onTake: () => {} } : undefined
+          name === "pack-page-offer"
+            ? {
+                pack: {
+                  ...pokemon,
+                  price: 100,
+                  name: packName({ code: "pokemon_100", category: pokemon.category, price: 100 }),
+                },
+                onTake: () => {},
+              }
+            : undefined
         }
       />
     );
@@ -248,6 +319,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
+  if (name === "pm-ticket") return <PmTicketFixture />;
   if (name === "ticket") {
     return (
       <TradeTicket
@@ -338,6 +410,64 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     }
     const preview = previews[view];
     if (preview) return <TradeTicket {...common} preview={preview} />;
+  }
+  if (name === "share") {
+    // Ticket 43's share sheet on a repaid Loan: a $20 SOL Long 3x from 71.37 to 73.75. `?loss` makes it a Short, `?bet` a won
+    // bet, `?none` a Loan with nothing remembered of its trade.
+    const q = new URLSearchParams(window.location.search);
+    const trade = {
+      simulated: true as const,
+      card: reveal.card.address,
+      loanNumber: 1n,
+      market: "SOL" as const,
+      side: q.has("loss") ? ("short" as const) : ("long" as const),
+      leverage: 3,
+      collateral: 20_000_000n,
+      status: "closed" as const,
+      requestedAt: 0,
+      entryPrice: 71_370_000n,
+      exitPrice: 73_750_000n,
+    };
+    const venue = q.has("none")
+      ? undefined
+      : q.has("bet")
+        ? venueOf({
+            bet: devBet,
+            read: {
+              state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
+              canClaim: false,
+              announcedContractsMicro: 10_830_000n,
+              figures: {
+                entryPriceUsd: 460_000n,
+                markPriceUsd: null,
+                valueUsd: null,
+                pnlUsd: 5_720_000n,
+                paysIfRightUsd: 10_830_000n,
+              },
+            },
+            devnet: true,
+          })
+        : venueOf({ trade, devnet: true });
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="screen">
+          <div className="actions">
+            <ShareCardButton
+              card={reveal.card.address}
+              imageUrl={reveal.card.imageUrl}
+              facts={closedFacts({
+                cardName: reveal.card.name,
+                principal: 20_000_000n,
+                end: { kind: "repaid", repaid: 20_200_000n },
+                venue,
+                devnet: true,
+              })}
+            />
+          </div>
+        </main>
+      </div>
+    );
   }
   if (name === "sold") {
     const direct = new URLSearchParams(window.location.search).has("direct");

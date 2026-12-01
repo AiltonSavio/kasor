@@ -48,14 +48,24 @@ export function eligibleMarket(m: Market, creator: string, now: number) {
   );
 }
 
-export function marketQuote(m: Market, side: PmSide, micro: number, now: number) {
-  if (!Number.isSafeInteger(micro) || micro <= 0 || m.liquidity <= 0 || now >= m.end || m.winner)
-    throw new Error("This market cannot take that amount.");
+function reserves(m: Market, now: number) {
   const remaining = m.end - now;
   const effective = m.liquidity * Math.sqrt(remaining);
   const scale = Math.sqrt(remaining / Math.max(1, m.end - m.last));
   const yes = m.yes * scale;
   const no = m.no * scale;
+  return { yes, no, effective };
+}
+
+export function yesPrice(m: Market, now: number) {
+  const { yes, no, effective } = reserves(m, now);
+  return priceFromReserves(yes, no, effective);
+}
+
+export function marketQuote(m: Market, side: PmSide, micro: number, now: number) {
+  if (!Number.isSafeInteger(micro) || micro <= 0 || m.liquidity <= 0 || now >= m.end || m.winner)
+    throw new Error("This market cannot take that amount.");
+  const { yes, no, effective } = reserves(m, now);
   const fee = Math.floor(micro * 0.02);
   const price = priceFromReserves(yes, no, effective);
   const payout = Math.floor(estimateSwapOutput(yes, no, effective, micro - fee, side).output);

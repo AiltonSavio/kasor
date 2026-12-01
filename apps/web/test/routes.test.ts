@@ -10,6 +10,7 @@ describe("the app's addresses", () => {
       name: "card",
       card: "9QDAc9bM9n2BuPgTakaE9yTXQZ1Tmkicnfck2MsxUEWu",
     });
+    expect(parseRoute("/cards/abc/trade?side=short")).toEqual({ name: "ticket", card: "abc" });
     expect(parseRoute("/terms")).toEqual({ name: "terms" });
   });
 

@@ -94,6 +94,7 @@ export function App({
   }, []);
   const chosenByPlayer = useRef(false);
   const [balance, setBalance] = useState<bigint>();
+  const [balanceError, setBalanceError] = useState<string>();
 
   const refreshClaim = useCallback(async () => {
     if (!wallet) return setClaimable(0n);
@@ -129,19 +130,29 @@ export function App({
     void loadPacks();
   }, [loadPacks]);
 
-  const refreshBalance = useCallback(async () => {
-    if (wallet) {
-      setBalance(await usdcBalance(wallet.address));
-    }
-  }, [wallet]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different wallet clears the figure
   useEffect(() => {
     setBalance(undefined);
+    setBalanceError(undefined);
   }, [wallet]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balance again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: starter funds trigger a fresh balance read
   useEffect(() => {
-    refreshBalance().catch(() => setError("Could not read your USDC balance. Try again in a moment."));
-  }, [refreshBalance, fundedTick]);
+    if (!wallet) return;
+    let current = true;
+    void usdcBalance(wallet.address).then(
+      (amount) => {
+        if (!current) return;
+        setBalance(amount);
+        setBalanceError(undefined);
+      },
+      () => {
+        if (current) setBalanceError("Could not read your USDC balance. Try again in a moment.");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [wallet, fundedTick]);
 
   const shown = useMemo(() => (packs ? filterPacks(packs, chip) : undefined), [packs, chip]);
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
@@ -264,7 +275,7 @@ export function App({
 
   // A payment in flight or a paid pack not yet opened, as the server knows it: Rip waits for it on every tab and device.
   const pending = purchases?.find((p) => p.locksWallet);
-  const message = ripPurchaseMessage(pending, error ?? refusal, Date.now());
+  const message = ripPurchaseMessage(pending, error ?? refusal, Date.now(), balanceError);
   const rip = {
     label: action.label,
     disabled: action.disabled || pending !== undefined,

@@ -13,6 +13,7 @@ export type Route =
   | { name: "pack"; code: string }
   | { name: "cards" }
   | { name: "card"; card: string }
+  | { name: "ticket"; card: string }
   | { name: "bet"; card: string; loanNumber: bigint }
   | { name: "terms" }
   | { name: "unknown" };
@@ -26,6 +27,8 @@ export function parseRoute(path: string): Route {
   if (first === "terms" && parts.length === 1) return { name: "terms" };
   if (first === "cards" && parts.length === 1) return { name: "cards" };
   if (first === "cards" && second && parts.length === 2) return { name: "card", card: second };
+  if (first === "cards" && second && third === "trade" && parts.length === 3)
+    return { name: "ticket", card: second };
   if (first === "packs" && second && parts.length === 2) return { name: "pack", code: second };
   if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
     return { name: "bet", card: second, loanNumber: BigInt(third) };

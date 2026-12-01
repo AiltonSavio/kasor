@@ -39,6 +39,7 @@ export function ripPurchaseMessage(
   pending: PurchaseView | undefined,
   problem: string | { purchaseId: string; message: string } | undefined,
   now: number,
+  balanceError?: string,
 ): { error?: string; hint?: string } {
   const notice = pending && purchaseNotice(pending, now);
   if (typeof problem === "string") {
@@ -49,8 +50,8 @@ export function ripPurchaseMessage(
     return { error: problem.message };
   }
   if (notice) return { hint: notice.text };
-  if (pending && !pending.card) return { hint: LAST_STILL_OPENING };
-  return {};
+  if (pending) return { hint: LAST_STILL_OPENING };
+  return balanceError ? { error: balanceError } : {};
 }
 
 /** A payment in flight, or a paid pack with no Card and no resolution: Your Cards must not invite another Rip. */

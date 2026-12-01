@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { answerTone, outcomeIcon, questionOf, sublineOf } from "@/lib/predict/question";
 import { gapWords } from "@/lib/predict/switches";
@@ -26,6 +27,38 @@ function Chevron() {
     >
       <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
+  );
+}
+
+export function MarketRow({
+  title,
+  selected,
+  disabled,
+  onSelect,
+  children,
+}: {
+  title: string;
+  selected?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className={selected ? "predict-row on" : "predict-row"}
+        aria-pressed={selected}
+        disabled={disabled}
+        onClick={onSelect}
+      >
+        <span className="predict-row-main">
+          <span className="predict-row-title">{title}</span>
+          {children}
+        </span>
+        <Chevron />
+      </button>
+    </li>
   );
 }
 
@@ -106,34 +139,28 @@ export function PredictionList({
       <h2 className="predict-heading">Choose an event</h2>
       <ul className="predict-rows stagger">
         {choices.map((c) => (
-          <li key={c.eventId}>
-            <button
-              type="button"
-              className={c.eventId === selectedId ? "predict-row on" : "predict-row"}
-              aria-pressed={c.eventId === selectedId}
-              disabled={disabled}
-              onClick={() => onSelect(c.eventId)}
-            >
-              <span className="predict-row-main">
-                <span className="predict-row-title">{c.title}</span>
-                <span className="predict-row-meta">
-                  <span className="predict-chip">{closesIn(c.closeTime, now)}</span>
-                  <span className="predict-kind">{KIND_WORD[c.kind]}</span>
-                </span>
-                <span className="predict-lead">
-                  {leadPrices(c)
-                    .slice(0, 2)
-                    .map((p) => (
-                      <span key={p.label} className="predict-lead-cell">
-                        <span className="predict-lead-name">{p.label}</span>
-                        <span className={`predict-price tone-${p.tone}`}>{p.text}</span>
-                      </span>
-                    ))}
-                </span>
-              </span>
-              <Chevron />
-            </button>
-          </li>
+          <MarketRow
+            key={c.eventId}
+            title={c.title}
+            selected={c.eventId === selectedId}
+            disabled={disabled}
+            onSelect={() => onSelect(c.eventId)}
+          >
+            <span className="predict-row-meta">
+              <span className="predict-chip">{closesIn(c.closeTime, now)}</span>
+              <span className="predict-kind">{KIND_WORD[c.kind]}</span>
+            </span>
+            <span className="predict-lead">
+              {leadPrices(c)
+                .slice(0, 2)
+                .map((p) => (
+                  <span key={p.label} className="predict-lead-cell">
+                    <span className="predict-lead-name">{p.label}</span>
+                    <span className={`predict-price tone-${p.tone}`}>{p.text}</span>
+                  </span>
+                ))}
+            </span>
+          </MarketRow>
         ))}
       </ul>
     </div>
@@ -206,43 +233,66 @@ export function PredictionOutcomes({
       <fieldset className="answer-keys" aria-label="Your answer">
         {outcomes.map((o) => {
           const key = `${o.marketId}:${o.side}`;
-          const on = key === outcomeKey;
-          const icon = outcomeIcon(o.label);
-          const tone = answerTone(o.label);
           return (
-            <button
+            <AnswerKey
               key={key}
-              type="button"
-              aria-pressed={on}
+              label={o.label}
+              price={formatCents(o.price)}
+              on={key === outcomeKey}
               disabled={disabled}
-              className={`outcome-btn answer-key${on ? " on" : ""}${tone ? ` tone-${tone}` : ""}`}
               onClick={() => onOutcome(key)}
-            >
-              {icon ? <KeyArrow dir={icon} /> : null}
-              <span className="answer-label">{o.label}</span>
-              {on ? (
-                <svg
-                  className="answer-check"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M5 12.5l4.5 4.5L19 7.5"
-                    stroke="currentColor"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              ) : null}
-              <span className="answer-price">{formatCents(o.price)}</span>
-            </button>
+            />
           );
         })}
       </fieldset>
     </div>
+  );
+}
+
+export function AnswerKey({
+  label,
+  price,
+  on,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  price: string;
+  on: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const icon = outcomeIcon(label);
+  const tone = answerTone(label);
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      className={`outcome-btn answer-key${on ? " on" : ""}${tone ? ` tone-${tone}` : ""}`}
+      onClick={onClick}
+    >
+      {icon ? <KeyArrow dir={icon} /> : null}
+      <span className="answer-label">{label}</span>
+      {on ? (
+        <svg
+          className="answer-check"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M5 12.5l4.5 4.5L19 7.5"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : null}
+      <span className="answer-price">{price}</span>
+    </button>
   );
 }

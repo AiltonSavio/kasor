@@ -438,7 +438,7 @@ describe("4. a simulated win is never said to be paid", () => {
       ),
     );
     expect(words).toMatch(/Pays \$[\d.]+ on /);
-    expect(words).toMatch(/At least \$[\d.]+, or we ask you first/);
+    expect(words).toMatch(/minimum winning payout is \$[\d.]+/);
     expect(words).toMatch(
       /Practice trade on devnet: no order is placed\. The \$[\d.]+ you borrow stays in your wallet and a win is not paid out\./,
     );

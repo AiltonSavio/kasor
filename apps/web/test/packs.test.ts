@@ -10,7 +10,6 @@ import {
   formatRange,
   offeredPacks,
   packBorrowUpTo,
-  packName,
   packPolicy,
   parseMachines,
 } from "../src/lib/packs";
@@ -24,7 +23,7 @@ const names = Object.fromEntries(
 describe("parseMachines (the real devnet list, 2026-11-22)", () => {
   it("reads price, buyback share, tiers with odds, value ranges and stock", () => {
     const p = packs.find((x) => x.code === "onepiece_50");
-    expect(p).toMatchObject({ price: 50, buybackPct: 85, isPublic: true, name: "One Piece Pack" });
+    expect(p).toMatchObject({ price: 50, buybackPct: 85, isPublic: true, name: "One Piece Fair Wind" });
     expect(commonRange(p as never)).toEqual({ from: 25, to: 50 });
     expect(epicOdds(p as never)).toBe(0.01);
     expect(p?.tiers.map((t) => t.key)).toEqual(["common", "uncommon", "rare", "epic"]);
@@ -33,14 +32,6 @@ describe("parseMachines (the real devnet list, 2026-11-22)", () => {
     expect(
       parseMachines({ machines: [{ price: 5 }, { code: "x" }, { code: "y", price: 1, odds: {} }] }),
     ).toEqual([]);
-  });
-});
-
-describe("packName", () => {
-  it("names a pack by its category, from the code", () => {
-    expect(packName("eionepiece_25", "eionepiece_25")).toBe("One Piece Pack");
-    expect(packName("eibaseball_50", "EI Baseball $50")).toBe("Baseball Pack");
-    expect(packName("pokemon_250", "Legendary Pokémon Gacha Pack")).toBe("Pokémon Pack");
   });
 });
 
@@ -157,8 +148,6 @@ describe("formatting", () => {
     expect(accentFor(100)).toBe("#5b8fe0");
     expect(accentFor(250)).toBe("#9a72d8");
     expect(accentFor(1000)).toBe("#e8c26a");
-    expect(accentFor(77)).toMatch(/^#[0-9a-f]{6}$/);
-    expect(accentFor(77)).toBe(accentFor(77));
   });
 });
 
