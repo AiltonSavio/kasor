@@ -86,6 +86,9 @@ export function CardScreen({ card }: { card: string }) {
  * Ticket 77: the split screen's Borrow & take, claimed the moment this screen arrives (outside the per-wallet screen, which a
  * restoring wallet mounts again), so leaving forgets it and only this arrival presses the seat ticket.
  */
+/** Longer than the wait's own fade-in (`wait-in`), so the arrival's wait is gone only once the borrow's covers it. */
+const HAND_OVER_MS = 600;
+
 function useArrivalPress(card: string): [bigint | undefined, () => void] {
   const trade = useSelectedLayoutSegment() === "trade";
   const query = useSearchParams();
@@ -98,7 +101,10 @@ function useArrivalPress(card: string): [bigint | undefined, () => void] {
     const selection = trade ? parseTicketSelection(query) : undefined;
     setPressedAt(selection?.tab === "seat" ? claimPress(card, selection) : undefined);
   }, []);
-  const used = useCallback(() => setPressedAt(undefined), []);
+  // the Card's screen's own wait fades in over this one (it stands above it) before this one goes: no frame shows the page
+  const used = useCallback(() => {
+    setTimeout(() => setPressedAt(undefined), HAND_OVER_MS);
+  }, []);
   return [pressedAt, used];
 }
 

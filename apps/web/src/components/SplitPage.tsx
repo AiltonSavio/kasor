@@ -15,6 +15,7 @@ import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";
 import { SeatOrbit } from "./SeatOrbit";
 import { SiteHeader } from "./SiteHeader";
+import { SplitPageSkeleton } from "./Skeletons";
 import { SplitRip, splitRipSeen } from "./SplitRip";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
@@ -94,7 +95,13 @@ export function SplitPage({ split: address }: { split: string }) {
     if (holderResult && rip === undefined) setRip(splitRipSeen(address) ? "done" : "on");
   }, [holderResult, rip, address]);
 
-  if (split === undefined) return <Shell busy />;
+  if (split === undefined) {
+    return (
+      <Shell busy kind="running">
+        <SplitPageSkeleton />
+      </Shell>
+    );
+  }
   if (split === null || !screen) {
     return (
       <Shell>

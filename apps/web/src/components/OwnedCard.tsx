@@ -397,9 +397,12 @@ export function OwnedCard({
       step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
       return;
     }
+    if (outcome.ok && outcome.seat) {
+      router.push(splitPath(outcome.seat));
+      return;
+    }
     setWait((w) => (w ? { ...w, retrySeat: undefined } : w));
     step({ type: "done" });
-    if (outcome.ok && outcome.seat) router.push(splitPath(outcome.seat));
   };
 
   /** The Phoenix order again, for a Loan that paid out without it: the same Loan must still be open. */
@@ -540,10 +543,14 @@ export function OwnedCard({
       return;
     }
     if (outcome.ok) {
+      // ticket 77: the seat is taken; the wait goes straight on to its split's page (its seats, later the Card), with no
+      // "Seat taken" screen in between
+      if (outcome.seat) {
+        router.push(splitPath(outcome.seat));
+        return;
+      }
       setWait((w) => (w ? { ...w, figures: resultFigures(outcome) } : w));
       step({ type: "done" });
-      // ticket 77: the seat is taken; its split's page shows the seats and, later, the Card
-      if (outcome.seat) router.push(splitPath(outcome.seat));
       return;
     }
     if (outcome.unconfirmed) {

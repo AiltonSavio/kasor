@@ -520,3 +520,51 @@ export function ChartSkeleton({ overlay }: { overlay?: boolean } = {}) {
     </div>
   );
 }
+
+/**
+ * A split's page while it is read (ticket 77), in the layout it will have: the pack's name, the question and its status, the
+ * pack on its stage with two seats on its orbit, the Share invite button and the steps.
+ */
+export function SplitPageSkeleton() {
+  return (
+    <Busy label="Reading the split" className="sk-split">
+      <div className="split-head">
+        <p className="split-pack-name">
+          <SkLine width="8em" />
+        </p>
+        <h1 className="split-title">
+          <SkLine width="9em" />
+        </h1>
+        <p className="split-status">
+          <SkLine width="10em" />
+        </p>
+      </div>
+      <div className="split-stage-block">
+        <div className="seat-orbit">
+          <div className="seat-orbit-pack">
+            <VaultStage className="split-stage" spotlight={false}>
+              <div className="split-pack-art">
+                <Skeleton className="sk-pack" />
+              </div>
+            </VaultStage>
+          </div>
+          <Skeleton className="sk-orbit-seat top" />
+          <Skeleton className="sk-orbit-seat bottom" />
+        </div>
+      </div>
+      <div className="split-side">
+        <span
+          className={buttonClass({ variant: "primary", className: "split-invite sk-btn" })}
+          aria-hidden="true"
+        >
+          {" "}
+        </span>
+        <div className="split-steps">
+          <SkLine width="9em" />
+          <SkLine width="6em" />
+          <SkLine width="14em" />
+        </div>
+      </div>
+    </Busy>
+  );
+}

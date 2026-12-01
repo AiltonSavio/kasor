@@ -9819,3 +9819,32 @@ html[data-unpinned] .rcpt-screen .actions {
   font-size: 15px;
   line-height: 1.4;
 }
+
+/* ticket 77: a split's page while it is read, in its own layout */
+.sk-split {
+  display: contents;
+}
+
+.sk-orbit-seat {
+  position: absolute;
+  left: 50%;
+  width: 112px;
+  height: 96px;
+  border-radius: 14px;
+  transform: translate(-50%, -50%);
+}
+
+.sk-orbit-seat.top {
+  top: 12%;
+}
+
+.sk-orbit-seat.bottom {
+  top: 88%;
+}
+
+@media (min-width: 900px) {
+  .split-page-running .sk-orbit-seat {
+    width: 180px;
+    height: 112px;
+  }
+}
