@@ -1,5 +1,6 @@
-// Usage: node scripts/pm-market.cjs devnet|mainnet create|fund ... (settling is scripts/pm-operator.ts)
+// Usage: node scripts/pm-market.cjs devnet|mainnet create|fund ... (resolving is scripts/pm-operator.ts)
 const networks = require("../src/lib/pm/networks.json");
+const lengths = require("../src/lib/pm/lengths.json");
 const { readFileSync } = require("node:fs");
 const { AnchorProvider, Wallet } = require("@anchor-lang/core");
 const { PmAmmClient } = require("@pm-amm/sdk");
@@ -59,11 +60,11 @@ async function connectOperator(network) {
   return { network, conn, key, mint, client };
 }
 
-/** Open a market: the seed goes into the pool in the same transaction. Returns the SDK's result (market address and signature). */
-function createMarket({ client }, { title, durationSecs, seed, minSecs = 43260 }) {
+/** Open a market: the seed goes into the market's reserves in the same transaction. Returns the SDK's result (market address and signature). */
+function createMarket({ client }, { title, durationSecs, seed, minSecs = lengths.minSecs }) {
   if (!title.trim() || Buffer.byteLength(title) > 64 || !Number.isSafeInteger(durationSecs) || ![25, 50].includes(seed))
     throw new Error("Use 25 or 50 USDC and a question up to 64 bytes.");
-  if (durationSecs < minSecs || durationSecs > 172740) throw new Error("A market lasts 12 to 48 hours.");
+  if (durationSecs < minSecs || durationSecs > lengths.maxSecs) throw new Error("A market lasts 12 to 48 hours.");
   return client.send.createMarket({ name: title, durationSecs, depositUsdc: seed, initialPriceBps: 5000 });
 }
 
@@ -71,7 +72,7 @@ async function main() {
   const [network, action, ...args] = process.argv.slice(2);
   if (!["create", "fund"].includes(action))
     throw new Error(
-      "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC. Settle with pm-operator.ts.",
+      "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC. Resolve with pm-operator.ts.",
     );
   const op = await connectOperator(network);
   const { key, mint, client } = op;
@@ -81,7 +82,7 @@ async function main() {
     if (args.length !== 3 || !(Number(hours) >= 12 && Number(hours) <= 48))
       throw new Error("Use 12–48 hours, 25 or 50 USDC and a question up to 64 bytes.");
     // Leave landing time inside the duration bounds at either edge.
-    const durationSecs = Math.max(43260, Math.min(172740, Math.round(Number(hours) * 3600)));
+    const durationSecs = Math.max(lengths.minSecs, Math.min(lengths.maxSecs, Math.round(Number(hours) * 3600)));
     result = await createMarket(op, { title, durationSecs, seed: Number(seed) });
   } else {
     const [address, value] = args;
@@ -99,7 +100,7 @@ async function main() {
     JSON.stringify({ network, action, creator: key.publicKey.toBase58(), mint: mint.toBase58(), ...result }),
   );
 }
-module.exports = { connectOperator, createMarket };
+module.exports = { connectOperator, createMarket, OperatorProvider };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);

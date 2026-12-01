@@ -10,10 +10,11 @@ import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
-import { DirectBets } from "@/components/DirectBets";
+import { DirectBets, PredictionsTitle } from "@/components/DirectBets";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
+import { PositionRow } from "@/components/PositionRow";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -42,6 +43,7 @@ import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
 import { categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { buildTitle, ruleFor } from "@/lib/pm/rules";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -158,12 +160,8 @@ const devBet: StoredBet = {
 };
 
 const PM_NOW = Date.UTC(2026, 10, 27, 12) / 1000;
-const PM_RULE = {
-  text: "Pays Yes if more than $50,000 is paid in for packs on 28 November (UTC).",
-  source: "the Collector Crypt treasury account",
-  verifyUrl: "https://explorer.solana.com/address/D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk",
-};
-const pmMarket = (id: string, title: string, closesIn: number, rule = true) => ({
+/** A market written by a template, so the screen shows the rule the app really prints for its title. */
+const pmMarket = (id: string, title: string, closesIn: number) => ({
   market: id,
   title,
   start: PM_NOW - 11259,
@@ -175,16 +173,20 @@ const pmMarket = (id: string, title: string, closesIn: number, rule = true) => (
   winner: 0,
   creator: "fixture",
   mint: "fixture",
-  ...(rule ? { rule: PM_RULE } : {}),
+  ...rule(title),
 });
+const rule = (title: string) => {
+  const found = ruleFor(title, "mainnet");
+  return found ? { rule: found } : {};
+};
 const PM_MARKETS = [
   pmMarket(
     "So11111111111111111111111111111111111111112",
-    "Will packs bring in over $50,000 on 28 November?",
-    32000,
+    buildTitle({ kind: "volume", day: "2026-11-27", threshold: 50000 }),
+    12 * 3600,
   ),
-  pmMarket("fixture-count", "Will over 900 packs be opened on 28 November?", 19 * 3600),
-  pmMarket("fixture-plain", "Will the first finalized slot after close be even?", 32000, false),
+  pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
+  pmMarket("fixture-plain", "Will the first finalized slot after close be even?", 32000),
 ];
 
 function PmTicketFixture({
@@ -228,15 +230,54 @@ function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" }) {
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <h1 className="terms-title">Predictions</h1>
+        <PredictionsTitle balance={view === "empty" ? 0n : 48_200_000n} />
         <DirectBets
-          balance={view === "empty" ? 0n : 40_000_000n}
+          balance={view === "empty" ? 0n : 48_200_000n}
           fixture={{ markets: PM_MARKETS, now: PM_NOW }}
           initial={
             view === "chosen" ? { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" } : undefined
           }
           onBet={async () => ({ placed: false, maybe: false })}
         />
+        {view !== "empty" && (
+          <section className="pos-section" aria-labelledby="pos-heading">
+            <h2 id="pos-heading" className="predict-heading">
+              Your positions
+            </h2>
+            <ul className="pos-list">
+              <PositionRow
+                title="Packs bought on 2026-11-26 UTC: more than 280?"
+                side="yes"
+                now={PM_NOW}
+                read={{
+                  title: "Packs bought on 2026-11-26 UTC: more than 280?",
+                  amount: 24_390_000,
+                  worth: 24_390_000,
+                  winner: 1,
+                  end: PM_NOW - 3600,
+                }}
+                busy={false}
+                canClaim
+                onClaim={() => {}}
+              />
+              <PositionRow
+                title="Packs bought on 2026-11-27 UTC: more than 900?"
+                side="no"
+                now={PM_NOW}
+                read={{
+                  title: "Packs bought on 2026-11-27 UTC: more than 900?",
+                  amount: 16_950_000,
+                  worth: 10_000_000,
+                  winner: 0,
+                  end: PM_NOW + 12 * 3600,
+                }}
+                busy={false}
+                canClaim
+                onClaim={() => {}}
+              />
+            </ul>
+          </section>
+        )}
       </main>
     </div>
   );

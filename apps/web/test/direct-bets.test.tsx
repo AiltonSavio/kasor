@@ -23,8 +23,16 @@ const SIGNATURE = "5".repeat(87);
 const usdc = (n: number) => BigInt(n) * 1_000_000n;
 let node: HTMLDivElement;
 let root: Root;
+/** A window of a phone's width, or one wide enough for the ticket beside the list. */
+const window_ = (wide: boolean) =>
+  vi.stubGlobal("matchMedia", () => ({
+    matches: wide,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window_(false);
   node = document.createElement("div");
   root = createRoot(node);
 });
@@ -58,11 +66,33 @@ describe("a wallet betting its own USDC", () => {
     expect(node.textContent).toContain("Bet placed");
     expect(node.querySelector<HTMLAnchorElement>("a.explorer-icon")?.href).toContain(SIGNATURE);
   });
+  it("expands the first market in place on a phone, and puts the ticket beside the list in a wide window", async () => {
+    const second = { ...market, market: "odd", title: "Will it be odd?" };
+    const render = () =>
+      act(async () =>
+        root.render(
+          <DirectBets fixture={{ markets: [market, second], now: NOW }} balance={usdc(40)} onBet={vi.fn()} />,
+        ),
+      );
+    await render();
+    expect(node.querySelector(".pb-panel")).toBeNull();
+    expect(node.querySelectorAll(".pb-row-btn")).toHaveLength(1);
+    expect(node.querySelector(".pb-row.on .answer-keys")).not.toBeNull();
+    await click("Will it be odd?");
+    expect(node.querySelector(".pb-row.on .predict-question")?.textContent).toBe("Will it be odd?");
+    act(() => root.unmount());
+    window_(true);
+    root = createRoot(node);
+    await render();
+    expect(node.querySelectorAll(".pb-row-btn")).toHaveLength(2);
+    expect(node.querySelector(".pb-panel .answer-keys")).not.toBeNull();
+    expect(node.querySelector(".pb-list .answer-keys")).toBeNull();
+  });
   it("turns off the quick bets above the wallet's balance", async () => {
     await show(usdc(7));
     await click("Will it be even?");
     await click("Yes");
-    expect(["$5", "$10", "$15"].map((w) => button(w)?.disabled)).toEqual([false, true, true]);
+    expect(["$5", "$10", "$15", "Max"].map((w) => button(w)?.disabled)).toEqual([false, true, true, false]);
   });
   it("says so when a wallet has no USDC", async () => {
     await show(0n);
@@ -76,5 +106,45 @@ describe("a wallet betting its own USDC", () => {
     await click("$5");
     await click("Place bet");
     expect(node.textContent).toContain("could not confirm");
+  });
+  it("says why no bet is possible when the balance is under $1", async () => {
+    await show(400_000n);
+    expect(node.textContent).toContain("You need at least $1 in USDC to bet. You have $0.40.");
+    expect(button("Will it be even?")).toBeUndefined();
+  });
+  it.each([
+    ["a declined or refused bet", async () => ({ placed: false as const, maybe: false })],
+    [
+      "a bet whose preparation threw",
+      async () => {
+        throw new Error("The payout changed.");
+      },
+    ],
+  ])("says in one sentence that %s was not placed", async (_name, onBet) => {
+    await show(usdc(40), vi.fn(onBet));
+    await click("Will it be even?");
+    await click("Yes");
+    await click("$5");
+    await click("Place bet");
+    const alerts = [...node.querySelectorAll('[role="alert"]')].map((n) => n.textContent);
+    expect(alerts).toEqual(["Your bet was not placed, and nothing was spent."]);
+    expect(node.textContent).not.toContain("Bet placed");
+  });
+  it("clears the failure when the next bet is placed", async () => {
+    const onBet = vi
+      .fn()
+      .mockResolvedValueOnce({ placed: false, maybe: false })
+      .mockResolvedValueOnce({ placed: true, signature: SIGNATURE });
+    await show(usdc(40), onBet);
+    await click("Will it be even?");
+    await click("Yes");
+    await click("$5");
+    await click("Place bet");
+    await click("Will it be even?");
+    await click("Yes");
+    await click("$5");
+    await click("Place bet");
+    expect(node.querySelector('[role="alert"]')).toBeNull();
+    expect(node.textContent).toContain("Bet placed");
   });
 });

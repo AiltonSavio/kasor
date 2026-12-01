@@ -3,7 +3,7 @@ import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
 import type { AppWallet } from "../wallet/types";
-import { placeDirectBet } from "./bets";
+import { buyOrder, placeDirectBet } from "./bets";
 import { type Order, orderTransaction } from "./client";
 import type { PmPick } from "./market";
 import { builder, marketClient } from "./settings";
@@ -71,16 +71,6 @@ export async function buyForLoan<Signed>(
     return { placed: false, maybe };
   }
 }
-
-/** The order that spends `amount` of the Loan's USDC on the pick. */
-export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => ({
-  kind: "buy",
-  market: pick.market,
-  side: pick.side,
-  owner,
-  amount: Number(amount),
-  minimum: pick.minimum,
-});
 
 /** `buyForLoan` with the Player's wallet: the order is built and signed, then sent and confirmed. */
 export function buyWithWallet(wallet: AppWallet, ref: LoanRef, pick: PmPick, amount: bigint) {

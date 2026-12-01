@@ -7,11 +7,22 @@ import { formatUsdc } from "@/lib/money";
 import type { Market, PmPick } from "@/lib/pm/market";
 import { defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
 import { ExplorerLink } from "./ExplorerLink";
-import { PmMarkets } from "./PmMarkets";
+import { useMarkets, useSecondTick } from "./PmMarkets";
+import { PredictionsBoard } from "./PredictionsBoard";
 import { QuickBets } from "./QuickBets";
 
 /** The smallest bet a wallet places with its own USDC. */
 const MIN_DIRECT = 1_000_000n;
+
+/** The page's title with the wallet's USDC beside it. */
+export function PredictionsTitle({ balance }: { balance: bigint | undefined }) {
+  return (
+    <div className="predictions-head">
+      <h1 className="terms-title">Predictions</h1>
+      {balance !== undefined && <span className="predictions-balance">{formatUsdc(balance)} USDC</span>}
+    </div>
+  );
+}
 
 export type DirectResult = { placed: true; signature: string } | { placed: false; maybe: boolean };
 
@@ -37,7 +48,11 @@ export function DirectBets({
   );
   const [text, setText] = useState("5");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ signature?: string; maybe?: boolean }>();
+  useSecondTick(!fixture);
+  const { feed, failed, retry } = useMarkets(fixture?.markets);
+  const now = fixture?.now ?? Math.floor(Date.now() / 1000);
+  const open = feed?.markets.filter((m) => m.end > now && !m.winner);
+  const [done, setDone] = useState<{ signature?: string; maybe?: boolean; failed?: boolean }>();
   const range =
     balance !== undefined && balance >= MIN_DIRECT ? { min: MIN_DIRECT, max: balance } : undefined;
   const typed = parseAmount(text);
@@ -76,6 +91,12 @@ export function DirectBets({
         You have no USDC to bet with.
       </p>
     );
+  if (balance !== undefined && balance < MIN_DIRECT)
+    return (
+      <p className="muted" role="status">
+        You need at least {formatUsdc(MIN_DIRECT)} in USDC to bet. You have {formatUsdc(balance)}.
+      </p>
+    );
   return (
     <>
       {done?.signature && (
@@ -83,22 +104,25 @@ export function DirectBets({
           Bet placed <ExplorerLink signature={done.signature} network={NETWORK} what="bet" />
         </p>
       )}
+      {done?.failed && <p role="alert">Your bet was not placed, and nothing was spent.</p>}
       {done?.maybe && (
         <p role="alert">We could not confirm your bet. Check your positions below before betting again.</p>
       )}
-      <PmMarkets
-        fixture={fixture?.markets}
-        now={fixture?.now ?? 0}
+      <PredictionsBoard
+        markets={open}
+        failed={failed}
+        retry={retry}
+        now={now}
         selection={selection}
         onSelect={(next) => {
           setDone(undefined);
           setSelection(next);
         }}
+        balance={balance}
         amount={inRange ? typed : undefined}
         amountArea={amountArea}
         busy={busy}
         disabled={busy || !inRange}
-        deadlineInfo={(split) => split}
         onBuy={async (pick) => {
           if (!inRange || typed === undefined) return;
           setBusy(true);
@@ -108,8 +132,9 @@ export function DirectBets({
             if (result.placed) {
               setDone({ signature: result.signature });
               setSelection(defaultPredictions);
-            } else if (result.maybe) setDone({ maybe: true });
-            else setDone({});
+            } else setDone(result.maybe ? { maybe: true } : { failed: true });
+          } catch {
+            setDone({ failed: true });
           } finally {
             setBusy(false);
           }

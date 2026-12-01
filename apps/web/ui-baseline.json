@@ -29,7 +29,7 @@
     {
       "name": "direct-bets-chosen",
       "path": "/dev/screens/direct-bets-chosen",
-      "waitFor": ".pm-markets .place-bet:not(:disabled)"
+      "waitFor": ".pb-ticket .place-bet:not(:disabled)"
     },
     {
       "name": "direct-bets-empty",
