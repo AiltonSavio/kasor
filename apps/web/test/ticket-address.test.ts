@@ -29,6 +29,21 @@ describe("the Borrow ticket address", () => {
   it("remembers a Pack Split seat: the split and the answer", () => {
     roundTrip({ tab: "seat", split: "EPUwTH2ZB1Tnr4uCnNtbMHztFyXbqBetvPzXian4pYmE", answer: 1 });
   });
+  it("remembers a seat in a split the Loan opens: the pack, the question and the answer", () => {
+    roundTrip({ tab: "seat", machine: "pokemon_25", question: "gen1", answer: 0 });
+  });
+  it("opens Perps for a new split's seat with an unknown question or no answer", () => {
+    expect(parse("tab=seat&machine=pokemon_25&question=colour&answer=0")).toEqual({
+      tab: "perps",
+      market: "SOL",
+      side: "long",
+    });
+    expect(parse("tab=seat&machine=pokemon_25&question=gen1")).toEqual({
+      tab: "perps",
+      market: "SOL",
+      side: "long",
+    });
+  });
   it("opens Perps for a seat whose split or answer cannot be read", () => {
     expect(parse("tab=seat&split=nope&answer=1")).toEqual({ tab: "perps", market: "SOL", side: "long" });
     expect(parse(`tab=seat&split=${pm}&answer=9`)).toEqual({ tab: "perps", market: "SOL", side: "long" });

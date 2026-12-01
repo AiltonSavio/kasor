@@ -11,11 +11,11 @@ import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
-import { RipButtons } from "./RipButtons";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { preloadRip3D } from "./rip3d/Rip3D";
 import { SiteHeader } from "./SiteHeader";
 import { PackPageSkeleton } from "./Skeletons";
+import { SplitCard } from "./SplitCard";
 import { VaultStage } from "./VaultStage";
 
 export type PackDetailProps = {
@@ -69,7 +69,9 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
     <>
       <RipRefusal error={error} offer={offer} />
       {rip.hint}
-      <RipButtons pack={pack} rip={rip} />
+      <Button variant="primary" className="rip" disabled={rip.disabled} onClick={() => rip.onRip(pack)}>
+        {rip.label}
+      </Button>
     </>
   ) : null;
   return (
@@ -109,6 +111,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
           <div className="rip-hero" ref={setHero}>
             {ripControl}
           </div>
+          <SplitCard pack={pack} />
           <PackTabs pack={pack} />
           <PinnedBar className="rip-bar">{ripControl}</PinnedBar>
         </main>

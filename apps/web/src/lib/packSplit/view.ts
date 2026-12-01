@@ -1,6 +1,6 @@
 // What a split's page shows (ticket 77, screens 2A and 3A) to the Player looking at it: the seats around the pack, the
 // step it is at, and once the Card is decided whether it is theirs.
-import type { SplitSummary } from "./types";
+import type { QuestionPrices, SplitSummary } from "./types";
 
 export type SplitStage =
   | "filling"
@@ -86,4 +86,25 @@ export function formatWait(seconds: number): string {
 export function formatPrice(micro: bigint): string {
   const cents = (micro + 5_000n) / 10_000n;
   return `$${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+}
+
+/**
+ * The split card under Rip (mockup M4): the cheapest seat on the pack today and, when splits are filling, how many, with a
+ * dot for each Player already in one.
+ */
+export function splitCard(
+  prices: readonly QuestionPrices[],
+  splits: readonly Pick<SplitSummary, "state" | "answers">[],
+): { line: string; players: number } {
+  const cheapest = prices
+    .flatMap((q) => q.answers.map((a) => BigInt(a.price)))
+    .reduce((low, p) => (low === undefined || p < low ? p : low), undefined as bigint | undefined);
+  const from = cheapest === undefined ? "" : formatPrice(cheapest);
+  const open = splits.filter((s) => s.state === "Open");
+  const players = open.reduce((n, s) => n + s.answers.filter((a) => a.holder !== undefined).length, 0);
+  if (open.length === 0) return { line: `Seats from ${from}`, players };
+  return {
+    line: `${open.length} ${open.length === 1 ? "split" : "splits"} filling · seats from ${from}`,
+    players,
+  };
 }

@@ -2,12 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { drawRange, type Limits } from "@/lib/borrow";
+import { formatDeadline, type Limits, summarise } from "@/lib/borrow";
+import { tileName } from "@/lib/cardName";
 import { readLimits, usdcBalance } from "@/lib/chain";
 import type { Reveal } from "@/lib/flow";
-import { formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { getFillingSplits, joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
+import { type PayOptions, type PaySource, payOptions } from "@/lib/packSplit/pay";
+import { pressOnArrival } from "@/lib/packSplit/seatPress";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
 import { formatPrice, formatWait } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
@@ -15,13 +18,14 @@ import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
 import { useYours } from "@/lib/useYours";
 import { Button } from "./Button";
+import { CardImage } from "./CardImage";
 import { useWallet } from "./WalletContext";
 
 /** How often the splits filling on this pack are read again while the tab is open. */
 const FILLING_EVERY_MS = 10_000;
 
 /**
- * The pack page's Split tab (ticket 77, mockup 1A): the questions, each answer's price and share of the pack's recent pulls,
+ * The split screen's panel (ticket 77, mockups 1A and P1): the questions, each answer's price and share of the pack's recent pulls,
  * and one button that takes the chosen answer, joining a split that is filling with it free, else opening a new one.
  */
 export function SplitPanel({ pack, questions }: { pack: Pack; questions: QuestionPrices[] }) {
@@ -32,8 +36,8 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
   const [answer, setAnswer] = useState<number>();
   const [balance, setBalance] = useState<bigint>();
   const [busy, setBusy] = useState(false);
-  const [payFrom, setPayFrom] = useState<"wallet" | "borrow">("wallet");
-  const yoursRead = useYours(payFrom === "borrow" ? wallet?.address : undefined);
+  const [payPick, setPayPick] = useState<PaySource>();
+  const yoursRead = useYours(wallet?.address);
   const [limits, setLimits] = useState<Limits>();
   const [limitsFailed, setLimitsFailed] = useState(false);
   const loadLimits = useCallback(() => {
@@ -44,8 +48,8 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
     );
   }, []);
   useEffect(() => {
-    if (payFrom === "borrow" && !limits) loadLimits();
-  }, [payFrom, limits, loadLimits]);
+    if (wallet && !limits) loadLimits();
+  }, [wallet, limits, loadLimits]);
   const [error, setError] = useState<string>();
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -88,6 +92,16 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
   const pick = offer.answers[picked];
   const price = pick ? BigInt(pick.price) : 0n;
   const short = balance !== undefined && balance < price ? price - balance : undefined;
+  const pay = limits
+    ? payOptions({ balance, price, cards: yoursRead.yours?.held ?? [], limits, picked: payPick })
+    : undefined;
+  const chosenCard = pay?.chosen.kind === "card" ? pay.chosen.card : undefined;
+  const borrowWith = pay?.cards.find((c) => c.reveal.card.address === chosenCard);
+  // the seat the Loan pays for: the free answer of the split that is filling, or the answer of a new split
+  const seat =
+    offer.kind === "join"
+      ? { split: offer.split.address, answer: picked }
+      : { machine: pack.code, question: question.id, answer: picked };
 
   async function take() {
     if (!wallet || !pick) return;
@@ -170,56 +184,48 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
           </button>
         ))}
       </fieldset>
-      <div className="split-pay">
-        <span className="split-pay-label">Pay from</span>
-        <Button
-          size="chip"
-          selected={payFrom === "wallet"}
-          aria-pressed={payFrom === "wallet"}
-          onClick={() => setPayFrom("wallet")}
-        >
-          Wallet{balance !== undefined ? ` ${formatUsdc(balance)}` : ""}
-        </Button>
-        <Button
-          size="chip"
-          selected={payFrom === "borrow"}
-          aria-pressed={payFrom === "borrow"}
-          onClick={() => setPayFrom("borrow")}
-        >
-          Borrow against a Card
-        </Button>
-      </div>
+      {wallet ? (
+        <PayWith
+          pay={pay}
+          balance={balance}
+          failed={
+            yoursRead.error ??
+            (limitsFailed && !limits
+              ? "Could not read the borrowing limits. Try again in a moment."
+              : undefined)
+          }
+          onRetry={() => {
+            void yoursRead.refresh();
+            if (!limits) loadLimits();
+          }}
+          reading={!yoursRead.yours}
+          disabled={busy}
+          onPick={setPayPick}
+        />
+      ) : null}
+      {borrowWith && pick ? <BorrowTerms reveal={borrowWith.reveal} limits={limits} price={price} /> : null}
       {error ? (
         <p className="error" role="alert">
           {error}
         </p>
       ) : null}
-      {payFrom === "borrow" && wallet ? (
-        offer.kind !== "join" ? (
-          <p className="muted">
-            Borrowing pays for a seat in a split that is filling. To open a new split, pay from your wallet.
-          </p>
-        ) : !pick ? null : (
-          <BorrowCards
-            cards={yoursRead.yours?.held}
-            limits={limits}
-            failed={
-              yoursRead.error ??
-              (limitsFailed && !limits
-                ? "Could not read the borrowing limits. Try again in a moment."
-                : undefined)
-            }
-            onRetry={() => {
-              void yoursRead.refresh();
-              if (!limits) loadLimits();
-            }}
-            price={price}
-            ticket={(card) => ticketPath(card, { tab: "seat", split: offer.split.address, answer: picked })}
-          />
-        )
-      ) : !wallet ? (
+      {!wallet ? (
         <Button variant="primary" className="split-take" onClick={openConnect}>
           Connect wallet
+        </Button>
+      ) : borrowWith && pick ? (
+        <Button
+          variant="primary"
+          className="split-take"
+          disabled={busy}
+          onClick={() => {
+            const card = borrowWith.reveal.card.address;
+            // the Card's seat ticket reads the same terms and borrows at once: one press here
+            pressOnArrival(card, seat);
+            router.push(ticketPath(card, { tab: "seat", ...seat }));
+          }}
+        >
+          Borrow & take {pick.label}
         </Button>
       ) : short !== undefined ? (
         <Button variant="primary" className="split-take" disabled>
@@ -241,46 +247,101 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
   );
 }
 
-/** The Player's Cards that can borrow a seat's price, each opening its seat ticket. */
-function BorrowCards({
-  cards,
-  limits,
+/**
+ * Pay with (mockup P1): the wallet with its balance, then the Player's Cards that can borrow the seat's price, side by side in
+ * a strip that scrolls sideways, each with the most it can borrow.
+ */
+function PayWith({
+  pay,
+  balance,
   failed,
   onRetry,
-  price,
-  ticket,
+  reading,
+  disabled,
+  onPick,
 }: {
+  pay: PayOptions | undefined;
+  balance: bigint | undefined;
   failed: string | undefined;
   onRetry: () => void;
-  cards: Reveal[] | undefined;
+  reading: boolean;
+  disabled: boolean;
+  onPick: (source: PaySource) => void;
+}) {
+  const chosen = pay?.chosen;
+  const short = pay !== undefined && !pay.wallet.enough && balance !== undefined;
+  return (
+    <fieldset className="split-pay" aria-label="Pay with">
+      <legend className="split-pay-label">Pay with</legend>
+      <button
+        type="button"
+        className={`split-pay-source split-pay-wallet${chosen?.kind === "wallet" ? " on" : ""}`}
+        aria-pressed={chosen?.kind === "wallet"}
+        disabled={disabled || short}
+        onClick={() => onPick({ kind: "wallet" })}
+      >
+        <span className="split-pay-name">Wallet</span>
+        <span className="split-pay-amount">{balance !== undefined ? formatUsdc(balance) : "…"}</span>
+        {short ? <span className="split-pay-note">Not enough</span> : null}
+      </button>
+      {failed ? (
+        <div className="split-pay-status">
+          <p className="error" role="alert">
+            {failed}
+          </p>
+          <Button size="chip" onClick={onRetry}>
+            Try again
+          </Button>
+        </div>
+      ) : reading || !pay ? (
+        <p className="muted split-pay-status">Reading your Cards…</p>
+      ) : pay.cards.length === 0 ? null : (
+        <div className="split-pay-cards">
+          {pay.cards.map(({ reveal, max }) => {
+            const on = chosen?.kind === "card" && chosen.card === reveal.card.address;
+            const title = tileName(reveal.card.name);
+            return (
+              <button
+                key={reveal.card.address}
+                type="button"
+                className={`split-pay-source split-pay-card${on ? " on" : ""}`}
+                aria-pressed={on}
+                disabled={disabled}
+                onClick={() => onPick({ kind: "card", card: reveal.card.address })}
+              >
+                <span className="split-pay-thumb">
+                  <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
+                </span>
+                <span className="split-pay-name">{title.name}</span>
+                {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
+                <span className="split-pay-amount">up to {formatUsdc(max)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** The Loan for this seat on the chosen Card: the price borrowed, its fee and its Deadline. */
+function BorrowTerms({
+  reveal,
+  limits,
+  price,
+}: {
+  reveal: Reveal;
   limits: Limits | undefined;
   price: bigint;
-  ticket: (card: string) => string;
 }) {
-  if (failed) {
-    return (
-      <div className="split-borrow-cards">
-        <p className="error" role="alert">
-          {failed}
-        </p>
-        <Button onClick={onRetry}>Try again</Button>
-      </div>
-    );
-  }
-  if (!cards || !limits) return <p className="muted">Reading your Cards…</p>;
-  const able = cards.flatMap((r) => {
-    const range = drawRange(r.buyback, limits);
-    return range && price >= range.min && price <= range.max ? [{ reveal: r, max: range.max }] : [];
-  });
-  if (able.length === 0)
-    return <p className="muted">None of your Cards can borrow {formatPrice(price)} right now.</p>;
+  if (!limits) return null;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
+  const terms = summarise({ principal: price, buyback: reveal.buyback, leverage: 1, now, windowEnd, limits });
   return (
-    <div className="split-borrow-cards">
-      {able.map(({ reveal, max }) => (
-        <Button key={reveal.card.address} href={ticket(reveal.card.address)} className="split-borrow-card">
-          {reveal.card.name} · up to {formatUsdc(max)}
-        </Button>
-      ))}
-    </div>
+    <p className="split-pay-terms">
+      Borrow {formatPrice(price)} · fee {formatOwed(terms.fee)}
+      {terms.deadline.ok ? ` · repay by ${formatDeadline(terms.deadline.deadline)}` : ""}
+    </p>
   );
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { drawRange, formatDeadline, formatTimeLeft, type Limits, summarise } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatOwed, formatUsdc } from "@/lib/money";
-import { getSplit } from "@/lib/packSplit/client";
-import type { SplitSummary } from "@/lib/packSplit/types";
+import { getSplit, getSplitPrices } from "@/lib/packSplit/client";
+import { pressedOnArrival } from "@/lib/packSplit/seatPress";
+import type { SeatTarget } from "@/lib/packSplit/types";
 import { formatPrice } from "@/lib/packSplit/view";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
@@ -13,9 +14,44 @@ import { GlowSlab } from "./GlowSlab";
 import { Tile } from "./Tile";
 import type { SeatChoice } from "./TradeTicket";
 
+/** The seat as the ticket reads it: the question, the answer and its price, and whether it can still be taken. */
+type SeatRead = { address: string; title: string; label: string; price: bigint; free: boolean };
+
+/** A free answer of a split that is filling, at the split's price; or an answer of a new split, at today's price. */
+async function readSeat(seat: SeatTarget, now: bigint): Promise<SeatRead | null> {
+  if ("split" in seat) {
+    const split = await getSplit(seat.split);
+    const answer = split?.answers[seat.answer];
+    if (!split || !answer) return null;
+    const free = split.state === "Open" && BigInt(split.joinDeadline) > now && answer.holder === undefined;
+    return {
+      address: split.address,
+      title: split.title,
+      label: answer.label,
+      price: BigInt(answer.price),
+      free,
+    };
+  }
+  const question = (await getSplitPrices(seat.machine)).find((q) => q.id === seat.question);
+  const answer = question?.answers[seat.answer];
+  if (!question || !answer) return null;
+  return {
+    address: seat.machine,
+    title: question.title,
+    label: answer.label,
+    price: BigInt(answer.price),
+    free: true,
+  };
+}
+
+const seatKey = (seat: SeatTarget) =>
+  "split" in seat ? `${seat.split}:${seat.answer}` : `${seat.machine}:${seat.question}:${seat.answer}`;
+
 /**
- * The Borrow ticket for a Pack Split seat (ticket 77): the Loan's principal is the seat's price, and the borrow and the seat
- * go in one approval. The fee and the Deadline are the same as for any Loan of that amount on this Card.
+ * The Borrow ticket for a Pack Split seat (ticket 77): the Loan's principal is the seat's price. A seat in a split that is
+ * filling is borrowed for and taken in one approval; a new split is opened after the Loan pays out, in a second. The fee and
+ * the Deadline are the same as for any Loan of that amount on this Card. Pressed on the split screen, it borrows as soon as
+ * its terms are read.
  */
 export function SeatTicket({
   reveal,
@@ -29,40 +65,42 @@ export function SeatTicket({
 }: {
   reveal: Reveal;
   limits: Limits;
-  seat: { split: string; answer: number };
+  seat: SeatTarget;
   busy: boolean;
   error: string | undefined;
   cannotBorrow?: string;
   onBorrow: (choice: SeatChoice) => void;
   onBack: () => void;
 }) {
-  const [read, setRead] = useState<SplitSummary | null>();
+  const key = seatKey(seat);
+  const [read, setRead] = useState<{ key: string; seat: SeatRead | null }>();
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names the seat; the object is new on every render
   useEffect(() => {
     let live = true;
     setRead(undefined);
-    getSplit(seat.split).then(
-      (s) => live && setRead(s ?? null),
-      () => live && setRead(null),
+    readSeat(seat, BigInt(Math.floor(Date.now() / 1000))).then(
+      (s) => live && setRead({ key, seat: s }),
+      () => live && setRead({ key, seat: null }),
     );
     const timer = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [seat.split]);
+  }, [key]);
 
-  // only the split this ticket names: a read of another split (the address just changed) is never shown or acted on
-  const split = read && read.address === seat.split ? read : read === null ? null : undefined;
-  const answer = split?.answers[seat.answer];
-  const price = answer ? BigInt(answer.price) : undefined;
+  // only the seat this ticket names: a read of another seat (the address just changed) is never shown or acted on
+  const split = read?.key === key ? read.seat : undefined;
+  const answer = split ? { label: split.label } : undefined;
+  const price = split?.price;
   const range = drawRange(reveal.buyback, limits);
   const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
   const summary =
     price === undefined
       ? undefined
       : summarise({ principal: price, buyback: reveal.buyback, leverage: 1, now, windowEnd, limits });
-  const filling = split?.state === "Open" && BigInt(split.joinDeadline) > now && answer?.holder === undefined;
+  const filling = split?.free === true;
   const fits = range !== undefined && price !== undefined && price >= range.min && price <= range.max;
   const problem =
     cannotBorrow ??
@@ -75,6 +113,26 @@ export function SeatTicket({
           : undefined);
   const ready =
     !busy && problem === undefined && price !== undefined && summary?.deadline.ok === true && answer;
+  const press = () => {
+    if (!ready || !split || price === undefined || !summary?.deadline.ok || !answer) return;
+    // the seat is the one on screen: this split (or this new split's question) and answer, at the price shown
+    onBorrow({
+      principal: price,
+      minDeadline: summary.deadline.deadline,
+      seat:
+        "split" in seat
+          ? { split: split.address, answer: seat.answer }
+          : { machine: seat.machine, question: seat.question, answer: seat.answer },
+      label: answer.label,
+    });
+  };
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: presses once, when the terms the split screen showed are read
+  useEffect(() => {
+    if (!ready || started.current || !pressedOnArrival(reveal.card.address, seat, Date.now(), true)) return;
+    started.current = true;
+    press();
+  }, [ready]);
 
   return (
     <div className="ticket seat-ticket">
@@ -110,10 +168,10 @@ export function SeatTicket({
       ) : (
         <>
           {split ? <h2 className="seat-ticket-question">{split.title}</h2> : null}
-          {answer ? (
+          {split ? (
             <p className="seat-ticket-answer">
-              <span>{answer.label}</span>
-              <span className="seat-ticket-price">{formatPrice(BigInt(answer.price))}</span>
+              <span>{split.label}</span>
+              <span className="seat-ticket-price">{formatPrice(split.price)}</span>
             </p>
           ) : null}
           <div className="stat-row">
@@ -137,16 +195,7 @@ export function SeatTicket({
             className="seat-ticket-take"
             disabled={!ready}
             pending={busy}
-            onClick={() => {
-              if (!ready || !split || price === undefined || !summary?.deadline.ok || !answer) return;
-              // the seat is the split on screen: its address, this answer, this answer's price
-              onBorrow({
-                principal: price,
-                minDeadline: summary.deadline.deadline,
-                seat: { split: split.address, answer: seat.answer },
-                label: answer.label,
-              });
-            }}
+            onClick={press}
           >
             {answer && price !== undefined
               ? `Borrow and take ${answer.label} · ${formatPrice(price)}`
