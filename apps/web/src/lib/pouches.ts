@@ -1,7 +1,8 @@
 /**
- * The pouches (`public/packs/`): round 19's five engraved packs, and ticket 72's $75 rose copper, $500 garnet, $2,500
- * emerald and $5,000 ivory, so every listed price has its own. Each holds the ink its lettering is set in (the engraving's
- * own ink on the bright foils, a pale metal on the dark ones) and the accent that lights it on the stage and tints its edge.
+ * The pouches (`public/packs/`): round 19's engraved packs and ticket 72's $75 rose copper, $500 garnet, $1,000 emerald
+ * and $5,000 ivory (the black and gold moved up to $2,500), so every listed price has its own. Each holds the ink its
+ * lettering is set in (the engraving's own ink on the bright foils, a pale metal on the dark ones) and the accent that
+ * lights it on the stage and tints its edge.
  */
 export type Pouch = { src: string; ink: string; shadow: string; accent: string };
 
@@ -15,8 +16,8 @@ const POUCHES: Record<number, Pouch> = {
   100: { src: "/packs/pack-100.webp", ink: "#182A60", shadow: ON_BRIGHT, accent: "#5b8fe0" },
   250: { src: "/packs/pack-250.webp", ink: "#F4EFE6", shadow: ON_DARK, accent: "#9a72d8" },
   500: { src: "/packs/pack-500.webp", ink: "#F2C9AE", shadow: ON_DARK, accent: "#d4505f" },
-  1000: { src: "/packs/pack-1000.webp", ink: "#E6C98A", shadow: ON_DARK, accent: "#e8c26a" },
-  2500: { src: "/packs/pack-2500.webp", ink: "#EAD27C", shadow: ON_DARK, accent: "#21c46e" },
+  1000: { src: "/packs/pack-1000.webp", ink: "#EAD27C", shadow: ON_DARK, accent: "#21c46e" },
+  2500: { src: "/packs/pack-2500.webp", ink: "#E6C98A", shadow: ON_DARK, accent: "#e8c26a" },
   5000: { src: "/packs/pack-5000.webp", ink: "#5A3510", shadow: ON_BRIGHT, accent: "#efe0bc" },
 };
 

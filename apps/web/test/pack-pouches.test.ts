@@ -50,7 +50,8 @@ describe("the pouch a price wears (ticket 72)", () => {
   });
 
   it("lights no two listed prices in colours that look alike", () => {
-    // No closer than the closest pair Ailton approved in round 19: the $50 brass and the $1,000 gold, 14.1 apart.
+    // No closer than the closest pair Ailton approved in round 19: the $50 brass and the black pouch's gold
+    // (now $2,500), 14.1 apart.
     for (const [i, a] of LISTED_PRICES.entries()) {
       for (const b of LISTED_PRICES.slice(i + 1)) {
         expect(labDistance(accentFor(a), accentFor(b)), `$${a} and $${b}`).toBeGreaterThan(14);
