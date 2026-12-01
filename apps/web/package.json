@@ -13,7 +13,8 @@
     "e2e": "tsx scripts/e2e-devnet.ts",
     "bombadil": "bash scripts/run-bombadil.sh",
     "check:dialogs": "node scripts/check-dialogs.mjs",
-    "pack-core": "tsx scripts/pack-core-report.ts"
+    "pack-core": "tsx scripts/pack-core-report.ts",
+    "pack-split-devnet": "tsx scripts/pack-split-devnet.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.0.1",

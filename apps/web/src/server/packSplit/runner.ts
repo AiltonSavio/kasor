@@ -14,9 +14,12 @@ export type SplitView = {
   address: string;
   id: bigint;
   state: SplitStateName;
-  /** Collector Crypt's machine code. */
-  machine: string;
-  question: QuestionId;
+  /**
+   * Collector Crypt's machine code and the question, from the server's record of the split; undefined when the record is
+   * missing (the chain holds only their hashes). Refunds, reimbursements and closing need neither.
+   */
+  machine: string | undefined;
+  question: QuestionId | undefined;
   /** A value question's bounds in micro-USDC; empty for an attested one. */
   bounds: bigint[];
   buybackBps: number;
@@ -53,9 +56,19 @@ export type SplitRunnerDeps = {
 const obj = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : undefined);
+/**
+ * Collector Crypt's answers name a pack by `cc-<uuid>`, and `openPack` takes that; the memo written on chain, which the
+ * split keeps, has ":open" after it.
+ */
+const OPEN = ":open";
+
+/** How many packs a split asks Collector Crypt for before it is left to its refunds, and how far apart. */
+export const BUY_TRIES = 3;
+export const BUY_RETRY_MS = 60_000;
 
 export function createSplitRunner(deps: SplitRunnerDeps) {
   const { cc, chain, alert } = deps;
+  const buyTries = new Map<string, { count: number; nextAt: number; gaveUp: boolean }>();
   const owed = (split: SplitView) =>
     split.answers.flatMap((a, i) => (a.holder !== undefined && !a.refunded ? [i] : []));
 
@@ -64,6 +77,19 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
   }
 
   async function buy(split: SplitView) {
+    if (!split.machine) {
+      alert("split-unknown", { split: split.id, step: "buy" });
+      return;
+    }
+    // every pack asked for stays pending on Collector Crypt's side, so a split asks at most BUY_TRIES times, a minute apart
+    const tried = buyTries.get(split.address) ?? { count: 0, nextAt: 0, gaveUp: false };
+    if (tried.count >= BUY_TRIES) {
+      if (!tried.gaveUp) alert("split-buy-given-up", { split: split.id, tries: tried.count });
+      tried.gaveUp = true;
+      return;
+    }
+    if (deps.now() < tried.nextAt) return;
+    buyTries.set(split.address, { count: tried.count + 1, nextAt: deps.now() + BUY_RETRY_MS, gaveUp: false });
     const answer = await cc.generatePack(split.address, split.machine);
     const body = obj(answer.body);
     const transaction = str(body?.transaction);
@@ -72,13 +98,13 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       alert("split-pack-refused", { split: split.id, status: answer.status });
       return;
     }
-    await chain.buy(split, { transaction, memo });
+    await chain.buy(split, { transaction, memo: `${memo}${OPEN}` });
   }
 
   /** The Card Collector Crypt delivered for the split's pack, or undefined while it has not opened. */
   async function delivered(split: SplitView) {
     if (!split.memo) return undefined;
-    const answer = await cc.openPack(split.memo);
+    const answer = await cc.openPack(split.memo.slice(0, -OPEN.length));
     const read = readOpenAnswer(answer.status, answer.body);
     if (read.kind === "waiting") return undefined;
     if (read.kind === "bad") {
@@ -95,6 +121,10 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
   }
 
   async function confirm(split: SplitView) {
+    if (!split.question) {
+      alert("split-unknown", { split: split.id, step: "confirm" });
+      return;
+    }
     const card = await delivered(split);
     if (!card) return;
     const { card: address, deliverySignature } = card;
