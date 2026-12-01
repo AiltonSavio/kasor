@@ -28,8 +28,13 @@ A round decided by a market needs either an oracle we must trust on timing or a 
 |---|---|---|
 | Value tier | Common / Uncommon / Rare / Epic | Insured Value against the machine's `tierRanges`; checked on chain against the Quote |
 | Beat the pack | worth at least the pack price: yes / no | the same, against the pack price |
-| Grade | PSA 10 / PSA 9 / PSA 8 or lower / not PSA | the Card's grade fields, confirmed by our server |
-| Gen 1 | first-generation Pokémon / later Pokémon / not a Pokémon | the Card name against PokéAPI's generation-1 species list, decided by our server with a published rule for "Mega", regional forms and trainer cards |
+| Grade | PSA 10 / PSA 9 / PSA 8 or lower / not PSA | the grade's last number when the grader is PSA (8.5 and "Authentic" are 8 or lower), confirmed by our server |
+| Gen 1 | Gen 1 Pokémon / anything else | the first species in the Card name, read against PokéAPI's species list; a Mega or regional form counts as its species, and a trainer is "anything else" |
+
+The rules are published as `pack-split-answers-v1` (`apps/web/src/server/packSplit/answers.ts`). Two changes from the first draft, both made while pricing real pulls on 2026-12-01:
+
+- **Gen 1 has two answers, not three.** The pack is bought only when every answer is taken, and "not a Pokémon" almost never comes out of a Pokémon machine, so nobody would take it and the split would never fill.
+- **A question is offered on a machine only when each answer came out at least 3 times in its recent pulls**, for the same reason. Each answer also costs at least 1% of the pot.
 
 Research and odds are in the vault note "Research/Pack Split question options.md" (2026-12-01). Rookie, autograph, team and position questions are out: those fields are missing or unreliable.
 

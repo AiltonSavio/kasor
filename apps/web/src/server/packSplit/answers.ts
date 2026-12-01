@@ -1,0 +1,82 @@
+// Which answer of a Pack Split a pulled Card makes true (ticket 77, ADR 0006). These are the published rules: a split
+// records ANSWER_RULES, and anyone can run them again on the Card's metadata from Collector Crypt's feed.
+import speciesList from "./pokemonSpecies.json";
+
+export const ANSWER_RULES = "pack-split-answers-v1";
+
+/** The answers of the Grade question, in the order the split lists them. */
+export const GRADE = { psa10: 0, psa9: 1, psa8OrLower: 2, notPsa: 3 } as const;
+/** The answers of the Gen 1 question, in the order the split lists them. */
+export const GEN1 = { first: 0, later: 1, notPokemon: 2 } as const;
+
+/** What the rules read from a Card. */
+export type CardFacts = {
+  name: string;
+  category: string;
+  gradingCompany: string;
+  grade: string;
+  insuredValueCents: number;
+};
+
+type Attribute = { trait_type: string; value: string };
+
+export function cardFacts(attributes: readonly Attribute[]): CardFacts {
+  const trait = (name: string) => attributes.find((a) => a.trait_type === name)?.value.trim() ?? "";
+  return {
+    name: trait("Card Name"),
+    category: trait("Category"),
+    gradingCompany: trait("Grading Company"),
+    grade: trait("The Grade"),
+    insuredValueCents: Math.round(Number(trait("Insured Value")) * 100),
+  };
+}
+
+/**
+ * PSA 10, PSA 9, PSA 8 or lower, or not PSA. The grade's last number decides: a half grade below 9 (8.5) and a PSA Card
+ * with no number (Authentic) are PSA 8 or lower. Any other grader, or none, is not PSA.
+ */
+export function gradeAnswer(card: CardFacts): number {
+  if (card.gradingCompany.toUpperCase() !== "PSA") return GRADE.notPsa;
+  const number = card.grade.match(/(\d+(?:\.\d+)?)\s*$/);
+  const grade = number ? Number(number[1]) : 0;
+  if (grade >= 10) return GRADE.psa10;
+  if (grade >= 9) return GRADE.psa9;
+  return GRADE.psa8OrLower;
+}
+
+const generation: Readonly<Record<string, number>> = speciesList.species;
+
+/**
+ * First-generation Pokémon, a later Pokémon, or not a Pokémon. The first species the Card name holds decides, read
+ * against PokéAPI's species list: a Mega or regional form counts as its species ("Alolan Vulpix" is Gen 1), a Card naming
+ * two Pokémon goes by the first, and a Card naming none (a trainer) or outside the Pokémon category is not a Pokémon.
+ */
+export function gen1Answer(card: CardFacts): number {
+  if (card.category.toLowerCase() !== "pokemon") return GEN1.notPokemon;
+  const words = card.name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/♀/g, " f")
+    .replace(/♂/g, " m")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    // the longest name first, so "Porygon-Z" is not read as Porygon
+    for (const length of [3, 2, 1]) {
+      const gen = generation[words.slice(i, i + length).join("-")];
+      if (gen !== undefined) return gen === 1 ? GEN1.first : GEN1.later;
+    }
+  }
+  return GEN1.notPokemon;
+}
+
+/**
+ * The answer of a value question: the last range whose lower bound (micro-USDC, rising from 0) the insured value reaches,
+ * the same rule the program checks against Collector Crypt's Quote.
+ */
+export function valueAnswer(insuredValueCents: number, bounds: readonly bigint[]): number {
+  const value = BigInt(insuredValueCents) * 10_000n;
+  return bounds.reduce((answer, bound, i) => (value >= bound ? i : answer), 0);
+}
