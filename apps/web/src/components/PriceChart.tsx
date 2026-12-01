@@ -13,7 +13,8 @@ const PAD = 8;
 
 /**
  * The market's price since the position's entry, with dashed lines at the mark, the entry price and the liquidation price
- * at the mark, a soft fill under the line, each dashed line named with its price at the right edge. The price is Coinbase's.
+ * at the mark, a soft fill under the line, each dashed line named with its price at the right edge. A Phoenix position
+ * Phoenix cannot liquidate on its own (its account's collateral covers it) has no liquidation line.
  */
 export function PriceChart({
   points,
@@ -27,12 +28,18 @@ export function PriceChart({
   points: Point[];
   entry: bigint;
   mark: bigint;
-  liquidation: bigint;
+  liquidation: bigint | undefined;
   state: PositionState;
   side: Side;
   market: MarketKey;
 }) {
-  const range = chartRange({ prices: points.map((p) => p.price), entry, mark, liquidation, side });
+  const range = chartRange({
+    prices: points.map((p) => p.price),
+    entry,
+    mark,
+    liquidation: liquidation ?? mark,
+    side,
+  });
   const span = range.hi - range.lo || 1;
   const y = (v: bigint) => PAD + (1 - (Number(v) / 1_000_000 - range.lo) / span) * (H - 2 * PAD);
   const liqY =
@@ -40,7 +47,7 @@ export function PriceChart({
       ? H - PAD
       : range.liquidation.pinned === "top"
         ? PAD
-        : y(liquidation);
+        : y(liquidation ?? mark);
   const t0 = points[0]?.time ?? 0;
   const t1 = points[points.length - 1]?.time ?? 1;
   const x = (t: number) => PAD + ((t - t0) / Math.max(t1 - t0, 1)) * (W - 2 * PAD);
@@ -49,7 +56,9 @@ export function PriceChart({
   const labels = [
     { key: "mark", name: "Mark", value: mark, top: y(mark) },
     { key: "entry", name: "Entry", value: entry, top: y(entry) },
-    { key: "liq", name: "Liquidation", value: liquidation, top: liqY },
+    ...(liquidation === undefined
+      ? []
+      : [{ key: "liq", name: "Liquidation", value: liquidation, top: liqY }]),
   ];
   const places = labelPlaces(labels.map((l) => l.top / H));
   const tone = state === "flat" ? "flat" : state;
@@ -65,7 +74,7 @@ export function PriceChart({
             preserveAspectRatio="none"
             className="chart-svg"
             role="img"
-            aria-label={`${market} price since entry, entry ${formatUsdc(entry)}, liquidation ${formatUsdc(liquidation)}, ${range.liquidation.distancePct}% ${range.liquidation.direction}`}
+            aria-label={`${market} price since entry, entry ${formatUsdc(entry)}${liquidation === undefined ? ", no liquidation price" : `, liquidation ${formatUsdc(liquidation)}, ${range.liquidation.distancePct}% ${range.liquidation.direction}`}`}
           >
             <defs>
               <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
@@ -79,7 +88,9 @@ export function PriceChart({
             />
             <line x1={PAD} x2={W - PAD} y1={y(mark)} y2={y(mark)} className="chart-mark" />
             <line x1={PAD} x2={W - PAD} y1={y(entry)} y2={y(entry)} className="chart-entry" />
-            <line x1={PAD} x2={W - PAD} y1={liqY} y2={liqY} className="chart-liq" />
+            {liquidation === undefined ? null : (
+              <line x1={PAD} x2={W - PAD} y1={liqY} y2={liqY} className="chart-liq" />
+            )}
             <polyline points={line} fill="none" className={`chart-line chart-${state}`} />
           </svg>
           {labels.map((l, i) => (

@@ -17,6 +17,10 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
+import { openPerpTrade } from "@/lib/perpOpen";
+import { perpResultLines } from "@/lib/perpWords";
+import { phoenixTradeDeps } from "@/lib/phoenixDeps";
+import { placePhoenixTrade } from "@/lib/phoenixTrade";
 import { fetchMarkets } from "@/lib/pm/markets";
 import { swapAgain } from "@/lib/pm/retry";
 import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
@@ -29,7 +33,7 @@ import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/r
 import { CARDS, cardPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
 import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
-import { liquidationPriceOf, type SimulatedTrade } from "@/lib/trade";
+import { fetchMarketPrice, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
 import { usePurchases } from "@/lib/usePurchases";
 import {
@@ -154,6 +158,8 @@ export function OwnedCard({
     figures?: string[];
     /** A bet that was not placed after the Loan paid out: what placing it again needs. */
     retry?: Extract<BorrowOutcome, { betFailed: string }>["retry"];
+    /** A Phoenix order that was refused after the Loan paid out: what placing it again needs. */
+    retryTrade?: Extract<BorrowOutcome, { betFailed: string }>["retryTrade"];
     /** A borrow that stopped with the Card in its Custody: the choice to run again from there. */
     again?: Parameters<typeof runBorrow>[0]["choice"];
     /** The terms moved since the ticket showed them: Continue opens the ticket again on terms read afresh. */
@@ -382,6 +388,52 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
+  /** The Phoenix order again, for a Loan that paid out without it: the same Loan must still be open. */
+  const retryTrade = async () => {
+    const retry = wait?.retryTrade;
+    if (!wallet || !retry || busy) return;
+    setBusy(true);
+    const mine = ++borrowGen.current;
+    const current = () => borrowGen.current === mine;
+    setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
+    const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
+    if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
+      setBusy(false);
+      onWaiting?.(false);
+      void handOverToCard({
+        navigate: () => router.replace(cardPath(card)),
+        reload: async () => onChanged(),
+        closeWait: () => setWait(undefined),
+      });
+      return;
+    }
+    const outcome = await openPerpTrade({
+      wallet: address(wallet.address),
+      ref: { card: address(card), loanNumber: retry.loanNumber },
+      choice: retry.choice,
+      now: Date.now(),
+      place: (order) =>
+        placePhoenixTrade(order, {
+          ...phoenixTradeDeps(
+            guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
+          ),
+          approving: (asked) => current() && step({ type: "progress", step: "place", approving: asked }),
+        }),
+      price: fetchMarketPrice,
+    });
+    if (!current()) return;
+    setBusy(false);
+    if ("trade" in outcome) {
+      setWait((w) =>
+        w ? { ...w, retryTrade: undefined, figures: resultFigures({ trade: outcome.trade }) } : w,
+      );
+      step({ type: "done" });
+      return;
+    }
+    setWait((w) => (w ? { ...w, retryTrade: outcome.retryTrade } : w));
+    step({ type: "failed", borrowed: true, message: outcome.betFailed });
+  };
+
   // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
   // Return the Card: the words of every such stop name Continue.
   const landDeposited = async () => {
@@ -459,7 +511,7 @@ export function OwnedCard({
       return;
     }
     if (outcome.ok && outcome.betFailed !== undefined) {
-      setWait((w) => (w ? { ...w, retry: outcome.retry } : w));
+      setWait((w) => (w ? { ...w, retry: outcome.retry, retryTrade: outcome.retryTrade } : w));
       step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
       return;
     }
@@ -525,6 +577,8 @@ export function OwnedCard({
         return { label: "See your Card", onClick: () => goToCard() };
       case "retry-bet":
         return { label: "Try the bet again", onClick: () => void retryBet() };
+      case "retry-trade":
+        return { label: "Try the trade again", onClick: () => void retryTrade() };
       case "repay":
         return { label: `Repay with USDC (${formatOwed(w.owed)})`, onClick: () => goToCard("repay") };
       case "give-up":
@@ -570,6 +624,7 @@ export function OwnedCard({
       }
       actions={waitActions(wait.state, {
         betRetry: wait.retry !== undefined,
+        tradeRetry: wait.retryTrade !== undefined,
         canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
       onLeave={() => {
@@ -698,14 +753,7 @@ const LIMITS_UNREAD = "We could not read the loan's terms from the Solana networ
 
 /** The result's figures in plain text: a trade's entry and liquidation, a bet's payout (and that it waits to fill). */
 function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): string[] {
-  const t = outcome.trade;
-  if (t?.entryPrice !== undefined) {
-    return [
-      `Entry ${formatUsdc(t.entryPrice)}`,
-      `Liquidation ${formatUsdc(liquidationPriceOf(t.side, t.leverage, t.entryPrice))}`,
-      SIMULATED_RESULT_LINE,
-    ];
-  }
+  if (outcome.trade?.entryPrice !== undefined) return perpResultLines(outcome.trade);
   const b = outcome.bet;
   if (!b || b.kind === "failed") return [];
   const pays = b.kind === "order" ? b.contractsMicro : b.bet.contractsMicro;

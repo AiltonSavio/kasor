@@ -90,7 +90,7 @@ export function ReceiptSection({
   );
 }
 
-/** The trade the Loan paid for (practice on every network in this version): its market and side, where it opened and closed, and its result. */
+/** The trade the Loan paid for (practice on devnet, a Phoenix order on mainnet): its market and side, where it opened and closed, and its result. */
 export function TradeSection({ trade }: { trade: SimulatedTrade }) {
   const result = tradeResult(trade);
   const rows: Row[] = [];
@@ -105,7 +105,7 @@ export function TradeSection({ trade }: { trade: SimulatedTrade }) {
   return (
     <ReceiptSection
       title="Your trade"
-      practice
+      practice={trade.simulated}
       lead={<p className="rcpt-lead">{tradeTitle(trade)}</p>}
       rows={rows}
     />
@@ -160,8 +160,8 @@ export function BetSection({
 }
 
 /**
- * The trade or bet section of a receipt, with the line that says its result is practice. A trade is practice on every network in
- * this version; a bet is practice on devnet only, since on mainnet it is a real order. A trade with nothing recorded and a bet
+ * The trade or bet section of a receipt, with the line that says its result is practice when it is: a trade or a bet is practice
+ * on devnet only, since on mainnet it is a real order. A trade with nothing recorded and a bet
  * not yet read still have a section.
  */
 export function receiptTail(input: {
@@ -171,7 +171,12 @@ export function receiptTail(input: {
   devnet?: boolean;
 }): ReceiptTail | undefined {
   const devnet = input.devnet ?? NETWORK === "devnet";
-  if (input.trade) return { section: <TradeSection trade={input.trade} />, note: PRACTICE_TRADE_LINE };
+  if (input.trade) {
+    return {
+      section: <TradeSection trade={input.trade} />,
+      note: input.trade.simulated ? PRACTICE_TRADE_LINE : undefined,
+    };
+  }
   if (input.bet) {
     const practice = devnet && input.bet.kind === "stand-in";
     return {

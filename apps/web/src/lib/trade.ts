@@ -5,11 +5,18 @@ import { MARKETS, type MarketKey, marketOf } from "./markets";
 export type TradeStatus = "requested" | "open" | "closed";
 
 /**
- * A simulated devnet trade: no order exists anywhere. It has three separate states, as a real order would:
- * requested (sent, no price yet), open (filled at an entry price) and closed (exited at an exit price).
+ * The perp trade a Loan paid for. On devnet it is practice (`simulated`): no order exists anywhere. On mainnet it is a real
+ * order on Phoenix, and `phoenix` holds what Phoenix answered. Either has three states: requested (sent, no price yet), open
+ * (filled at an entry price) and closed (exited at an exit price).
  */
 export type SimulatedTrade = {
-  simulated: true;
+  simulated: boolean;
+  /**
+   * A real Phoenix trade: the wallet whose main Phoenix account holds it, the open's signature, its size in lots and Phoenix's
+   * liquidation price (USD micro-units). An order that may have gone through has only its owner (and signature) until Phoenix
+   * shows the position.
+   */
+  phoenix?: { owner: string; signature?: string; lots?: string; liquidation?: string };
   card: string;
   /** The Loan the trade was made with: a Card can back several Loans, one after another. */
   loanNumber: bigint;
@@ -118,7 +125,8 @@ export function tradeQuote(input: {
   };
 }
 
-export type Mark = { pnl: bigint; value: bigint; liquidationPrice: bigint };
+/** `liquidationPrice` is undefined for a Phoenix position Phoenix reports no liquidation price for. */
+export type Mark = { pnl: bigint; value: bigint; liquidationPrice: bigint | undefined };
 
 /** Profit or loss, position value and liquidation price of a trade at `price`, in USDC base units / USD micro-units. */
 export function markTrade(trade: FilledTrade, price: bigint): Mark {
