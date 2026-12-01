@@ -1,4 +1,4 @@
-// BASE_URL=http://localhost:3111 [SHOT_DIR=<folder>] node scripts/check-pack-names.mjs
+// BASE_URL=http://localhost:3111 [SHOT_DIR=<folder>] pnpm exec tsx scripts/check-pack-names.mjs
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -21,14 +21,17 @@ const names = [...new Set([...Object.values(PACK_NAMES), ...Object.values(MIXED_
 
 // Exercise the actual heading and its layout with every name, including machines
 // that only list on the other network. Restore the selected pack before taking a screenshot.
-function measureTitles(selector, names) {
+function measureTitles(selector, candidates) {
   const title = document.querySelector(selector);
   const text = title.firstChild;
+  if (title.childNodes.length !== 1 || text?.nodeType !== Node.TEXT_NODE) {
+    throw new Error(`Expected a plain text heading at ${selector}`);
+  }
   const original = text.data;
   const range = document.createRange();
   const failures = [];
   try {
-    for (const name of names) {
+    for (const name of candidates) {
       text.data = name;
       range.selectNodeContents(title);
       const rects = range.getClientRects();
@@ -49,11 +52,13 @@ function measureTitles(selector, names) {
 const chromium = await startChromium({ name: "pack-names" });
 try {
   const tab = await attachTab(chromium.cdpUrl, "about:blank");
-  for (const [width, height] of [[390, 844], [1440, 900]]) {
-    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-    for (const [screen, path, selector, art] of [
-      ["carousel", "/", ".pack-info .pack-title", ".pack-lift.selected img"],
-      ["pack-page", packPath(packs[0].code), ".pack-page-main .pack-title", ".pack-page-art img"],
+  for (const [width, height] of [[360, 640], [390, 844], [1440, 900]]) {
+    const phone = width < 400;
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: phone });
+    await tab.send("Emulation.setTouchEmulationEnabled", { enabled: phone });
+    for (const { screen, path, selector, art } of [
+      { screen: "carousel", path: "/", selector: ".pack-info .pack-title", art: ".pack-lift.selected img" },
+      { screen: "pack-page", path: packPath(packs[0].code), selector: ".pack-page-main .pack-title", art: ".pack-page-art img" },
     ]) {
       await tab.send("Page.navigate", { url: new URL(path, base).href });
       const ready = await tab.waitFor(`location.pathname === ${JSON.stringify(path)} &&
@@ -61,12 +66,12 @@ try {
         document.querySelector(${JSON.stringify(art)})?.naturalWidth > 0`, 60000);
       assert.ok(ready, `${screen} did not show ${packs[0].name} and its art`);
       await tab.js("document.fonts.ready.then(() => true)");
-      if (width === 390) {
+      if (phone) {
         const failures = await tab.js(`(${measureTitles})(${JSON.stringify(selector)}, ${JSON.stringify(names)})`);
         assert.deepEqual(failures, [], `Wrapped or overflowing names on the ${screen}`);
         console.log(`PASS  ${names.length} names fit the ${screen} at ${width}×${height}`);
       }
-      if (shots) await tab.shot(join(shots, `${screen}-${width}x${height}.png`));
+      if (shots && width !== 360) await tab.shot(join(shots, `${screen}-${width}x${height}.png`));
     }
   }
 } finally {
