@@ -11,7 +11,7 @@ import {
   parseOpenPack,
   parseSubmit,
 } from "./cc";
-import { confirmSignature, fromBase64, toBase64 } from "./chain";
+import { confirmSignature, fromBase64, NotSent, toBase64 } from "./chain";
 import { CC_API, NETWORK, PACK_TYPES } from "./config";
 import { holderKey } from "./holderKey";
 import { packInSentence } from "./packNames";
@@ -439,6 +439,8 @@ const CC_DEVELOPER_STRING =
  * signed says only that the network could not be reached.
  */
 export function describeError(error: unknown): string {
+  // a read before the send failed: the words are the read's own failure's
+  if (error instanceof NotSent) return describeError(error.cause);
   if (error instanceof SendMaybeLanded) return error.message;
   if (walletDeclined(error)) return DECLINED;
   if (error instanceof CcError && error.machineEmpty) return "The pack machine is empty. Try again later.";

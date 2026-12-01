@@ -9,6 +9,7 @@ import {
   DECLINED,
   FUNDS_LOST,
   GENERIC_FAILURE,
+  NETWORK_BUSY,
   ON_CHAIN_FAILURE,
   SEND_LOST,
   SendMaybeLanded,
@@ -90,6 +91,8 @@ describe("which of sendAndConfirm's two calls failed (ticket 77)", () => {
     vi.stubGlobal("fetch", rpcFailing("getBlockHeight"));
     const failure = await sendAndConfirm(new Uint8Array([1]), 200n).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(NotSent);
+    // the Player reads the app's sentence for a busy network, never the HTTP status
+    expect(describeError(failure)).toBe(NETWORK_BUSY);
   });
 
   it("a failed send is never NotSent: the transaction may have left", async () => {
