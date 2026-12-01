@@ -50,7 +50,7 @@ type Loaded =
  */
 export function CardScreen({ card }: { card: string }) {
   const { wallet, restoring } = useWallet();
-  const pressedAt = useArrivalPress(card);
+  const [pressedAt, pressUsed] = useArrivalPress(card);
   return (
     <CardForViewer
       key={wallet?.address ?? "disconnected"}
@@ -58,6 +58,7 @@ export function CardScreen({ card }: { card: string }) {
       viewer={wallet?.address}
       restoring={restoring}
       pressedAt={pressedAt}
+      onPressUsed={pressUsed}
     />
   );
 }
@@ -66,7 +67,7 @@ export function CardScreen({ card }: { card: string }) {
  * Ticket 77: the split screen's Borrow & take, claimed the moment this screen arrives (outside the per-wallet screen, which a
  * restoring wallet mounts again), so leaving forgets it and only this arrival presses the seat ticket.
  */
-function useArrivalPress(card: string): bigint | undefined {
+function useArrivalPress(card: string): [bigint | undefined, () => void] {
   const trade = useSelectedLayoutSegment() === "trade";
   const query = useSearchParams();
   const claimed = useRef(false);
@@ -78,7 +79,7 @@ function useArrivalPress(card: string): bigint | undefined {
     const selection = trade ? parseTicketSelection(query) : undefined;
     setPressedAt(selection?.tab === "seat" ? claimPress(card, selection) : undefined);
   }, []);
-  return pressedAt;
+  return [pressedAt, () => setPressedAt(undefined)];
 }
 
 function CardForViewer({
@@ -86,11 +87,13 @@ function CardForViewer({
   viewer,
   restoring,
   pressedAt,
+  onPressUsed,
 }: {
   card: string;
   viewer?: Address;
   restoring: boolean;
   pressedAt?: bigint;
+  onPressUsed: () => void;
 }) {
   const trade = useSelectedLayoutSegment() === "trade";
   const query = useSearchParams();
@@ -300,6 +303,7 @@ function CardForViewer({
           checkingTicket={trade && (!lastTrade.current || !checkedForTicket)}
           selection={trade ? parseTicketSelection(query) : undefined}
           pressedAt={pressedAt}
+          onPressUsed={onPressUsed}
           reveal={loaded.reveal}
           resume={loaded.resume}
           borrowable={loaded.borrowable}

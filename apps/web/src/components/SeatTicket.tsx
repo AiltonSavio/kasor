@@ -71,6 +71,7 @@ export function SeatTicket({
   onBorrow,
   onBack,
   pressedAt,
+  onPressUsed,
 }: {
   reveal: Reveal;
   limits: Limits;
@@ -82,6 +83,7 @@ export function SeatTicket({
   onBack: () => void;
   /** The price the split screen showed when its Borrow & take was pressed for this seat: the ticket presses at that price. */
   pressedAt?: bigint;
+  onPressUsed?: () => void;
 }) {
   const key = seatKey(seat);
   const [read, setRead] = useState<{ key: string; seat: SeatRead | null }>();
@@ -126,6 +128,8 @@ export function SeatTicket({
     !busy && problem === undefined && price !== undefined && summary?.deadline.ok === true && answer;
   const press = () => {
     if (!ready || !split || price === undefined || !summary?.deadline.ok || !answer) return;
+    // the clock above ticks every 15 s: a split that stopped taking Players since is not borrowed for
+    if (split.closesAt !== undefined && split.closesAt <= BigInt(Math.floor(Date.now() / 1000))) return;
     // the seat is the one on screen: this split (or this new split's question) and answer, at the price shown
     onBorrow({
       principal: price,
@@ -140,10 +144,12 @@ export function SeatTicket({
   const started = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: presses once, when the terms the split screen showed are read
   useEffect(() => {
-    // a price other than the one pressed for is shown, and waits for the Player's own press
-    if (!ready || started.current || pressedAt === undefined || price !== pressedAt) return;
+    if (!ready || started.current || pressedAt === undefined) return;
     started.current = true;
-    press();
+    // used once, whatever it finds: the ticket shown again (Back after a decline) waits for the Player's own press
+    onPressUsed?.();
+    // a price other than the one pressed for is shown, and waits for the Player's own press
+    if (price === pressedAt) press();
   }, [ready]);
 
   return (

@@ -69,6 +69,7 @@ export function OwnedCard({
   reveal,
   selection,
   pressedAt,
+  onPressUsed,
   checkingTicket,
   resume,
   borrowable,
@@ -81,6 +82,8 @@ export function OwnedCard({
   selection?: TicketSelection;
   /** Ticket 77: the price the split screen's Borrow & take was pressed at, for its seat ticket. */
   pressedAt?: bigint;
+  /** The seat ticket used that press (or saw another price): it is gone, so the ticket shown again never presses. */
+  onPressUsed?: () => void;
   checkingTicket?: boolean;
   /** The bets placed with this Card on Loans that are now closed, each with the way to its own screen. */
   bets?: React.ReactNode;
@@ -391,7 +394,7 @@ export function OwnedCard({
     setBusy(false);
     if (outcome.ok && outcome.betFailed !== undefined) {
       setWait((w) => (w ? { ...w, retrySeat: outcome.retrySeat } : w));
-      step({ type: "failed", borrowed: true, message: outcome.betFailed });
+      step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
       return;
     }
     setWait((w) => (w ? { ...w, retrySeat: undefined } : w));
@@ -740,6 +743,7 @@ export function OwnedCard({
           onBorrow={borrow}
           onBack={back}
           pressedAt={pressedAt}
+          onPressUsed={onPressUsed}
         />
       );
     }
