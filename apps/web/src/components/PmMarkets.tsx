@@ -1,11 +1,15 @@
 "use client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
+import { NETWORK } from "@/lib/config";
 import { formatExact, formatOwed, formatUsdc } from "@/lib/money";
-import { type Market, marketQuote, type PmPick, yesPrice } from "@/lib/pm/market";
+import { closesCountdown, offeredOnLoan } from "@/lib/pm/bets";
+import { type Market, marketQuote, type Network, type PmPick, yesPrice } from "@/lib/pm/market";
+import { gapWords, pmGapSecondsFor } from "@/lib/predict/switches";
 import { defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
 import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
+import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 import { PinnedBar } from "./PinnedBar";
 import { AnswerKey, MarketRow } from "./PredictionPanel";
@@ -16,7 +20,42 @@ type Feed = { markets: Market[]; closed?: string[] };
 const label = { yes: "Yes", no: "No" };
 const cents = (price: number) => `${(price * 100).toFixed(1)}¢`;
 
-function useMarkets(fixture?: Market[]) {
+/** The rule a market resolves by, under its title: one sentence and a link anyone can open to check it. */
+export function RuleLine({
+  market,
+  withSource,
+  sourceInfo,
+}: {
+  market: Market;
+  withSource?: boolean;
+  /** Put the data source behind an info button after the link instead of in the sentence. */
+  sourceInfo?: boolean;
+}) {
+  const rule = market.rule;
+  if (!rule) return null;
+  return (
+    <p className="rule-line">
+      <span className="rule-text">{rule.text}</span>{" "}
+      {withSource && <span className="rule-source">Data from {rule.source}. </span>}
+      <a className="rule-check" href={rule.verifyUrl} target="_blank" rel="noreferrer">
+        Check it
+      </a>
+      {sourceInfo && <Info label="where the data comes from">Data from {rule.source}.</Info>}
+    </p>
+  );
+}
+
+/** Re-renders each second so a countdown moves; a fixture keeps the time it was given. */
+export function useSecondTick(live: boolean) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+}
+
+export function useMarkets(fixture?: Market[]) {
   const [feed, setFeed] = useState<Feed>();
   const [failed, setFailed] = useState(false);
   const retryNow = useRef<() => void>(undefined);
@@ -75,6 +114,7 @@ export function PmMarkets({
   onBuy,
   onBackToPerps,
   fixture,
+  network = NETWORK,
 }: {
   selection: Selection;
   onSelect: (next: Selection) => void;
@@ -87,14 +127,19 @@ export function PmMarkets({
   busy: boolean;
   disabled: boolean;
   onBuy: (pick: PmPick) => void;
-  onBackToPerps: () => void;
+  /** The Borrow ticket's way back to Perps; the wallet's own bets have no Perps to go back to. */
+  onBackToPerps?: () => void;
   fixture?: Market[];
+  network?: Network;
 }) {
   const marketTime = () => (fixture ? ticketTime : Math.floor(Date.now() / 1000));
+  useSecondTick(!fixture);
   const now = marketTime();
   const { feed, failed, retry } = useMarkets(fixture);
   const [closedNotice, setClosedNotice] = useState(false);
-  const markets = feed?.markets.filter((m) => m.end > now && !m.winner);
+  const open = feed?.markets.filter((m) => m.end > now && !m.winner);
+  const markets = open?.filter((m) => offeredOnLoan(m, deadline, network));
+  const held = !!open && !!markets && open.length > markets.length;
   const { market: selected, side } = selection;
   const market = markets?.find((m) => m.market === selected);
   const missing = !!markets && !!selected && !market;
@@ -103,7 +148,8 @@ export function PmMarkets({
     missing &&
     (lastMarket.current === selected ||
       feed?.closed?.includes(selected) ||
-      feed?.markets.some((m) => m.market === selected));
+      feed?.markets.some((m) => m.market === selected)) &&
+    !open?.some((m) => m.market === selected);
   useEffect(() => {
     if (market) lastMarket.current = market.market;
     if (missing && !busy) {
@@ -155,6 +201,7 @@ export function PmMarkets({
                 <MarketRow
                   key={m.market}
                   title={m.title}
+                  footer={<RuleLine market={m} />}
                   disabled={busy}
                   onSelect={() => {
                     setClosedNotice(false);
@@ -162,19 +209,35 @@ export function PmMarkets({
                   }}
                 >
                   <span className="predict-row-meta">
-                    <span className="predict-chip">Closes {formatDeadline(BigInt(m.end))}</span>
+                    <span className="predict-chip">
+                      Closes in {closesCountdown(m.end, now)} · {formatDeadline(BigInt(m.end))}
+                    </span>
                     <span className="predict-price tone-profit">Yes {cents(yesPrice(m, now))}</span>
+                    <span className="predict-price">No {cents(1 - yesPrice(m, now))}</span>
                   </span>
                 </MarketRow>
               ))}
             </ul>
           </>
+        ) : held ? (
+          <>
+            <p role="status">
+              No market closes at least {gapWords(pmGapSecondsFor(network))} before this Loan's Deadline.
+            </p>
+            {onBackToPerps && (
+              <Button size="small" onClick={onBackToPerps}>
+                Back to Perps
+              </Button>
+            )}
+          </>
         ) : (
           <>
             <p>No markets are open.</p>
-            <Button size="small" onClick={onBackToPerps}>
-              Back to Perps
-            </Button>
+            {onBackToPerps && (
+              <Button size="small" onClick={onBackToPerps}>
+                Back to Perps
+              </Button>
+            )}
           </>
         )}
       </div>
@@ -205,7 +268,10 @@ export function PmMarkets({
       </div>
       <div className="predict-outcomes">
         <h2 className="predict-question">{market.title}</h2>
-        <p className="predict-subline">Closes {formatDeadline(BigInt(market.end))}</p>
+        <p className="predict-subline">
+          Closes in {closesCountdown(market.end, now)} · {formatDeadline(BigInt(market.end))}
+        </p>
+        <RuleLine market={market} withSource />
         <fieldset className="answer-keys" aria-label="Your answer">
           {(["yes", "no"] as const).map((s) => (
             <AnswerKey

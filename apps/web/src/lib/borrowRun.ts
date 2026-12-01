@@ -374,7 +374,8 @@ export async function runBorrow(input: {
       if (early.deps.config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
         throw new Error("The Loan currency cannot fund this market.");
       // the market must take this order now, while nothing is owed
-      const { buyOrder, prepare } = await import("./pm/position");
+      const { prepare } = await import("./pm/position");
+      const { buyOrder } = await import("./pm/bets");
       await prepare(buyOrder(wallet.address, choice.pm, choice.principal));
     }
     if (!resume) {

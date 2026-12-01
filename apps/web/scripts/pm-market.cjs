@@ -1,5 +1,6 @@
-// Usage: node scripts/pm-market.cjs devnet|mainnet create|fund|resolve ...
+// Usage: node scripts/pm-market.cjs devnet|mainnet create|fund ... (resolving is scripts/pm-operator.ts)
 const networks = require("../src/lib/pm/networks.json");
+const lengths = require("../src/lib/pm/lengths.json");
 const { readFileSync } = require("node:fs");
 const { AnchorProvider, Wallet } = require("@anchor-lang/core");
 const { PmAmmClient } = require("@pm-amm/sdk");
@@ -32,12 +33,9 @@ class OperatorProvider extends AnchorProvider {
   }
 }
 
-async function main() {
-  const [network, action, ...args] = process.argv.slice(2);
-  if (!["devnet", "mainnet"].includes(network) || !["create", "fund", "resolve"].includes(action))
-    throw new Error(
-      "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC | resolve MARKET yes|no",
-    );
+/** Connect as the market operator: network guard, cluster check, signer file, provider and client. */
+async function connectOperator(network) {
+  if (!["devnet", "mainnet"].includes(network)) throw new Error("The network is devnet or mainnet.");
   if (network === "mainnet" && process.env.PM_AUTHORIZE_MAINNET !== "yes")
     throw new Error("Set PM_AUTHORIZE_MAINNET=yes for an authorized mainnet operation.");
   const rpc =
@@ -55,54 +53,56 @@ async function main() {
   });
   const mint = new PublicKey(
     network === "devnet" && process.env.PM_SPONSOR_MUSDC === "yes"
-      ? networks.devnet.sponsorMint : networks[network].loanMint,
+      ? networks.devnet.sponsorMint
+      : networks[network].loanMint,
   );
-  const client = PmAmmClient.fromProvider(
-    provider,
-    new PublicKey(networks.program),
-    mint,
-  );
+  const client = PmAmmClient.fromProvider(provider, new PublicKey(networks.program), mint);
+  return { network, conn, key, mint, client };
+}
+
+/** Open a market: the seed goes into the market's reserves in the same transaction. Returns the SDK's result (market address and signature). */
+function createMarket({ client }, { title, durationSecs, seed, minSecs = lengths.minSecs }) {
+  if (!title.trim() || Buffer.byteLength(title) > 64 || !Number.isSafeInteger(durationSecs) || ![25, 50].includes(seed))
+    throw new Error("Use 25 or 50 USDC and a question up to 64 bytes.");
+  if (durationSecs < minSecs || durationSecs > lengths.maxSecs) throw new Error("A market lasts 12 to 48 hours.");
+  return client.send.createMarket({ name: title, durationSecs, depositUsdc: seed, initialPriceBps: 5000 });
+}
+
+async function main() {
+  const [network, action, ...args] = process.argv.slice(2);
+  if (!["create", "fund"].includes(action))
+    throw new Error(
+      "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC. Resolve with pm-operator.ts.",
+    );
+  const op = await connectOperator(network);
+  const { key, mint, client } = op;
   let result;
   if (action === "create") {
     const [hours, seed, title] = args;
-    if (
-      args.length !== 3 ||
-      !title.trim() ||
-      Buffer.byteLength(title) > 64 ||
-      !(Number(hours) >= 12 && Number(hours) <= 48) ||
-      ![25, 50].includes(Number(seed))
-    )
+    if (args.length !== 3 || !(Number(hours) >= 12 && Number(hours) <= 48))
       throw new Error("Use 12–48 hours, 25 or 50 USDC and a question up to 64 bytes.");
     // Leave landing time inside the duration bounds at either edge.
-    const durationSecs = Math.max(43260, Math.min(172740, Math.round(Number(hours) * 3600)));
-    result = await client.send.createMarket({
-      name: title,
-      durationSecs,
-      depositUsdc: Number(seed),
-      initialPriceBps: 5000,
-    });
+    const durationSecs = Math.max(lengths.minSecs, Math.min(lengths.maxSecs, Math.round(Number(hours) * 3600)));
+    result = await createMarket(op, { title, durationSecs, seed: Number(seed) });
   } else {
     const [address, value] = args;
-    if (args.length !== 2) throw new Error("Supply the market address and amount or result.");
+    if (args.length !== 2) throw new Error("Supply the market address and amount.");
     const market = new PublicKey(address);
     const info = await client.fetchMarket(market);
     if (!info || !info.authority.equals(key.publicKey) || !mint.equals(info.collateralMint))
       throw new Error("Wrong market creator or currency.");
-    if (action === "fund") {
-      const n = Number(value);
-      if (!/^\d+(\.\d{1,6})?$/.test(value) || n <= 0 || !Number.isSafeInteger(Math.round(n * 1e6)))
-        throw new Error("Invalid funding amount.");
-      result = { signature: await client.send.depositLiquidity(market, n) };
-    } else {
-      if (!["yes", "no"].includes(value)) throw new Error("Resolve to yes or no.");
-      result = { signature: await client.send.resolveMarket(market, value) };
-    }
+    const n = Number(value);
+    if (!/^\d+(\.\d{1,6})?$/.test(value) || n <= 0 || !Number.isSafeInteger(Math.round(n * 1e6)))
+      throw new Error("Invalid funding amount.");
+    result = { signature: await client.send.depositLiquidity(market, n) };
   }
   console.log(
     JSON.stringify({ network, action, creator: key.publicKey.toBase58(), mint: mint.toBase58(), ...result }),
   );
 }
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+module.exports = { connectOperator, createMarket, OperatorProvider };
+if (require.main === module)
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });

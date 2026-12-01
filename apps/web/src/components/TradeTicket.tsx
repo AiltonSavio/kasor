@@ -38,7 +38,7 @@ import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
-import type { Market, PmPick } from "@/lib/pm/market";
+import type { Market, Network, PmPick } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { roundWindow } from "@/lib/predict/question";
@@ -68,6 +68,7 @@ import { PhoenixTradeNote } from "./PhoenixTradeNote";
 import { PinnedBar } from "./PinnedBar";
 import { PmMarkets } from "./PmMarkets";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
+import { QuickBets } from "./QuickBets";
 import { Segmented } from "./Segmented";
 import { SkLine } from "./Skeletons";
 import { TicketChart } from "./TicketChart";
@@ -134,7 +135,7 @@ export function TradeTicket({
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
   /** Fixed pm-AMM markets for the screenshot route. */
-  pmFixture?: { markets: Market[]; now: bigint };
+  pmFixture?: { markets: Market[]; now: bigint; network?: Network };
   selection?: TicketSelection;
   onSelect?: (selection: TicketSelection) => void;
   /** Dev pages only: fixed data for the Predictions tab, so its states can be seen without the network. */
@@ -468,29 +469,38 @@ export function TradeTicket({
             </label>
             <LimitInfo binding={binding} />
           </div>
-          <div className="quick-picks">
-            {(
-              [
-                ["25%", 0.25],
-                ["50%", 0.5],
-                ["Max", 1],
-              ] as const
-            ).map(([label, share]) => (
-              <Button
-                key={label}
-                size="chip"
-                className="quick-pick"
-                selected={range !== undefined && inRange && chipActive(range, principal, share)}
-                disabled={busy || !range || chipBelowMinimum(range, share)}
-                onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
-              >
-                {label}
-                {range && chipBelowMinimum(range, share) ? (
-                  <span className="quick-min">Min {formatUsdc(range.min)}</span>
-                ) : null}
-              </Button>
-            ))}
-          </div>
+          {tab === "predictions" ? (
+            <QuickBets
+              range={range}
+              amount={principal}
+              busy={busy}
+              onPick={(amount) => setAmountText(formatAmount(amount))}
+            />
+          ) : (
+            <div className="quick-picks">
+              {(
+                [
+                  ["25%", 0.25],
+                  ["50%", 0.5],
+                  ["Max", 1],
+                ] as const
+              ).map(([label, share]) => (
+                <Button
+                  key={label}
+                  size="chip"
+                  className="quick-pick"
+                  selected={range !== undefined && inRange && chipActive(range, principal, share)}
+                  disabled={busy || !range || chipBelowMinimum(range, share)}
+                  onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
+                >
+                  {label}
+                  {range && chipBelowMinimum(range, share) ? (
+                    <span className="quick-min">Min {formatUsdc(range.min)}</span>
+                  ) : null}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
         {range ? (
           <input
@@ -641,6 +651,7 @@ export function TradeTicket({
             choice.tab === "predictions" && (
               <PmMarkets
                 fixture={pmFixture?.markets}
+                network={pmFixture?.network}
                 now={Number(now)}
                 amountArea={cannotBorrow === undefined ? amountArea : null}
                 busy={busy}

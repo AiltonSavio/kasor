@@ -4938,6 +4938,44 @@ body:has(.pinned-bar) {
   font-size: 14px;
 }
 
+.rule-line {
+  margin: 0;
+  padding: 0 4px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.predict-detail .rule-line {
+  padding: 0;
+}
+
+.rule-check {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rule-check:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.quick-bets {
+  gap: 4px;
+}
+
+.quick-bets .quick-pick {
+  min-width: 44px;
+  padding-inline: 8px;
+}
+
+.bet-done {
+  font-weight: 700;
+}
+
 .predict-kind {
   color: var(--muted);
   font-size: 14px;
@@ -8502,4 +8540,361 @@ html[data-unpinned] .rcpt-screen .actions {
 
 .share-platforms svg {
   flex: none;
+}
+
+/* ---- the Predictions page (ticket 45, mockup option B) ---- */
+.predictions-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+
+.predictions-balance {
+  font-weight: 800;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pb {
+  display: grid;
+  gap: 14px;
+}
+
+.pb-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pb-heading {
+  display: none;
+}
+
+.pb-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+  overflow: hidden;
+}
+
+.pb-row {
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.pb-row + .pb-row {
+  border-top: 1px solid var(--hairline);
+}
+
+.pb-row .rule-line {
+  padding: 8px 0 0;
+}
+
+.pb-open-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pb-open-head .predict-chevron {
+  margin-top: 10px;
+}
+
+.pb-open-head + .predict-subline {
+  margin: 4px 0 8px;
+}
+
+.pb-row-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "q chev"
+    "closes closes"
+    "prices prices";
+  align-items: start;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pb-row-btn:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.pb-row-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pb-q {
+  grid-area: q;
+  font-weight: 800;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.pb-row-btn .predict-chevron {
+  grid-area: chev;
+  margin-top: 2px;
+}
+
+.pb-closes {
+  grid-area: closes;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.pb-prices {
+  grid-area: prices;
+  display: flex;
+  gap: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-prices .tone-profit,
+.pos-sub .tone-profit,
+.pos-state.tone-profit {
+  color: var(--profit);
+}
+
+.pb-prices .tone-loss,
+.pos-sub .tone-loss {
+  color: var(--loss);
+}
+
+.pb-ticket {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.pb .answer-keys {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.pb .outcome-btn.answer-key {
+  min-height: 56px;
+  padding: 0 14px;
+  gap: 8px;
+}
+
+/* two keys side by side on a phone have room for the answer, its check and its price, not the arrow */
+.pb .answer-icon,
+.pb .answer-check {
+  display: none;
+}
+
+.pb .answer-label {
+  font-size: 22px;
+}
+
+.pb .answer-price {
+  font-size: 19px;
+}
+
+.pb .rule-line {
+  overflow-wrap: anywhere;
+}
+
+.pb-balance-line {
+  margin: 0;
+}
+
+.pb-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 24px;
+}
+
+.pb-pays {
+  font-weight: 700;
+}
+
+.pb-fee {
+  color: var(--muted);
+}
+
+.pb .quick-bets {
+  gap: 8px;
+}
+
+.pb .quick-bets .quick-pick {
+  min-width: 56px;
+  padding-inline: 14px;
+}
+
+.pb-ticket .place-bet {
+  width: 100%;
+  min-height: 52px;
+}
+
+.pos-section {
+  display: grid;
+  gap: 4px;
+}
+
+.pos-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pos-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.pos-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pos-title {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.pos-sub {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.pos-side {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  flex: none;
+}
+
+.pos-state {
+  font-weight: 700;
+}
+
+@media (min-width: 1024px) {
+  .predictions-head {
+    justify-content: flex-start;
+  }
+
+  .predictions-balance {
+    color: var(--steel);
+    font-weight: 400;
+  }
+
+  /* the page is two columns: the list and the positions on the left, the ticket on the right */
+  .predictions-screen {
+    grid-template-columns: minmax(0, 1fr) 440px;
+    align-items: start;
+    column-gap: 32px;
+  }
+
+  .predictions-screen > * {
+    grid-column: 1;
+  }
+
+  .predictions-screen > .predictions-head {
+    grid-column: 1 / -1;
+  }
+
+  .pb {
+    display: contents;
+  }
+
+  .pb-row-btn .predict-chevron {
+    justify-self: end;
+  }
+
+  .pb-heading {
+    display: block;
+    margin: 0;
+  }
+
+  .pb-list {
+    gap: 10px;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .pb-row {
+    border: 1px solid var(--tile-line);
+    border-radius: 14px;
+    background: var(--tile);
+  }
+
+  .pb-row + .pb-row {
+    border-top: 1px solid var(--tile-line);
+  }
+
+  .pb-row.on {
+    border-color: var(--brass-pale);
+  }
+
+  .pb-row-btn {
+    grid-template-areas:
+      "q chev"
+      "closes prices";
+    align-items: center;
+  }
+
+  .pb-prices {
+    justify-self: end;
+  }
+
+  .pb-panel {
+    grid-column: 2;
+    grid-row: 2 / span 4;
+    position: sticky;
+    top: 16px;
+    padding: 20px;
+    border: 1px solid var(--tile-line);
+    border-radius: 16px;
+    background: var(--tile);
+  }
+
+  .pb-panel .predict-subline {
+    margin: 4px 0 12px;
+  }
+
+  .pb .answer-keys {
+    grid-template-columns: 1fr;
+  }
+
+  .pb .answer-icon,
+  .pb .answer-check {
+    display: block;
+  }
+
+  .pos-row {
+    padding: 12px 16px;
+    border: 1px solid var(--tile-line);
+    border-radius: 14px;
+    background: var(--tile);
+    margin-top: 10px;
+  }
 }
