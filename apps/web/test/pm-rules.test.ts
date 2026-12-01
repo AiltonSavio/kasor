@@ -73,4 +73,24 @@ describe("market templates", () => {
       expect(showsNeverShown(`${buildTitle(t)} ${rule?.text} ${rule?.source}`)).toBe(false);
     }
   });
+
+  it("still reads the three titles already live on devnet, and resolves them as day markets", () => {
+    const live = [
+      [
+        "Packs bought on 2026-12-01 UTC: more than 10000?",
+        { kind: "count", day: "2026-12-01", threshold: 10000 },
+      ],
+      [
+        "Packs bought on 2026-12-01 UTC: more than 300?",
+        { kind: "count", day: "2026-12-01", threshold: 300 },
+      ],
+      ["Pack sales on 2026-12-01 UTC above $12000?", { kind: "volume", day: "2026-12-01", threshold: 12000 }],
+    ] as const;
+    for (const [title, template] of live) {
+      expect(parseTitle(title)).toEqual(template);
+      expect(buildTitle(template)).toBe(title);
+      expect(ruleFor(title, "devnet")?.verifyUrl).toContain("cluster=devnet");
+      expect(closesAt(template)).toBe(Date.UTC(2026, 11, 2) / 1000);
+    }
+  });
 });

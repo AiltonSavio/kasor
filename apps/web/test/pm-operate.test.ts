@@ -68,4 +68,17 @@ describe("resolving a market", () => {
       reason: expect.stringContaining("data"),
     });
   });
+
+  it("plans the live devnet markets as template markets that resolve after the day's end plus the margin", () => {
+    const day = Date.UTC(2026, 11, 2) / 1000;
+    for (const title of [
+      "Packs bought on 2026-12-01 UTC: more than 10000?",
+      "Packs bought on 2026-12-01 UTC: more than 300?",
+      "Pack sales on 2026-12-01 UTC above $12000?",
+    ]) {
+      const m = { title, end: day, winner: 0 };
+      expect(planResolve(m, day + RESOLVE_MARGIN_SECS - 1).action).toBe("wait");
+      expect(planResolve(m, day + RESOLVE_MARGIN_SECS).action).toBe("resolve");
+    }
+  });
 });
