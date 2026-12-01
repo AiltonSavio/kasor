@@ -219,7 +219,13 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                 }}
               >
                 <PackArt
-                  pack={{ ...pack, code: `${id}_${price}`, category: categoryOf(`${id}_${price}`), price }}
+                  pack={{
+                    ...pack,
+                    code: `${id}_${price}`,
+                    name: packName({ code: `${id}_${price}`, category: categoryOf(`${id}_${price}`), price }),
+                    category: categoryOf(`${id}_${price}`),
+                    price,
+                  }}
                   accent={accentFor(price)}
                 />
               </div>
