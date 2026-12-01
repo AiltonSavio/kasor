@@ -9552,3 +9552,196 @@ html[data-unpinned] .rcpt-screen .actions {
     animation: none;
   }
 }
+
+/* Pack Split on wide screens (ticket 77, Astra round 3). On a phone the blocks below change nothing: they stack as before. */
+.split-pack-side,
+.split-head,
+.split-stage-block,
+.split-side {
+  display: contents;
+}
+
+.split-pack-facts,
+.split-filling,
+.split-page-rule {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  /* A1: the pack on its stage on the left, with the splits filling; the ticket in a panel on the right */
+  .split-pack-page .pack-page-main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 540px);
+    align-items: start;
+    justify-items: stretch;
+    column-gap: 56px;
+    width: min(100% - 2 * var(--gutter), 1180px);
+    margin: 0 auto;
+  }
+
+  .split-pack-side {
+    position: sticky;
+    top: 24px;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+  }
+
+  .split-pack-facts {
+    display: block;
+  }
+
+  .split-pack-page .split-pack-stage {
+    height: 440px;
+  }
+
+  .split-pack-page .split-pack-stage-art {
+    width: 200px;
+  }
+
+  .split-pack-page .split-panel {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 24px;
+    border: 1px solid rgb(232 241 250 / 0.12);
+    border-radius: 20px;
+    background: var(--glass);
+  }
+
+  .split-pack-page .split-pay-cards {
+    margin: 0;
+    padding: 2px 0 4px;
+  }
+
+  .split-pack-page .split-pay-card {
+    flex-basis: calc((100% - 40px) / 5);
+  }
+
+  .split-filling {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+  }
+
+  .split-filling-title {
+    margin: 4px 0 2px;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 400;
+  }
+
+  .split-filling-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 18px;
+    padding: 14px 18px;
+    border: 1px solid rgb(232 241 250 / 0.14);
+    border-radius: var(--radius-button);
+    background: var(--glass);
+    color: var(--steel);
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+  }
+
+  .split-filling-question {
+    color: var(--ice);
+    font-family: var(--font-display);
+    font-size: 19px;
+  }
+
+  /* B1: the pack with the seats either side on the left; the split's words and actions in a panel on the right */
+  .split-page-running,
+  .split-page-result {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+    grid-auto-flow: dense;
+    align-items: center;
+    gap: 0 56px;
+    width: min(100% - 2 * var(--gutter), 1180px);
+    min-height: calc(100svh - 120px);
+    box-sizing: border-box;
+  }
+
+  .split-page-running .split-stage-block {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    display: grid;
+    grid-template-columns: 200px auto 200px;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .split-page-running .split-seats {
+    position: relative;
+    z-index: 1;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .split-page-running .split-seat {
+    flex: none;
+  }
+
+  .split-page-running .split-stage {
+    width: 300px;
+    height: 520px;
+  }
+
+  .split-page-running .split-pack-art {
+    width: 210px;
+  }
+
+  .split-page-running .split-head,
+  .split-page-running .split-side {
+    grid-column: 2;
+    display: grid;
+    gap: 12px;
+    padding: 0 28px;
+    border: 1px solid rgb(232 241 250 / 0.12);
+    background: var(--glass);
+  }
+
+  .split-page-running .split-head {
+    align-self: end;
+    padding-top: 28px;
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+  }
+
+  .split-page-running .split-side {
+    align-self: start;
+    padding-bottom: 28px;
+    border-top: 0;
+    border-radius: 0 0 20px 20px;
+  }
+
+  .split-page-rule {
+    display: block;
+    margin: 4px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
+    color: var(--steel);
+    font-size: 15px;
+  }
+
+  .split-page-result .split-reveal {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 620px;
+  }
+
+  .split-page-result .split-reveal-card {
+    width: 340px;
+  }
+
+  .split-page-result .split-result {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    gap: 14px;
+    padding: 28px;
+    border: 1px solid rgb(232 241 250 / 0.12);
+    border-radius: 20px;
+    background: var(--glass);
+  }
+}

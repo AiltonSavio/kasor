@@ -137,7 +137,7 @@ export function SplitPage({ split: address }: { split: string }) {
           ? "Not this time"
           : `${truth?.holder ?? "Its holder"}'s`;
     return (
-      <Shell>
+      <Shell kind="result">
         {rip === "on" && pack && screen.card ? (
           <SplitRip
             split={address}
@@ -213,56 +213,65 @@ export function SplitPage({ split: address }: { split: string }) {
       : `${screen.taken} of ${screen.of} taken`;
   const stepAt = STEPS.findIndex((s) => s.stage === screen.stage);
   return (
-    <Shell>
-      {pack ? <p className="split-pack-name">{pack.name}</p> : null}
-      <h1 className="split-title">{screen.title}</h1>
-      <p className="split-status">{status}</p>
-      <div className="split-seats">{screen.seats.slice(0, half).map((s, i) => seat(s, i))}</div>
-      <VaultStage className="split-stage" spotlight={false} glow={hexToRgb(accentFor(pack?.price ?? 25))}>
-        <div className="split-pack-art">
-          {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
-        </div>
-      </VaultStage>
-      <div className="split-seats">{screen.seats.slice(half).map((s, i) => seat(s, i + half))}</div>
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {MONEY_BACK[screen.stage] ? (
-        <p className="split-money-back">{MONEY_BACK[screen.stage]}</p>
-      ) : screen.stage === "filling" ? (
-        <Button variant="primary" className="split-invite" onClick={() => void invite()}>
-          <svg
-            className="split-invite-icon"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
-            <path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
-          </svg>
-          {copied ? "Link copied" : "Share invite"}
-        </Button>
-      ) : null}
-      {MONEY_BACK[screen.stage] ? null : (
-        <ol className="split-steps">
-          {STEPS.map((s, i) => (
-            <li
-              key={s.stage}
-              className={i === stepAt ? "split-step now" : i < stepAt ? "split-step done" : "split-step"}
+    <Shell kind="running">
+      <div className="split-head">
+        {pack ? <p className="split-pack-name">{pack.name}</p> : null}
+        <h1 className="split-title">{screen.title}</h1>
+        <p className="split-status">{status}</p>
+      </div>
+      <div className="split-stage-block">
+        <div className="split-seats">{screen.seats.slice(0, half).map((s, i) => seat(s, i))}</div>
+        <VaultStage className="split-stage" spotlight={false} glow={hexToRgb(accentFor(pack?.price ?? 25))}>
+          <div className="split-pack-art">
+            {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
+          </div>
+        </VaultStage>
+        <div className="split-seats">{screen.seats.slice(half).map((s, i) => seat(s, i + half))}</div>
+      </div>
+      <div className="split-side">
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {MONEY_BACK[screen.stage] ? (
+          <p className="split-money-back">{MONEY_BACK[screen.stage]}</p>
+        ) : screen.stage === "filling" ? (
+          <Button variant="primary" className="split-invite" onClick={() => void invite()}>
+            <svg
+              className="split-invite-icon"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              {s.label}
-            </li>
-          ))}
-        </ol>
-      )}
+              <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+              <path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
+            </svg>
+            {copied ? "Link copied" : "Share invite"}
+          </Button>
+        ) : null}
+        {MONEY_BACK[screen.stage] ? null : (
+          <ol className="split-steps">
+            {STEPS.map((s, i) => (
+              <li
+                key={s.stage}
+                className={i === stepAt ? "split-step now" : i < stepAt ? "split-step done" : "split-step"}
+              >
+                {s.label}
+              </li>
+            ))}
+          </ol>
+        )}
+        {screen.stage === "filling" ? (
+          <p className="split-page-rule">Bought when every answer is taken. Refunded if not in 30 min.</p>
+        ) : null}
+      </div>
     </Shell>
   );
 }
@@ -290,11 +299,20 @@ function SeatTile({
   );
 }
 
-function Shell({ children, busy }: { children?: React.ReactNode; busy?: boolean }) {
+/** `kind`: the seats while the split runs, or its result; wide screens lay each out in two columns (mockup B1). */
+function Shell({
+  children,
+  busy,
+  kind,
+}: {
+  children?: React.ReactNode;
+  busy?: boolean;
+  kind?: "running" | "result";
+}) {
   return (
     <div className="page split-page-root">
       <SiteHeader />
-      <main className="split-page" aria-busy={busy || undefined}>
+      <main className={kind ? `split-page split-page-${kind}` : "split-page"} aria-busy={busy || undefined}>
         {children}
       </main>
     </div>

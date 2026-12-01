@@ -7,7 +7,7 @@ import { tileName } from "@/lib/cardName";
 import { readLimits, usdcBalance } from "@/lib/chain";
 import type { Reveal } from "@/lib/flow";
 import { formatOwed, formatUsdc } from "@/lib/money";
-import { getFillingSplits, joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
+import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PayOptions, type PaySource, payOptions } from "@/lib/packSplit/pay";
 import { pressOnArrival } from "@/lib/packSplit/seatPress";
@@ -21,17 +21,24 @@ import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { useWallet } from "./WalletContext";
 
-/** How often the splits filling on this pack are read again while the tab is open. */
-const FILLING_EVERY_MS = 10_000;
-
 /**
  * The split screen's panel (ticket 77, mockups 1A and P1): the questions, each answer's price and share of the pack's recent pulls,
  * and one button that takes the chosen answer, joining a split that is filling with it free, else opening a new one.
  */
-export function SplitPanel({ pack, questions }: { pack: Pack; questions: QuestionPrices[] }) {
+export function SplitPanel({
+  pack,
+  questions,
+  filling,
+  now,
+}: {
+  pack: Pack;
+  questions: QuestionPrices[];
+  /** The splits filling on this pack, and when they were read (unix seconds). */
+  filling: SplitSummary[];
+  now: number;
+}) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
-  const [filling, setFilling] = useState<SplitSummary[]>([]);
   const [chosen, setChosen] = useState<SplitQuestionId>();
   const [answer, setAnswer] = useState<number>();
   const [balance, setBalance] = useState<bigint>();
@@ -51,26 +58,6 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
     if (wallet && !limits) loadLimits();
   }, [wallet, limits, loadLimits]);
   const [error, setError] = useState<string>();
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-
-  useEffect(() => {
-    let live = true;
-    const read = () =>
-      getFillingSplits(pack.code).then(
-        (s) => {
-          if (!live) return;
-          setFilling(s);
-          setNow(Math.floor(Date.now() / 1000));
-        },
-        () => undefined,
-      );
-    void read();
-    const timer = setInterval(read, FILLING_EVERY_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [pack.code]);
 
   useEffect(() => {
     setBalance(undefined);
