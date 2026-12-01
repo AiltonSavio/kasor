@@ -18,13 +18,17 @@ export const SCENE_CATEGORIES: readonly string[] = [
   "mixed",
   "soccer",
   "sports",
+  "lorcana",
+  "dragonball",
+  "anime",
 ];
 
 /**
- * The scene each named pack wears (tickets 73 and 74), keyed by its name (`PACK_NAMES`, or the Mixed name for its price),
- * so two machines with one name, one on each network, share it. The file is `public/packs/scene/<scene>.webp`: the art
- * printed in the pouch of the pack's price by `bake-all.sh`, or for the named scenes of tickets 73 and 74 by
- * `design/ticket-73-card-game-scenes/bake-named.sh`.
+ * The scene each named pack wears (tickets 73, 74 and 75), keyed by its name (`PACK_NAMES`, or the Mixed name for its
+ * price), so two machines with one name, one on each network, share it. The file is `public/packs/scene/<scene>.webp`: the
+ * art printed in the pouch of the pack's price by `bake-all.sh`, or for the named scenes of tickets 73 to 75 by
+ * `design/ticket-73-card-game-scenes/bake-named.sh`. Watch and Gem Mint are no category of ours, so their packs find their
+ * scenes here only.
  */
 export const PACK_SCENES: Readonly<Record<string, string>> = {
   "Pokémon Meadow": "pokemon-25",
@@ -73,6 +77,16 @@ export const PACK_SCENES: Readonly<Record<string, string>> = {
   "Soccer Prestige": "soccer-prestige",
   "Sports Reserve": "sports-100",
   "Sports Signature": "sports-signature",
+  "Lorcana Select": "lorcana-select",
+  "Lorcana Reserve": "lorcana-100",
+  "Lorcana Prestige": "lorcana-prestige",
+  "Dragon Ball Select": "dragonball-select",
+  "Dragon Ball Reserve": "dragonball-100",
+  "Dragon Ball Prestige": "dragonball-prestige",
+  "Anime Choice": "anime-75",
+  "Watch Prestige": "watch-prestige",
+  "Watch Signature": "watch-signature",
+  "Gem Mint Ten": "gem-mint-ten",
 };
 
 /**
