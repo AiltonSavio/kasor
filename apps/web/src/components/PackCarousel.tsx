@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   useCallback,
@@ -17,10 +18,9 @@ import {
   dragPosition,
   isSettled,
   lightAt,
-  nearness,
   type SpringState,
   settleTarget,
-  slotFor,
+  slotCss,
   springStep,
   stageGlow,
   tapAction,
@@ -100,31 +100,33 @@ export function PackCarousel({
     vel: number;
     moved: boolean;
   } | null>(null);
-  const [step, setStep] = useState(200);
+  /** The distance between neighbours in pixels, for turning a drag into packs: read from `--step` as a drag starts. */
+  const step = useRef(200);
+  const stepProbe = useRef<HTMLDivElement>(null);
   const accents = useMemo(() => packs.map((p) => accentFor(p.price)), [packs]);
   const shown = useRef(index);
 
+  // The spring paints between renders; at rest it writes what the render wrote (`slotCss`), so the server's HTML is the page.
   const apply = useCallback(() => {
     const { pos } = spring.current;
     packs.forEach((_, i) => {
       const el = items.current[i];
       if (!el) return;
-      const s = slotFor(i - pos, step);
-      el.style.transform = `translate3d(${s.x}px,0,0) scale(${s.scale}) rotateY(${s.rotateY}deg)`;
+      const s = slotCss(i - pos);
+      el.style.transform = s.transform;
       el.style.opacity = String(s.opacity);
-      el.style.zIndex = String(s.z);
-      el.style.visibility = s.opacity === 0 ? "hidden" : "visible";
+      el.style.zIndex = String(s.zIndex);
+      el.style.visibility = s.visibility;
       // A pack out of sight does not float: thirty packs bobbing at once kept the browser making and dropping thousands of
       // nodes every few seconds (Bombadil's dom_nodes bound, 2026-11-27), for packs nobody can see.
       el.classList.toggle("off-stage", s.opacity === 0);
-      el.style.setProperty("--near", nearness(i - pos).toFixed(3));
+      el.style.setProperty("--near", s.near);
     });
     if (light.current) {
-      const [r, g, b] = lightAt(pos, accents);
-      light.current.style.background = stageGlow([r, g, b]);
+      light.current.style.background = stageGlow(lightAt(pos, accents));
       light.current.parentElement?.style.setProperty("--beam", beamLevel(pos).toFixed(3));
     }
-  }, [packs, step, accents]);
+  }, [packs, accents]);
 
   // The frame loop paints with the newest `apply`: a loop started before a re-render (the fan measured its spacing, a new list)
   // must not paint the old spacing over the new one. It did, after a chip switch: the remounted fan's first loop held the default
@@ -152,21 +154,6 @@ export function PackCarousel({
       frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
-  }, []);
-
-  // Measure: the distance between neighbours follows the width of the screen. Before the first paint, so the fan never shows
-  // at a spacing it does not keep.
-  useLayoutEffect(() => {
-    const el = viewport.current;
-    if (!el) return;
-    const measure = () => {
-      const caseWidth = el.querySelector<HTMLElement>(".carousel-item")?.offsetWidth ?? 200;
-      setStep(Math.max(130, Math.min(el.clientWidth * 0.5, caseWidth * 1.5)));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
   }, []);
 
   // The float moves a pack by whole device pixels (`floatMotionIn`): the packs are given its two ends and its easing for this
@@ -222,6 +209,7 @@ export function PackCarousel({
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current || leaving || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    step.current = stepProbe.current?.getBoundingClientRect().width || step.current;
     drag.current = {
       id: e.pointerId,
       x: e.clientX,
@@ -243,10 +231,10 @@ export function PackCarousel({
     d.moved = true;
     const now = performance.now();
     const dt = Math.max(now - d.lastT, 1) / 1000;
-    d.vel = Math.max(-10, Math.min(10, d.vel * 0.6 + (-(e.clientX - d.lastX) / step / dt) * 0.4));
+    d.vel = Math.max(-10, Math.min(10, d.vel * 0.6 + (-(e.clientX - d.lastX) / step.current / dt) * 0.4));
     d.lastX = e.clientX;
     d.lastT = now;
-    spring.current = { pos: dragPosition(d.start, dx, step, packs.length), vel: 0 };
+    spring.current = { pos: dragPosition(d.start, dx, step.current, packs.length), vel: 0 };
     apply();
     const nearest = Math.max(0, Math.min(packs.length - 1, Math.round(spring.current.pos)));
     if (nearest !== shown.current) {
@@ -291,7 +279,11 @@ export function PackCarousel({
   };
 
   return (
-    <VaultStage className={`carousel packs-${variant}${leaving ? " leaving" : ""}`} lightRef={light}>
+    <VaultStage
+      className={`carousel packs-${variant}${leaving ? " leaving" : ""}`}
+      lightRef={light}
+      glow={lightAt(index, accents)}
+    >
       <div
         className="carousel-viewport"
         ref={viewport}
@@ -308,13 +300,26 @@ export function PackCarousel({
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
       >
-        {packs.map((pack, i) =>
+        <div className="carousel-step" ref={stepProbe} aria-hidden="true" />
+        {packs.map((pack, i) => {
           // Only the packs near the chosen one exist: the rest are out of sight (a slot fades out 2.6 packs away), and thirty
           // mounted packs made the page heavy to remount on every chip switch (Bombadil's dom_nodes bound, 2026-11-27).
-          Math.abs(i - index) > RENDER_SPAN ? null : (
+          if (Math.abs(i - index) > RENDER_SPAN) return null;
+          // Drawn in place during render, so the server's HTML stands right before the page's code runs (ticket 59).
+          const slot = slotCss(i - index);
+          return (
             <div
               key={pack.code}
-              className="carousel-item"
+              className={slot.opacity === 0 ? "carousel-item off-stage" : "carousel-item"}
+              style={
+                {
+                  transform: slot.transform,
+                  opacity: slot.opacity,
+                  zIndex: slot.zIndex,
+                  visibility: slot.visibility,
+                  "--near": slot.near,
+                } as CSSProperties
+              }
               data-pack={i}
               ref={(el) => {
                 items.current[i] = el;
@@ -331,8 +336,8 @@ export function PackCarousel({
                 </div>
               </div>
             </div>
-          ),
-        )}
+          );
+        })}
       </div>
       <p className="visually-hidden" aria-live="polite">
         {packs[index]
