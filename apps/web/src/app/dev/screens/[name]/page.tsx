@@ -10,6 +10,7 @@ import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
+import { DirectBets } from "@/components/DirectBets";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
@@ -156,38 +157,88 @@ const devBet: StoredBet = {
   result: "yes",
 };
 
-function PmTicketFixture() {
-  const now = Date.UTC(2026, 10, 27, 12) / 1000;
-  const market = {
-    market: "So11111111111111111111111111111111111111112",
-    title: "Will the first finalized slot after close be even?",
-    start: now - 11259,
-    last: now - 2283,
-    end: now + 32000,
-    liquidity: 301294.84713592025,
-    yes: 27753913.333161183,
-    no: 17506341.148593873,
-    winner: 0,
-    creator: "fixture",
-    mint: "fixture",
-  };
-  const [selection, onSelect] = useState<TicketSelection>({
-    tab: "predictions",
-    market: market.market,
-    side: "yes",
-  });
+const PM_NOW = Date.UTC(2026, 10, 27, 12) / 1000;
+const PM_RULE = {
+  text: "Pays Yes if more than $50,000 is paid in for packs on 28 November (UTC).",
+  source: "the Collector Crypt treasury account",
+  verifyUrl: "https://explorer.solana.com/address/D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk",
+};
+const pmMarket = (id: string, title: string, closesIn: number, rule = true) => ({
+  market: id,
+  title,
+  start: PM_NOW - 11259,
+  last: PM_NOW - 2283,
+  end: PM_NOW + closesIn,
+  liquidity: 301294.84713592025,
+  yes: 27753913.333161183,
+  no: 17506341.148593873,
+  winner: 0,
+  creator: "fixture",
+  mint: "fixture",
+  ...(rule ? { rule: PM_RULE } : {}),
+});
+const PM_MARKETS = [
+  pmMarket(
+    "So11111111111111111111111111111111111111112",
+    "Will packs bring in over $50,000 on 28 November?",
+    32000,
+  ),
+  pmMarket("fixture-count", "Will over 900 packs be opened on 28 November?", 19 * 3600),
+  pmMarket("fixture-plain", "Will the first finalized slot after close be even?", 32000, false),
+];
+
+function PmTicketFixture({
+  list,
+  gap,
+}: {
+  /** Show the list of markets instead of the chosen one. */
+  list?: boolean;
+  /** A mainnet Loan whose Deadline leaves no room for any of the markets. */
+  gap?: boolean;
+}) {
+  const [selection, onSelect] = useState<TicketSelection>(
+    list ? { tab: "predictions" } : { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" },
+  );
   return (
     <TradeTicket
-      reveal={{ ...reveal, buyback: 26_350_000n, buybackEndsAt: new Date((now + 12 * 3600) * 1000) }}
+      reveal={{
+        ...reveal,
+        buyback: 26_350_000n,
+        buybackEndsAt: new Date((PM_NOW + (gap ? 14 : 12) * 3600) * 1000),
+      }}
       limits={SPEC_LIMITS}
       busy={false}
       error={undefined}
       onBorrow={() => {}}
       onBack={() => {}}
-      pmFixture={{ markets: [market], now: BigInt(now) }}
+      pmFixture={{
+        markets: gap ? PM_MARKETS.slice(0, 2) : PM_MARKETS,
+        now: BigInt(PM_NOW),
+        ...(gap ? { network: "mainnet" as const } : {}),
+      }}
       selection={selection}
       onSelect={onSelect}
     />
+  );
+}
+
+/** A wallet's own bets: the list of markets, a chosen market, and a wallet with no USDC. */
+function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" }) {
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="cards-screen predictions-screen">
+        <h1 className="terms-title">Predictions</h1>
+        <DirectBets
+          balance={view === "empty" ? 0n : 40_000_000n}
+          fixture={{ markets: PM_MARKETS, now: PM_NOW }}
+          initial={
+            view === "chosen" ? { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" } : undefined
+          }
+          onBet={async () => ({ placed: false, maybe: false })}
+        />
+      </main>
+    </div>
   );
 }
 
@@ -296,6 +347,11 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "pm-ticket") return <PmTicketFixture />;
+  if (name === "pm-markets") return <PmTicketFixture list />;
+  if (name === "pm-gap") return <PmTicketFixture list gap />;
+  if (name === "direct-bets") return <DirectBetsFixture view="list" />;
+  if (name === "direct-bets-chosen") return <DirectBetsFixture view="chosen" />;
+  if (name === "direct-bets-empty") return <DirectBetsFixture view="empty" />;
   if (name === "ticket") {
     return (
       <TradeTicket
