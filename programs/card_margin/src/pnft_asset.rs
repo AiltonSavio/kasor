@@ -6,6 +6,7 @@
 //! decoders read field by field with every length and tag bounded, and return `None` for anything Metaplex's own decoder
 //! would not accept (the tests compare them with it).
 use crate::errors::CardMarginError;
+use crate::tokens;
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::solana_program::program::invoke_signed;
@@ -777,7 +778,7 @@ pub fn close_custody_token<'info>(
     custody: &AccountInfo<'info>,
     seeds: &[&[u8]],
 ) -> Result<()> {
-    token::close_account(CpiContext::new_with_signer(
+    tokens::close_account(CpiContext::new_with_signer(
         token_program.clone(),
         CloseAccount {
             account: custody_token.clone(),

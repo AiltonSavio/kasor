@@ -1,8 +1,9 @@
 use crate::errors::CardMarginError;
 use crate::state::{Config, CONFIG_SEED, POOL_SEED};
+use crate::tokens;
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
-use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use anchor_spl::token::{Mint, Token, TokenAccount, TransferChecked};
 
 #[derive(Accounts)]
 pub struct WithdrawPool<'info> {
@@ -29,7 +30,7 @@ pub fn withdraw_pool_handler(ctx: Context<WithdrawPool>, amount: u64) -> Result<
     require!(amount > 0, CardMarginError::ZeroAmount);
     let a = &ctx.accounts;
     let seeds: &[&[u8]] = &[POOL_SEED, &[a.config.pool_bump]];
-    token::transfer_checked(
+    tokens::transfer_checked(
         CpiContext::new_with_signer(
             a.token_program.to_account_info(),
             TransferChecked {
