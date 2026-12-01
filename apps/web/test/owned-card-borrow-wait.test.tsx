@@ -102,10 +102,10 @@ const onWaiting = vi.fn();
 const flush = () => act(async () => {});
 const text = () => document.body.textContent ?? "";
 /** Presses the button named `label`, on the wait when it is up (the screen under it may have one of the same name). */
-const press = async (label: string) => {
+const press = async (label: string | RegExp) => {
   const scope = document.querySelector(".card-wait") ?? document;
   const b = [...scope.querySelectorAll("button")].find((x) =>
-    label === "Borrow and trade" ? x.textContent?.startsWith(label) : x.textContent?.trim() === label,
+    typeof label === "string" ? x.textContent?.trim() === label : label.test(x.textContent ?? ""),
   );
   if (!b) throw new Error(`no ${label} button: ${text()}`);
   await act(async () => b.click());
@@ -128,7 +128,7 @@ const show = async (resume: boolean) => {
 };
 /** Opens the ticket and starts one borrow run. */
 const startBorrow = async (resume: boolean, button = "Long") => {
-  await press(resume ? "Continue" : "Borrow and trade");
+  await press(resume ? "Continue" : /^Borrow and trade/);
   await flush();
   await press(button);
 };

@@ -536,8 +536,8 @@ export function OwnedCard({
     // one automatic retry per borrow: refused again, the price may keep running out (a clock far off), so Continue decides
     const freshPriceAt = retried ? undefined : outcome.freshPriceAt;
     step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt });
-    setError(outcome.message);
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
+    else setError(outcome.message);
     if (outcome.deposited) await landDeposited();
   };
 
@@ -699,6 +699,7 @@ export function OwnedCard({
   }
 
   if (inCustody) {
+    const message = error ?? cannotBorrow;
     return (
       <main className="screen">
         <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
@@ -711,9 +712,9 @@ export function OwnedCard({
           </p>
         </div>
         <div className="actions">
-          {error ? (
+          {message ? (
             <p className="error" role="alert">
-              {error}
+              {message}
             </p>
           ) : null}
           <Button variant="primary" disabled={busy} onClick={() => void openTicket()}>
@@ -738,13 +739,13 @@ export function OwnedCard({
         receipt={purchase}
         pack={pack}
         selling={busy || action.wait !== undefined}
-        error={error === borrowRefusal ? undefined : error}
+        error={error}
         canAct={wallet !== undefined && !arriving}
         onSell={sell}
         onKeep={() => router.push(CARDS)}
         justRipped={justRipped}
         onBorrow={borrowRefusal === undefined ? () => void openTicket() : undefined}
-        note={borrowRefusal}
+        borrowRefusal={borrowRefusal}
         bets={bets}
       />
     </>

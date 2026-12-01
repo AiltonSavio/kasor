@@ -269,9 +269,9 @@ export function TradeTicket({
 
   // The server says borrowing is off: the sentence replaces the amount and Long and Short stay disabled, before any amount.
   const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
+  const canBorrow = cannotBorrow === undefined;
   const typed = parseAmount(amountText);
-  const principal =
-    cannotBorrow === undefined && range && typed !== undefined ? clampAmount(typed, range) : undefined;
+  const principal = canBorrow && range && typed !== undefined ? clampAmount(typed, range) : undefined;
   const inRange = range !== undefined && typed !== undefined && typed >= range.min && typed <= range.max;
   const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
   const loanDeadline = deadlineFor(now, windowEnd, limits);
@@ -290,7 +290,7 @@ export function TradeTicket({
   const emailEntry = capabilities.email ? readEmail(emailText) : ({ kind: "none" } as const);
   const canAct =
     !busy &&
-    cannotBorrow === undefined &&
+    canBorrow &&
     emailEntry.kind !== "bad" &&
     inRange &&
     summary?.deadline.ok === true &&
@@ -334,7 +334,7 @@ export function TradeTicket({
   })();
   const canBet =
     !busy &&
-    cannotBorrow === undefined &&
+    canBorrow &&
     emailEntry.kind !== "bad" &&
     inRange &&
     summary?.deadline.ok === true &&
@@ -419,117 +419,116 @@ export function TradeTicket({
   );
 
   // The amount, or why there is none: on Perps under the chart, on Predictions under the answer keys (round 19).
-  const amountArea =
-    cannotBorrow !== undefined ? (
-      <p className="error" role="alert">
-        {cannotBorrow}
+  const amountArea = !canBorrow ? (
+    <p className="error" role="alert">
+      {cannotBorrow}
+    </p>
+  ) : perpsTooSmall && loanRange ? (
+    <div className="perps-min">
+      <p className="perps-min-line">
+        <InfoTail text={`A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}`}>
+          <Info label="the smallest trade">
+            Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
+            borrow up to {formatUsdc(loanRange.max)}.
+          </Info>
+        </InfoTail>
       </p>
-    ) : perpsTooSmall && loanRange ? (
-      <div className="perps-min">
-        <p className="perps-min-line">
-          <InfoTail text={`A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}`}>
-            <Info label="the smallest trade">
-              Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
-              borrow up to {formatUsdc(loanRange.max)}.
-            </Info>
-          </InfoTail>
-        </p>
-        <Button
-          disabled={busy}
-          onClick={() => {
-            setSwitched(true);
-            setTab("predictions");
-          }}
-        >
-          Bet with Predictions
-        </Button>
-      </div>
-    ) : (
-      <>
-        {tab === "predictions" ? <span className="amount-label">Amount</span> : null}
-        <div className="amount-row">
-          <div className="amount-main">
-            <label className="amount-field">
-              <span className="visually-hidden">Amount to borrow in dollars</span>
-              <span className="amount-sign" aria-hidden="true">
-                $
-              </span>
-              <input
-                className="amount-input"
-                inputMode="decimal"
-                autoComplete="off"
-                value={amountShown}
-                disabled={busy}
-                aria-invalid={!inRange}
-                onChange={(e) => {
-                  typingAmount.current = true;
-                  setAmountText(e.target.value);
-                }}
-              />
-            </label>
-            <LimitInfo binding={binding} />
-          </div>
-          {tab === "predictions" ? (
-            <QuickBets
-              range={range}
-              amount={principal}
-              busy={busy}
-              onPick={(amount) => setAmountText(formatAmount(amount))}
+      <Button
+        disabled={busy}
+        onClick={() => {
+          setSwitched(true);
+          setTab("predictions");
+        }}
+      >
+        Bet with Predictions
+      </Button>
+    </div>
+  ) : (
+    <>
+      {tab === "predictions" ? <span className="amount-label">Amount</span> : null}
+      <div className="amount-row">
+        <div className="amount-main">
+          <label className="amount-field">
+            <span className="visually-hidden">Amount to borrow in dollars</span>
+            <span className="amount-sign" aria-hidden="true">
+              $
+            </span>
+            <input
+              className="amount-input"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amountShown}
+              disabled={busy}
+              aria-invalid={!inRange}
+              onChange={(e) => {
+                typingAmount.current = true;
+                setAmountText(e.target.value);
+              }}
             />
-          ) : (
-            <div className="quick-picks">
-              {(
-                [
-                  ["25%", 0.25],
-                  ["50%", 0.5],
-                  ["Max", 1],
-                ] as const
-              ).map(([label, share]) => (
-                <Button
-                  key={label}
-                  size="chip"
-                  className="quick-pick"
-                  selected={range !== undefined && inRange && chipActive(range, principal, share)}
-                  disabled={busy || !range || chipBelowMinimum(range, share)}
-                  onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
-                >
-                  {label}
-                  {range && chipBelowMinimum(range, share) ? (
-                    <span className="quick-min">Min {formatUsdc(range.min)}</span>
-                  ) : null}
-                </Button>
-              ))}
-            </div>
-          )}
+          </label>
+          <LimitInfo binding={binding} />
         </div>
-        {range ? (
-          <input
-            type="range"
-            className="amount-slider"
-            aria-label="Amount to borrow"
-            min={0}
-            max={sliderSteps(range)}
-            step={1}
-            value={principal !== undefined ? stepOfAmount(range, principal) : 0}
-            disabled={busy}
-            style={{
-              ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
-            }}
-            onChange={(e) => {
-              typingAmount.current = true;
-              setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))));
-            }}
+        {tab === "predictions" ? (
+          <QuickBets
+            range={range}
+            amount={principal}
+            busy={busy}
+            onPick={(amount) => setAmountText(formatAmount(amount))}
           />
-        ) : null}
-        {!range ? (
-          <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
-        ) : !inRange ? (
-          <p className="muted amount-note" role="status">
-            Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
-          </p>
-        ) : null}
-      </>
-    );
+        ) : (
+          <div className="quick-picks">
+            {(
+              [
+                ["25%", 0.25],
+                ["50%", 0.5],
+                ["Max", 1],
+              ] as const
+            ).map(([label, share]) => (
+              <Button
+                key={label}
+                size="chip"
+                className="quick-pick"
+                selected={range !== undefined && inRange && chipActive(range, principal, share)}
+                disabled={busy || !range || chipBelowMinimum(range, share)}
+                onClick={() => range && setAmountText(formatAmount(quickAmount(range, share)))}
+              >
+                {label}
+                {range && chipBelowMinimum(range, share) ? (
+                  <span className="quick-min">Min {formatUsdc(range.min)}</span>
+                ) : null}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+      {range ? (
+        <input
+          type="range"
+          className="amount-slider"
+          aria-label="Amount to borrow"
+          min={0}
+          max={sliderSteps(range)}
+          step={1}
+          value={principal !== undefined ? stepOfAmount(range, principal) : 0}
+          disabled={busy}
+          style={{
+            ["--fill" as string]: `${(principal !== undefined ? (stepOfAmount(range, principal) / sliderSteps(range)) * 100 : 0).toFixed(2)}%`,
+          }}
+          onChange={(e) => {
+            typingAmount.current = true;
+            setAmountText(formatAmount(amountAtStep(range, Number(e.target.value))));
+          }}
+        />
+      ) : null}
+      {!range ? (
+        <p className="error">{tooLittleToBorrow(binding, formatUsdc(limits.minDraw))}</p>
+      ) : !inRange ? (
+        <p className="muted amount-note" role="status">
+          Borrow between {formatUsdc(range.min)} and {formatUsdc(range.max)}.
+        </p>
+      ) : null}
+    </>
+  );
 
   return (
     <div className="ticket">
@@ -557,7 +556,7 @@ export function TradeTicket({
             </div>
             <div className="ticket-card-text">
               <span className="ticket-card-name">{nameOf(reveal.card.address, reveal.card.name)}</span>
-              {cannotBorrow === undefined ? <span className="muted">Borrow up to {borrowUpTo}</span> : null}
+              {canBorrow ? <span className="muted">Borrow up to {borrowUpTo}</span> : null}
             </div>
           </div>
           <div className="ticket-slab">
@@ -645,7 +644,7 @@ export function TradeTicket({
             </>
           ) : null}
 
-          {tab === "perps" || cannotBorrow !== undefined ? amountArea : null}
+          {tab === "perps" || !canBorrow ? amountArea : null}
 
           {tab === "predictions" && !preview ? (
             choice.tab === "predictions" && (
@@ -653,7 +652,7 @@ export function TradeTicket({
                 fixture={pmFixture?.markets}
                 network={pmFixture?.network}
                 now={Number(now)}
-                amountArea={cannotBorrow === undefined ? amountArea : null}
+                amountArea={canBorrow ? amountArea : null}
                 busy={busy}
                 deadlineInfo={deadlineInfo}
                 onBackToPerps={() => setTab("perps")}
@@ -663,7 +662,7 @@ export function TradeTicket({
                 deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
                 fee={summary?.fee}
                 disabled={
-                  busy || !!cannotBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
+                  busy || !canBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
                 }
                 onBuy={(pm) => {
                   if (principal !== undefined && summary?.deadline.ok)
@@ -724,7 +723,7 @@ export function TradeTicket({
                       }}
                     />
                     {/* round 19 pick 1: the amount appears once a side is picked (or to say why there is none) */}
-                    {chosen && cannotBorrow === undefined ? amountArea : null}
+                    {chosen && canBorrow ? amountArea : null}
                     <div className="predict-receipt" aria-live="polite">
                       <p className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}>
                         {quoting ? (
