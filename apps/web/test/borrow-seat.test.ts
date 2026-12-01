@@ -56,7 +56,7 @@ vi.mock("../src/lib/receipts", async (importActual) => ({
 import { PLAIN } from "../src/lib/attestMessages";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { type BorrowOutcome, continueAfter, runBorrow } from "../src/lib/borrowRun";
-import { ConfirmationUnknown, TransactionExpired } from "../src/lib/chain";
+import { ConfirmationUnknown, NotSent, TransactionExpired } from "../src/lib/chain";
 
 const CARD = "So11111111111111111111111111111111111111112";
 const PLAYER = "11111111111111111111111111111111";
@@ -132,6 +132,14 @@ describe("a Borrow that pays for a Pack Split seat", () => {
 
   it("treats the wallet saying no as nothing sent: not a lost seat and not unconfirmed", async () => {
     hoisted.signError = new Error("User rejected the request.");
+    const out = await run();
+    expect(out).toMatchObject({ ok: false });
+    expect(out).not.toMatchObject({ unconfirmed: true });
+    expect(out).not.toMatchObject({ seatGone: true });
+  });
+
+  it("treats a failure before the send as nothing sent: try again, not unconfirmed", async () => {
+    hoisted.sendError = new NotSent(new Error("RPC answered 502"));
     const out = await run();
     expect(out).toMatchObject({ ok: false });
     expect(out).not.toMatchObject({ unconfirmed: true });

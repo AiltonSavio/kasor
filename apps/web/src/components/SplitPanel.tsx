@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { drawRange, type Limits } from "@/lib/borrow";
 import { readLimits, usdcBalance } from "@/lib/chain";
 import type { Reveal } from "@/lib/flow";
@@ -36,16 +36,16 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
   const yoursRead = useYours(payFrom === "borrow" ? wallet?.address : undefined);
   const [limits, setLimits] = useState<Limits>();
   const [limitsFailed, setLimitsFailed] = useState(false);
-  const [limitsTry, setLimitsTry] = useState(0);
-  useEffect(() => {
-    // limitsTry: Try again reads the limits once more
-    if (payFrom !== "borrow" || limits || limitsTry < 0) return;
+  const loadLimits = useCallback(() => {
     setLimitsFailed(false);
     void readLimits().then(
       (l) => setLimits(l.limits),
       () => setLimitsFailed(true),
     );
-  }, [payFrom, limits, limitsTry]);
+  }, []);
+  useEffect(() => {
+    if (payFrom === "borrow" && !limits) loadLimits();
+  }, [payFrom, limits, loadLimits]);
   const [error, setError] = useState<string>();
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -211,7 +211,7 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
             }
             onRetry={() => {
               void yoursRead.refresh();
-              setLimitsTry((n) => n + 1);
+              if (!limits) loadLimits();
             }}
             price={price}
             ticket={(card) => ticketPath(card, { tab: "seat", split: offer.split.address, answer: picked })}

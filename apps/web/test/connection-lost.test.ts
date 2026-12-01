@@ -76,6 +76,31 @@ describe("a send whose answer was lost after it left", () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe("which of sendAndConfirm's two calls failed (ticket 77)", () => {
+  /** An RPC that answers 502 to `failing` and a plausible answer to anything else. */
+  const rpcFailing = (failing: string) =>
+    vi.fn(async (_url: string, init: { body: string }) => {
+      const { method, id } = JSON.parse(init.body) as { method: string; id: number };
+      if (method === failing) return new Response("Bad Gateway", { status: 502 });
+      return Response.json({ jsonrpc: "2.0", id, result: method === "getBlockHeight" ? 100 : "sig" });
+    });
+
+  it("a failed block height read sent nothing: NotSent, with the read's own words", async () => {
+    const { sendAndConfirm, NotSent } = await import("../src/lib/chain");
+    vi.stubGlobal("fetch", rpcFailing("getBlockHeight"));
+    const failure = await sendAndConfirm(new Uint8Array([1]), 200n).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(NotSent);
+  });
+
+  it("a failed send is never NotSent: the transaction may have left", async () => {
+    const { sendAndConfirm, NotSent } = await import("../src/lib/chain");
+    vi.stubGlobal("fetch", rpcFailing("sendTransaction"));
+    const failure = await sendAndConfirm(new Uint8Array([1]), 200n).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(NotSent);
+  });
+});
+
 describe("a wallet that was declined", () => {
   it.each([
     ["a closed prompt (AbortError)", new DOMException("The operation was aborted.", "AbortError")],

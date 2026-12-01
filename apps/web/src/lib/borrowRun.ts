@@ -7,6 +7,7 @@ import {
   definitelyNotLanded,
   fromBase64,
   type LimitsRead,
+  NotSent,
   sendAndConfirm,
   transactionSignature,
 } from "./chain";
@@ -562,6 +563,8 @@ export async function runBorrow(input: {
       try {
         borrowSignature = await sendDraw(signed, BigInt(attested.lastValidBlockHeight));
       } catch (e) {
+        // a read before the send failed: nothing left, and the run fails as any other that can be tried again
+        if (e instanceof NotSent) throw e;
         if (definitelyNotLanded(e)) return { ok: false, deposited, message: SEAT_NOT_TAKEN, seatGone: true };
         return { ok: false, deposited, message: SEAT_UNCONFIRMED, unconfirmed: true };
       }
