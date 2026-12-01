@@ -316,11 +316,11 @@ function PayWith({
                 disabled={disabled}
                 onClick={() => onPick({ kind: "card", card: reveal.card.address })}
               >
+                {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
                 <span className="split-pay-thumb">
                   <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
                 </span>
                 <span className="split-pay-name">{title.name}</span>
-                {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
                 <span className="split-pay-amount">up to {formatUsdc(max)}</span>
               </button>
             );

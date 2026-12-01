@@ -9258,6 +9258,7 @@ html[data-unpinned] .rcpt-screen .actions {
 }
 
 .split-pay-label {
+  margin-bottom: 12px;
   padding: 0;
   color: var(--steel);
   font-size: 15px;
@@ -9304,9 +9305,19 @@ html[data-unpinned] .rcpt-screen .actions {
   font-weight: 650;
 }
 
+/* the grade as a label on the Card tile's top right, in the seal's brass */
 .split-pay-grade {
-  color: var(--steel);
-  font-size: 13px;
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--brass);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .split-pay-note {
@@ -9327,10 +9338,11 @@ html[data-unpinned] .rcpt-screen .actions {
 }
 
 .split-pay-card {
+  position: relative;
   display: grid;
   flex: 0 0 calc((100% - 2 * var(--gutter) - 20px) / 3);
+  grid-template-rows: auto 1fr auto;
   justify-items: center;
-  align-content: start;
   gap: 4px;
   padding: 12px 8px;
   text-align: center;
@@ -9352,6 +9364,8 @@ html[data-unpinned] .rcpt-screen .actions {
 }
 
 .split-pay-card .split-pay-amount {
+  align-self: end;
+  white-space: nowrap;
   color: var(--steel);
   font-size: 14px;
   font-weight: 500;
