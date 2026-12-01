@@ -7,7 +7,7 @@ import { getSplit, joinSplitWithWallet } from "@/lib/packSplit/client";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { formatPrice, formatWait, type Seat, type SplitStage, splitScreen } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardPath, packPath } from "@/lib/routes";
+import { cardPath, splitPackPath } from "@/lib/routes";
 import type { CardInfo } from "@/lib/useYours";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
@@ -157,7 +157,7 @@ export function SplitPage({ split: address }: { split: string }) {
               <Button href={cardPath(screen.card)}>See your Card</Button>
             </>
           ) : machine ? (
-            <Button variant="primary" href={`${packPath(machine)}?split`}>
+            <Button variant="primary" href={splitPackPath(machine)}>
               Split another pack
             </Button>
           ) : null}

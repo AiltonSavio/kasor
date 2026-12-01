@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardPath, packPath, parseRoute } from "../src/lib/routes";
+import { cardPath, packPath, parseRoute, splitPackPath } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {
@@ -12,6 +12,12 @@ describe("the app's addresses", () => {
     });
     expect(parseRoute("/cards/abc/trade?side=short")).toEqual({ name: "ticket", card: "abc" });
     expect(parseRoute("/terms")).toEqual({ name: "terms" });
+  });
+
+  it("opens a pack's split screen from Split beside Rip (ticket 77)", () => {
+    expect(splitPackPath("pokemon_25")).toBe("/packs/pokemon_25/split");
+    expect(parseRoute(splitPackPath("pokemon_25"))).toEqual({ name: "split-pack", code: "pokemon_25" });
+    expect(parseRoute("/packs/pokemon_25/split/more")).toEqual({ name: "unknown" });
   });
 
   it("round-trips a path built from a pack code or a Card address", () => {
