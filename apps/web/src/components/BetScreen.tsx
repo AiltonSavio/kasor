@@ -4,8 +4,10 @@ import { address } from "@solana/kit";
 import { useEffect, useMemo, useState } from "react";
 import { titleSize } from "@/lib/cardName";
 import { browserStore, soldRecord } from "@/lib/history";
+import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { type Position, remembered } from "@/lib/pm/position";
+import { loanStillOpen } from "@/lib/pm/unplaced";
 import { positionState } from "@/lib/position";
 import type { StoredBet } from "@/lib/predict/store";
 import { claimLabel } from "@/lib/predict/words";
@@ -115,13 +117,35 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
 
   const nameOf = useCardNames(seen ? [{ card, name: seen.name }] : []);
 
+  // While the bet's Loan is open its payout is the Card's, with the Repay (ticket 46): unknown until read, and closed only when read.
+  const [pmLoanOpen, setPmLoanOpen] = useState<boolean>();
+  useEffect(() => {
+    if (!pm) return;
+    let live = true;
+    fetchLoanForCard(address(card)).then(
+      (loan) => live && setPmLoanOpen(loanStillOpen(loan, ref)),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [pm, card, ref]);
+
   if (pm)
     return (
       <div className="page">
         <SiteHeader />
         <main className="screen">
-          <PmPosition loan={ref} position={pm} />
+          {pmLoanOpen !== false ? (
+            <p>This Card's Loan is open: its winnings are taken together with the Repay, on the Card.</p>
+          ) : null}
+          <PmPosition loan={ref} position={pm} payoutHere={pmLoanOpen === false} />
           <div className="actions">
+            {pmLoanOpen !== false ? (
+              <Button variant="primary" href={cardPath(card)}>
+                Open the Card
+              </Button>
+            ) : null}
             <Button variant="secondary" href={CARDS}>
               Your Cards
             </Button>

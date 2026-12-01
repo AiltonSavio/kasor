@@ -88,8 +88,6 @@ export async function planSwap(
     market.collateralMint !== usdcMint
   )
     return notOurs;
-  // The creator's own buy leaves out their fee account, which the bundled swap always names: two approvals still work.
-  if (market.authority === player) return { reason: "swap-unavailable", message: UNAVAILABLE };
   if (
     market.resolved ||
     market.winningSide !== 0 ||
@@ -98,6 +96,8 @@ export async function planSwap(
     market.liquidity === 0n
   )
     return { reason: "swap-market-closed", message: "This market is not taking bets now. Pick another." };
+  // The creator's own buy leaves out their fee account, which the bundled swap always names: two approvals still work.
+  if (market.authority === player) return { reason: "swap-unavailable", message: UNAVAILABLE };
 
   const [{ dao, creator }, { yes, no }] = await Promise.all([
     findPmFeeAccounts(market),

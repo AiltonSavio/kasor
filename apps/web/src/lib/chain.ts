@@ -10,8 +10,10 @@ import {
   createTransactionMessage,
   getBase58Decoder,
   getTransactionEncoder,
+  isSolanaError,
   pipe,
   type Signature,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
   unwrapOption,
@@ -182,6 +184,21 @@ export class ConfirmationUnknown extends Error {
     super(message);
     this.name = "ConfirmationUnknown";
   }
+}
+
+/**
+ * Whether a send that failed is known never to have landed: the RPC refused it in preflight, the chain failed it, or its blockhash
+ * expired with the chain never having seen it. Anything else (a lost answer, a gateway error from our own proxy after the
+ * transaction may have gone upstream, an unknown confirmation) is not evidence: what was signed stays pending for the chain to settle.
+ */
+export function definitelyNotLanded(error: unknown): boolean {
+  if (error instanceof TransactionExpired) return true;
+  if (error instanceof Error && error.message === ON_CHAIN_FAILURE) return true;
+  for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; e = e.cause, depth++) {
+    if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE))
+      return true;
+  }
+  return false;
 }
 
 /** Whether a failed send may still have landed: its answer was lost, or its confirmation never came. Never offer the same action again on one. */

@@ -48,6 +48,7 @@ describe("a resolved bet on an open Loan", () => {
     expect(text).toContain("Your wallet holds $9.51 of winnings on this market, from every bet on it.");
     expect(text).toContain("repay this Card's $5.05");
     expect(text).toContain("$4.46 stays in your wallet");
+    expect(text).toContain("Figures are rounded to the cent.");
     expect(button?.textContent).toBe("Take winnings and repay");
     act(() => button?.click());
     expect(onTake).toHaveBeenCalledTimes(1);

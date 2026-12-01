@@ -110,7 +110,7 @@ describe("a swap that may have landed is never offered again", () => {
         { card: "card", loanNumber: 7n },
         { market: "market", title: "Question?", side: "yes", owner: "wallet" },
         {
-          sign: async () => "signed",
+          sign: async () => ({ signature: "sig", lastValidBlockHeight: 100n }),
           send: async () => {
             throw new ConfirmationUnknown("Could not read the result from the network.");
           },

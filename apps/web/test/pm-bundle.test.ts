@@ -1,9 +1,12 @@
 // Ticket 46: the borrow and the bet in one approval when the Attestor can bundle them, two approvals when it cannot, and never a
 // bet bought twice. What is kept about the bet always says what the chain may hold: pending under its signature from the moment
 // the wallet signed, placed once confirmed, forgotten when the chain refused it.
+
+import { SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } from "@solana/kit";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmationUnknown } from "../src/lib/chain";
 import { type BetTrack, drawWithBet } from "../src/lib/pm/bundle";
+import { ON_CHAIN_FAILURE } from "../src/lib/rpcRetry";
 import type { AttestResult } from "../src/server/attestor";
 
 const TABLE = "9SNhC8YeUQsRB1tWnUDHkBu6hG4MjcuP7wPUZq5Y7NXp";
@@ -133,12 +136,28 @@ describe("a borrow for a bet", () => {
   it("forgets the bet when the chain refused the bundle: no Loan, no bet", async () => {
     const { deps, tracked } = seams([signed({ table: TABLE })], {
       send: async () => {
-        throw new Error("SlippageExceeded");
+        throw new Error(ON_CHAIN_FAILURE);
       },
     });
-    await expect(drawWithBet(pick, deps)).rejects.toThrow("SlippageExceeded");
+    await expect(drawWithBet(pick, deps)).rejects.toThrow(ON_CHAIN_FAILURE);
     expect(tracked.at(-1)).toEqual({ forget: true });
     expect(deps.borrowed).not.toHaveBeenCalled();
+  });
+
+  it("keeps the bundle pending after a gateway 502: the transaction may have gone upstream", async () => {
+    const { deps, tracked } = seams([signed({ table: TABLE })], {
+      send: async () => {
+        throw new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
+          headers: new Headers(),
+          message: "Bad Gateway",
+          statusCode: 502,
+        });
+      },
+    });
+    await expect(drawWithBet(pick, deps)).rejects.toThrow();
+    expect(tracked).toEqual([
+      { pending: { signature: "sig-BUNDLE", lastValidBlockHeight: "100", via: "bundle" } },
+    ]);
   });
 
   it("keeps a plain Draw pending when its answer was lost, so the Card can offer the bet once it confirms", async () => {

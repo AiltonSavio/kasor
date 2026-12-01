@@ -1,7 +1,7 @@
 import { decodePmMarket, PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@card-margin/sdk";
 import { address } from "@solana/kit";
 import type { AttestResult } from "@/server/attestor";
-import { fromBase64, mayHaveLanded, rpc } from "../chain";
+import { definitelyNotLanded, fromBase64, rpc } from "../chain";
 import type { PmPick, PmSide } from "./market";
 
 /** What the Attestor is asked to put in the Draw: the whole principal buys `side` of `market` for at least `minOutput`. */
@@ -23,7 +23,7 @@ export type BetDraw =
  * swap is the Loan's. `unplaced`: the plain Draw confirmed and the bet is still to buy. `forget`: the chain refused what was sent.
  */
 export type BetTrack =
-  | { pending: { signature: string; lastValidBlockHeight: string; via: "bundle" | "borrow" } }
+  | { pending: { signature: string; lastValidBlockHeight: string; via: "bundle" | "borrow" | "swap" } }
   | { placed: string }
   | { unplaced: true }
   | { forget: true };
@@ -66,7 +66,7 @@ export async function drawWithBet<Signed extends { signature: string }>(
     try {
       await deps.send(signed, BigInt(attested.lastValidBlockHeight));
     } catch (e) {
-      if (!mayHaveLanded(e)) deps.track({ forget: true });
+      if (definitelyNotLanded(e)) deps.track({ forget: true });
       throw e;
     }
     deps.borrowed(signature);

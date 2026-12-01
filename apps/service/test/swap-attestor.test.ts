@@ -298,6 +298,19 @@ describe("a Draw that carries the Player's bet", () => {
     refusedUnsigned(await attestDraw({ ...t.request, quote }, t.deps), "swap-too-large", t.signs());
   });
 
+  it("refuses the market's own creator once their market has closed, rather than sending them to two approvals", async () => {
+    const own = await setup();
+    own.state.accounts.set(marketAddress, marketAccount({ authority: own.player.address, end: NOW }));
+    refusedUnsigned(
+      await attestDraw(own.request, {
+        ...own.deps,
+        pm: { creator: own.player.address, table: MARKET_TABLE },
+      }),
+      "swap-market-closed",
+      own.signs(),
+    );
+  });
+
   it("sends the market's own creator to two approvals, where their buy leaves out their own fee account", async () => {
     const own = await setup();
     own.state.accounts.set(marketAddress, marketAccount({ authority: own.player.address }));

@@ -8,7 +8,10 @@ import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
+import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
+import { type Position, remembered } from "@/lib/pm/position";
+import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { readMayLand } from "@/lib/readLanding";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS, cardPath } from "@/lib/routes";
@@ -29,7 +32,14 @@ import { useWallet } from "./WalletContext";
 type Loaded =
   /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
   | { kind: "loan"; opened?: { then?: "repay" | "giveup" } }
-  | { kind: "owned"; reveal: Reveal; resume: boolean; borrowable: boolean }
+  | {
+      kind: "owned";
+      reveal: Reveal;
+      resume: boolean;
+      borrowable: boolean;
+      /** A bet kept pending for the deposited Loan: its Draw may yet land, and the chain settles it. */
+      kept?: { ref: LoanRef; position: Position };
+    }
   | { kind: "sold"; name: string; imageUrl?: string; received?: bigint; signature?: string }
   | { kind: "other" };
 
@@ -119,8 +129,11 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
         return setLoaded(sale ? { kind: "loan" } : { kind: "other" });
       }
       ripMark("screen-read");
+      const depositRef = loan?.state === "deposited" ? { card, loanNumber: loan.loanNumber } : undefined;
+      const position = depositRef ? remembered(depositRef) : null;
       setLoaded({
         kind: "owned",
+        ...(depositRef && position?.pending ? { kept: { ref: depositRef, position } } : {}),
         resume: loan?.state === "deposited",
         borrowable: info.borrowable,
         reveal: {
@@ -138,6 +151,11 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
       });
     }
   }, [card, viewer]);
+
+  // A tab closed between signing and sending a bet's Draw comes back here with the Card deposited: the chain settles the bet,
+  // and a Draw that landed reads the Card again, as an open Loan.
+  const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
+  useSettlePending(kept?.ref, kept?.position, () => void load());
 
   // A direct ticket always waits for a chain read, even if the rip left a cached Reveal.
   const initialTrade = useRef(trade);

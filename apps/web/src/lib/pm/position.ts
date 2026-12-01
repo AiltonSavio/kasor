@@ -1,4 +1,4 @@
-import { mayHaveLanded, sendAndConfirm } from "../chain";
+import { definitelyNotLanded, sendAndConfirm, transactionSignature } from "../chain";
 import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
@@ -15,10 +15,10 @@ export type Position = Omit<PmPick, "minimum" | "end"> & {
   signature?: string;
   claim?: string;
   /**
-   * A transaction signed for this bet whose outcome is not known yet (ticket 46): the bundle that carries the swap, or the plain
-   * Draw the swap follows. `reconcileBet` settles it from the chain.
+   * A transaction signed for this bet whose outcome is not known yet (ticket 46): the bundle that carries the swap, the plain
+   * Draw the swap follows, or the swap bought on its own. `reconcileBet` settles it from the chain.
    */
-  pending?: { signature: string; lastValidBlockHeight: string; via: "bundle" | "borrow" };
+  pending?: { signature: string; lastValidBlockHeight: string; via: "bundle" | "borrow" | "swap" };
   /** The Loan's Draw confirmed without the swap: the bet is still to buy. */
   unplaced?: true;
 };
@@ -58,7 +58,8 @@ export function positionsFor(owner: string) {
       if (!card || !/^\d+$/.test(id)) continue;
       const ref = { card, loanNumber: BigInt(id) };
       const position = remembered(ref);
-      if (position?.owner === owner) rows.push({ ref, position });
+      // a bet that was not placed has no position to list
+      if (position?.owner === owner && !position.unplaced) rows.push({ ref, position });
     }
   } catch {
     return rows;
@@ -66,24 +67,38 @@ export function positionsFor(owner: string) {
   return rows;
 }
 /**
- * The swap a Loan pays for. The position is remembered when the chain confirms the swap. A swap that was never signed
- * (declined, the market unreadable, or the Player left the wait) or that the chain refused reached nothing, so nothing is
- * remembered. Only a send whose answer was lost, or whose confirmation never came, may still have landed: the position is then remembered without its swap, and
- * the Card settles it from the wallet's balance.
+ * The swap a Loan pays for, bought in its own approval. A swap that was never signed reached nothing, and nothing is written.
+ * Once signed it is kept pending under its signature before it is sent, so a tab closed mid-send leaves a record the Card
+ * settles from the chain (`reconcileBet`), never one that offers the same bet again. Confirmed: the position with its swap. Known
+ * never to have landed (refused in preflight or on chain, or expired): still to buy. Anything else stays pending.
  */
-export async function buyForLoan<Signed>(
+export async function buyForLoan<Signed extends { signature: string; lastValidBlockHeight: bigint }>(
   ref: LoanRef,
   position: Position,
   deps: { sign: () => Promise<Signed>; send: (signed: Signed) => Promise<string> },
 ): Promise<{ placed: true; signature: string } | { placed: false; maybe: boolean }> {
+  let signed: Signed;
   try {
-    const signature = await deps.send(await deps.sign());
+    signed = await deps.sign();
+  } catch {
+    return { placed: false, maybe: false };
+  }
+  remember(ref, {
+    ...position,
+    pending: {
+      signature: signed.signature,
+      lastValidBlockHeight: signed.lastValidBlockHeight.toString(),
+      via: "swap",
+    },
+  });
+  try {
+    const signature = await deps.send(signed);
     remember(ref, { ...position, signature });
     return { placed: true, signature };
   } catch (e) {
-    const maybe = mayHaveLanded(e);
-    if (maybe) remember(ref, position);
-    return { placed: false, maybe };
+    if (!definitelyNotLanded(e)) return { placed: false, maybe: true };
+    remember(ref, { ...position, unplaced: true });
+    return { placed: false, maybe: false };
   }
 }
 
@@ -105,9 +120,14 @@ export function buyWithWallet(wallet: AppWallet, ref: LoanRef, pick: PmPick, amo
     {
       sign: async () => {
         const order = await prepare(buyOrder(wallet.address, pick, amount));
-        return { bytes: await wallet.signTransaction(order.wire), lastValid: order.lastValidBlockHeight };
+        const bytes = await wallet.signTransaction(order.wire);
+        return {
+          bytes,
+          signature: transactionSignature(bytes),
+          lastValidBlockHeight: order.lastValidBlockHeight,
+        };
       },
-      send: (signed) => sendAndConfirm(signed.bytes, signed.lastValid),
+      send: (signed) => sendAndConfirm(signed.bytes, signed.lastValidBlockHeight),
     },
   );
 }

@@ -113,7 +113,9 @@ export function PmPosition({
           <p>
             {read.winner
               ? won
-                ? "Your side won."
+                ? read.amount > 0
+                  ? "Your side won."
+                  : `Your side won. No winning tokens of this market are left in this wallet to take.${payoutHere ? "" : " This Card's Loan still needs repaying."}`
                 : "Your side lost. Payout $0."
               : Date.now() / 1000 >= read.end
                 ? "Market closed. Waiting for Kasor to post the result."

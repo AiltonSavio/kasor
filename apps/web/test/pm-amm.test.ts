@@ -125,6 +125,8 @@ it("uses the wallet balance for every Loan sharing a resolved market side", asyn
 describe("the swap a Loan pays for", () => {
   const ref = { card: "card", loanNumber: 7n };
   const position = { market: "market", title: "Question?", side: "yes" as const, owner: "wallet" };
+  const signedSwap = { signature: "sig", lastValidBlockHeight: 100n };
+  const pending = { signature: "sig", lastValidBlockHeight: "100", via: "swap" };
   const withStore = async (run: (map: Map<string, string>) => Promise<void>) => {
     const { vi } = await import("vitest");
     const map = new Map<string, string>();
@@ -139,7 +141,7 @@ describe("the swap a Loan pays for", () => {
     }
   };
 
-  it("never signed (declined, or the Player left the wait): nothing was sent and no position is remembered", async () => {
+  it("never signed (declined, or the Player left the wait): nothing was sent and nothing is written", async () => {
     const { buyForLoan, remembered } = await import("../src/lib/pm/position");
     await withStore(async () => {
       let sends = 0;
@@ -158,44 +160,62 @@ describe("the swap a Loan pays for", () => {
     });
   });
 
-  it("signed and confirmed: the position is remembered with its swap", async () => {
+  // Ticket 46, second review: a swap is pending under its signature before it is sent, so a tab closed mid-send never leaves a
+  // record that offers the same bet again.
+  it("signed: pending under its signature while it is sent, then the position with its swap once confirmed", async () => {
     const { buyForLoan, remembered } = await import("../src/lib/pm/position");
     await withStore(async () => {
+      let whileSending: unknown;
       const result = await buyForLoan(ref, position, {
-        sign: async () => "signed",
-        send: async () => "swap",
+        sign: async () => signedSwap,
+        send: async () => {
+          whileSending = remembered(ref);
+          return "swap";
+        },
       });
+      expect(whileSending).toEqual({ ...position, pending });
       expect(result).toEqual({ placed: true, signature: "swap" });
       expect(remembered(ref)).toEqual({ ...position, signature: "swap" });
     });
   });
 
-  it("signed but the send's answer was lost: the position is remembered without a swap, for the wallet balance to settle", async () => {
+  it("signed but the answer was lost, or our proxy answered 502: it stays pending, never offered again", async () => {
     const { buyForLoan, remembered } = await import("../src/lib/pm/position");
     const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
-    await withStore(async () => {
-      const result = await buyForLoan(ref, position, {
-        sign: async () => "signed",
-        send: async () => {
-          throw new SendMaybeLanded();
-        },
+    const { SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } = await import("@solana/kit");
+    for (const failure of [
+      new SendMaybeLanded(),
+      new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
+        headers: new Headers(),
+        message: "Bad Gateway",
+        statusCode: 502,
+      }),
+    ]) {
+      await withStore(async () => {
+        const result = await buyForLoan(ref, position, {
+          sign: async () => signedSwap,
+          send: async () => {
+            throw failure;
+          },
+        });
+        expect(result).toEqual({ placed: false, maybe: true });
+        expect(remembered(ref)).toEqual({ ...position, pending });
       });
-      expect(result).toEqual({ placed: false, maybe: true });
-      expect(remembered(ref)).toEqual(position);
-    });
+    }
   });
 
-  it("signed but refused by the chain (no SOL for the token account, a price past the minimum): nothing is remembered", async () => {
+  it("signed but refused by the chain (no SOL for the token account, a price past the minimum): still to buy", async () => {
     const { buyForLoan, remembered } = await import("../src/lib/pm/position");
+    const { ON_CHAIN_FAILURE } = await import("../src/lib/rpcRetry");
     await withStore(async () => {
       const result = await buyForLoan(ref, position, {
-        sign: async () => "signed",
+        sign: async () => signedSwap,
         send: async () => {
-          throw new Error("Transaction simulation failed: custom program error 0x1777");
+          throw new Error(ON_CHAIN_FAILURE);
         },
       });
       expect(result).toEqual({ placed: false, maybe: false });
-      expect(remembered(ref)).toBeNull();
+      expect(remembered(ref)).toEqual({ ...position, unplaced: true });
     });
   });
 });

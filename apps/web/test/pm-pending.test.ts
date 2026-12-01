@@ -5,14 +5,18 @@ import { reconcileBet } from "../src/lib/pm/pending";
 import type { Position } from "../src/lib/pm/position";
 
 const base: Position = { market: "M", side: "yes", title: "t", owner: "O" };
-const pendingVia = (via: "bundle" | "borrow"): Position => ({
+const pendingVia = (via: "bundle" | "borrow" | "swap"): Position => ({
   ...base,
   pending: { signature: "SIG", lastValidBlockHeight: "100", via },
 });
-const chain = (status: { err: unknown; confirmed: boolean } | undefined, height = 50n) => ({
-  status: async () => status,
-  blockHeight: async () => height,
-});
+type Status = { err: unknown; confirmed: boolean } | undefined;
+const chain = (status: Status, height = 50n, afterExpiry: Status = status) => {
+  let reads = 0;
+  return {
+    status: async () => (reads++ === 0 ? status : afterExpiry),
+    blockHeight: async () => height,
+  };
+};
 
 describe("a bet kept pending under its signature", () => {
   it("is placed once its bundle confirmed: the signature is the swap's", async () => {
@@ -47,5 +51,26 @@ describe("a bet kept pending under its signature", () => {
   it("leaves a bet with nothing pending as it is", async () => {
     const placed = { ...base, signature: "S2" };
     expect(await reconcileBet(placed, chain(undefined, 999n))).toBe(placed);
+  });
+
+  it("a swap bought on its own: placed once confirmed; still to buy, not forgotten, when refused or expired, since the Loan is drawn", async () => {
+    expect(await reconcileBet(pendingVia("swap"), chain({ err: null, confirmed: true }))).toEqual({
+      ...base,
+      signature: "SIG",
+    });
+    expect(await reconcileBet(pendingVia("swap"), chain({ err: { Custom: 1 }, confirmed: true }))).toEqual({
+      ...base,
+      unplaced: true,
+    });
+    expect(await reconcileBet(pendingVia("swap"), chain(undefined, 101n))).toEqual({
+      ...base,
+      unplaced: true,
+    });
+  });
+
+  it("reads the status once more after seeing the blockhash expire: a transaction that landed meanwhile is kept", async () => {
+    expect(
+      await reconcileBet(pendingVia("bundle"), chain(undefined, 101n, { err: null, confirmed: true })),
+    ).toEqual({ ...base, signature: "SIG" });
   });
 });

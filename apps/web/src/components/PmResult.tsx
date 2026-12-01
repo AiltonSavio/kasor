@@ -40,7 +40,7 @@ export function PmResult(p: Props) {
               p.winnings >= p.owed
                 ? `${formatUsdc(netAfterRepay(p.winnings, p.owed))} stays in your wallet.`
                 : `${formatOwed(p.owed - p.winnings)} of it comes from your wallet's USDC.`
-            }`
+            } Figures are rounded to the cent.`
           : "The bet pays nothing. Sell the Card now to repay the Loan and take the change today, instead of waiting for the sale at the Deadline."}
       </p>
       <Button
