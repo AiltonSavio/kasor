@@ -108,17 +108,23 @@ describe("the engraved scenes in the oval (round 29)", () => {
   });
 
   it("print every scene in the pouch whose ink the pack's lettering uses", async () => {
-    for (const id of SCENE_CATEGORIES) {
-      for (const price of POUCH_PRICES) {
-        const scene = await foilOf(join(__dirname, "..", "public", packArtFor(price, labelOf(id))));
-        const pouch = await foilOf(join(__dirname, "..", "public", packArtFor(price)));
-        scene.forEach((channel, i) => {
-          expect(
-            Math.abs(channel - (pouch[i] ?? 0)),
-            `${id} $${price}: ${scene} against ${pouch}`,
-          ).toBeLessThan(8);
-        });
-      }
+    const foil = (src: string) => foilOf(join(__dirname, "..", "public", src));
+    const pouches = new Map(
+      await Promise.all(POUCH_PRICES.map(async (price) => [price, await foil(packArtFor(price))] as const)),
+    );
+    const scenes = await Promise.all(
+      SCENE_CATEGORIES.flatMap((id) =>
+        POUCH_PRICES.map(async (price) => ({ id, price, scene: await foil(packArtFor(price, labelOf(id))) })),
+      ),
+    );
+    for (const { id, price, scene } of scenes) {
+      const pouch = pouches.get(price) ?? [];
+      scene.forEach((channel, i) => {
+        expect(
+          Math.abs(channel - (pouch[i] ?? 0)),
+          `${id} $${price}: ${scene} against ${pouch}`,
+        ).toBeLessThan(8);
+      });
     }
   });
 
