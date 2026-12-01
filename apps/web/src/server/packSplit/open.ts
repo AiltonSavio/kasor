@@ -96,7 +96,8 @@ export type SplitOnChain = {
  * refunded or reimbursed rather than decided from it.
  */
 export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
-  if (!QUESTIONS.includes(record.questionId)) return false;
+  // a split signed under other rules is not decided by these ones
+  if (record.rules !== ANSWER_RULES || !QUESTIONS.includes(record.questionId)) return false;
   const kind = record.questionId === "grade" || record.questionId === "gen1" ? 0 : 1;
   const same = (a: Uint8Array | ReadonlyUint8Array, b: Buffer) => Buffer.from(a).equals(b);
   return (

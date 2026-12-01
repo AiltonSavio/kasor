@@ -1,6 +1,10 @@
 // Ticket 77, ADR 0006/0007: the server's split runner. Each tick reads every split from the chain and takes the one step its
 // state and deadlines allow. Collector Crypt and the chain are fakes; the chain's actions are recorded.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buyTriesFile } from "../src/server/packSplit/records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "../src/server/packSplit/runner";
 import type { CcAnswer } from "../src/server/purchases/service";
 import delivery from "./fixtures/pack-split-delivery.json";
@@ -162,6 +166,28 @@ describe("not asking Collector Crypt for pack after pack", () => {
     const restarted = createSplitRunner(first.deps);
     await restarted.tick();
     expect(asked).toBe(3);
+  });
+
+  it("asks for no pack when the tries file holds a count it cannot trust", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "split-tries-"));
+    for (const [name, text] of [
+      ["negative", JSON.stringify({ [delivery.split]: { count: -1, nextAt: 0, gaveUp: false } })],
+      ["array", "[]"],
+    ]) {
+      const file = join(dir, `${name}.json`);
+      writeFileSync(file, text);
+      let asked = 0;
+      const { deps } = harness([split({})], {
+        generatePack: async () => {
+          asked++;
+          return { status: 429, body: {} };
+        },
+      });
+      deps.buyTries = buyTriesFile(file);
+      await createSplitRunner(deps).tick();
+      expect(asked, name).toBe(0);
+    }
+    rmSync(dir, { recursive: true });
   });
 
   it("counts a refused pack as a try too", async () => {

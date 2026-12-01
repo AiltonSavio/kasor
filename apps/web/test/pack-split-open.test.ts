@@ -1,5 +1,6 @@
 // Ticket 77, ADR 0006/0007: opening a Pack Split. The server co-signs only its own prices, for a machine it offers and a
 // question the machine's history can price. The tests decode the transaction the server signed.
+import { createHash } from "node:crypto";
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
   getOpenSplitInstructionDataDecoder,
@@ -136,6 +137,26 @@ describe("opening a split", () => {
     expect(recordMatches({ ...record, questionId: "rookie" as "tier" }, onChain)).toBe(false);
     expect(recordMatches({ ...record, machine: "pokemon_25" }, onChain)).toBe(false);
     expect(recordMatches(record, { ...onChain, opener: server.address })).toBe(false);
+  });
+
+  it("does not use a record signed under other rules, even one the chain's hash agrees with", async () => {
+    const { d, records } = deps();
+    const reply = await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, d);
+    if (!reply.ok) throw new Error(reply.message);
+    const { data } = await signedOpen(reply.transaction);
+    const v1 = { ...records[0], rules: "pack-split-answers-v1" };
+    // the question hash as open_split wrote it under v1: rules|question|split id|opener|snapshot (ADR 0007)
+    const question = createHash("sha256")
+      .update(`pack-split-answers-v1|gen1|${data.splitId}|${PLAYER}|${v1.snapshot}`)
+      .digest();
+    const onChain = {
+      splitId: data.splitId,
+      opener: PLAYER,
+      machine: data.machine,
+      question,
+      questionKind: 0,
+    };
+    expect(recordMatches(v1, onChain)).toBe(false);
   });
 
   it("puts a value question's bounds in the terms, padded to six", async () => {
