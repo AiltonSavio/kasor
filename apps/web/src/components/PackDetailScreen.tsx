@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
-import { getSplitPrices } from "@/lib/packSplit/client";
-import type { QuestionPrices } from "@/lib/packSplit/types";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
 import { Button } from "./Button";
@@ -13,12 +11,11 @@ import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
+import { RipButtons } from "./RipButtons";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { preloadRip3D } from "./rip3d/Rip3D";
-import { Segmented } from "./Segmented";
 import { SiteHeader } from "./SiteHeader";
 import { PackPageSkeleton } from "./Skeletons";
-import { SplitPanel } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
 
 export type PackDetailProps = {
@@ -36,28 +33,6 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
   const [hero, setHero] = useState<HTMLDivElement | null>(null);
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   const [heroSeen, setHeroSeen] = useState(true);
-  // ticket 77: rip the pack alone, or split it with other Players; a link with ?split opens on Split
-  const [mode, setMode] = useState<"rip" | "split">("rip");
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("split")) setMode("split");
-  }, []);
-  // the switch shows only where Pack Splits run (devnet, with the server's lane) and this pack has questions to split on
-  const [splitQuestions, setSplitQuestions] = useState<QuestionPrices[]>([]);
-  const code = pack?.code;
-  useEffect(() => {
-    setSplitQuestions([]);
-    if (!code) return;
-    let live = true;
-    getSplitPrices(code).then(
-      (q) => live && setSplitQuestions(q),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [code]);
-  const canSplit = splitQuestions.length > 0;
-  const splitting = mode === "split" && canSplit;
   // On a wide window the Rip button sits under the pack; once it has scrolled away, a compact one appears in the top bar.
   useEffect(() => {
     if (!hero) return;
@@ -94,16 +69,14 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
     <>
       <RipRefusal error={error} offer={offer} />
       {rip.hint}
-      <Button variant="primary" className="rip" disabled={rip.disabled} onClick={() => rip.onRip(pack)}>
-        {rip.label}
-      </Button>
+      <RipButtons pack={pack} rip={rip} />
     </>
   ) : null;
   return (
     <div className="page pack-page" ref={setPage}>
       <SiteHeader
         action={
-          pack && !heroSeen && !splitting ? (
+          pack && !heroSeen ? (
             <Button
               variant="primary"
               size="small"
@@ -124,42 +97,20 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
         </Link>
       </div>
       {pack ? (
-        <main className={splitting ? "pack-page-main splitting" : "pack-page-main"}>
+        <main className="pack-page-main">
           <h1 className="pack-title">{pack.name}</h1>
-          {canSplit ? (
-            <Segmented
-              label="Rip alone or split"
-              className="pack-mode"
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: "rip", label: "Rip alone" },
-                { value: "split", label: "Split" },
-              ]}
-            />
-          ) : null}
-          {splitting ? null : (
-            <>
-              <PackFacts pack={pack} />
-              <PackBorrow pack={pack} />
-            </>
-          )}
+          <PackFacts pack={pack} />
+          <PackBorrow pack={pack} />
           <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
             <div className="pack-page-art">
               <PackArt pack={pack} accent={accentFor(pack.price)} />
             </div>
           </VaultStage>
-          {splitting ? (
-            <SplitPanel pack={pack} questions={splitQuestions} />
-          ) : (
-            <>
-              <div className="rip-hero" ref={setHero}>
-                {ripControl}
-              </div>
-              <PackTabs pack={pack} />
-              <PinnedBar className="rip-bar">{ripControl}</PinnedBar>
-            </>
-          )}
+          <div className="rip-hero" ref={setHero}>
+            {ripControl}
+          </div>
+          <PackTabs pack={pack} />
+          <PinnedBar className="rip-bar">{ripControl}</PinnedBar>
         </main>
       ) : (
         <main className="pack-page-main">

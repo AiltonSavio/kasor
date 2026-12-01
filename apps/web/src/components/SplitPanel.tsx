@@ -186,7 +186,7 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
           aria-pressed={payFrom === "borrow"}
           onClick={() => setPayFrom("borrow")}
         >
-          Borrow
+          Borrow against a Card
         </Button>
       </div>
       {error ? (
