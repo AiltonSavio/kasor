@@ -92,3 +92,20 @@ The program bounds what Kasor's server can do with money:
 - the in-flight total is capped at $250.
 
 It does not bound which holder a confirmed answer sends a Card to. A dishonest or compromised server could name the wrong answer for a derived question (Grade, Gen 1) and send a $400 Card to the wrong Player. For value questions, the Quote must agree, so the server cannot do that there. Every confirmation names the Card, the delivery transaction and the classifier version, so it can be checked afterwards. Rotating the server key revokes it for every pending split; those splits then end through reimbursement. Ailton accepted this trust on 2026-12-01 until Collector Crypt can sign delivery and classification.
+
+## Measured: the payment's size (2026-12-01)
+
+`apps/web/src/server/packSplit/payPack.ts` builds the worst-case payment from a captured Collector Crypt pack transaction (`test/fixtures/pack-tx-e1.json`, a 378-byte message). It holds:
+- a compute budget instruction;
+- the 490-byte Ed25519 instruction;
+- the `cc-<uuid>:open` Memo;
+- `pay_pack`;
+- signatures from the server and from a separate fee payer.
+
+Sizes:
+- **1,076 bytes** with one shared address lookup table, 156 bytes under the 1,232-byte limit (`test/pack-split-pay.test.ts`);
+- **1,259 bytes** without the table, 27 over the limit.
+
+So the payment needs the table. The table holds every account that splits share: the Config, the SplitConfig, the reimbursement pool, Collector Crypt's treasury, the USDC mint, the Token program and the instructions sysvar. The split's own accounts (the split, its escrow, its reserve) and the invoked programs stay as plain accounts in the transaction.
+
+**The reimbursement pool is program-owned.** It is a USDC account whose authority is a program PDA, `["reimburse_pool"]`, funded by Kasor's admin. `pay_pack` then moves each split's reserve from it with the PDA's seeds, and no reimburser signature has to fit in the payment.
