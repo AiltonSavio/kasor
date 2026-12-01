@@ -1,5 +1,6 @@
 import { CARD_MARGIN_PROGRAM_ADDRESS } from "@card-margin/sdk";
 import { type Address, address } from "@solana/kit";
+import type { PmSettings } from "./pm-swap";
 import { QUOTE_MIN_LIFETIME_SECS } from "./quote";
 
 export class ConfigError extends Error {
@@ -232,6 +233,24 @@ export interface AttestorConfig extends CommonConfig, AttestorGate {
   ccMaxQueue: number;
   /** Where the Attestor tells a person about a rule set that changed (`ALERT_WEBHOOK_URL`); absent means the log only. */
   alertWebhookUrl: string | undefined;
+  /** Our pm-AMM market creator (`PM_CREATOR`) and its markets' lookup table (`PM_LOOKUP_TABLE`): set both to bundle bets. */
+  pm: PmSettings | undefined;
+}
+
+/** `PM_CREATOR` and `PM_LOOKUP_TABLE`, both or neither: a bet cannot ride with its Draw without the two. */
+function readPm(r: Reader): PmSettings | undefined {
+  const creator = r.optionalAddress("PM_CREATOR");
+  const table = r.optionalAddress("PM_LOOKUP_TABLE");
+  if (creator && table) return { creator, table };
+  if (creator)
+    r.problems.push(
+      "PM_LOOKUP_TABLE is required with PM_CREATOR: a bet and its Draw do not fit in one transaction without it",
+    );
+  if (table)
+    r.problems.push(
+      "PM_CREATOR is required with PM_LOOKUP_TABLE: it names whose markets a Draw may carry a bet on",
+    );
+  return undefined;
 }
 
 export function loadAttestorConfig(env: Env): AttestorConfig {
@@ -250,6 +269,7 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
+    pm: readPm(r),
   };
   if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable) {
     r.problems.push(

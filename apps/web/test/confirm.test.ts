@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type ConfirmDeps, TransactionExpired, waitForConfirmation } from "../src/lib/chain";
+import {
+  ConfirmationUnknown,
+  type ConfirmDeps,
+  TransactionExpired,
+  waitForConfirmation,
+} from "../src/lib/chain";
 
 function deps(
   statuses: ({ err: unknown; confirmed: boolean } | undefined)[],
@@ -36,6 +41,23 @@ describe("waitForConfirmation", () => {
     await expect(waitForConfirmation(deps([undefined], [100n, 151n]), 150n)).rejects.toBeInstanceOf(
       TransactionExpired,
     );
+  });
+  // Ticket 46, third review: the last read after expiry decides as the loop does, error first, and a signature the chain has seen
+  // but not confirmed is not proof of anything.
+  it("after expiry, a final read with an error is the chain's failure, never a success", async () => {
+    await expect(
+      waitForConfirmation(
+        deps([undefined, { err: { InstructionError: [0, "Custom"] }, confirmed: true }], [151n]),
+        150n,
+      ),
+    ).rejects.toThrow(/failed on the Solana network/);
+  });
+  it("after expiry, a final read that is processed but not confirmed is unknown, not expired", async () => {
+    const error = await waitForConfirmation(
+      deps([undefined, { err: null, confirmed: false }], [151n]),
+      150n,
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(ConfirmationUnknown);
   });
   it("does not call it expired when it landed just before the check", async () => {
     await expect(

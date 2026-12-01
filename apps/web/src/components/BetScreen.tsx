@@ -3,9 +3,13 @@
 import { address } from "@solana/kit";
 import { useEffect, useMemo, useState } from "react";
 import { titleSize } from "@/lib/cardName";
+import { NETWORK } from "@/lib/config";
 import { browserStore, soldRecord } from "@/lib/history";
+import { loanKey } from "@/lib/loanRef";
+import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
-import { type Position, remembered } from "@/lib/pm/position";
+import { loanStillOpen, type Position, remembered } from "@/lib/pm/position";
+import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { positionState } from "@/lib/position";
 import type { StoredBet } from "@/lib/predict/store";
 import { claimLabel } from "@/lib/predict/words";
@@ -115,13 +119,60 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
 
   const nameOf = useCardNames(seen ? [{ card, name: seen.name }] : []);
 
+  // A bet still being checked is settled from the chain, and another tab's changes are followed (ticket 46).
+  useSettlePending(ref, pm, setPm);
+  useEffect(() => {
+    const key = loanKey(`pm-${NETWORK}`, ref);
+    const follow = (e: StorageEvent) => {
+      if (e.key === key) setPm(remembered(ref));
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [ref]);
+
+  // While the bet's Loan is open its payout is the Card's, with the Repay (ticket 46): unknown until read, and closed only when read.
+  const [pmLoanOpen, setPmLoanOpen] = useState<boolean>();
+  useEffect(() => {
+    if (!pm) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    // read again every ten seconds: the Loan can be repaid or sold in another tab, and a failed read is asked again
+    const check = async () => {
+      try {
+        const loan = await fetchLoanForCard(address(card));
+        if (live) setPmLoanOpen(loanStillOpen(loan, ref));
+      } catch {
+        // unknown: the payout stays off until a read says the Loan is closed
+      } finally {
+        if (live) timer = setTimeout(check, 10_000);
+      }
+    };
+    void check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [pm, card, ref]);
+
   if (pm)
     return (
       <div className="page">
         <SiteHeader />
         <main className="screen">
-          <PmPosition loan={ref} position={pm} />
+          {pm.pending ? (
+            <p role="status">Checking your bet with Solana. Nothing can be done with it until we know.</p>
+          ) : pmLoanOpen === true ? (
+            <p>This Card's Loan is open: its winnings are taken together with the Repay, on the Card.</p>
+          ) : pmLoanOpen === undefined ? (
+            <p role="status">Reading this Card's Loan…</p>
+          ) : null}
+          {pm.pending ? null : <PmPosition loan={ref} position={pm} payoutHere={pmLoanOpen === false} />}
           <div className="actions">
+            {pmLoanOpen === true ? (
+              <Button variant="primary" href={cardPath(card)}>
+                Open the Card
+              </Button>
+            ) : null}
             <Button variant="secondary" href={CARDS}>
               Your Cards
             </Button>

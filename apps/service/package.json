@@ -17,7 +17,8 @@
     "devnet-attest": "tsx scripts/devnet-attest.ts",
     "read-allowance": "tsx scripts/read-allowance.ts",
     "read-program-hash": "tsx scripts/read-program-hash.ts",
-    "create-pnft-lookup-table": "tsx scripts/create-pnft-lookup-table.ts"
+    "create-pnft-lookup-table": "tsx scripts/create-pnft-lookup-table.ts",
+    "pm-lookup-table": "tsx scripts/pm-lookup-table.ts"
   },
   "dependencies": {
     "@card-margin/sdk": "workspace:*",

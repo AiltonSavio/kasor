@@ -33,6 +33,35 @@ class OperatorProvider extends AnchorProvider {
   }
 }
 
+/** The service's `pm-lookup-table add`, run from apps/service: the key is made absolute, since it was named from here. */
+function tableCommand(network, market, keyFile, rpc) {
+  const path = require("node:path");
+  return {
+    args: ["-s", "pm-lookup-table", network, "add", market, "--send"],
+    cwd: path.join(__dirname, "../../service"),
+    env: { ...process.env, PM_CREATOR_KEY: path.resolve(keyFile), RPC_URL: rpc },
+  };
+}
+
+/** Adds a new market to our market table with the service's own command, which derives the entries the Attestor checks. */
+function addToTable(network, market, keyFile, rpc) {
+  const { spawnSync } = require("node:child_process");
+  const command = tableCommand(network, market, keyFile, rpc);
+  const added = spawnSync("pnpm", command.args, { cwd: command.cwd, env: command.env, stdio: "inherit" });
+  if (added.status !== 0)
+    throw new Error(
+      `The market was created but not added to the table, so it takes no bets yet. From apps/service run: PM_CREATOR_KEY=<key> PM_LOOKUP_TABLE=${process.env.PM_LOOKUP_TABLE} pnpm pm-lookup-table ${network} add ${market} --send`,
+    );
+}
+
+/** A market takes bets only once it is in our market table (ticket 46): it is created only when the table is named. */
+function requireTable() {
+  if (!process.env.PM_LOOKUP_TABLE)
+    throw new Error(
+      "Set PM_LOOKUP_TABLE to our market table: a market not in it takes no bets (see apps/service: pnpm pm-lookup-table).",
+    );
+}
+
 /** Connect as the market operator: network guard, cluster check, signer file, provider and client. */
 async function connectOperator(network) {
   if (!["devnet", "mainnet"].includes(network)) throw new Error("The network is devnet or mainnet.");
@@ -57,15 +86,21 @@ async function connectOperator(network) {
       : networks[network].loanMint,
   );
   const client = PmAmmClient.fromProvider(provider, new PublicKey(networks.program), mint);
-  return { network, conn, key, mint, client };
+  return { network, conn, key, mint, client, keyFile: file, rpc };
 }
 
-/** Open a market: the seed goes into the market's reserves in the same transaction. Returns the SDK's result (market address and signature). */
-function createMarket({ client }, { title, durationSecs, seed, minSecs = lengths.minSecs }) {
+/**
+ * Open a market: the seed goes into the market's reserves in the same transaction, then the market is added to our market table
+ * (ticket 46), without which it takes no bets. Returns the SDK's result (market address and signature).
+ */
+async function createMarket(op, { title, durationSecs, seed, minSecs = lengths.minSecs }) {
+  requireTable();
   if (!title.trim() || Buffer.byteLength(title) > 64 || !Number.isSafeInteger(durationSecs) || ![25, 50].includes(seed))
     throw new Error("Use 25 or 50 USDC and a question up to 64 bytes.");
   if (durationSecs < minSecs || durationSecs > lengths.maxSecs) throw new Error("A market lasts 12 to 48 hours.");
-  return client.send.createMarket({ name: title, durationSecs, depositUsdc: seed, initialPriceBps: 5000 });
+  const result = await op.client.send.createMarket({ name: title, durationSecs, depositUsdc: seed, initialPriceBps: 5000 });
+  addToTable(op.network, result.marketPda.toString(), op.keyFile, op.rpc);
+  return result;
 }
 
 async function main() {
@@ -74,6 +109,8 @@ async function main() {
     throw new Error(
       "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC. Resolve with pm-operator.ts.",
     );
+  // before the network is reached: a market created without the table would take no bets
+  if (action === "create") requireTable();
   const op = await connectOperator(network);
   const { key, mint, client } = op;
   let result;
@@ -100,7 +137,7 @@ async function main() {
     JSON.stringify({ network, action, creator: key.publicKey.toBase58(), mint: mint.toBase58(), ...result }),
   );
 }
-module.exports = { connectOperator, createMarket, OperatorProvider };
+module.exports = { connectOperator, createMarket, OperatorProvider, tableCommand };
 if (require.main === module)
   main().catch((error) => {
     console.error(error.message);

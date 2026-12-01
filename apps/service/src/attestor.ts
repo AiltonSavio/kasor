@@ -1,4 +1,5 @@
 import {
+  BUNDLE_COMPUTE_UNIT_LIMIT,
   type CollectorCryptQuote,
   type Config,
   drawCeiling,
@@ -8,6 +9,7 @@ import {
   findPoolTokenAddress,
   getDrawInstructions,
   getDrawPnftInstructions,
+  getPmSwapInstructions,
   LoanState,
   openAllowance,
   PNFT_SETTLE_MEMO_MAX_LEN,
@@ -41,6 +43,14 @@ import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { type EmailStore, isEmail } from "./email";
 import {
+  type PmSettings,
+  parseSwap,
+  planSwap,
+  type SwapPlan,
+  type SwapRefusal,
+  type SwapRequest,
+} from "./pm-swap";
+import {
   checkRuleSetRevision,
   custodyHolding,
   decodeTokenAccount,
@@ -73,6 +83,12 @@ export interface AttestRequest {
   minDeadline: string | bigint;
   /** The `quote` object of Collector Crypt's response for the Card's Custody, or the whole response. */
   quote: unknown;
+  /**
+   * Optional. The bet the Loan pays for, to ride in the same transaction: the whole principal buys `side` of `market` for at
+   * least `minOutput` (outcome-token base units, a whole number). The answer is that transaction or a refusal, never a Draw
+   * without it: `swap-unavailable` and `swap-too-large` mean this bet cannot be borrowed for now.
+   */
+  swap?: { market: string; side: "yes" | "no"; minOutput: string | bigint };
   /**
    * Optional. An address the Player leaves for this Loan alone: one message if the automatic sale has not confirmed by the
    * Deadline. It is kept only until the Loan closes. Refused as `email-unavailable` where no store is configured.
@@ -115,6 +131,8 @@ export interface AttestDeps {
    * could make a Card in our Custody impossible to move.
    */
   pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
+  /** pm-AMM bets bundled with their Draw: our market creator and the lookup table of its markets. Absent, none is bundled. */
+  pm?: PmSettings;
   /** Unix seconds for the minutes the `cc_buyback` hash is kept; the wall clock when absent. For tests. */
   hashClock?: () => number;
   /** Told when something needs a person: a rule set whose latest revision is not the reviewed one. Never awaited by a Draw. */
@@ -166,7 +184,11 @@ export type RefusalReason =
   | "card-not-held"
   | "quote-memo-too-long"
   | "rule-set-not-allowed"
-  | "rule-set-revision-unreviewed";
+  | "rule-set-revision-unreviewed"
+  | "swap-market-invalid"
+  | "swap-market-closed"
+  | "swap-unavailable"
+  | "swap-too-large";
 
 /** The Attestor could not check, which is not a refusal: try again. */
 export type UnavailableReason =
@@ -208,6 +230,8 @@ export type AttestOutcome = (
       blockhash: string;
       lastValidBlockHeight: bigint;
       draw: DrawSummary;
+      /** Present when the Draw carries the Player's bet: the market table the transaction also looks addresses up in. */
+      swap?: { table: Address };
     }
   | { ok: false; kind: "refused"; reason: RefusalReason; message: string }
   /** `detail` is for the service's own log: it can hold an RPC URL, so the HTTP wrapper does not send it. */
@@ -247,6 +271,7 @@ type ParsedRequest = {
   minDeadline: bigint;
   quote: CollectorCryptQuote & { treasury?: string; standard?: string };
   email?: string;
+  swap?: SwapRequest;
 };
 
 /** A whole number sent as a string of digits or a bigint; never a JavaScript number, which loses precision. */
@@ -291,6 +316,8 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   if (request.email !== undefined && !isEmail(request.email)) return { error: "email is not an address" };
   const parsed = parseQuote(request.quote);
   if ("error" in parsed) return { error: parsed.error };
+  const swap = parseSwap(request.swap);
+  if (swap && "error" in swap) return { error: swap.error };
   return {
     card,
     player,
@@ -300,6 +327,7 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
     minDeadline,
     quote: parsed.quote,
     ...(request.email !== undefined ? { email: request.email } : {}),
+    ...(swap ? { swap } : {}),
   };
 }
 
@@ -712,7 +740,7 @@ async function attest(
 ): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
-  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email } = parsed;
+  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email, swap } = parsed;
   if (email !== undefined && deps.emails === "off") {
     return refuse("email-unavailable", "This service keeps no email addresses; leave the address out.");
   }
@@ -781,6 +809,17 @@ async function attest(
   }
   if (!token.exists)
     return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");
+  let bet: SwapPlan | undefined;
+  if (swap) {
+    let planned: SwapPlan | SwapRefusal;
+    try {
+      planned = await planSwap(deps.chain, deps.pm, { swap, player, usdcMint: config.usdcMint, now });
+    } catch (error) {
+      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    }
+    if ("reason" in planned) return refuse(planned.reason, planned.message);
+    bet = planned;
+  }
 
   const window = await deps.cc.buybackWindow(card);
   if (window.kind === "busy")
@@ -867,15 +906,30 @@ async function attest(
     principal,
     quote,
     windowEnd,
+    ...(bet ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
   };
-  const instructions = pnft
+  const drawInstructions = pnft
     ? await getDrawPnftInstructions(drawInputs)
     : await getDrawInstructions({
         ...drawInputs,
         collection: (held as NonNullable<typeof held>).collection,
         poolToken: await findPoolTokenAddress(config.usdcMint),
       });
-  const tables = pnft ? deps.pnftLookupTables : deps.lookupTables;
+  const instructions = bet
+    ? [
+        ...drawInstructions,
+        ...(await getPmSwapInstructions({
+          player,
+          market: bet.market,
+          side: bet.side,
+          amountIn: principal,
+          minOutput: bet.minOutput,
+          create: bet.create,
+        })),
+      ]
+    : drawInstructions;
+  const drawTables = pnft ? deps.pnftLookupTables : deps.lookupTables;
+  const tables = bet ? { ...drawTables, [bet.table.address]: bet.table.addresses } : drawTables;
   const unsigned = compileTransaction(
     pipe(
       createTransactionMessage({ version: 0 }),
@@ -888,6 +942,11 @@ async function attest(
   try {
     assertIsTransactionWithinSizeLimit(unsigned);
   } catch {
+    if (bet)
+      return refuse(
+        "swap-too-large",
+        "The borrow and this bet do not fit in one approval, so nothing is borrowed for it. Pick another market.",
+      );
     return refuse(
       "draw-too-large",
       "The Draw does not fit in one transaction; a Quote with a shorter memo is needed.",
@@ -909,6 +968,7 @@ async function attest(
     windowEnd,
     quote: expectedQuote(quote),
     lookupTables: tables ?? {},
+    ...(bet ? { swap: { market: bet.market, side: bet.side, minOutput: bet.minOutput } } : {}),
   });
   if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
 
@@ -954,6 +1014,7 @@ async function attest(
       windowEnd,
       deadline,
     },
+    ...(bet ? { swap: { table: bet.table.address } } : {}),
   };
 }
 

@@ -32,6 +32,9 @@ export const TERMS_CHANGED = new Set(["deadline-below-min", "fee-above-max"]);
 /** True when a smaller amount cannot help: the Card or the wallet is not borrowable right now. */
 export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
 
+const NOT_IN_ONE =
+  "This bet cannot go in one approval with the borrow right now, so nothing was borrowed. Pick another market, or borrow for a perp.";
+
 export const PLAIN: Record<string, string> = {
   "attestor-not-configured": "Borrowing is not switched on on this server.",
   "invalid-request": "Something in the request was not right. Go back and try again.",
@@ -89,6 +92,12 @@ export const PLAIN: Record<string, string> = {
   "rule-set-not-allowed": "This Card's transfer rules are not ones we accept, so we cannot lend against it.",
   "rule-set-revision-unreviewed":
     "The rules for this kind of Card changed and we have not checked them yet, so we cannot lend against it right now.",
+  "swap-market-closed": "This market stopped taking bets, so nothing was borrowed. Go back and pick another.",
+  "swap-market-invalid":
+    "We cannot lend for a bet on this market, so nothing was borrowed. Go back and pick another.",
+  // A bet is borrowed for in one approval or not at all (ticket 46): the Card stays deposited.
+  "swap-unavailable": NOT_IN_ONE,
+  "swap-too-large": NOT_IN_ONE,
 };
 
 /**
@@ -118,6 +127,11 @@ export const CARD_TAIL_REASONS = new Set([
   "quote-memo-too-long",
   "rule-set-not-allowed",
   "rule-set-revision-unreviewed",
+  // a bet that cannot ride with the borrow: nothing was borrowed, and the Card can still borrow for a perp or another market
+  "swap-market-closed",
+  "swap-market-invalid",
+  "swap-unavailable",
+  "swap-too-large",
 ]);
 
 /** When the refusal came: before the Deposit was signed, or after it. */

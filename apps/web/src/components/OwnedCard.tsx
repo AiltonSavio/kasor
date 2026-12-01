@@ -21,8 +21,6 @@ import { openPerpTrade } from "@/lib/perpOpen";
 import { perpResultLines } from "@/lib/perpWords";
 import { phoenixTradeDeps } from "@/lib/phoenixDeps";
 import { placePhoenixTrade } from "@/lib/phoenixTrade";
-import { fetchMarkets } from "@/lib/pm/markets";
-import { swapAgain } from "@/lib/pm/retry";
 import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
@@ -53,6 +51,7 @@ import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { CardWait } from "./CardWait";
 import { OwnedScreen } from "./OwnedScreen";
+import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { TradeTicket } from "./TradeTicket";
@@ -164,7 +163,11 @@ export function OwnedCard({
     again?: Parameters<typeof runBorrow>[0]["choice"];
     /** The terms moved since the ticket showed them: Continue opens the ticket again on terms read afresh. */
     newTerms?: boolean;
+    /** A borrow and bet sent whose answer was lost (ticket 46): only the chain can say whether a Loan is open. */
+    unconfirmed?: boolean;
   }>();
+  /** Back from an unconfirmed borrow and bet: nothing is offered until the Card has been read again from the chain. */
+  const [checkingChain, setCheckingChain] = useState(false);
   // The Card went into its Custody on this screen: it shows as deposited from then on, even when the read that would say so
   // fails, so a stopped borrow never falls back to Keep, Sell and Borrow.
   const [depositedHere, setDepositedHere] = useState(false);
@@ -335,30 +338,6 @@ export function OwnedCard({
       return;
     }
     const guarded = guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current });
-    if ("pm" in retry) {
-      const again = await swapAgain({
-        retry,
-        now: Math.floor(Date.now() / 1000),
-        // a list that never answers must not hold the wait: it has no Back while nothing is asked of the wallet
-        markets: () => fetchMarkets(AbortSignal.timeout(15_000)),
-        confirm: askBet,
-        buy: async (pick) => {
-          step({ type: "progress", step: "place", approving: true });
-          const { buyWithWallet } = await import("@/lib/pm/position");
-          return buyWithWallet(guarded, { card, loanNumber: retry.loanNumber }, pick, retry.amount);
-        },
-      });
-      if (!current()) return;
-      setBusy(false);
-      if (again.placed) {
-        setWait((w) => (w ? { ...w, retry: undefined } : w));
-        step({ type: "done" });
-        return;
-      }
-      if (!again.again) setWait((w) => (w ? { ...w, retry: undefined } : w));
-      step({ type: "failed", borrowed: true, message: again.message, words: again.words });
-      return;
-    }
     const placed = await runBet({
       wallet: guarded,
       card,
@@ -526,6 +505,17 @@ export function OwnedCard({
       step({ type: "done" });
       return;
     }
+    if (outcome.unconfirmed) {
+      // it may have landed: never said to have failed, and nothing about the Card is assumed until it is read again
+      setWait((w) => (w ? { ...w, unconfirmed: true } : w));
+      step({
+        type: "failed",
+        borrowed: false,
+        message: outcome.message,
+        words: { line: "We could not confirm your borrow and bet", hint: outcome.message },
+      });
+      return;
+    }
     const next = continueAfter(outcome);
     if (next === "run-again") setWait((w) => (w ? { ...w, again: choice } : w));
     if (next === "new-terms") {
@@ -602,6 +592,11 @@ export function OwnedCard({
           onClick: () => {
             stopRun.current?.abort();
             setWait(undefined);
+            if (w.unconfirmed) {
+              setCheckingChain(true);
+              void onChanged();
+              return;
+            }
             if (w.state.phase === "failed") returnToTicket();
           },
         };
@@ -665,6 +660,7 @@ export function OwnedCard({
         <BetConfirm confirm={confirm} />
       </>
     );
+  if (checkingChain) return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
   if (selection && !rejectDeposit) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return (

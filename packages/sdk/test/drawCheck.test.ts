@@ -1,4 +1,5 @@
 import {
+  AccountRole,
   type Address,
   address,
   appendTransactionMessageInstructions,
@@ -12,21 +13,32 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { getSetComputeUnitPriceInstruction } from "@solana-program/compute-budget";
+import {
+  getSetComputeUnitLimitInstruction,
+  getSetComputeUnitPriceInstruction,
+} from "@solana-program/compute-budget";
 import {
   findAssociatedTokenPda,
   getApproveInstruction,
+  getCreateAssociatedTokenIdempotentInstruction,
   getTransferInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  BUNDLE_COMPUTE_UNIT_LIMIT,
   type ExpectedDraw,
   findPoolTokenAddress,
   getDrawInstructions,
   getDrawPnftInstructions,
+  getLookupTableAddresses,
+  getPmSwapInstructions,
+  PACKET_LIMIT,
+  type PmMarket,
+  pmMarketTableAddresses,
   STANDARD_PNFT,
   TERMS_VERSION,
+  transactionSize,
   verifyDrawTransaction,
 } from "../src";
 
@@ -406,5 +418,206 @@ describe("a pNFT Draw is checked by the same function", () => {
     // @ts-expect-error a pNFT Draw has no collection
     const pnft: ExpectedDraw = { ...pnftExpected, collection };
     expect([core, pnft]).toHaveLength(2);
+  });
+});
+
+describe("a Draw with the bet it pays for, checked as exactly that Draw and that swap", () => {
+  let market: PmMarket;
+  let withSwap: ExpectedDraw;
+  /** The Draw as the Attestor builds it for a bet: the same three instructions with the bundle's compute limit. */
+  let bundled: Instruction[];
+  let tables: Record<Address, Address[]>;
+  const SETTLE_TABLE = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
+  const MARKET_TABLE = address("9SNhC8YeUQsRB1tWnUDHkBu6hG4MjcuP7wPUZq5Y7NXp");
+  const swapFor = (options: Partial<Parameters<typeof getPmSwapInstructions>[0]> = {}) =>
+    getPmSwapInstructions({
+      player,
+      market,
+      side: "yes",
+      amountIn: expected.principal,
+      minOutput: 55_000_000n,
+      create: { yes: false, no: false },
+      ...options,
+    });
+
+  beforeAll(async () => {
+    const keys = (await Promise.all(Array.from({ length: 8 }, () => generateKeyPairSigner()))).map(
+      (s) => s.address,
+    );
+    market = {
+      address: keys[0] as Address,
+      authority: keys[1] as Address,
+      collateralMint: USDC_MINT,
+      yesMint: keys[2] as Address,
+      noMint: keys[3] as Address,
+      vault: keys[4] as Address,
+      startTs: 1_700_000_000n,
+      endTs: 1_800_000_000n,
+      liquidity: 1n << 52n,
+      resolved: false,
+      winningSide: 0,
+      group: address("11111111111111111111111111111111"),
+    };
+    withSwap = { ...expected, swap: { market, side: "yes", minOutput: 55_000_000n } };
+    bundled = [
+      getSetComputeUnitLimitInstruction({ units: BUNDLE_COMPUTE_UNIT_LIMIT }),
+      ...draw.slice(1),
+    ] as Instruction[];
+    tables = {
+      [SETTLE_TABLE]: await getLookupTableAddresses({
+        usdcMint: USDC_MINT,
+        ccPolicy,
+        laneTreasury: keys[5] as Address,
+        rentVault: keys[6] as Address,
+        collection,
+      }),
+      [MARKET_TABLE]: await pmMarketTableAddresses(market),
+    };
+  });
+
+  it("accepts the Draw followed by the swap of the whole principal into the side the Player chose", async () => {
+    const tx = await build([...bundled, ...(await swapFor())]);
+    expect(await verifyDrawTransaction(tx, withSwap)).toEqual({ ok: true });
+  });
+
+  it("accepts the swap after creating the Player's YES and NO token accounts", async () => {
+    for (const create of [
+      { yes: true, no: true },
+      { yes: true, no: false },
+      { yes: false, no: true },
+    ]) {
+      const tx = await build([...bundled, ...(await swapFor({ create }))]);
+      expect(await verifyDrawTransaction(tx, withSwap), JSON.stringify(create)).toEqual({ ok: true });
+    }
+  });
+
+  it("fits in one packet with a real Quote, both token accounts created, through the Draw's and the market's tables", async () => {
+    const realQuote = {
+      ...quote,
+      memo: "cc-4c0648f2-cf39-4620-9c24-c12faf349f2b:buyback",
+      ed25519Instruction: { programId: ED25519, data: Buffer.alloc(144, 7).toString("base64") },
+    };
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: player,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    const realDraw = await getDrawInstructions({
+      player: createNoopSigner(player),
+      attestor: createNoopSigner(attestor),
+      card,
+      collection,
+      ccPolicy,
+      usdcMint: USDC_MINT,
+      poolToken: await findPoolTokenAddress(USDC_MINT),
+      playerToken,
+      expectedLoanNumber: expected.expectedLoanNumber,
+      termsVersion: expected.termsVersion,
+      maxFee: expected.maxFee,
+      minDeadline: expected.minDeadline,
+      principal: expected.principal,
+      quote: realQuote,
+      windowEnd: expected.windowEnd,
+      computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT,
+    });
+    const tx = await build([...realDraw, ...(await swapFor({ create: { yes: true, no: true } }))], {
+      lookup: tables,
+    });
+    expect(transactionSize(tx)).toBeLessThanOrEqual(PACKET_LIMIT);
+    const real = {
+      ...withSwap,
+      lookupTables: tables,
+      quote: { ...withSwap.quote, memo: realQuote.memo, ed25519Data: realQuote.ed25519Instruction.data },
+    };
+    expect(await verifyDrawTransaction(tx, real)).toEqual({ ok: true });
+  });
+
+  it("refuses a swap whose side, amount, minimum or market is not the one the Player chose", async () => {
+    const other = { ...market, address: stranger };
+    for (const [why, options] of [
+      ["side", { side: "no" as const }],
+      ["amount", { amountIn: expected.principal - 1n }],
+      ["minimum", { minOutput: 54_999_999n }],
+      ["market", { market: other }],
+    ] as const) {
+      const tx = await build([...bundled, ...(await swapFor(options))]);
+      expect(await verifyDrawTransaction(tx, withSwap), why).toMatchObject({ ok: false, field: "swap" });
+    }
+  });
+
+  it("refuses the plain Draw when the swap was expected, and the Draw with a swap when none was", async () => {
+    expect(await verifyDrawTransaction(await build(bundled), withSwap)).toMatchObject({
+      ok: false,
+      field: "instructions",
+    });
+    expect(
+      await verifyDrawTransaction(await build([...bundled, ...(await swapFor())]), expected),
+    ).toMatchObject({ ok: false, field: "instructions" });
+  });
+
+  it("refuses anything else beside the swap: a USDC transfer, a second swap, a token account for someone else", async () => {
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: player,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    const transfer = getTransferInstruction({
+      source: playerToken,
+      destination: stranger,
+      authority: createNoopSigner(player),
+      amount: 1n,
+    });
+    const [swap] = await swapFor();
+    // paid by the Player, so no third signer: only the token account's owner is wrong
+    const [strangerAta] = await findAssociatedTokenPda({
+      owner: stranger,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: market.yesMint,
+    });
+    const strangerCreate = getCreateAssociatedTokenIdempotentInstruction({
+      payer: createNoopSigner(player),
+      ata: strangerAta,
+      owner: stranger,
+      mint: market.yesMint,
+    });
+    for (const [why, tail] of [
+      ["transfer before", [transfer, swap]],
+      ["transfer after", [swap, transfer]],
+      ["two swaps", [swap, swap]],
+      ["someone else's account", [strangerCreate, swap]],
+    ] as const) {
+      const tx = await build([...bundled, ...(tail as readonly Instruction[])]);
+      expect(await verifyDrawTransaction(tx, withSwap), why).toMatchObject({ ok: false, field: "swap" });
+    }
+  });
+
+  it("refuses a bet whose compute limit is the plain Draw's, too low for the swap", async () => {
+    const tx = await build([...draw, ...(await swapFor())]);
+    expect(await verifyDrawTransaction(tx, withSwap)).toMatchObject({ ok: false, field: "computeBudget" });
+  });
+
+  it("refuses a message that makes an account writable that no instruction writes, or the Attestor writable", async () => {
+    const [swap] = (await swapFor()) as [Instruction & { accounts: { address: Address; role: number }[] }];
+    const mintWritable = {
+      ...swap,
+      accounts: swap.accounts.map((a, i) => (i === 2 ? { ...a, role: AccountRole.WRITABLE } : a)),
+    } as Instruction;
+    expect(await verifyDrawTransaction(await build([...bundled, mintWritable]), withSwap)).toMatchObject({
+      ok: false,
+      field: "accounts",
+    });
+    const last = draw[2] as Instruction & { accounts: { address: Address; role: number }[] };
+    const attestorWritable = {
+      ...last,
+      accounts: last.accounts.map((a) =>
+        a.address === attestor ? { ...a, role: AccountRole.WRITABLE_SIGNER } : a,
+      ),
+    } as Instruction;
+    expect(
+      await verifyDrawTransaction(
+        await build([draw[0], draw[1], attestorWritable] as Instruction[]),
+        expected,
+      ),
+    ).toMatchObject({ ok: false, field: "accounts" });
   });
 });

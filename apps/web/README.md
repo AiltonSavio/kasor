@@ -15,8 +15,10 @@ opening a market. A winning outcome token claims one unit of market collateral.
 Claims go to the wallet. Repayment and automatic sale keep their own Loan deadline.
 
 Run the following in `apps/web`, with `PM_CREATOR_KEY_FILE` pointing at the
-operator wallet. The optional `PM_RPC_URL` must belong to the named cluster.
-Creation seeds the market's reserves in the same transaction. Additional funding is optional.
+operator wallet and `PM_LOOKUP_TABLE` at our market table (see below). The
+optional `PM_RPC_URL` must belong to the named cluster. Creation seeds the
+market's reserves in the same transaction, then adds the market to the table: a
+market not in the table takes no bets. Additional funding is optional.
 
 ```sh
 node scripts/pm-market.cjs devnet create 24 25 'Will the first finalized slot after close be even?'
@@ -29,6 +31,31 @@ list only offers markets payable with the Loan currency. On mainnet use native
 Circle USDC, substitute `mainnet` in the commands and set
 `PM_AUTHORIZE_MAINNET=yes` for each approved operation.
 
+### The borrow and the bet in one approval (ticket 46)
+
+The Attestor puts the bet in the Draw's own transaction when the web server has
+`PM_LOOKUP_TABLE` (our market table) beside `NEXT_PUBLIC_PM_CREATOR`. The Player
+approves once: if the swap would pay less than the minimum the ticket showed,
+the whole transaction fails and nothing is borrowed. A bet is borrowed for in one
+approval or not at all: without the table, for a market not added to it, or for a
+Card whose Draw leaves no room, the Borrow for that bet is refused with nothing
+borrowed, since nothing on chain could tie a later swap to the Loan. Create the
+table once per cluster and add every market after creating it, from
+`apps/service` with the creator's key:
+
+```sh
+PM_CREATOR_KEY=creator.json pnpm pm-lookup-table devnet create --send
+PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table devnet add "$MARKET" --send
+```
+
+Creating a market (`pm-market.cjs create`, or `pm-operator.ts create`) runs `add`
+itself; run it by hand only for a market created before ticket 46. `add` also creates the market's two fee accounts if
+missing. A market's entries are usable from the next finalized slot.
+
+On an open Loan whose market has a result, the Card shows it with one button: a
+win takes the winnings and repays in one transaction; a loss opens the sale
+now, so the change is the Player's the same day.
+
 Budget 25 or 50 USDC for the market's starting reserves and about 0.05 SOL for creation.
 The Player needs SOL for swap fees and token account rent. A separate Player's
 5 USDC purchase sends 0.05 USDC to the creator, 0.05 to the protocol, and 4.90
@@ -39,7 +66,7 @@ the market resolves.
 
 A market's title holds its whole rule, and `src/lib/pm/rules.ts` turns a title back into the rule text, data source and a link to check it (the markets route puts it on each market as `rule`). Two templates exist: pack sales in USD over a UTC day, and packs bought over a UTC day. The data is read by `src/lib/pm/sources.ts`, so the answer is never typed in. The words: a market's outcome is *resolved*; *Settle* is only the Card sale (see `GLOSSARY.md`).
 
-Run in `apps/web` with `PM_CREATOR_KEY_FILE` set (mainnet also needs `PM_AUTHORIZE_MAINNET=yes`; mainnet markets wait for ticket 16):
+Run in `apps/web` with `PM_CREATOR_KEY_FILE` and `PM_LOOKUP_TABLE` set (mainnet also needs `PM_AUTHORIZE_MAINNET=yes`; mainnet markets wait for ticket 16):
 
 ```sh
 # open a market 12 to 24 hours before its data is complete (25 USDC seed by default): a day's market opens between 00:00 and 12:00 UTC of that day

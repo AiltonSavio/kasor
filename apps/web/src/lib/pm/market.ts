@@ -36,6 +36,9 @@ export function fundingRoute(network: Network, loanMint: string, marketMint: str
   throw new Error("This market takes a different currency from your Loan.");
 }
 
+/** Whether `side` won a market whose result is `winner` (0 before a result, 1 YES, 2 NO, as the program stores it). */
+export const sideWon = (side: PmSide, winner: number): boolean => winner === (side === "yes" ? 1 : 2);
+
 export function eligibleMarket(m: Market, creator: string, now: number) {
   const duration = m.end - m.start;
   // Operator supplies a wall-clock expiry; initialization takes a few seconds to land.

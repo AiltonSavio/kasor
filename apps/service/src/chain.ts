@@ -51,7 +51,8 @@ export interface BlockhashLifetime {
 export interface Chain {
   getConfig(): Promise<Config>;
   getLoan(address: Address): Promise<Loan | null>;
-  getAccount(address: Address): Promise<RawAccount | null>;
+  /** At `confirmed`; `finalized` for what must not change under a fork, such as the entries of a lookup table. */
+  getAccount(address: Address, options?: { finalized?: boolean }): Promise<RawAccount | null>;
   getLatestBlockhash(): Promise<BlockhashLifetime>;
 }
 
@@ -163,8 +164,9 @@ export function programErrorName(error: unknown): string | undefined {
 
 /** The addresses a lookup table holds, to compress the Settle transaction with. */
 export async function loadLookupTable(rpcUrl: string, table: Address): Promise<Record<Address, Address[]>> {
+  // finalized: the Draws signed on it must not resolve an index a fork could take back
   const account = await fetchAddressLookupTable(createRetryingRpc(rpcUrl), table, {
-    commitment: "confirmed",
+    commitment: "finalized",
   });
   return { [table]: [...account.data.addresses] };
 }
@@ -178,7 +180,7 @@ export async function loadOurPnftTable(
   table: Address,
   usdcMint: Address,
 ): Promise<Record<Address, Address[]>> {
-  const account = await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "confirmed" });
+  const account = await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "finalized" });
   const state = account.exists
     ? (() => {
         const { data } = decodeAddressLookupTable(account);
@@ -262,8 +264,10 @@ export function createChain(options: {
   const tablesFor = (standard: number) =>
     standard === STANDARD_PNFT ? options.pnftLookupTables : options.lookupTables;
 
-  const getAccount = async (address: Address): Promise<RawAccount | null> => {
-    const account = await fetchEncodedAccount(rpc, address, { commitment: "confirmed" });
+  const getAccount = async (address: Address, read?: { finalized?: boolean }): Promise<RawAccount | null> => {
+    const account = await fetchEncodedAccount(rpc, address, {
+      commitment: read?.finalized ? "finalized" : "confirmed",
+    });
     return account.exists
       ? { address, owner: account.programAddress, data: new Uint8Array(account.data) }
       : null;

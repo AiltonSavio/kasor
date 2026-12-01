@@ -105,11 +105,11 @@ export function coreAsset(holder: Address): RawAccount {
   return { address: CARD, owner: CORE_PROGRAM, data };
 }
 
-export async function ata(owner: Address): Promise<Address> {
+export async function ata(owner: Address, mint: Address = USDC_MINT): Promise<Address> {
   const [account] = await findAssociatedTokenPda({
     owner,
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    mint: USDC_MINT,
+    mint,
   });
   return account;
 }
@@ -218,4 +218,26 @@ export async function setPoolFunds(state: FakeChainState, amount: bigint): Promi
   const data = new Uint8Array(165);
   new DataView(data.buffer).setBigUint64(64, amount, true);
   state.accounts.set(poolToken, { address: poolToken, owner: TOKEN_PROGRAM_ADDRESS, data });
+}
+
+/** The real Quote with a memo of `length` bytes, its Ed25519 message rewritten so it is still the Quote's own. */
+export async function quoteWithMemo(length: number, seller: Address = CUSTODY) {
+  const { parseQuote, quoteDigest } = await import("../src/quote");
+  const memo = "m".repeat(length);
+  const quote = { ...REAL_QUOTE, memo };
+  const parsed = parseQuote(quote);
+  if ("error" in parsed) throw new Error(parsed.error);
+  const digest = quoteDigest({
+    ccProgram: CC_PROGRAM,
+    seller,
+    asset: CARD,
+    paymentMint: USDC_MINT,
+    quote: parsed.quote,
+  });
+  const data = new Uint8Array(Buffer.from(REAL_QUOTE.ed25519Instruction.data, "base64"));
+  data.set(digest, 112);
+  return {
+    ...quote,
+    ed25519Instruction: { ...quote.ed25519Instruction, data: Buffer.from(data).toString("base64") },
+  };
 }

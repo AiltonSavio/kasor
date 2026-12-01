@@ -49,6 +49,8 @@ export async function createAttestorDeps(input: {
    * pNFT Draw does not fit in a packet without it.
    */
   pnftLookupTable?: Address;
+  /** Our pm-AMM market creator and its markets' lookup table: with both, a bet rides with its Draw in one approval. */
+  pm?: Deps["pm"];
   /** Where an alert about a rule set that changed is posted (`ALERT_WEBHOOK_URL`); required when the gate switches pNFTs on. */
   alertWebhookUrl?: string;
   /** Replaceable in tests. */
@@ -81,6 +83,7 @@ export async function createAttestorDeps(input: {
         }
       : {}),
     alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
+    ...(input.pm ? { pm: input.pm } : {}),
     ...input.gate,
   };
 }

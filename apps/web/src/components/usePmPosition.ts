@@ -4,7 +4,7 @@ import { PublicKey } from "@solana/web3.js";
 import { useCallback, useEffect, useState } from "react";
 import type { LoanRef } from "@/lib/loanRef";
 import { balance, readMarket } from "@/lib/pm/client";
-import { yesPrice } from "@/lib/pm/market";
+import { sideWon, yesPrice } from "@/lib/pm/market";
 import { type Position, remember, remembered, submitOrder } from "@/lib/pm/position";
 import { marketClient } from "@/lib/pm/settings";
 import { useWallet } from "./WalletContext";
@@ -67,7 +67,7 @@ export function usePmPosition(position: Position, loan?: LoanRef) {
       clearTimeout(timer);
     };
   }, [fetchPosition]);
-  const won = read?.winner === (position.side === "yes" ? 1 : 2);
+  const won = read !== undefined && sideWon(position.side, read.winner);
   async function claimWinnings() {
     if (!wallet || !read || busy || !won || read.amount <= 0) return;
     setBusy(true);

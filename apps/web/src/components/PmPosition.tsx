@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
 import type { LoanRef } from "@/lib/loanRef";
@@ -7,10 +8,26 @@ import { formatUsdc } from "@/lib/money";
 import type { Position } from "@/lib/pm/position";
 import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
-import { usePmPosition } from "./usePmPosition";
+import { type PositionRead, usePmPosition } from "./usePmPosition";
 
-export function PmPosition({ position, loan }: { position: Position; loan?: LoanRef }) {
+/** What the panel reads every ten seconds: the market's title, result and close, the side's tokens in the wallet, their worth. */
+export type PmRead = PositionRead;
+
+export function PmPosition({
+  position,
+  loan,
+  onRead,
+  payoutHere = true,
+}: {
+  position: Position;
+  loan?: LoanRef;
+  /** Told each read, so an open Loan's screen can offer the result's one tap. */
+  onRead?: (read: PmRead | undefined) => void;
+  /** False while the Loan is open: its winnings are taken with the Repay, so a payout here would leave the debt open. */
+  payoutHere?: boolean;
+}) {
   const { read, claim, busy, error, won, claimWinnings, canClaim } = usePmPosition(position, loan);
+  useEffect(() => onRead?.(read), [read, onRead]);
   const side = position.side.toUpperCase();
   return (
     <section className="predict-detail" aria-label="Prediction position">
@@ -30,13 +47,15 @@ export function PmPosition({ position, loan }: { position: Position; loan?: Loan
           <p>
             {read.winner
               ? won
-                ? "Your side won."
+                ? read.amount > 0
+                  ? "Your side won."
+                  : `Your side won. No winning tokens of this market are left in this wallet to take.${payoutHere ? "" : " This Card's Loan still needs repaying."}`
                 : "Your side lost. Payout $0."
               : Date.now() / 1000 >= read.end
                 ? "Market closed. Waiting for Kasor to post the result."
                 : `Market closes ${formatDeadline(BigInt(read.end))}.`}
           </p>
-          {won && read.amount > 0 && (
+          {payoutHere && won && read.amount > 0 && (
             <Button variant="primary" disabled={busy || !canClaim} onClick={claimWinnings}>
               {busy ? "Claiming…" : `Claim ${formatUsdc(BigInt(read.amount))} for this market`}
             </Button>
