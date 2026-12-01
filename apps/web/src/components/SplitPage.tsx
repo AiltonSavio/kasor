@@ -213,6 +213,21 @@ export function SplitPage({ split: address }: { split: string }) {
         <p className="split-money-back">{MONEY_BACK[screen.stage]}</p>
       ) : screen.stage === "filling" ? (
         <Button variant="primary" className="split-invite" onClick={() => void invite()}>
+          <svg
+            className="split-invite-icon"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+            <path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
+          </svg>
           {copied ? "Link copied" : "Share invite"}
         </Button>
       ) : null}

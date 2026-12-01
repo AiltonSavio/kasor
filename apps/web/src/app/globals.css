@@ -9157,6 +9157,12 @@ html[data-unpinned] .rcpt-screen .actions {
 .split-invite {
   width: 100%;
   margin-top: 6px;
+  gap: 10px;
+}
+
+.split-invite-icon {
+  flex: none;
+  margin-top: -2px;
 }
 
 .split-steps {
