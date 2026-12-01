@@ -11,6 +11,7 @@ import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { receiptTail } from "@/components/Receipt";
@@ -40,7 +41,8 @@ import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
-import { categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { accentFor, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -200,6 +202,28 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
+  // Every pouch, cheapest first, with its lettering and its light (ticket 72): $75, $500 and $5,000 list only on mainnet.
+  if (name === "pouches") {
+    return (
+      <main style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16, padding: 16 }}>
+        {POUCH_PRICES.map((price) => (
+          <div
+            key={price}
+            style={{
+              width: 112,
+              padding: "16px 8px",
+              background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
+            }}
+          >
+            <PackArt
+              pack={{ ...pack, code: `pokemon_${price}`, category: categoryOf("pokemon_25"), price }}
+              accent={accentFor(price)}
+            />
+          </div>
+        ))}
+      </main>
+    );
+  }
   // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
     // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
