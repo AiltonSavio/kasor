@@ -7,20 +7,20 @@ const QUICK_DOLLARS = [5n, 10n, 15n] as const;
 
 export type QuickBet = { label: string; amount: bigint; disabled: boolean; selected: boolean };
 
-/** The $5, $10 and $15 buttons: each sets its exact amount, and is off when the amount is outside what the Card (or wallet) allows. */
+/** The $5, $10, $15 and Max buttons: each sets its exact amount, and is off when the amount is outside what the Card (or wallet) allows. Max is the top of the range. */
 export function quickBets(
   range: { min: bigint; max: bigint } | undefined,
   current: bigint | undefined,
 ): QuickBet[] {
-  return QUICK_DOLLARS.map((dollars) => {
-    const amount = dollars * 1_000_000n;
-    return {
-      label: `$${formatAmount(amount)}`,
-      amount,
-      disabled: !range || amount < range.min || amount > range.max,
-      selected: current === amount,
-    };
-  });
+  const fixed = QUICK_DOLLARS.map((dollars) => ({
+    label: `$${formatAmount(dollars * 1_000_000n)}`,
+    amount: dollars * 1_000_000n,
+  }));
+  return [...fixed, { label: "Max", amount: range?.max ?? 0n }].map((q) => ({
+    ...q,
+    disabled: !range || q.amount < range.min || q.amount > range.max,
+    selected: q.amount > 0n && current === q.amount,
+  }));
 }
 
 /** Whether a Loan offers this market: on mainnet only when the market closes at least the gap before the Deadline. */
