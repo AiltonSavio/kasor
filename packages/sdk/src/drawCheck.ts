@@ -19,6 +19,7 @@ import {
   getDrawInstructionDataDecoder,
   getDrawPnftInstructionAsync,
   getDrawPnftInstructionDataDecoder,
+  getJoinSplitInstructionAsync,
 } from "./generated";
 import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
 import { findPnftAddresses, type STANDARD_CORE, STANDARD_PNFT } from "./pnft";
@@ -72,6 +73,11 @@ type ExpectedDrawCommon = {
    * instructions alone.
    */
   swap?: { market: PmMarket; side: PmSide; minOutput: bigint };
+  /**
+   * The Pack Split seat the Loan pays for (ticket 77), when the Draw carries it: after `draw`, one `join_split` takes `answer`
+   * of `split` for the whole principal, from the Player's own USDC account. Never with `swap`.
+   */
+  split?: { split: Address; answer: number };
 };
 
 export type DrawCheckField =
@@ -89,7 +95,8 @@ export type DrawCheckField =
   | "loanNumber"
   | "windowEnd"
   | "quote"
-  | "swap";
+  | "swap"
+  | "split";
 
 export type DrawCheckResult = { ok: true } | { ok: false; field: DrawCheckField; detail: string };
 
@@ -161,10 +168,13 @@ export async function verifyDrawTransaction(
   if (staticAccounts[0] !== expected.player) return no("signers", "the fee payer is not the Player");
   if (staticAccounts[1] !== expected.attestor) return no("signers", "the second signer is not the Attestor");
 
-  // A Draw is three instructions; with its bet, one swap follows, after at most two token accounts are created.
+  // A Draw is three instructions; with its bet, one swap follows, after at most two token accounts are created; with its
+  // Pack Split seat, one join follows.
   const count = instructions.length;
-  if (expected.swap ? count < 4 || count > 6 : count !== 3) {
-    return no("instructions", `${count} instructions, not ${expected.swap ? "a Draw and its swap" : 3}`);
+  if (expected.swap && expected.split) return no("instructions", "a Draw pays for a bet or a seat, not both");
+  if (expected.swap ? count < 4 || count > 6 : count !== (expected.split ? 4 : 3)) {
+    const wanted = expected.swap ? "a Draw and its swap" : expected.split ? "a Draw and its seat" : "3";
+    return no("instructions", `${count} instructions, not ${wanted}`);
   }
   const [budget, verification, draw, ...tail] = instructions;
   if (!budget || !verification || !draw) return no("instructions", "an instruction is missing");
@@ -189,7 +199,7 @@ export async function verifyDrawTransaction(
     return no("computeBudget", "the compute budget instruction is not a plain unit limit");
   }
   const units = new DataView(budgetData.buffer, budgetData.byteOffset + 1, 4).getUint32(0, true);
-  if (expected.swap && units !== BUNDLE_COMPUTE_UNIT_LIMIT) {
+  if ((expected.swap || expected.split) && units !== BUNDLE_COMPUTE_UNIT_LIMIT) {
     return no(
       "computeBudget",
       `a unit limit of ${units}, not the ${BUNDLE_COMPUTE_UNIT_LIMIT} a Draw with its bet asks for`,
@@ -313,6 +323,11 @@ export async function verifyDrawTransaction(
     if (!swap) return no("swap", "the instructions after draw are not the swap the Player chose");
     rest = swap;
   }
+  if (expected.split) {
+    const join = await matchJoin(tail, staticAccounts, accounts, expected);
+    if (!join) return no("split", "the instruction after draw is not the seat the Player chose");
+    rest = [join];
+  }
   return checkRoles(message, accounts, expected.player, [derived, ...rest]);
 }
 
@@ -413,6 +428,42 @@ async function matchSwap(
     if (same) return wanted;
   }
   return undefined;
+}
+
+/**
+ * The instruction after `draw` when it is, byte for byte, the `join_split` the SDK builds for the expected seat: the Player
+ * takes `answer` of `split` for the whole principal from the Player's own USDC account.
+ */
+async function matchJoin(
+  tail: readonly CompiledInstruction[],
+  staticAccounts: readonly Address[],
+  accounts: readonly Address[],
+  expected: ExpectedDrawCommon,
+): Promise<Instruction | undefined> {
+  const seat = expected.split;
+  const [got] = tail;
+  if (!seat || !got || tail.length !== 1) return undefined;
+  const ata = async (owner: Address) =>
+    (
+      await findAssociatedTokenPda({ owner, mint: expected.usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS })
+    )[0];
+  const wanted = await getJoinSplitInstructionAsync({
+    player: createNoopSigner(expected.player),
+    split: seat.split,
+    escrow: await ata(seat.split),
+    playerToken: await ata(expected.player),
+    usdcMint: expected.usdcMint,
+    answer: seat.answer,
+    price: expected.principal,
+  });
+  if (staticAccounts[got.programAddressIndex] !== wanted.programAddress) return undefined;
+  const gotAccounts = (got.accountIndices ?? []).map((at) => accounts[at] as Address);
+  const same =
+    sameList(
+      gotAccounts,
+      wanted.accounts.map((a) => a.address),
+    ) && sameBytes(got.data ?? new Uint8Array(), wanted.data);
+  return same ? (wanted as Instruction) : undefined;
 }
 
 const sameBytes = (a: ReadonlyUint8Array, b: ReadonlyUint8Array) =>

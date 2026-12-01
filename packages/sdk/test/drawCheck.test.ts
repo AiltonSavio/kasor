@@ -31,6 +31,7 @@ import {
   findPoolTokenAddress,
   getDrawInstructions,
   getDrawPnftInstructions,
+  getJoinSplitInstructionAsync,
   getLookupTableAddresses,
   getPmSwapInstructions,
   PACKET_LIMIT,
@@ -619,5 +620,114 @@ describe("a Draw with the bet it pays for, checked as exactly that Draw and that
         expected,
       ),
     ).toMatchObject({ ok: false, field: "accounts" });
+  });
+});
+
+describe("a Draw with the Pack Split seat it pays for, checked as exactly that Draw and that join", () => {
+  let split: Address;
+  let withSplit: ExpectedDraw;
+  let bundled: Instruction[];
+  const joinFor = async (options: Partial<Parameters<typeof getJoinSplitInstructionAsync>[0]> = {}) => {
+    const at = (options.split as Address | undefined) ?? split;
+    const [escrow] = await findAssociatedTokenPda({
+      owner: at,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: player,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    return (await getJoinSplitInstructionAsync({
+      player: createNoopSigner(player),
+      split: at,
+      escrow,
+      playerToken,
+      usdcMint: USDC_MINT,
+      answer: 1,
+      price: expected.principal,
+      ...options,
+    })) as Instruction;
+  };
+
+  beforeAll(async () => {
+    split = (await generateKeyPairSigner()).address;
+    withSplit = { ...expected, split: { split, answer: 1 } };
+    bundled = [
+      getSetComputeUnitLimitInstruction({ units: BUNDLE_COMPUTE_UNIT_LIMIT }),
+      ...draw.slice(1),
+    ] as Instruction[];
+  });
+
+  it("accepts the Draw followed by taking the chosen answer of that split for the whole principal", async () => {
+    const tx = await build([...bundled, await joinFor()]);
+    expect(await verifyDrawTransaction(tx, withSplit)).toEqual({ ok: true });
+  });
+
+  it("refuses a join of another split, another answer or another price", async () => {
+    for (const [why, options] of [
+      ["split", { split: stranger }],
+      ["answer", { answer: 0 }],
+      ["price", { price: expected.principal - 1n }],
+    ] as const) {
+      const tx = await build([...bundled, await joinFor(options)]);
+      expect(await verifyDrawTransaction(tx, withSplit), why).toMatchObject({ ok: false, field: "split" });
+    }
+  });
+
+  it("refuses the plain Draw when a seat was expected, and the Draw with a seat when none was", async () => {
+    expect(await verifyDrawTransaction(await build(bundled), withSplit)).toMatchObject({
+      ok: false,
+      field: "instructions",
+    });
+    expect(await verifyDrawTransaction(await build([...bundled, await joinFor()]), expected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+    });
+  });
+
+  it("refuses anything beside the join: a second join, or a USDC transfer", async () => {
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: player,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    const transfer = getTransferInstruction({
+      source: playerToken,
+      destination: stranger,
+      authority: createNoopSigner(player),
+      amount: 1n,
+    });
+    const join = await joinFor();
+    for (const [why, tail] of [
+      ["two joins", [join, join]],
+      ["transfer after", [join, transfer]],
+    ] as const) {
+      const tx = await build([...bundled, ...(tail as readonly Instruction[])]);
+      expect((await verifyDrawTransaction(tx, withSplit)).ok, why).toBe(false);
+    }
+    const instead = await build([...bundled, transfer]);
+    expect(await verifyDrawTransaction(instead, withSplit)).toMatchObject({ ok: false, field: "split" });
+  });
+
+  it("refuses a seat whose compute limit is the plain Draw's", async () => {
+    const tx = await build([...draw, await joinFor()]);
+    expect(await verifyDrawTransaction(tx, withSplit)).toMatchObject({ ok: false, field: "computeBudget" });
+  });
+
+  it("fits a Draw and its seat in one transaction with the Draw's lookup table", async () => {
+    const tables = {
+      [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: await getLookupTableAddresses({
+        usdcMint: USDC_MINT,
+        ccPolicy,
+        laneTreasury: stranger,
+        rentVault: stranger,
+        collection,
+      }),
+    };
+    const tx = await build([...bundled, await joinFor()], { lookup: tables });
+    expect(transactionSize(tx)).toBeLessThanOrEqual(PACKET_LIMIT);
+    expect(await verifyDrawTransaction(tx, { ...withSplit, lookupTables: tables })).toEqual({ ok: true });
   });
 });
