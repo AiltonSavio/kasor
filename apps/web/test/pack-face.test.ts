@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PACK_ART_PRICES, packArtFor, packInkFor } from "../src/lib/packArt";
+import { packArtFor, packInkFor } from "../src/lib/packArt";
 import { PACK_SEAL, PACK_W, packLettering } from "../src/lib/packFace";
+import { POUCH_PRICES } from "../src/lib/pouches";
 
 describe("pack lettering", () => {
   it("sets the franchise name and the price, top to bottom, under the seal", () => {
@@ -34,8 +35,8 @@ describe("pack lettering", () => {
 
 describe("pack art", () => {
   it("has a file, and lettering with its own price, for every price in the map", () => {
-    expect(PACK_ART_PRICES).toEqual(expect.arrayContaining([25, 50, 100, 250]));
-    for (const price of PACK_ART_PRICES) {
+    expect(POUCH_PRICES).toEqual(expect.arrayContaining([25, 50, 100, 250]));
+    for (const price of POUCH_PRICES) {
       const src = packArtFor(price);
       expect(src, `art for $${price}`).toBeDefined();
       const file = join(__dirname, "..", "public", src ?? "");

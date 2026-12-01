@@ -2,8 +2,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { PACK_ART_PRICES, packArtFor, SCENE_CATEGORIES } from "../src/lib/packArt";
+import { packArtFor, SCENE_CATEGORIES } from "../src/lib/packArt";
 import { CATEGORIES, listableMachines, MIXED } from "../src/lib/packs";
+import { POUCH_PRICES } from "../src/lib/pouches";
 import { checkedInFranchise } from "../src/server/packCoreVerdicts";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
@@ -80,7 +81,7 @@ describe("the engraved scenes in the oval (round 29)", () => {
   it("have a pouch for every scene category at every price with art", () => {
     for (const id of SCENE_CATEGORIES) {
       expect(labelOf(id), id).toBeDefined();
-      for (const price of PACK_ART_PRICES) {
+      for (const price of POUCH_PRICES) {
         const src = packArtFor(price, labelOf(id));
         expect(src).toBe(`/packs/scene/${id}-${price}.webp`);
         expect(existsSync(join(__dirname, "..", "public", src)), src).toBe(true);
@@ -108,7 +109,7 @@ describe("the engraved scenes in the oval (round 29)", () => {
 
   it("print every scene in the pouch whose ink the pack's lettering uses", async () => {
     for (const id of SCENE_CATEGORIES) {
-      for (const price of PACK_ART_PRICES) {
+      for (const price of POUCH_PRICES) {
         const scene = await foilOf(join(__dirname, "..", "public", packArtFor(price, labelOf(id))));
         const pouch = await foilOf(join(__dirname, "..", "public", packArtFor(price)));
         scene.forEach((channel, i) => {

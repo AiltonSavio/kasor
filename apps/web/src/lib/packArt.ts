@@ -5,7 +5,7 @@
  * (ticket 70); the bake picks which scene goes in which pouch.
  */
 import { CATEGORIES, MIXED } from "./packs";
-import { atOrBelow, POUCH_PRICES, pouchFor } from "./pouches";
+import { pouchFor, pouchPriceFor } from "./pouches";
 
 /** The categories whose packs show their engraved scene in the oval. */
 export const SCENE_CATEGORIES: readonly string[] = [
@@ -22,7 +22,7 @@ export const SCENE_CATEGORIES: readonly string[] = [
 export const packArtFor = (price: number, category?: string): string => {
   const id = [...CATEGORIES, MIXED].find((c) => c.label === category)?.id;
   if (!id || !SCENE_CATEGORIES.includes(id)) return pouchFor(price).src;
-  return `/packs/scene/${id}-${atOrBelow(POUCH_PRICES, price)}.webp`;
+  return `/packs/scene/${id}-${pouchPriceFor(price)}.webp`;
 };
 
 /** The lettering's ink and the shadow that lifts it off the foil: the pouch's own. */
@@ -30,6 +30,3 @@ export const packInkFor = (price: number): { ink: string; shadow: string } => {
   const { ink, shadow } = pouchFor(price);
   return { ink, shadow };
 };
-
-/** Every price that has its own pouch. */
-export const PACK_ART_PRICES: readonly number[] = POUCH_PRICES;

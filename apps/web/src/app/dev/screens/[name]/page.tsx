@@ -202,23 +202,28 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
-  // Every pouch, cheapest first, with its lettering and its light (ticket 72): $75, $500 and $5,000 list only on mainnet.
+  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (Anime has no scene),
+  // then a scene printed in it (Pokémon).
   if (name === "pouches") {
     return (
-      <main style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16, padding: 16 }}>
-        {POUCH_PRICES.map((price) => (
-          <div
-            key={price}
-            style={{
-              width: 112,
-              padding: "16px 8px",
-              background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
-            }}
-          >
-            <PackArt
-              pack={{ ...pack, code: `pokemon_${price}`, category: categoryOf("pokemon_25"), price }}
-              accent={accentFor(price)}
-            />
+      <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
+        {["anime", "pokemon"].map((id) => (
+          <div key={id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16 }}>
+            {POUCH_PRICES.map((price) => (
+              <div
+                key={price}
+                style={{
+                  width: 112,
+                  padding: "16px 8px",
+                  background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
+                }}
+              >
+                <PackArt
+                  pack={{ ...pack, code: `${id}_${price}`, category: categoryOf(`${id}_${price}`), price }}
+                  accent={accentFor(price)}
+                />
+              </div>
+            ))}
           </div>
         ))}
       </main>
