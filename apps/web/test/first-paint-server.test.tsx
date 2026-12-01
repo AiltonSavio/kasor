@@ -4,10 +4,10 @@
 // centred title moved 5 px sideways. An earlier attempt stubbed the carousel out of its test and missed that, before
 // hydration, its packs stood stacked at one spot (slots were set only in layout effects); this test renders the real one.
 import { act } from "react";
-import { hydrateRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rememberPack } from "../src/lib/lastPack";
+import { LAST_PACK_COOKIE, rememberPack } from "../src/lib/lastPack";
 import { candidates, type Pack, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
 
@@ -22,11 +22,12 @@ vi.mock("../src/server/packCatalogue", () => ({ packsForFirstPaint: async () => 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
-      name === "card-margin-pack" && state.cookie !== undefined ? { name, value: state.cookie } : undefined,
+      name === LAST_PACK_COOKIE && state.cookie !== undefined ? { name, value: state.cookie } : undefined,
   }),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, prefetch: () => undefined }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
@@ -50,8 +51,10 @@ const pokemon = all.filter((p) => p.category.chip === "pokemon");
 const other = all.find((p) => p.category.chip !== "pokemon") as Pack;
 
 async function firstHtml(search: Record<string, string> = {}) {
+  const query = new URLSearchParams(search).toString();
+  window.history.replaceState(null, "", query ? `/?${query}` : "/");
   const { default: Page } = await import("../src/app/page");
-  const element = await Page({ searchParams: Promise.resolve(search) });
+  const element = await Page();
   return { element, html: renderToString(element) };
 }
 
@@ -82,10 +85,11 @@ const title = (host: HTMLElement) => host.querySelector(".pack-info .pack-title"
 let host: HTMLElement | undefined;
 let root: Root | undefined;
 beforeEach(() => {
+  sessionStorage.clear();
   state.packs = all;
   state.cookie = undefined;
   // biome-ignore lint/suspicious/noDocumentCookie: the browser's own cookie jar is what the page reads; each test starts it empty
-  document.cookie = "card-margin-pack=; max-age=0; path=/";
+  document.cookie = `${LAST_PACK_COOKIE}=; max-age=0; path=/`;
   window.history.replaceState(null, "", "/");
   vi.stubGlobal(
     "fetch",
@@ -134,10 +138,9 @@ describe("the main page's first HTML", () => {
 });
 
 describe("the Player's own choice is in the first HTML, and nothing changes after hydration", () => {
-  async function hydrate(search: Record<string, string>) {
-    const query = new URLSearchParams(search).toString();
-    window.history.replaceState(null, "", query ? `/?${query}` : "/");
-    if (state.cookie !== undefined) rememberPack(state.cookie);
+  /** The request's cookie is `state.cookie`; this tab remembers `tabPack`, which a first load must not use. */
+  async function hydrate(search: Record<string, string>, tabPack = other.code) {
+    sessionStorage.setItem("card-margin:pack", tabPack);
     const { element, html } = await firstHtml(search);
     host = parse(html);
     const before = { title: title(host), slots: slots(host) };
@@ -154,7 +157,7 @@ describe("the Player's own choice is in the first HTML, and nothing changes afte
     };
   }
 
-  it("the last pack in the cookie", async () => {
+  it("the last pack in the request's cookie, whatever this tab remembers", async () => {
     const last = all[3] as Pack;
     state.cookie = last.code;
     const { before, after, errors } = await hydrate({});
@@ -180,5 +183,35 @@ describe("the Player's own choice is in the first HTML, and nothing changes afte
     expect(before.title).toBe(pokemon[0]?.name);
     expect(after).toEqual(before);
     expect(errors).toEqual([]);
+  });
+});
+
+// Spec review, 2026-11-30: Next's router hands back the page as first drawn on Back, with its first pack list and the cookie
+// another tab may have moved since. A later mount is not a first paint: it asks for the list again and opens on this tab's pack.
+describe("Back to the main page", () => {
+  it("opens on the pack this tab last looked at, and reads the list again", async () => {
+    state.cookie = all[0]?.code;
+    const { element, html } = await firstHtml();
+    host = parse(html);
+    await act(async () => {
+      root = hydrateRoot(host as HTMLElement, element);
+    });
+    act(() => root?.unmount());
+    host.remove();
+    // this tab opened another pack's page, and another tab has since moved the shared cookie elsewhere
+    const opened = all[2] as Pack;
+    rememberPack(opened.code);
+    rememberPack(other.code);
+    sessionStorage.setItem("card-margin:pack", opened.code);
+    vi.mocked(fetch).mockClear();
+    host = document.createElement("div");
+    document.body.append(host);
+    await act(async () => {
+      root = createRoot(host as HTMLElement);
+      root.render(element);
+    });
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(title(host)).toBe(opened.name);
+    expect(fetch).toHaveBeenCalledWith("/api/packs");
   });
 });

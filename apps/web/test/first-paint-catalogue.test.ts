@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
 
-vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
+vi.mock("next/server", () => ({ after: () => undefined }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidateTag: () => undefined }));
 
 const { packsForFirstPaint } = await import("../src/server/packCatalogue");
 const list = [{ code: "pokemon_25", name: "Pokémon Meadow" }] as unknown as Pack[];
@@ -26,6 +27,22 @@ describe("the pack list for the first paint", () => {
     expect(finished).toBe(false);
     await new Promise((r) => setTimeout(r, 400));
     expect(finished).toBe(true);
+  });
+
+  it("hands a cold read to the host to finish after the response, so a host that ends work with the response still fills it", async () => {
+    const kept: (() => Promise<unknown>)[] = [];
+    const slow = () => new Promise<Pack[]>((resolve) => setTimeout(() => resolve(list), 100));
+    expect(await packsForFirstPaint(slow, 10, (work) => kept.push(work))).toBeUndefined();
+    expect(kept).toHaveLength(1);
+    expect(await kept[0]?.()).toBe(list);
+    expect(
+      await packsForFirstPaint(
+        async () => list,
+        50,
+        (work) => kept.push(work),
+      ),
+    ).toBe(list);
+    expect(kept).toHaveLength(1);
   });
 
   it("is nothing when the list cannot be read whole", async () => {

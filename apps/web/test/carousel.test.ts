@@ -138,12 +138,14 @@ describe("slotCss", () => {
       transform: "translate3d(calc(var(--step) * 0), 0, 0) scale(1) rotateY(0deg)",
       opacity: 1,
       zIndex: 100,
+      visibility: "visible",
       near: "1.000",
     });
     expect(slotCss(1)).toEqual({
       transform: "translate3d(calc(var(--step) * 1), 0, 0) scale(0.76) rotateY(-34deg)",
       opacity: 0.7,
       zIndex: 90,
+      visibility: "visible",
       near: "0.000",
     });
     expect(slotCss(-1).transform).toBe(
@@ -155,6 +157,6 @@ describe("slotCss", () => {
     expect(slotCss(2).transform).toBe(
       "translate3d(calc(var(--step) * 1.55), 0, 0) scale(0.64) rotateY(-47.6deg)",
     );
-    expect(slotCss(3).opacity).toBe(0);
+    expect(slotCss(3)).toMatchObject({ opacity: 0, visibility: "hidden" });
   });
 });

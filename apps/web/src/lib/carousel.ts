@@ -19,9 +19,16 @@ export function slotFor(d: number, step: number): Slot {
   };
 }
 
-export type SlotCss = { transform: string; opacity: number; zIndex: number; near: string };
+export type SlotCss = {
+  transform: string;
+  opacity: number;
+  zIndex: number;
+  visibility: "hidden" | "visible";
+  near: string;
+};
 
-const css = (n: number) => String(Math.round(n * 10_000) / 10_000 || 0);
+/** A number for a CSS string, to four places, so float noise never makes two equal slots differ. */
+const fourPlaces = (n: number) => String(Math.round(n * 10_000) / 10_000 || 0);
 
 /**
  * A slot as the browser draws it, with the distance in `--step` units: the CSS works out the step from the window and the case
@@ -31,9 +38,10 @@ const css = (n: number) => String(Math.round(n * 10_000) / 10_000 || 0);
 export function slotCss(d: number): SlotCss {
   const s = slotFor(d, 1);
   return {
-    transform: `translate3d(calc(var(--step) * ${css(s.x)}), 0, 0) scale(${css(s.scale)}) rotateY(${css(s.rotateY)}deg)`,
-    opacity: Number(css(s.opacity)),
+    transform: `translate3d(calc(var(--step) * ${fourPlaces(s.x)}), 0, 0) scale(${fourPlaces(s.scale)}) rotateY(${fourPlaces(s.rotateY)}deg)`,
+    opacity: Number(fourPlaces(s.opacity)),
     zIndex: s.z,
+    visibility: s.opacity === 0 ? "hidden" : "visible",
     near: nearness(d).toFixed(3),
   };
 }

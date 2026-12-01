@@ -116,7 +116,7 @@ export function PackCarousel({
       el.style.transform = s.transform;
       el.style.opacity = String(s.opacity);
       el.style.zIndex = String(s.zIndex);
-      el.style.visibility = s.opacity === 0 ? "hidden" : "visible";
+      el.style.visibility = s.visibility;
       // A pack out of sight does not float: thirty packs bobbing at once kept the browser making and dropping thousands of
       // nodes every few seconds (Bombadil's dom_nodes bound, 2026-11-27), for packs nobody can see.
       el.classList.toggle("off-stage", s.opacity === 0);
@@ -316,7 +316,7 @@ export function PackCarousel({
                   transform: slot.transform,
                   opacity: slot.opacity,
                   zIndex: slot.zIndex,
-                  visibility: slot.opacity === 0 ? "hidden" : "visible",
+                  visibility: slot.visibility,
                   "--near": slot.near,
                 } as CSSProperties
               }

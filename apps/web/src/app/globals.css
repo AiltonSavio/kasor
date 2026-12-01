@@ -5562,7 +5562,7 @@ html[data-wallet="none"] .site-header .links .header-hold {
   clip-path: inset(2% 11% round 10px);
 }
 
-/* the next pack peeking in from the right, where PackCarousel's slotFor(1) puts it */
+/* the next pack peeking in from the right, where PackCarousel's slotCss(1) puts it */
 .carousel-item.sk-neighbour {
   z-index: 90;
   opacity: 0.45;

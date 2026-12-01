@@ -1,7 +1,15 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
@@ -49,19 +57,30 @@ const pressedPack = (): HTMLElement | undefined =>
     ),
   ].find((el) => el.getBoundingClientRect().width > 0);
 
+const subscribeNothing = () => () => {};
+
+/**
+ * True while React draws the document's first HTML (on the server) and hydrates it; false when the app mounts later, after
+ * Back or a link, where the router may hand back a page drawn earlier.
+ */
+const useFirstPaint = () =>
+  useSyncExternalStore(
+    subscribeNothing,
+    () => false,
+    () => true,
+  );
+
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
 export function App({
   initialPackCode,
   initialPacks,
-  chipParam,
   lastPack,
   view = "carousel",
 }: {
   initialPackCode?: string;
   /** The pack list the server had at hand, so the first HTML is the page; undefined on a cold server (the skeleton). */
   initialPacks?: Pack[];
-  /** The request's `?c=` and last-pack cookie, for the server's render; the browser reads its own. */
-  chipParam?: string;
+  /** The request's last-pack cookie: the first paint opens on it, the server's HTML and its hydration alike. */
   lastPack?: string;
   view?: "carousel" | "pack";
 } = {}) {
@@ -88,13 +107,12 @@ export function App({
   }, [wallet]);
   const [packs, setPacks] = useState<Pack[] | undefined>(initialPacks);
   const [packsError, setPacksError] = useState(false);
-  // The first chip and pack, from the address and the last-pack cookie: the server takes the request's, the browser its own.
-  // They agree on a first load, so hydration changes nothing; after Back the browser's are the newer (the router may hand back
-  // the page as it was first drawn).
+  // The first chip and pack, from the address and the last pack: on the first paint the request's cookie, so the hydrated page is
+  // the server's HTML; on a later mount this tab's own, which is newer than a page the router kept.
+  const firstPaint = useFirstPaint();
+  const chipParam = useSearchParams().get("c");
   const [first] = useState(() =>
-    typeof document === "undefined"
-      ? firstChoice(initialPacks ?? [], chipParam, lastPack)
-      : firstChoice(initialPacks ?? [], new URLSearchParams(window.location.search).get("c"), readLastPack()),
+    firstChoice(initialPacks ?? [], chipParam, firstPaint ? lastPack : readLastPack()),
   );
   /** The chosen pack, by its machine code: a position would name another machine once the list changes under it. */
   const [selected, setSelected] = useState(first.selected);
@@ -137,8 +155,9 @@ export function App({
       setPacksError(true);
     }
   }, [initialPackCode]);
-  // A list from the server is the page already: asking again could only swap it after load.
-  const served = useRef(initialPacks !== undefined);
+  // A list the server drew this document with is the page already: asking again could only swap it after load. A list from a page
+  // the router kept may be old, so a later mount asks again.
+  const served = useRef(initialPacks !== undefined && firstPaint);
   useEffect(() => {
     if (!served.current) void loadPacks();
   }, [loadPacks]);
