@@ -26,9 +26,7 @@ const LISTED_CATEGORIES = [...new Set(LISTED_PACKS.map((p) => p.category.id))];
 
 /** Every Pokémon price Kasor can list on devnet or mainnet (ticket 70). */
 const POKEMON_PRICES = [
-  ...new Set(
-    [...LISTED.devnet, ...LISTED.mainnet].filter((p) => p.category.id === "pokemon").map((p) => p.price),
-  ),
+  ...new Set(LISTED_PACKS.filter((p) => p.category.id === "pokemon").map((p) => p.price)),
 ].sort((a, b) => a - b);
 
 const artOf = (p: Pack) => packArtFor({ name: p.name, price: p.price, category: p.category.label });
@@ -145,7 +143,9 @@ describe("the engraved scenes in the oval (round 29)", () => {
   });
 
   it("leave a category without a scene, or no category, on the pouch's own engraving", () => {
-    expect(packArtFor({ price: 50, category: "Comic" })).toBe("/packs/pack-50.webp");
+    const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id));
+    expect(bare, "a category without a scene").toBeDefined();
+    expect(packArtFor({ price: 50, category: bare?.label })).toBe("/packs/pack-50.webp");
     expect(packArtFor({ price: 50 })).toBe("/packs/pack-50.webp");
   });
 });
@@ -213,8 +213,9 @@ describe("a scene for every listed pack (tickets 73, 74 and 75)", () => {
   it.each(LISTED_CATEGORIES)(
     "prints each %s pack a different picture, not one scene in two pouches",
     async (id) => {
-      const files = [...new Set(LISTED_PACKS.filter((p) => p.category.id === id).map(artOf))];
-      expect(files.length, id).toBeGreaterThan(0);
+      const packs = LISTED_PACKS.filter((p) => p.category.id === id);
+      const files = [...new Set(packs.map(artOf))];
+      expect(files.length, `${id}: one scene per pack name`).toBe(new Set(packs.map((p) => p.name)).size);
       const ovals = await Promise.all(files.map((src) => ovalOf(join(__dirname, "..", "public", src))));
       for (let i = 0; i < files.length; i++) {
         for (let j = i + 1; j < files.length; j++) {
