@@ -68,6 +68,7 @@ import { useWallet } from "./WalletContext";
 export function OwnedCard({
   reveal,
   selection,
+  pressedAt,
   checkingTicket,
   resume,
   borrowable,
@@ -78,6 +79,8 @@ export function OwnedCard({
 }: {
   reveal: Reveal;
   selection?: TicketSelection;
+  /** Ticket 77: the price the split screen's Borrow & take was pressed at, for its seat ticket. */
+  pressedAt?: bigint;
   checkingTicket?: boolean;
   /** The bets placed with this Card on Loans that are now closed, each with the way to its own screen. */
   bets?: React.ReactNode;
@@ -382,7 +385,6 @@ export function OwnedCard({
     const outcome = await openBorrowedSeat({
       wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
       open,
-      retry: true,
       onProgress: (p) => current() && step({ type: "progress", ...p }),
     });
     if (!current()) return;
@@ -549,7 +551,10 @@ export function OwnedCard({
         borrowed: false,
         message: outcome.message,
         words: {
-          line: `We could not confirm your borrow and ${"seat" in choice ? "seat" : "bet"}`,
+          line:
+            "seat" in choice && "machine" in choice.seat
+              ? "We could not confirm your borrow"
+              : `We could not confirm your borrow and ${"seat" in choice ? "seat" : "bet"}`,
           hint: outcome.message,
         },
       });
@@ -734,6 +739,7 @@ export function OwnedCard({
           cannotBorrow={cannotBorrow}
           onBorrow={borrow}
           onBack={back}
+          pressedAt={pressedAt}
         />
       );
     }

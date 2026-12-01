@@ -55,12 +55,21 @@ vi.mock("../src/lib/drawCheck", async (importActual) => ({
   }),
 }));
 vi.mock("../src/lib/packSplit/client", () => ({
-  openSplitWithWallet: vi.fn(async (_wallet: unknown, input: unknown) => {
+  prepareOpenSplit: vi.fn(async (_wallet: unknown, input: unknown) => {
     hoisted.opened.push(input);
     if (hoisted.openError) throw hoisted.openError;
-    return "NewSplit11111111111111111111111111111111111";
+    return {
+      transaction: "dHg=",
+      lastValidBlockHeight: 200n,
+      split: "NewSplit11111111111111111111111111111111111",
+      price: 10_040_000n,
+    };
   }),
-  getFillingSplits: vi.fn(async () => []),
+  getSplit: vi.fn(async () => undefined),
+}));
+vi.mock("../src/lib/chain", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/chain")>()),
+  sendAndConfirm: vi.fn(async () => "OpenSig"),
 }));
 vi.mock("../src/lib/receipts", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/receipts")>()),
@@ -78,7 +87,11 @@ const SPLIT = "EPUwTH2ZB1Tnr4uCnNtbMHztFyXbqBetvPzXian4pYmE";
 
 const run = (seat: unknown = { split: SPLIT, answer: 0 }) =>
   runBorrow({
-    wallet: { name: "Demo wallet", address: PLAYER as never, signTransaction: vi.fn() } as never,
+    wallet: {
+      name: "Demo wallet",
+      address: PLAYER as never,
+      signTransaction: vi.fn(async () => new Uint8Array([1])),
+    } as never,
     limits: { limits: SPEC_LIMITS, source: "chain" },
     reveal: {
       card: { address: CARD, name: "Shanks", imageUrl: "", insuredValue: 150, rarity: "Common" },
@@ -177,7 +190,14 @@ describe("a Borrow that opens a new Pack Split (two approvals)", () => {
   it("keeps the Loan and offers opening again when the split could not be opened", async () => {
     hoisted.openError = new Error("User rejected the request.");
     const out = await run(OPEN);
-    expect(out).toMatchObject({ ok: true, retrySeat: OPEN });
+    expect(out).toMatchObject({ ok: true, retrySeat: { ...OPEN, maxPrice: 10_040_000n } });
     expect((out as { betFailed: string }).betFailed).toMatch(/in your wallet/i);
+  });
+
+  it("leaves a Draw whose answer was lost unconfirmed: the Loan may be open, its money in the wallet", async () => {
+    hoisted.sendError = new Error("RPC answered 502");
+    const out = await run(OPEN);
+    expect(out).toMatchObject({ ok: false, unconfirmed: true });
+    expect(hoisted.opened).toEqual([]);
   });
 });

@@ -93,7 +93,14 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
   const price = pick ? BigInt(pick.price) : 0n;
   const short = balance !== undefined && balance < price ? price - balance : undefined;
   const pay = limits
-    ? payOptions({ balance, price, cards: yoursRead.yours?.held ?? [], limits, picked: payPick })
+    ? payOptions({
+        balance,
+        price,
+        cards: yoursRead.yours?.held ?? [],
+        limits,
+        picked: payPick,
+        now: BigInt(now),
+      })
     : undefined;
   const chosenCard = pay?.chosen.kind === "card" ? pay.chosen.card : undefined;
   const borrowWith = pay?.cards.find((c) => c.reveal.card.address === chosenCard);
@@ -221,7 +228,7 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
           onClick={() => {
             const card = borrowWith.reveal.card.address;
             // the Card's seat ticket reads the same terms and borrows at once: one press here
-            pressOnArrival(card, seat);
+            pressOnArrival(card, seat, price);
             router.push(ticketPath(card, { tab: "seat", ...seat }));
           }}
         >

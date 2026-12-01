@@ -5,7 +5,6 @@ import { drawRange, formatDeadline, formatTimeLeft, type Limits, summarise } fro
 import type { Reveal } from "@/lib/flow";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { getSplit, getSplitPrices } from "@/lib/packSplit/client";
-import { pressedOnArrival } from "@/lib/packSplit/seatPress";
 import type { SeatTarget } from "@/lib/packSplit/types";
 import { formatPrice } from "@/lib/packSplit/view";
 import { Button } from "./Button";
@@ -15,21 +14,30 @@ import { Tile } from "./Tile";
 import type { SeatChoice } from "./TradeTicket";
 
 /** The seat as the ticket reads it: the question, the answer and its price, and whether it can still be taken. */
-type SeatRead = { address: string; title: string; label: string; price: bigint; free: boolean };
+/** For a split that is filling, `closesAt` is when it stops taking Players, checked against the ticket's own clock. */
+type SeatRead = {
+  address: string;
+  title: string;
+  label: string;
+  price: bigint;
+  free: boolean;
+  closesAt?: bigint;
+};
 
 /** A free answer of a split that is filling, at the split's price; or an answer of a new split, at today's price. */
-async function readSeat(seat: SeatTarget, now: bigint): Promise<SeatRead | null> {
+async function readSeat(seat: SeatTarget): Promise<SeatRead | null> {
   if ("split" in seat) {
     const split = await getSplit(seat.split);
     const answer = split?.answers[seat.answer];
     if (!split || !answer) return null;
-    const free = split.state === "Open" && BigInt(split.joinDeadline) > now && answer.holder === undefined;
+    const free = split.state === "Open" && answer.holder === undefined;
     return {
       address: split.address,
       title: split.title,
       label: answer.label,
       price: BigInt(answer.price),
       free,
+      closesAt: BigInt(split.joinDeadline),
     };
   }
   const question = (await getSplitPrices(seat.machine)).find((q) => q.id === seat.question);
@@ -62,6 +70,7 @@ export function SeatTicket({
   cannotBorrow,
   onBorrow,
   onBack,
+  pressedAt,
 }: {
   reveal: Reveal;
   limits: Limits;
@@ -71,6 +80,8 @@ export function SeatTicket({
   cannotBorrow?: string;
   onBorrow: (choice: SeatChoice) => void;
   onBack: () => void;
+  /** The price the split screen showed when its Borrow & take was pressed for this seat: the ticket presses at that price. */
+  pressedAt?: bigint;
 }) {
   const key = seatKey(seat);
   const [read, setRead] = useState<{ key: string; seat: SeatRead | null }>();
@@ -79,7 +90,7 @@ export function SeatTicket({
   useEffect(() => {
     let live = true;
     setRead(undefined);
-    readSeat(seat, BigInt(Math.floor(Date.now() / 1000))).then(
+    readSeat(seat).then(
       (s) => live && setRead({ key, seat: s }),
       () => live && setRead({ key, seat: null }),
     );
@@ -100,7 +111,7 @@ export function SeatTicket({
     price === undefined
       ? undefined
       : summarise({ principal: price, buyback: reveal.buyback, leverage: 1, now, windowEnd, limits });
-  const filling = split?.free === true;
+  const filling = split?.free === true && (split.closesAt === undefined || split.closesAt > now);
   const fits = range !== undefined && price !== undefined && price >= range.min && price <= range.max;
   const problem =
     cannotBorrow ??
@@ -129,7 +140,8 @@ export function SeatTicket({
   const started = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: presses once, when the terms the split screen showed are read
   useEffect(() => {
-    if (!ready || started.current || !pressedOnArrival(reveal.card.address, seat, Date.now(), true)) return;
+    // a price other than the one pressed for is shown, and waits for the Player's own press
+    if (!ready || started.current || pressedAt === undefined || price !== pressedAt) return;
     started.current = true;
     press();
   }, [ready]);
