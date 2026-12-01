@@ -290,18 +290,32 @@ describe("confirming the Card", () => {
     expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: DELIVERY }]]);
   });
 
-  it("waits when a full name does not have the year, number, title and grader it is read by", async () => {
+  it("waits when a dated full name does not have the number, title and grader it is read by", async () => {
     const bare = opened("Gloom");
     const body = bare.body as {
       nftWon: { content: { metadata: { json_name?: string; attributes: { trait_type: string }[] } } };
     };
     const metadata = body.nftWon.content.metadata;
-    metadata.json_name = "Charizard Mew collection";
+    metadata.json_name = "2026 #12 Charizard Mew collection";
     metadata.attributes = metadata.attributes.filter((a) => a.trait_type !== "Card Name");
     const { runner, actions, alerts } = harness([paid()], { openPack: async () => bare });
     await runner.tick();
     expect(actions).toEqual([]);
     expect(alerts).toEqual(["split-card-unreadable"]);
+  });
+
+  it("v3 decides a Card whose plain name has no year and number (devnet split 17's Mega Dragonite EX)", async () => {
+    const bare = opened("Gloom");
+    const body = bare.body as {
+      nftWon: { content: { metadata: { json_name?: string; attributes: { trait_type: string }[] } } };
+    };
+    const metadata = body.nftWon.content.metadata;
+    metadata.json_name = "Mega Dragonite EX";
+    metadata.attributes = metadata.attributes.filter((a) => a.trait_type !== "Card Name");
+    const s = paid();
+    const { runner, actions } = harness([s], { openPack: async () => bare });
+    await runner.tick();
+    expect(actions).toEqual([["confirm", s, { answer: 0, card: CARD, deliverySignature: DELIVERY }]]);
   });
 
   it("reads a Card with no Card Name trait (as devnet Cards come) by its full metadata name", async () => {
