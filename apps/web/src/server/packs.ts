@@ -214,12 +214,23 @@ function evaluateOnce(options: Options, now: number): Promise<Evaluation> {
  * whole evaluation.
  */
 export async function currentPacks(options: Options = {}): Promise<Pack[]> {
+  return (await readPacks(options)).packs;
+}
+
+/** As `currentPacks`, but refuses a list with an unanswered question: a cache shared beyond this server keeps only whole lists. */
+export async function completePacks(options: Options = {}): Promise<Pack[]> {
+  const result = await readPacks(options);
+  if (!result.complete) throw new Error("the pack list is incomplete");
+  return result.packs;
+}
+
+async function readPacks(options: Options = {}): Promise<Evaluation> {
   const now = (options.now ?? Date.now)();
   if (good) {
     if (now - good.at >= FRESH_MS) void evaluateOnce(options, now).catch(() => undefined);
-    return good.packs;
+    return { packs: good.packs, complete: true };
   }
-  return (await evaluateOnce(options, now)).packs;
+  return evaluateOnce(options, now);
 }
 
 export function forgetPackList(): void {

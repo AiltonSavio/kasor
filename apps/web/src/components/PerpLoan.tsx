@@ -94,7 +94,10 @@ export function PerpLoan(p: Props) {
               <Tile label="Size" value={formatUsdc(mark.value)} />
               <Tile label="Entry" value={formatUsdc(trade.entryPrice ?? 0n)} />
               <Tile label="Mark" value={formatUsdc(p.price ?? trade.entryPrice ?? 0n)} />
-              <Tile label="Liquidation" value={formatUsdc(mark.liquidationPrice)} />
+              <Tile
+                label="Liquidation"
+                value={mark.liquidationPrice === undefined ? "None" : formatUsdc(mark.liquidationPrice)}
+              />
             </div>
           ) : null}
 

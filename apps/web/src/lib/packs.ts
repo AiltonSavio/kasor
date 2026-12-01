@@ -2,6 +2,7 @@ import { CcError } from "./cc";
 import { NETWORK, type Network } from "./config";
 import { maxDraw } from "./money";
 import { MIXED_NAMES, PACK_NAMES } from "./packNames";
+import { pouchFor } from "./pouches";
 
 const CENT = 10_000n;
 
@@ -283,27 +284,5 @@ export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(
 /** A pack's price as the Player reads it: "$25", "$2,500". */
 export const formatPrice = (n: number) => usd(n);
 
-/** The light behind a pack and its coloured edge: one accent per price point, the ink of its engraved art. */
-const ACCENTS: Record<number, string> = {
-  25: "#5fae84",
-  50: "#d9a441",
-  100: "#5b8fe0",
-  250: "#9a72d8",
-  1000: "#e8c26a",
-};
-
-function hslToHex(h: number, s: number, l: number): string {
-  const k = (n: number) => (n + h / 30) % 12;
-  const f = (n: number) =>
-    l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  const hex = (x: number) =>
-    Math.round(x * 255)
-      .toString(16)
-      .padStart(2, "0");
-  return `#${hex(f(0))}${hex(f(8))}${hex(f(4))}`;
-}
-
-/** The accent as a hex colour; a price with no named accent gets a stable hue of its own. */
-export function accentFor(price: number): string {
-  return ACCENTS[price] ?? hslToHex((price * 47) % 360, 0.8, 0.62);
-}
+/** The light behind a pack and its coloured edge: its pouch's accent. */
+export const accentFor = (price: number): string => pouchFor(price).accent;

@@ -33,15 +33,13 @@ function ramp(start: number, end: number, ms: number) {
 }
 
 /**
- * The slab's own glow: it grows around the card as it comes out of the pack until it fills the frame, then falls back onto the
- * card, which is already there. `glow` is how far it has spread (0 at the card's edge, 1 over the whole frame); `white` is
- * how solid it is.
+ * The slab's own glow: it swells behind the card as it comes out of the pack and falls back onto it. `glow` is how far it has
+ * swelled, 0 to 1. It never whitens the frame: Ailton, 2026-11-30, "I don't like the white blink".
  */
 export function exposureAt(ms: number) {
-  // A peak, not a plateau: the glow spreads while the foil is still in view, is solid white for an instant, and recedes.
   const tent = (a: number, peak: number, b: number) =>
     ms <= peak ? ramp(a, peak, ms) : 1 - ramp(peak, b, ms);
-  return { glow: tent(2450, 2900, 3450), white: tent(2560, 2900, 3330) ** 1.6 };
+  return { glow: tent(2450, 2900, 3450) };
 }
 
 export function detailAt(ms: number, count: number) {

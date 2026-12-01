@@ -12,6 +12,7 @@ import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
 import { DirectBets, PredictionsTitle } from "@/components/DirectBets";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionRow } from "@/components/PositionRow";
@@ -42,8 +43,9 @@ import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
-import { categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { accentFor, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
 import { buildTitle, ruleFor } from "@/lib/pm/rules";
+import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -291,6 +293,39 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
+  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (Anime has no scene),
+  // then a scene printed in it (Pokémon).
+  if (name === "pouches") {
+    return (
+      <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
+        {["anime", "pokemon"].map((id) => (
+          <div key={id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16 }}>
+            {POUCH_PRICES.map((price) => (
+              <div
+                key={price}
+                style={{
+                  width: 112,
+                  padding: "16px 8px",
+                  background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
+                }}
+              >
+                <PackArt
+                  pack={{
+                    ...pack,
+                    code: `${id}_${price}`,
+                    name: packName({ code: `${id}_${price}`, category: categoryOf(`${id}_${price}`), price }),
+                    category: categoryOf(`${id}_${price}`),
+                    price,
+                  }}
+                  accent={accentFor(price)}
+                />
+              </div>
+            ))}
+          </div>
+        ))}
+      </main>
+    );
+  }
   // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
     // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)

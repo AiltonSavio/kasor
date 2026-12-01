@@ -1,7 +1,15 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
@@ -21,8 +29,8 @@ import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
-import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { chosenPack } from "@/lib/packSelection";
+import { chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
+import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
@@ -49,12 +57,31 @@ const pressedPack = (): HTMLElement | undefined =>
     ),
   ].find((el) => el.getBoundingClientRect().width > 0);
 
+const subscribeNothing = () => () => {};
+
+/**
+ * True while React draws the document's first HTML (on the server) and hydrates it; false when the app mounts later, after
+ * Back or a link, where the router may hand back a page drawn earlier.
+ */
+const useFirstPaint = () =>
+  useSyncExternalStore(
+    subscribeNothing,
+    () => false,
+    () => true,
+  );
+
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
 export function App({
   initialPackCode,
+  initialPacks,
+  lastPack,
   view = "carousel",
 }: {
   initialPackCode?: string;
+  /** The pack list the server had at hand, so the first HTML is the page; undefined on a cold server (the skeleton). */
+  initialPacks?: Pack[];
+  /** The request's last-pack cookie: the first paint opens on it, the server's HTML and its hydration alike. */
+  lastPack?: string;
   view?: "carousel" | "pack";
 } = {}) {
   const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor } = useWallet();
@@ -78,20 +105,22 @@ export function App({
   useLayoutEffect(() => {
     setShareExpected(expectShare(browserStore(), wallet?.address));
   }, [wallet]);
-  const [packs, setPacks] = useState<Pack[]>();
+  const [packs, setPacks] = useState<Pack[] | undefined>(initialPacks);
   const [packsError, setPacksError] = useState(false);
+  // The first chip and pack, from the address and the last pack: on the first paint the request's cookie, so the hydrated page is
+  // the server's HTML; on a later mount this tab's own, which is newer than a page the router kept.
+  const firstPaint = useFirstPaint();
+  const chipParam = useSearchParams().get("c");
+  const [first] = useState(() =>
+    firstChoice(initialPacks ?? [], chipParam, firstPaint ? lastPack : readLastPack()),
+  );
   /** The chosen pack, by its machine code: a position would name another machine once the list changes under it. */
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(first.selected);
   /** Where the chosen pack stood, for when it drops out of the list: the pack that takes its place is shown. */
   const lastIndex = useRef(0);
   // The category chip, kept in the address as ?c=<id> so a reload or a shared link opens on it.
-  const [chip, setChipState] = useState("all");
-  const chipRef = useRef("all");
-  useEffect(() => {
-    const from = chipFromQuery(new URLSearchParams(window.location.search).get("c"));
-    chipRef.current = from;
-    setChipState(from);
-  }, []);
+  const [chip, setChipState] = useState(first.chip);
+  const chipRef = useRef(first.chip);
   const chosenByPlayer = useRef(false);
   const [balance, setBalance] = useState<bigint>();
   const [balanceError, setBalanceError] = useState<string>();
@@ -126,8 +155,11 @@ export function App({
       setPacksError(true);
     }
   }, [initialPackCode]);
+  // A list the server drew this document with is the page already: asking again could only swap it after load. A list from a page
+  // the router kept may be old, so a later mount asks again.
+  const served = useRef(initialPacks !== undefined && firstPaint);
   useEffect(() => {
-    void loadPacks();
+    if (!served.current) void loadPacks();
   }, [loadPacks]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different wallet clears the figure
@@ -178,16 +210,21 @@ export function App({
     if (pack) rememberPack(pack.code);
   }, [pack]);
   // The rip's 3D code and the chosen pack's texture load while the Player looks, so a first rip opens on its pack at once.
+  const warmName = pack?.name;
   const warmPrice = pack?.price;
   const warmCategory = pack?.category.label;
   useEffect(() => {
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(packArtFor(warmPrice, warmCategory), warmPrice, warmCategory).catch(() => undefined);
+      packFaceUrl(
+        packArtFor({ name: warmName, price: warmPrice, category: warmCategory }),
+        warmPrice,
+        warmCategory,
+      ).catch(() => undefined);
     }, 600);
     return () => clearTimeout(t);
-  }, [warmPrice, warmCategory]);
+  }, [warmName, warmPrice, warmCategory]);
   const action = ripAction({
     price: pack?.price,
     hasWallet: wallet !== undefined,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PACK_ART_PRICES } from "../src/lib/packArt";
 import { MIN_PACK_USDC, ruleFor, type Template, TREASURY } from "../src/lib/pm/rules";
 import { type Rpc, resolveTemplate } from "../src/lib/pm/sources";
+import { POUCH_PRICES } from "../src/lib/pouches";
 
 const DAY0 = Date.UTC(2026, 11, 5) / 1000;
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -118,7 +118,7 @@ describe("resolving a pack market from the treasury account", () => {
     );
   });
   it("the smallest pack the rule names is the smallest price the app has art for", () => {
-    expect(MIN_PACK_USDC).toBe(BigInt(Math.min(...PACK_ART_PRICES)) * 1_000_000n);
+    expect(MIN_PACK_USDC).toBe(BigInt(Math.min(...POUCH_PRICES)) * 1_000_000n);
   });
   it("refuses when the history does not reach back to the start of the day", async () => {
     const short = entries.slice(0, 3);
