@@ -135,3 +135,8 @@ export async function planSwap(
     create: { yes: !yesAccount, no: !noAccount },
   };
 }
+
+/** The addresses a bet on `market` names that our market table does not hold yet, in the order they are to be added. */
+export async function marketTableAdditions(market: PmMarket, held: readonly Address[]): Promise<Address[]> {
+  return (await pmMarketTableAddresses(market)).filter((a) => !held.includes(a));
+}

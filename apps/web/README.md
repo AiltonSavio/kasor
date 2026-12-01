@@ -30,6 +30,28 @@ list only offers markets payable with the Loan currency. On mainnet use native
 Circle USDC, substitute `mainnet` in the commands and set
 `PM_AUTHORIZE_MAINNET=yes` for each approved operation.
 
+### The borrow and the bet in one approval (ticket 46)
+
+The Attestor puts the bet in the Draw's own transaction when the web server has
+`PM_LOOKUP_TABLE` (our market table) beside `NEXT_PUBLIC_PM_CREATOR`. The Player
+then approves once: if the swap would pay less than the minimum the ticket showed,
+the whole transaction fails and nothing is borrowed. Without the table, or for a
+market not added to it, or a Card whose Draw leaves no room, the Player approves
+the borrow and then the bet, as before. Create the table once per cluster and add
+every market after creating it, from `apps/service` with the creator's key:
+
+```sh
+PM_CREATOR_KEY=creator.json pnpm pm-lookup-table create --send
+PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table add "$MARKET" --send
+```
+
+`add` also creates the market's two fee accounts if missing. A market's entries
+are usable from the next finalized slot.
+
+On an open Loan whose market has a result, the Card shows it with one button: a
+win collects the winnings and repays in one transaction; a loss opens the sale
+now, so the change is the Player's the same day.
+
 Budget 25 or 50 USDC for the initial pool and about 0.05 SOL for creation.
 The Player needs SOL for swap fees and token account rent. A separate Player's
 5 USDC purchase sends 0.05 USDC to the creator, 0.05 to the protocol, and 4.90
