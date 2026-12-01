@@ -5,6 +5,7 @@ import { betWithOwnUsdc } from "@/lib/pm/position";
 import { Button } from "./Button";
 import { DirectBets, PredictionsTitle } from "./DirectBets";
 import { PmWalletPositions } from "./PmWalletPositions";
+import { MarketsSkeleton } from "./PredictionsBoard";
 import { SiteHeader } from "./SiteHeader";
 import { useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
@@ -20,7 +21,9 @@ export function PredictionsScreen() {
       <main className="cards-screen predictions-screen">
         <PredictionsTitle balance={balance} />
         {!wallet ? (
-          restoring ? null : (
+          restoring ? (
+            <MarketsSkeleton />
+          ) : (
             <div className="cards-empty">
               <p>Connect a wallet to bet.</p>
               <Button onClick={openConnect}>Connect wallet</Button>

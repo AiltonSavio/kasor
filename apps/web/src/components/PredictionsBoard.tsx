@@ -129,6 +129,31 @@ function Ticket({
   );
 }
 
+export function MarketsFailed({ retry }: { retry: () => void }) {
+  return (
+    <div className="predict-list">
+      <p role="alert">We could not load the markets.</p>
+      <Button size="small" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+/** The list's rows as bars, for as long as the markets are being read. */
+export function MarketsSkeleton() {
+  return (
+    <section aria-busy="true" aria-label="Loading markets" className="pb-list">
+      {["78%", "64%", "85%"].map((width) => (
+        <div className="pb-row" key={width}>
+          <SkLine width={width} />
+          <SkLine width="45%" />
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /**
  * The Predictions page's markets (mockup option B). A phone shows one list: the chosen market expands in place into its
  * ticket and the others stay as rows. A wide window keeps the list whole and puts the ticket in a panel beside it.
@@ -162,24 +187,7 @@ export function PredictionsBoard({
   onBuy: (pick: PmPick) => void;
 }) {
   const wide = useWide();
-  if (!markets)
-    return failed ? (
-      <div className="predict-list">
-        <p role="alert">We could not load the markets.</p>
-        <Button size="small" onClick={retry}>
-          Try again
-        </Button>
-      </div>
-    ) : (
-      <section aria-busy="true" aria-label="Loading markets" className="pb-list">
-        {["78%", "64%", "85%"].map((width) => (
-          <div className="pb-row" key={width}>
-            <SkLine width={width} />
-            <SkLine width="45%" />
-          </div>
-        ))}
-      </section>
-    );
+  if (!markets) return failed ? <MarketsFailed retry={retry} /> : <MarketsSkeleton />;
   if (markets.length === 0) return <p role="status">No markets are open.</p>;
   const chosen = markets.find((m) => m.market === selection.market) ?? markets[0];
   if (!chosen) return null;
