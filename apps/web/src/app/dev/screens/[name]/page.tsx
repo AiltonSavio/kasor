@@ -42,8 +42,9 @@ import type { Reveal } from "@/lib/flow";
 import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
+import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
-import { accentFor, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
 import { buildTitle, ruleFor } from "@/lib/pm/rules";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
@@ -293,12 +294,15 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
-  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (Anime has no scene),
-  // then a scene printed in it (Pokémon).
+  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (the first category with
+  // no scene), then a scene printed in it (Pokémon).
   if (name === "pouches") {
+    const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id))?.id;
+    if (!bare)
+      throw new Error("Every category has a scene: pick another way to show the pouches' own engraving");
     return (
       <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
-        {["anime", "pokemon"].map((id) => (
+        {[bare, "pokemon"].map((id) => (
           <div key={id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16 }}>
             {POUCH_PRICES.map((price) => (
               <div
