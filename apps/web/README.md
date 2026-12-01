@@ -62,6 +62,22 @@ The Player needs SOL for swap fees and token account rent. A separate Player's
 into the curve. The creator funds the market's reserves at risk and can lose liquidity when
 the market resolves.
 
+## Pack Split (ticket 77, devnet only)
+
+Two to six Players split one Pack; the true Answer wins the Card (ADR 0006 and 0007). The Node server runs it when all
+three are set, and shows the pack page's Split switch only then:
+
+- `PACK_SPLIT_SERVER_KEY_FILE`: the server key that co-signs each split's prices and pays the runner's fees (the
+  SplitConfig's `server`).
+- `PACK_SPLIT_RECORDS_FILE`: the server's record of each split it signed; the buy tries and the confirmed outcomes sit
+  beside it (`.tries.json`, `.outcomes.jsonl`).
+- `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`).
+
+On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in
+`~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:
+`scripts/pack-split-devnet.ts` (the whole split from a script, `BASE_URL` to go through a running server) and
+`scripts/check-pack-split.sh` (two browsers: one Player must see Yours and the other Not this time).
+
 ## Daily operator workflow
 
 A market's title holds its whole rule, and `src/lib/pm/rules.ts` turns a title back into the rule text, data source and a link to check it (the markets route puts it on each market as `rule`). Two templates exist: pack sales in USD over a UTC day, and packs bought over a UTC day. The data is read by `src/lib/pm/sources.ts`, so the answer is never typed in. The words: a market's outcome is *resolved*; *Settle* is only the Card sale (see `GLOSSARY.md`).

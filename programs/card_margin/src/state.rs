@@ -214,3 +214,180 @@ mod version_tests {
         }
     }
 }
+
+// ---------------------------------------------------------------- Pack Split (ticket 77, ADRs 0006 and 0007)
+
+pub const SPLIT_CONFIG_SEED: &[u8] = b"split_config";
+pub const PACK_SPLIT_SEED: &[u8] = b"pack_split";
+/// Each split's reserve: the USDC set aside from Kasor's pool when its pack is paid for, so a reimbursement is always backed.
+pub const SPLIT_RESERVE_SEED: &[u8] = b"split_reserve";
+/// The authority of Kasor's reimbursement pool, the USDC the admin keeps to back paid packs.
+pub const REIMBURSE_SEED: &[u8] = b"reimburse_pool";
+pub const SPLIT_VERSION: u8 = 1;
+pub const MAX_SPLIT_ANSWERS: usize = 6;
+pub const HARD_MAX_SPLIT_POT: u64 = 5_000 * USDC;
+pub const HARD_MAX_IN_FLIGHT: u64 = 10_000 * USDC;
+/// A question Kasor's server answers from the Card's metadata (Grade, Gen 1).
+pub const QUESTION_ATTESTED: u8 = 0;
+/// A question about the Card's value: each answer is a range of insured value, checked against Collector Crypt's Quote.
+pub const QUESTION_VALUE: u8 = 1;
+
+/// What the admin sets for every split opened afterwards; an open split keeps the copy it was opened with.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
+pub struct SplitSettings {
+    /// Kasor's server: it co-signs each split's prices and confirms its reservation, its Card and its answer.
+    pub server: Pubkey,
+    /// Collector Crypt's USDC account that receives pack payments.
+    pub cc_treasury: Pubkey,
+    /// The key that signs Collector Crypt's pack transactions.
+    pub cc_fee_payer: Pubkey,
+    /// The most USDC that may be paid for packs whose Card has not arrived yet.
+    pub in_flight_cap: u64,
+    pub max_pot: u64,
+    pub join_secs: i64,
+    pub buy_secs: i64,
+    pub decide_secs: i64,
+}
+
+impl SplitSettings {
+    pub fn in_bounds(&self) -> bool {
+        self.server != Pubkey::default()
+            && self.cc_treasury != Pubkey::default()
+            && self.cc_fee_payer != Pubkey::default()
+            && (1..=HARD_MAX_IN_FLIGHT).contains(&self.in_flight_cap)
+            && (1..=HARD_MAX_SPLIT_POT).contains(&self.max_pot)
+            && (60..=86_400).contains(&self.join_secs)
+            && (60..=3_600).contains(&self.buy_secs)
+            && (3_600..=STANDARD_WINDOW_SECS).contains(&self.decide_secs)
+    }
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct SplitConfig {
+    pub version: u8,
+    pub bump: u8,
+    pub paused: bool,
+    /// The id the next split takes; never set by an admin.
+    pub next_split_id: u64,
+    /// Bumped by every change of the settings.
+    pub revision: u64,
+    /// USDC paid for packs whose Card has not been confirmed yet.
+    pub in_flight: u64,
+    pub server: Pubkey,
+    pub cc_treasury: Pubkey,
+    pub cc_fee_payer: Pubkey,
+    pub in_flight_cap: u64,
+    pub max_pot: u64,
+    pub join_secs: i64,
+    pub buy_secs: i64,
+    pub decide_secs: i64,
+}
+
+impl SplitConfig {
+    pub fn apply(&mut self, s: &SplitSettings) {
+        self.server = s.server;
+        self.cc_treasury = s.cc_treasury;
+        self.cc_fee_payer = s.cc_fee_payer;
+        self.in_flight_cap = s.in_flight_cap;
+        self.max_pot = s.max_pot;
+        self.join_secs = s.join_secs;
+        self.buy_secs = s.buy_secs;
+        self.decide_secs = s.decide_secs;
+    }
+}
+
+/// What Kasor's server approves when a split opens: which machine, its buyback rate, and the question.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SplitTerms {
+    pub machine: [u8; 32],
+    pub buyback_bps: u16,
+    pub question: [u8; 32],
+    pub question_kind: u8,
+    pub bounds: [u64; MAX_SPLIT_ANSWERS],
+}
+
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, Default, InitSpace,
+)]
+pub struct SplitAnswer {
+    pub price: u64,
+    /// The default key while nobody holds the answer.
+    pub holder: Pubkey,
+    pub refunded: bool,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
+pub enum SplitState {
+    /// Taking Players.
+    Open,
+    /// Every answer is held; the pack can be bought.
+    Full,
+    /// The pack is paid for; its Card is awaited.
+    Paid,
+    /// The Card went to the holder of the true answer.
+    Done,
+    /// Stakes are going back to their holders.
+    Refunding,
+    /// The pack never arrived and every stake was paid back. The split stays as the receipt that lets a Card arriving
+    /// later go to Kasor's Treasury.
+    Reimbursed,
+    /// The opener took their stake back while alone.
+    Cancelled,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct PackSplit {
+    pub version: u8,
+    pub bump: u8,
+    pub split_id: u64,
+    pub opener: Pubkey,
+    /// The hash of the machine's code: the pack must come from it.
+    pub machine: [u8; 32],
+    /// The machine's buyback rate, which turns a Quote price back into the Card's insured value.
+    pub buyback_bps: u16,
+    /// The hash of the question, its classifier version and the pricing snapshot the server approved.
+    pub question: [u8; 32],
+    pub question_kind: u8,
+    /// For a value question, the lowest insured value of each answer in micro-USD, from 0 and rising; an answer runs up to the
+    /// next answer's bound, the last one has no top.
+    pub bounds: [u64; MAX_SPLIT_ANSWERS],
+    pub pot: u64,
+    pub answer_count: u8,
+    pub answers: [SplitAnswer; MAX_SPLIT_ANSWERS],
+    /// The settings this split opened with.
+    pub server: Pubkey,
+    pub cc_treasury: Pubkey,
+    pub cc_fee_payer: Pubkey,
+    pub buy_secs: i64,
+    pub decide_secs: i64,
+    pub join_deadline: i64,
+    pub buy_deadline: i64,
+    pub decide_deadline: i64,
+    pub state: SplitState,
+    /// The pack's memo once it is paid for (`cc-<uuid>:open`).
+    pub memo: [u8; 44],
+    pub card: Pubkey,
+    pub true_answer: u8,
+}
+
+impl PackSplit {
+    pub fn held(&self) -> impl Iterator<Item = &SplitAnswer> {
+        self.answers
+            .iter()
+            .take(self.answer_count as usize)
+            .filter(|a| a.holder != Pubkey::default())
+    }
+
+    /// The answer at `index`, refused when the split has no such answer.
+    pub fn answer_mut(&mut self, index: u8) -> Result<&mut SplitAnswer> {
+        require!(
+            index < self.answer_count,
+            crate::errors::CardMarginError::NoSuchAnswer
+        );
+        self.answers
+            .get_mut(index as usize)
+            .ok_or_else(|| error!(crate::errors::CardMarginError::NoSuchAnswer))
+    }
+}

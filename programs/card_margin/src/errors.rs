@@ -172,4 +172,74 @@ pub enum CardMarginError {
     PayerNotPlainWallet,
     #[msg("A stranger's Settle must be paid by its caller")]
     PayerNotCaller,
+    #[msg("The signer is not the split's Kasor server")]
+    NotSplitServer,
+    #[msg("A split has from 2 to 6 answers")]
+    AnswerCountOutOfBounds,
+    #[msg("The pot is above the largest a split may hold")]
+    PotAboveMax,
+    #[msg("The split has no such answer")]
+    NoSuchAnswer,
+    #[msg("The split id is not the next one")]
+    WrongSplitId,
+    #[msg("Another Player already holds that answer")]
+    AnswerTaken,
+    #[msg("The Player already holds an answer in this split")]
+    AlreadyHoldsAnswer,
+    #[msg("The price is not the one recorded for that answer")]
+    PriceMismatch,
+    #[msg("The split no longer takes Players")]
+    JoinClosed,
+    #[msg("Only an open split held by its opener alone can be cancelled")]
+    SplitNotCancellable,
+    #[msg("Stakes cannot be refunded now")]
+    RefundNotOpen,
+    #[msg("That stake has already been refunded")]
+    AlreadyRefunded,
+    #[msg("The account is not the holder of that answer")]
+    NotTheHolder,
+    #[msg("Nobody holds that answer")]
+    AnswerNotHeld,
+    #[msg("The pack message is not exactly a Collector Crypt pack payment")]
+    PackMalformed,
+    #[msg("Every answer must be held before the pack is bought")]
+    SplitNotFull,
+    #[msg("The time to buy this split's pack has passed")]
+    BuyClosed,
+    #[msg("The pack's reservation has expired")]
+    ReservationExpired,
+    #[msg("Paying for this pack would put more USDC in flight than the cap allows")]
+    InFlightCapReached,
+    #[msg("The pack message is not signed by Collector Crypt's pack signer")]
+    NotCcSigned,
+    #[msg("The pack was not asked for by this split, or is not paid from its escrow")]
+    PackNotForSplit,
+    #[msg("The pack is not paid to this split's Collector Crypt treasury")]
+    PackWrongTreasury,
+    #[msg("The pack's price is not the split's pot")]
+    PackAmountMismatch,
+    #[msg("The transaction's memo is not the pack's memo")]
+    MemoMismatch,
+    #[msg("The pack payment's transaction holds an instruction it may not")]
+    UnexpectedInstruction,
+    #[msg("This instruction must be called directly by the transaction")]
+    NotTopLevel,
+    #[msg("A value question's bounds must start at zero and rise")]
+    BadBounds,
+    #[msg("The split's pack has not been paid for")]
+    SplitNotPaid,
+    #[msg("The time to confirm this split's Card has passed")]
+    DecideClosed,
+    #[msg("The split does not hold that Card")]
+    CardNotHeldBySplit,
+    #[msg("A value question needs Collector Crypt's Quote for the Card")]
+    QuoteRequired,
+    #[msg("The Quote puts the Card in another answer")]
+    AnswerOutOfRange,
+    #[msg("The split cannot be reimbursed now")]
+    ReimburseNotOpen,
+    #[msg("Only a reimbursed split may release a Card that arrived late")]
+    NoLateCard,
+    #[msg("The split still owes a stake or holds a Card")]
+    SplitNotClosable,
 }

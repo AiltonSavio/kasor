@@ -58,17 +58,23 @@ type Running = {
 const KEY = Symbol.for("kasor.purchases");
 const slot = globalThis as unknown as { [KEY]?: Running };
 
-function alertLine(event: string, detail: Record<string, unknown> = {}) {
-  console.error(JSON.stringify({ level: "error", msg: "purchase-alert", event, ...detail }));
-  const url = process.env.ALERT_WEBHOOK_URL;
-  if (!url?.startsWith("https://")) return;
-  void fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text: `Kasor purchase alert: ${event} ${JSON.stringify(detail)}` }),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => undefined);
+/** An alert for one lane: a log line, and a message to `ALERT_WEBHOOK_URL` when it is set. */
+export function alertTo(lane: string) {
+  const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
+  return (event: string, detail: Record<string, unknown> = {}) => {
+    console.error(json({ level: "error", msg: `${lane}-alert`, event, ...detail }));
+    const url = process.env.ALERT_WEBHOOK_URL;
+    if (!url?.startsWith("https://")) return;
+    void fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: json({ text: `Kasor ${lane} alert: ${event} ${json(detail)}` }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => undefined);
+  };
 }
+
+const alertLine = alertTo("purchase");
 
 /** A checked copy of the whole file, rows still in the write-ahead log included; the oldest beyond 24 is removed. */
 export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): string {

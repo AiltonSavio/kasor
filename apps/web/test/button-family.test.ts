@@ -199,6 +199,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "an outcome key of a bet, coloured by its tone",
   },
+  "components/SplitPanel.tsx split-answer": {
+    count: 1,
+    reason: "an answer key of a Pack Split, its price and odds in columns, like a bet's outcome key",
+  },
   "components/Receipt.tsx rcpt-name": {
     count: 1,
     reason: "a name in the receipt that opens to its full text; looks like text",

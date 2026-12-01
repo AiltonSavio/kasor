@@ -1,0 +1,2548 @@
+{
+ "source": "https://gacha.collectorcrypt.com/api/getAllWinners?packType=pokemon_50&count=200, read 2026-12-01; the first 25 pulls",
+ "pulls": [
+  {
+   "insuredValue": 71,
+   "prize_tier": 3,
+   "name": "2026 #091 Xerneas PSA 9 Cri EN-C",
+   "attributes": [
+    {
+     "value": "2026081313C223480",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "091",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2026",
+     "trait_type": "Year"
+    },
+    {
+     "value": "71",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "S3KMXJPJ",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "161814636",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "MINT 9",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Cri EN-Chaos Rising",
+     "trait_type": "Set"
+    },
+    {
+     "value": "d769e669392ae230f0d643ae5dda51c14b6eff01",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "d769e669392ae230f0d643ae5dda51c14b6eff01",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g9",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Xerneas",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2026 Pokemon Cri EN-Chaos Rising Xerneas Illustration Rare 091",
+     "trait_type": "Description"
+    },
+    {
+     "value": "16083887",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2026/pokemon-cri-en-chaos-rising/339974",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Illustration Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 225,
+   "prize_tier": 2,
+   "name": "2016 #XY123 Full Art/Venusaur EX",
+   "attributes": [
+    {
+     "value": "202509294C53099",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "XY123",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2016",
+     "trait_type": "Year"
+    },
+    {
+     "value": "225",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "PWCC",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "PWCC, PWCC Vault: Collector Crypt #732795, 7560 SW Durham Rd, Tigard, OR 97224",
+     "trait_type": "Location"
+    },
+    {
+     "value": "9108fbc0-9b17-11f0-b475-0607c4756271",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "4162637005",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "CGC",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "NEAR MINT 7",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "7",
+     "trait_type": "GradeNum"
+    },
+    {
+     "value": "Black Star Promos - XY - English",
+     "trait_type": "Set"
+    },
+    {
+     "value": "db7ecad683b2c1d185c5464d49068d46d33ccd09",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "fd0af01472782a015ce57ab808a1e65d1e39497c",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g7",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Venusaur EX",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2016 Black Star Promos - XY - English Venusaur EX Venusaur EX Red & Blue Collection (Holo) XY123",
+     "trait_type": "Description"
+    },
+    {
+     "value": "https://www.cgccards.com/population-report/tcg/pok\u00e9mon/2/promotional/839/black-star-promos---xy---english/13689/",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Venusaur EX Red & Blue Collection (Holo)",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 42,
+   "prize_tier": 4,
+   "name": "2021 #NA Pikachu V-Union PSA 8 S",
+   "attributes": [
+    {
+     "value": "2026101854C301024",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2021",
+     "trait_type": "Year"
+    },
+    {
+     "value": "42",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "HV TABLE",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "158668110",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "NM-MT 8",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Swsh Black Star Promo",
+     "trait_type": "Set"
+    },
+    {
+     "value": "8899a115343a432c6d6fc50997f220972936389f",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "8899a115343a432c6d6fc50997f220972936389f",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g8",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Pikachu V-Union",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2021 Pokemon Swsh Black Star Promo Pikachu V-Union Celebrations Collection-Jumbo",
+     "trait_type": "Description"
+    },
+    {
+     "value": "6270736",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2021/pokemon-swsh-black-star-promo/188712",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Celebrations Collection-Jumbo",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 35,
+   "prize_tier": 4,
+   "name": "2021 #212 Full Art/Oranguru PSA ",
+   "attributes": [
+    {
+     "value": "2026102457C313291",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "212",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2021",
+     "trait_type": "Year"
+    },
+    {
+     "value": "35",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "HQG4X9Q9",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "170028711",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese Sword & Shield Vmax Climax",
+     "trait_type": "Set"
+    },
+    {
+     "value": "5dba676048e78400f23bca2ad581c29c59a8d8e1",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "5dba676048e78400f23bca2ad581c29c59a8d8e1",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Full Art/Oranguru",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2021 Pokemon Japanese Sword & Shield Vmax Climax Full Art/Oranguru 212",
+     "trait_type": "Description"
+    },
+    {
+     "value": "6192674",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2021/pokemon-japanese-sword-shield-vmax-climax/204428",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Base",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 715,
+   "prize_tier": 1,
+   "name": "2023 #347 Mew EX PSA 10 Japanese",
+   "attributes": [
+    {
+     "value": "2026102747C316488",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "347",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2023",
+     "trait_type": "Year"
+    },
+    {
+     "value": "715",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "AG4PDJDU",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "87982707",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese Sv4a-Shiny Treasure EX",
+     "trait_type": "Set"
+    },
+    {
+     "value": "f742ae3c6fb8a52d6ea0784b282fda4a62047e17",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "f742ae3c6fb8a52d6ea0784b282fda4a62047e17",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Mew EX",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2023 Pokemon Japanese Sv4a-Shiny Treasure EX Mew EX Special Art Rare 347",
+     "trait_type": "Description"
+    },
+    {
+     "value": "10041062",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2023/pokemon-japanese-sv4a-shiny-treasure-ex/255404",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Special Art Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 41,
+   "prize_tier": 4,
+   "name": "2023 #193 Plusle PSA 9 Par EN-Pa",
+   "attributes": [
+    {
+     "value": "2026081625C225423",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "193",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2023",
+     "trait_type": "Year"
+    },
+    {
+     "value": "41",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "82JYRSVS",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "133541771",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "MINT 9",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Par EN-Paradox Rift",
+     "trait_type": "Set"
+    },
+    {
+     "value": "6050613ed89bf143c84f6471b0b3b17d336f4ed2",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "6050613ed89bf143c84f6471b0b3b17d336f4ed2",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g9",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Plusle",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2023 Pokemon Par EN-Paradox Rift Plusle Illustration Rare 193",
+     "trait_type": "Description"
+    },
+    {
+     "value": "9875030",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2023/pokemon-par-en-paradox-rift/252284",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Illustration Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 72,
+   "prize_tier": 3,
+   "name": "2026 #100 Meowth EX PSA 10 Japan",
+   "attributes": [
+    {
+     "value": "2026090234C236638",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "100",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2026",
+     "trait_type": "Year"
+    },
+    {
+     "value": "72",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "4R9D2KUC",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "166179864",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese M3-Nullifying Zero",
+     "trait_type": "Set"
+    },
+    {
+     "value": "8a167b4910c842131fe45e202c27f6af27b294b7",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "8a167b4910c842131fe45e202c27f6af27b294b7",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Meowth EX",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2026 Pokemon Japanese M3-Nullifying Zero Meowth EX Super Rare 100",
+     "trait_type": "Description"
+    },
+    {
+     "value": "15251313",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2026/pokemon-japanese-m3-nullifying-zero/329234",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Super Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 35,
+   "prize_tier": 4,
+   "name": "2024 Pokemon Japanese Frienda Pr",
+   "attributes": [
+    {
+     "value": "2026071610C200949",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "P",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2024",
+     "trait_type": "Year"
+    },
+    {
+     "value": "35",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "PWCC",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "PWCC, PWCC Vault: Collector Crypt #732795, 7560 SW Durham Rd, Tigard, OR 97224",
+     "trait_type": "Location"
+    },
+    {
+     "value": "fanatics06823",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "6138874017",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "CGC",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "PRISTINE 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pok\u00e9mon Frienda Promos - Japanese",
+     "trait_type": "Set"
+    },
+    {
+     "value": "65614ab203c757da9e6e451df687fe20944733e1",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "g10pristine",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Ho-Oh",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2024 Pok\u00e9mon Frienda Promos - Japanese Ho-Oh 7-Eleven Special P",
+     "trait_type": "Description"
+    },
+    {
+     "value": "https://www.cgccards.com/population-report/non-sports-cards/other-pok\u00e9mon-cards/50/all/155/pok\u00e9mon-frienda-promos---japanese/5243/",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "7-Eleven Special",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 60,
+   "prize_tier": 3,
+   "name": "2024 #029 Rayquaza-Holo PSA 9 Sw",
+   "attributes": [
+    {
+     "value": "202604163C120235",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "29",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2024",
+     "trait_type": "Year"
+    },
+    {
+     "value": "60",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "6SU7KN7Y",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "104098286",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "MINT 9",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Swsh Black Star Promo",
+     "trait_type": "Set"
+    },
+    {
+     "value": "5554e133565054a878a0cd58704f6e5675a69751",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "g9",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Rayquaza-Holo",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2024 Pokemon Swsh Black Star Promo Rayquaza-Holo Crown Zenith Premium Collection Sea & Sky 029",
+     "trait_type": "Description"
+    },
+    {
+     "value": "12232995",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2024/pokemon-swsh-black-star-promo/286455",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Crown Zenith Premium Collection Sea & Sky",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 36,
+   "prize_tier": 4,
+   "name": "2025 #109 Team Rocket's Meowth P",
+   "attributes": [
+    {
+     "value": "2026101026C285463",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "109",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2025",
+     "trait_type": "Year"
+    },
+    {
+     "value": "36",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "5428FV3C",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "162998098",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese SV10-Glory of Team Rocket",
+     "trait_type": "Set"
+    },
+    {
+     "value": "17c2b30037e111150996dff1f68f4ae76c80d17d",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "17c2b30037e111150996dff1f68f4ae76c80d17d",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Team Rocket's Meowth",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2025 Pokemon Japanese SV10-Glory of Team Rocket Team Rocket's Meowth Art Rare 109",
+     "trait_type": "Description"
+    },
+    {
+     "value": "13312876",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2025/pokemon-japanese-sv10-glory-of-team-rocket/301192",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Art Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 54,
+   "prize_tier": 4,
+   "name": "2000 #21 Donphan CGC 10 Neo Gene",
+   "attributes": [
+    {
+     "value": "202508313C30988",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "21",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2000",
+     "trait_type": "Year"
+    },
+    {
+     "value": "54",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "PWCC",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "PWCC, PWCC Vault: Collector Crypt #732795, 7560 SW Durham Rd, Tigard, OR 97224",
+     "trait_type": "Location"
+    },
+    {
+     "value": "3c39ef20-84d1-11f0-a2ea-0a58a9feac02",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "3864501251",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "CGC",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM MINT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Neo Genesis - 1st Edition - English",
+     "trait_type": "Set"
+    },
+    {
+     "value": "0c5da89d442f5636d34aa141c71fad50df4824a3",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "6a6e8a21f70fbef9067f2c75a2f3eef42924a3b2",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Donphan",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2000 Neo Genesis - 1st Edition - English Donphan Rare 21/111",
+     "trait_type": "Description"
+    },
+    {
+     "value": "https://www.cgccards.com/population-report/tcg/pok\u00e9mon/2/neo/744/neo-genesis---1st-edition---english/13796/",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Rare",
+     "trait_type": "Subset"
+    }
+   ]
+  },
+  {
+   "insuredValue": 42,
+   "prize_tier": 4,
+   "name": "2022 #262 Full Art/Charizard Vst",
+   "attributes": [
+    {
+     "value": "2026100738C278072",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "262",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2022",
+     "trait_type": "Year"
+    },
+    {
+     "value": "42",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "6AX38XDJ",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "164420641",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "EX-MT 6",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Swsh Black Star Promo",
+     "trait_type": "Set"
+    },
+    {
+     "value": "5674ee85134689b823ca82b012125b0a3e63f65d",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "5674ee85134689b823ca82b012125b0a3e63f65d",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g6",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Full Art/Charizard Vstar",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2022 Pokemon Swsh Black Star Promo Full Art/Charizard Vstar Sword & Shield Ultra-Premium Collection-Charizard 262",
+     "trait_type": "Description"
+    },
+    {
+     "value": "7622840",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2022/pokemon-swsh-black-star-promo/208600",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Sword & Shield Ultra-Premium Collection-Charizard",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 35,
+   "prize_tier": 4,
+   "name": "2025 #158 Gloom PSA 10 Simplifie",
+   "attributes": [
+    {
+     "value": "2026112653C386166",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "158",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2025",
+     "trait_type": "Year"
+    },
+    {
+     "value": "35",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "39EN3S3R",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "168821855",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Simplified Chinese 151 C-Collection 151",
+     "trait_type": "Set"
+    },
+    {
+     "value": "51163248d507e00361f6802f3a6153ff8acfdbdc",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "51163248d507e00361f6802f3a6153ff8acfdbdc",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Gloom",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2025 Pokemon Simplified Chinese 151 C-Collection 151 Gloom S 158",
+     "trait_type": "Description"
+    },
+    {
+     "value": "13106986",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2025/pokemon-simplified-chinese-151-c-collection-151/294021",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "S",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 55,
+   "prize_tier": 4,
+   "name": "2025 #216 Team Rocket's Nidoking",
+   "attributes": [
+    {
+     "value": "2025110436C70968",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "216",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2025",
+     "trait_type": "Year"
+    },
+    {
+     "value": "55",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "PWCC",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "PWCC, PWCC Vault: Collector Crypt #732795, 7560 SW Durham Rd, Tigard, OR 97224",
+     "trait_type": "Location"
+    },
+    {
+     "value": "47b3a152-b668-11f0-8001-0a58a9feac02",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "118497269",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Dri EN-Destined Rivals",
+     "trait_type": "Set"
+    },
+    {
+     "value": "42cc8d1782c07dc766d02217ec9b82490c9b82f6",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "42cc8d1782c07dc766d02217ec9b82490c9b82f6",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Team Rocket's Nidoking EX",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2025 Pokemon Dri EN-Destined Rivals Team Rocket's Nidoking EX Ultra Rare 216",
+     "trait_type": "Description"
+    },
+    {
+     "value": "13536675",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2025/pokemon-dri-en-destined-rivals/303820",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Ultra Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 60,
+   "prize_tier": 3,
+   "name": "1999 #14 Raichu CGC 8.5 Fossil -",
+   "attributes": [
+    {
+     "value": "2026110836C328144",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "14",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "1999",
+     "trait_type": "Year"
+    },
+    {
+     "value": "60",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "8H76SQUZ",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "4299199120",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "CGC",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "NM/MINT+ 8.5",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Fossil - Unlimited - English",
+     "trait_type": "Set"
+    },
+    {
+     "value": "08d1667d043c1da5a75d6b74b5114b58afa003ee",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "3102e5ef7eed2091278654513ba5b3e39b4480d4",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g8_5",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Raichu",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "1999 Fossil - Unlimited - English Raichu Rare Holo 14/62",
+     "trait_type": "Description"
+    },
+    {
+     "value": "https://www.cgccards.com/population-report/tcg/pok\u00e9mon/2/original series/1014/fossil---unlimited---english/15793/",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Rare",
+     "trait_type": "Subset"
+    },
+    {
+     "value": "Holo",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 60,
+   "prize_tier": 3,
+   "name": "2000 #9 Dark Hypno-Holo 1st Edit",
+   "attributes": [
+    {
+     "value": "202611133C333479",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "9",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2000",
+     "trait_type": "Year"
+    },
+    {
+     "value": "60",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "P7P3HXC6",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "142196435",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "EX 5",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Rocket",
+     "trait_type": "Set"
+    },
+    {
+     "value": "48462369e73f53f556d5b327f43704bcd2f8cf4b",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "48462369e73f53f556d5b327f43704bcd2f8cf4b",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g5",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Dark Hypno-Holo",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2000 Pokemon Rocket Dark Hypno-Holo 1st Edition 9",
+     "trait_type": "Description"
+    },
+    {
+     "value": "527168",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2000/pokemon-rocket/61534",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "1st Edition",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 45,
+   "prize_tier": 4,
+   "name": "2026 #033 Mega Lucario ex CGC 10",
+   "attributes": [
+    {
+     "value": "2026100549C275464",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "033",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2026",
+     "trait_type": "Year"
+    },
+    {
+     "value": "45",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "JSF4DG6A",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "6176837049",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "CGC",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "PRISTINE 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Black Star Promos - Mega Evolution MEP EN - English",
+     "trait_type": "Set"
+    },
+    {
+     "value": "6a1563722a171d8b5f8afd02dc3e532839dd0519",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "0ea17720644d2c6da4f1b31ba7281a2bcd51883a",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10pristine",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Mega Lucario ex",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2026 Black Star Promos - Mega Evolution MEP EN - English Mega Lucario ex Ascended Heroes Premium Poster Collection (Holo) 033",
+     "trait_type": "Description"
+    },
+    {
+     "value": "https://www.cgccards.com/population-report/tcg/pok\u00e9mon/2/promotional/839/black-star-promos---mega-evolution-mep-en---english/34142/",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Ascended Heroes Premium Poster Collection (Holo)",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 110,
+   "prize_tier": 2,
+   "name": "2016 #125 Full Art/Alakazam EX C",
+   "attributes": [
+    {
+     "value": "2025102747C67161",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "125",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2016",
+     "trait_type": "Year"
+    },
+    {
+     "value": "110",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "PWCC",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "PWCC, PWCC Vault: Collector Crypt #732795, 7560 SW Durham Rd, Tigard, OR 97224",
+     "trait_type": "Location"
+    },
+    {
+     "value": "ea9881fc-b0e7-11f0-8ff2-0a1388399019",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "6066556094",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "CGC",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "EX/NM+ 6.5",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "6.5",
+     "trait_type": "GradeNum"
+    },
+    {
+     "value": "Fates Collide - English",
+     "trait_type": "Set"
+    },
+    {
+     "value": "b08eca57de0be7ba294059ea7438ea137365b6db",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "e52c2275f359b55dad1a056e25169e49cd654fda",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g6_5",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Alakazam EX",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2016 Fates Collide - English Alakazam EX Secret Rare Secret Rare Holo 125/124",
+     "trait_type": "Description"
+    },
+    {
+     "value": "https://www.cgccards.com/population-report/tcg/pok\u00e9mon/2/xy/929/fates-collide---english/17799/",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Secret Rare",
+     "trait_type": "Subset"
+    },
+    {
+     "value": "Secret Rare Holo",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 40,
+   "prize_tier": 4,
+   "name": "2025 #194 Misty's Lapras PSA 9 D",
+   "attributes": [
+    {
+     "value": "2026080643C221310",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "194",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2025",
+     "trait_type": "Year"
+    },
+    {
+     "value": "40",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "RMP98RZ7",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "158036044",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "MINT 9",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Dri EN-Destined Rivals",
+     "trait_type": "Set"
+    },
+    {
+     "value": "26e3fbf77a37537a59c4e36a29cc15037e43676c",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "26e3fbf77a37537a59c4e36a29cc15037e43676c",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g9",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Misty's Lapras",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2025 Pokemon Dri EN-Destined Rivals Misty's Lapras Illustration Rare 194",
+     "trait_type": "Description"
+    },
+    {
+     "value": "13536652",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2025/pokemon-dri-en-destined-rivals/303820",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Illustration Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 35,
+   "prize_tier": 4,
+   "name": "2025 #224 Mega Froslass EX PSA 1",
+   "attributes": [
+    {
+     "value": "202610125C292648",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "224",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2025",
+     "trait_type": "Year"
+    },
+    {
+     "value": "35",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "WES6JAZP",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "169442437",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese M2a-Mega Dream EX",
+     "trait_type": "Set"
+    },
+    {
+     "value": "43345675fdfc7d807127dde9153a625a097a7459",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "43345675fdfc7d807127dde9153a625a097a7459",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Mega Froslass EX",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2025 Pokemon Japanese M2a-Mega Dream EX Mega Froslass EX Mega Attack Rare 224",
+     "trait_type": "Description"
+    },
+    {
+     "value": "14955401",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2025/pokemon-japanese-m2a-mega-dream-ex/323965",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Mega Attack Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 35,
+   "prize_tier": 4,
+   "name": "2022 #194 Full Art/Altaria PSA 1",
+   "attributes": [
+    {
+     "value": "202611250C378033",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "194",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2022",
+     "trait_type": "Year"
+    },
+    {
+     "value": "35",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "XVCWRN3E",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "114978461",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese Sword & Shield Vstar Universe",
+     "trait_type": "Set"
+    },
+    {
+     "value": "6da0823b8df7ee07b926b3f760681026d9857e3e",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "6da0823b8df7ee07b926b3f760681026d9857e3e",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Full Art/Altaria",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2022 Pokemon Japanese Sword & Shield Vstar Universe Full Art/Altaria 194",
+     "trait_type": "Description"
+    },
+    {
+     "value": "7922294",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2022/pokemon-japanese-sword-shield-vstar-universe/225772",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Base",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 39,
+   "prize_tier": 4,
+   "name": "2025 #203 Togekiss PSA 10 Japane",
+   "attributes": [
+    {
+     "value": "2026102440C312286",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "203",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2025",
+     "trait_type": "Year"
+    },
+    {
+     "value": "39",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "4PNR8NBS",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "146779933",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese M2a-Mega Dream EX",
+     "trait_type": "Set"
+    },
+    {
+     "value": "e91344b5e99877e7dcbdb970d611e7413ea88bb0",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "e91344b5e99877e7dcbdb970d611e7413ea88bb0",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Togekiss",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2025 Pokemon Japanese M2a-Mega Dream EX Togekiss Art Rare 203",
+     "trait_type": "Description"
+    },
+    {
+     "value": "14955306",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2025/pokemon-japanese-m2a-mega-dream-ex/323965",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Art Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 38,
+   "prize_tier": 4,
+   "name": "2025 #017 Sprigatito PSA 10 Japa",
+   "attributes": [
+    {
+     "value": "2026090254C238778",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "017",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2025",
+     "trait_type": "Year"
+    },
+    {
+     "value": "38",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "XM398JTA",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "136602121",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese M-P Promo",
+     "trait_type": "Set"
+    },
+    {
+     "value": "5fba6074ecc7ac064c390785aabee0723a7f7cd2",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "5fba6074ecc7ac064c390785aabee0723a7f7cd2",
+     "trait_type": "Gemrate Universal Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Sprigatito",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2025 Pokemon Japanese M-P Promo Sprigatito McDonald's 017",
+     "trait_type": "Description"
+    },
+    {
+     "value": "14234344",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2025/pokemon-japanese-m-p-promo/312898",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "McDonald's",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 30,
+   "prize_tier": 4,
+   "name": "2026 #093 Sliggoo PSA 10 Japanes",
+   "attributes": [
+    {
+     "value": "2026100719C279281",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "093",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2026",
+     "trait_type": "Year"
+    },
+    {
+     "value": "30",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "8CME3NKY",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "169936616",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "PSA",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "GEM-MT 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Pokemon Japanese M4-Ninja Spinner",
+     "trait_type": "Set"
+    },
+    {
+     "value": "9aa66a77705465986762259fac7fe1df3c9ce046",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "g10",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Sliggoo",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2026 Pokemon Japanese M4-Ninja Spinner Sliggoo Art Rare 093",
+     "trait_type": "Description"
+    },
+    {
+     "value": "15588571",
+     "trait_type": "Spec Id"
+    },
+    {
+     "value": "https://www.psacard.com/pop/tcg-cards/2026/pokemon-japanese-m4-ninja-spinner/333874",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Art Rare",
+     "trait_type": "Parallel"
+    }
+   ]
+  },
+  {
+   "insuredValue": 49,
+   "prize_tier": 4,
+   "name": "2023 #287 Paldean Wooper CGC 10 ",
+   "attributes": [
+    {
+     "value": "202611250C378062",
+     "trait_type": "Collector Crypt ID"
+    },
+    {
+     "value": "287",
+     "trait_type": "Serial Number"
+    },
+    {
+     "value": "Card",
+     "trait_type": "Type"
+    },
+    {
+     "value": "Pokemon",
+     "trait_type": "Category"
+    },
+    {
+     "value": "Valid",
+     "trait_type": "Status"
+    },
+    {
+     "value": "2023",
+     "trait_type": "Year"
+    },
+    {
+     "value": "49",
+     "trait_type": "Insured Value"
+    },
+    {
+     "value": "OmniVault",
+     "trait_type": "Vault"
+    },
+    {
+     "value": "",
+     "trait_type": "Location"
+    },
+    {
+     "value": "XVCWRN3E",
+     "trait_type": "Vault ID"
+    },
+    {
+     "value": "6039981010",
+     "trait_type": "Grading ID"
+    },
+    {
+     "value": "CGC",
+     "trait_type": "Grading Company"
+    },
+    {
+     "value": "false",
+     "trait_type": "Autographed"
+    },
+    {
+     "value": "PRISTINE 10",
+     "trait_type": "The Grade"
+    },
+    {
+     "value": "true",
+     "trait_type": "Authenticated"
+    },
+    {
+     "value": "Shiny Treasure ex - sv4a - Japanese",
+     "trait_type": "Set"
+    },
+    {
+     "value": "9c85f6345f7ed56b5e16560bfca758ffabfcec48",
+     "trait_type": "Gemrate Id"
+    },
+    {
+     "value": "g10pristine",
+     "trait_type": "Gemrate Grade"
+    },
+    {
+     "value": "Paldean Wooper",
+     "trait_type": "Card Name"
+    },
+    {
+     "value": "2023 Shiny Treasure ex - sv4a - Japanese Paldean Wooper Shiny Rare Holo 287/190",
+     "trait_type": "Description"
+    },
+    {
+     "value": "https://www.cgccards.com/population-report/tcg/pok\u00e9mon/2/scarlet and violet/842/shiny-treasure-ex---sv4a---japanese/20808/",
+     "trait_type": "Set Url"
+    },
+    {
+     "value": "Shiny Rare Holo",
+     "trait_type": "Parallel"
+    }
+   ]
+  }
+ ]
+}

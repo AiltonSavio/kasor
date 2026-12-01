@@ -8942,3 +8942,332 @@ html[data-unpinned] .rcpt-screen .actions {
     margin-top: 10px;
   }
 }
+
+/* Pack Split (ticket 77): the pack page's Split tab (mockup 1A), a split's seats (2A) and its reveal (3A) */
+.pack-mode {
+  width: min(100%, 400px);
+  margin: 8px 0 4px;
+}
+
+.pack-page-main.splitting .pack-stage {
+  --art-w: clamp(110px, 40vw, 190px);
+  margin-bottom: 4px;
+}
+
+.split-panel {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 440px);
+  text-align: left;
+}
+
+.split-loading {
+  min-height: 320px;
+}
+
+.split-questions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* the chips are Button chips; a question reads in the display serif at a size a phone can read */
+.split-questions > .split-question {
+  min-height: 54px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.1;
+  white-space: normal;
+}
+
+.split-joining {
+  margin: 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.split-answers {
+  display: grid;
+  gap: 10px;
+}
+
+.split-answer {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 0 18px;
+  border: 1px solid rgb(232 241 250 / 0.16);
+  border-radius: var(--radius-button);
+  background: var(--charcoal);
+  color: var(--ice);
+  text-align: left;
+  cursor: pointer;
+}
+
+.split-answer.on {
+  border-color: var(--brass-pale);
+  background: rgb(230 201 138 / 0.14);
+}
+
+.split-answer.taken {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.split-check {
+  grid-column: 1;
+  color: var(--brass-pale);
+}
+
+.split-answer-label {
+  grid-column: 2;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.split-answer-price {
+  font-weight: 700;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+.split-answer-odds {
+  min-width: 48px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline);
+  color: var(--steel);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.split-pay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.split-pay-label {
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.split-pay-wallet {
+  display: inline-flex;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: var(--radius-button);
+  background: var(--brass-pale);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.split-pay-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.split-take {
+  width: 100%;
+}
+
+.split-rule {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid rgb(201 165 92 / 0.5);
+  font-size: 15px;
+}
+
+.split-page {
+  display: grid;
+  gap: 12px;
+  width: min(100% - 2 * var(--gutter), 440px);
+  margin: 0 auto;
+  padding: 8px 0 40px;
+}
+
+.split-pack-name {
+  margin: 0;
+  color: var(--steel);
+  font-size: 17px;
+}
+
+.split-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(36px, 10vw, 52px);
+  line-height: 1.02;
+  color: var(--ivory);
+}
+
+.split-status {
+  margin: 0 0 6px;
+  color: var(--steel);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
+
+.split-seats {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.split-seat {
+  flex: 0 1 calc(50% - 7px);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border: 1px solid rgb(232 241 250 / 0.16);
+  border-radius: 14px;
+  background: var(--glass);
+  text-align: center;
+}
+
+.split-seat.mine {
+  border-color: var(--brass);
+  box-shadow: 0 0 18px rgb(201 165 92 / 0.18);
+}
+
+.split-seat-label {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.05;
+  color: var(--ivory);
+}
+
+.split-seat-holder {
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.split-seat.mine .split-seat-holder {
+  color: var(--brass-pale);
+}
+
+.split-seat-price {
+  color: var(--brass-pale);
+  font-weight: 700;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.split-stage {
+  display: grid;
+  place-items: center;
+  height: 280px;
+}
+
+.split-pack-art {
+  width: 150px;
+}
+
+.split-invite {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.split-steps {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 0;
+  padding: 0 0 0 28px;
+  color: #c9d6e2;
+  list-style: none;
+}
+
+.split-step {
+  position: relative;
+}
+
+.split-step::before {
+  content: "";
+  position: absolute;
+  left: -24px;
+  top: 0.35em;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.split-step.now::before,
+.split-step.done::before {
+  background: var(--brass-pale);
+}
+
+.split-step.now {
+  color: var(--ivory);
+}
+
+.split-money-back {
+  margin: 6px 0 0;
+  color: var(--ivory);
+  font-size: 17px;
+}
+
+.split-reveal {
+  display: grid;
+  place-items: center;
+  min-height: 420px;
+}
+
+.split-reveal-card {
+  width: min(72vw, 300px);
+}
+
+.split-truth {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  color: var(--steel);
+  font-size: 17px;
+}
+
+.split-truth-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--hairline);
+  color: var(--brass-pale);
+}
+
+.split-verdict {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(56px, 16vw, 84px);
+  line-height: 1;
+  text-align: center;
+  color: var(--ivory);
+}
+
+.split-card-name {
+  margin: 0;
+  color: var(--steel);
+  text-align: center;
+}
+
+.split-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.split-questions,
+.split-answers {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

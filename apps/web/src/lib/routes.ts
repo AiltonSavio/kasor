@@ -6,6 +6,8 @@ export const TERMS = "/terms";
 export const PREDICTIONS = "/predictions";
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
+/** A Pack Split's own screen: the seats while it fills, then the Card. A shared link opens it. */
+export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 /** A bet's own screen: it is found by the Card and the Loan it was placed with, and outlives both. */
 export const betPath = (bet: { card: string; loanNumber: bigint }) =>
   `/bets/${encodeURIComponent(bet.card)}/${bet.loanNumber}`;
@@ -18,6 +20,7 @@ export type Route =
   | { name: "ticket"; card: string }
   | { name: "bet"; card: string; loanNumber: bigint }
   | { name: "terms" }
+  | { name: "split"; split: string }
   | { name: "predictions" }
   | { name: "unknown" };
 
@@ -34,6 +37,7 @@ export function parseRoute(path: string): Route {
   if (first === "cards" && second && third === "trade" && parts.length === 3)
     return { name: "ticket", card: second };
   if (first === "packs" && second && parts.length === 2) return { name: "pack", code: second };
+  if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
   if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
     return { name: "bet", card: second, loanNumber: BigInt(third) };
   return { name: "unknown" };

@@ -71,6 +71,26 @@ pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
 }
 
 fn parse_ed25519_data_checked(data: &[u8]) -> std::result::Result<Ed25519Fields, CardMarginError> {
+    let (public_key, message) = ed25519_signed_checked(data, Some(MESSAGE_LEN))?;
+    Ok(Ed25519Fields {
+        public_key,
+        message: message
+            .try_into()
+            .map_err(|_| CardMarginError::Ed25519OutOfBounds)?,
+    })
+}
+
+/// The public key and the message, of any length, that an Ed25519 verification instruction verified: exactly one
+/// signature, with its signature, key and message all inside the instruction itself.
+pub fn ed25519_signed(data: &[u8]) -> Result<([u8; PUBLIC_KEY_LEN], &[u8])> {
+    ed25519_signed_checked(data, None).map_err(Into::into)
+}
+
+/// `expected_len`, when given, is checked before anything is read past the offsets.
+fn ed25519_signed_checked(
+    data: &[u8],
+    expected_len: Option<usize>,
+) -> std::result::Result<([u8; PUBLIC_KEY_LEN], &[u8]), CardMarginError> {
     if data.len() < OFFSETS_START + OFFSETS_LEN {
         return Err(CardMarginError::Ed25519OutOfBounds);
     }
@@ -97,7 +117,7 @@ fn parse_ed25519_data_checked(data: &[u8]) -> std::result::Result<Ed25519Fields,
     if [signature_ix, public_key_ix, message_ix] != [THIS_INSTRUCTION; 3] {
         return Err(CardMarginError::Ed25519ReferencesAnotherInstruction);
     }
-    if message_size as usize != MESSAGE_LEN {
+    if expected_len.is_some_and(|len| len != message_size as usize) {
         return Err(CardMarginError::Ed25519WrongMessageSize);
     }
     let slice = |offset: u16, len: usize| {
@@ -109,14 +129,10 @@ fn parse_ed25519_data_checked(data: &[u8]) -> std::result::Result<Ed25519Fields,
             .ok_or(CardMarginError::Ed25519OutOfBounds)
     };
     slice(signature_offset, SIGNATURE_LEN)?;
-    Ok(Ed25519Fields {
-        public_key: slice(public_key_offset, PUBLIC_KEY_LEN)?
-            .try_into()
-            .map_err(|_| CardMarginError::Ed25519OutOfBounds)?,
-        message: slice(message_offset, MESSAGE_LEN)?
-            .try_into()
-            .map_err(|_| CardMarginError::Ed25519OutOfBounds)?,
-    })
+    let public_key = slice(public_key_offset, PUBLIC_KEY_LEN)?
+        .try_into()
+        .map_err(|_| CardMarginError::Ed25519OutOfBounds)?;
+    Ok((public_key, slice(message_offset, message_size as usize)?))
 }
 
 /// The quote signer's key in a `cc_buyback` policy account, after checking the account's owner, length and discriminator.
