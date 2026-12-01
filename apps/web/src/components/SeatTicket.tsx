@@ -144,13 +144,20 @@ export function SeatTicket({
   const started = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: presses once, when the terms the split screen showed are read
   useEffect(() => {
-    if (!ready || started.current || pressedAt === undefined) return;
+    if (started.current || pressedAt === undefined) return;
+    // read and not borrowable (gone, taken, too little time): the press is let go and the ticket shows why
+    if (split !== undefined && problem !== undefined) {
+      started.current = true;
+      onPressUsed?.();
+      return;
+    }
+    if (!ready) return;
     started.current = true;
     // used once, whatever it finds: the ticket shown again (Back after a decline) waits for the Player's own press
     onPressUsed?.();
     // a price other than the one pressed for is shown, and waits for the Player's own press
     if (price === pressedAt) press();
-  }, [ready]);
+  }, [ready, problem, split]);
 
   return (
     <div className="ticket seat-ticket">

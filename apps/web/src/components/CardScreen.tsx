@@ -10,6 +10,7 @@ import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
+import { formatUsdc } from "@/lib/money";
 import { claimPress } from "@/lib/packSplit/seatPress";
 import { type Position, remembered } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
@@ -20,9 +21,11 @@ import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { readSalePayout } from "@/lib/soldOnChain";
 import { parseTicketSelection } from "@/lib/ticketAddress";
 import { fetchCardInfo } from "@/lib/useYours";
+import { startWait } from "@/lib/wait";
 import { CardBets } from "./BetReceipt";
 import { Button } from "./Button";
 import { CardData } from "./CardData";
+import { CardWait } from "./CardWait";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
@@ -52,14 +55,30 @@ export function CardScreen({ card }: { card: string }) {
   const { wallet, restoring } = useWallet();
   const [pressedAt, pressUsed] = useArrivalPress(card);
   return (
-    <CardForViewer
-      key={wallet?.address ?? "disconnected"}
-      card={card}
-      viewer={wallet?.address}
-      restoring={restoring}
-      pressedAt={pressedAt}
-      onPressUsed={pressUsed}
-    />
+    <>
+      <CardForViewer
+        key={wallet?.address ?? "disconnected"}
+        card={card}
+        viewer={wallet?.address}
+        restoring={restoring}
+        pressedAt={pressedAt}
+        onPressUsed={pressUsed}
+      />
+      {pressedAt !== undefined ? (
+        // ticket 77: Borrow & take lands straight on the borrow's wait; the Card's screen and its seat ticket load beneath and
+        // take over (the same wait) once the borrow starts, or show themselves when it cannot
+        <div className="arrival-wait">
+          <CardWait
+            state={startWait(false)}
+            kind="seat"
+            amount={formatUsdc(pressedAt)}
+            walletName={wallet?.name ?? ""}
+            card={{ address: card, name: "" }}
+            actions={[]}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -79,7 +98,8 @@ function useArrivalPress(card: string): [bigint | undefined, () => void] {
     const selection = trade ? parseTicketSelection(query) : undefined;
     setPressedAt(selection?.tab === "seat" ? claimPress(card, selection) : undefined);
   }, []);
-  return [pressedAt, () => setPressedAt(undefined)];
+  const used = useCallback(() => setPressedAt(undefined), []);
+  return [pressedAt, used];
 }
 
 function CardForViewer({
@@ -100,6 +120,10 @@ function CardForViewer({
   const router = useRouter();
   const [checkedForTicket, setCheckedForTicket] = useState(false);
   const [loaded, setLoadedNow] = useState<Loaded>();
+  // a press that this screen will not hand to a seat ticket (the Card is not the viewer's to borrow against here) is let go
+  useEffect(() => {
+    if (pressedAt !== undefined && loaded && (loaded.kind !== "owned" || !trade)) onPressUsed();
+  }, [pressedAt, loaded, trade, onPressUsed]);
   useScrollTopOnChange(loaded?.kind);
   const [failed, setFailed] = useState(false);
 

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { accentFor, type Pack } from "@/lib/packs";
 import { type Fact, fetchRipFacts, ripDetails } from "@/lib/ripDetails";
+import { tickerLine } from "@/lib/ticker";
+import { useMarketPrices } from "@/lib/useMarketPrices";
 import type { CardInfo } from "@/lib/useYours";
 import { Rip3D } from "./rip3d/Rip3D";
 
@@ -45,6 +47,24 @@ export function SplitRip({
   onDone: () => void;
 }) {
   const [facts, setFacts] = useState<Fact[]>();
+  // the Card bursts out only once its picture is decoded: the rip waits on its stage, never flying an empty slab
+  const url = info?.imageUrl;
+  const [pictureReady, setPictureReady] = useState<string>();
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    const image = new Image();
+    image.src = url;
+    image.decode().then(
+      () => live && setPictureReady(url),
+      () => live && setPictureReady(url),
+    );
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  // the tape around the Card prints the live prices, as a rip's does
+  const line = tickerLine(useMarketPrices());
   useEffect(() => {
     let live = true;
     void fetchRipFacts(card).then((f) => live && setFacts(f));
@@ -53,7 +73,7 @@ export function SplitRip({
     };
   }, [card]);
   const ripCard =
-    info && facts
+    info && facts && (!url || pictureReady === url)
       ? {
           name: info.name,
           imageUrl: info.imageUrl,
@@ -69,6 +89,7 @@ export function SplitRip({
       card={ripCard}
       expectImage={info?.imageUrl}
       getSlabRect={() => document.querySelector(".split-reveal-card")?.getBoundingClientRect()}
+      getTickerText={() => line}
       onHandOver={() => {
         markSeen(split);
         onHandOver();

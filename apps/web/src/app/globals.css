@@ -9212,6 +9212,8 @@ html[data-unpinned] .rcpt-screen .actions {
 
 .split-reveal-card {
   width: min(72vw, 300px);
+  /* the ticker ring crowns the slab: room above it, as on a Card's own screen, so the tape never crosses the header */
+  margin-top: calc(min(72vw, 300px) * 0.26);
 }
 
 .split-truth {
@@ -9664,31 +9666,31 @@ html[data-unpinned] .rcpt-screen .actions {
   .split-page-running .split-stage-block {
     grid-column: 1;
     grid-row: 1 / span 2;
-    display: grid;
-    grid-template-columns: 200px auto 200px;
-    justify-content: center;
-    align-items: center;
-    gap: 16px;
+    display: block;
   }
 
-  .split-page-running .split-seats {
-    position: relative;
-    z-index: 1;
-    flex-direction: column;
-    align-items: stretch;
+  .split-page-running .seat-orbit {
+    width: 100%;
+    max-width: none;
+    height: 640px;
+    margin-inline: 0;
   }
 
-  .split-page-running .split-seat {
-    flex: none;
+  .split-page-running .seat-orbit .split-seat {
+    width: 180px;
+    padding: 14px 10px;
   }
 
-  .split-page-running .split-stage {
-    width: 300px;
-    height: 520px;
+  .split-page-running .seat-orbit .split-seat-label {
+    font-size: 22px;
   }
 
-  .split-page-running .split-pack-art {
-    width: 210px;
+  .split-page-running .seat-orbit .split-seat-price {
+    font-size: 20px;
+  }
+
+  .split-page-running .seat-orbit .split-pack-art {
+    width: 170px;
   }
 
   .split-page-running .split-head,
@@ -9732,6 +9734,7 @@ html[data-unpinned] .rcpt-screen .actions {
 
   .split-page-result .split-reveal-card {
     width: 340px;
+    margin-top: calc(340px * 0.26);
   }
 
   .split-page-result .split-result {
@@ -9744,4 +9747,68 @@ html[data-unpinned] .rcpt-screen .actions {
     border-radius: 20px;
     background: var(--glass);
   }
+}
+
+/* ticket 77: Borrow & take lands on the borrow's wait at once, over the Card's screen loading beneath */
+.arrival-wait {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: auto;
+  background: var(--ground);
+}
+
+/* ticket 77: a split's seats circle its pack (SeatOrbit writes each seat's place every frame) */
+.seat-orbit {
+  position: relative;
+  /* on a phone the seats circle across the whole screen's width, so they pass beside the pack, not over it */
+  width: 100vw;
+  max-width: 100vw;
+  height: 470px;
+  margin-inline: calc(50% - 50vw);
+}
+
+/* the stage and the pack under every seat: the seats pass beside the pack, so depth is their size and light alone */
+.seat-orbit-pack {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.seat-orbit-pack .split-stage {
+  width: 100%;
+  height: 100%;
+}
+
+.seat-orbit .split-pack-art {
+  width: 118px;
+}
+
+.seat-orbit-seat {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  will-change: transform, opacity;
+}
+
+.seat-orbit .split-seat {
+  box-sizing: border-box;
+  width: 112px;
+  gap: 2px;
+  padding: 10px 8px;
+}
+
+.seat-orbit .split-seat-label {
+  font-size: 18px;
+}
+
+.seat-orbit .split-seat .split-seat-holder {
+  font-size: 13px;
+}
+
+.seat-orbit .split-seat-price {
+  font-size: 17px;
 }

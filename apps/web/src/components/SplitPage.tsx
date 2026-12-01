@@ -10,8 +10,9 @@ import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import type { CardInfo } from "@/lib/useYours";
 import { Button } from "./Button";
-import { CardImage } from "./CardImage";
+import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";
+import { SeatOrbit } from "./SeatOrbit";
 import { SiteHeader } from "./SiteHeader";
 import { SplitRip, splitRipSeen } from "./SplitRip";
 import { VaultStage } from "./VaultStage";
@@ -144,13 +145,17 @@ export function SplitPage({ split: address }: { split: string }) {
             pack={pack}
             card={screen.card}
             info={card}
-            onHandOver={() => setRip("handed")}
+            onHandOver={() => {
+              // the result starts at its top, as the Card lands on its slab, whatever the page scrolled to before
+              window.scrollTo({ top: 0 });
+              setRip("handed");
+            }}
             onDone={() => setRip("done")}
           />
         ) : null}
         <VaultStage className="split-reveal" glow={hexToRgb(accentFor(pack?.price ?? 25))}>
           <div className="split-reveal-card">
-            <CardImage card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} />
+            <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} ring />
           </div>
         </VaultStage>
         <div className={`split-result${rip === "on" ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
@@ -186,7 +191,6 @@ export function SplitPage({ split: address }: { split: string }) {
     );
   }
 
-  const half = Math.ceil(screen.seats.length / 2);
   const seat = (s: Seat, i: number) => (
     <SeatTile
       key={s.label}
@@ -220,13 +224,20 @@ export function SplitPage({ split: address }: { split: string }) {
         <p className="split-status">{status}</p>
       </div>
       <div className="split-stage-block">
-        <div className="split-seats">{screen.seats.slice(0, half).map((s, i) => seat(s, i))}</div>
-        <VaultStage className="split-stage" spotlight={false} glow={hexToRgb(accentFor(pack?.price ?? 25))}>
-          <div className="split-pack-art">
-            {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
-          </div>
-        </VaultStage>
-        <div className="split-seats">{screen.seats.slice(half).map((s, i) => seat(s, i + half))}</div>
+        <SeatOrbit
+          pack={
+            <VaultStage
+              className="split-stage"
+              spotlight={false}
+              glow={hexToRgb(accentFor(pack?.price ?? 25))}
+            >
+              <div className="split-pack-art">
+                {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
+              </div>
+            </VaultStage>
+          }
+          seats={screen.seats.map((s, i) => seat(s, i))}
+        />
       </div>
       <div className="split-side">
         {error ? (
