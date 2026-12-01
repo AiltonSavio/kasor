@@ -26,6 +26,15 @@ describe("the Borrow ticket address", () => {
   it("remembers an opened market before a side is chosen", () => {
     roundTrip({ tab: "predictions", market: pm });
   });
+  it("remembers a Pack Split seat: the split and the answer", () => {
+    roundTrip({ tab: "seat", split: "EPUwTH2ZB1Tnr4uCnNtbMHztFyXbqBetvPzXian4pYmE", answer: 1 });
+  });
+  it("opens Perps for a seat whose split or answer cannot be read", () => {
+    expect(parse("tab=seat&split=nope&answer=1")).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse(`tab=seat&split=${pm}&answer=9`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse(`tab=seat&split=${pm}`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse(`tab=seat&split=${pm}&answer=`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
+  });
   it("defaults each unknown choice independently", () => {
     expect(parse("tab=nope&market=BTC&side=short")).toEqual({ tab: "perps", market: "BTC", side: "short" });
     expect(parse("market=constructor&side=yes")).toEqual({ tab: "perps", market: "SOL", side: "long" });

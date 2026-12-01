@@ -28,8 +28,9 @@ import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predict
 import type { PurchaseView } from "@/lib/purchaseView";
 import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
-import { CARDS, cardPath } from "@/lib/routes";
+import { CARDS, cardPath, splitPath } from "@/lib/routes";
 import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
+import type { BorrowKind } from "@/lib/stepWords";
 import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
 import { fetchMarketPrice, type SimulatedTrade } from "@/lib/trade";
 import { reclaimUndrawn } from "@/lib/txs";
@@ -51,6 +52,7 @@ import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { CardWait } from "./CardWait";
 import { OwnedScreen } from "./OwnedScreen";
+import { SeatTicket } from "./SeatTicket";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
@@ -147,7 +149,7 @@ export function OwnedCard({
   // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.
   const [wait, setWait] = useState<{
     state: WaitState;
-    kind: "bet" | "trade";
+    kind: BorrowKind;
     amount: string;
     walletName: string;
     plate: string;
@@ -450,7 +452,7 @@ export function OwnedCard({
     const isBet = "pick" in choice;
     setWait({
       state: startWait(inCustody),
-      kind: isBet || "pm" in choice ? "bet" : "trade",
+      kind: "seat" in choice ? "seat" : isBet || "pm" in choice ? "bet" : "trade",
       amount,
       walletName: wallet.name,
       plateTone:
@@ -460,11 +462,13 @@ export function OwnedCard({
             ? outcomeTone(choice.pick.outcomeLabel ?? choice.pick.option.label)
             : undefined,
       plate:
-        "pm" in choice
-          ? `${choice.pm.side.toUpperCase()} · ${amount}`
-          : isBet
-            ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
-            : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
+        "seat" in choice
+          ? `${choice.label} · ${amount}`
+          : "pm" in choice
+            ? `${choice.pm.side.toUpperCase()} · ${amount}`
+            : isBet
+              ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
+              : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
       principal: choice.principal,
       owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
     });
@@ -503,6 +507,8 @@ export function OwnedCard({
     if (outcome.ok) {
       setWait((w) => (w ? { ...w, figures: resultFigures(outcome) } : w));
       step({ type: "done" });
+      // ticket 77: the seat is taken; its split's page shows the seats and, later, the Card
+      if (outcome.seat) router.push(splitPath(outcome.seat));
       return;
     }
     if (outcome.unconfirmed) {
@@ -512,7 +518,10 @@ export function OwnedCard({
         type: "failed",
         borrowed: false,
         message: outcome.message,
-        words: { line: "We could not confirm your borrow and bet", hint: outcome.message },
+        words: {
+          line: `We could not confirm your borrow and ${"seat" in choice ? "seat" : "bet"}`,
+          hint: outcome.message,
+        },
       });
       return;
     }
@@ -581,7 +590,8 @@ export function OwnedCard({
           onClick: () => {
             if (w.again) return void borrow(w.again);
             setWait(undefined);
-            void openTicket();
+            // the terms moved: the ticket opens again on fresh terms, on the same choice (a seat stays the seat)
+            void openTicket(previousChoice.current);
           },
         };
       case "back":
@@ -675,6 +685,25 @@ export function OwnedCard({
           )}
         </main>
       );
+    const back = () => {
+      setError(undefined);
+      if (window.history.state?.ticketFrom === card) router.back();
+      else router.replace(cardPath(card));
+    };
+    if (selection.tab === "seat") {
+      return (
+        <SeatTicket
+          reveal={reveal}
+          limits={limits.limits}
+          seat={selection}
+          busy={busy}
+          error={error}
+          cannotBorrow={cannotBorrow}
+          onBorrow={borrow}
+          onBack={back}
+        />
+      );
+    }
     return (
       <TradeTicket
         reveal={reveal}
@@ -685,11 +714,7 @@ export function OwnedCard({
         selection={selection}
         onSelect={select}
         onBorrow={borrow}
-        onBack={() => {
-          setError(undefined);
-          if (window.history.state?.ticketFrom === card) router.back();
-          else router.replace(cardPath(card));
-        }}
+        onBack={back}
       />
     );
   }

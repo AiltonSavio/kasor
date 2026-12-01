@@ -18,6 +18,7 @@ export const BORROW_STEP_WORDS: {
   borrow: StepWords;
   placeBet: PlaceWords;
   placeTrade: PlaceWords;
+  placeSeat: PlaceWords;
 } = {
   secure: { name: "Secure your Card", doing: () => "Securing your Card" },
   borrow: { name: "Borrow", doing: (amount: string) => `Borrowing ${amount}` },
@@ -33,7 +34,25 @@ export const BORROW_STEP_WORDS: {
     done: () => "Trade open",
     failed: "The trade was not opened",
   },
+  // ticket 77: the Loan pays for a Pack Split seat
+  placeSeat: {
+    name: "Take your seat",
+    doing: () => "Taking your seat",
+    done: () => "Seat taken",
+    failed: "The seat was not taken",
+  },
 };
+
+/** What a borrow is for: a bet, a perp trade, or a Pack Split seat. */
+export type BorrowKind = "bet" | "trade" | "seat";
+
+/** The words of a borrow's last step, by what the borrow is for. */
+export const placeWords = (kind: BorrowKind): PlaceWords =>
+  ({
+    bet: BORROW_STEP_WORDS.placeBet,
+    trade: BORROW_STEP_WORDS.placeTrade,
+    seat: BORROW_STEP_WORDS.placeSeat,
+  })[kind];
 
 const SELL_CARD: StepWords = { name: "Sell your Card", doing: () => "Selling your Card" };
 const PAID: StepWords = {

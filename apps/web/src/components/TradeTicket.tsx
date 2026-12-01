@@ -78,6 +78,8 @@ import { useIndicator } from "./useIndicator";
 import { useWallet } from "./WalletContext";
 
 type Tab = "perps" | "predictions";
+/** The ticket's own selections: a seat (ticket 77) opens the seat ticket instead. */
+export type TradeSelection = Exclude<TicketSelection, { tab: "seat" }>;
 /** How long the old panel takes to fade out before the new one comes in. */
 const PANEL_OUT_MS = 120;
 
@@ -103,7 +105,10 @@ export type PredictionChoice = ChoiceBase & {
   title: string;
 };
 
-export type TicketChoice = PerpChoice | PredictionChoice | (ChoiceBase & { pm: PmPick });
+/** Ticket 77: the Loan pays for a Pack Split seat, its principal the seat's price. */
+export type SeatChoice = ChoiceBase & { seat: { split: string; answer: number }; label: string };
+
+export type TicketChoice = PerpChoice | PredictionChoice | (ChoiceBase & { pm: PmPick }) | SeatChoice;
 
 /** Leverage is preselected at 3x; 10x stays the top. */
 const DEFAULT_LEVERAGE: Leverage = 3;
@@ -136,8 +141,8 @@ export function TradeTicket({
   onBack: () => void;
   /** Fixed pm-AMM markets for the screenshot route. */
   pmFixture?: { markets: Market[]; now: bigint; network?: Network };
-  selection?: TicketSelection;
-  onSelect?: (selection: TicketSelection) => void;
+  selection?: TradeSelection;
+  onSelect?: (selection: TradeSelection) => void;
   /** Dev pages only: fixed data for the Predictions tab, so its states can be seen without the network. */
   preview?: {
     tab?: Tab;
@@ -157,7 +162,7 @@ export function TradeTicket({
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
   // the new one fades in, so the two never jump past each other (round 19).
-  const [fixtureSelection, setFixtureSelection] = useState<TicketSelection>(
+  const [fixtureSelection, setFixtureSelection] = useState<TradeSelection>(
     preview?.tab === "predictions" ? defaultPredictions : defaultPerps,
   );
   const choice = selection ?? fixtureSelection;

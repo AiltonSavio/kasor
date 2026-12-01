@@ -98,7 +98,17 @@ export const PLAIN: Record<string, string> = {
   // A bet is borrowed for in one approval or not at all (ticket 46): the Card stays deposited.
   "swap-unavailable": NOT_IN_ONE,
   "swap-too-large": NOT_IN_ONE,
+  // a Pack Split seat is borrowed for in one approval or not at all (ticket 77): the Card stays deposited
+  "split-seat-taken": "Someone took this answer first, so nothing was borrowed. Go back and pick another.",
+  "split-unavailable": "This split stopped taking Players, so nothing was borrowed.",
+  "split-price":
+    "This answer's price is not the amount asked for, so nothing was borrowed. Go back and take it again.",
+  "split-too-large":
+    "This seat cannot go in one approval with the borrow right now, so nothing was borrowed.",
 };
+
+/** A refusal of the Pack Split seat, not of the Card: the same seat would be refused again, so there is no Continue. */
+export const SEAT_GONE = new Set(["split-seat-taken", "split-unavailable", "split-price", "split-too-large"]);
 
 /**
  * The refusals that leave the Card without a loan: after the sentence, the Player is told what they still have. Where that
@@ -132,6 +142,10 @@ export const CARD_TAIL_REASONS = new Set([
   "swap-market-invalid",
   "swap-unavailable",
   "swap-too-large",
+  "split-seat-taken",
+  "split-unavailable",
+  "split-price",
+  "split-too-large",
 ]);
 
 /** When the refusal came: before the Deposit was signed, or after it. */

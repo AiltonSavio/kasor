@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { OutcomeTone } from "@/lib/predict/outcome";
 import { focusQuietly } from "@/lib/quietFocus";
 import { isRunState, type RunState, runDots, runStepNames, runWords } from "@/lib/runWait";
-import { BORROW_STEP_WORDS } from "@/lib/stepWords";
+import { BORROW_STEP_WORDS, type BorrowKind, placeWords } from "@/lib/stepWords";
 import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
@@ -49,7 +49,7 @@ export function CardWait({
   /** The borrow run's state, or the state of a Sell, Repay, Give up or Collect run: the same screen for all of them. */
   state: WaitState | RunState;
   /** The borrow run's kind; a single-action run says its own. */
-  kind?: "bet" | "trade";
+  kind?: BorrowKind;
   /** "$15.61" */
   amount: string;
   walletName: string;
@@ -91,11 +91,7 @@ export function CardWait({
   const dots = isRunState(state) ? runDots(state) : dotsOf(state);
   const dotNames = isRunState(state)
     ? runStepNames(state.run)
-    : [
-        BORROW_STEP_WORDS.secure.name,
-        BORROW_STEP_WORDS.borrow.name,
-        (borrowKind === "bet" ? BORROW_STEP_WORDS.placeBet : BORROW_STEP_WORDS.placeTrade).name,
-      ];
+    : [BORROW_STEP_WORDS.secure.name, BORROW_STEP_WORDS.borrow.name, placeWords(borrowKind).name];
   // a borrow's Card is locked once it is secured; a single action's Card has nothing to lock
   const secured = !isRunState(state) && dots[0] === "done";
   const placed = state.phase === "done";
@@ -208,8 +204,8 @@ export function CardWait({
 }
 
 /** What a screen reader hears the dialog is: the run it shows. */
-function waitLabel(state: WaitState | RunState, kind: "bet" | "trade"): string {
-  if (!isRunState(state)) return kind === "bet" ? "Placing your bet" : "Opening the trade";
+function waitLabel(state: WaitState | RunState, kind: BorrowKind): string {
+  if (!isRunState(state)) return placeWords(kind).doing("");
   return {
     sell: "Selling your Card",
     repay: "Repaying your Loan",

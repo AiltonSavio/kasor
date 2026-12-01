@@ -179,6 +179,14 @@ export class TransactionExpired extends Error {
 }
 
 /** The wait for a sent transaction gave up without learning its fate: it may have landed. */
+/** A read before the transaction was sent failed: nothing left, so trying again is safe. Keeps the read's own words. */
+export class NotSent extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "NotSent";
+  }
+}
+
 export class ConfirmationUnknown extends Error {
   constructor(message: string) {
     super(message);
@@ -299,7 +307,12 @@ export async function confirmSignature(signature: Signature, lastValidBlockHeigh
 
 export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: bigint): Promise<Signature> {
   if (lastValidBlockHeight !== undefined) {
-    const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
+    let height: bigint;
+    try {
+      height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
+    } catch (error) {
+      throw new NotSent(error);
+    }
     if (height > lastValidBlockHeight) throw new TransactionExpired();
   }
   try {

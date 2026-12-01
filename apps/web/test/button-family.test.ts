@@ -208,6 +208,7 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     reason: "a name in the receipt that opens to its full text; looks like text",
   },
   "components/TradeTicket.tsx back-arrow": { count: 1, reason: "the ticket's icon-only back arrow" },
+  "components/SeatTicket.tsx back-arrow": { count: 1, reason: "the seat ticket's icon-only back arrow" },
   "components/TradeTicket.tsx market-chip": {
     count: 1,
     reason: "a chip of a group whose one ring slides between choices",

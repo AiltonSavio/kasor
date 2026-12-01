@@ -33,7 +33,7 @@ import {
 import { SoldRow } from "@/components/SoldRow";
 import { SoldView } from "@/components/SoldView";
 import { Tile } from "@/components/Tile";
-import { TradeTicket } from "@/components/TradeTicket";
+import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -55,7 +55,7 @@ import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait"
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
-import type { TicketSelection } from "@/lib/ticketAddress";
+
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
@@ -200,7 +200,7 @@ function PmTicketFixture({
   /** A mainnet Loan whose Deadline leaves no room for any of the markets. */
   gap?: boolean;
 }) {
-  const [selection, onSelect] = useState<TicketSelection>(
+  const [selection, onSelect] = useState<TradeSelection>(
     list ? { tab: "predictions" } : { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" },
   );
   return (
