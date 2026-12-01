@@ -9858,3 +9858,55 @@ body.borrow-arrived .card-wait {
 body.borrow-arrived .card-wait .card-wait-card {
   animation: none;
 }
+
+/* ticket 77: once a split is full, on a phone its steps stand over the pack, and the pack and the circling seats blur back */
+.split-page-running .split-stage-block {
+  position: relative;
+  display: block;
+}
+
+.split-steps-over {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  align-content: center;
+  justify-content: center;
+  margin: 0;
+  pointer-events: none;
+  font-size: 18px;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.8);
+}
+
+.split-page-running.full .seat-orbit {
+  filter: blur(4px);
+  opacity: 0.6;
+  transition:
+    filter var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
+}
+
+.split-page-running.full .split-steps-side {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  /* on a wide screen the steps keep their place in the panel and the pack stays sharp */
+  .split-steps-over {
+    display: none;
+  }
+
+  .split-page-running.full .seat-orbit {
+    filter: none;
+    opacity: 1;
+  }
+
+  .split-page-running.full .split-steps-side {
+    display: grid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-page-running.full .seat-orbit {
+    transition: none;
+  }
+}

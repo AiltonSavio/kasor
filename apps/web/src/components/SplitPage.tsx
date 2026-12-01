@@ -224,8 +224,22 @@ export function SplitPage({ split: address }: { split: string }) {
       ? `${screen.taken} of ${screen.of} taken  |  Fills in ${formatWait(screen.fillsIn)}`
       : `${screen.taken} of ${screen.of} taken`;
   const stepAt = STEPS.findIndex((s) => s.stage === screen.stage);
+  const steps = (className: string) => (
+    <ol className={className}>
+      {STEPS.map((s, i) => (
+        <li
+          key={s.stage}
+          className={i === stepAt ? "split-step now" : i < stepAt ? "split-step done" : "split-step"}
+        >
+          {s.label}
+        </li>
+      ))}
+    </ol>
+  );
+  // full: the pack is being bought and opened, and on a phone the steps stand over it while the seats and the pack blur
+  const full = screen.stage === "buying" || screen.stage === "opening";
   return (
-    <Shell kind="running">
+    <Shell kind="running" full={full}>
       <div className="split-head">
         {pack ? <p className="split-pack-name">{pack.name}</p> : null}
         <h1 className="split-title">{screen.title}</h1>
@@ -246,6 +260,7 @@ export function SplitPage({ split: address }: { split: string }) {
           }
           seats={screen.seats.map((s, i) => seat(s, i))}
         />
+        {full ? steps("split-steps split-steps-over") : null}
       </div>
       <div className="split-side">
         {error ? (
@@ -275,18 +290,7 @@ export function SplitPage({ split: address }: { split: string }) {
             {copied ? "Link copied" : "Share invite"}
           </Button>
         ) : null}
-        {MONEY_BACK[screen.stage] ? null : (
-          <ol className="split-steps">
-            {STEPS.map((s, i) => (
-              <li
-                key={s.stage}
-                className={i === stepAt ? "split-step now" : i < stepAt ? "split-step done" : "split-step"}
-              >
-                {s.label}
-              </li>
-            ))}
-          </ol>
-        )}
+        {MONEY_BACK[screen.stage] ? null : steps("split-steps split-steps-side")}
         {screen.stage === "filling" ? (
           <p className="split-page-rule">Bought when every answer is taken. Refunded if not in 30 min.</p>
         ) : null}
@@ -330,15 +334,21 @@ function Shell({
   children,
   busy,
   kind,
+  full = false,
 }: {
   children?: React.ReactNode;
   busy?: boolean;
   kind?: "running" | "result";
+  /** The split is full: its pack is being bought and opened. */
+  full?: boolean;
 }) {
   return (
     <div className="page split-page-root">
       <SiteHeader />
-      <main className={kind ? `split-page split-page-${kind}` : "split-page"} aria-busy={busy || undefined}>
+      <main
+        className={`split-page${kind ? ` split-page-${kind}` : ""}${full ? " full" : ""}`}
+        aria-busy={busy || undefined}
+      >
         {children}
       </main>
     </div>
