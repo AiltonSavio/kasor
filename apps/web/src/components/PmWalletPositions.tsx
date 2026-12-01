@@ -13,9 +13,12 @@ import { PmPosition } from "./PmPosition";
 export function PmWalletPositions({
   owner,
   onRead,
+  payoutHere = true,
 }: {
   owner: string;
   onRead?: (result: { owner: string; closed: ClosedSides }) => void;
+  /** False beside an open Loan: winnings are taken with its Repay (ticket 46), never paid out on their own there. */
+  payoutHere?: boolean;
 }) {
   const [result, setResult] = useState<{ owner: string; holdings: Holding[]; failed?: boolean }>();
   useEffect(() => {
@@ -71,5 +74,7 @@ export function PmWalletPositions({
   if (result?.owner !== owner) return null;
   if (result.failed)
     return <p role="status">Other prediction positions could not be read from your wallet.</p>;
-  return result.holdings.map((h) => <PmPosition key={h.market + h.side} position={{ ...h, owner }} />);
+  return result.holdings.map((h) => (
+    <PmPosition key={h.market + h.side} position={{ ...h, owner }} payoutHere={payoutHere} />
+  ));
 }

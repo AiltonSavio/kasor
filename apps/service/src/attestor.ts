@@ -86,7 +86,7 @@ export interface AttestRequest {
   /**
    * Optional. The bet the Loan pays for, to ride in the same transaction: the whole principal buys `side` of `market` for at
    * least `minOutput` (outcome-token base units, a whole number). The answer is that transaction or a refusal, never a Draw
-   * without it: `swap-unavailable` and `swap-too-large` mean ask again without `swap` and bet in a second approval.
+   * without it: `swap-unavailable` and `swap-too-large` mean this bet cannot be borrowed for now.
    */
   swap?: { market: string; side: "yes" | "no"; minOutput: string | bigint };
   /**

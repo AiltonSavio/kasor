@@ -247,10 +247,15 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
     if (status?.confirmed) return;
     const height = lastValidBlockHeight === undefined ? undefined : (await read(deps.blockHeight))?.value;
     if (lastValidBlockHeight !== undefined && height !== undefined && height > lastValidBlockHeight) {
-      // One last look: it may have landed between the two calls.
+      // One last look: it may have landed between the two calls. Its error decides first, as in the loop; a signature the chain
+      // has seen but not yet confirmed proves neither outcome.
       const final = await deps.status();
-      if (final?.confirmed) return;
       if (final?.err) throw new Error(ON_CHAIN_FAILURE);
+      if (final?.confirmed) return;
+      if (final)
+        throw new ConfirmationUnknown(
+          "The transaction has not confirmed yet. Check your wallet before trying again.",
+        );
       throw new TransactionExpired();
     }
     await deps.sleep(1000);

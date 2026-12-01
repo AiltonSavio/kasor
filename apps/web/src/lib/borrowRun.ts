@@ -3,7 +3,13 @@ import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
-import { fromBase64, type LimitsRead, sendAndConfirm, transactionSignature } from "./chain";
+import {
+  definitelyNotLanded,
+  fromBase64,
+  type LimitsRead,
+  sendAndConfirm,
+  transactionSignature,
+} from "./chain";
 import { NETWORK } from "./config";
 import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
@@ -13,7 +19,6 @@ import { fetchLoanForCard } from "./loans";
 import { loadMarketTable } from "./lookupTable";
 import { formatUsdc } from "./money";
 import type { SwapAsk } from "./pm/bundle";
-import type { SwapRetry } from "./pm/retry";
 import type { StoredBet } from "./predict/store";
 import {
   type BetPick,
@@ -47,7 +52,7 @@ export type BorrowOutcome =
   | {
       ok: true;
       betFailed: string;
-      retry?: { loanNumber: bigint; pick: BetPick; title: string } | SwapRetry;
+      retry?: { loanNumber: bigint; pick: BetPick; title: string };
       /** Said on the wait in place of its own sentence: the swap may have landed. */
       words?: FailedWords;
     }
@@ -111,6 +116,10 @@ export function continueAfter(outcome: BorrowOutcome): "run-again" | "new-terms"
     return undefined;
   return outcome.termsChanged ? "new-terms" : "run-again";
 }
+
+/** A borrow and bet that was sent but not confirmed: it may have landed, and the Card's screen finds out from Solana. */
+export const BUNDLE_UNCONFIRMED =
+  "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.";
 
 /** How many times a run asks Collector Crypt for the Custody's Quote before it goes on with the last one. */
 const QUOTE_ASKS = 4;
@@ -412,11 +421,10 @@ export async function runBorrow(input: {
         ...(swap ? { swap } : {}),
       });
     if ("pm" in choice) {
-      // Ticket 46: the borrow and the bet in one approval when the Attestor can bundle them, in two when it cannot.
-      const { pm, principal } = choice;
+      // Ticket 46: the borrow and the bet in one approval, or nothing (bundle only).
+      const { pm } = choice;
       const { drawWithBet, readPmMarket } = await import("./pm/bundle");
-      const { buyWithWallet, forget, remember } = await import("./pm/position");
-      const { SWAP_UNCONFIRMED, UNCONFIRMED_WORDS, swapNotMade } = await import("./pm/retry");
+      const { forget, remember } = await import("./pm/position");
       const position = {
         market: pm.market,
         side: pm.side,
@@ -424,48 +432,48 @@ export async function runBorrow(input: {
         end: pm.end,
         owner: wallet.address,
       };
-      const placed = await drawWithBet(pm, {
-        ask,
-        check: async (transaction, bet) => {
-          if (!bet) return checkDrawTransaction(transaction, shownDraw, early.deps);
-          const [market, table] = await Promise.all([readPmMarket(pm.market), loadMarketTable(bet.table)]);
-          return checkDrawTransaction(
-            transaction,
-            { ...shownDraw, swap: { market, side: pm.side, minOutput: BigInt(pm.minimum) } },
-            { ...early.deps, lookupTables: { ...early.deps.lookupTables, ...table } },
-          );
-        },
-        sign: async (transaction) => {
-          const bytes = await wallet.signTransaction(fromBase64(transaction));
-          return { bytes, signature: transactionSignature(bytes) };
-        },
-        send: (signed, lastValid) => sendAndConfirm(signed.bytes, lastValid),
-        borrowed: (signature) => saveLoanReceipt(ref, "borrow", signature),
-        track: (state) => {
-          if ("forget" in state) forget(ref);
-          else if ("pending" in state) remember(ref, { ...position, pending: state.pending });
-          else if ("placed" in state) remember(ref, { ...position, signature: state.placed });
-          else remember(ref, { ...position, unplaced: true });
-        },
-        approving: () => onProgress({ step: "borrow", approving: true }),
-        buy: () => {
-          onProgress({ step: "place", approving: true });
-          return buyWithWallet(wallet, ref, pm, principal);
-        },
-      });
-      if (placed.kind === "refused") return refusal(placed.attested);
-      if (placed.kind === "bundled") return { ok: true };
-      const swap = placed.swap;
-      if (swap.placed) return { ok: true };
-      if (swap.maybe) return { ok: true, betFailed: SWAP_UNCONFIRMED, words: UNCONFIRMED_WORDS };
-      if (input.left?.()) {
-        return { ok: false, deposited: true, message: "The borrow was stopped.", stopped: true };
+      let sent = false;
+      try {
+        const placed = await drawWithBet(pm, {
+          ask,
+          check: async (transaction, tableAddress) => {
+            const [market, table] = await Promise.all([
+              readPmMarket(pm.market),
+              loadMarketTable(tableAddress),
+            ]);
+            return checkDrawTransaction(
+              transaction,
+              { ...shownDraw, swap: { market, side: pm.side, minOutput: BigInt(pm.minimum) } },
+              { ...early.deps, lookupTables: { ...early.deps.lookupTables, ...table } },
+            );
+          },
+          sign: async (transaction) => {
+            const bytes = await wallet.signTransaction(fromBase64(transaction));
+            return { bytes, signature: transactionSignature(bytes) };
+          },
+          send: (signed, lastValid) => {
+            sent = true;
+            return sendAndConfirm(signed.bytes, lastValid);
+          },
+          borrowed: (signature) => saveLoanReceipt(ref, "borrow", signature),
+          track: (state) => {
+            if ("forget" in state) {
+              forget(ref);
+              return true;
+            }
+            if ("pending" in state) return remember(ref, { ...position, pending: state.pending });
+            return remember(ref, { ...position, signature: state.placed });
+          },
+          approving: () => onProgress({ step: "borrow", approving: true }),
+        });
+        return placed.kind === "refused" ? refusal(placed.attested) : { ok: true };
+      } catch (e) {
+        // sent and not known to have failed: it may have landed, and the Card settles it from the chain
+        if (sent && !definitelyNotLanded(e)) {
+          return { ok: false, deposited: true, message: BUNDLE_UNCONFIRMED, cannotBorrow: true };
+        }
+        throw e;
       }
-      return {
-        ok: true,
-        betFailed: swapNotMade(principal),
-        retry: { loanNumber: loan.loanNumber, pm, amount: principal },
-      };
     }
     const attested = await ask();
     if (!attested.ok) return refusal(attested);

@@ -17,8 +17,6 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
-import { fetchMarkets } from "@/lib/pm/markets";
-import { swapAgain } from "@/lib/pm/retry";
 import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
 import { paysLine } from "@/lib/predict/question";
 import type { StoredBet } from "@/lib/predict/store";
@@ -329,30 +327,6 @@ export function OwnedCard({
       return;
     }
     const guarded = guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current });
-    if ("pm" in retry) {
-      const again = await swapAgain({
-        retry,
-        now: Math.floor(Date.now() / 1000),
-        // a list that never answers must not hold the wait: it has no Back while nothing is asked of the wallet
-        markets: () => fetchMarkets(AbortSignal.timeout(15_000)),
-        confirm: askBet,
-        buy: async (pick) => {
-          step({ type: "progress", step: "place", approving: true });
-          const { buyWithWallet } = await import("@/lib/pm/position");
-          return buyWithWallet(guarded, { card, loanNumber: retry.loanNumber }, pick, retry.amount);
-        },
-      });
-      if (!current()) return;
-      setBusy(false);
-      if (again.placed) {
-        setWait((w) => (w ? { ...w, retry: undefined } : w));
-        step({ type: "done" });
-        return;
-      }
-      if (!again.again) setWait((w) => (w ? { ...w, retry: undefined } : w));
-      step({ type: "failed", borrowed: true, message: again.message, words: again.words });
-      return;
-    }
     const placed = await runBet({
       wallet: guarded,
       card,

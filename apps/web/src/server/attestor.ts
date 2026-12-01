@@ -163,8 +163,8 @@ async function pnftTableProblem(
 
 /**
  * Bets ride with their Draw when this server names its market table (`PM_LOOKUP_TABLE`) and the market creator the browser
- * is built with (`NEXT_PUBLIC_PM_CREATOR`). Without either the Attestor answers `swap-unavailable` and the Player bets in a
- * second approval, as before.
+ * is built with (`NEXT_PUBLIC_PM_CREATOR`). Without either the Attestor answers `swap-unavailable` and nothing is borrowed for
+ * the bet: a bet is one approval or none.
  */
 function pmFromEnv(): { pm?: { creator: Address; table: Address } } {
   const creator = process.env.NEXT_PUBLIC_PM_CREATOR;

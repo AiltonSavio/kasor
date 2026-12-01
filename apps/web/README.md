@@ -34,11 +34,13 @@ Circle USDC, substitute `mainnet` in the commands and set
 
 The Attestor puts the bet in the Draw's own transaction when the web server has
 `PM_LOOKUP_TABLE` (our market table) beside `NEXT_PUBLIC_PM_CREATOR`. The Player
-then approves once: if the swap would pay less than the minimum the ticket showed,
-the whole transaction fails and nothing is borrowed. Without the table, or for a
-market not added to it, or a Card whose Draw leaves no room, the Player approves
-the borrow and then the bet, as before. Create the table once per cluster and add
-every market after creating it, from `apps/service` with the creator's key:
+approves once: if the swap would pay less than the minimum the ticket showed,
+the whole transaction fails and nothing is borrowed. A bet is borrowed for in one
+approval or not at all: without the table, for a market not added to it, or for a
+Card whose Draw leaves no room, the Borrow for that bet is refused with nothing
+borrowed, since nothing on chain could tie a later swap to the Loan. Create the
+table once per cluster and add every market after creating it, from
+`apps/service` with the creator's key:
 
 ```sh
 PM_CREATOR_KEY=creator.json pnpm pm-lookup-table devnet create --send

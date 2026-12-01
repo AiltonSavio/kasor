@@ -1,4 +1,4 @@
-import { definitelyNotLanded, sendAndConfirm, transactionSignature } from "../chain";
+import { sendAndConfirm } from "../chain";
 import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
@@ -15,22 +15,21 @@ export type Position = Omit<PmPick, "minimum" | "end"> & {
   signature?: string;
   claim?: string;
   /**
-   * A transaction signed for this bet whose outcome is not known yet (ticket 46): the bundle that carries the swap, the plain
-   * Draw the swap follows, or the swap bought on its own. `reconcileBet` settles it from the chain.
+   * The Draw with its bet, signed but not yet known to have landed (ticket 46): `reconcileBet` settles it from the chain, into
+   * the position with its `signature`, or into nothing.
    */
-  pending?: { signature: string; lastValidBlockHeight: string; via: "bundle" | "borrow" | "swap" };
-  /** The Loan's Draw confirmed without the swap: the bet is still to buy. */
-  unplaced?: true;
+  pending?: { signature: string; lastValidBlockHeight: string };
 };
-export function remember(ref: LoanRef, position: Position) {
+/** Keeps the bet for its Loan; false when this browser could not save it. */
+export function remember(ref: LoanRef, position: Position): boolean {
   try {
     localStorage.setItem(loanKey(`pm-${NETWORK}`, ref), JSON.stringify(position));
   } catch {
-    // Wallet holdings remain readable on-chain when the browser cannot save a receipt.
-    return;
+    return false;
   }
   const latest = lastLoan(ref.card);
   if (!latest || ref.loanNumber > latest.loanNumber) rememberLastLoan(ref);
+  return true;
 }
 /** A bet whose transaction the chain refused: nothing of it is kept. */
 export function forget(ref: LoanRef) {
@@ -58,50 +57,14 @@ export function positionsFor(owner: string) {
       if (!card || !/^\d+$/.test(id)) continue;
       const ref = { card, loanNumber: BigInt(id) };
       const position = remembered(ref);
-      // a bet that was not placed has no position to list
-      if (position?.owner === owner && !position.unplaced) rows.push({ ref, position });
+      // a bet still being checked may not exist: it is listed once it has landed
+      if (position?.owner === owner && !position.pending) rows.push({ ref, position });
     }
   } catch {
     return rows;
   }
   return rows;
 }
-/**
- * The swap a Loan pays for, bought in its own approval. A swap that was never signed reached nothing, and nothing is written.
- * Once signed it is kept pending under its signature before it is sent, so a tab closed mid-send leaves a record the Card
- * settles from the chain (`reconcileBet`), never one that offers the same bet again. Confirmed: the position with its swap. Known
- * never to have landed (refused in preflight or on chain, or expired): still to buy. Anything else stays pending.
- */
-export async function buyForLoan<Signed extends { signature: string; lastValidBlockHeight: bigint }>(
-  ref: LoanRef,
-  position: Position,
-  deps: { sign: () => Promise<Signed>; send: (signed: Signed) => Promise<string> },
-): Promise<{ placed: true; signature: string } | { placed: false; maybe: boolean }> {
-  let signed: Signed;
-  try {
-    signed = await deps.sign();
-  } catch {
-    return { placed: false, maybe: false };
-  }
-  remember(ref, {
-    ...position,
-    pending: {
-      signature: signed.signature,
-      lastValidBlockHeight: signed.lastValidBlockHeight.toString(),
-      via: "swap",
-    },
-  });
-  try {
-    const signature = await deps.send(signed);
-    remember(ref, { ...position, signature });
-    return { placed: true, signature };
-  } catch (e) {
-    if (!definitelyNotLanded(e)) return { placed: false, maybe: true };
-    remember(ref, { ...position, unplaced: true });
-    return { placed: false, maybe: false };
-  }
-}
-
 /** The order that spends `amount` of the Loan's USDC on the pick. */
 export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => ({
   kind: "buy",
@@ -112,24 +75,12 @@ export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => 
   minimum: pick.minimum,
 });
 
-/** `buyForLoan` with the Player's wallet: the order is built and signed, then sent and confirmed. */
-export function buyWithWallet(wallet: AppWallet, ref: LoanRef, pick: PmPick, amount: bigint) {
-  return buyForLoan(
-    ref,
-    { market: pick.market, side: pick.side, title: pick.title, end: pick.end, owner: wallet.address },
-    {
-      sign: async () => {
-        const order = await prepare(buyOrder(wallet.address, pick, amount));
-        const bytes = await wallet.signTransaction(order.wire);
-        return {
-          bytes,
-          signature: transactionSignature(bytes),
-          lastValidBlockHeight: order.lastValidBlockHeight,
-        };
-      },
-      send: (signed) => sendAndConfirm(signed.bytes, signed.lastValidBlockHeight),
-    },
-  );
+/** Whether `ref`'s Loan is still open: that Loan number drawn. Its winnings are then taken with the Repay, on the Card's screen. */
+export function loanStillOpen(
+  loan: { state: string; loanNumber: bigint } | null | undefined,
+  ref: LoanRef,
+): boolean {
+  return loan?.state === "drawn" && loan.loanNumber === ref.loanNumber;
 }
 
 /** Whether a position whose Loan has closed is still listed: always until it is over, and for three days after its market closed. */

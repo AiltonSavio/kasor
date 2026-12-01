@@ -75,6 +75,8 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
   const fromRip = useRef(false);
   /** Something is on screen already: a later read that fails (the Solana network busy) leaves it there. */
   const shown = useRef(false);
+  /** A borrow and bet just landed: a read that still finds the Loan only deposited is a node catching up, asked again. */
+  const drawnExpected = useRef(false);
   const load = useCallback(async () => {
     const ticket = ++latest.current; // a slower, older read must not replace a newer one
     const setLoaded = (next: Loaded) => {
@@ -104,7 +106,11 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
       infoRead.catch(() => undefined);
       buybackRead.catch(() => undefined);
       const loan = await fetchLoanForCard(cardAddress);
-      if (loan?.state === "drawn") return setLoaded({ kind: "loan" });
+      if (loan?.state === "drawn") {
+        drawnExpected.current = false;
+        return setLoaded({ kind: "loan" });
+      }
+      if (drawnExpected.current) throw new Error("the chain has not caught up with the borrow and bet");
       const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
       // A Card of a kind we cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
@@ -155,7 +161,15 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
   // A tab closed between signing and sending a bet's Draw comes back here with the Card deposited: the chain settles the bet,
   // and a Draw that landed reads the Card again, as an open Loan.
   const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
-  useSettlePending(kept?.ref, kept?.position, () => void load());
+  useSettlePending(kept?.ref, kept?.position, (next) => {
+    // a bet that landed drew the Loan: the Card is read until the chain shows it, so Borrow is never offered on a drawn Loan
+    drawnExpected.current = next?.signature !== undefined;
+    const readUntilDrawn = async (left: number) => {
+      await load();
+      if (drawnExpected.current && left > 0) setTimeout(() => void readUntilDrawn(left - 1), 3_000);
+    };
+    void readUntilDrawn(10);
+  });
 
   // A direct ticket always waits for a chain read, even if the rip left a cached Reveal.
   const initialTrade = useRef(trade);
@@ -232,6 +246,9 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
         ) : (
           <CardScreenSkeleton label="Opening your Card" />
         )
+      ) : loaded.kind === "owned" && loaded.kept ? (
+        // nothing is offered for a Card whose signed borrow and bet may still land: it becomes an open Loan or the Card again
+        <CardScreenSkeleton label="Checking your borrow and bet with Solana" />
       ) : loaded.kind === "owned" ? (
         <OwnedCard
           checkingTicket={trade && (!lastTrade.current || !checkedForTicket)}

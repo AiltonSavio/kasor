@@ -10,7 +10,7 @@ import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { browserStore, recordSold, saleRecordFromExit, soldRecord } from "@/lib/history";
-import { type LoanRef, lastLoan, refOf } from "@/lib/loanRef";
+import { type LoanRef, lastLoan, loanKey, refOf } from "@/lib/loanRef";
 import { fetchLoanForCard, type OpenLoan } from "@/lib/loans";
 import { watchLoan } from "@/lib/loanWatch";
 import { DEFAULT_MARKET } from "@/lib/markets";
@@ -19,14 +19,7 @@ import { sideWon } from "@/lib/pm/market";
 import { type Position, remembered, remember as rememberPosition } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
 import type { StoredBet } from "@/lib/predict/store";
-import {
-  type BetFigures,
-  type BetRead,
-  loadBet,
-  nextPollDelayMs,
-  readBetState,
-  runClaim,
-} from "@/lib/predictRun";
+import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "@/lib/predictRun";
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt } from "@/lib/receipts";
 import { ofLoan } from "@/lib/receiptText";
@@ -50,7 +43,6 @@ import { useCardNames } from "@/lib/useCardNames";
 import { type CardInfo, fetchCardInfo } from "@/lib/useYours";
 import { ActionWait } from "./ActionWait";
 import { Badge } from "./Badge";
-import { BetConfirm } from "./BetConfirm";
 import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
@@ -131,11 +123,7 @@ export function LoanView({
   /** What the Player just collected, kept to say so once the button has gone. */
   const [collected, setCollected] = useState<bigint>();
   const [collectSignature, setCollectSignature] = useState<string>();
-  const [busy, setBusy] = useState<"reclaim" | "settle" | "claim" | "bet" | undefined>();
-  /** The bet's new terms, put to the Player before an unplaced bet is bought. */
-  const [betAsk, setBetAsk] = useState<{ figures: BetFigures; answer: (yes: boolean) => void }>();
-  const betAskNow = useRef(betAsk);
-  betAskNow.current = betAsk;
+  const [busy, setBusy] = useState<"reclaim" | "settle" | "claim" | undefined>();
   const [pm, setPm] = useState<Position | null>(null);
   /** The bet's market as its panel last read it: the result, and the winning tokens in the wallet. */
   const [pmRead, setPmRead] = useState<PmRead>();
@@ -156,12 +144,16 @@ export function LoanView({
   const borrowReceipt = useLoanReceipt(ref, "borrow");
   // a bet whose answer was lost is settled from the chain, asked again until it is, before anything is offered for it
   useSettlePending(ref, pm, setPm);
-  // The terms were asked for this Loan: when it closes or another is drawn, the question goes away unanswered.
-  const loanIdentity = loan ? `${loan.loanNumber}:${loan.state}` : String(loan);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: answers only when the Loan itself changes
+  // another tab may settle or take the bet: this screen follows what it keeps
   useEffect(() => {
-    betAskNow.current?.answer(false);
-  }, [loanIdentity]);
+    if (!ref) return;
+    const key = loanKey(`pm-${NETWORK}`, ref);
+    const follow = (e: StorageEvent) => {
+      if (e.key === key) setPm(remembered(ref));
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [ref]);
 
   const viewer = wallet?.address;
   // A Loan that just paid out is open: a read that does not find it drawn is a node that has not caught up, asked again
@@ -480,80 +472,6 @@ export function LoanView({
    * Give up the Card, first step: nothing is sold. Collector Crypt is asked what it pays now and the Player is shown that
    * price, the Loan it repays and what is left, with a last button that names the amount.
    */
-  /**
-   * The bet a Loan was drawn for but did not buy (its plain Draw's answer was lost, or the second approval failed): offered again
-   * with the terms on offer now, which the Player sees before anything is signed.
-   */
-  const placeUnplacedBet = async () => {
-    if (!wallet || !loan || !pm?.unplaced || !ref || busy !== undefined) return;
-    const player = wallet;
-    const open = loan;
-    const run = async () => {
-      // another tab may have bought it, or be buying it, since this screen read the bet
-      const kept = remembered(ref);
-      if (!kept?.unplaced || kept.pending) return setPm(kept);
-      const [{ swapAgain }, { fetchMarkets }, { buyWithWallet }, { guardedBuy }] = await Promise.all([
-        import("@/lib/pm/retry"),
-        import("@/lib/pm/markets"),
-        import("@/lib/pm/position"),
-        import("@/lib/pm/unplaced"),
-      ]);
-      const again = await swapAgain({
-        retry: {
-          loanNumber: open.loanNumber,
-          pm: { market: kept.market, side: kept.side, title: kept.title, end: kept.end ?? 0, minimum: 0 },
-          amount: open.principal,
-        },
-        now: Math.floor(Date.now() / 1000),
-        markets: () => fetchMarkets(AbortSignal.timeout(15_000)),
-        confirm: (figures) =>
-          new Promise<boolean>((resolve) =>
-            setBetAsk({
-              figures,
-              answer: (yes) => {
-                setBetAsk(undefined);
-                resolve(yes);
-              },
-            }),
-          ),
-        buy: guardedBuy(ref, player.address, {
-          readLoan: () => fetchLoanForCard(address(card)),
-          kept: () => remembered(ref),
-          buy: (pick) => buyWithWallet(player, ref, pick, open.principal),
-        }),
-      });
-      if (!again.placed) {
-        setError(again.message);
-        // a closed market is not offered again
-        if (!again.again) {
-          const now = remembered(ref);
-          if (now?.unplaced) rememberPosition(ref, { ...now, unplaced: undefined });
-        }
-      }
-    };
-    setBusy("bet");
-    setError(undefined);
-    try {
-      // one tab at a time places a Loan's bet; another tab finds it held and offers nothing
-      const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-      if (!locks) await run();
-      else
-        await locks.request(
-          `kasor-bet:${ref.card}:${ref.loanNumber}`,
-          { ifAvailable: true },
-          async (lock) => {
-            if (!lock) setError("This bet is being placed in another tab.");
-            else await run();
-          },
-        );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setPm(remembered(ref));
-      setBusy(undefined);
-    }
-  };
-
   const openSale = async () => {
     if (!wallet || !loan || busy !== undefined) return;
     setError(undefined);
@@ -719,9 +637,9 @@ export function LoanView({
   );
 
   const loanOpen = loan?.state === "drawn";
-  // The bet's states each have their own panel: pending (being checked), not placed (offered again), and a position (placed, or an
-  // older record whose swap was never confirmed).
-  const pmState = !pm ? undefined : pm.pending ? "pending" : pm.unplaced ? "unplaced" : "position";
+  // The bet's states each have their own panel: pending (being checked) and a position (placed, or an older record whose swap
+  // was never confirmed).
+  const pmState = !pm ? undefined : pm.pending ? "pending" : "position";
   const pmPanel =
     pm && ref && pmState === "position" ? (
       <PmPosition position={pm} loan={ref} onRead={setPmRead} payoutHere={!loanOpen} />
@@ -751,26 +669,6 @@ export function LoanView({
         <p className="pm-result-text">
           We are reading from Solana whether your bet went through. Nothing can be done with it until we know.
         </p>
-      </section>
-    ) : undefined;
-  const pmUnplaced =
-    pmState === "unplaced" && loan && loanOpen ? (
-      <section className="pm-result lost" aria-labelledby="pm-unplaced-title">
-        <h2 id="pm-unplaced-title" className="pm-result-title">
-          Your bet was not placed
-        </h2>
-        <p className="pm-result-text">
-          The {formatUsdc(loan.principal)} you borrowed is in your wallet. Place the bet at the price on offer
-          now, or repay to take the Card back.
-        </p>
-        <Button
-          variant="primary"
-          disabled={!isPlayer || busy !== undefined || !!action.wait}
-          pending={busy === "bet"}
-          onClick={() => void placeUnplacedBet()}
-        >
-          Place your bet
-        </Button>
       </section>
     ) : undefined;
   const pmTail = pmPanel ? { section: pmPanel } : undefined;
@@ -915,7 +813,6 @@ export function LoanView({
         onConfirm={confirmSale}
         onBack={() => setSale(undefined)}
       />
-      <BetConfirm confirm={betAsk} />
     </>
   );
   if (bet && !trade) {
@@ -953,7 +850,6 @@ export function LoanView({
           (pm ? (
             <>
               {pmChecking}
-              {pmUnplaced}
               {pmResult}
               {pmPanel}
             </>
@@ -963,7 +859,7 @@ export function LoanView({
               <p>
                 This browser has no trade receipt for this Loan. Any positions below belong to your wallet.
               </p>
-              <PmWalletPositions owner={viewer} />
+              <PmWalletPositions owner={viewer} payoutHere={false} />
             </section>
           ) : undefined)
         }

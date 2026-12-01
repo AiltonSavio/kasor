@@ -26,6 +26,8 @@ const CANNOT_BORROW = new Set([
   "rule-set-revision-unreviewed",
   "swap-market-closed",
   "swap-market-invalid",
+  "swap-unavailable",
+  "swap-too-large",
 ]);
 
 /** The loan's terms moved since the ticket showed them: the same terms would be refused again, so the ticket is shown anew. */
@@ -35,7 +37,7 @@ export const TERMS_CHANGED = new Set(["deadline-below-min", "fee-above-max"]);
 export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
 
 const NOT_IN_ONE =
-  "The borrow and the bet could not go in one approval, and nothing was borrowed. Try again.";
+  "This bet cannot go in one approval with the borrow right now, so nothing was borrowed. Pick another market, or borrow for a perp.";
 
 export const PLAIN: Record<string, string> = {
   "attestor-not-configured": "Borrowing is not switched on on this server.",
@@ -97,7 +99,7 @@ export const PLAIN: Record<string, string> = {
   "swap-market-closed": "This market stopped taking bets, so nothing was borrowed. Go back and pick another.",
   "swap-market-invalid":
     "We cannot lend for a bet on this market, so nothing was borrowed. Go back and pick another.",
-  // The browser asks again for the borrow alone after these two, so a Player sees them only if that request fails too.
+  // A bet is borrowed for in one approval or not at all (ticket 46): the Card stays deposited.
   "swap-unavailable": NOT_IN_ONE,
   "swap-too-large": NOT_IN_ONE,
 };

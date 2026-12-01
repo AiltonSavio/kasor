@@ -6,8 +6,7 @@ import { titleSize } from "@/lib/cardName";
 import { browserStore, soldRecord } from "@/lib/history";
 import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
-import { type Position, remembered } from "@/lib/pm/position";
-import { loanStillOpen } from "@/lib/pm/unplaced";
+import { loanStillOpen, type Position, remembered } from "@/lib/pm/position";
 import { positionState } from "@/lib/position";
 import type { StoredBet } from "@/lib/predict/store";
 import { claimLabel } from "@/lib/predict/words";
@@ -122,12 +121,22 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
   useEffect(() => {
     if (!pm) return;
     let live = true;
-    fetchLoanForCard(address(card)).then(
-      (loan) => live && setPmLoanOpen(loanStillOpen(loan, ref)),
-      () => undefined,
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    // read again every ten seconds: the Loan can be repaid or sold in another tab, and a failed read is asked again
+    const check = async () => {
+      try {
+        const loan = await fetchLoanForCard(address(card));
+        if (live) setPmLoanOpen(loanStillOpen(loan, ref));
+      } catch {
+        // unknown: the payout stays off until a read says the Loan is closed
+      } finally {
+        if (live) timer = setTimeout(check, 10_000);
+      }
+    };
+    void check();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [pm, card, ref]);
 
@@ -136,12 +145,14 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
       <div className="page">
         <SiteHeader />
         <main className="screen">
-          {pmLoanOpen !== false ? (
+          {pmLoanOpen === true ? (
             <p>This Card's Loan is open: its winnings are taken together with the Repay, on the Card.</p>
+          ) : pmLoanOpen === undefined ? (
+            <p role="status">Reading this Card's Loan…</p>
           ) : null}
           <PmPosition loan={ref} position={pm} payoutHere={pmLoanOpen === false} />
           <div className="actions">
-            {pmLoanOpen !== false ? (
+            {pmLoanOpen === true ? (
               <Button variant="primary" href={cardPath(card)}>
                 Open the Card
               </Button>

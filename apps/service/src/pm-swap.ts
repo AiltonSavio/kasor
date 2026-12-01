@@ -64,7 +64,7 @@ export function parseSwap(raw: unknown): SwapRequest | undefined | { error: stri
  * Whether a bet can ride with this Draw, read from the chain: the market is one of ours, in the Loan's currency, open and
  * seeded; its fee accounts exist; and our market table, active and read at `finalized`, holds the addresses every bet on it
  * names. A market that is not ours or is not open is refused; anything else that stops the bundle is `swap-unavailable`, so
- * the Player can still borrow and bet in two approvals.
+ * the browser borrows nothing for that bet and tells the Player why.
  */
 export async function planSwap(
   chain: Chain,
@@ -96,7 +96,7 @@ export async function planSwap(
     market.liquidity === 0n
   )
     return { reason: "swap-market-closed", message: "This market is not taking bets now. Pick another." };
-  // The creator's own buy leaves out their fee account, which the bundled swap always names: two approvals still work.
+  // The creator's own buy leaves out their fee account, which the bundled swap always names: it cannot ride with a Draw.
   if (market.authority === player) return { reason: "swap-unavailable", message: UNAVAILABLE };
 
   const [{ dao, creator }, { yes, no }] = await Promise.all([
@@ -139,7 +139,7 @@ export async function marketTableAdditions(market: PmMarket, held: readonly Addr
   const additions = (await pmMarketTableAddresses(market)).filter((a) => !held.includes(a));
   if (held.length + additions.length > TABLE_CAPACITY) {
     throw new Error(
-      `the market table is full (${held.length} of ${TABLE_CAPACITY} addresses): create a new one, set PM_LOOKUP_TABLE to it and add the markets still open; bets on markets only in the old table go back to two approvals`,
+      `the market table is full (${held.length} of ${TABLE_CAPACITY} addresses): create a new one, set PM_LOOKUP_TABLE to it and add the markets still open; bets on markets only in the old table are refused until they are added`,
     );
   }
   return additions;
