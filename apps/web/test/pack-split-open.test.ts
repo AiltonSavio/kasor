@@ -88,7 +88,7 @@ describe("opening a split", () => {
     const reply = await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 1 }, d);
     if (!reply.ok) throw new Error(reply.message);
     expect(reply.answers).toEqual(["Gen 1 Pokémon", "Anything else"]);
-    expect(reply.prices).toEqual(["36231181", "13768819"]);
+    expect(reply.prices).toEqual(["36230000", "13770000"]);
     expect(reply.splitId).toBe("4");
 
     const signed = await signedOpen(reply.transaction);
@@ -96,7 +96,7 @@ describe("opening a split", () => {
     expect(signed.serverSigned).toBe(true);
     expect(signed.playerSigned).toBe(false);
     expect(signed.data.splitId).toBe(4n);
-    expect(signed.data.prices).toEqual([36_231_181n, 13_768_819n]);
+    expect(signed.data.prices).toEqual([36_230_000n, 13_770_000n]);
     expect(signed.data.answer).toBe(1);
     expect(signed.data.buybackBps).toBe(8_500);
     expect(signed.data.questionKind).toBe(0);
@@ -113,7 +113,7 @@ describe("opening a split", () => {
         questionId: "gen1",
         rules: "pack-split-answers-v2",
         snapshot: "snap-1",
-        prices: ["36231181", "13768819"],
+        prices: ["36230000", "13770000"],
       },
     ]);
   });

@@ -33,8 +33,8 @@ function split(over: Partial<SplitView>): SplitView {
     ccFeePayer: delivery.feePayer,
     pot: 50n * USDC,
     answers: [
-      { holder: ANA, refunded: false },
-      { holder: BEN, refunded: false },
+      { price: 1n, holder: ANA, refunded: false },
+      { price: 1n, holder: BEN, refunded: false },
     ],
     memo: undefined,
     joinDeadline: NOW - 600,
@@ -366,8 +366,8 @@ describe("confirming the Card", () => {
     const s = paid({
       decideDeadline: NOW - 1,
       answers: [
-        { holder: ANA, refunded: true },
-        { holder: BEN, refunded: false },
+        { price: 1n, holder: ANA, refunded: true },
+        { price: 1n, holder: BEN, refunded: false },
       ],
     });
     const { runner, actions } = harness([s]);
@@ -381,7 +381,10 @@ describe("refunds and cleanup", () => {
     const unfilled = split({
       state: "Open",
       joinDeadline: NOW - 1,
-      answers: [{ holder: ANA, refunded: false }, { refunded: false }],
+      answers: [
+        { price: 1n, holder: ANA, refunded: false },
+        { price: 1n, refunded: false },
+      ],
     });
     const unbought = split({ id: 8n, buyDeadline: NOW - 1 });
     const { runner, actions } = harness([unfilled, unbought]);
@@ -472,8 +475,8 @@ describe("refunds and cleanup", () => {
       id: 9n,
       state: "Refunding",
       answers: [
-        { holder: ANA, refunded: true },
-        { holder: BEN, refunded: true },
+        { price: 1n, holder: ANA, refunded: true },
+        { price: 1n, holder: BEN, refunded: true },
       ],
     });
     const { runner, actions } = harness([done, cancelled, refunded]);

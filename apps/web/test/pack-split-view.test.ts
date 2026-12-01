@@ -1,7 +1,7 @@
 // Ticket 77: what a split's page shows (2A while it fills and runs, 3A once the Card is decided), for the Player looking at it.
 import { describe, expect, it } from "vitest";
 import type { SplitSummary } from "../src/lib/packSplit/types";
-import { splitScreen } from "../src/lib/packSplit/view";
+import { formatPrice, formatWait, splitScreen } from "../src/lib/packSplit/view";
 
 const NOW = 1_800_000_000;
 const ME = "Me11111111111111111111111111111111111111111";
@@ -69,5 +69,21 @@ describe("a split's page", () => {
     expect(splitScreen(grade({ state: "Closed" }), ME, NOW).stage).toBe("refunded");
     expect(splitScreen(grade({ state: "Paid", decideDeadline: NOW - 1 }), ME, NOW).stage).toBe("reimbursing");
     expect(splitScreen(grade({ state: "Reimbursed" }), ME, NOW).stage).toBe("reimbursed");
+  });
+});
+
+describe("the wait as the seats show it", () => {
+  it("reads 22m, 1m under a minute, and hours with padded minutes", () => {
+    expect(formatWait(1_320)).toBe("22m");
+    expect(formatWait(20)).toBe("1m");
+    expect(formatWait(3_900)).toBe("1h 05m");
+  });
+});
+
+describe("a split's prices", () => {
+  it("always show cents, rounded to the nearest", () => {
+    expect(formatPrice(15_002_858n)).toBe("$15.00");
+    expect(formatPrice(9_997_142n)).toBe("$10.00");
+    expect(formatPrice(2_830_000n)).toBe("$2.83");
   });
 });

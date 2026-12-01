@@ -64,20 +64,20 @@ describe("pricing a question from a machine's real pulls", () => {
   it("Gen 1: the 12 Gen 1 Cards carried $1,492 and the other 13 $567", () => {
     const question = splitQuestion("gen1", POKEMON_50);
     expect(question.answers).toEqual(["Gen 1 Pokémon", "Anything else"]);
-    expect(priceQuestion(question, pulls, POT)).toEqual([36_231_181n, 13_768_819n]);
+    expect(priceQuestion(question, pulls, POT)).toEqual([36_230_000n, 13_770_000n]);
   });
 
   it("Beat the pack: 10 Cards worth $50 or more carried $1,482, the rest $577", () => {
     const question = splitQuestion("beat-the-pack", POKEMON_50);
     expect(question.answers).toEqual(["Under $50", "$50 or more"]);
     expect(question.bounds).toEqual([0n, 50n * USDC]);
-    expect(priceQuestion(question, pulls, POT)).toEqual([14_011_656n, 35_988_344n]);
+    expect(priceQuestion(question, pulls, POT)).toEqual([14_010_000n, 35_990_000n]);
   });
 
   it("Grade: PSA 10 $1,125, PSA 9 $212, PSA 8 or lower $144, not PSA $578", () => {
     const question = splitQuestion("grade", POKEMON_50);
     expect(question.answers).toEqual(["PSA 10", "PSA 9", "PSA 8 or lower", "Not PSA"]);
-    expect(priceQuestion(question, pulls, POT)).toEqual([27_319_088n, 5_148_130n, 3_496_843n, 14_035_939n]);
+    expect(priceQuestion(question, pulls, POT)).toEqual([27_310_000n, 5_150_000n, 3_500_000n, 14_040_000n]);
   });
 
   it("Tier: bounds start at each tier's lower edge, and the pulls in each tier price it", () => {
@@ -86,10 +86,10 @@ describe("pricing a question from a machine's real pulls", () => {
     expect(question.bounds).toEqual([0n, 60n * USDC, 110n * USDC, 250n * USDC]);
     const synthetic = [30, 40, 50, 60, 70, 80, 120, 130, 140, 300, 400, 500].map((usd) => card(usd));
     expect(priceQuestion(question, synthetic, POT)).toEqual([
-      3_125_000n,
-      5_468_750n,
-      10_156_250n,
-      31_250_000n,
+      3_130_000n,
+      5_470_000n,
+      10_160_000n,
+      31_240_000n,
     ]);
   });
 

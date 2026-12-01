@@ -12,15 +12,21 @@ import { fetchSplitConfig, findSplitConfigPda } from "@card-margin/sdk";
 import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
 import { rpc } from "@/lib/chain";
 import { CC_API, COLLECTION, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
+import type { QuestionPrices, SplitSummary } from "@/lib/packSplit/types";
 import { checkedInVerdict } from "../packCoreVerdicts";
 import { currentPacks } from "../packs";
 import { collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
 import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
-import type { OpenSplitDeps } from "./open";
+import { MIN_CORE_SHARE, type OpenSplitDeps } from "./open";
+import { answerOdds, priceQuestion, type QuestionId, splitQuestion } from "./pricing";
+
+const QUESTION_IDS: readonly QuestionId[] = ["gen1", "beat-the-pack", "grade", "tier"];
+
 import { buyTriesFile, splitRecords } from "./records";
-import { createSplitRunner } from "./runner";
+import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
+import { splitOutcomes, toSummary } from "./summaries";
 
 /** How often the runner reads every split and takes its next step. */
 export const TICK_MS = 15_000;
@@ -46,9 +52,13 @@ function settings(env: NodeJS.ProcessEnv): Settings | { off: string } | undefine
 }
 
 const KEY = Symbol.for("kasor.packSplitRunner");
-const slot = globalThis as unknown as {
-  [KEY]?: { timers: ReturnType<typeof setInterval>[]; lock: DatabaseSync };
+type Lane = {
+  timers: ReturnType<typeof setInterval>[];
+  lock: DatabaseSync;
+  chain?: SplitRunnerDeps["chain"];
+  outcomes?: ReturnType<typeof splitOutcomes>;
 };
+const slot = globalThis as unknown as { [KEY]?: Lane };
 
 let deps: Promise<OpenSplitDeps> | undefined;
 
@@ -108,10 +118,23 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   const lock = holdRunnerLock(server.address);
   if (!lock) return off("another process runs the splits of this server key");
 
-  const running = { timers: [] as ReturnType<typeof setInterval>[], lock };
+  const running: Lane = { timers: [], lock };
   try {
     const cc = collectorCrypt(CC_API);
     const records = splitRecords(s.recordsFile, alert);
+    const outcomes = splitOutcomes(`${s.recordsFile}.outcomes.jsonl`);
+    const chain = splitChain({
+      rpc: createSolanaRpc(serverRpcUrl()),
+      rpcUrl: serverRpcUrl(),
+      server,
+      serverSecret: secretOf(s.keyFile),
+      lookupTable: address(s.table),
+      collection: COLLECTION,
+      records,
+      onConfirmed: outcomes.put,
+    });
+    running.chain = chain;
+    running.outcomes = outcomes;
     const runner = createSplitRunner({
       now: Date.now,
       alert,
@@ -129,15 +152,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
           return { status: res.status, body: await res.json().catch(() => ({})) };
         },
       },
-      chain: splitChain({
-        rpc: createSolanaRpc(serverRpcUrl()),
-        rpcUrl: serverRpcUrl(),
-        server,
-        serverSecret: secretOf(s.keyFile),
-        lookupTable: address(s.table),
-        collection: COLLECTION,
-        records,
-      }),
+      chain,
     });
     every(running, "pack-split", TICK_MS, runner.tick, alert);
   } catch (error) {
@@ -148,4 +163,63 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   }
   slot[KEY] = running;
   console.log(JSON.stringify({ level: "info", msg: "pack-split-runner-on", everyMs: TICK_MS }));
+}
+
+/** How long one read of every split serves the routes. */
+const READ_FOR_MS = 5_000;
+let read: { at: number; splits: Promise<SplitView[]> } | undefined;
+
+/**
+ * What the app's Pack Split routes read: a pack's questions at today's prices, the splits filling on a pack, and one split.
+ * Undefined unless this process runs the lane, like the open route.
+ */
+export function splitReads() {
+  const lane = slot[KEY];
+  const opening = openSplitDeps();
+  if (!lane?.chain || !lane.outcomes || !opening) return undefined;
+  const { chain, outcomes } = lane;
+  const splits = () => {
+    if (!read || Date.now() - read.at > READ_FOR_MS) {
+      const fresh = chain.splits();
+      fresh.catch(() => {
+        read = undefined;
+      });
+      read = { at: Date.now(), splits: fresh };
+    }
+    return read.splits;
+  };
+  return {
+    async prices(code: string): Promise<QuestionPrices[]> {
+      const deps = await opening;
+      const machine = (await deps.packs()).find((p) => p.code === code);
+      if (!machine || (deps.coreShare(code) ?? 0) < MIN_CORE_SHARE) return [];
+      const history = await deps.pulls(code);
+      if (!history) return [];
+      const pot = BigInt(Math.round(machine.price * 1_000_000));
+      return QUESTION_IDS.flatMap((id) => {
+        const question = splitQuestion(id, machine);
+        const prices = priceQuestion(question, history.cards, pot);
+        if (!prices) return [];
+        const odds = answerOdds(question, history.cards);
+        return [
+          {
+            id,
+            title: question.title,
+            answers: question.answers.map((label, i) => ({
+              label,
+              price: String(prices[i]),
+              odds: odds[i] ?? 0,
+            })),
+          },
+        ];
+      });
+    },
+    async open(code: string): Promise<SplitSummary[]> {
+      return (await splits()).filter((s) => s.machine === code && s.state === "Open").map(toSummary);
+    },
+    async one(address: string): Promise<SplitSummary | undefined> {
+      const live = (await splits()).find((s) => s.address === address);
+      return live ? toSummary(live) : outcomes.byAddress(address);
+    },
+  };
 }

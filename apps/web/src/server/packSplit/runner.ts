@@ -27,7 +27,7 @@ export type SplitView = {
   /** The key that signs Collector Crypt's pack and delivery transactions, as the split pinned it. */
   ccFeePayer: string;
   pot: bigint;
-  answers: { holder?: string; refunded: boolean }[];
+  answers: { price: bigint; holder?: string; refunded: boolean }[];
   /** The pack's memo, once paid. */
   memo: string | undefined;
   joinDeadline: number;

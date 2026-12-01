@@ -42,7 +42,7 @@ import { jsonRpc } from "../purchases/clients";
 import { recordMatches, type SplitRecord } from "./open";
 import { payPackTransaction } from "./payPack";
 import type { QuestionId } from "./pricing";
-import type { SplitRunnerDeps, SplitStateName, SplitView } from "./runner";
+import type { Confirmation, SplitRunnerDeps, SplitStateName, SplitView } from "./runner";
 
 const DEFAULT_KEY = "11111111111111111111111111111111";
 /** How long the server says Collector Crypt's reservation stays payable. */
@@ -60,6 +60,8 @@ export type SplitChainOptions = {
   /** Collector Crypt's collection, which every split's Card belongs to. */
   collection: Address;
   records: { byQuestion(questionHex: string): SplitRecord | undefined };
+  /** Called once a confirmation landed, so the outcome outlives the split's account. */
+  onConfirmed?: (split: SplitView, confirmation: Confirmation) => void;
   now?: () => number;
 };
 
@@ -153,6 +155,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       ccFeePayer: s.ccFeePayer,
       pot: s.pot,
       answers: s.answers.slice(0, count).map((a) => ({
+        price: a.price,
         holder: a.holder === DEFAULT_KEY ? undefined : a.holder,
         refunded: a.refunded,
       })),
@@ -283,7 +286,9 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
           deliverySignature: getBase58Encoder().encode(c.deliverySignature),
         }),
       );
-      return send(instructions);
+      const signature = await send(instructions);
+      options.onConfirmed?.(split, c);
+      return signature;
     },
 
     async refund(split, answer) {

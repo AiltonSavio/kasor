@@ -79,40 +79,37 @@ const valueQuestion = (
   answerOf: (card) => valueAnswer(card.insuredValueCents, bounds),
 });
 
+/** A question's words for a pack of this price: what a split shows, even after its machine has left the pack list. */
+export function questionText(id: QuestionId, packPrice: number): { title: string; answers: string[] } {
+  switch (id) {
+    case "tier":
+      return { title: "Which tier?", answers: ["Common", "Uncommon", "Rare", "Epic"] };
+    case "beat-the-pack":
+      return {
+        title: `Worth $${packPrice} or more?`,
+        answers: [`Under $${packPrice}`, `$${packPrice} or more`],
+      };
+    case "grade":
+      return { title: "What grade?", answers: ["PSA 10", "PSA 9", "PSA 8 or lower", "Not PSA"] };
+    case "gen1":
+      return { title: "Is it a Gen 1 Pokémon?", answers: ["Gen 1 Pokémon", "Anything else"] };
+  }
+}
+
 export function splitQuestion(id: QuestionId, machine: Pick<Pack, "price" | "tiers">): SplitQuestion {
+  const { title, answers } = questionText(id, machine.price);
   switch (id) {
     case "tier": {
       const bounds = [0n, ...machine.tiers.slice(1).map((t) => usd(t.from))];
       if (!bounds.every((b, i) => i === 0 || b > bounds[i - 1]))
         throw new Error("This machine's tiers do not rise.");
-      const names = machine.tiers.map((t) => t.key.charAt(0).toUpperCase() + t.key.slice(1));
-      return valueQuestion(id, "Which tier?", names, bounds);
+      return valueQuestion(id, title, answers, bounds);
     }
     case "beat-the-pack":
-      return valueQuestion(
-        id,
-        `Worth $${machine.price} or more?`,
-        [`Under $${machine.price}`, `$${machine.price} or more`],
-        [0n, usd(machine.price)],
-      );
+      return valueQuestion(id, title, answers, [0n, usd(machine.price)]);
     case "grade":
-      return {
-        id,
-        title: "What grade?",
-        answers: ["PSA 10", "PSA 9", "PSA 8 or lower", "Not PSA"],
-        kind: QUESTION_ATTESTED,
-        bounds: [],
-        answerOf: ATTESTED_ANSWER.grade,
-      };
     case "gen1":
-      return {
-        id,
-        title: "Is it a Gen 1 Pokémon?",
-        answers: ["Gen 1 Pokémon", "Anything else"],
-        kind: QUESTION_ATTESTED,
-        bounds: [],
-        answerOf: ATTESTED_ANSWER.gen1,
-      };
+      return { id, title, answers, kind: QUESTION_ATTESTED, bounds: [], answerOf: ATTESTED_ANSWER[id] };
   }
 }
 
@@ -138,12 +135,25 @@ export function priceQuestion(
   }));
   const counts = question.answers.map((_, i) => priced.filter((p) => p.answer === i).length);
   if (counts.some((n) => n < MIN_PULLS_PER_ANSWER)) return undefined;
-  return priceAnswers({
-    pulls: priced,
-    answers: question.answers.length,
+  return toCents(
+    priceAnswers({
+      pulls: priced,
+      answers: question.answers.length,
+      pot,
+      floor: (pot * FLOOR_BPS) / 10_000n,
+    }),
     pot,
-    floor: (pot * FLOOR_BPS) / 10_000n,
-  });
+  );
+}
+
+const CENT = 10_000n;
+
+/** Each price to the nearest cent, so a Player pays exactly the price shown; the dearest answer keeps the total at the pot. */
+function toCents(prices: bigint[], pot: bigint): bigint[] {
+  const rounded = prices.map((p) => ((p + CENT / 2n) / CENT) * CENT);
+  const dearest = rounded.reduce((best, p, i) => (p > (rounded[best] ?? 0n) ? i : best), 0);
+  rounded[dearest] = (rounded[dearest] ?? 0n) + pot - rounded.reduce((a, b) => a + b, 0n);
+  return rounded;
 }
 
 /**

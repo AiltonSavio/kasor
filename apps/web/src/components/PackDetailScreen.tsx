@@ -13,8 +13,10 @@ import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { preloadRip3D } from "./rip3d/Rip3D";
+import { Segmented } from "./Segmented";
 import { SiteHeader } from "./SiteHeader";
 import { PackPageSkeleton } from "./Skeletons";
+import { SplitPanel } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
 
 export type PackDetailProps = {
@@ -32,6 +34,12 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
   const [hero, setHero] = useState<HTMLDivElement | null>(null);
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   const [heroSeen, setHeroSeen] = useState(true);
+  // ticket 77: rip the pack alone, or split it with other Players; a link with ?split opens on Split
+  const [mode, setMode] = useState<"rip" | "split">("rip");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("split")) setMode("split");
+  }, []);
+  const splitting = mode === "split";
   // On a wide window the Rip button sits under the pack; once it has scrolled away, a compact one appears in the top bar.
   useEffect(() => {
     if (!hero) return;
@@ -77,7 +85,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
     <div className="page pack-page" ref={setPage}>
       <SiteHeader
         action={
-          pack && !heroSeen ? (
+          pack && !heroSeen && !splitting ? (
             <Button
               variant="primary"
               size="small"
@@ -98,20 +106,40 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
         </Link>
       </div>
       {pack ? (
-        <main className="pack-page-main">
+        <main className={splitting ? "pack-page-main splitting" : "pack-page-main"}>
           <h1 className="pack-title">{pack.name}</h1>
-          <PackFacts pack={pack} />
-          <PackBorrow pack={pack} />
+          <Segmented
+            label="Rip alone or split"
+            className="pack-mode"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "rip", label: "Rip alone" },
+              { value: "split", label: "Split" },
+            ]}
+          />
+          {splitting ? null : (
+            <>
+              <PackFacts pack={pack} />
+              <PackBorrow pack={pack} />
+            </>
+          )}
           <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
             <div className="pack-page-art">
               <PackArt pack={pack} accent={accentFor(pack.price)} />
             </div>
           </VaultStage>
-          <div className="rip-hero" ref={setHero}>
-            {ripControl}
-          </div>
-          <PackTabs pack={pack} />
-          <PinnedBar className="rip-bar">{ripControl}</PinnedBar>
+          {splitting ? (
+            <SplitPanel pack={pack} />
+          ) : (
+            <>
+              <div className="rip-hero" ref={setHero}>
+                {ripControl}
+              </div>
+              <PackTabs pack={pack} />
+              <PinnedBar className="rip-bar">{ripControl}</PinnedBar>
+            </>
+          )}
         </main>
       ) : (
         <main className="pack-page-main">

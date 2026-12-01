@@ -74,3 +74,16 @@ export function splitScreen(split: SplitSummary, me: string | undefined, now: nu
       return { ...base, stage: "refunded" };
   }
 }
+
+/** "22m", "1h 05m": the time left to fill, as the seats show it. */
+export function formatWait(seconds: number): string {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+/** "$9.54", "$15.00": a split's prices always show their cents, so the answers line up. */
+export function formatPrice(micro: bigint): string {
+  const cents = (micro + 5_000n) / 10_000n;
+  return `$${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+}
