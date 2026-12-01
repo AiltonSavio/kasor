@@ -8,8 +8,8 @@
 //
 //   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] node scripts/check-first-paint.mjs
 //
-// The dev server must already be running and must have read the pack list once (a cold server shows the skeleton, by design):
-// the script asks `/api/packs` first. Starts its own headless Chromium. Exits 1 if any check fails.
+// The dev server must already be running. A server whose cache is cold shows the skeleton, by design, so the script asks for
+// `/` until its HTML carries the first pack, then measures. Starts its own headless Chromium. Exits 1 if any check fails.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { attachTab, sleep, startChromium } from "./cdp.mjs";
@@ -33,6 +33,14 @@ if (packs.length < 2) {
   console.log(`FAIL  the server lists ${packs.length} packs; the check needs two or more`);
   process.exit(1);
 }
+
+// A server whose cache is cold draws the skeleton, by design, and fills the cache: ask for the page until its HTML has the pack.
+let warm = false;
+for (const end = Date.now() + 120_000; !warm && Date.now() < end; ) {
+  warm = (await fetch(`${BASE}/`).then((r) => r.text())).includes('class="pack-title">' + packs[0].name.replace(/&/g, "&amp;"));
+  if (!warm) await sleep(1000);
+}
+check("the server draws the first pack once its cache is warm", warm);
 
 const chromium = await startChromium({ name: "first-paint" });
 const tab = await attachTab(chromium.cdpUrl, "about:blank");
@@ -97,10 +105,13 @@ function checkRun(label, frames, expect = {}) {
     sameBox(first.title, settled.title) && first.titleText === settled.titleText,
     `first ${JSON.stringify(first.title)} "${first.titleText}", settled ${JSON.stringify(settled.title)} "${settled.titleText}"`,
   );
+  // a frame can be painted while the HTML still streams in, with the title parsed and the button not yet: the button's first box
+  // is the first frame that draws it
+  const firstRip = frames.find((f) => f.rip)?.rip ?? null;
   check(
-    `${label}: the Rip button keeps its box`,
-    sameBox(first.rip, settled.rip),
-    `first ${JSON.stringify(first.rip)}, settled ${JSON.stringify(settled.rip)}`,
+    `${label}: the Rip button keeps its box from the first frame that draws it`,
+    sameBox(firstRip, settled.rip),
+    `first ${JSON.stringify(firstRip)}, settled ${JSON.stringify(settled.rip)}`,
   );
   check(
     `${label}: the chosen pack stands in the middle from the first frame, none stacked`,
@@ -169,10 +180,36 @@ for (const size of sizes) {
   );
 }
 
+// Back from a pack's page: the router hands back the main page as first drawn, but it opens on the pack this tab chose, not the
+// first one and not one another tab moved the shared cookie to since.
+{
+  await tab.send("Emulation.setDeviceMetricsOverride", sizes[0]);
+  await tab.send("Network.deleteCookies", { name: LAST_PACK_COOKIE, url: BASE });
+  await load("/");
+  await tab.js(`document.querySelector(".carousel-viewport").focus()`);
+  await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  await sleep(800);
+  await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  const opened = await tab.waitFor(`location.pathname === ${JSON.stringify(`/packs/${packs[1].code}`)}`, 30_000);
+  check("Back: the chosen pack's page opens", opened, await tab.js("location.pathname"));
+  await sleep(1500);
+  const elsewhere = packs[3] ?? packs[0];
+  await tab.send("Network.setCookie", { name: LAST_PACK_COOKIE, value: elsewhere.code, url: BASE, path: "/" });
+  await tab.js("history.back()");
+  await tab.waitFor(`location.pathname === "/" && !!document.querySelector(".pack-info .pack-title")?.textContent.trim()`, 30_000);
+  await sleep(1500);
+  const back = await tab.js(`document.querySelector(".pack-info .pack-title").textContent.trim()`);
+  check("Back: the main page opens on this tab's pack", back === packs[1].name, `${back}; another tab chose ${elsewhere.name}`);
+}
+
 // A drag reads the step from the CSS (`.carousel-step`): the pack under the pointer follows it pixel for pixel, and a slow
 // drag of most of a step settles on the next pack. At 1440 wide the step is far from the 200 px a drag assumed before.
 {
   await tab.send("Emulation.setDeviceMetricsOverride", sizes[1]);
+  // from the first pack
+  await tab.send("Network.deleteCookies", { name: LAST_PACK_COOKIE, url: BASE });
   await load("/");
   const geometry = JSON.parse(
     await tab.js(`(() => {
