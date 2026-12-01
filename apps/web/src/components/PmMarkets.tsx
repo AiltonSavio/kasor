@@ -9,6 +9,7 @@ import { gapWords, pmGapSecondsFor } from "@/lib/predict/switches";
 import { defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
 import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
+import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 import { PinnedBar } from "./PinnedBar";
 import { AnswerKey, MarketRow } from "./PredictionPanel";
@@ -20,7 +21,16 @@ const label = { yes: "Yes", no: "No" };
 const cents = (price: number) => `${(price * 100).toFixed(1)}¢`;
 
 /** The rule a market resolves by, under its title: one sentence and a link anyone can open to check it. */
-function RuleLine({ market, withSource }: { market: Market; withSource?: boolean }) {
+export function RuleLine({
+  market,
+  withSource,
+  sourceInfo,
+}: {
+  market: Market;
+  withSource?: boolean;
+  /** Put the data source behind an info button after the link instead of in the sentence. */
+  sourceInfo?: boolean;
+}) {
   const rule = market.rule;
   if (!rule) return null;
   return (
@@ -30,12 +40,13 @@ function RuleLine({ market, withSource }: { market: Market; withSource?: boolean
       <a className="rule-check" href={rule.verifyUrl} target="_blank" rel="noreferrer">
         Check it
       </a>
+      {sourceInfo && <Info label="where the data comes from">Data from {rule.source}.</Info>}
     </p>
   );
 }
 
 /** Re-renders each second so a countdown moves; a fixture keeps the time it was given. */
-function useSecondTick(live: boolean) {
+export function useSecondTick(live: boolean) {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -44,7 +55,7 @@ function useSecondTick(live: boolean) {
   }, [live]);
 }
 
-function useMarkets(fixture?: Market[]) {
+export function useMarkets(fixture?: Market[]) {
   const [feed, setFeed] = useState<Feed>();
   const [failed, setFailed] = useState(false);
   const retryNow = useRef<() => void>(undefined);

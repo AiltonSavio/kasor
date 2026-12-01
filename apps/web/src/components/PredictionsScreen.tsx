@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { betWithOwnUsdc } from "@/lib/pm/position";
 import { Button } from "./Button";
-import { DirectBets } from "./DirectBets";
+import { DirectBets, PredictionsTitle } from "./DirectBets";
 import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { useFunds } from "./useFunds";
@@ -18,7 +18,7 @@ export function PredictionsScreen() {
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <h1 className="terms-title">Predictions</h1>
+        <PredictionsTitle balance={balance} />
         {!wallet ? (
           restoring ? null : (
             <div className="cards-empty">
@@ -40,8 +40,7 @@ export function PredictionsScreen() {
                 return result;
               }}
             />
-            <h2 className="predict-heading">Your positions</h2>
-            <PmWalletPositions key={`${wallet.address}:${placed}`} owner={wallet.address} />
+            <PmWalletPositions rows key={`${wallet.address}:${placed}`} owner={wallet.address} />
           </>
         )}
       </main>

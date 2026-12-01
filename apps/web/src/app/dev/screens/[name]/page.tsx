@@ -10,10 +10,11 @@ import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
 import { CardWait } from "@/components/CardWait";
-import { DirectBets } from "@/components/DirectBets";
+import { DirectBets, PredictionsTitle } from "@/components/DirectBets";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
+import { PositionRow } from "@/components/PositionRow";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -229,15 +230,54 @@ function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" }) {
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <h1 className="terms-title">Predictions</h1>
+        <PredictionsTitle balance={view === "empty" ? 0n : 48_200_000n} />
         <DirectBets
-          balance={view === "empty" ? 0n : 40_000_000n}
+          balance={view === "empty" ? 0n : 48_200_000n}
           fixture={{ markets: PM_MARKETS, now: PM_NOW }}
           initial={
             view === "chosen" ? { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" } : undefined
           }
           onBet={async () => ({ placed: false, maybe: false })}
         />
+        {view !== "empty" && (
+          <section className="pos-section" aria-labelledby="pos-heading">
+            <h2 id="pos-heading" className="predict-heading">
+              Your positions
+            </h2>
+            <ul className="pos-list">
+              <PositionRow
+                title="Packs bought on 2026-11-26 UTC: more than 280?"
+                side="yes"
+                now={PM_NOW}
+                read={{
+                  title: "Packs bought on 2026-11-26 UTC: more than 280?",
+                  amount: 24_390_000,
+                  worth: 24_390_000,
+                  winner: 1,
+                  end: PM_NOW - 3600,
+                }}
+                busy={false}
+                canClaim
+                onClaim={() => {}}
+              />
+              <PositionRow
+                title="Packs bought on 2026-11-27 UTC: more than 900?"
+                side="no"
+                now={PM_NOW}
+                read={{
+                  title: "Packs bought on 2026-11-27 UTC: more than 900?",
+                  amount: 16_950_000,
+                  worth: 10_000_000,
+                  winner: 0,
+                  end: PM_NOW + 12 * 3600,
+                }}
+                busy={false}
+                canClaim
+                onClaim={() => {}}
+              />
+            </ul>
+          </section>
+        )}
       </main>
     </div>
   );

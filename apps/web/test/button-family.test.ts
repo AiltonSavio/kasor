@@ -191,6 +191,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "an event row of a list, with its own layout",
   },
+  "components/PredictionsBoard.tsx pb-row-btn": {
+    count: 1,
+    reason: "a market row of the Predictions list that expands into its ticket, with its own layout",
+  },
   "components/PredictionPanel.tsx outcome-btn": {
     count: 1,
     reason: "an outcome key of a bet, coloured by its tone",
