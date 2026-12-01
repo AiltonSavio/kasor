@@ -9,7 +9,7 @@
 //   - RIP_STAGE=1 (ticket 64, on the dev rip screen, no purchase): at 1440x900 and 390x844 the stage covers the window with the
 //     art drawn for its shape while the Pack waits; after the burst, and after Skip, the stage layer is blurred and the Card's
 //     layer (the 3D canvas and its words) is not; the words reach 4.5:1 against the blurred stage behind them; reduced motion
-//     gets the blurred stage without its fade.
+//     gets the blurred stage without its fade; at the glow's peak the window does not flash.
 //
 //   BASE_URL=http://localhost:3112 [WITH_RIP=1] [RIP_STAGE=1] [SHOT_DIR=<folder>] node scripts/check-motion.mjs
 //
@@ -356,6 +356,20 @@ if (process.env.RIP_STAGE) {
     await sleep(3000);
     if (skip) await t.js(`document.querySelector(".rip3d-skip").click()`);
     else await t.js(`window.__rip3d.rip()`);
+    if (!skip) {
+      // the glow's peak (2.9 s after the tear): the window as the Player sees it does not flash (Ailton, 2026-11-30: "the white blink")
+      // (the clock holds just before the burst until the Card's image is in: a cap, not a hang)
+      for (let i = 0; i < 2000 && (await t.js(`window.__rip3d.scene.elapsedAfterTear`)) < 2900; i++) await advance(16);
+      // the held clock draws no new frame by itself: give the browser time to paint the last one before reading it
+      await sleep(250);
+      const { data } = await t.send("Page.captureScreenshot", { format: "png" });
+      const { data: px, info } = await sharp(Buffer.from(data, "base64")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      // the old flash was tinted with the pack's band (pale blue on the $100 pack), so count bright pixels, not pure white ones
+      let bright = 0;
+      for (let i = 0; i < px.length; i += info.channels) if (luminance([px[i], px[i + 1], px[i + 2]]) > 0.5) bright++;
+      const share = bright / (px.length / info.channels);
+      check(`rip stage ${name}: no flash at the glow's peak`, share < 0.25, `${(share * 100).toFixed(1)}% of the window bright`);
+    }
     // play frame by frame until the stage blurs, then hold the clock (the overlay stays) while its CSS fade runs
     const blurred = `!!document.querySelector(".rip3d-backdrop.blurred")`;
     for (let i = 0; i < 400 && !(await t.js(blurred)); i++) await advance(16);

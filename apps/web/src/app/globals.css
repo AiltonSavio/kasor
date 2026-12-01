@@ -4492,16 +4492,6 @@ body:has(.pinned-bar) {
   display: block;
 }
 
-.rip3d-white {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: white;
-  mix-blend-mode: screen;
-  opacity: 0;
-  display: none;
-}
-
 .rip3d-details {
   position: absolute;
   /* well above the slab and the ribbon circling it (round 19: it sat too low) */

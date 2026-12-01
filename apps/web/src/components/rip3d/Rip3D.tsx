@@ -113,7 +113,6 @@ const ARRIVAL_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
 export function Rip3D(p: Rip3DProps) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const white = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const flat = useRef<HTMLDivElement>(null);
@@ -358,7 +357,6 @@ export function Rip3D(p: Rip3DProps) {
       let fadeStarted = false;
       let blurredAt: number | undefined;
       let blurFade = 0;
-      let whiteOn = true;
       let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
       let cardSet: string | undefined;
       let cardFailed = false;
@@ -408,20 +406,6 @@ export function Rip3D(p: Rip3DProps) {
         if (blurredAt !== undefined && blurFade < 1) {
           blurFade = Math.min(1, (now - blurredAt) / STAGE_BLUR.fadeMs);
           sc.setStageBrightness(1 - (1 - STAGE_BLUR.glowBrightness) * blurFade);
-        }
-        if (white.current) {
-          // The slab's own glow: centred on the card, spreading from its edge until it fills the frame, then falling back on it.
-          const x = sc.exposure;
-          // Only when it is on screen: a full-window blended layer costs a phone's compositor every frame it exists.
-          const on = x.white > 0;
-          if (on || whiteOn) {
-            white.current.style.opacity = String(x.white);
-            white.current.style.background = on
-              ? `radial-gradient(circle at ${x.x.toFixed(1)}px ${x.y.toFixed(1)}px, rgb(${x.tint}) ${x.inner.toFixed(1)}px, rgba(${x.tint},0) ${Math.max(x.outer, x.inner + 1).toFixed(1)}px)`
-              : "";
-            if (on !== whiteOn) white.current.style.display = on ? "block" : "none";
-            whiteOn = on;
-          }
         }
         const nodes = details.current?.children;
         if (nodes?.length) {
@@ -650,7 +634,6 @@ export function Rip3D(p: Rip3DProps) {
               </div>
             ))}
           </div>
-          <div ref={white} className="rip3d-white" aria-hidden="true" />
         </>
       ) : null}
       {/* The words and buttons come up with the stage and leave with it. */}
