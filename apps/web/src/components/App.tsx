@@ -178,16 +178,21 @@ export function App({
     if (pack) rememberPack(pack.code);
   }, [pack]);
   // The rip's 3D code and the chosen pack's texture load while the Player looks, so a first rip opens on its pack at once.
+  const warmName = pack?.name;
   const warmPrice = pack?.price;
   const warmCategory = pack?.category.label;
   useEffect(() => {
     if (warmPrice === undefined) return;
     const t = setTimeout(() => {
       preloadRip3D().catch(() => undefined);
-      packFaceUrl(packArtFor(warmPrice, warmCategory), warmPrice, warmCategory).catch(() => undefined);
+      packFaceUrl(
+        packArtFor({ name: warmName, price: warmPrice, category: warmCategory }),
+        warmPrice,
+        warmCategory,
+      ).catch(() => undefined);
     }, 600);
     return () => clearTimeout(t);
-  }, [warmPrice, warmCategory]);
+  }, [warmName, warmPrice, warmCategory]);
   const action = ripAction({
     price: pack?.price,
     hasWallet: wallet !== undefined,

@@ -30,7 +30,7 @@ export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
   if (!failed) {
     return (
       <PackFace
-        src={packArtFor(pack.price, category)}
+        src={packArtFor({ name: pack.name, price: pack.price, category })}
         price={pack.price}
         category={category}
         onError={() => setFailed(true)}
