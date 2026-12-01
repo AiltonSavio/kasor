@@ -978,7 +978,19 @@ a.btn {
   --carousel-h: clamp(300px, calc(100svh - 390px - var(--chips-h)), 640px);
   /* One glass case holds one pack; its picture is 800 x 1159. */
   --case-w: min(calc((var(--carousel-h) - 44px) * 0.69), 74vw, 440px);
+  /* the distance between two packs' centres: half the window, at most one and a half cases, at least 130px. The carousel's slots
+     are written in it (slotCss), so the server's HTML places every pack before the page's code runs. */
+  --step: max(130px, min(50vw, calc(var(--case-w) * 1.5)));
   --beam: 1;
+}
+
+/* a box one step wide, which a drag reads to turn pixels into packs */
+.carousel-step {
+  position: absolute;
+  width: var(--step);
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* ---- the vault stage (VaultStage), the same on the main page and a pack's page: its size is `--stage-h` ---- */
@@ -5554,7 +5566,7 @@ html[data-wallet="none"] .site-header .links .header-hold {
 .carousel-item.sk-neighbour {
   z-index: 90;
   opacity: 0.45;
-  transform: translate3d(max(130px, min(50vw, calc(var(--case-w) * 1.5))), 0, 0) scale(0.76) rotateY(-34deg);
+  transform: translate3d(var(--step), 0, 0) scale(0.76) rotateY(-34deg);
 }
 
 .sk-carousel .dot {

@@ -21,8 +21,8 @@ import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
-import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { chosenPack } from "@/lib/packSelection";
+import { chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
+import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
@@ -52,9 +52,17 @@ const pressedPack = (): HTMLElement | undefined =>
 /** The first screen: the pack carousel. A rip moves to the new Card's own screen. */
 export function App({
   initialPackCode,
+  initialPacks,
+  chipParam,
+  lastPack,
   view = "carousel",
 }: {
   initialPackCode?: string;
+  /** The pack list the server had at hand, so the first HTML is the page; undefined on a cold server (the skeleton). */
+  initialPacks?: Pack[];
+  /** The request's `?c=` and last-pack cookie, for the server's render; the browser reads its own. */
+  chipParam?: string;
+  lastPack?: string;
   view?: "carousel" | "pack";
 } = {}) {
   const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor } = useWallet();
@@ -78,20 +86,23 @@ export function App({
   useLayoutEffect(() => {
     setShareExpected(expectShare(browserStore(), wallet?.address));
   }, [wallet]);
-  const [packs, setPacks] = useState<Pack[]>();
+  const [packs, setPacks] = useState<Pack[] | undefined>(initialPacks);
   const [packsError, setPacksError] = useState(false);
+  // The first chip and pack, from the address and the last-pack cookie: the server takes the request's, the browser its own.
+  // They agree on a first load, so hydration changes nothing; after Back the browser's are the newer (the router may hand back
+  // the page as it was first drawn).
+  const [first] = useState(() =>
+    typeof document === "undefined"
+      ? firstChoice(initialPacks ?? [], chipParam, lastPack)
+      : firstChoice(initialPacks ?? [], new URLSearchParams(window.location.search).get("c"), readLastPack()),
+  );
   /** The chosen pack, by its machine code: a position would name another machine once the list changes under it. */
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(first.selected);
   /** Where the chosen pack stood, for when it drops out of the list: the pack that takes its place is shown. */
   const lastIndex = useRef(0);
   // The category chip, kept in the address as ?c=<id> so a reload or a shared link opens on it.
-  const [chip, setChipState] = useState("all");
-  const chipRef = useRef("all");
-  useEffect(() => {
-    const from = chipFromQuery(new URLSearchParams(window.location.search).get("c"));
-    chipRef.current = from;
-    setChipState(from);
-  }, []);
+  const [chip, setChipState] = useState(first.chip);
+  const chipRef = useRef(first.chip);
   const chosenByPlayer = useRef(false);
   const [balance, setBalance] = useState<bigint>();
   const [balanceError, setBalanceError] = useState<string>();
@@ -126,8 +137,10 @@ export function App({
       setPacksError(true);
     }
   }, [initialPackCode]);
+  // A list from the server is the page already: asking again could only swap it after load.
+  const served = useRef(initialPacks !== undefined);
   useEffect(() => {
-    void loadPacks();
+    if (!served.current) void loadPacks();
   }, [loadPacks]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different wallet clears the figure

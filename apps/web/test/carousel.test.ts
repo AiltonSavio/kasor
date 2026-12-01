@@ -8,6 +8,7 @@ import {
   lightAt,
   nearness,
   settleTarget,
+  slotCss,
   slotFor,
   springStep,
   tapAction,
@@ -126,5 +127,34 @@ describe("the spotlight", () => {
     expect(beamLevel(3)).toBe(1);
     expect(beamLevel(1.5)).toBeCloseTo(0.55);
     expect(beamLevel(0.9)).toBeGreaterThan(0.9);
+  });
+});
+
+// Ticket 59: the server draws the carousel before any width is measured, so a slot is written in `--step` units (the CSS
+// works the step out from the window and the case), the same string whether React renders it or the spring paints it.
+describe("slotCss", () => {
+  it("puts the chosen pack in the middle at full size, its neighbours a step away, turned and smaller", () => {
+    expect(slotCss(0)).toEqual({
+      transform: "translate3d(calc(var(--step) * 0), 0, 0) scale(1) rotateY(0deg)",
+      opacity: 1,
+      zIndex: 100,
+      near: "1.000",
+    });
+    expect(slotCss(1)).toEqual({
+      transform: "translate3d(calc(var(--step) * 1), 0, 0) scale(0.76) rotateY(-34deg)",
+      opacity: 0.7,
+      zIndex: 90,
+      near: "0.000",
+    });
+    expect(slotCss(-1).transform).toBe(
+      "translate3d(calc(var(--step) * -1), 0, 0) scale(0.76) rotateY(34deg)",
+    );
+  });
+
+  it("packs further out close up and fade, and are gone past 2.6", () => {
+    expect(slotCss(2).transform).toBe(
+      "translate3d(calc(var(--step) * 1.55), 0, 0) scale(0.64) rotateY(-47.6deg)",
+    );
+    expect(slotCss(3).opacity).toBe(0);
   });
 });
