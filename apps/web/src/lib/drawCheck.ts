@@ -34,7 +34,12 @@ export type ShownDraw = {
   /** The Quote this page fetched: the Draw must carry exactly its fields and its own Ed25519 data. */
   quote: CustodyQuote;
   /** The bet the ticket showed, when the Draw carries it: the whole principal buys `side` of `market` for at least `minOutput`. */
-  swap?: { market: PmMarket; side: PmSide; minOutput: bigint };
+  swap?: {
+    market: PmMarket;
+    side: PmSide;
+    minOutput: bigint;
+  } /** Ticket 77: the Pack Split seat the Draw takes, when it pays for one. */;
+  split?: { split: Address; answer: number };
 };
 
 export type DrawCheck = { ok: true } | { ok: false; field: DrawCheckField; message: string };
@@ -116,6 +121,7 @@ export async function checkDrawTransaction(
       ed25519Data: shown.quote.ed25519Instruction.data,
     },
     ...(shown.swap ? { swap: shown.swap } : {}),
+    ...(shown.split ? { split: shown.split } : {}),
   });
   if (result.ok) return { ok: true };
   return stop(result.field, MESSAGES[result.field](shown, result.detail));

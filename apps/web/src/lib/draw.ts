@@ -41,6 +41,8 @@ export async function requestAttestedDraw(input: {
   email?: string;
   /** Optional: the bet to put in the same transaction (ticket 46). */
   swap?: SwapAsk;
+  /** Optional: the Pack Split seat to take in the same transaction (ticket 77). */
+  split?: { split: string; answer: number };
 }): Promise<AttestResult> {
   const { shown, email, ...rest } = input;
   const res = await fetch("/api/attest", {

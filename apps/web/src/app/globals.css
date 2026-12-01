@@ -9271,3 +9271,60 @@ html[data-unpinned] .rcpt-screen .actions {
   border: 0;
   min-width: 0;
 }
+
+/* Pack Split: paying a seat with a Borrow (ticket 77) */
+.split-pay > .btn {
+  min-height: 40px;
+}
+
+.split-borrow-cards {
+  display: grid;
+  gap: 10px;
+}
+
+.split-borrow-card {
+  width: 100%;
+}
+
+.seat-ticket {
+  display: grid;
+  gap: 14px;
+  width: min(100% - 2 * var(--gutter), 440px);
+  margin: 0 auto;
+  padding-bottom: 32px;
+}
+
+.seat-ticket-question {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(30px, 8.4vw, 40px);
+  line-height: 1.06;
+  color: var(--ivory);
+}
+
+.seat-ticket-answer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  min-height: 60px;
+  padding: 0 18px;
+  border: 1px solid var(--brass-pale);
+  border-radius: var(--radius-button);
+  background: rgb(230 201 138 / 0.14);
+  color: var(--ice);
+  font-family: var(--font-display);
+  font-size: 24px;
+}
+
+.seat-ticket-price {
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seat-ticket-take {
+  width: 100%;
+}

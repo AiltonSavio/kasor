@@ -1,5 +1,5 @@
 import { approvalLine } from "./approval";
-import { BORROW_STEP_WORDS } from "./stepWords";
+import { BORROW_STEP_WORDS, type BorrowKind, placeWords } from "./stepWords";
 
 /**
  * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"): three real steps, reported by the borrow run
@@ -89,10 +89,10 @@ export const secondsUntil = (at: number, now: number): number => Math.max(0, Mat
  */
 export function waitWords(
   state: WaitState,
-  ctx: { kind: "bet" | "trade"; amount: string; walletName: string; now?: number },
+  ctx: { kind: BorrowKind; amount: string; walletName: string; now?: number },
 ): { line: string; hint?: string } {
   const now = ctx.now ?? Date.now();
-  const place = ctx.kind === "bet" ? BORROW_STEP_WORDS.placeBet : BORROW_STEP_WORDS.placeTrade;
+  const place = placeWords(ctx.kind);
   if (state.phase === "done") return { line: place.done(ctx.amount) };
   if (state.phase === "failed") {
     const line = place.failed;

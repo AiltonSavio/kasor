@@ -43,6 +43,8 @@ export type AttestInput = {
   email?: string;
   /** Optional: the bet the Loan pays for, to ride in the same approval (ticket 46). */
   swap?: SwapAsk;
+  /** Ticket 77: the Pack Split seat to take in the Draw's transaction. */
+  split?: { split: string; answer: number };
 };
 
 /** Lower-case kebab reasons the service returns, plus the one this module adds when it is not configured. */

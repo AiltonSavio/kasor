@@ -1,6 +1,6 @@
 import { type Address, address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
-import { cannotBorrowReason, plainAttestMessage, TERMS_CHANGED } from "./attestMessages";
+import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
 import {
@@ -50,7 +50,7 @@ import type { AppWallet } from "./wallet/types";
 
 export type BorrowOutcome =
   /** The Loan paid out: the trade it opened, or the bet it placed. */
-  | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined }
+  | { ok: true; trade?: SimulatedTrade; bet?: StoredBet; betFailed?: undefined; seat?: string }
   /** The Loan paid out but the bet was not placed: `retry` is what placing it again needs. */
   | {
       ok: true;
@@ -78,6 +78,8 @@ export type BorrowOutcome =
       stopped?: boolean;
       freshPriceAt?: number;
       termsChanged?: boolean;
+      /** The Pack Split seat was refused (taken, gone, repriced): nothing was borrowed and the same seat cannot be run again. */
+      seatGone?: boolean;
     };
 
 /**
@@ -119,7 +121,14 @@ export function canContinueAfter(outcome: BorrowOutcome): boolean {
  * when those terms moved, show the ticket again on terms read afresh. Undefined when there is no Continue.
  */
 export function continueAfter(outcome: BorrowOutcome): "run-again" | "new-terms" | undefined {
-  if (outcome.ok || !outcome.deposited || outcome.cannotBorrow || outcome.cancelled || outcome.stopped)
+  if (
+    outcome.ok ||
+    !outcome.deposited ||
+    outcome.cannotBorrow ||
+    outcome.cancelled ||
+    outcome.stopped ||
+    outcome.seatGone
+  )
     return undefined;
   return outcome.termsChanged ? "new-terms" : "run-again";
 }
@@ -430,7 +439,9 @@ export async function runBorrow(input: {
         ? { freshPriceAt: freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()) }
         : {}),
       ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
+      ...(SEAT_GONE.has(attested.reason) ? { seatGone: true } : {}),
     });
+    const seat = "seat" in choice ? choice.seat : undefined;
     const shownDraw = {
       player: address(wallet.address),
       card,
@@ -439,6 +450,7 @@ export async function runBorrow(input: {
       loanNumber: loan.loanNumber,
       quote,
       windowEnd: early.windowEnd,
+      ...(seat ? { split: { split: address(seat.split), answer: seat.answer } } : {}),
     };
     const ref = { card, loanNumber: loan.loanNumber };
     const ask = (swap?: SwapAsk) =>
@@ -450,6 +462,7 @@ export async function runBorrow(input: {
         shown,
         email: choice.email,
         ...(swap ? { swap } : {}),
+        ...(seat ? { split: seat } : {}),
       });
     if ("pm" in choice) {
       // Ticket 46: the borrow and the bet in one approval, or nothing (bundle only).
@@ -531,6 +544,8 @@ export async function runBorrow(input: {
       BigInt(attested.lastValidBlockHeight),
     );
     saveLoanReceipt(ref, "borrow", borrowSignature);
+    // ticket 77: the Loan took the seat in the same transaction; the split's own page follows it from here
+    if ("seat" in choice) return { ok: true, seat: choice.seat.split };
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.
