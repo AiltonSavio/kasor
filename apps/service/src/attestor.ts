@@ -9,6 +9,7 @@ import {
   findPoolTokenAddress,
   getDrawInstructions,
   getDrawPnftInstructions,
+  getJoinSplitInstructionAsync,
   getPmSwapInstructions,
   LoanState,
   openAllowance,
@@ -60,6 +61,7 @@ import {
 } from "./pnft-asset";
 import { readProgramHash } from "./program-hash";
 import { expectedQuote, parseQuote, QUOTE_MIN_LIFETIME_SECS, quoteIsForCustody } from "./quote";
+import { checkSeat, parseSeat, type SeatRequest } from "./split-seat";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
 const _COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
@@ -89,6 +91,11 @@ export interface AttestRequest {
    * without it: `swap-unavailable` and `swap-too-large` mean this bet cannot be borrowed for now.
    */
   swap?: { market: string; side: "yes" | "no"; minOutput: string | bigint };
+  /**
+   * Optional. The Pack Split seat the Loan pays for (ticket 77): the whole principal takes `answer` of `split`, in the same
+   * transaction. Never with `swap`. A seat that is gone, taken or priced other than the principal is refused, unsigned.
+   */
+  split?: { split: string; answer: number };
   /**
    * Optional. An address the Player leaves for this Loan alone: one message if the automatic sale has not confirmed by the
    * Deadline. It is kept only until the Loan closes. Refused as `email-unavailable` where no store is configured.
@@ -188,7 +195,11 @@ export type RefusalReason =
   | "swap-market-invalid"
   | "swap-market-closed"
   | "swap-unavailable"
-  | "swap-too-large";
+  | "swap-too-large"
+  | "split-unavailable"
+  | "split-seat-taken"
+  | "split-price"
+  | "split-too-large";
 
 /** The Attestor could not check, which is not a refusal: try again. */
 export type UnavailableReason =
@@ -272,6 +283,7 @@ type ParsedRequest = {
   quote: CollectorCryptQuote & { treasury?: string; standard?: string };
   email?: string;
   swap?: SwapRequest;
+  split?: SeatRequest;
 };
 
 /** A whole number sent as a string of digits or a bigint; never a JavaScript number, which loses precision. */
@@ -318,6 +330,9 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
   if ("error" in parsed) return { error: parsed.error };
   const swap = parseSwap(request.swap);
   if (swap && "error" in swap) return { error: swap.error };
+  const split = parseSeat(request.split);
+  if (split && "error" in split) return { error: split.error };
+  if (swap && split) return { error: "a Loan pays for a bet or a Pack Split seat, not both" };
   return {
     card,
     player,
@@ -328,6 +343,7 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
     quote: parsed.quote,
     ...(request.email !== undefined ? { email: request.email } : {}),
     ...(swap ? { swap } : {}),
+    ...(split ? { split } : {}),
   };
 }
 
@@ -740,7 +756,7 @@ async function attest(
 ): Promise<AttestOutcome> {
   const parsed = parseRequest(rawRequest);
   if ("error" in parsed) return refuse("invalid-request", parsed.error);
-  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email, swap } = parsed;
+  const { card, player, principal, termsVersion, maxFee, minDeadline, quote, email, swap, split } = parsed;
   if (email !== undefined && deps.emails === "off") {
     return refuse("email-unavailable", "This service keeps no email addresses; leave the address out.");
   }
@@ -819,6 +835,17 @@ async function attest(
     }
     if ("reason" in planned) return refuse(planned.reason, planned.message);
     bet = planned;
+  }
+  let seat: SeatRequest | undefined;
+  if (split) {
+    let checked: Awaited<ReturnType<typeof checkSeat>>;
+    try {
+      checked = await checkSeat(deps.chain, { ...split, player, principal, now });
+    } catch (error) {
+      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    }
+    if ("reason" in checked) return refuse(checked.reason, checked.message);
+    seat = checked;
   }
 
   const window = await deps.cc.buybackWindow(card);
@@ -906,7 +933,7 @@ async function attest(
     principal,
     quote,
     windowEnd,
-    ...(bet ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
+    ...(bet || seat ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
   };
   const drawInstructions = pnft
     ? await getDrawPnftInstructions(drawInputs)
@@ -927,7 +954,9 @@ async function attest(
           create: bet.create,
         })),
       ]
-    : drawInstructions;
+    : seat
+      ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
+      : drawInstructions;
   const drawTables = pnft ? deps.pnftLookupTables : deps.lookupTables;
   const tables = bet ? { ...drawTables, [bet.table.address]: bet.table.addresses } : drawTables;
   const unsigned = compileTransaction(
@@ -942,6 +971,11 @@ async function attest(
   try {
     assertIsTransactionWithinSizeLimit(unsigned);
   } catch {
+    if (seat)
+      return refuse(
+        "split-too-large",
+        "The borrow and this seat do not fit in one approval, so nothing is borrowed.",
+      );
     if (bet)
       return refuse(
         "swap-too-large",
@@ -969,6 +1003,7 @@ async function attest(
     quote: expectedQuote(quote),
     lookupTables: tables ?? {},
     ...(bet ? { swap: { market: bet.market, side: bet.side, minOutput: bet.minOutput } } : {}),
+    ...(seat ? { split: seat } : {}),
   });
   if (!verdict.ok) throw new Error(`refusing to sign: ${verdict.field}: ${verdict.detail}`);
 
@@ -1043,4 +1078,19 @@ export async function pnftLendable(
   } catch {
     return "unknown";
   }
+}
+
+/** The Player's join_split taking the seat for the whole principal, from the Player's own USDC account. */
+async function joinInstruction(seat: SeatRequest, player: Address, principal: bigint, usdcMint: Address) {
+  const ata = async (owner: Address) =>
+    (await findAssociatedTokenPda({ owner, mint: usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
+  return getJoinSplitInstructionAsync({
+    player: createNoopSigner(player),
+    split: seat.split,
+    escrow: await ata(seat.split),
+    playerToken: await ata(player),
+    usdcMint,
+    answer: seat.answer,
+    price: principal,
+  });
 }
