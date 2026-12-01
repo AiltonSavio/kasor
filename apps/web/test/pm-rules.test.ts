@@ -89,7 +89,10 @@ describe("market templates", () => {
     for (const [title, template] of live) {
       expect(parseTitle(title)).toEqual(template);
       expect(buildTitle(template)).toBe(title);
-      expect(ruleFor(title, "devnet")?.verifyUrl).toContain("cluster=devnet");
+      const rule = ruleFor(title, "devnet");
+      expect(rule?.text).toContain("2026-12-01");
+      expect(rule?.source).toContain("9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq");
+      expect(rule?.verifyUrl).toContain("cluster=devnet");
       expect(closesAt(template)).toBe(Date.UTC(2026, 11, 2) / 1000);
     }
   });
