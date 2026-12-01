@@ -15,6 +15,9 @@ export const POUCH = {
   crimp: 0.058,
 } as const;
 
+/** Where the foil is across the art at the seal: every pack's art leaves the same transparent margin either side. */
+export const PACK_FOIL = { left: 68 / 600, right: 530 / 600 } as const;
+
 export const TEAR_Y = (POUCH.tearV - 0.5) * POUCH.height;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));

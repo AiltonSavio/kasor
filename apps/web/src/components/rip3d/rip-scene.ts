@@ -31,6 +31,7 @@ import {
 } from "@/lib/rip3d/tear-control";
 import {
   canStartTear,
+  TEAR_LINE_ENDS,
   type TearLineState,
   tearLineHint,
   tearLineOpacity,
@@ -99,8 +100,10 @@ const STRIP_ROWS = 4;
  */
 const LINE_V = POUCH.tearV - 0.03 / POUCH.height;
 const LINE_HALF_V = 0.028 / POUCH.height;
-const LINE_SPAN = 0.72;
 const LINE_SEGMENTS = COLS;
+/** The line's length across the pack, and its marks in its own length: dashes and chevron keep their size on the pack. */
+const LINE_SPAN = TEAR_LINE_ENDS.to - TEAR_LINE_ENDS.from;
+const MARK = 0.72 / LINE_SPAN;
 const LINE_LIFT = 0.006;
 
 /** Sets one number uniform of a shader material. */
@@ -207,8 +210,6 @@ export class RipScene {
   private backSheet?: THREE.Mesh;
   private readonly edgeLight: THREE.PointLight;
   private impact: { position: THREE.Vector3; scale: number } | undefined;
-  private exposureView = { white: 0, x: 0, y: 0, inner: 0, outer: 0, tint: "255,250,240" };
-  private glowTint = "255,250,240";
   private phases = scheduleFor(0);
   private cardBuilt = false;
   private cardAspect = 0.6875;
@@ -281,8 +282,6 @@ export class RipScene {
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
-    const warm = accent.clone().lerp(new THREE.Color(0xffffff), 0.78);
-    this.glowTint = `${Math.round(warm.r * 255)},${Math.round(warm.g * 255)},${Math.round(warm.b * 255)}`;
     const { textures } = options;
     for (const texture of Object.values(textures)) texture.colorSpace = THREE.SRGBColorSpace;
 
@@ -312,14 +311,15 @@ export class RipScene {
         aspect: { value: 0.46 },
         swell: { value: 1 },
         fade: { value: 1 },
+        brightness: { value: 1 },
       },
       vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 glow; uniform vec2 centre; uniform float radius; uniform float aspect; uniform float swell; uniform float fade; varying vec2 vUv;
+      fragmentShader: `uniform vec3 glow; uniform vec2 centre; uniform float radius; uniform float aspect; uniform float swell; uniform float fade; uniform float brightness; varying vec2 vUv;
         void main() {
           vec2 p = (vUv - centre) * vec2(aspect, 1.0);
           float d = length(p) / radius;
           float a = d < 0.55 ? mix(0.5, 0.16, d / 0.55) : mix(0.16, 0.0, clamp((d - 0.55) / 0.45, 0.0, 1.0));
-          gl_FragColor = vec4(glow, min(1.0, a * swell) * fade);
+          gl_FragColor = vec4(glow, min(1.0, a * swell) * fade * brightness);
           #include <colorspace_fragment>
         }`,
       depthWrite: false,
@@ -525,6 +525,11 @@ export class RipScene {
       "uPx",
       (height * Math.min(this.renderer.getPixelRatio(), 2)) / (2 * Math.tan((FOV * Math.PI) / 360)),
     );
+  }
+
+  /** How bright the stage's glow is: 1 while the pack waits, lower once the Card is out so the Card is the focus. */
+  setStageBrightness(brightness: number): void {
+    this.backdrop.uniforms.brightness!.value = brightness;
   }
 
   /** 1 shows the backdrop, 0 lets the Reveal show through it. The slab stays where it is. */
@@ -936,7 +941,7 @@ export class RipScene {
     if (!mesh.visible) return;
     const hint = now === "shown" ? tearLineHint(this.seconds, this.finger?.u) : { at: -1, strength: 0 };
     setUniform(material, "opacity", this.lineOpacity * smooth(0, 1, this.awake));
-    setUniform(material, "hintAt", (hint.at - (1 - LINE_SPAN) / 2) / LINE_SPAN);
+    setUniform(material, "hintAt", (hint.at - TEAR_LINE_ENDS.from) / LINE_SPAN);
     setUniform(material, "hintStrength", hint.strength);
     writeTearLine(state, positions);
     (mesh.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
@@ -1068,13 +1073,14 @@ export class RipScene {
       this.sheen.uniforms.strength!.value =
         phase === "flip" ? 0.95 * flipShine : hovering && intro < 1 ? 0.55 * Math.sin(Math.PI * intro) : 0;
     }
-    // Its own light: the glow behind it grows to fill the frame and falls back, and a point of light runs round its edge.
+    // Its own light: a glow behind it swells and falls back, and a point of light runs round its edge.
     const exposure = exposureAt(e);
     const slabWidth = card.scale.x;
     this.cardGlow.visible = exposure.glow > 0.001 || edge > 0;
     this.cardGlow.position.set(card.position.x, card.position.y, card.position.z - 0.1);
-    this.cardGlow.scale.setScalar(slabWidth * (1.5 + 9 * exposure.glow));
-    (this.cardGlow.material as THREE.SpriteMaterial).opacity = 0.55 * Math.max(edge * 0.6, exposure.white);
+    this.cardGlow.scale.setScalar(slabWidth * (1.5 + 1.5 * exposure.glow));
+    (this.cardGlow.material as THREE.SpriteMaterial).opacity =
+      0.55 * Math.max(edge * 0.6, 0.7 * exposure.glow);
     const sweep = e * 0.0045;
     this.edgeLight.position.set(
       card.position.x + Math.cos(sweep) * slabWidth * 0.7,
@@ -1082,22 +1088,6 @@ export class RipScene {
       card.position.z + 0.5,
     );
     this.edgeLight.intensity = 6 * edge;
-    // Where the DOM white is centred, and how far it has spread: out from the card's own edge to the whole frame.
-    const screen = card.position.clone().project(this.camera);
-    const diagonal = Math.hypot(this.viewWidth, this.viewHeight);
-    this.exposureView = {
-      white: exposure.white,
-      tint: this.glowTint,
-      x: ((screen.x + 1) / 2) * this.viewWidth,
-      y: ((1 - screen.y) / 2) * this.viewHeight,
-      inner: lerp(0, diagonal * 1.1, exposure.glow ** 1.4),
-      outer: lerp(slabWidth * this.viewWidth * 0.55, diagonal * 1.4, exposure.glow),
-    };
-  }
-
-  /** The slab's glow as the host paints it over the canvas: centred on the card, spreading from its edge to the whole frame. */
-  get exposure() {
-    return this.exposureView;
   }
 
   private drawRibbon() {
@@ -1296,26 +1286,27 @@ function tearLineMesh(): {
     },
     vertexShader:
       "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    // About 13 bold ivory dashes after a chevron at the left end (the way to swipe), as in the picked mockup: each with a dark edge
+    // Bold ivory dashes (13 over 72% of the art's width, more as the line runs past the foil) after a chevron at the left end (the way to swipe), as in the picked mockup: each with a dark edge
     // and a soft shaded band along the line, so it reads on silver and gold alike. Where the hint is, the dashes thicken a little.
     fragmentShader: `uniform vec3 ink; uniform vec3 halo; uniform float opacity; uniform float hintAt; uniform float hintStrength;
+      const float mark = ${MARK.toFixed(4)};
       varying vec2 vUv;
       void main() {
-        float k = hintStrength * exp(-pow((vUv.x - hintAt) / 0.08, 2.0));
+        float k = hintStrength * exp(-pow((vUv.x - hintAt) / (0.08 * mark), 2.0));
         float y = abs(vUv.y - 0.5) * 2.0;
-        float along = fract((vUv.x - 0.07) * 13.0);
-        float dash = step(0.07, vUv.x) * smoothstep(0.0, 0.04, along) * (1.0 - smoothstep(0.58, 0.62, along));
+        float along = fract((vUv.x - 0.07 * mark) * 13.0 / mark);
+        float dash = step(0.07 * mark, vUv.x) * smoothstep(0.0, 0.04, along) * (1.0 - smoothstep(0.58, 0.62, along));
         float core = dash * (1.0 - smoothstep(0.26 + 0.06 * k, 0.32 + 0.08 * k, y));
         float rim = dash * (1.0 - smoothstep(0.4, 0.62, y));
         float band = (1.0 - smoothstep(0.45, 1.0, y)) * step(0.0, vUv.x);
-        float cx = (vUv.x - 0.005) / 0.04;
+        float cx = (vUv.x - 0.005 * mark) / (0.04 * mark);
         float inside = step(0.0, cx) * step(cx, 1.0);
         float d = abs(cx - (1.0 - y));
         float chevron = inside * (1.0 - smoothstep(0.22, 0.3, d)) * (1.0 - smoothstep(0.85, 0.9, y));
         float chevronRim = inside * (1.0 - smoothstep(0.34, 0.5, d)) * (1.0 - smoothstep(0.9, 0.98, y));
         float c = max(core, chevron);
         float h = max(max(rim, chevronRim) * 0.75, band * 0.24);
-        float ends = 1.0 - smoothstep(0.96, 1.0, vUv.x);
+        float ends = 1.0 - smoothstep(1.0 - 0.04 * mark, 1.0, vUv.x);
         gl_FragColor = vec4(mix(halo, ink, c), max(c, h) * ends * opacity * (0.9 + 0.1 * k));
         #include <colorspace_fragment>
       }`,
@@ -1330,7 +1321,7 @@ function tearLineMesh(): {
 /** The line's vertices on the front sheet for `state`, lifted a hair off the foil so it is never inside it. */
 function writeTearLine(state: PouchState, out: Float32Array): void {
   for (let c = 0; c <= LINE_SEGMENTS; c++) {
-    const u = (1 - LINE_SPAN) / 2 + (LINE_SPAN * c) / LINE_SEGMENTS;
+    const u = TEAR_LINE_ENDS.from + (LINE_SPAN * c) / LINE_SEGMENTS;
     for (let r = 0; r < 2; r++) {
       const at = (c * 2 + r) * 3;
       pouchVertex(u, LINE_V + (r === 0 ? -LINE_HALF_V : LINE_HALF_V), 1, state, out, at);
