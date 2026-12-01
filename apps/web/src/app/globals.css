@@ -2279,7 +2279,13 @@ p > .btn.text:first-child {
      address bar hides) less what stands above the stage (--stage-top) and the action block under it (--action-h), both measured
      by PackDetailScreen. A short screen gets a smaller pack, never a clipped one. */
   --art-gap: 46px;
-  --art-room: calc(100svh - var(--stage-top, 330px) - var(--action-h, 150px) - var(--art-gap));
+  --art-room: calc(
+    100svh -
+    var(--stage-top, 330px) -
+    var(--action-h, 150px) -
+    var(--art-gap) -
+    var(--art-peek, 0px)
+  );
   --art-w: clamp(110px, min(58vw, 300px, var(--art-room) * 0.6), 300px);
   --stage-h: calc(var(--art-w) / 0.6 + 64px);
   box-sizing: border-box;
@@ -2293,6 +2299,11 @@ p > .btn.text:first-child {
 
 .pack-page-art {
   width: var(--art-w);
+}
+
+/* ticket 77: a pack that can be split leaves the top of its split card in the first screen, so the Player sees it is there */
+.pack-page-main:has(> .split-card) .pack-stage {
+  --art-peek: 64px;
 }
 
 .pack-stage .pack-face {
