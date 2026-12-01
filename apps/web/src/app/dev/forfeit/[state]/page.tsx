@@ -11,11 +11,12 @@ import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { ClosedLoan } from "@/components/ClosedLoan";
 import { PerpLoan } from "@/components/PerpLoan";
+import { PhoenixTradePanel } from "@/components/PhoenixTradePanel";
 import { receiptTail } from "@/components/Receipt";
 import { exitFromLogs } from "@/lib/exit";
 import type { OpenLoan } from "@/lib/loans";
 import type { StoredBet } from "@/lib/predict/store";
-import { closeTrade, markTrade, openSimulatedTrade } from "@/lib/trade";
+import { closeTrade, markTrade, openSimulatedTrade, realBack, type SimulatedTrade } from "@/lib/trade";
 
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
@@ -167,6 +168,81 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
         now={NOW}
         points={points}
         isPlayer
+        onReclaim={() => {}}
+        onGiveUp={() => {}}
+      />
+    );
+  }
+  // Ticket 69, a real trade on Phoenix: phoenix-<open|back|short|left|liquidated|sold>.
+  const phoenixState = /^phoenix-(open|back|short|left|liquidated|sold)$/.exec(state)?.[1];
+  if (phoenixState) {
+    const real: SimulatedTrade = {
+      ...trade,
+      simulated: false,
+      phoenix: { owner: PLAYER, lots: "124", liquidation: "48100000", collateralBefore: "0" },
+    };
+    const shown: SimulatedTrade =
+      phoenixState === "open" || phoenixState === "sold"
+        ? real
+        : {
+            ...closeTrade(real, phoenixState === "liquidated" ? 48_050_000n : 76_200_000n, Date.now()),
+            phoenix: {
+              owner: PLAYER,
+              ...(phoenixState === "back" ? { returned: "34120000" } : {}),
+              ...(phoenixState === "short" ? { returned: "21500000" } : {}),
+              ...(phoenixState === "left" ? { left: "34120000" } : {}),
+              ...(phoenixState === "liquidated" ? { liquidated: true, returned: "0" } : {}),
+            },
+          };
+    const back = realBack(shown);
+    const panel = (owed?: bigint) => (
+      <PhoenixTradePanel
+        trade={shown}
+        owed={owed}
+        balance={phoenixState === "short" ? 21_500_000n : 40_000_000n}
+        canAct
+        busy={false}
+        onAct={() => {}}
+      />
+    );
+    if (phoenixState === "sold") {
+      return (
+        <ClosedLoan
+          card={CARD}
+          name={NAME}
+          imageUrl={IMAGE}
+          mine={false}
+          hadTrade
+          exit={(() => {
+            const exit = exitFromLogs(events.sold);
+            return exit ? { ...exit, signature: DEV_SIGNATURE } : undefined;
+          })()}
+          exitRead
+          claimable={20_700_000n}
+          busy={false}
+          onCollect={() => {}}
+          trade={panel()}
+        />
+      );
+    }
+    const open = loan(NOW, false);
+    return (
+      <PerpLoan
+        receipt={{ signature: DEV_SIGNATURE, network: "mainnet" }}
+        name={NAME}
+        imageUrl={IMAGE}
+        loan={open}
+        trade={shown}
+        mark={
+          back === undefined
+            ? { ...markTrade(trade, price), liquidationPrice: 48_100_000n }
+            : { pnl: back - shown.collateral, value: back, liquidationPrice: undefined }
+        }
+        price={price}
+        now={NOW}
+        points={points}
+        isPlayer
+        phoenix={panel(open.principal + open.fee)}
         onReclaim={() => {}}
         onGiveUp={() => {}}
       />

@@ -99,3 +99,29 @@ describe("Borrow's lines are literal", () => {
     expect(dotsOf(borrow)).toEqual(["done", "now", "todo"]);
   });
 });
+
+describe("ticket 69: Close trade on the same wait", () => {
+  const back = { amount: "$34.12", walletName: "Phantom" };
+  it("closes on Phoenix, moves the USDC, and ends on what is back in the wallet", () => {
+    expect(runStepNames("close")).toEqual(["Close the trade", "Back in your wallet"]);
+    expect(runWords(startRun("close"), back).line).toBe("Closing your trade on Phoenix");
+    const moving = runReduce(startRun("close"), { type: "progress", step: 1, approving: true });
+    expect(runWords(moving, back)).toEqual({
+      line: "Moving $34.12 to your wallet",
+      hint: "Approve in your wallet",
+    });
+    expect(runWords(runReduce(moving, { type: "done" }), back).line).toBe("$34.12 back in your wallet");
+  });
+  it("a failure names what did not happen: the close, or only the move once the trade is closed", () => {
+    const failed = (step: number) =>
+      runWords(
+        runReduce(runReduce(startRun("close"), { type: "progress", step, approving: false }), {
+          type: "failed",
+          message: "You declined in your wallet.",
+        }),
+        back,
+      ).line;
+    expect(failed(0)).toBe("The trade was not closed");
+    expect(failed(1)).toBe("Your trade is closed. Its USDC is still on Phoenix");
+  });
+});

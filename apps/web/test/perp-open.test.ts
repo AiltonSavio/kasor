@@ -30,6 +30,7 @@ describe("openPerpTrade", () => {
       signature: "open-signature",
       onboarded: true,
       position: { side: "long", lots: 126n, size: 8_996_400n, entry: 71_400_000n, liquidation: 47_600_000n },
+      collateralBefore: 0n,
     };
     const place = vi.fn(async () => placed);
     const outcome = await openPerpTrade({ wallet: ana, ref, choice, now: 1_000, place, price: vi.fn() });
@@ -41,7 +42,13 @@ describe("openPerpTrade", () => {
         status: "open",
         entryPrice: 71_400_000n,
         collateral: 30_000_000n,
-        phoenix: { owner: ana, signature: "open-signature", lots: "126", liquidation: "47600000" },
+        phoenix: {
+          owner: ana,
+          signature: "open-signature",
+          lots: "126",
+          liquidation: "47600000",
+          collateralBefore: "0",
+        },
       },
     });
     const { loadTrade } = await import("../src/lib/trade");
@@ -74,7 +81,13 @@ describe("openPerpTrade", () => {
       ref,
       choice,
       now: 1_000,
-      place: async () => ({ ok: false, maybe: true, signature: "open-signature", message }),
+      place: async () => ({
+        ok: false,
+        maybe: true,
+        signature: "open-signature",
+        collateralBefore: 5_000_000n,
+        message,
+      }),
       price: vi.fn(),
     });
     expect(outcome).toEqual({ ok: true, betFailed: message });
@@ -83,7 +96,7 @@ describe("openPerpTrade", () => {
     expect(loadTrade(ref)).toMatchObject({
       simulated: false,
       status: "requested",
-      phoenix: { owner: ana, signature: "open-signature" },
+      phoenix: { owner: ana, signature: "open-signature", collateralBefore: "5000000" },
     });
   });
 

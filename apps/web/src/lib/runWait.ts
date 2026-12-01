@@ -76,7 +76,8 @@ export function runWords(
   }
   if (state.phase === "failed") {
     if (state.payoutUnread) return { line: PAYOUT_CONFIRMED_LINE, hint: state.message };
-    return { line: state.unsure ? RUN_UNSURE_LINE : RUN_FAILED_LINE[state.run], hint: state.message };
+    const failed = steps[state.step]?.failed ?? RUN_FAILED_LINE[state.run];
+    return { line: state.unsure ? RUN_UNSURE_LINE : failed, hint: state.message };
   }
   const line = steps[state.step].doing(ctx.amount);
   return state.approving ? { line, hint: approvalLine(ctx.walletName, false) } : { line };

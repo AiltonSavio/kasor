@@ -20,6 +20,7 @@ import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
 import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
 import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
+import { tradeResult } from "@/lib/receiptText";
 import { HOME } from "@/lib/routes";
 import { fetchSalesOnChain, readSalePayout } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
@@ -272,12 +273,13 @@ export function CardsScreen() {
           deadline: item.loan.deadline,
         });
       } else if (trade && isFilled(trade)) {
-        const mark = markTrade(trade, prices[trade.market] ?? trade.entryPrice);
+        // A closed trade shows its result (for a real one, what it gave back); an open one is marked at the live price.
+        const pnl = tradeResult(trade) ?? markTrade(trade, prices[trade.market] ?? trade.entryPrice).pnl;
         out.push({
           ...base,
           kind: "perp",
           market: trade.market,
-          pnl: mark.pnl,
+          pnl,
           owed: item.loan.principal + item.loan.fee,
           side: trade.side,
           leverage: trade.leverage,

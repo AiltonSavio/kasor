@@ -42,7 +42,7 @@ const PAID: StepWords = {
   done: (a) => `Paid ${a} to your wallet`,
 };
 
-export type RunKind = "sell" | "repay" | "giveup" | "collect";
+export type RunKind = "sell" | "repay" | "giveup" | "collect" | "close";
 
 /** The steps of each run, in order. A run's last step's `done` line is its result. */
 export const RUN_STEP_WORDS: Record<RunKind, readonly StepWords[]> = {
@@ -54,13 +54,28 @@ export const RUN_STEP_WORDS: Record<RunKind, readonly StepWords[]> = {
   // the Loan is repaid by the sale itself; what this step waits on is the read of the payout that shows it
   giveup: [SELL_CARD, { name: "Loan repaid", doing: () => "Confirming your payout" }, PAID],
   collect: [{ name: "Collect your share", doing: (a) => `Collecting ${a}` }, PAID],
+  // Close trade on a real Phoenix trade (ticket 69): the close, then the withdraw of its USDC to the wallet.
+  close: [
+    {
+      name: "Close the trade",
+      doing: () => "Closing your trade on Phoenix",
+      failed: "The trade was not closed",
+    },
+    {
+      name: "Back in your wallet",
+      doing: (a) => `Moving ${a} to your wallet`,
+      done: (a) => `${a} back in your wallet`,
+      failed: "Your trade is closed. Its USDC is still on Phoenix",
+    },
+  ],
 };
 
 /** The line over a run whose send left but whose answer was lost: it may have landed, so it does not say it failed. */
 export const RUN_UNSURE_LINE = "We can't tell yet if it went through";
 
-/** The line over a failed run, naming what did not happen. */
+/** The line over a failed run, naming what did not happen, unless the step it stopped on says it itself. */
 export const RUN_FAILED_LINE: Record<RunKind, string> = {
+  close: "The trade was not closed",
   sell: "Your Card was not sold",
   repay: "The Loan was not repaid",
   giveup: "Your Card was not sold",

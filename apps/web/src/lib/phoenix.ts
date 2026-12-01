@@ -154,6 +154,7 @@ export type PhoenixExchange = {
   canonicalMint: Address;
   globalVault: Address;
   perpAssetMap: Address;
+  withdrawQueue: Address;
   globalTraderIndex: Address[];
   activeTraderBuffer: Address[];
   markets: PhoenixMarket[];
@@ -167,7 +168,7 @@ type ExchangeAnswer = {
 const addressList = (value: unknown): Address[] =>
   Array.isArray(value) && value.length > 0 ? value.map((a) => address(String(a))) : [];
 
-/** The accounts a deposit and an order need, from `GET /v1/view/exchange`. */
+/** The accounts a deposit, an order and a withdraw need, from `GET /v1/view/exchange`. */
 export function parsePhoenixExchange(body: unknown): PhoenixExchange {
   const { keys, markets } = (body ?? {}) as ExchangeAnswer;
   const globalTraderIndex = addressList(keys?.globalTraderIndex);
@@ -179,6 +180,7 @@ export function parsePhoenixExchange(body: unknown): PhoenixExchange {
     canonicalMint: address(String(keys.canonicalMint)),
     globalVault: address(String(keys.globalVault)),
     perpAssetMap: address(String(keys.perpAssetMap)),
+    withdrawQueue: address(String(keys.withdrawQueue)),
     globalTraderIndex,
     activeTraderBuffer,
     markets: markets.map((m) => ({
@@ -253,6 +255,76 @@ function liquidationMicro(price: MarginValue | undefined, side: Side): bigint | 
   const scale = 10n ** BigInt(decimals - 6);
   const down = BigInt(value) / scale;
   return side === "long" && down * scale !== BigInt(value) ? down + 1n : down;
+}
+
+type MainAnswer = {
+  collateral?: unknown;
+  margin?: { withdrawableQuoteCollateral?: MarginValue };
+};
+
+/** The main account's USDC collateral and what Phoenix lets the wallet withdraw of it, in USDC base units. */
+export function phoenixCollateral(body: unknown): { collateral: bigint; withdrawable: bigint } {
+  phoenixAccountStatus(body);
+  const subaccounts = (body as { snapshot: { subaccounts?: (SubaccountAnswer & MainAnswer)[] } }).snapshot
+    .subaccounts;
+  const main = subaccounts?.find((s) => s.subaccountIndex === 0);
+  if (!main) return { collateral: 0n, withdrawable: 0n };
+  const withdrawable = Number(main.margin?.withdrawableQuoteCollateral?.value);
+  return {
+    collateral: BigInt(String(main.collateral ?? 0)),
+    withdrawable: Number.isSafeInteger(withdrawable) && withdrawable > 0 ? BigInt(withdrawable) : 0n,
+  };
+}
+
+/**
+ * What of the main account is the Loan's trade, in USDC base units: what it holds above `collateralBefore` (what it held
+ * before the open), never more than Phoenix lets out. A wallet's own money on Phoenix stays there.
+ */
+export function phoenixShare(body: unknown, collateralBefore: bigint): bigint {
+  const { collateral, withdrawable } = phoenixCollateral(body);
+  const share = collateral - collateralBefore;
+  if (share <= 0n) return 0n;
+  if (share > withdrawable) return withdrawable;
+  return share;
+}
+
+/** The fill that ended a position in the main account: by the Player's own order, or Phoenix's liquidation. */
+export type PhoenixFill = { signature: string; price: bigint; liquidated: boolean; at: number };
+
+type FillAnswer = {
+  marketSymbol?: unknown;
+  subaccountIndex?: unknown;
+  signature?: unknown;
+  timestamp?: unknown;
+  price?: unknown;
+  baseLotsAfter?: unknown;
+  tradeType?: unknown;
+};
+
+/**
+ * The newest fill in `market` that left the main account's position at zero, from
+ * `GET /v1/users/{wallet}/trades_v2?trader_pda_index=0&market_symbol={market}` (newest first). Undefined when there is none,
+ * or Phoenix's history does not know the wallet. With `after` (ms), a fill before it is an earlier position's and is ignored.
+ */
+export function phoenixLastFill(body: unknown, market: MarketKey, after = 0): PhoenixFill | undefined {
+  const fills = (body as { data?: FillAnswer[] })?.data;
+  if (!Array.isArray(fills)) return undefined;
+  const last = fills.find(
+    (f) => f.marketSymbol === market && f.subaccountIndex === 0 && Number(f.baseLotsAfter) === 0,
+  );
+  if (!last) return undefined;
+  const price = Number(last.price);
+  if (!Number.isFinite(price) || price <= 0) return undefined;
+  const at = Date.parse(String(last.timestamp));
+  if (!(at >= after)) return undefined;
+  return {
+    signature: String(last.signature),
+    // Phoenix writes prices as floats ("71.60000000000001"): rounded to the micro-dollar.
+    price: BigInt(Math.round(price * 1_000_000)),
+    // "adl" (auto-deleveraging) closes a position in profit: not a liquidation.
+    liquidated: last.tradeType === "liquidation",
+    at,
+  };
 }
 
 /** `GET /v1/market/{symbol}/mark-price` in USD micro-units. */
