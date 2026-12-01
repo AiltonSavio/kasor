@@ -87,17 +87,30 @@ await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
 const sameBox = (a, b) => !!a && !!b && a.every((n, i) => Math.abs(n - b[i]) <= 0.5);
 
 /** Loads `path` and returns the recorded frames once the page has settled. */
+/** How many documents the tab has loaded: a page that reloads itself starts its frames over, so they alone cannot tell. */
+let documents = 0;
+tab.on((m) => {
+  if (m.method === "Page.frameNavigated" && !m.params.frame.parentId) documents++;
+});
+
+/** Loads `path` and returns the recorded frames once the page has settled, with how many documents it took. */
 async function load(path) {
   const loaded = new Promise((resolve) => tab.on((m) => m.method === "Page.loadEventFired" && resolve()));
+  const before = documents;
   await tab.send("Page.navigate", { url: `${BASE}${path}` });
   await loaded;
   await sleep(SETTLE_MS);
-  return tab.js("window.__paint.frames");
+  const frames = await tab.js("window.__paint.frames");
+  frames.documents = documents - before;
+  return frames;
 }
 
 function checkRun(label, frames, expect = {}) {
   const first = frames[0];
   const settled = frames.at(-1);
+  // 2026-11-30: under `next dev` the page reloaded itself several times a second, the same pack each time, and every other check
+  // here passed
+  check(`${label}: the page loads once and stays`, frames.documents === 1, `${frames.documents} documents`);
   if (!first) return check(`${label}: a title is drawn`, false, "no frame had a title");
   check(`${label}: the first frame with a title is the real pack, not the skeleton`, !first.skeleton);
   check(
