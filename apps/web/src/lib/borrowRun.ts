@@ -187,7 +187,10 @@ export const OPEN_BORROW_UNCONFIRMED =
 type SignatureStatus = { err: unknown; confirmed: boolean } | undefined;
 
 async function readStatus(signature: string): Promise<SignatureStatus> {
-  const [s] = (await rpc.getSignatureStatuses([signature as Signature]).send()).value;
+  // from the history too: an open that landed may have left the RPC's recent cache by the time the Player tries again
+  const [s] = (
+    await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send()
+  ).value;
   if (!s) return undefined;
   return {
     err: s.err,
@@ -198,8 +201,9 @@ async function readStatus(signature: string): Promise<SignatureStatus> {
 /**
  * Ticket 77, a Loan for a new split: the Loan has paid out to the Player's wallet, and the wallet opens the split holding the
  * answer (the second approval). The Loan stays whatever happens. The wallet is never asked for more than `maxPrice`. An
- * earlier open whose answer was lost is settled by its signature first: landed, it is the split; failed, or unseen past its
- * last block (asked twice, so one landing at the edge is seen), a fresh open is safe; otherwise nothing is opened yet.
+ * earlier open whose answer was lost is settled by its signature, from the transaction history, first: confirmed, it is the
+ * split; confirmed failed, or unseen past its last block (asked twice, so one landing at the edge is seen), a fresh open is
+ * safe; otherwise nothing is opened yet.
  */
 export async function openBorrowedSeat(input: {
   wallet: AppWallet;
@@ -234,8 +238,9 @@ export async function openBorrowedSeat(input: {
       let seen = await status(attempt.signature);
       if (!seen && (await height()) > attempt.lastValidBlockHeight) seen = await status(attempt.signature);
       else if (!seen) return unsure(attempt);
-      if (seen && !seen.err && seen.confirmed) return { ok: true, seat: attempt.split };
-      if (seen && !seen.err) return unsure(attempt);
+      // only a confirmed answer is final: a failure seen at processed may be a fork that is dropped
+      if (seen && !seen.confirmed) return unsure(attempt);
+      if (seen && !seen.err) return { ok: true, seat: attempt.split };
     } catch {
       return unsure(attempt);
     }

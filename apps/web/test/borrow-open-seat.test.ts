@@ -84,6 +84,14 @@ describe("opening the split a Loan paid out for", () => {
     expect(d.prepare).not.toHaveBeenCalled();
   });
 
+  it("does not open afresh on a failure seen only at processed: the open itself may still land", async () => {
+    const d = deps({
+      status: vi.fn(async () => ({ err: { InstructionError: [0, "x"] }, confirmed: false })),
+    });
+    expect(await run(d, { attempt })).toMatchObject({ ok: true, retrySeat: { attempt } });
+    expect(d.prepare).not.toHaveBeenCalled();
+  });
+
   it("opens afresh when the lost open failed on chain", async () => {
     const d = deps({ status: vi.fn(async () => ({ err: { InstructionError: [0, "x"] }, confirmed: true })) });
     expect(await run(d, { attempt })).toEqual({ ok: true, seat: SPLIT });
