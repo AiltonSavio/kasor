@@ -91,7 +91,7 @@ export function ruleFor(title: string, network: Network): MarketRule | undefined
     text:
       t.kind === "volume"
         ? `Yes if more than ${formatUsdc(BigInt(t.threshold) * 1_000_000n)} in USDC is paid for packs on ${t.day} (00:00 to 24:00 UTC). Otherwise No.`
-        : `Yes if more than ${t.threshold} pack purchases are made on ${t.day} (00:00 to 24:00 UTC). Otherwise No.`,
+        : `Yes if more than ${t.threshold.toLocaleString("en-US")} pack purchases are made on ${t.day} (00:00 to 24:00 UTC). Otherwise No.`,
     source: `Collector Crypt's treasury account ${TREASURY[network]} on Solana ${network}. A purchase is a successful transaction with an :open memo that adds ${MIN_PACK} or more USDC to it, the cheapest pack's price`,
     verifyUrl: transfersUrl(network, t.day),
   };
