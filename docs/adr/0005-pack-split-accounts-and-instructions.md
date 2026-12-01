@@ -1,6 +1,8 @@
 ---
-status: accepted
+status: superseded
 ---
+
+> Superseded on 2026-12-01 by ADR 0007: Ailton chose a round decided by the pull over a SOL round.
 
 # Pack Split: its accounts, its instructions, and what each refuses
 

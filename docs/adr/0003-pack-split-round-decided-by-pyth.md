@@ -1,6 +1,8 @@
 ---
-status: accepted
+status: superseded
 ---
+
+> Superseded on 2026-12-01 by ADR 0006: Ailton chose a round decided by the pull over a SOL round.
 
 # A Pack Split's round is decided by Pyth's SOL/USD price, read by our program, with the strike set when the round starts
 

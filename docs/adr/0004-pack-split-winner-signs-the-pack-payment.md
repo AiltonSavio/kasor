@@ -1,6 +1,8 @@
 ---
-status: accepted
+status: superseded
 ---
+
+> Superseded on 2026-12-01 by ADR 0006: Ailton chose a round decided by the pull over a SOL round.
 
 # The winner signs the pack payment, which our server builds as a pack purchase whose money comes from the split
 

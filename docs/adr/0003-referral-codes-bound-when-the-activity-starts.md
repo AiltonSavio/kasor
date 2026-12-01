@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded
 ---
 
 # A referral code is bound on the server when the rip or borrow starts, and credited from our own record and the chain
