@@ -20,6 +20,7 @@ import {
 import {
   findAssociatedTokenPda,
   getApproveInstruction,
+  getCreateAssociatedTokenIdempotentInstruction,
   getTransferInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
@@ -567,13 +568,17 @@ describe("a Draw with the bet it pays for, checked as exactly that Draw and that
       amount: 1n,
     });
     const [swap] = await swapFor();
-    const [strangerCreate] = await getPmSwapInstructions({
-      player: stranger,
-      market,
-      side: "yes",
-      amountIn: 1n,
-      minOutput: 1n,
-      create: { yes: true, no: false },
+    // paid by the Player, so no third signer: only the token account's owner is wrong
+    const [strangerAta] = await findAssociatedTokenPda({
+      owner: stranger,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: market.yesMint,
+    });
+    const strangerCreate = getCreateAssociatedTokenIdempotentInstruction({
+      payer: createNoopSigner(player),
+      ata: strangerAta,
+      owner: stranger,
+      mint: market.yesMint,
     });
     for (const [why, tail] of [
       ["transfer before", [transfer, swap]],
@@ -582,7 +587,7 @@ describe("a Draw with the bet it pays for, checked as exactly that Draw and that
       ["someone else's account", [strangerCreate, swap]],
     ] as const) {
       const tx = await build([...bundled, ...(tail as readonly Instruction[])]);
-      expect(await verifyDrawTransaction(tx, withSwap), why).toMatchObject({ ok: false });
+      expect(await verifyDrawTransaction(tx, withSwap), why).toMatchObject({ ok: false, field: "swap" });
     }
   });
 

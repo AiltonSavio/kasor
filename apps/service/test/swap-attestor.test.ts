@@ -252,6 +252,8 @@ describe("a Draw that carries the Player's bet", () => {
     for (const swap of [
       { market: marketAddress, side: "yes", minOutput: "0" },
       { market: marketAddress, side: "yes", minOutput: "1.5" },
+      // one above u64::MAX: the swap's minimum is a u64
+      { market: marketAddress, side: "yes", minOutput: "18446744073709551616" },
       { market: marketAddress, side: "maybe", minOutput: "1" },
       { market: "not-an-address", side: "yes", minOutput: "1" },
     ]) {
@@ -270,11 +272,13 @@ describe("a Draw that carries the Player's bet", () => {
       "swap-unavailable",
       off.signs(),
     );
+    const all = await pmMarketTableAddresses(decodePmMarket(marketAddress, marketAccount().data));
+    // each table fails one condition only: missing, empty, deactivated (with every address), not a lookup table
     for (const table of [
       null,
       tableAccount([]),
-      tableAccount([], true),
-      { ...tableAccount([]), owner: creator },
+      tableAccount(all, true),
+      { ...tableAccount(all), owner: creator },
     ]) {
       const t = await setup({ table });
       refusedUnsigned(await attestDraw(t.request, t.deps), "swap-unavailable", t.signs());
@@ -294,7 +298,7 @@ describe("a Draw that carries the Player's bet", () => {
     refusedUnsigned(await attestDraw({ ...t.request, quote }, t.deps), "swap-too-large", t.signs());
   });
 
-  it("refuses the market's own creator, whose fee account the swap cannot name", async () => {
+  it("sends the market's own creator to two approvals, where their buy leaves out their own fee account", async () => {
     const own = await setup();
     own.state.accounts.set(marketAddress, marketAccount({ authority: own.player.address }));
     refusedUnsigned(
@@ -302,7 +306,7 @@ describe("a Draw that carries the Player's bet", () => {
         ...own.deps,
         pm: { creator: own.player.address, table: MARKET_TABLE },
       }),
-      "swap-market-invalid",
+      "swap-unavailable",
       own.signs(),
     );
   });

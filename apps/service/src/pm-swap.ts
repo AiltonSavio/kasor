@@ -55,7 +55,8 @@ export function parseSwap(raw: unknown): SwapRequest | undefined | { error: stri
   const min = swap.minOutput;
   const minOutput =
     typeof min === "bigint" ? min : typeof min === "string" && /^\d{1,20}$/.test(min) ? BigInt(min) : -1n;
-  if (minOutput <= 0n) return { error: "swap.minOutput is not a whole number above zero" };
+  if (minOutput <= 0n || minOutput > U64_MAX)
+    return { error: "swap.minOutput is not a whole number from 1 to 2^64 - 1" };
   return { market, side: swap.side, minOutput };
 }
 
@@ -84,10 +85,11 @@ export async function planSwap(
   if (
     market.authority !== settings.creator ||
     market.group !== DEFAULT_GROUP ||
-    market.collateralMint !== usdcMint ||
-    market.authority === player
+    market.collateralMint !== usdcMint
   )
     return notOurs;
+  // The creator's own buy leaves out their fee account, which the bundled swap always names: two approvals still work.
+  if (market.authority === player) return { reason: "swap-unavailable", message: UNAVAILABLE };
   if (
     market.resolved ||
     market.winningSide !== 0 ||

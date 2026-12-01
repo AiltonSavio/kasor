@@ -41,8 +41,8 @@ the borrow and then the bet, as before. Create the table once per cluster and ad
 every market after creating it, from `apps/service` with the creator's key:
 
 ```sh
-PM_CREATOR_KEY=creator.json pnpm pm-lookup-table create --send
-PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table add "$MARKET" --send
+PM_CREATOR_KEY=creator.json pnpm pm-lookup-table devnet create --send
+PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table devnet add "$MARKET" --send
 ```
 
 `add` also creates the market's two fee accounts if missing. A market's entries

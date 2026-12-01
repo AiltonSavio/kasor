@@ -164,8 +164,9 @@ export function programErrorName(error: unknown): string | undefined {
 
 /** The addresses a lookup table holds, to compress the Settle transaction with. */
 export async function loadLookupTable(rpcUrl: string, table: Address): Promise<Record<Address, Address[]>> {
+  // finalized: the Draws signed on it must not resolve an index a fork could take back
   const account = await fetchAddressLookupTable(createRetryingRpc(rpcUrl), table, {
-    commitment: "confirmed",
+    commitment: "finalized",
   });
   return { [table]: [...account.data.addresses] };
 }
@@ -179,7 +180,7 @@ export async function loadOurPnftTable(
   table: Address,
   usdcMint: Address,
 ): Promise<Record<Address, Address[]>> {
-  const account = await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "confirmed" });
+  const account = await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "finalized" });
   const state = account.exists
     ? (() => {
         const { data } = decodeAddressLookupTable(account);

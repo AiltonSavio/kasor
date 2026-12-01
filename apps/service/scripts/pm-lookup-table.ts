@@ -1,8 +1,9 @@
 // Our pm-AMM market table (ticket 46): the lookup table a Draw that carries a bet also looks addresses up in, so the borrow and
 // the bet fit in one transaction. Its address is `PM_LOOKUP_TABLE` for the Attestor and the web server. Without `--send` each
 // command prints its plan and changes nothing.
-//   RPC_URL=<cluster> PM_CREATOR_KEY=creator.json pnpm pm-lookup-table create [--send]
-//   RPC_URL=<cluster> PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table add <market> [--send]
+//   RPC_URL=<cluster> PM_CREATOR_KEY=creator.json pnpm pm-lookup-table devnet|mainnet create [--send]
+//   RPC_URL=<cluster> PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table devnet|mainnet add <market> [--send]
+// The RPC must answer with the named cluster's genesis hash, and mainnet needs PM_AUTHORIZE_MAINNET=yes, as for pm-market.cjs.
 // The creator key pays and stays the table's authority: unlike our pNFT table it is not frozen, because every new market is
 // added to it. Entries are only ever appended, so a Draw already signed keeps resolving to the same addresses. `add` also
 // creates the market's two fee accounts (the DAO's and the creator's USDC accounts) when missing: the Attestor bundles a bet
@@ -30,15 +31,26 @@ import { getCreateAssociatedTokenIdempotentInstructionAsync } from "@solana-prog
 import { marketTableAdditions } from "../src/pm-swap";
 import { RPC, rpc, signerFrom } from "./devnet";
 
-const [command, market] = process.argv.slice(2).filter((a) => a !== "--send");
+const [network, command, market] = process.argv.slice(2).filter((a) => a !== "--send");
 const send = process.argv.includes("--send");
 const need = (name: string) => {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
   return value;
 };
-if (command !== "create" && !(command === "add" && market))
-  throw new Error("Usage: pm-lookup-table create | add <market> [--send]");
+if (
+  !(network === "devnet" || network === "mainnet") ||
+  !(command === "create" || (command === "add" && market))
+)
+  throw new Error("Usage: pm-lookup-table devnet|mainnet create | add <market> [--send]");
+if (network === "mainnet" && process.env.PM_AUTHORIZE_MAINNET !== "yes")
+  throw new Error("Set PM_AUTHORIZE_MAINNET=yes for an authorized mainnet operation.");
+const GENESIS = {
+  devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+} as const;
+if ((await rpc.getGenesisHash().send()) !== GENESIS[network])
+  throw new Error(`${new URL(RPC).host} is not ${network}: set RPC_URL to a ${network} endpoint`);
 
 const creator = await signerFrom(need("PM_CREATOR_KEY"));
 const host = new URL(RPC).host;

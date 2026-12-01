@@ -20,9 +20,10 @@ export function parseLookupTable(data: Uint8Array): Address[] {
   return out;
 }
 
+/** Read at finalized, like every table a Draw is checked against or an exit is built on: an entry from a fork cannot count. */
 export async function loadSettleLookupTable(): Promise<Record<Address, Address[]>> {
   const { value } = await rpc
-    .getAccountInfo(SETTLE_LOOKUP_TABLE, { commitment: "confirmed", encoding: "base64" })
+    .getAccountInfo(SETTLE_LOOKUP_TABLE, { commitment: "finalized", encoding: "base64" })
     .send();
   if (!value) throw new Error(TABLE_UNREADABLE);
   return { [SETTLE_LOOKUP_TABLE]: parseLookupTable(fromBase64(value.data[0])) };
@@ -44,7 +45,7 @@ export async function loadPnftLookupTable(
   const { pnftTable } = parseCapabilities(body);
   if (!pnftTable) throw new Error("This Card cannot be borrowed against on this network yet.");
   const table = address(pnftTable);
-  const { value } = await rpc.getAccountInfo(table, { commitment: "confirmed", encoding: "base64" }).send();
+  const { value } = await rpc.getAccountInfo(table, { commitment: "finalized", encoding: "base64" }).send();
   if (!value) throw new Error(TABLE_UNREADABLE);
   return { [table]: parseLookupTable(fromBase64(value.data[0])) };
 }
