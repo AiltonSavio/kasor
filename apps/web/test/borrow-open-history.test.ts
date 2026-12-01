@@ -3,13 +3,11 @@
 // paid for twice.
 import { describe, expect, it, vi } from "vitest";
 
-const hoisted = vi.hoisted(() => ({ asked: [] as unknown[] }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   rpc: {
     getSignatureStatuses: (_sigs: unknown, options?: { searchTransactionHistory?: boolean }) => ({
       send: async () => {
-        hoisted.asked.push(options);
         // only the history still holds it
         return {
           value: [options?.searchTransactionHistory ? { err: null, confirmationStatus: "finalized" } : null],
