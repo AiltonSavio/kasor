@@ -20,7 +20,7 @@ afterEach(() => {
 
 const owed = 5_050_000n;
 function show(props: Partial<Parameters<typeof PmResult>[0]> = {}) {
-  const onCollect = vi.fn();
+  const onTake = vi.fn();
   const onSell = vi.fn();
   act(() =>
     root.render(
@@ -30,24 +30,24 @@ function show(props: Partial<Parameters<typeof PmResult>[0]> = {}) {
         winnings={9_510_419n}
         owed={owed}
         isPlayer
-        onCollect={onCollect}
+        onTake={onTake}
         onSell={onSell}
         {...props}
       />,
     ),
   );
   const button = host.querySelector("button");
-  return { onCollect, onSell, button, text: host.textContent ?? "" };
+  return { onTake, onSell, button, text: host.textContent ?? "" };
 }
 
 describe("a resolved bet on an open Loan", () => {
-  it("won: one button collects the winnings and repays, and says what stays in the wallet", () => {
-    const { onCollect, onSell, button, text } = show();
+  it("won: one button takes the winnings and repays, and says what stays in the wallet", () => {
+    const { onTake, onSell, button, text } = show();
     expect(text).toContain("Your side won");
     expect(text).toContain("$4.46");
-    expect(button?.textContent).toBe("Collect winnings and repay");
+    expect(button?.textContent).toBe("Take winnings and repay");
     act(() => button?.click());
-    expect(onCollect).toHaveBeenCalledTimes(1);
+    expect(onTake).toHaveBeenCalledTimes(1);
     expect(onSell).not.toHaveBeenCalled();
   });
 
@@ -57,12 +57,12 @@ describe("a resolved bet on an open Loan", () => {
   });
 
   it("lost: one button sells the Card now, before the Deadline's sale", () => {
-    const { onCollect, onSell, button, text } = show({ winner: 2, winnings: 0n });
+    const { onTake, onSell, button, text } = show({ winner: 2, winnings: 0n });
     expect(text).toContain("Your side lost");
     expect(button?.textContent).toBe("Sell Card now");
     act(() => button?.click());
     expect(onSell).toHaveBeenCalledTimes(1);
-    expect(onCollect).not.toHaveBeenCalled();
+    expect(onTake).not.toHaveBeenCalled();
   });
 
   it("shows nothing before the result, or once the winnings were collected elsewhere", () => {
@@ -76,7 +76,8 @@ describe("a resolved bet on an open Loan", () => {
 
   it("never uses the words the app keeps off the screen", () => {
     for (const text of [show().text, show({ winner: 2, winnings: 0n }).text]) {
-      expect(text).not.toMatch(/claim|forfeit|reclaim|draw|surrender/i);
+      // Collect is the Claim account's word (GLOSSARY.md): the bet's winnings are taken, not collected
+      expect(text).not.toMatch(/claim|collect|forfeit|reclaim|draw|surrender/i);
     }
   });
 });

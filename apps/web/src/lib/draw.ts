@@ -3,6 +3,7 @@ import type { AttestResult } from "@/server/attestor";
 import { type CustodyQuote, parseCustodyQuote } from "./cc";
 import { fromBase64, sendAndConfirm } from "./chain";
 import { CC_API } from "./config";
+import type { SwapAsk } from "./pm/bundle";
 import { keepCustodyQuote, noteServerClock } from "./quoteWait";
 import { currentReferral } from "./referral";
 import { custodyOf } from "./txs";
@@ -39,7 +40,7 @@ export async function requestAttestedDraw(input: {
   /** Optional, sent only with this request and never kept in the browser. */
   email?: string;
   /** Optional: the bet to put in the same transaction (ticket 46). */
-  swap?: { market: string; side: "yes" | "no"; minOutput: string };
+  swap?: SwapAsk;
 }): Promise<AttestResult> {
   const { shown, email, ...rest } = input;
   const res = await fetch("/api/attest", {

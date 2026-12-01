@@ -84,7 +84,7 @@ const readonly = (a: Address) => ({ address: a, role: AccountRole.READONLY });
 const u64 = (n: bigint) => getU64Encoder().encode(n);
 
 /** The Player's USDC, YES and NO token accounts for a market. */
-async function playerAccounts(player: Address, market: PmMarket) {
+export async function findPmPlayerAccounts(player: Address, market: PmMarket) {
   const [collateral, yes, no] = await Promise.all([
     tokenAccount(player, market.collateralMint),
     tokenAccount(player, market.yesMint),
@@ -108,10 +108,9 @@ export async function getPmSwapInstructions(input: {
 }): Promise<Instruction[]> {
   const { player, market } = input;
   if (player === market.authority) throw new Error("the market's creator cannot buy through this swap");
-  const [mine, dao, creator] = await Promise.all([
-    playerAccounts(player, market),
-    tokenAccount(PM_PROTOCOL_DAO, market.collateralMint),
-    tokenAccount(market.authority, market.collateralMint),
+  const [mine, { dao, creator }] = await Promise.all([
+    findPmPlayerAccounts(player, market),
+    findPmFeeAccounts(market),
   ]);
   const create = (mint: Address, ata: Address): Instruction =>
     getCreateAssociatedTokenIdempotentInstruction({
@@ -156,7 +155,7 @@ export async function getPmClaimWinningsInstruction(input: {
   amount: bigint;
 }): Promise<Instruction> {
   const { player, market } = input;
-  const mine = await playerAccounts(player, market);
+  const mine = await findPmPlayerAccounts(player, market);
   return {
     programAddress: PM_AMM_PROGRAM_ADDRESS,
     accounts: [
@@ -175,11 +174,17 @@ export async function getPmClaimWinningsInstruction(input: {
   };
 }
 
-/** The addresses a market's bets and winnings name that are the same for every Player: what its lookup table holds. */
-export async function pmMarketTableAddresses(market: PmMarket): Promise<Address[]> {
+/** The USDC accounts that take a swap's fee: half to the protocol DAO, half to the market's creator. */
+export async function findPmFeeAccounts(market: PmMarket): Promise<{ dao: Address; creator: Address }> {
   const [dao, creator] = await Promise.all([
     tokenAccount(PM_PROTOCOL_DAO, market.collateralMint),
     tokenAccount(market.authority, market.collateralMint),
   ]);
+  return { dao, creator };
+}
+
+/** The addresses a market's bets and winnings name that are the same for every Player: what its lookup table holds. */
+export async function pmMarketTableAddresses(market: PmMarket): Promise<Address[]> {
+  const { dao, creator } = await findPmFeeAccounts(market);
   return [market.address, market.yesMint, market.noMint, market.vault, dao, creator];
 }

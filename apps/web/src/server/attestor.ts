@@ -19,6 +19,7 @@ import { type Address, address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";
 import { NET, serverRpcUrl } from "@/lib/config";
+import type { SwapAsk } from "@/lib/pm/bundle";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 import { definiteCache } from "./definiteCache";
 
@@ -41,7 +42,7 @@ export type AttestInput = {
   /** Optional: used once, for a message if the automatic sale fails, and deleted when the Loan closes. */
   email?: string;
   /** Optional: the bet the Loan pays for, to ride in the same approval (ticket 46). */
-  swap?: { market: string; side: "yes" | "no"; minOutput: string };
+  swap?: SwapAsk;
 };
 
 /** Lower-case kebab reasons the service returns, plus the one this module adds when it is not configured. */

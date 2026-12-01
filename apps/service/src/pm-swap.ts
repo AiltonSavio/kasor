@@ -1,18 +1,19 @@
 import {
   decodePmMarket,
+  findPmFeeAccounts,
+  findPmPlayerAccounts,
   PM_AMM_PROGRAM_ADDRESS,
-  PM_PROTOCOL_DAO,
   type PmMarket,
   type PmSide,
   pmMarketTableAddresses,
 } from "@card-margin/sdk";
 import { type Address, address } from "@solana/kit";
 import { getAddressLookupTableDecoder } from "@solana-program/address-lookup-table";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { Chain } from "./chain";
+import { U64_MAX } from "./pnft-table";
 
 const ALT_PROGRAM = address("AddressLookupTab1e1111111111111111111111111");
-const ACTIVE = 2n ** 64n - 1n;
 const DEFAULT_GROUP = "11111111111111111111111111111111";
 
 /** The bet a Player asks to ride with their Draw: the whole principal buys `side` of `market` for at least `minOutput`. */
@@ -38,9 +39,6 @@ export type SwapPlan = {
 
 const UNAVAILABLE =
   "This bet cannot be placed in the same approval as the borrow right now. Borrow first, then place the bet.";
-
-const tokenAccount = async (owner: Address, mint: Address) =>
-  (await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
 
 /** Parses the optional `swap` of a request; `undefined` when absent, an error string when malformed. */
 export function parseSwap(raw: unknown): SwapRequest | undefined | { error: string } {
@@ -99,11 +97,9 @@ export async function planSwap(
   )
     return { reason: "swap-market-closed", message: "This market is not taking bets now. Pick another." };
 
-  const [dao, creator, yes, no] = await Promise.all([
-    tokenAccount(PM_PROTOCOL_DAO, usdcMint),
-    tokenAccount(market.authority, usdcMint),
-    tokenAccount(player, market.yesMint),
-    tokenAccount(player, market.noMint),
+  const [{ dao, creator }, { yes, no }] = await Promise.all([
+    findPmFeeAccounts(market),
+    findPmPlayerAccounts(player, market),
   ]);
   const [daoAccount, creatorAccount, yesAccount, noAccount, tableAccount] = await Promise.all([
     chain.getAccount(dao),
@@ -119,7 +115,7 @@ export async function planSwap(
   let addresses: Address[];
   try {
     const table = getAddressLookupTableDecoder().decode(tableAccount.data);
-    if (table.deactivationSlot !== ACTIVE) return { reason: "swap-unavailable", message: UNAVAILABLE };
+    if (table.deactivationSlot !== U64_MAX) return { reason: "swap-unavailable", message: UNAVAILABLE };
     addresses = table.addresses;
   } catch {
     return { reason: "swap-unavailable", message: UNAVAILABLE };
@@ -138,5 +134,14 @@ export async function planSwap(
 
 /** The addresses a bet on `market` names that our market table does not hold yet, in the order they are to be added. */
 export async function marketTableAdditions(market: PmMarket, held: readonly Address[]): Promise<Address[]> {
-  return (await pmMarketTableAddresses(market)).filter((a) => !held.includes(a));
+  const additions = (await pmMarketTableAddresses(market)).filter((a) => !held.includes(a));
+  if (held.length + additions.length > TABLE_CAPACITY) {
+    throw new Error(
+      `the market table is full (${held.length} of ${TABLE_CAPACITY} addresses): create a new one, set PM_LOOKUP_TABLE to it and add the markets still open; bets on markets only in the old table go back to two approvals`,
+    );
+  }
+  return additions;
 }
+
+/** The most addresses one lookup table holds. */
+const TABLE_CAPACITY = 256;

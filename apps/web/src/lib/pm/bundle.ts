@@ -2,10 +2,10 @@ import { decodePmMarket, PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@card-mar
 import { address } from "@solana/kit";
 import type { AttestResult } from "@/server/attestor";
 import { fromBase64, mayHaveLanded, rpc } from "../chain";
-import type { PmPick } from "./market";
+import type { PmPick, PmSide } from "./market";
 
 /** What the Attestor is asked to put in the Draw: the whole principal buys `side` of `market` for at least `minOutput`. */
-export type SwapAsk = { market: string; side: "yes" | "no"; minOutput: string };
+export type SwapAsk = { market: string; side: PmSide; minOutput: string };
 
 type Bought = { placed: true; signature: string } | { placed: false; maybe: boolean };
 
@@ -42,8 +42,8 @@ export async function drawWithBet(
     remember: (signature: string | undefined) => void;
     /** The swap in its own approval, after a plain Draw. */
     buy: () => Promise<Bought>;
-    /** The wallet is about to be asked: for the Loan with its bet, or for the Loan alone. */
-    approving: (what: "bundle" | "borrow") => void;
+    /** The wallet is about to be asked for the Loan, with its bet or alone. */
+    approving: () => void;
   },
 ): Promise<BetDraw> {
   const swap = { market: pick.market, side: pick.side, minOutput: String(pick.minimum) };
@@ -53,7 +53,7 @@ export async function drawWithBet(
       throw new Error("The loan the server prepared does not place your bet, so it was not signed.");
     const verdict = await deps.check(bundle.transaction, { table: bundle.swap.table });
     if (!verdict.ok) throw new Error(verdict.message);
-    deps.approving("bundle");
+    deps.approving();
     let signature: string;
     try {
       signature = await deps.send(bundle.transaction, BigInt(bundle.lastValidBlockHeight));
@@ -70,7 +70,7 @@ export async function drawWithBet(
   if (!plain.ok) return { kind: "refused", attested: plain };
   const verdict = await deps.check(plain.transaction, undefined);
   if (!verdict.ok) throw new Error(verdict.message);
-  deps.approving("borrow");
+  deps.approving();
   const signature = await deps.send(plain.transaction, BigInt(plain.lastValidBlockHeight));
   deps.borrowed(signature);
   return { kind: "separate", signature, swap: await deps.buy() };

@@ -7,6 +7,7 @@ import { NETWORK } from "@/lib/config";
 import type { LoanRef } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
 import { balance, readMarket } from "@/lib/pm/client";
+import { sideWon } from "@/lib/pm/market";
 import { type Position, remember, remembered, submitOrder } from "@/lib/pm/position";
 import { marketClient } from "@/lib/pm/settings";
 import { Button } from "./Button";
@@ -20,14 +21,11 @@ export function PmPosition({
   position,
   loan,
   onRead,
-  collectHere = true,
 }: {
   position: Position;
   loan?: LoanRef;
   /** Told each read, so an open Loan's screen can offer the result's one tap. */
   onRead?: (read: PmRead | undefined) => void;
-  /** False while the Loan is open: its winnings are collected with the Repay, not on their own. */
-  collectHere?: boolean;
 }) {
   const { wallet } = useWallet();
   const [read, setRead] = useState<PmRead>();
@@ -70,7 +68,7 @@ export function PmPosition({
       clearTimeout(timer);
     };
   }, [fetchPosition]);
-  const won = read?.winner === (position.side === "yes" ? 1 : 2);
+  const won = read !== undefined && sideWon(position.side, read.winner);
   async function claimWinnings() {
     if (!wallet || !read || busy || !won || read.amount <= 0) return;
     setBusy(true);
@@ -118,7 +116,7 @@ export function PmPosition({
                 ? "Market closed. Waiting for Kasor to post the result."
                 : `Market closes ${formatDeadline(BigInt(read.end))}.`}
           </p>
-          {collectHere && won && read.amount > 0 && (
+          {won && read.amount > 0 && (
             <Button
               variant="primary"
               disabled={busy || wallet?.address !== position.owner}

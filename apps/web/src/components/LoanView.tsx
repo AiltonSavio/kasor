@@ -622,12 +622,8 @@ export function LoanView({
     </Stage>
   );
 
-  // While the Loan is open the bet's winnings are collected with the Repay (the panel below the result), not on their own.
   const loanOpen = loan?.state === "drawn";
-  const pmPanel =
-    pm && ref ? (
-      <PmPosition position={pm} loan={ref} onRead={setPmRead} collectHere={!loanOpen} />
-    ) : undefined;
+  const pmPanel = pm && ref ? <PmPosition position={pm} loan={ref} onRead={setPmRead} /> : undefined;
   const pmResult =
     pm && loan && loanOpen && pmRead ? (
       <PmResult
@@ -637,7 +633,7 @@ export function LoanView({
         owed={loan.principal + loan.fee}
         isPlayer={isPlayer}
         busy={busy !== undefined || !!action.wait}
-        onCollect={() => runRepay(BigInt(pmRead.amount))}
+        onTake={() => runRepay(BigInt(pmRead.amount))}
         onSell={openSale}
       />
     ) : undefined;

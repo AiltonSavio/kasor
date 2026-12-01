@@ -30,7 +30,8 @@ export interface TableCluster {
 
 export class TableError extends Error {}
 
-const U64_MAX = 2n ** 64n - 1n;
+/** `deactivation_slot` of a lookup table nobody has deactivated. */
+export const U64_MAX = 2n ** 64n - 1n;
 
 /** The addresses our table will hold, in order: Collector Crypt's entries for the cluster, then ours, without repeats. */
 export const planPnftTable = getPnftLookupTableAddresses;

@@ -27,6 +27,23 @@ const shape = (ix: Instruction) => ({
   data: Buffer.from(ix.data ?? []).toString("hex"),
 });
 
+/** The wire size of a transaction the Player pays for, holding `instructions`, with no lookup table. */
+const sizeOf = (instructions: Instruction[]) =>
+  getTransactionEncoder().encode(
+    compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 0 }),
+        (m) => setTransactionMessageFeePayer(player, m),
+        (m) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never, lastValidBlockHeight: 0n },
+            m,
+          ),
+        (m) => appendTransactionMessageInstructions(instructions, m),
+      ),
+    ),
+  ).length;
+
 let player: Address;
 let market: PmMarket;
 let loan: OpenLoan;
@@ -93,19 +110,20 @@ describe("collecting winnings and repaying in one approval", () => {
       market,
       winnings: 1n,
     });
-    const tx = compileTransaction(
-      pipe(
-        createTransactionMessage({ version: 0 }),
-        (m) => setTransactionMessageFeePayer(player, m),
-        (m) =>
-          setTransactionMessageLifetimeUsingBlockhash(
-            { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never, lastValidBlockHeight: 0n },
-            m,
-          ),
-        (m) => appendTransactionMessageInstructions(instructions, m),
-      ),
-    );
-    expect(getTransactionEncoder().encode(tx).length).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
+    expect(sizeOf(instructions)).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
+  });
+
+  it("fits for a programmable NFT too, with no lookup table at all (the exit also has the pNFT table)", async () => {
+    const ruleSet = (await generateKeyPairSigner()).address;
+    const instructions = await collectAndRepayInstructions({
+      loan: { ...loan, standard: "pnft" },
+      player,
+      ruleSet,
+      market,
+      winnings: 1n,
+    });
+    // 1,142 bytes on 2026-12-01
+    expect(sizeOf(instructions)).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
   });
 
   it("says what stays in the wallet: the winnings less what is owed, and never less than nothing", () => {

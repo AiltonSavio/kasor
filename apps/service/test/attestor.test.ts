@@ -567,8 +567,6 @@ describe("the Claim account", () => {
 });
 
 describe("the lookup table", () => {
-  /** A Quote whose memo has the given length, with the message Collector Crypt would sign for it. */
-
   it("builds the Draw on the table the service was given, and names only that table", async () => {
     const t = await setup();
     const tables = await lookupTableFor();

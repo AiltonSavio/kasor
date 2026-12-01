@@ -49,7 +49,7 @@ PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table add "$M
 are usable from the next finalized slot.
 
 On an open Loan whose market has a result, the Card shows it with one button: a
-win collects the winnings and repays in one transaction; a loss opens the sale
+win takes the winnings and repays in one transaction; a loss opens the sale
 now, so the change is the Player's the same day.
 
 Budget 25 or 50 USDC for the initial pool and about 0.05 SOL for creation.

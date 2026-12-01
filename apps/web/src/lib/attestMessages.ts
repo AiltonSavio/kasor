@@ -34,6 +34,9 @@ export const TERMS_CHANGED = new Set(["deadline-below-min", "fee-above-max"]);
 /** True when a smaller amount cannot help: the Card or the wallet is not borrowable right now. */
 export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
 
+const NOT_IN_ONE =
+  "The borrow and the bet could not go in one approval, and nothing was borrowed. Try again.";
+
 export const PLAIN: Record<string, string> = {
   "attestor-not-configured": "Borrowing is not switched on on this server.",
   "invalid-request": "Something in the request was not right. Go back and try again.",
@@ -94,10 +97,9 @@ export const PLAIN: Record<string, string> = {
   "swap-market-closed": "This market stopped taking bets, so nothing was borrowed. Go back and pick another.",
   "swap-market-invalid":
     "We cannot lend for a bet on this market, so nothing was borrowed. Go back and pick another.",
-  "swap-unavailable":
-    "The borrow and the bet could not go in one approval. Press Continue to borrow, then bet.",
-  "swap-too-large":
-    "The borrow and the bet could not go in one approval. Press Continue to borrow, then bet.",
+  // The browser asks again for the borrow alone after these two, so a Player sees them only if that request fails too.
+  "swap-unavailable": NOT_IN_ONE,
+  "swap-too-large": NOT_IN_ONE,
 };
 
 /**
