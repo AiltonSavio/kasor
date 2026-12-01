@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
+import { getSplitPrices } from "@/lib/packSplit/client";
+import type { QuestionPrices } from "@/lib/packSplit/types";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
 import { Button } from "./Button";
@@ -39,7 +41,23 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("split")) setMode("split");
   }, []);
-  const splitting = mode === "split";
+  // the switch shows only where Pack Splits run (devnet, with the server's lane) and this pack has questions to split on
+  const [splitQuestions, setSplitQuestions] = useState<QuestionPrices[]>([]);
+  const code = pack?.code;
+  useEffect(() => {
+    setSplitQuestions([]);
+    if (!code) return;
+    let live = true;
+    getSplitPrices(code).then(
+      (q) => live && setSplitQuestions(q),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [code]);
+  const canSplit = splitQuestions.length > 0;
+  const splitting = mode === "split" && canSplit;
   // On a wide window the Rip button sits under the pack; once it has scrolled away, a compact one appears in the top bar.
   useEffect(() => {
     if (!hero) return;
@@ -108,16 +126,18 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
       {pack ? (
         <main className={splitting ? "pack-page-main splitting" : "pack-page-main"}>
           <h1 className="pack-title">{pack.name}</h1>
-          <Segmented
-            label="Rip alone or split"
-            className="pack-mode"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: "rip", label: "Rip alone" },
-              { value: "split", label: "Split" },
-            ]}
-          />
+          {canSplit ? (
+            <Segmented
+              label="Rip alone or split"
+              className="pack-mode"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "rip", label: "Rip alone" },
+                { value: "split", label: "Split" },
+              ]}
+            />
+          ) : null}
           {splitting ? null : (
             <>
               <PackFacts pack={pack} />
@@ -130,7 +150,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
             </div>
           </VaultStage>
           {splitting ? (
-            <SplitPanel pack={pack} />
+            <SplitPanel pack={pack} questions={splitQuestions} />
           ) : (
             <>
               <div className="rip-hero" ref={setHero}>

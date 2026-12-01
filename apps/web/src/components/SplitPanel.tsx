@@ -4,12 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usdcBalance } from "@/lib/chain";
 import { formatUsdc } from "@/lib/money";
-import {
-  getFillingSplits,
-  getSplitPrices,
-  joinSplitWithWallet,
-  openSplitWithWallet,
-} from "@/lib/packSplit/client";
+import { getFillingSplits, joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
 import { formatPrice, formatWait } from "@/lib/packSplit/view";
@@ -25,10 +20,9 @@ const FILLING_EVERY_MS = 10_000;
  * The pack page's Split tab (ticket 77, mockup 1A): the questions, each answer's price and share of the pack's recent pulls,
  * and one button that takes the chosen answer, joining a split that is filling with it free, else opening a new one.
  */
-export function SplitPanel({ pack }: { pack: Pack }) {
+export function SplitPanel({ pack, questions }: { pack: Pack; questions: QuestionPrices[] }) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
-  const [questions, setQuestions] = useState<QuestionPrices[]>();
   const [filling, setFilling] = useState<SplitSummary[]>([]);
   const [chosen, setChosen] = useState<SplitQuestionId>();
   const [answer, setAnswer] = useState<number>();
@@ -39,10 +33,6 @@ export function SplitPanel({ pack }: { pack: Pack }) {
 
   useEffect(() => {
     let live = true;
-    getSplitPrices(pack.code).then(
-      (q) => live && setQuestions(q),
-      () => live && setQuestions([]),
-    );
     const read = () =>
       getFillingSplits(pack.code).then(
         (s) => {
@@ -66,9 +56,6 @@ export function SplitPanel({ pack }: { pack: Pack }) {
     void usdcBalance(wallet.address).then(setBalance, () => undefined);
   }, [wallet]);
 
-  if (questions === undefined) {
-    return <div className="split-panel split-loading" aria-busy="true" />;
-  }
   const question = questions.find((q) => q.id === chosen) ?? questions[0];
   if (!question) {
     return (
