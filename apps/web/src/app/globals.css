@@ -4808,6 +4808,18 @@ body:has(.pinned-bar) {
   line-height: 1.45;
 }
 
+/* Ticket 69: a real Phoenix trade on the Loan: what became of it, and Close trade while it is open. */
+.phoenix-trade {
+  display: grid;
+  gap: 10px;
+}
+
+.phoenix-trade-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
 /* Ticket 46: a resolved bet on an open Loan, with the one tap that ends it. */
 .pm-result {
   display: grid;

@@ -14,9 +14,25 @@ export type SimulatedTrade = {
   /**
    * A real Phoenix trade: the wallet whose main Phoenix account holds it, the open's signature, its size in lots and Phoenix's
    * liquidation price (USD micro-units). An order that may have gone through has only its owner (and signature) until Phoenix
-   * shows the position.
+   * shows the position. Amounts are USDC base units, as decimal strings.
    */
-  phoenix?: { owner: string; signature?: string; lots?: string; liquidation?: string };
+  phoenix?: {
+    owner: string;
+    signature?: string;
+    lots?: string;
+    liquidation?: string;
+    /** What the main account held before the open's deposit: it stays on Phoenix when the trade's USDC comes back. */
+    collateralBefore?: string;
+    /** The Player's close, made from the Loan. */
+    close?: string;
+    /** Phoenix liquidated the position. */
+    liquidated?: boolean;
+    /** The trade's USDC still on Phoenix after it closed, when the withdraw did not go through. */
+    left?: string;
+    /** What came back to the wallet, read from the withdraw's transaction, and that transaction. */
+    returned?: string;
+    withdraw?: string;
+  };
   card: string;
   /** The Loan the trade was made with: a Card can back several Loans, one after another. */
   loanNumber: bigint;
@@ -200,6 +216,17 @@ export function loadTrade(ref: LoanRef): SimulatedTrade | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * What a closed real trade gave back, in USDC base units: what reached the wallet, or what is left of it on Phoenix. Its result
+ * against the collateral counts every fee. Undefined for practice and for a trade not settled yet.
+ */
+export function realBack(trade: SimulatedTrade): bigint | undefined {
+  if (trade.simulated || trade.status !== "closed" || !trade.phoenix) return undefined;
+  const { returned, left } = trade.phoenix;
+  if (returned === undefined && left === undefined) return undefined;
+  return BigInt(returned ?? "0") + BigInt(left ?? "0");
 }
 
 /** Whether a trade has an entry price to mark against. */

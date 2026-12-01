@@ -652,9 +652,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
-  const runName = /^wait-(sell|repay|giveup|collect)-(running|paying|done|failed)$/.exec(name);
+  const runName = /^wait-(sell|repay|giveup|collect|close)-(running|paying|done|failed)$/.exec(name);
   if (runName) {
-    // The wait of Sell, Repay, Give up and Collect: wait-<sell|repay|giveup|collect>-<running|paying|done|failed>.
+    // The wait of Sell, Repay, Give up, Collect and Close trade: wait-<sell|repay|giveup|collect|close>-<running|paying|done|failed>.
     // `running` is the first step, `paying` the last one still in progress.
     const run = runName[1] as RunKind;
     const at = runName[2];
@@ -670,7 +670,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     return (
       <CardWait
         state={events.reduce(runReduce, startRun(run))}
-        amount={run === "repay" ? "$10.10" : "$9.90"}
+        amount={run === "repay" ? "$10.10" : run === "close" ? "$34.12" : "$9.90"}
         walletName="Phantom"
         card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
         actions={

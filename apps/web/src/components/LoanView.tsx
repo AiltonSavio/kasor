@@ -16,8 +16,15 @@ import { watchLoan } from "@/lib/loanWatch";
 import { DEFAULT_MARKET } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { shownLiquidation } from "@/lib/perpWords";
-import { fetchPhoenixMarkPrice, fetchPhoenixTraderState } from "@/lib/phoenixDeps";
-import { followPhoenixTrade } from "@/lib/phoenixFollow";
+import { phoenixLastFill } from "@/lib/phoenix";
+import {
+  fetchPhoenixFills,
+  fetchPhoenixMarkPrice,
+  fetchPhoenixTraderState,
+  phoenixCloseDeps,
+} from "@/lib/phoenixDeps";
+import { EMPTY_READS_TO_CLOSE, followPhoenixTrade } from "@/lib/phoenixFollow";
+import { closePhoenixTrade } from "@/lib/phoenixTrade";
 import { sideWon } from "@/lib/pm/market";
 import { type Position, remembered, remember as rememberPosition } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
@@ -38,6 +45,7 @@ import {
   isFilled,
   loadTrade,
   markTrade,
+  realBack,
   type SimulatedTrade,
   saveTrade,
 } from "@/lib/trade";
@@ -52,6 +60,7 @@ import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
 import { collectRun } from "./collectRun";
 import { PerpLoan } from "./PerpLoan";
+import { PhoenixTradePanel } from "./PhoenixTradePanel";
 import { PmPosition, type PmRead } from "./PmPosition";
 import { PmResult } from "./PmResult";
 import { PmWalletPositions } from "./PmWalletPositions";
@@ -62,7 +71,14 @@ import { ShareCardButton } from "./ShareCardButton";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
-import { RunLeft, RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
+import {
+  guardWallet,
+  RunLeft,
+  RunStopped,
+  useActionRun,
+  watchApproval,
+  withConfirmedPayout,
+} from "./useActionRun";
 import { useLoanReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
@@ -326,9 +342,17 @@ export function LoanView({
             fetchPhoenixMarkPrice(trade.market),
             fetchPhoenixTraderState(owner),
           ]);
+          // The read that would end the trade also asks Phoenix's history how it ended: closed, or liquidated.
+          const fill =
+            emptyReads.current >= EMPTY_READS_TO_CLOSE - 1
+              ? phoenixLastFill(
+                  await fetchPhoenixFills(owner, trade.market).catch(() => undefined),
+                  trade.market,
+                )
+              : undefined;
           if (cancelled) return;
           setPrice(p);
-          const followed = followPhoenixTrade(trade, state, p, Date.now(), emptyReads.current);
+          const followed = followPhoenixTrade(trade, state, p, Date.now(), emptyReads.current, fill);
           emptyReads.current = followed.emptyReads;
           if (JSON.stringify(followed.trade, big) !== JSON.stringify(trade, big)) {
             saveTrade(followed.trade);
@@ -392,16 +416,20 @@ export function LoanView({
   }, [loan, refreshClaim]);
 
   const isPlayer = wallet !== undefined && loan?.player === wallet.address;
+  // A closed real trade's result is what it gave back, fees and all; anything else is marked at a price.
+  const back = trade ? realBack(trade) : undefined;
   const mark =
-    trade && isFilled(trade)
-      ? {
-          ...markTrade(
-            trade,
-            trade.status === "closed" && trade.exitPrice ? trade.exitPrice : (price ?? trade.entryPrice),
-          ),
-          liquidationPrice: shownLiquidation(trade),
-        }
-      : undefined;
+    trade && back !== undefined
+      ? { pnl: back - trade.collateral, value: back, liquidationPrice: undefined }
+      : trade && isFilled(trade)
+        ? {
+            ...markTrade(
+              trade,
+              trade.status === "closed" && trade.exitPrice ? trade.exitPrice : (price ?? trade.entryPrice),
+            ),
+            liquidationPrice: shownLiquidation(trade),
+          }
+        : undefined;
 
   // A practice trade ends with its Loan. A real Phoenix trade does not: it stays open on Phoenix, and the Card follows it.
   const closeSimulated = () => {
@@ -411,6 +439,76 @@ export function LoanView({
     setTrade(closed);
     return closed;
   };
+
+  // A real trade that has ended: the wallet's USDC, to say how much Repay still needs.
+  const [balance, setBalance] = useState<bigint>();
+  const tradeOwner = trade && !trade.simulated ? trade.phoenix?.owner : undefined;
+  const ownsTrade = tradeOwner !== undefined && tradeOwner === viewer;
+  const tradeEnded = trade?.status === "closed";
+  const readBalance = useCallback(() => {
+    if (!ownsTrade || !tradeEnded || !viewer) return;
+    usdcBalance(address(viewer)).then(setBalance, () => setBalance(undefined));
+  }, [ownsTrade, tradeEnded, viewer]);
+  useEffect(readBalance, [readBalance]);
+
+  /**
+   * Close trade (ticket 69), on the same wait as Repay: the close, then the withdraw of its USDC. A trade already closed (here,
+   * on Phoenix, or by a liquidation) only has its USDC moved. Each step is saved as it lands, so Try again resumes.
+   */
+  const runClose = () => {
+    if (
+      !wallet ||
+      !trade ||
+      !ref ||
+      action.wait ||
+      trade.simulated ||
+      trade.phoenix?.owner !== wallet.address
+    )
+      return;
+    const left = trade.phoenix.left === undefined ? undefined : BigInt(trade.phoenix.left);
+    void action.begin({
+      run: "close",
+      amount: formatUsdc(left ?? mark?.value ?? trade.collateral),
+      walletName: wallet.name,
+      describe: (e) => sendAndConfirmFailure(e) ?? describeError(e),
+      work: async (report) => {
+        const current = loadTrade(ref) ?? trade;
+        if (current.status === "closed") report.step(1);
+        const outcome = await closePhoenixTrade(
+          current,
+          phoenixCloseDeps(guardWallet(wallet, report), {
+            save: (t) => {
+              saveTrade(t);
+              if (report.current()) setTrade(t);
+            },
+            step: report.step,
+            amount: report.amount,
+          }),
+        );
+        if (!outcome.ok) throw outcome.maybe ? new RunStopped(outcome.message) : new Error(outcome.message);
+      },
+      finish: () => {
+        const saved = loadTrade(ref);
+        if (saved) setTrade(saved);
+        readBalance();
+      },
+      back: () => {
+        const saved = loadTrade(ref);
+        if (saved) setTrade(saved);
+      },
+    });
+  };
+  const phoenixPanel = (owed?: bigint) =>
+    trade && !trade.simulated ? (
+      <PhoenixTradePanel
+        trade={trade}
+        owed={owed}
+        balance={balance}
+        canAct={ownsTrade}
+        busy={busy !== undefined || !!action.wait}
+        onClose={runClose}
+      />
+    ) : undefined;
 
   /** After a failed Repay or Give up: when the Loan has just closed (the Bot sold the Card), show that instead of an error. */
   const closedMeanwhile = async (): Promise<boolean> => {
@@ -799,6 +897,7 @@ export function LoanView({
           collectSignature={collectSignature}
           busy={busy !== undefined || !!action.wait}
           onCollect={collect}
+          trade={phoenixPanel()}
         />
       </>
     );
@@ -900,6 +999,7 @@ export function LoanView({
         busy={busy}
         error={error}
         steps={trade ? <TradeSteps trade={trade} /> : undefined}
+        phoenix={phoenixPanel(loan.principal + loan.fee)}
         facts={<CardData card={card} />}
         onReclaim={repay}
         onGiveUp={openSale}

@@ -45,6 +45,8 @@ export function ClosedLoan(p: {
   collectSignature?: string;
   busy: boolean;
   onCollect: () => void;
+  /** A real Phoenix trade outlives its Loan: what became of it, and Close trade while it is open (ticket 69). */
+  trade?: React.ReactNode;
 }) {
   const nameOf = useCardNames([{ card: p.card, name: p.name }]);
   const becameOurs = p.exit?.kind === "forfeited";
@@ -136,6 +138,7 @@ export function ClosedLoan(p: {
     >
       {note ? <p className="rcpt-note">{note}</p> : null}
       {share ? <p className="rcpt-note">{share}</p> : null}
+      {p.trade}
       {p.error ? (
         <p className="error" role="alert">
           {p.error}

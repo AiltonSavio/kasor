@@ -128,6 +128,30 @@
       "path": "/dev/forfeit/overdue"
     },
     {
+      "name": "card-phoenix-open",
+      "path": "/dev/forfeit/phoenix-open?unpinned"
+    },
+    {
+      "name": "card-phoenix-back",
+      "path": "/dev/forfeit/phoenix-back?unpinned"
+    },
+    {
+      "name": "card-phoenix-short",
+      "path": "/dev/forfeit/phoenix-short?unpinned"
+    },
+    {
+      "name": "card-phoenix-left",
+      "path": "/dev/forfeit/phoenix-left?unpinned"
+    },
+    {
+      "name": "card-phoenix-liquidated",
+      "path": "/dev/forfeit/phoenix-liquidated?unpinned"
+    },
+    {
+      "name": "closed-phoenix-open",
+      "path": "/dev/forfeit/phoenix-sold"
+    },
+    {
       "name": "direct-sale",
       "path": "/dev/screens/sold?direct",
       "waitFor": ".rcpt-slab .slab-wrap:not(:has(.slab-empty))"

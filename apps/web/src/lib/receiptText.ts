@@ -1,7 +1,7 @@
 import { niceName } from "./cardName";
 import { formatCents } from "./money";
 import type { FilledTrade, SimulatedTrade } from "./trade";
-import { isFilled, markTrade } from "./trade";
+import { isFilled, markTrade, realBack } from "./trade";
 
 /** The longest short name, in characters; a longer name is cut at a word. */
 export const SHORT_NAME_MAX = 26;
@@ -51,6 +51,8 @@ export function ofLoan<T extends { loanNumber: bigint }>(
 
 /** A closed trade's result in USDC base units; undefined until it has an exit price. */
 export function tradeResult(trade: SimulatedTrade): bigint | undefined {
+  const back = realBack(trade);
+  if (back !== undefined) return back - trade.collateral;
   if (!isFilled(trade) || trade.exitPrice === undefined) return undefined;
   return markTrade(trade as FilledTrade, trade.exitPrice).pnl;
 }

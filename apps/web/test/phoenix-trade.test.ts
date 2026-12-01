@@ -98,6 +98,8 @@ describe("placePhoenixTrade", () => {
       signature: "open-signature",
       onboarded: false,
       position: { side: "long", lots: 126n, size: 8_996_400n, entry: 71_400_000n, liquidation: 47_600_000n },
+      // The $77.41 already in her Phoenix account stays there when the trade's USDC comes back (ticket 69).
+      collateralBefore: 77_406_507n,
     });
   });
 
@@ -111,7 +113,7 @@ describe("placePhoenixTrade", () => {
     ]);
     // What goes back to Phoenix is exactly the transaction Ana's wallet signed.
     expect(t.sent[0]).toBe("AQ==");
-    expect(outcome).toMatchObject({ ok: true, onboarded: true });
+    expect(outcome).toMatchObject({ ok: true, onboarded: true, collateralBefore: 0n });
   });
 
   it("tells the wait screen exactly when the wallet is asked: twice for a new wallet, each cleared once signed", async () => {
@@ -165,6 +167,7 @@ describe("placePhoenixTrade", () => {
     expect(await placePhoenixTrade(anaUp, t.deps)).toEqual({
       ok: false,
       maybe: true,
+      collateralBefore: 77_406_507n,
       message:
         "Your Loan is open. We could not confirm the trade on Phoenix: it may have gone through. Check your position on the Card.",
     });
@@ -193,6 +196,7 @@ describe("placePhoenixTrade", () => {
       ok: false,
       maybe: true,
       signature: "open-signature",
+      collateralBefore: 77_406_507n,
       message:
         "Your Loan is open. We could not confirm the trade on Phoenix: it may have gone through. Check your position on the Card.",
     });

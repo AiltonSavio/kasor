@@ -48,6 +48,7 @@ export async function openPerpTrade(input: {
         phoenix: {
           owner: input.wallet,
           ...(placed.signature === undefined ? {} : { signature: placed.signature }),
+          collateralBefore: placed.collateralBefore.toString(),
         },
       });
       return { ok: true, betFailed: placed.message };
@@ -59,6 +60,7 @@ export async function openPerpTrade(input: {
         owner: input.wallet,
         signature: placed.signature,
         lots: placed.position.lots.toString(),
+        collateralBefore: placed.collateralBefore.toString(),
         ...(placed.position.liquidation === undefined
           ? {}
           : { liquidation: placed.position.liquidation.toString() }),
