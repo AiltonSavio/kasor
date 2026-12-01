@@ -40,8 +40,11 @@ export async function drawWithBet<Signed extends { signature: string }>(
     send: (signed: Signed, lastValidBlockHeight: bigint) => Promise<unknown>;
     /** The Loan's transaction confirmed. */
     borrowed: (signature: string) => void;
-    /** Keeps the bet's state; false when this browser could not save it. */
-    track: (state: BetTrack) => boolean;
+    /**
+     * Keeps the bet's state. For `pending`: `busy` when another attempt for this Loan is unresolved, `unsaved` when this
+     * browser could not save it; nothing is sent then.
+     */
+    track: (state: BetTrack) => "kept" | "busy" | "unsaved";
     /** The wallet is about to be asked for the Loan with its bet. */
     approving: () => void;
   },
@@ -55,7 +58,13 @@ export async function drawWithBet<Signed extends { signature: string }>(
   deps.approving();
   const signed = await deps.sign(bundle.transaction);
   const { signature } = signed;
-  if (!deps.track({ pending: { signature, lastValidBlockHeight: bundle.lastValidBlockHeight } })) {
+  const kept = deps.track({ pending: { signature, lastValidBlockHeight: bundle.lastValidBlockHeight } });
+  if (kept === "busy") {
+    throw new Error(
+      "Another borrow and bet for this Card is being confirmed, perhaps in another tab, so nothing was sent. Open the Card to see it.",
+    );
+  }
+  if (kept === "unsaved") {
     throw new Error(
       "This browser could not save your bet, so nothing was sent. Free some space in it and try again.",
     );

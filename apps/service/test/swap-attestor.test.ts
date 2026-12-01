@@ -265,7 +265,7 @@ describe("a Draw that carries the Player's bet", () => {
     }
   });
 
-  it("is unavailable, unsigned, when the bet cannot ride with the Draw, so the Player can borrow and bet in two steps", async () => {
+  it("is unavailable, unsigned, when the bet cannot ride with the Draw: nothing is borrowed for it", async () => {
     const off = await setup();
     refusedUnsigned(
       await attestDraw(off.request, { ...off.deps, pm: undefined }),
@@ -298,7 +298,7 @@ describe("a Draw that carries the Player's bet", () => {
     refusedUnsigned(await attestDraw({ ...t.request, quote }, t.deps), "swap-too-large", t.signs());
   });
 
-  it("refuses the market's own creator once their market has closed, rather than sending them to two approvals", async () => {
+  it("refuses the market's own creator as closed once their market has closed", async () => {
     const own = await setup();
     own.state.accounts.set(marketAddress, marketAccount({ authority: own.player.address, end: NOW }));
     refusedUnsigned(
@@ -311,7 +311,7 @@ describe("a Draw that carries the Player's bet", () => {
     );
   });
 
-  it("sends the market's own creator to two approvals, where their buy leaves out their own fee account", async () => {
+  it("refuses the market's own creator as unavailable: their buy leaves out their own fee account, which the bundle names", async () => {
     const own = await setup();
     own.state.accounts.set(marketAddress, marketAccount({ authority: own.player.address }));
     refusedUnsigned(
@@ -322,5 +322,16 @@ describe("a Draw that carries the Player's bet", () => {
       "swap-unavailable",
       own.signs(),
     );
+  });
+
+  it("says, when a bet cannot ride with its Draw, that nothing is borrowed for it, never to borrow first and bet after", async () => {
+    const off = await setup();
+    const unavailable = await attestDraw(off.request, { ...off.deps, pm: undefined });
+    const large = await attestDraw({ ...off.request, quote: await quoteWithMemo(256) }, off.deps);
+    for (const outcome of [unavailable, large]) {
+      if (outcome.ok) throw new Error("signed");
+      expect(outcome.message).toMatch(/nothing is borrowed for it/);
+      expect(outcome.message).not.toMatch(/Borrow first|then bet|then place/i);
+    }
   });
 });

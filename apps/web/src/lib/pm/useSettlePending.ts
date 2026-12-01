@@ -9,7 +9,7 @@ import type { Position } from "./position";
 const SETTLE_EVERY_MS = 4_000;
 
 /**
- * Settles a bet kept pending under its signature from the chain, asking again until it is placed, still to buy or gone, for as
+ * Settles a bet kept pending under its signature from the chain, asking again until it is placed or gone, for as
  * long as the screen is open. `onSettled` hears what it became. Used on the open Loan's screen and on a deposited Card's screen,
  * where a tab closed between signing and sending comes back.
  */

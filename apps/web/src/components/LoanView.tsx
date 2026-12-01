@@ -141,7 +141,8 @@ export function LoanView({
   const [exitRead, setExitRead] = useState(false);
   /** The Loan this screen is about: the open one, or once it has closed, the Card's last Loan this browser remembers. */
   const [ref, setRef] = useState<LoanRef>();
-  const borrowReceipt = useLoanReceipt(ref, "borrow");
+  // read again once a lost borrow and bet settles: its receipt is saved then
+  const borrowReceipt = useLoanReceipt(ref, "borrow", pm?.signature);
   // a bet whose answer was lost is settled from the chain, asked again until it is, before anything is offered for it
   useSettlePending(ref, pm, setPm);
   // another tab may settle or take the bet: this screen follows what it keeps

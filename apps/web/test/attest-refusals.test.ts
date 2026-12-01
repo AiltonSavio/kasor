@@ -119,3 +119,20 @@ describe("what the Player still has depends on when the refusal came", () => {
     expect(TAIL.afterDeposit).toBe(" Your Card is safe: you can take it back.");
   });
 });
+
+describe("a bet that cannot ride with its borrow (ticket 46)", () => {
+  it("refuses that bet only: the Card can still borrow for a perp or another market, as the sentence says", () => {
+    for (const reason of [
+      "swap-unavailable",
+      "swap-too-large",
+      "swap-market-closed",
+      "swap-market-invalid",
+    ]) {
+      expect(cannotBorrowReason(reason), reason).toBe(false);
+      expect(
+        plainAttestMessage({ ok: false, kind: "refused", reason, message: "" }, "afterDeposit"),
+        reason,
+      ).toMatch(/Your Card is safe: you can take it back\.$/);
+    }
+  });
+});

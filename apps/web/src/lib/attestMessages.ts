@@ -24,10 +24,6 @@ const CANNOT_BORROW = new Set([
   "quote-memo-too-long",
   "rule-set-not-allowed",
   "rule-set-revision-unreviewed",
-  "swap-market-closed",
-  "swap-market-invalid",
-  "swap-unavailable",
-  "swap-too-large",
 ]);
 
 /** The loan's terms moved since the ticket showed them: the same terms would be refused again, so the ticket is shown anew. */
@@ -131,6 +127,11 @@ export const CARD_TAIL_REASONS = new Set([
   "quote-memo-too-long",
   "rule-set-not-allowed",
   "rule-set-revision-unreviewed",
+  // a bet that cannot ride with the borrow: nothing was borrowed, and the Card can still borrow for a perp or another market
+  "swap-market-closed",
+  "swap-market-invalid",
+  "swap-unavailable",
+  "swap-too-large",
 ]);
 
 /** When the refusal came: before the Deposit was signed, or after it. */

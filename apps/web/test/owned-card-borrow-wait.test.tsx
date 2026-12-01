@@ -287,3 +287,33 @@ describe("the borrow result", () => {
     },
   );
 });
+
+// Ticket 46, fourth review: a borrow and bet whose answer was lost may have drawn the Loan. The wait never says it failed, and Back
+// reads the Card again from the chain instead of offering it as deposited with nothing owed.
+describe("a borrow and bet whose answer was lost", () => {
+  it("is not called a failure, and Back reads the Card again without offering it as deposited", async () => {
+    const { BUNDLE_UNCONFIRMED } =
+      await vi.importActual<typeof import("../src/lib/borrowRun")>("../src/lib/borrowRun");
+    await show(false);
+    await startBorrow(false);
+    const run = lastRun();
+    await act(async () =>
+      run.resolve({
+        ok: false,
+        deposited: true,
+        unconfirmed: true,
+        cannotBorrow: true,
+        message: BUNDLE_UNCONFIRMED,
+      }),
+    );
+    await flush();
+    expect(text()).toContain("We could not confirm your borrow and bet");
+    expect(text()).not.toMatch(/was not placed|was not opened/);
+    onChanged.mockClear();
+    await press("Back");
+    await flush();
+    expect(onChanged).toHaveBeenCalled();
+    expect(text()).not.toMatch(/nothing is owed|Return the Card|Card deposited/i);
+    expect(text()).toContain("Checking your borrow and bet with Solana");
+  });
+});

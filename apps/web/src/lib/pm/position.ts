@@ -41,10 +41,41 @@ export function forget(ref: LoanRef) {
 }
 export function remembered(ref: LoanRef) {
   try {
-    return JSON.parse(localStorage.getItem(loanKey(`pm-${NETWORK}`, ref)) ?? "null") as Position | null;
+    const kept = JSON.parse(localStorage.getItem(loanKey(`pm-${NETWORK}`, ref)) ?? "null") as
+      | (Position & { unplaced?: unknown; pending?: { via?: unknown } })
+      | null;
+    // a record of a build that was never released (a bet still to buy, an attempt marked by its kind) proves nothing
+    if (kept && (kept.unplaced !== undefined || kept.pending?.via !== undefined)) return null;
+    return kept as Position | null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Keeps a signed borrow and bet as pending for its Loan, before it is sent: `busy` when another attempt for the same Loan is
+ * still unresolved (only one can land; its record must survive), `unsaved` when this browser could not save it.
+ */
+export function keepAttempt(
+  ref: LoanRef,
+  position: Position,
+  pending: NonNullable<Position["pending"]>,
+): "kept" | "busy" | "unsaved" {
+  const now = remembered(ref);
+  if (now?.pending && now.pending.signature !== pending.signature) return "busy";
+  return remember(ref, { ...position, pending }) ? "kept" : "unsaved";
+}
+
+/**
+ * Writes what one attempt became, or removes it (`next` null), only while the record is still that attempt: another tab's
+ * attempt, or the bet that landed, is never overwritten by an attempt that did not. Returns the record as it now stands.
+ */
+export function settleAttempt(ref: LoanRef, signature: string, next: Position | null): Position | null {
+  const now = remembered(ref);
+  if (now?.pending?.signature !== signature) return now;
+  if (next) remember(ref, next);
+  else forget(ref);
+  return next;
 }
 export function positionsFor(owner: string) {
   const rows: { ref: LoanRef; position: Position }[] = [];

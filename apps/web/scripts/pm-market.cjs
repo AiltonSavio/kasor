@@ -33,14 +33,20 @@ class OperatorProvider extends AnchorProvider {
 }
 
 /** Adds a new market to our market table with the service's own command, which derives the entries the Attestor checks. */
+/** The service's `pm-lookup-table add`, run from apps/service: the key is made absolute, since it was named from here. */
+function tableCommand(network, market, keyFile, rpc) {
+  const path = require("node:path");
+  return {
+    args: ["-s", "pm-lookup-table", network, "add", market, "--send"],
+    cwd: path.join(__dirname, "../../service"),
+    env: { ...process.env, PM_CREATOR_KEY: path.resolve(keyFile), RPC_URL: rpc },
+  };
+}
+
 function addToTable(network, market, keyFile, rpc) {
   const { spawnSync } = require("node:child_process");
-  const path = require("node:path");
-  const added = spawnSync("pnpm", ["-s", "pm-lookup-table", network, "add", market, "--send"], {
-    cwd: path.join(__dirname, "../../service"),
-    env: { ...process.env, PM_CREATOR_KEY: keyFile, RPC_URL: rpc },
-    stdio: "inherit",
-  });
+  const command = tableCommand(network, market, keyFile, rpc);
+  const added = spawnSync("pnpm", command.args, { cwd: command.cwd, env: command.env, stdio: "inherit" });
   if (added.status !== 0)
     throw new Error(
       `The market was created but not added to the table, so it takes no bets yet. From apps/service run: PM_CREATOR_KEY=<key> PM_LOOKUP_TABLE=${process.env.PM_LOOKUP_TABLE} pnpm pm-lookup-table ${network} add ${market} --send`,
@@ -124,7 +130,9 @@ async function main() {
   );
   if (action === "create") addToTable(network, result.marketPda.toString(), file, rpc);
 }
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+module.exports = { tableCommand };
+if (require.main === module)
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });

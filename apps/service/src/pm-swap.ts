@@ -38,7 +38,7 @@ export type SwapPlan = {
 };
 
 const UNAVAILABLE =
-  "This bet cannot be placed in the same approval as the borrow right now. Borrow first, then place the bet.";
+  "This bet cannot be placed in the same approval as the borrow right now, so nothing is borrowed for it. Pick another market.";
 
 /** Parses the optional `swap` of a request; `undefined` when absent, an error string when malformed. */
 export function parseSwap(raw: unknown): SwapRequest | undefined | { error: string } {

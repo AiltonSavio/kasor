@@ -67,6 +67,8 @@ export type BorrowOutcome =
       deposited: boolean;
       message: string;
       cannotBorrow?: boolean;
+      /** A borrow and bet was sent and its answer lost: it may have landed, and the Card's screen reads the chain to find out. */
+      unconfirmed?: boolean;
       cancelled?: boolean;
       stopped?: boolean;
       freshPriceAt?: number;
@@ -424,7 +426,7 @@ export async function runBorrow(input: {
       // Ticket 46: the borrow and the bet in one approval, or nothing (bundle only).
       const { pm } = choice;
       const { drawWithBet, readPmMarket } = await import("./pm/bundle");
-      const { forget, remember } = await import("./pm/position");
+      const { keepAttempt, settleAttempt } = await import("./pm/position");
       const position = {
         market: pm.market,
         side: pm.side,
@@ -433,6 +435,7 @@ export async function runBorrow(input: {
         owner: wallet.address,
       };
       let sent = false;
+      let attempt: string | undefined;
       try {
         const placed = await drawWithBet(pm, {
           ask,
@@ -457,12 +460,18 @@ export async function runBorrow(input: {
           },
           borrowed: (signature) => saveLoanReceipt(ref, "borrow", signature),
           track: (state) => {
-            if ("forget" in state) {
-              forget(ref);
-              return true;
+            if ("pending" in state) {
+              attempt = state.pending.signature;
+              return keepAttempt(ref, position, state.pending);
             }
-            if ("pending" in state) return remember(ref, { ...position, pending: state.pending });
-            return remember(ref, { ...position, signature: state.placed });
+            // only this tab's own attempt is settled: another tab's, or the bet that landed, is left as it is
+            if (attempt)
+              settleAttempt(
+                ref,
+                attempt,
+                "placed" in state ? { ...position, signature: state.placed } : null,
+              );
+            return "kept";
           },
           approving: () => onProgress({ step: "borrow", approving: true }),
         });
@@ -470,7 +479,13 @@ export async function runBorrow(input: {
       } catch (e) {
         // sent and not known to have failed: it may have landed, and the Card settles it from the chain
         if (sent && !definitelyNotLanded(e)) {
-          return { ok: false, deposited: true, message: BUNDLE_UNCONFIRMED, cannotBorrow: true };
+          return {
+            ok: false,
+            deposited: true,
+            unconfirmed: true,
+            message: BUNDLE_UNCONFIRMED,
+            cannotBorrow: true,
+          };
         }
         throw e;
       }

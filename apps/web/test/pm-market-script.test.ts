@@ -17,3 +17,16 @@ describe("creating a market", () => {
     expect(out.stderr).not.toContain("Wrong RPC cluster");
   });
 });
+
+describe("the command that adds a new market to the table", () => {
+  it("runs from apps/service with the creator's key as an absolute path, whatever folder the operator named it from", async () => {
+    const { createRequire } = await import("node:module");
+    const path = await import("node:path");
+    const { tableCommand } = createRequire(import.meta.url)("../scripts/pm-market.cjs");
+    const command = tableCommand("devnet", "MARKET", "keys/creator.json", "https://api.devnet.solana.com");
+    expect(command.args).toEqual(["-s", "pm-lookup-table", "devnet", "add", "MARKET", "--send"]);
+    expect(command.cwd).toBe(path.resolve(__dirname, "../../service"));
+    expect(command.env.PM_CREATOR_KEY).toBe(path.resolve("keys/creator.json"));
+    expect(command.env.RPC_URL).toBe("https://api.devnet.solana.com");
+  });
+});

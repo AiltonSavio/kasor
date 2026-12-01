@@ -2,7 +2,7 @@ import type { Signature } from "@solana/kit";
 import { rpc } from "../chain";
 import type { LoanRef } from "../loanRef";
 import { saveLoanReceipt } from "../receipts";
-import { forget, type Position, remember, remembered } from "./position";
+import { type Position, settleAttempt } from "./position";
 
 type Chain = {
   /** The signature's outcome when the chain has seen it: its error, and whether it is confirmed. */
@@ -48,13 +48,9 @@ export async function settleKept(ref: LoanRef, position: Position): Promise<Posi
     },
     blockHeight: () => rpc.getBlockHeight({ commitment: "confirmed" }).send(),
   });
-  if (next === position) return position;
-  // Another tab may have kept something newer meanwhile: write only over the pending record this one settled.
-  const now = remembered(ref);
-  if (now?.pending?.signature !== position.pending?.signature) return now;
-  if (next?.signature) {
-    remember(ref, next);
-    saveLoanReceipt(ref, "borrow", next.signature);
-  } else forget(ref);
-  return next;
+  if (next === position || !position.pending) return position;
+  // Another tab may have kept something newer meanwhile: only the pending record this one settled is rewritten.
+  const now = settleAttempt(ref, position.pending.signature, next);
+  if (now === next && next?.signature) saveLoanReceipt(ref, "borrow", next.signature);
+  return now;
 }

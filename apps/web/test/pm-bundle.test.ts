@@ -30,7 +30,10 @@ const refusedWith = (reason: string): AttestResult => ({
   message: reason,
 });
 
-function seams(answers: AttestResult[], options: { send?: () => Promise<void>; saved?: boolean } = {}) {
+function seams(
+  answers: AttestResult[],
+  options: { send?: () => Promise<void>; kept?: "kept" | "busy" | "unsaved" } = {},
+) {
   const asked: unknown[] = [];
   const tracked: BetTrack[] = [];
   const deps = {
@@ -46,7 +49,7 @@ function seams(answers: AttestResult[], options: { send?: () => Promise<void>; s
     borrowed: vi.fn(),
     track: vi.fn((t: BetTrack) => {
       tracked.push(t);
-      return options.saved ?? true;
+      return options.kept ?? "kept";
     }),
     approving: vi.fn(),
   };
@@ -97,8 +100,14 @@ describe("a borrow for a bet", () => {
   });
 
   it("sends nothing when this browser cannot save the pending bet", async () => {
-    const { deps } = seams([signed({ table: TABLE })], { saved: false });
+    const { deps } = seams([signed({ table: TABLE })], { kept: "unsaved" });
     await expect(drawWithBet(pick, deps)).rejects.toThrow(/could not save/);
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing while another tab's borrow and bet for this Card is unresolved: only one can land", async () => {
+    const { deps } = seams([signed({ table: TABLE })], { kept: "busy" });
+    await expect(drawWithBet(pick, deps)).rejects.toThrow(/another tab|being confirmed/i);
     expect(deps.send).not.toHaveBeenCalled();
   });
 

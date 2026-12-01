@@ -945,7 +945,7 @@ async function attest(
     if (bet)
       return refuse(
         "swap-too-large",
-        "The borrow and the bet do not fit in one approval. Borrow first, then bet.",
+        "The borrow and this bet do not fit in one approval, so nothing is borrowed for it. Pick another market.",
       );
     return refuse(
       "draw-too-large",
