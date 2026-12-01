@@ -42,6 +42,7 @@ import { browserStore } from "@/lib/history";
 import { formatUsdc } from "@/lib/money";
 import { chipsFor } from "@/lib/packFilter";
 import { categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { buildTitle, ruleFor } from "@/lib/pm/rules";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -158,12 +159,8 @@ const devBet: StoredBet = {
 };
 
 const PM_NOW = Date.UTC(2026, 10, 27, 12) / 1000;
-const PM_RULE = {
-  text: "Pays Yes if more than $50,000 is paid in for packs on 28 November (UTC).",
-  source: "the Collector Crypt treasury account",
-  verifyUrl: "https://explorer.solana.com/address/D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk",
-};
-const pmMarket = (id: string, title: string, closesIn: number, rule = true) => ({
+/** A market written by a template, so the screen shows the rule the app really prints for its title. */
+const pmMarket = (id: string, title: string, closesIn: number) => ({
   market: id,
   title,
   start: PM_NOW - 11259,
@@ -175,16 +172,25 @@ const pmMarket = (id: string, title: string, closesIn: number, rule = true) => (
   winner: 0,
   creator: "fixture",
   mint: "fixture",
-  ...(rule ? { rule: PM_RULE } : {}),
+  ...rule(title),
 });
+const rule = (title: string) => {
+  const found = ruleFor(title, "mainnet");
+  return found ? { rule: found } : {};
+};
 const PM_MARKETS = [
   pmMarket(
     "So11111111111111111111111111111111111111112",
-    "Will packs bring in over $50,000 on 28 November?",
-    32000,
+    buildTitle({ kind: "volume", day: "2026-11-27", threshold: 50000 }),
+    12 * 3600,
   ),
-  pmMarket("fixture-count", "Will over 900 packs be opened on 28 November?", 19 * 3600),
-  pmMarket("fixture-plain", "Will the first finalized slot after close be even?", 32000, false),
+  pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
+  pmMarket(
+    "fixture-sol",
+    buildTitle({ kind: "sol", at: Date.UTC(2026, 10, 28, 8) / 1000, strike: 14235 }),
+    20 * 3600,
+  ),
+  pmMarket("fixture-plain", "Will the first finalized slot after close be even?", 32000),
 ];
 
 function PmTicketFixture({

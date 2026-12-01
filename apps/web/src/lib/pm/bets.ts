@@ -47,6 +47,16 @@ export function closesCountdown(end: number, now: number): string {
   return `${seconds}s`;
 }
 
+/** The order that spends `amount` of the owner's USDC (a Loan's, or the wallet's own) on the pick. */
+export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => ({
+  kind: "buy",
+  market: pick.market,
+  side: pick.side,
+  owner,
+  amount: Number(amount),
+  minimum: pick.minimum,
+});
+
 export type DirectBetDeps<Signed> = {
   sign: (order: Order) => Promise<Signed>;
   send: (signed: Signed) => Promise<string>;
@@ -60,16 +70,8 @@ export async function placeDirectBet<Signed>(
   amount: bigint,
   deps: DirectBetDeps<Signed>,
 ): Promise<{ placed: true; signature: string } | { placed: false; maybe: boolean }> {
-  const order: Order = {
-    kind: "buy",
-    market: pick.market,
-    side: pick.side,
-    owner,
-    amount: Number(amount),
-    minimum: pick.minimum,
-  };
   try {
-    const signature = await deps.send(await deps.sign(order));
+    const signature = await deps.send(await deps.sign(buyOrder(owner, pick, amount)));
     return { placed: true, signature };
   } catch (e) {
     return { placed: false, maybe: deps.maybeLanded?.(e) ?? false };

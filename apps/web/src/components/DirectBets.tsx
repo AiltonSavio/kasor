@@ -37,7 +37,7 @@ export function DirectBets({
   );
   const [text, setText] = useState("5");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ signature?: string; maybe?: boolean }>();
+  const [done, setDone] = useState<{ signature?: string; maybe?: boolean; failed?: boolean }>();
   const range =
     balance !== undefined && balance >= MIN_DIRECT ? { min: MIN_DIRECT, max: balance } : undefined;
   const typed = parseAmount(text);
@@ -76,6 +76,12 @@ export function DirectBets({
         You have no USDC to bet with.
       </p>
     );
+  if (balance !== undefined && balance < MIN_DIRECT)
+    return (
+      <p className="muted" role="status">
+        You need at least {formatUsdc(MIN_DIRECT)} in USDC to bet. You have {formatUsdc(balance)}.
+      </p>
+    );
   return (
     <>
       {done?.signature && (
@@ -83,6 +89,7 @@ export function DirectBets({
           Bet placed <ExplorerLink signature={done.signature} network={NETWORK} what="bet" />
         </p>
       )}
+      {done?.failed && <p role="alert">Your bet was not placed, and nothing was spent.</p>}
       {done?.maybe && (
         <p role="alert">We could not confirm your bet. Check your positions below before betting again.</p>
       )}
@@ -108,8 +115,9 @@ export function DirectBets({
             if (result.placed) {
               setDone({ signature: result.signature });
               setSelection(defaultPredictions);
-            } else if (result.maybe) setDone({ maybe: true });
-            else setDone({});
+            } else setDone(result.maybe ? { maybe: true } : { failed: true });
+          } catch {
+            setDone({ failed: true });
           } finally {
             setBusy(false);
           }

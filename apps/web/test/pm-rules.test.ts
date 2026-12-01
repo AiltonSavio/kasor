@@ -57,13 +57,19 @@ describe("market templates", () => {
   it("gives the rule, its data source and a link to check it", () => {
     const rule = ruleFor(buildTitle(volume), "mainnet");
     expect(rule?.text).toBe(
-      "Yes if more than $250000 in USDC is paid for packs on 2026-12-05 (00:00 to 24:00 UTC). Otherwise No.",
+      "Yes if more than $250,000 in USDC is paid for packs on 2026-12-05 (00:00 to 24:00 UTC). Otherwise No.",
     );
     expect(rule?.source).toContain("D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk");
-    expect(rule?.verifyUrl).toBe("https://solscan.io/account/D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk");
-    expect(ruleFor(buildTitle(count), "devnet")?.verifyUrl).toBe(
-      "https://solscan.io/account/9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq?cluster=devnet",
+    // the one UTC day (1796428800 to 1796515200) of USDC transfers into the account
+    expect(rule?.verifyUrl).toBe(
+      "https://solscan.io/account/D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk?activity_type=ACTIVITY_SPL_TRANSFER&token_address=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&exclude_amount_zero=true&remove_spam=false&block_time%5B%5D=1796428800&block_time%5B%5D=1796515200#transfers",
     );
+    expect(ruleFor(buildTitle(count), "devnet")?.verifyUrl).toContain(
+      "https://solscan.io/account/9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq?",
+    );
+    expect(ruleFor(buildTitle(count), "devnet")?.verifyUrl).toContain("cluster=devnet");
+    expect(rule?.text.endsWith(".")).toBe(true);
+    expect(rule?.source.endsWith(".")).toBe(false);
     expect(ruleFor(buildTitle(sol), "mainnet")?.text).toBe(
       "Yes if the SOL price is above $142.35 at 2026-12-06 16:00 UTC. Otherwise No.",
     );

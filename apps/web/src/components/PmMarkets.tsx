@@ -19,7 +19,7 @@ type Feed = { markets: Market[]; closed?: string[] };
 const label = { yes: "Yes", no: "No" };
 const cents = (price: number) => `${(price * 100).toFixed(1)}¢`;
 
-/** The rule a market settles by, under its title: one sentence and a link anyone can open to check it. */
+/** The rule a market resolves by, under its title: one sentence and a link anyone can open to check it. */
 function RuleLine({ market, withSource }: { market: Market; withSource?: boolean }) {
   const rule = market.rule;
   if (!rule) return null;
@@ -198,7 +198,9 @@ export function PmMarkets({
                   }}
                 >
                   <span className="predict-row-meta">
-                    <span className="predict-chip">Closes in {closesCountdown(m.end, now)}</span>
+                    <span className="predict-chip">
+                      Closes in {closesCountdown(m.end, now)} · {formatDeadline(BigInt(m.end))}
+                    </span>
                     <span className="predict-price tone-profit">Yes {cents(yesPrice(m, now))}</span>
                     <span className="predict-price">No {cents(1 - yesPrice(m, now))}</span>
                   </span>

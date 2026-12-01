@@ -13,7 +13,7 @@ export const GENESIS = {
 };
 export type Network = keyof typeof GENESIS;
 export type PmSide = "yes" | "no";
-/** How a market settles: the rule in one sentence, where the data comes from, and a link anyone can open to check it. */
+/** How a market is resolved: the rule in one sentence, where the data comes from, and a link anyone can open to check it. */
 export type MarketRule = { text: string; source: string; verifyUrl: string };
 export type Market = {
   market: string;

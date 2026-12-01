@@ -32,7 +32,7 @@ describe("GET /api/pm/markets", () => {
       markets: { title: string; rule?: { text: string; verifyUrl: string } }[];
     };
     const byTitle = Object.fromEntries(markets.map((m) => [m.title, m]));
-    expect(byTitle[title].rule?.text).toContain("more than 3000 packs");
+    expect(byTitle[title].rule?.text).toContain("more than 3000 pack purchases");
     expect(byTitle[title].rule?.verifyUrl).toContain("solscan.io");
     expect(byTitle["Will it rain?"].rule).toBeUndefined();
   });

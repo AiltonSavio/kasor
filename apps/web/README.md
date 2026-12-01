@@ -16,7 +16,7 @@ Claims go to the wallet. Repayment and automatic sale keep their own Loan deadli
 
 Run the following in `apps/web`, with `PM_CREATOR_KEY_FILE` pointing at the
 operator wallet. The optional `PM_RPC_URL` must belong to the named cluster.
-Creation seeds the pool in the same transaction. Additional funding is optional.
+Creation seeds the market's reserves in the same transaction. Additional funding is optional.
 
 ```sh
 node scripts/pm-market.cjs devnet create 24 25 'Will the first finalized slot after close be even?'
@@ -29,35 +29,63 @@ list only offers markets payable with the Loan currency. On mainnet use native
 Circle USDC, substitute `mainnet` in the commands and set
 `PM_AUTHORIZE_MAINNET=yes` for each approved operation.
 
-Budget 25 or 50 USDC for the initial pool and about 0.05 SOL for creation.
+Budget 25 or 50 USDC for the market's starting reserves and about 0.05 SOL for creation.
 The Player needs SOL for swap fees and token account rent. A separate Player's
 5 USDC purchase sends 0.05 USDC to the creator, 0.05 to the protocol, and 4.90
-into the curve. The creator funds the pool at risk and can lose liquidity when
-the market settles.
+into the curve. The creator funds the market's reserves at risk and can lose liquidity when
+the market resolves.
 
 ## Daily operator workflow
 
-A market's title holds its whole rule, and `src/lib/pm/rules.ts` turns a title back into the rule text, data source and a link to check it (the markets route puts it on each market as `rule`). Three templates exist: pack sales in USD over a UTC day, packs bought over a UTC day, and the SOL price at a UTC time. The data is read by `src/lib/pm/sources.ts`, so the answer is never typed in.
+A market's title holds its whole rule, and `src/lib/pm/rules.ts` turns a title back into the rule text, data source and a link to check it (the markets route puts it on each market as `rule`). Three templates exist: pack sales in USD over a UTC day, packs bought over a UTC day, and the SOL price at a UTC time. The data is read by `src/lib/pm/sources.ts`, so the answer is never typed in. The words: a market's outcome is *resolved*; *Settle* is only the Card sale (see `GLOSSARY.md`).
 
 Run in `apps/web` with `PM_CREATOR_KEY_FILE` set (mainnet also needs `PM_AUTHORIZE_MAINNET=yes`; mainnet markets wait for ticket 16):
 
 ```sh
-# open tomorrow's markets (12 to 48 hours before the data is complete; 25 USDC seed by default)
+# open a market 12 to 24 hours before its data is complete (25 USDC seed by default): a day's market opens between 00:00 and 12:00 UTC of that day
 pnpm exec tsx scripts/pm-operator.ts devnet create volume 2026-12-05 250000
 pnpm exec tsx scripts/pm-operator.ts devnet create count 2026-12-05 3000
 pnpm exec tsx scripts/pm-operator.ts devnet create sol 2026-12-06T16:00Z --strike 142.35
 
-# settle one market, or every closed market of the creator (safe to run from a timer every few minutes)
+# resolve one market, or every closed market of the creator (safe to run from a timer every few minutes)
 pnpm exec tsx scripts/pm-operator.ts devnet resolve "$MARKET"
 pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
 ```
 
-- Pack sales and pack counts read Collector Crypt's USDC treasury account (mainnet `D9CEog…uzQZk`, devnet `9ZSgA3…t7Jq`). A pack purchase is a successful transaction whose memo ends in `:open` and that raises the account's USDC balance; buyback payouts (`:buyback`) are outflows and never count. A day is 00:00 to 24:00 UTC by block time, finalized, and "more than" means strictly more. A day holds tens of thousands of transactions on mainnet: set `PM_DATA_RPC_URL` to a dedicated RPC, because the public one rate-limits.
-- The SOL price reads Pyth Hermes (`/v2/updates/price/<time>`, feed `ef0d8b6f…b56d`): the first price published at or after the close, which must come within 120 s. Hermes now refuses requests without a Pyth API key, so set `PYTH_API_KEY` (from Pyth Terminal); without it a SOL market cannot be settled. Leave out `--strike` to use the price now.
-- `resolve` refuses before the market closes, refuses a market that closes before its data is complete, and prints the numbers and the exact query before it signs. It skips a settled market. A title no template wrote is refused unless you add `--manual yes|no`, which signs that answer with no data check.
-- `resolve-due` settles what it can, prints why it skipped the rest, and exits non-zero if any market failed. The signature is printed before the transaction is sent, so check it before repeating a command that stopped half way.
-- `create ... --qa-minutes 12` (devnet only) opens a short market for testing the settle path. It needs a day that is already complete, and the program takes nothing shorter than 10 minutes. The app does not list it (a market under 12 hours is not offered).
+- Pack sales and pack counts read Collector Crypt's USDC treasury account (mainnet `D9CEog…uzQZk`, devnet `9ZSgA3…t7Jq`). A pack purchase is a successful transaction with a memo ending in `:open` that raises the account's USDC balance by at least $25, the cheapest pack the app lists (`MIN_PACK_USDC`); a transaction that only names the account, adds nothing, adds dust or pays out (`:buyback`) is not a purchase and is skipped. Sales and count use the same rule. A day is 00:00 to 24:00 UTC by block time, finalized, and "more than" means strictly more. A day holds tens of thousands of transactions on mainnet: set `PM_DATA_RPC_URL` to a dedicated RPC, because the public one rate-limits.
+- To check a day by hand: the market's "Check it" link goes to Solscan with that account's USDC transfers for that UTC day asked for (`activity_type=ACTIVITY_SPL_TRANSFER`, `token_address` the USDC mint, `block_time[]` the day's start and end). The exact reproducing query is printed by `resolve`: `getSignaturesForAddress <account>` (finalized, newest first, paged with `before` until a block time before the day starts), keep each transaction without an error whose memo ends in `:open`, then `getTransaction` (jsonParsed, finalized) and compare the account's USDC `postTokenBalances` and `preTokenBalances`; keep the ones that rose by 25 USDC or more.
+- The SOL price reads Pyth Hermes (`/v2/updates/price/<time>`, feed `ef0d8b6f…b56d`): the first price published at or after the close, which must come within 120 s. Hermes now refuses requests without a Pyth API key, so set `PYTH_API_KEY` (from Pyth Terminal); without it a SOL market cannot be resolved. Leave out `--strike` to use the price now.
+- `create` takes the market's length from the chain's clock and refuses a laptop clock more than 60 s away from it (the SDK dates the end by the laptop's clock). A template market lasts 12 to 24 hours.
+- `resolve` waits until the chain's finalized clock is 120 s past both the market's end and the moment its data is complete (it never refuses a market for closing early; it waits), prints the numbers and the exact query before it signs, and skips a resolved market. `--manual yes|no` is only for a title no template wrote; a template market always resolves from its data.
+- `resolve-due` resolves what it can, prints why it skipped the rest, and exits non-zero if any market failed. The signature is printed before the transaction is sent, so check it before repeating a command that stopped half way.
+- `create ... --qa-minutes 12` (devnet only) opens a short market for testing the resolve path. It needs a day that is already complete, and the program takes nothing shorter than 10 minutes. The app does not list it (a market under 12 hours is not offered).
 - Not built: a Grail or Epic pull template. Its only source is Collector Crypt's own API, not data anyone can check on chain.
+
+A sample systemd user timer that resolves due markets every 5 minutes (for the 15-minute resolution target). It is not installed; put the two files in `~/.config/systemd/user/`, adjust the paths and the key file, then `systemctl --user enable --now pm-resolve-due.timer`:
+
+```ini
+# pm-resolve-due.service
+[Unit]
+Description=Resolve due prediction markets
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/kasor/apps/web
+Environment=PM_CREATOR_KEY_FILE=%h/.local/state/card-margin/creator.json
+EnvironmentFile=-%h/.config/card-margin/pm-operator.env
+ExecStart=/usr/bin/env pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
+
+# pm-resolve-due.timer
+[Unit]
+Description=Resolve due prediction markets every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
 
 ## Sharing and referrals
 
