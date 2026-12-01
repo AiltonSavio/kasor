@@ -23,6 +23,8 @@ export type SplitScreen = {
   of: number;
   /** Seconds left to fill, while filling. */
   fillsIn?: number;
+  /** While the pack opens: when everyone is paid back if the Card cannot be decided (unix seconds). */
+  paidBackBy?: number;
   /** The viewer's answer, when they hold one. */
   mine?: number;
   seats: Seat[];
@@ -61,7 +63,9 @@ export function splitScreen(split: SplitSummary, me: string | undefined, now: nu
     case "Full":
       return { ...base, stage: now > split.buyDeadline ? "refunding" : "buying" };
     case "Paid":
-      return { ...base, stage: now > split.decideDeadline ? "reimbursing" : "opening" };
+      return now > split.decideDeadline
+        ? { ...base, stage: "reimbursing" }
+        : { ...base, stage: "opening", paidBackBy: split.decideDeadline };
     case "Reimbursed":
       return { ...base, stage: "reimbursed" };
     case "Refunding":

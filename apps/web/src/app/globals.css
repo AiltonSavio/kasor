@@ -9812,3 +9812,10 @@ html[data-unpinned] .rcpt-screen .actions {
 .seat-orbit .split-seat-price {
   font-size: 17px;
 }
+
+.split-waiting {
+  margin: 4px 0 0;
+  color: var(--steel);
+  font-size: 15px;
+  line-height: 1.4;
+}

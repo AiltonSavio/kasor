@@ -47,6 +47,11 @@ describe("a split's page", () => {
     });
   });
 
+  it("says, while it opens, when everyone is paid back if the Card cannot be decided", () => {
+    const split = grade({ state: "Paid" });
+    expect(splitScreen(split, ME, NOW)).toMatchObject({ stage: "opening", paidBackBy: split.decideDeadline });
+  });
+
   it("names the steps after it fills: buying, then opening", () => {
     expect(splitScreen(grade({ state: "Full" }), ME, NOW).stage).toBe("buying");
     expect(splitScreen(grade({ state: "Paid" }), ME, NOW).stage).toBe("opening");

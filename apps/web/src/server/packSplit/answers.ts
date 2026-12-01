@@ -2,7 +2,13 @@
 // records ANSWER_RULES, and anyone can run them again on the Card's metadata from Collector Crypt's feed.
 import speciesList from "./pokemonSpecies.json";
 
-export const ANSWER_RULES = "pack-split-answers-v2";
+export const ANSWER_RULES = "pack-split-answers-v3";
+
+/**
+ * The rules a split signed under may be decided by these ones: v3 reads every Card v2 read the same way and only adds names v2
+ * waited on (a plain name with no year and number), so a v2 split is decided by v3 rather than left to its deadline.
+ */
+export const DECIDES_RULES: readonly string[] = ["pack-split-answers-v2", ANSWER_RULES];
 
 /** The answers of the Grade question, in the order the split lists them. */
 export const GRADE = { psa10: 0, psa9: 1, psa8OrLower: 2, notPsa: 3 } as const;
@@ -22,13 +28,20 @@ type Attribute = { trait_type: string; value: string };
 
 /** Collector Crypt's full names read "<year> #<number> <title> <grader> <grade> <set>". */
 const FULL_NAME = /^\d{4} #\S+ (.+?) (?:PSA|CGC|BGS|SGC|TAG|ACE|HGA|CSG)\b/;
+const GRADER = /\s(?:PSA|CGC|BGS|SGC|TAG|ACE|HGA|CSG)\b/;
 
 /**
- * The Card's title from its full name; "" when the name does not have that shape. Only the title is read, never the set
- * after the grade: "Erika's Invitation PSA 9 Mew EN-151" is a trainer from the 151 set, not Mew.
+ * The Card's title from its full name: "2023 #080 Slowbro PSA 10 …" reads "Slowbro", and a plain name ("Mega Dragonite EX") is
+ * its own title. Only the title is read, never the set after the grade: "Erika's Invitation PSA 9 Mew EN-151" is a trainer
+ * from the 151 set, not Mew. A dated name of another shape is "" (the server waits).
  */
 export function cardTitle(fullName: string): string {
-  return FULL_NAME.exec(fullName.trim())?.[1]?.trim() ?? "";
+  const name = fullName.trim();
+  const titled = FULL_NAME.exec(name)?.[1];
+  if (titled) return titled.trim();
+  // v3: a plain name (newer Cards carry no year and number) is its own title, up to any grader in it
+  if (/^\d{4} #/.test(name)) return "";
+  return name.split(GRADER)[0]?.trim() ?? "";
 }
 
 export function cardFacts(attributes: readonly Attribute[], fullName = ""): CardFacts {

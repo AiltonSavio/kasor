@@ -34,7 +34,25 @@ const card = (facts: Partial<CardFacts>): CardFacts => ({
 
 describe("the published answer rules", () => {
   it("names its version, so a split records which rules decided it", () => {
-    expect(ANSWER_RULES).toBe("pack-split-answers-v2");
+    expect(ANSWER_RULES).toBe("pack-split-answers-v3");
+  });
+
+  it("v3 reads a plain name (a newer Card with no year and number), up to any grader in it", () => {
+    // devnet split 17, 2026-12-01: "Mega Dragonite EX" waited under v2 for want of a title
+    expect(gen1Answer(cardFacts([{ trait_type: "Category", value: "Pokemon" }], "Mega Dragonite EX"))).toBe(
+      GEN1.first,
+    );
+    // only the title before the grader is read: a trainer from the 151 set is not Mew
+    expect(
+      gen1Answer(
+        cardFacts([{ trait_type: "Category", value: "Pokemon" }], "Erika's Invitation PSA 9 Mew EN-151"),
+      ),
+    ).not.toBe(GEN1.first);
+  });
+
+  it("v3 reads every name v2 read the same way", () => {
+    const full = "2023 #080 Slowbro PSA 10 Pokemon 151";
+    expect(cardFacts([], full).name).toBe("Slowbro");
   });
 
   it("reads a pulled Card's facts from its metadata", () => {

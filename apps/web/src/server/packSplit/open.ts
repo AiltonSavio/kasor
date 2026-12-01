@@ -21,7 +21,7 @@ import {
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { Pack } from "@/lib/packs";
-import { ANSWER_RULES, type CardFacts } from "./answers";
+import { ANSWER_RULES, type CardFacts, DECIDES_RULES } from "./answers";
 import { priceQuestion, type QuestionId, splitQuestion } from "./pricing";
 
 const QUESTIONS: readonly QuestionId[] = ["tier", "beat-the-pack", "grade", "gen1"];
@@ -97,7 +97,7 @@ export type SplitOnChain = {
  */
 export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
   // a split signed under other rules is not decided by these ones
-  if (record.rules !== ANSWER_RULES || !QUESTIONS.includes(record.questionId)) return false;
+  if (!DECIDES_RULES.includes(record.rules) || !QUESTIONS.includes(record.questionId)) return false;
   const kind = record.questionId === "grade" || record.questionId === "gen1" ? 0 : 1;
   const same = (a: Uint8Array | ReadonlyUint8Array, b: Buffer) => Buffer.from(a).equals(b);
   return (

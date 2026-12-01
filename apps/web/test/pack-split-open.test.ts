@@ -111,7 +111,7 @@ describe("opening a split", () => {
         question: Buffer.from(signed.data.question).toString("hex"),
         machine: "pokemon_50",
         questionId: "gen1",
-        rules: "pack-split-answers-v2",
+        rules: "pack-split-answers-v3",
         snapshot: "snap-1",
         prices: ["36230000", "13770000"],
       },
@@ -157,6 +157,25 @@ describe("opening a split", () => {
       questionKind: 0,
     };
     expect(recordMatches(v1, onChain)).toBe(false);
+  });
+
+  it("decides a split signed under v2 with v3: v3 reads every Card v2 read the same way, and some v2 waited on", async () => {
+    const { d, records } = deps();
+    const reply = await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, d);
+    if (!reply.ok) throw new Error(reply.message);
+    const { data } = await signedOpen(reply.transaction);
+    const v2 = { ...records[0], rules: "pack-split-answers-v2" };
+    const question = createHash("sha256")
+      .update(`pack-split-answers-v2|gen1|${data.splitId}|${PLAYER}|${v2.snapshot}`)
+      .digest();
+    const onChain = {
+      splitId: data.splitId,
+      opener: PLAYER,
+      machine: data.machine,
+      question,
+      questionKind: 0,
+    };
+    expect(recordMatches(v2, onChain)).toBe(true);
   });
 
   it("puts a value question's bounds in the terms, padded to six", async () => {

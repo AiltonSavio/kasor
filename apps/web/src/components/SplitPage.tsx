@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDeadline } from "@/lib/borrow";
 import { loadCardInfo } from "@/lib/cardData";
 import { hexToRgb } from "@/lib/carousel";
 import { getSplit, joinSplitWithWallet } from "@/lib/packSplit/client";
@@ -281,6 +282,13 @@ export function SplitPage({ split: address }: { split: string }) {
         )}
         {screen.stage === "filling" ? (
           <p className="split-page-rule">Bought when every answer is taken. Refunded if not in 30 min.</p>
+        ) : null}
+        {screen.paidBackBy !== undefined ? (
+          // the Card may come out in a shape the rules cannot decide: the Players know what happens then, and when
+          <p className="split-waiting">
+            Usually a minute or two. If the Card cannot be decided, everyone is paid back by{" "}
+            {formatDeadline(BigInt(screen.paidBackBy))}.
+          </p>
         ) : null}
       </div>
     </Shell>
