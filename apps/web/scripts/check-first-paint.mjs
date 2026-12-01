@@ -145,6 +145,69 @@ if (away) {
   checkRun(`?c=${chip} with ${away.code} (another chip) in the cookie`, await load(`/?c=${chip}`), { title: inChip[0].name });
 }
 
+// The server's HTML alone, before any of the page's code: every pack in sight, the title and the Rip button stand where the
+// running page leaves them (an earlier attempt drew five packs stacked at one spot until the code placed them).
+const LAYOUT = `JSON.stringify({
+  title: document.querySelector(".pack-info .pack-title")?.textContent.trim(),
+  boxes: [...document.querySelectorAll(".carousel-item, .pack-info .pack-title, .pack-info .rip")]
+    .filter((el) => getComputedStyle(el).visibility !== "hidden")
+    .map((el) => { const r = el.getBoundingClientRect(); return [el.className, ...[r.left, r.top, r.width, r.height].map((n) => Math.round(n * 10) / 10)].join(" "); }),
+})`;
+await tab.send("Network.deleteCookies", { name: LAST_PACK_COOKIE, url: BASE });
+for (const size of sizes) {
+  await tab.send("Emulation.setDeviceMetricsOverride", size);
+  await tab.send("Emulation.setScriptExecutionDisabled", { value: true });
+  await load("/");
+  const html = JSON.parse(await tab.js(LAYOUT));
+  await tab.send("Emulation.setScriptExecutionDisabled", { value: false });
+  await load("/");
+  const settled = JSON.parse(await tab.js(LAYOUT));
+  check(
+    `${size.name}: the server's HTML, with no script run, stands as the settled page`,
+    html.title === settled.title && JSON.stringify(html.boxes) === JSON.stringify(settled.boxes),
+    `${html.boxes.length} boxes${JSON.stringify(html.boxes) === JSON.stringify(settled.boxes) ? "" : `; html ${JSON.stringify(html.boxes)} settled ${JSON.stringify(settled.boxes)}`}`,
+  );
+}
+
+// A drag reads the step from the CSS (`.carousel-step`): the pack under the pointer follows it pixel for pixel, and a slow
+// drag of most of a step settles on the next pack. At 1440 wide the step is far from the 200 px a drag assumed before.
+{
+  await tab.send("Emulation.setDeviceMetricsOverride", sizes[1]);
+  await load("/");
+  const geometry = JSON.parse(
+    await tab.js(`(() => {
+      const view = document.querySelector(".carousel-viewport").getBoundingClientRect();
+      return JSON.stringify({ step: document.querySelector(".carousel-step").getBoundingClientRect().width, x: view.left + view.width / 2, y: view.top + view.height / 2 });
+    })()`),
+  );
+  const mouse = (type, x) =>
+    tab.send("Input.dispatchMouseEvent", { type, x, y: geometry.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  await mouse("mousePressed", geometry.x);
+  const to = geometry.x - geometry.step * 0.8;
+  for (let i = 1; i <= 24; i++) {
+    await mouse("mouseMoved", geometry.x - (geometry.step * 0.8 * i) / 24);
+    await sleep(16);
+  }
+  // the pack's own move (its turn and scale change its box): its distance in steps, from the transform the drag wrote
+  const followed = await tab.js(
+    `Number(/var\\(--step\\) \\* (-?[\\d.]+)\\)/.exec(document.querySelector(".carousel-item[data-pack='0']").style.transform)[1])`,
+  );
+  for (let i = 0; i < 6; i++) {
+    await mouse("mouseMoved", to);
+    await sleep(30);
+  }
+  await mouse("mouseReleased", to);
+  await sleep(1500);
+  const moved = followed * geometry.step;
+  check(
+    "desktop drag: the pack follows the pointer",
+    Math.abs(moved + geometry.step * 0.8) <= 2,
+    `step ${geometry.step} px, pointer moved ${-(geometry.step * 0.8).toFixed(1)} px, pack moved ${moved.toFixed(1)} px`,
+  );
+  const now = await tab.js(`document.querySelector(".pack-info .pack-title").textContent.trim()`);
+  check("desktop drag: most of a step settles on the next pack", now === packs[1].name, now);
+}
+
 await tab.close();
 chromium.stop();
 console.log(failed ? `${failed} check(s) failed` : "all checks passed");
