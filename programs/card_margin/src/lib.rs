@@ -14,7 +14,7 @@ pub mod tokens;
 
 use instructions::*;
 use quote::QuoteArgs;
-use state::{Limits, SplitSettings};
+use state::{Limits, SplitSettings, SplitTerms};
 
 declare_id!("DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh");
 
@@ -166,21 +166,11 @@ pub mod card_margin {
     pub fn open_split(
         ctx: Context<OpenSplit>,
         split_id: u64,
-        machine: [u8; 32],
-        buyback_bps: u16,
-        question: [u8; 32],
+        terms: SplitTerms,
         prices: Vec<u64>,
         answer: u8,
     ) -> Result<()> {
-        instructions::pack_split::open_split_handler(
-            ctx,
-            split_id,
-            machine,
-            buyback_bps,
-            question,
-            prices,
-            answer,
-        )
+        instructions::pack_split::open_split_handler(ctx, split_id, terms, prices, answer)
     }
 
     pub fn join_split(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Result<()> {
@@ -197,5 +187,26 @@ pub mod card_margin {
 
     pub fn pay_pack(ctx: Context<PayPack>, expiry: i64) -> Result<()> {
         instructions::pay_pack::pay_pack_handler(ctx, expiry)
+    }
+
+    pub fn confirm_delivery(
+        ctx: Context<ConfirmDelivery>,
+        answer: u8,
+        quote: Option<QuoteArgs>,
+        ed25519_ix_index: u16,
+    ) -> Result<()> {
+        instructions::split_delivery::confirm_delivery_handler(ctx, answer, quote, ed25519_ix_index)
+    }
+
+    pub fn reimburse_stake(ctx: Context<ReimburseStake>, answer: u8) -> Result<()> {
+        instructions::split_delivery::reimburse_stake_handler(ctx, answer)
+    }
+
+    pub fn release_late_card(ctx: Context<ReleaseLateCard>) -> Result<()> {
+        instructions::split_delivery::release_late_card_handler(ctx)
+    }
+
+    pub fn close_split(ctx: Context<CloseSplit>) -> Result<()> {
+        instructions::split_delivery::close_split_handler(ctx)
     }
 }

@@ -166,6 +166,308 @@
       "args": []
     },
     {
+      "name": "close_split",
+      "discriminator": [
+        22,
+        32,
+        88,
+        169,
+        165,
+        249,
+        251,
+        232
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "opener",
+          "writable": true,
+          "relations": [
+            "split"
+          ]
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
+          "name": "opener_token",
+          "writable": true
+        },
+        {
+          "name": "reimburse_pool",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "confirm_delivery",
+      "discriminator": [
+        11,
+        109,
+        227,
+        53,
+        179,
+        190,
+        88,
+        155
+      ],
+      "accounts": [
+        {
+          "name": "server",
+          "docs": [
+            "Kasor's server; it also pays for the Card's transfer."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true
+        },
+        {
+          "name": "collection"
+        },
+        {
+          "name": "winner"
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reimburse_pool",
+          "writable": true
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "QuoteArgs"
+              }
+            }
+          }
+        },
+        {
+          "name": "ed25519_ix_index",
+          "type": "u16"
+        }
+      ]
+    },
+    {
       "name": "deposit_card",
       "discriminator": [
         221,
@@ -1901,25 +2203,11 @@
           "type": "u64"
         },
         {
-          "name": "machine",
+          "name": "terms",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
-          }
-        },
-        {
-          "name": "buyback_bps",
-          "type": "u16"
-        },
-        {
-          "name": "question",
-          "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "defined": {
+              "name": "SplitTerms"
+            }
           }
         },
         {
@@ -2504,6 +2792,231 @@
           "type": "u8"
         }
       ]
+    },
+    {
+      "name": "reimburse_stake",
+      "discriminator": [
+        247,
+        49,
+        92,
+        175,
+        5,
+        193,
+        54,
+        94
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder"
+        },
+        {
+          "name": "holder_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "release_late_card",
+      "discriminator": [
+        180,
+        180,
+        71,
+        61,
+        192,
+        110,
+        243,
+        86
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card",
+          "writable": true
+        },
+        {
+          "name": "collection"
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "repay_forfeited",
@@ -3975,6 +4488,51 @@
       "code": 6109,
       "name": "NotTopLevel",
       "msg": "This instruction must be called directly by the transaction"
+    },
+    {
+      "code": 6110,
+      "name": "BadBounds",
+      "msg": "A value question's bounds must start at zero and rise"
+    },
+    {
+      "code": 6111,
+      "name": "SplitNotPaid",
+      "msg": "The split's pack has not been paid for"
+    },
+    {
+      "code": 6112,
+      "name": "DecideClosed",
+      "msg": "The time to confirm this split's Card has passed"
+    },
+    {
+      "code": 6113,
+      "name": "CardNotHeldBySplit",
+      "msg": "The split does not hold that Card"
+    },
+    {
+      "code": 6114,
+      "name": "QuoteRequired",
+      "msg": "A value question needs Collector Crypt's Quote for the Card"
+    },
+    {
+      "code": 6115,
+      "name": "AnswerOutOfRange",
+      "msg": "The Quote puts the Card in another answer"
+    },
+    {
+      "code": 6116,
+      "name": "ReimburseNotOpen",
+      "msg": "The split cannot be reimbursed now"
+    },
+    {
+      "code": 6117,
+      "name": "NoLateCard",
+      "msg": "Only a reimbursed split may release a Card that arrived late, once"
+    },
+    {
+      "code": 6118,
+      "name": "SplitNotClosable",
+      "msg": "The split still owes a stake or holds a Card"
     }
   ],
   "types": [
@@ -4379,6 +4937,23 @@
             }
           },
           {
+            "name": "question_kind",
+            "type": "u8"
+          },
+          {
+            "name": "bounds",
+            "docs": [
+              "For a value question, the lowest insured value of each answer in micro-USD, from 0 and rising; an answer runs up to the",
+              "next answer's bound, the last one has no top."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                6
+              ]
+            }
+          },
+          {
             "name": "pot",
             "type": "u64"
           },
@@ -4461,6 +5036,13 @@
           {
             "name": "true_answer",
             "type": "u8"
+          },
+          {
+            "name": "late_card_released",
+            "docs": [
+              "Set when a Card that reached a reimbursed split was sent to Kasor's Treasury."
+            ],
+            "type": "bool"
           }
         ]
       }
@@ -4748,6 +5330,52 @@
           },
           {
             "name": "Cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SplitTerms",
+      "docs": [
+        "What Kasor's server approves when a split opens: which machine, its buyback rate, and the question."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "machine",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "buyback_bps",
+            "type": "u16"
+          },
+          {
+            "name": "question",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "question_kind",
+            "type": "u8"
+          },
+          {
+            "name": "bounds",
+            "type": {
+              "array": [
+                "u64",
+                6
+              ]
+            }
           }
         ]
       }

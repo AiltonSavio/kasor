@@ -224,4 +224,22 @@ pub enum CardMarginError {
     UnexpectedInstruction,
     #[msg("This instruction must be called directly by the transaction")]
     NotTopLevel,
+    #[msg("A value question's bounds must start at zero and rise")]
+    BadBounds,
+    #[msg("The split's pack has not been paid for")]
+    SplitNotPaid,
+    #[msg("The time to confirm this split's Card has passed")]
+    DecideClosed,
+    #[msg("The split does not hold that Card")]
+    CardNotHeldBySplit,
+    #[msg("A value question needs Collector Crypt's Quote for the Card")]
+    QuoteRequired,
+    #[msg("The Quote puts the Card in another answer")]
+    AnswerOutOfRange,
+    #[msg("The split cannot be reimbursed now")]
+    ReimburseNotOpen,
+    #[msg("Only a reimbursed split may release a Card that arrived late, once")]
+    NoLateCard,
+    #[msg("The split still owes a stake or holds a Card")]
+    SplitNotClosable,
 }

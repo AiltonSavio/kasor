@@ -3,9 +3,9 @@
 //! go ahead.
 use crate::errors::CardMarginError;
 use crate::state::{
-    Config, PackSplit, SplitAnswer, SplitConfig, SplitSettings, SplitState, CONFIG_SEED,
-    MAX_SPLIT_ANSWERS, PACK_SPLIT_SEED, REIMBURSE_SEED, SPLIT_CONFIG_SEED, SPLIT_RESERVE_SEED,
-    SPLIT_VERSION,
+    Config, PackSplit, SplitAnswer, SplitConfig, SplitSettings, SplitState, SplitTerms,
+    CONFIG_SEED, MAX_SPLIT_ANSWERS, PACK_SPLIT_SEED, QUESTION_ATTESTED, QUESTION_VALUE,
+    REIMBURSE_SEED, SPLIT_CONFIG_SEED, SPLIT_RESERVE_SEED, SPLIT_VERSION,
 };
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken};
@@ -124,9 +124,7 @@ pub struct OpenSplit<'info> {
 pub fn open_split_handler(
     ctx: Context<OpenSplit>,
     split_id: u64,
-    machine: [u8; 32],
-    buyback_bps: u16,
-    question: [u8; 32],
+    terms: SplitTerms,
     prices: Vec<u64>,
     answer: u8,
 ) -> Result<()> {
@@ -151,9 +149,21 @@ pub fn open_split_handler(
         CardMarginError::NoSuchAnswer
     );
     require!(
-        (1..=10_000).contains(&buyback_bps),
+        (1..=10_000).contains(&terms.buyback_bps),
         CardMarginError::SettingOutOfBounds
     );
+    match terms.question_kind {
+        QUESTION_ATTESTED => {}
+        QUESTION_VALUE => {
+            let bounds = terms.bounds.iter().take(prices.len());
+            let rising = bounds.clone().zip(bounds.skip(1)).all(|(a, b)| a < b);
+            require!(
+                terms.bounds.first() == Some(&0) && rising,
+                CardMarginError::BadBounds
+            );
+        }
+        _ => return err!(CardMarginError::SettingOutOfBounds),
+    }
 
     let now = Clock::get()?.unix_timestamp;
     let opener = ctx.accounts.opener.key();
@@ -162,9 +172,11 @@ pub fn open_split_handler(
     split.bump = ctx.bumps.split;
     split.split_id = split_id;
     split.opener = opener;
-    split.machine = machine;
-    split.buyback_bps = buyback_bps;
-    split.question = question;
+    split.machine = terms.machine;
+    split.buyback_bps = terms.buyback_bps;
+    split.question = terms.question;
+    split.question_kind = terms.question_kind;
+    split.bounds = terms.bounds;
     split.pot = pot;
     split.answer_count =
         u8::try_from(prices.len()).map_err(|_| error!(CardMarginError::AnswerCountOutOfBounds))?;

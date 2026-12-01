@@ -292,6 +292,7 @@ fn when_an_answer_stays_empty_each_holder_takes_back_exactly_their_own_price_onc
 
 // ---------------------------------------------------------------- the pack payment
 
+use anchor_spl::associated_token::get_associated_token_address;
 use card_margin::state::SplitState;
 use solana_sdk::instruction::Instruction;
 use solana_sdk::pubkey::Pubkey;
@@ -459,4 +460,261 @@ fn a_payment_is_refused_before_the_split_is_full_after_its_buy_window_above_the_
         )
         .unwrap();
     refused(s.pay(0), "NotSplitServer", "a server key rotated away");
+}
+
+// ---------------------------------------------------------------- the Card
+
+fn paid(terms: card_margin::state::SplitTerms) -> (Splits, Vec<Keypair>) {
+    let mut s = splits();
+    let players = s.full_with(terms, &PRICES);
+    s.pay(0).unwrap();
+    // the Card Collector Crypt delivers lands with the split
+    s.w.h.place_card(&split_address(0));
+    (s, players)
+}
+
+#[test]
+fn the_server_confirms_the_card_and_its_answer_and_the_card_goes_to_that_answers_holder() {
+    let (mut s, players) = paid(attested_terms());
+    let ben = &players[1];
+    let ix = confirm_delivery_ix(&s.server.pubkey(), 0, &ben.pubkey(), 1, None, 0);
+    s.w.h.send(&s.server, &[], &[ix]).unwrap();
+    assert_eq!(s.w.h.card_owner(), ben.pubkey(), "the Card is Ben's");
+    assert_eq!(
+        s.w.h.token_balance(&reimburse_pool()),
+        500 * USDC,
+        "the backing went back to Kasor's pool"
+    );
+    assert_eq!(split_config(&s.w).in_flight, 0);
+    let split = pack_split(&s.w, 0);
+    assert_eq!(split.state, SplitState::Done);
+    assert_eq!(split.card, pk(CARD));
+    assert_eq!(split.true_answer, 1);
+
+    let ana = players[0].pubkey();
+    let rent_before = s.w.h.svm.get_account(&ana).unwrap().lamports;
+    s.w.h
+        .send(
+            &s.server,
+            &[],
+            &[close_split_ix(&s.server.pubkey(), 0, &ana)],
+        )
+        .unwrap();
+    assert!(closed(&s.w, &split_address(0)), "the split is closed");
+    assert!(closed(&s.w, &escrow_address(0)));
+    assert!(closed(&s.w, &reserve_address(0)));
+    assert!(
+        s.w.h.svm.get_account(&ana).unwrap().lamports > rent_before,
+        "the rent went back to Ana"
+    );
+}
+
+#[test]
+fn a_value_answer_must_agree_with_collector_crypts_signed_quote() {
+    let (mut s, players) = paid(tier_terms());
+    let (ben, carla) = (players[1].pubkey(), players[2].pubkey());
+    let server = s.server.pubkey();
+    // insured $42 at an 85% buyback is a $35.70 Quote: Uncommon ($30 to $55)
+    let (quote, ed) = split_quote(&s.w, 0, 35_700_000);
+    refused(
+        s.w.h.send(
+            &s.server,
+            &[],
+            &[
+                ed.clone(),
+                confirm_delivery_ix(&server, 0, &carla, 2, Some(quote.clone()), 0),
+            ],
+        ),
+        "AnswerOutOfRange",
+        "Rare named for an Uncommon Card",
+    );
+    refused(
+        s.w.h.send(
+            &s.server,
+            &[],
+            &[confirm_delivery_ix(&server, 0, &ben, 1, None, 0)],
+        ),
+        "QuoteRequired",
+        "a value answer with no Quote",
+    );
+    s.w.h
+        .send(
+            &s.server,
+            &[],
+            &[ed, confirm_delivery_ix(&server, 0, &ben, 1, Some(quote), 0)],
+        )
+        .unwrap();
+    assert_eq!(s.w.h.card_owner(), ben);
+}
+
+#[test]
+fn the_bound_itself_belongs_to_the_higher_answer() {
+    let (s, _) = paid(tier_terms());
+    let split = pack_split(&s.w, 0);
+    // $30 insured is $25.50 at 85%
+    assert!(card_margin::instructions::split_delivery::price_in_answer(
+        &split, 1, 25_500_000
+    ));
+    assert!(!card_margin::instructions::split_delivery::price_in_answer(
+        &split, 0, 25_500_000
+    ));
+    assert!(card_margin::instructions::split_delivery::price_in_answer(
+        &split, 0, 25_499_999
+    ));
+    assert!(
+        card_margin::instructions::split_delivery::price_in_answer(&split, 3, 425_000_000),
+        "Epic has no top"
+    );
+}
+
+#[test]
+fn a_confirmation_is_refused_for_another_holder_a_card_the_split_does_not_hold_or_after_the_deadline(
+) {
+    let (mut s, players) = paid(attested_terms());
+    let (ana, ben) = (players[0].pubkey(), players[1].pubkey());
+    let server = s.server.pubkey();
+    refused(
+        s.w.h.send(
+            &s.server,
+            &[],
+            &[confirm_delivery_ix(&server, 0, &ana, 1, None, 0)],
+        ),
+        "NotTheHolder",
+        "Ben's answer sent to Ana",
+    );
+    let stranger_server = Keypair::new();
+    s.w.h.fund(&stranger_server.pubkey(), 1_000_000_000);
+    refused(
+        s.w.h.send(
+            &stranger_server,
+            &[],
+            &[confirm_delivery_ix(
+                &stranger_server.pubkey(),
+                0,
+                &ben,
+                1,
+                None,
+                0,
+            )],
+        ),
+        "NotSplitServer",
+        "another key",
+    );
+    s.w.h.place_card(&ben);
+    refused(
+        s.w.h.send(
+            &s.server,
+            &[],
+            &[confirm_delivery_ix(&server, 0, &ben, 1, None, 0)],
+        ),
+        "CardNotHeldBySplit",
+        "a Card someone else holds",
+    );
+    s.w.h.place_card(&split_address(0));
+    s.w.h.set_time(NOW + 86_401);
+    refused(
+        s.w.h.send(
+            &s.server,
+            &[],
+            &[confirm_delivery_ix(&server, 0, &ben, 1, None, 0)],
+        ),
+        "DecideClosed",
+        "after the deadline",
+    );
+
+    let mut s = splits();
+    s.full(&PRICES);
+    s.w.h.place_card(&split_address(0));
+    refused(
+        s.w.h.send(
+            &s.server,
+            &[],
+            &[confirm_delivery_ix(&s.server.pubkey(), 0, &ben, 1, None, 0)],
+        ),
+        "SplitNotPaid",
+        "before the pack is paid for",
+    );
+}
+
+#[test]
+fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_late_card_goes_to_the_treasury(
+) {
+    let mut s = splits();
+    let players = s.full(&PRICES);
+    s.pay(0).unwrap();
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let ben = players[1].pubkey();
+    refused(
+        s.w.h.send(
+            &caller,
+            &[],
+            &[reimburse_stake_ix(&caller.pubkey(), 0, 1, &ben)],
+        ),
+        "ReimburseNotOpen",
+        "before the deadline",
+    );
+    s.w.h.set_time(NOW + 86_401);
+    for (answer, p) in players.iter().enumerate() {
+        let token = get_associated_token_address(&p.pubkey(), &pk(USDC_MINT));
+        let before = s.w.h.token_balance(&token);
+        s.w.h
+            .send(
+                &caller,
+                &[],
+                &[reimburse_stake_ix(
+                    &caller.pubkey(),
+                    0,
+                    answer as u8,
+                    &p.pubkey(),
+                )],
+            )
+            .unwrap();
+        assert_eq!(
+            s.w.h.token_balance(&token),
+            before + PRICES[answer],
+            "answer {answer} paid back in full"
+        );
+    }
+    assert_eq!(split_config(&s.w).in_flight, 0, "out of flight once");
+    assert_eq!(s.w.h.token_balance(&reserve_address(0)), 0);
+    refused(
+        s.w.h.send(
+            &caller,
+            &[],
+            &[reimburse_stake_ix(&caller.pubkey(), 0, 1, &ben)],
+        ),
+        "AlreadyRefunded",
+        "Ben twice",
+    );
+    let ana = players[0].pubkey();
+    refused(
+        s.w.h
+            .send(&caller, &[], &[close_split_ix(&caller.pubkey(), 0, &ana)]),
+        "SplitNotClosable",
+        "the receipt is kept until a late Card is released",
+    );
+    s.w.h.place_card(&split_address(0));
+    refused(
+        s.w.h.send(
+            &s.server,
+            &[],
+            &[confirm_delivery_ix(&s.server.pubkey(), 0, &ben, 1, None, 0)],
+        ),
+        "SplitNotPaid",
+        "a late Card cannot be awarded after a reimbursement",
+    );
+    let treasury = s.w.treasury.pubkey();
+    s.w.h
+        .send(
+            &caller,
+            &[],
+            &[release_late_card_ix(&caller.pubkey(), 0, &treasury)],
+        )
+        .unwrap();
+    assert_eq!(s.w.h.card_owner(), treasury, "the late Card is Kasor's");
+    s.w.h
+        .send(&caller, &[], &[close_split_ix(&caller.pubkey(), 0, &ana)])
+        .unwrap();
+    assert!(closed(&s.w, &split_address(0)));
 }

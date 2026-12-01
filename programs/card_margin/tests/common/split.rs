@@ -2,7 +2,10 @@
 use super::*;
 use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};
 use anchor_spl::associated_token::get_associated_token_address;
-use card_margin::state::{PackSplit, SplitConfig, SplitSettings};
+use card_margin::quote::QuoteArgs;
+use card_margin::state::{
+    PackSplit, SplitConfig, SplitSettings, SplitTerms, QUESTION_ATTESTED, QUESTION_VALUE,
+};
 use card_margin::{accounts, instruction};
 use solana_sdk::{
     instruction::Instruction,
@@ -95,10 +98,41 @@ pub fn set_split_config_ix(admin: &Pubkey, settings: SplitSettings, paused: bool
     }
 }
 
+/// A question Kasor's server answers (Grade, Gen 1).
+pub fn attested_terms() -> SplitTerms {
+    SplitTerms {
+        machine: MACHINE,
+        buyback_bps: 8_500,
+        question: QUESTION,
+        question_kind: QUESTION_ATTESTED,
+        bounds: [0; 6],
+    }
+}
+
+/// "Which tier?" on the $25 Pokémon machine: Common from $0, Uncommon from $30, Rare from $55, Epic from $125.
+pub fn tier_terms() -> SplitTerms {
+    SplitTerms {
+        question_kind: QUESTION_VALUE,
+        bounds: [0, 30 * USDC, 55 * USDC, 125 * USDC, 0, 0],
+        ..attested_terms()
+    }
+}
+
 pub fn open_split_ix(
     opener: &Pubkey,
     server: &Pubkey,
     split_id: u64,
+    prices: &[u64],
+    answer: u8,
+) -> Instruction {
+    open_split_with_ix(opener, server, split_id, attested_terms(), prices, answer)
+}
+
+pub fn open_split_with_ix(
+    opener: &Pubkey,
+    server: &Pubkey,
+    split_id: u64,
+    terms: SplitTerms,
     prices: &[u64],
     answer: u8,
 ) -> Instruction {
@@ -121,9 +155,7 @@ pub fn open_split_ix(
         .to_account_metas(None),
         data: instruction::OpenSplit {
             split_id,
-            machine: MACHINE,
-            buyback_bps: 8_500,
-            question: QUESTION,
+            terms,
             prices: prices.to_vec(),
             answer,
         }
@@ -184,6 +216,126 @@ pub fn refund_stake_ix(caller: &Pubkey, split_id: u64, answer: u8, holder: &Pubk
     }
 }
 
+pub fn confirm_delivery_ix(
+    server: &Pubkey,
+    split_id: u64,
+    winner: &Pubkey,
+    answer: u8,
+    quote: Option<QuoteArgs>,
+    ed25519_ix_index: u16,
+) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::ConfirmDelivery {
+            server: *server,
+            split: split_address(split_id),
+            split_config: split_config_address(),
+            config: config_address(),
+            card: pk(CARD),
+            collection: pk(COLLECTION),
+            winner: *winner,
+            reserve: reserve_address(split_id),
+            reimburse_pool: reimburse_pool(),
+            cc_policy: pk(POLICY),
+            instructions: solana_sdk::sysvar::instructions::ID,
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+            core_program: pk(CORE_PROGRAM),
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::ConfirmDelivery {
+            answer,
+            quote,
+            ed25519_ix_index,
+        }
+        .data(),
+    }
+}
+
+pub fn reimburse_stake_ix(
+    caller: &Pubkey,
+    split_id: u64,
+    answer: u8,
+    holder: &Pubkey,
+) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::ReimburseStake {
+            caller: *caller,
+            config: config_address(),
+            split_config: split_config_address(),
+            split: split_address(split_id),
+            reserve: reserve_address(split_id),
+            holder: *holder,
+            holder_token: get_associated_token_address(holder, &pk(USDC_MINT)),
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::ReimburseStake { answer }.data(),
+    }
+}
+
+pub fn release_late_card_ix(payer: &Pubkey, split_id: u64, treasury: &Pubkey) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::ReleaseLateCard {
+            payer: *payer,
+            config: config_address(),
+            split: split_address(split_id),
+            card: pk(CARD),
+            collection: pk(COLLECTION),
+            treasury: *treasury,
+            core_program: pk(CORE_PROGRAM),
+            system_program: system_program::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::ReleaseLateCard {}.data(),
+    }
+}
+
+pub fn close_split_ix(caller: &Pubkey, split_id: u64, opener: &Pubkey) -> Instruction {
+    Instruction {
+        program_id: card_margin::ID,
+        accounts: accounts::CloseSplit {
+            caller: *caller,
+            config: config_address(),
+            split: split_address(split_id),
+            opener: *opener,
+            escrow: escrow_address(split_id),
+            reserve: reserve_address(split_id),
+            opener_token: get_associated_token_address(opener, &pk(USDC_MINT)),
+            reimburse_pool: reimburse_pool(),
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None),
+        data: instruction::CloseSplit {}.data(),
+    }
+}
+
+/// The Quote a Collector Crypt buyback offer gives for the harness Card held by split `id`, and the Ed25519 instruction
+/// that carries its signature.
+pub fn split_quote(w: &World, id: u64, price: u64) -> (QuoteArgs, Instruction) {
+    let q = w.h.sign_quote(&split_address(id), price, 41);
+    let args = QuoteArgs {
+        price: q.price,
+        expires_at: q.expires_at,
+        quote_id: q.quote_id,
+        destination_owner: pk(DESTINATION_OWNER),
+        memo: q.memo.clone(),
+    };
+    (args, q.ed25519_ix)
+}
+
+/// Whether an account is closed: LiteSVM keeps a closed account's record with no data and no lamports.
+pub fn closed(w: &World, address: &Pubkey) -> bool {
+    w.h.svm
+        .get_account(address)
+        .is_none_or(|a| a.data.is_empty() && a.lamports == 0)
+}
+
 pub fn split_config(w: &World) -> SplitConfig {
     let data = w.h.svm.get_account(&split_config_address()).unwrap().data;
     SplitConfig::try_deserialize(&mut data.as_slice()).unwrap()
@@ -204,7 +356,7 @@ pub struct Splits {
 }
 
 pub fn splits() -> Splits {
-    let mut w = initialized();
+    let mut w = initialized_with_treasury();
     let server = Keypair::new();
     w.h.fund(&server.pubkey(), 1_000_000_000);
     let cc = Keypair::new();
@@ -344,8 +496,14 @@ impl Splits {
 
     /// Fills split 0: Ana on answer 0, then one more Player per answer.
     pub fn full(&mut self, prices: &[u64]) -> Vec<Keypair> {
+        self.full_with(attested_terms(), prices)
+    }
+
+    /// `full` with the given question.
+    pub fn full_with(&mut self, terms: SplitTerms, prices: &[u64]) -> Vec<Keypair> {
         let (ana, _) = stranger(&mut self.w, 50 * USDC);
-        self.open(&ana, prices, 0).unwrap();
+        let ix = open_split_with_ix(&ana.pubkey(), &self.server.pubkey(), 0, terms, prices, 0);
+        self.w.h.send(&ana, &[&self.server], &[ix]).unwrap();
         let mut players = vec![ana];
         for (answer, price) in prices.iter().enumerate().skip(1) {
             let (p, _) = stranger(&mut self.w, 50 * USDC);

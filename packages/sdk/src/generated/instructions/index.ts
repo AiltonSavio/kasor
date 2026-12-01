@@ -8,6 +8,8 @@
 
 export * from './cancelSplit';
 export * from './claim';
+export * from './closeSplit';
+export * from './confirmDelivery';
 export * from './depositCard';
 export * from './depositPnft';
 export * from './draw';
@@ -24,6 +26,8 @@ export * from './payPack';
 export * from './reclaim';
 export * from './reclaimPnft';
 export * from './refundStake';
+export * from './reimburseStake';
+export * from './releaseLateCard';
 export * from './repayForfeited';
 export * from './setPaused';
 export * from './setSplitConfig';

@@ -227,6 +227,10 @@ pub const SPLIT_VERSION: u8 = 1;
 pub const MAX_SPLIT_ANSWERS: usize = 6;
 pub const HARD_MAX_SPLIT_POT: u64 = 5_000 * USDC;
 pub const HARD_MAX_IN_FLIGHT: u64 = 10_000 * USDC;
+/// A question Kasor's server answers from the Card's metadata (Grade, Gen 1).
+pub const QUESTION_ATTESTED: u8 = 0;
+/// A question about the Card's value: each answer is a range of insured value, checked against Collector Crypt's Quote.
+pub const QUESTION_VALUE: u8 = 1;
 
 /// What the admin sets for every split opened afterwards; an open split keeps the copy it was opened with.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
@@ -293,6 +297,16 @@ impl SplitConfig {
     }
 }
 
+/// What Kasor's server approves when a split opens: which machine, its buyback rate, and the question.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SplitTerms {
+    pub machine: [u8; 32],
+    pub buyback_bps: u16,
+    pub question: [u8; 32],
+    pub question_kind: u8,
+    pub bounds: [u64; MAX_SPLIT_ANSWERS],
+}
+
 #[derive(
     AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, Default, InitSpace,
 )]
@@ -334,6 +348,10 @@ pub struct PackSplit {
     pub buyback_bps: u16,
     /// The hash of the question, its classifier version and the pricing snapshot the server approved.
     pub question: [u8; 32],
+    pub question_kind: u8,
+    /// For a value question, the lowest insured value of each answer in micro-USD, from 0 and rising; an answer runs up to the
+    /// next answer's bound, the last one has no top.
+    pub bounds: [u64; MAX_SPLIT_ANSWERS],
     pub pot: u64,
     pub answer_count: u8,
     pub answers: [SplitAnswer; MAX_SPLIT_ANSWERS],
@@ -351,6 +369,8 @@ pub struct PackSplit {
     pub memo: [u8; 44],
     pub card: Pubkey,
     pub true_answer: u8,
+    /// Set when a Card that reached a reimbursed split was sent to Kasor's Treasury.
+    pub late_card_released: bool,
 }
 
 impl PackSplit {

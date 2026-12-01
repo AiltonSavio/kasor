@@ -18,16 +18,16 @@ export function getOpenSplitDiscriminatorBytes(): ReadonlyUint8Array { return fi
 export type OpenSplitInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountOpener extends string | AccountMeta<string> = string, TAccountServer extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountSplitConfig extends string | AccountMeta<string> = string, TAccountSplit extends string | AccountMeta<string> = string, TAccountEscrow extends string | AccountMeta<string> = string, TAccountReserve extends string | AccountMeta<string> = string, TAccountOpenerToken extends string | AccountMeta<string> = string, TAccountUsdcMint extends string | AccountMeta<string> = string, TAccountTokenProgram extends string | AccountMeta<string> = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", TAccountAssociatedTokenProgram extends string | AccountMeta<string> = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111", TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountOpener extends string ? WritableSignerAccount<TAccountOpener> & AccountSignerMeta<TAccountOpener> : TAccountOpener, TAccountServer extends string ? ReadonlySignerAccount<TAccountServer> & AccountSignerMeta<TAccountServer> : TAccountServer, TAccountConfig extends string ? ReadonlyAccount<TAccountConfig> : TAccountConfig, TAccountSplitConfig extends string ? WritableAccount<TAccountSplitConfig> : TAccountSplitConfig, TAccountSplit extends string ? WritableAccount<TAccountSplit> : TAccountSplit, TAccountEscrow extends string ? WritableAccount<TAccountEscrow> : TAccountEscrow, TAccountReserve extends string ? WritableAccount<TAccountReserve> : TAccountReserve, TAccountOpenerToken extends string ? WritableAccount<TAccountOpenerToken> : TAccountOpenerToken, TAccountUsdcMint extends string ? ReadonlyAccount<TAccountUsdcMint> : TAccountUsdcMint, TAccountTokenProgram extends string ? ReadonlyAccount<TAccountTokenProgram> : TAccountTokenProgram, TAccountAssociatedTokenProgram extends string ? ReadonlyAccount<TAccountAssociatedTokenProgram> : TAccountAssociatedTokenProgram, TAccountSystemProgram extends string ? ReadonlyAccount<TAccountSystemProgram> : TAccountSystemProgram, ...TRemainingAccounts]>;
 
-export type OpenSplitInstructionData = { discriminator: ReadonlyUint8Array; splitId: bigint; machine: ReadonlyUint8Array; buybackBps: number; question: ReadonlyUint8Array; prices: Array<bigint>; answer: number;  };
+export type OpenSplitInstructionData = { discriminator: ReadonlyUint8Array; splitId: bigint; machine: ReadonlyUint8Array; buybackBps: number; question: ReadonlyUint8Array; questionKind: number; bounds: Array<bigint>; prices: Array<bigint>; answer: number;  };
 
-export type OpenSplitInstructionDataArgs = { splitId: number | bigint; machine: ReadonlyUint8Array; buybackBps: number; question: ReadonlyUint8Array; prices: Array<number | bigint>; answer: number;  };
+export type OpenSplitInstructionDataArgs = { splitId: number | bigint; machine: ReadonlyUint8Array; buybackBps: number; question: ReadonlyUint8Array; questionKind: number; bounds: Array<number | bigint>; prices: Array<number | bigint>; answer: number;  };
 
 export function getOpenSplitInstructionDataEncoder(): Encoder<OpenSplitInstructionDataArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['splitId', getU64Encoder()], ['machine', fixEncoderSize(getBytesEncoder(), 32)], ['buybackBps', getU16Encoder()], ['question', fixEncoderSize(getBytesEncoder(), 32)], ['prices', getArrayEncoder(getU64Encoder())], ['answer', getU8Encoder()]]), (value) => ({ ...value, discriminator: OPEN_SPLIT_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['splitId', getU64Encoder()], ['machine', fixEncoderSize(getBytesEncoder(), 32)], ['buybackBps', getU16Encoder()], ['question', fixEncoderSize(getBytesEncoder(), 32)], ['questionKind', getU8Encoder()], ['bounds', getArrayEncoder(getU64Encoder(), { size: 6 })], ['prices', getArrayEncoder(getU64Encoder())], ['answer', getU8Encoder()]]), (value) => ({ ...value, discriminator: OPEN_SPLIT_DISCRIMINATOR }));
 }
 
 export function getOpenSplitInstructionDataDecoder(): Decoder<OpenSplitInstructionData> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['splitId', getU64Decoder()], ['machine', fixDecoderSize(getBytesDecoder(), 32)], ['buybackBps', getU16Decoder()], ['question', fixDecoderSize(getBytesDecoder(), 32)], ['prices', getArrayDecoder(getU64Decoder())], ['answer', getU8Decoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['splitId', getU64Decoder()], ['machine', fixDecoderSize(getBytesDecoder(), 32)], ['buybackBps', getU16Decoder()], ['question', fixDecoderSize(getBytesDecoder(), 32)], ['questionKind', getU8Decoder()], ['bounds', getArrayDecoder(getU64Decoder(), { size: 6 })], ['prices', getArrayDecoder(getU64Decoder())], ['answer', getU8Decoder()]]);
 }
 
 export function getOpenSplitInstructionDataCodec(): Codec<OpenSplitInstructionDataArgs, OpenSplitInstructionData> {
@@ -53,6 +53,8 @@ splitId: OpenSplitInstructionDataArgs["splitId"];
 machine: OpenSplitInstructionDataArgs["machine"];
 buybackBps: OpenSplitInstructionDataArgs["buybackBps"];
 question: OpenSplitInstructionDataArgs["question"];
+questionKind: OpenSplitInstructionDataArgs["questionKind"];
+bounds: OpenSplitInstructionDataArgs["bounds"];
 prices: OpenSplitInstructionDataArgs["prices"];
 answer: OpenSplitInstructionDataArgs["answer"];
 }
@@ -122,6 +124,8 @@ splitId: OpenSplitInstructionDataArgs["splitId"];
 machine: OpenSplitInstructionDataArgs["machine"];
 buybackBps: OpenSplitInstructionDataArgs["buybackBps"];
 question: OpenSplitInstructionDataArgs["question"];
+questionKind: OpenSplitInstructionDataArgs["questionKind"];
+bounds: OpenSplitInstructionDataArgs["bounds"];
 prices: OpenSplitInstructionDataArgs["prices"];
 answer: OpenSplitInstructionDataArgs["answer"];
 }

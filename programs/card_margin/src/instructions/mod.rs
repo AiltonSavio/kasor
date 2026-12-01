@@ -17,6 +17,7 @@ pub mod set_paused;
 pub mod set_treasury;
 pub mod settle;
 pub mod settle_pnft;
+pub mod split_delivery;
 pub mod update_config;
 pub mod withdraw_pool;
 
@@ -39,5 +40,6 @@ pub use set_paused::*;
 pub use set_treasury::*;
 pub use settle::*;
 pub use settle_pnft::*;
+pub use split_delivery::*;
 pub use update_config::*;
 pub use withdraw_pool::*;
