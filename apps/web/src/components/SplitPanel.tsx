@@ -33,15 +33,19 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
   const [balance, setBalance] = useState<bigint>();
   const [busy, setBusy] = useState(false);
   const [payFrom, setPayFrom] = useState<"wallet" | "borrow">("wallet");
-  const { yours } = useYours(payFrom === "borrow" ? wallet?.address : undefined);
+  const yoursRead = useYours(payFrom === "borrow" ? wallet?.address : undefined);
   const [limits, setLimits] = useState<Limits>();
+  const [limitsFailed, setLimitsFailed] = useState(false);
+  const [limitsTry, setLimitsTry] = useState(0);
   useEffect(() => {
-    if (payFrom !== "borrow" || limits) return;
+    // limitsTry: Try again reads the limits once more
+    if (payFrom !== "borrow" || limits || limitsTry < 0) return;
+    setLimitsFailed(false);
     void readLimits().then(
       (l) => setLimits(l.limits),
-      () => undefined,
+      () => setLimitsFailed(true),
     );
-  }, [payFrom, limits]);
+  }, [payFrom, limits, limitsTry]);
   const [error, setError] = useState<string>();
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -197,8 +201,18 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
           </p>
         ) : !pick ? null : (
           <BorrowCards
-            cards={yours?.held}
+            cards={yoursRead.yours?.held}
             limits={limits}
+            failed={
+              yoursRead.error ??
+              (limitsFailed && !limits
+                ? "Could not read the borrowing limits. Try again in a moment."
+                : undefined)
+            }
+            onRetry={() => {
+              void yoursRead.refresh();
+              setLimitsTry((n) => n + 1);
+            }}
             price={price}
             ticket={(card) => ticketPath(card, { tab: "seat", split: offer.split.address, answer: picked })}
           />
@@ -231,14 +245,28 @@ export function SplitPanel({ pack, questions }: { pack: Pack; questions: Questio
 function BorrowCards({
   cards,
   limits,
+  failed,
+  onRetry,
   price,
   ticket,
 }: {
+  failed: string | undefined;
+  onRetry: () => void;
   cards: Reveal[] | undefined;
   limits: Limits | undefined;
   price: bigint;
   ticket: (card: string) => string;
 }) {
+  if (failed) {
+    return (
+      <div className="split-borrow-cards">
+        <p className="error" role="alert">
+          {failed}
+        </p>
+        <Button onClick={onRetry}>Try again</Button>
+      </div>
+    );
+  }
   if (!cards || !limits) return <p className="muted">Reading your Cards…</p>;
   const able = cards.flatMap((r) => {
     const range = drawRange(r.buyback, limits);

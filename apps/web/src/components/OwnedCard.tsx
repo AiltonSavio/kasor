@@ -518,7 +518,10 @@ export function OwnedCard({
         type: "failed",
         borrowed: false,
         message: outcome.message,
-        words: { line: "We could not confirm your borrow and bet", hint: outcome.message },
+        words: {
+          line: `We could not confirm your borrow and ${"seat" in choice ? "seat" : "bet"}`,
+          hint: outcome.message,
+        },
       });
       return;
     }
@@ -587,7 +590,8 @@ export function OwnedCard({
           onClick: () => {
             if (w.again) return void borrow(w.again);
             setWait(undefined);
-            void openTicket();
+            // the terms moved: the ticket opens again on fresh terms, on the same choice (a seat stays the seat)
+            void openTicket(previousChoice.current);
           },
         };
       case "back":

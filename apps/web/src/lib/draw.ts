@@ -68,9 +68,15 @@ export async function signAndSendDraw(
   attested: string,
   lastValidBlockHeight: bigint,
 ): Promise<string> {
-  const signed = await wallet.signTransaction(fromBase64(attested));
-  return sendAndConfirm(signed, lastValidBlockHeight);
+  return sendDraw(await signDraw(wallet, attested), lastValidBlockHeight);
 }
+
+/** The Player's signature on the Attestor-signed Draw: nothing is sent yet, so a refusal here sent nothing. */
+export const signDraw = (wallet: AppWallet, attested: string) => wallet.signTransaction(fromBase64(attested));
+
+/** Sends the signed Draw and waits for its confirmation. */
+export const sendDraw = (signed: Uint8Array, lastValidBlockHeight: bigint) =>
+  sendAndConfirm(signed, lastValidBlockHeight);
 
 export type PreflightAnswer =
   | { refused: false }

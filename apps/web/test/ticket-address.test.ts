@@ -32,6 +32,8 @@ describe("the Borrow ticket address", () => {
   it("opens Perps for a seat whose split or answer cannot be read", () => {
     expect(parse("tab=seat&split=nope&answer=1")).toEqual({ tab: "perps", market: "SOL", side: "long" });
     expect(parse(`tab=seat&split=${pm}&answer=9`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse(`tab=seat&split=${pm}`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
+    expect(parse(`tab=seat&split=${pm}&answer=`)).toEqual({ tab: "perps", market: "SOL", side: "long" });
   });
   it("defaults each unknown choice independently", () => {
     expect(parse("tab=nope&market=BTC&side=short")).toEqual({ tab: "perps", market: "BTC", side: "short" });

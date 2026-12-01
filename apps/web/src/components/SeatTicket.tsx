@@ -36,13 +36,14 @@ export function SeatTicket({
   onBorrow: (choice: SeatChoice) => void;
   onBack: () => void;
 }) {
-  const [split, setSplit] = useState<SplitSummary | null>();
+  const [read, setRead] = useState<SplitSummary | null>();
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   useEffect(() => {
     let live = true;
+    setRead(undefined);
     getSplit(seat.split).then(
-      (s) => live && setSplit(s ?? null),
-      () => live && setSplit(null),
+      (s) => live && setRead(s ?? null),
+      () => live && setRead(null),
     );
     const timer = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
     return () => {
@@ -51,6 +52,8 @@ export function SeatTicket({
     };
   }, [seat.split]);
 
+  // only the split this ticket names: a read of another split (the address just changed) is never shown or acted on
+  const split = read && read.address === seat.split ? read : read === null ? null : undefined;
   const answer = split?.answers[seat.answer];
   const price = answer ? BigInt(answer.price) : undefined;
   const range = drawRange(reveal.buyback, limits);
@@ -135,11 +138,12 @@ export function SeatTicket({
             disabled={!ready}
             pending={busy}
             onClick={() => {
-              if (!ready || price === undefined || !summary?.deadline.ok || !answer) return;
+              if (!ready || !split || price === undefined || !summary?.deadline.ok || !answer) return;
+              // the seat is the split on screen: its address, this answer, this answer's price
               onBorrow({
                 principal: price,
                 minDeadline: summary.deadline.deadline,
-                seat,
+                seat: { split: split.address, answer: seat.answer },
                 label: answer.label,
               });
             }}

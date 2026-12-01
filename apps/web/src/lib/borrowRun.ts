@@ -11,7 +11,14 @@ import {
   transactionSignature,
 } from "./chain";
 import { NETWORK } from "./config";
-import { askPreflight, requestAttestedDraw, requestCustodyQuote, signAndSendDraw } from "./draw";
+import {
+  askPreflight,
+  requestAttestedDraw,
+  requestCustodyQuote,
+  sendDraw,
+  signAndSendDraw,
+  signDraw,
+} from "./draw";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
@@ -134,6 +141,14 @@ export function continueAfter(outcome: BorrowOutcome): "run-again" | "new-terms"
 }
 
 /** A borrow and bet that was sent but not confirmed: it may have landed, and the Card's screen finds out from Solana. */
+/** A seat's Draw that did not land (ticket 77): nothing was borrowed, and the seat was most likely taken meanwhile. */
+export const SEAT_NOT_TAKEN =
+  "The seat was not taken, so nothing was borrowed: someone may have taken it first. Go back and pick another.";
+
+/** A seat's Draw whose answer was lost: it may have landed, and the Card's screen reads the chain to find out. */
+export const SEAT_UNCONFIRMED =
+  "We could not confirm your borrow and seat. They may have gone through: your Card checks with Solana and shows what happened.";
+
 export const BUNDLE_UNCONFIRMED =
   "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.";
 
@@ -538,11 +553,25 @@ export async function runBorrow(input: {
     const verdict = await checkDrawTransaction(attested.transaction, shownDraw, early.deps);
     if (!verdict.ok) throw new Error(verdict.message);
     onProgress({ step: "borrow", approving: true });
-    const borrowSignature = await signAndSendDraw(
-      wallet,
-      attested.transaction,
-      BigInt(attested.lastValidBlockHeight),
-    );
+    let borrowSignature: string;
+    if (seat) {
+      // ticket 77: the Draw and the seat are one transaction. The wallet saying no sent nothing. After the send, only a
+      // transaction that cannot have landed means nothing was borrowed (its seat most likely went meanwhile); any other
+      // error may follow a transaction that landed, so the Card's screen asks the chain.
+      const signed = await signDraw(wallet, attested.transaction);
+      try {
+        borrowSignature = await sendDraw(signed, BigInt(attested.lastValidBlockHeight));
+      } catch (e) {
+        if (definitelyNotLanded(e)) return { ok: false, deposited, message: SEAT_NOT_TAKEN, seatGone: true };
+        return { ok: false, deposited, message: SEAT_UNCONFIRMED, unconfirmed: true };
+      }
+    } else {
+      borrowSignature = await signAndSendDraw(
+        wallet,
+        attested.transaction,
+        BigInt(attested.lastValidBlockHeight),
+      );
+    }
     saveLoanReceipt(ref, "borrow", borrowSignature);
     // ticket 77: the Loan took the seat in the same transaction; the split's own page follows it from here
     if ("seat" in choice) return { ok: true, seat: choice.seat.split };

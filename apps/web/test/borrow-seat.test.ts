@@ -3,6 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
+  sendError: undefined as Error | undefined,
+  signError: undefined as Error | undefined,
   asked: [] as unknown[],
   checked: [] as unknown[],
   answer: { ok: true, transaction: "dHg=", lastValidBlockHeight: "100" } as Record<string, unknown>,
@@ -30,7 +32,14 @@ vi.mock("../src/lib/draw", async (importActual) => ({
     hoisted.asked.push(input);
     return hoisted.answer;
   }),
-  signAndSendDraw: vi.fn(async () => "BorrowSig"),
+  signDraw: vi.fn(async () => {
+    if (hoisted.signError) throw hoisted.signError;
+    return new Uint8Array([1]);
+  }),
+  sendDraw: vi.fn(async () => {
+    if (hoisted.sendError) throw hoisted.sendError;
+    return "BorrowSig";
+  }),
 }));
 vi.mock("../src/lib/drawCheck", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/drawCheck")>()),
@@ -47,6 +56,7 @@ vi.mock("../src/lib/receipts", async (importActual) => ({
 import { PLAIN } from "../src/lib/attestMessages";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { type BorrowOutcome, continueAfter, runBorrow } from "../src/lib/borrowRun";
+import { ConfirmationUnknown, TransactionExpired } from "../src/lib/chain";
 
 const CARD = "So11111111111111111111111111111111111111112";
 const PLAYER = "11111111111111111111111111111111";
@@ -75,6 +85,8 @@ beforeEach(() => {
   hoisted.asked.length = 0;
   hoisted.checked.length = 0;
   hoisted.answer = { ok: true, transaction: "dHg=", lastValidBlockHeight: "100" };
+  hoisted.sendError = undefined;
+  hoisted.signError = undefined;
 });
 
 describe("a Borrow that pays for a Pack Split seat", () => {
@@ -96,5 +108,33 @@ describe("a Borrow that pays for a Pack Split seat", () => {
     expect((out as { message: string }).message).toContain(PLAIN["split-seat-taken"]);
     expect(PLAIN["split-seat-taken"]).toMatch(/nothing was borrowed/i);
     expect(continueAfter(out)).toBeUndefined();
+  });
+
+  it("says the seat went when the transaction failed as a whole, and does not run the same seat again", async () => {
+    // the Draw and the join are one transaction: when it did not land, nothing was borrowed
+    hoisted.sendError = new TransactionExpired();
+    const out = await run();
+    expect(out).toMatchObject({ ok: false, seatGone: true });
+    expect((out as { message: string }).message).toMatch(/nothing was borrowed/i);
+    expect(continueAfter(out)).toBeUndefined();
+  });
+
+  it("leaves a sent transaction whose answer was lost unconfirmed, for the chain to settle", async () => {
+    hoisted.sendError = new ConfirmationUnknown("lost");
+    const out = await run();
+    expect(out).toMatchObject({ ok: false, unconfirmed: true });
+  });
+
+  it("leaves any other error after the send unconfirmed too: a proxy's 502 may follow a transaction that landed", async () => {
+    hoisted.sendError = new Error("RPC answered 502");
+    expect(await run()).toMatchObject({ ok: false, unconfirmed: true });
+  });
+
+  it("treats the wallet saying no as nothing sent: not a lost seat and not unconfirmed", async () => {
+    hoisted.signError = new Error("User rejected the request.");
+    const out = await run();
+    expect(out).toMatchObject({ ok: false });
+    expect(out).not.toMatchObject({ unconfirmed: true });
+    expect(out).not.toMatchObject({ seatGone: true });
   });
 });

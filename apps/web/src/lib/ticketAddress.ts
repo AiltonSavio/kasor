@@ -15,16 +15,10 @@ export const defaultPredictions = { tab: "predictions" } as const;
 
 export function parseTicketSelection(query: Pick<URLSearchParams, "get">): TicketSelection {
   const split = query.get("split");
-  const answer = Number(query.get("answer"));
-  if (
-    query.get("tab") === "seat" &&
-    split &&
-    isAddress(split) &&
-    Number.isInteger(answer) &&
-    answer >= 0 &&
-    answer < 6
-  ) {
-    return { tab: "seat", split, answer };
+  const answer = query.get("answer") ?? "";
+  // only a whole answer index: a link without one never picks the first seat on the Player's behalf
+  if (query.get("tab") === "seat" && split && isAddress(split) && /^[0-5]$/.test(answer)) {
+    return { tab: "seat", split, answer: Number(answer) };
   }
   const market = query.get("market");
   const side = query.get("side");
