@@ -4,10 +4,17 @@ import { describe, expect, it } from "vitest";
 import { OwnedScreen } from "../src/components/OwnedScreen";
 import { buybackInfo, shareFigures } from "../src/lib/buybackShare";
 import type { Reveal } from "../src/lib/flow";
-import type { Pack } from "../src/lib/packs";
+import { categoryOf, type Pack } from "../src/lib/packs";
 
 describe("the Buyback Price explanation", () => {
-  it("uses cents in the arithmetic when the pack rate is unknown", () => {
+  // The Seeker showed these as two $22 figures. The info box needs the exact insured value.
+  it("explains a 98% buyback when both amounts round to the same dollar", () => {
+    expect(buybackInfo({ buyback: 22_000_000n, insured: 22.37, packPct: 100 })).toContain(
+      "$22 ÷ $22.37 = 98%",
+    );
+  });
+
+  it("uses cents in the arithmetic when the Pack rate is unknown", () => {
     expect(buybackInfo({ buyback: 13_000_000n, insured: 16.25 })).toBe(
       "Collector Crypt buys this Card back for 80% of its insured value ($13 ÷ $16.25 = 80%).",
     );
@@ -40,7 +47,7 @@ describe("the Card screen's Buyback Price tile", () => {
       info: "Collector Crypt's price for this Card is $16, which is 101% of its insured value ($16 ÷ $15.82 = 101%). The pack states 100%: Collector Crypt worked its price from a different value than the one its record shows now. The Buyback Price is what a sale pays.",
     },
   ])(
-    "keeps the share in the info box for a $rate pack rate",
+    "keeps the share in the info box for a $rate Pack rate",
     ({ buyback, insured, insuredFigure, price, packPct, info }) => {
       const reveal: Reveal = {
         packType: "onepiece_25",
@@ -57,7 +64,7 @@ describe("the Card screen's Buyback Price tile", () => {
       const pack: Pack = {
         code: reveal.packType,
         name: "One Piece",
-        category: { id: "onepiece", label: "One Piece", order: 20, chip: "onepiece" },
+        category: categoryOf(reveal.packType),
         price: 25,
         tiers: [],
         isPublic: true,

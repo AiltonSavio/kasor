@@ -3,7 +3,7 @@ import { formatCents, formatUsdc } from "./money";
 const dollars = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
-/** Explain the share using the Card's current figures and flag a different stated pack rate. */
+/** Explain the share using the Card's current figures and flag a different stated Pack rate. */
 export function buybackInfo(input: {
   /** The Buyback Price, in USDC base units. */
   buyback: bigint;
@@ -23,7 +23,7 @@ export function buybackInfo(input: {
   return `Collector Crypt buys this Card back for ${pct}% of its insured value (${sum}).`;
 }
 
-/** Show both figures to the cent when an insured value is available for comparison. */
+/** Keep cents on both tiles so the Player can check the arithmetic in the Buyback Price info box. */
 export function shareFigures(input: { buyback: bigint; insured: number | undefined }): {
   insured: string | undefined;
   buyback: string;
