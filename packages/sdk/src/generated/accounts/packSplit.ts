@@ -6,7 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
-import { assertAccountExists, assertAccountsExist, combineCodec, decodeAccount, fetchEncodedAccount, fetchEncodedAccounts, fixDecoderSize, fixEncoderSize, getAddressDecoder, getAddressEncoder, getArrayDecoder, getArrayEncoder, getBooleanDecoder, getBooleanEncoder, getBytesDecoder, getBytesEncoder, getI64Decoder, getI64Encoder, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU64Decoder, getU64Encoder, getU8Decoder, getU8Encoder, transformEncoder, type Account, type Address, type ClientWithRpc, type EncodedAccount, type FetchAccountConfig, type FetchAccountsConfig, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type GetAccountInfoApi, type GetMultipleAccountsApi, type HasAddress, type MaybeAccount, type MaybeEncodedAccount, type ReadonlyUint8Array } from '@solana/kit';
+import { assertAccountExists, assertAccountsExist, combineCodec, decodeAccount, fetchEncodedAccount, fetchEncodedAccounts, fixDecoderSize, fixEncoderSize, getAddressDecoder, getAddressEncoder, getArrayDecoder, getArrayEncoder, getBytesDecoder, getBytesEncoder, getI64Decoder, getI64Encoder, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU64Decoder, getU64Encoder, getU8Decoder, getU8Encoder, transformEncoder, type Account, type Address, type ClientWithRpc, type EncodedAccount, type FetchAccountConfig, type FetchAccountsConfig, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type GetAccountInfoApi, type GetMultipleAccountsApi, type HasAddress, type MaybeAccount, type MaybeEncodedAccount, type ReadonlyUint8Array } from '@solana/kit';
 import { getSplitAnswerDecoder, getSplitAnswerEncoder, getSplitStateDecoder, getSplitStateEncoder, type SplitAnswer, type SplitAnswerArgs, type SplitState, type SplitStateArgs } from '../types';
 
 export const PACK_SPLIT_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([4, 218, 245, 169, 90, 55, 216, 199]);
@@ -28,9 +28,7 @@ bounds: Array<bigint>; pot: bigint; answerCount: number; answers: Array<SplitAns
 /** The settings this split opened with. */
 server: Address; ccTreasury: Address; ccFeePayer: Address; buySecs: bigint; decideSecs: bigint; joinDeadline: bigint; buyDeadline: bigint; decideDeadline: bigint; state: SplitState; 
 /** The pack's memo once it is paid for (`cc-<uuid>:open`). */
-memo: ReadonlyUint8Array; card: Address; trueAnswer: number; 
-/** Set when a Card that reached a reimbursed split was sent to Kasor's Treasury. */
-lateCardReleased: boolean;  };
+memo: ReadonlyUint8Array; card: Address; trueAnswer: number;  };
 
 export type PackSplitArgs = { version: number; bump: number; splitId: number | bigint; opener: Address | HasAddress; 
 /** The hash of the machine's code: the pack must come from it. */
@@ -47,18 +45,16 @@ bounds: Array<number | bigint>; pot: number | bigint; answerCount: number; answe
 /** The settings this split opened with. */
 server: Address | HasAddress; ccTreasury: Address | HasAddress; ccFeePayer: Address | HasAddress; buySecs: number | bigint; decideSecs: number | bigint; joinDeadline: number | bigint; buyDeadline: number | bigint; decideDeadline: number | bigint; state: SplitStateArgs; 
 /** The pack's memo once it is paid for (`cc-<uuid>:open`). */
-memo: ReadonlyUint8Array; card: Address | HasAddress; trueAnswer: number; 
-/** Set when a Card that reached a reimbursed split was sent to Kasor's Treasury. */
-lateCardReleased: boolean;  };
+memo: ReadonlyUint8Array; card: Address | HasAddress; trueAnswer: number;  };
 
 /** Gets the encoder for {@link PackSplitArgs} account data. */
 export function getPackSplitEncoder(): FixedSizeEncoder<PackSplitArgs> {
-    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['splitId', getU64Encoder()], ['opener', getAddressEncoder()], ['machine', fixEncoderSize(getBytesEncoder(), 32)], ['buybackBps', getU16Encoder()], ['question', fixEncoderSize(getBytesEncoder(), 32)], ['questionKind', getU8Encoder()], ['bounds', getArrayEncoder(getU64Encoder(), { size: 6 })], ['pot', getU64Encoder()], ['answerCount', getU8Encoder()], ['answers', getArrayEncoder(getSplitAnswerEncoder(), { size: 6 })], ['server', getAddressEncoder()], ['ccTreasury', getAddressEncoder()], ['ccFeePayer', getAddressEncoder()], ['buySecs', getI64Encoder()], ['decideSecs', getI64Encoder()], ['joinDeadline', getI64Encoder()], ['buyDeadline', getI64Encoder()], ['decideDeadline', getI64Encoder()], ['state', getSplitStateEncoder()], ['memo', fixEncoderSize(getBytesEncoder(), 44)], ['card', getAddressEncoder()], ['trueAnswer', getU8Encoder()], ['lateCardReleased', getBooleanEncoder()]]), (value) => ({ ...value, discriminator: PACK_SPLIT_DISCRIMINATOR }));
+    return transformEncoder(getStructEncoder([['discriminator', fixEncoderSize(getBytesEncoder(), 8)], ['version', getU8Encoder()], ['bump', getU8Encoder()], ['splitId', getU64Encoder()], ['opener', getAddressEncoder()], ['machine', fixEncoderSize(getBytesEncoder(), 32)], ['buybackBps', getU16Encoder()], ['question', fixEncoderSize(getBytesEncoder(), 32)], ['questionKind', getU8Encoder()], ['bounds', getArrayEncoder(getU64Encoder(), { size: 6 })], ['pot', getU64Encoder()], ['answerCount', getU8Encoder()], ['answers', getArrayEncoder(getSplitAnswerEncoder(), { size: 6 })], ['server', getAddressEncoder()], ['ccTreasury', getAddressEncoder()], ['ccFeePayer', getAddressEncoder()], ['buySecs', getI64Encoder()], ['decideSecs', getI64Encoder()], ['joinDeadline', getI64Encoder()], ['buyDeadline', getI64Encoder()], ['decideDeadline', getI64Encoder()], ['state', getSplitStateEncoder()], ['memo', fixEncoderSize(getBytesEncoder(), 44)], ['card', getAddressEncoder()], ['trueAnswer', getU8Encoder()]]), (value) => ({ ...value, discriminator: PACK_SPLIT_DISCRIMINATOR }));
 }
 
 /** Gets the decoder for {@link PackSplit} account data. */
 export function getPackSplitDecoder(): FixedSizeDecoder<PackSplit> {
-    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['splitId', getU64Decoder()], ['opener', getAddressDecoder()], ['machine', fixDecoderSize(getBytesDecoder(), 32)], ['buybackBps', getU16Decoder()], ['question', fixDecoderSize(getBytesDecoder(), 32)], ['questionKind', getU8Decoder()], ['bounds', getArrayDecoder(getU64Decoder(), { size: 6 })], ['pot', getU64Decoder()], ['answerCount', getU8Decoder()], ['answers', getArrayDecoder(getSplitAnswerDecoder(), { size: 6 })], ['server', getAddressDecoder()], ['ccTreasury', getAddressDecoder()], ['ccFeePayer', getAddressDecoder()], ['buySecs', getI64Decoder()], ['decideSecs', getI64Decoder()], ['joinDeadline', getI64Decoder()], ['buyDeadline', getI64Decoder()], ['decideDeadline', getI64Decoder()], ['state', getSplitStateDecoder()], ['memo', fixDecoderSize(getBytesDecoder(), 44)], ['card', getAddressDecoder()], ['trueAnswer', getU8Decoder()], ['lateCardReleased', getBooleanDecoder()]]);
+    return getStructDecoder([['discriminator', fixDecoderSize(getBytesDecoder(), 8)], ['version', getU8Decoder()], ['bump', getU8Decoder()], ['splitId', getU64Decoder()], ['opener', getAddressDecoder()], ['machine', fixDecoderSize(getBytesDecoder(), 32)], ['buybackBps', getU16Decoder()], ['question', fixDecoderSize(getBytesDecoder(), 32)], ['questionKind', getU8Decoder()], ['bounds', getArrayDecoder(getU64Decoder(), { size: 6 })], ['pot', getU64Decoder()], ['answerCount', getU8Decoder()], ['answers', getArrayDecoder(getSplitAnswerDecoder(), { size: 6 })], ['server', getAddressDecoder()], ['ccTreasury', getAddressDecoder()], ['ccFeePayer', getAddressDecoder()], ['buySecs', getI64Decoder()], ['decideSecs', getI64Decoder()], ['joinDeadline', getI64Decoder()], ['buyDeadline', getI64Decoder()], ['decideDeadline', getI64Decoder()], ['state', getSplitStateDecoder()], ['memo', fixDecoderSize(getBytesDecoder(), 44)], ['card', getAddressDecoder()], ['trueAnswer', getU8Decoder()]]);
 }
 
 /** Gets the codec for {@link PackSplit} account data. */
@@ -111,5 +107,5 @@ export async function fetchAllMaybePackSplit(
 }
 
 export function getPackSplitSize(): number {
-  return 635;
+  return 634;
 }

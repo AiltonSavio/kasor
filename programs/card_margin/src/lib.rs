@@ -194,8 +194,15 @@ pub mod card_margin {
         answer: u8,
         quote: Option<QuoteArgs>,
         ed25519_ix_index: u16,
+        delivery_signature: [u8; 64],
     ) -> Result<()> {
-        instructions::split_delivery::confirm_delivery_handler(ctx, answer, quote, ed25519_ix_index)
+        instructions::split_delivery::confirm_delivery_handler(
+            ctx,
+            answer,
+            quote,
+            ed25519_ix_index,
+            delivery_signature,
+        )
     }
 
     pub fn reimburse_stake(ctx: Context<ReimburseStake>, answer: u8) -> Result<()> {

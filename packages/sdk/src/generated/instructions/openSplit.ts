@@ -6,7 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
-import { combineCodec, fixDecoderSize, fixEncoderSize, getAddressEncoder, getArrayDecoder, getArrayEncoder, getBytesDecoder, getBytesEncoder, getProgramDerivedAddress, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU64Decoder, getU64Encoder, getU8Decoder, getU8Encoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type Codec, type Decoder, type Encoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
+import { combineCodec, fixDecoderSize, fixEncoderSize, getArrayDecoder, getArrayEncoder, getBytesDecoder, getBytesEncoder, getStructDecoder, getStructEncoder, getU16Decoder, getU16Encoder, getU64Decoder, getU64Encoder, getU8Decoder, getU8Encoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type Codec, type Decoder, type Encoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
 import { getAccountMetaFactory, getAddressFromResolvedInstructionAccount, getNonNullResolvedInstructionInput, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findConfigPda, findReservePda, findSplitConfigPda, findSplitPda } from '../pdas';
 import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
@@ -41,7 +41,8 @@ server: TAccountServer;
 config?: TAccountConfig;
 splitConfig?: TAccountSplitConfig;
 split?: TAccountSplit;
-escrow?: TAccountEscrow;
+/** and that must not block the split's id. */
+escrow: TAccountEscrow;
 /** Where Kasor's pool backs the pot once the pack is paid for; the opener pays its rent with the split's. */
 reserve?: TAccountReserve;
 openerToken: TAccountOpenerToken;
@@ -86,9 +87,6 @@ accounts.splitConfig.value = await findSplitConfigPda({ programAddress });
 if (!accounts.split.value) {
 accounts.split.value = await findSplitPda({ splitId: getNonNullResolvedInstructionInput("splitId", args.splitId) }, { programAddress });
 }
-if (!accounts.escrow.value) {
-accounts.escrow.value = await getProgramDerivedAddress({ programAddress: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address<"ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL">, seeds: [getAddressEncoder().encode(getAddressFromResolvedInstructionAccount("split", accounts.split.value)), getBytesEncoder().encode(new Uint8Array([6, 221, 246, 225, 215, 101, 161, 147, 217, 203, 225, 70, 206, 235, 121, 172, 28, 180, 133, 237, 95, 91, 55, 145, 58, 140, 245, 133, 126, 255, 0, 169])), getAddressEncoder().encode(getAddressFromResolvedInstructionAccount("usdcMint", accounts.usdcMint.value))] });
-}
 if (!accounts.reserve.value) {
 accounts.reserve.value = await findReservePda({ split: getAddressFromResolvedInstructionAccount("split", accounts.split.value) }, { programAddress });
 }
@@ -112,6 +110,7 @@ server: TAccountServer;
 config: TAccountConfig;
 splitConfig: TAccountSplitConfig;
 split: TAccountSplit;
+/** and that must not block the split's id. */
 escrow: TAccountEscrow;
 /** Where Kasor's pool backs the pot once the pack is paid for; the opener pays its rent with the split's. */
 reserve: TAccountReserve;
@@ -169,6 +168,7 @@ server: TAccountMetas[1];
 config: TAccountMetas[2];
 splitConfig: TAccountMetas[3];
 split: TAccountMetas[4];
+/** and that must not block the split's id. */
 escrow: TAccountMetas[5];
 /** Where Kasor's pool backs the pot once the pack is paid for; the opener pays its rent with the split's. */
 reserve: TAccountMetas[6];

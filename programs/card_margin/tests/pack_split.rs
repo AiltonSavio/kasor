@@ -12,11 +12,25 @@ const PRICES: [u64; 4] = [13 * USDC, 7_500_000, 2_750_000, 1_750_000];
 // ---------------------------------------------------------------- settings
 
 #[test]
-fn only_the_admin_creates_the_split_settings() {
+fn only_the_admin_creates_the_split_settings_and_only_once_the_treasury_is_set() {
     let mut w = initialized();
     let s = Keypair::new();
     let stranger = Keypair::new();
     w.h.fund(&stranger.pubkey(), 1_000_000_000);
+    refused(
+        w.h.send(
+            &w.admin,
+            &[],
+            &[init_split_config_ix(
+                &w.admin.pubkey(),
+                settings(&s.pubkey()),
+            )],
+        ),
+        "TreasuryNotSet",
+        "a late Card would have nowhere to go",
+    );
+    let ix = set_treasury_ix(&w.admin.pubkey(), &w.treasury.pubkey());
+    w.h.send(&w.admin, &[&w.treasury], &[ix]).unwrap();
     refused(
         w.h.send(
             &stranger,
@@ -42,6 +56,59 @@ fn only_the_admin_creates_the_split_settings() {
     assert_eq!(c.server, s.pubkey());
     assert_eq!(c.next_split_id, 0);
     assert_eq!(c.in_flight_cap, 250 * USDC);
+}
+
+#[test]
+fn an_escrow_someone_created_ahead_of_the_split_does_not_block_it() {
+    let mut s = splits();
+    let (ana, _) = stranger(&mut s.w, 50 * USDC);
+    set_token_account(
+        &mut s.w.h.svm,
+        &escrow_address(0),
+        &pk(USDC_MINT),
+        &split_address(0),
+        0,
+    );
+    s.open(&ana, &PRICES, 0).unwrap();
+    assert_eq!(s.w.h.token_balance(&escrow_address(0)), 13 * USDC);
+}
+
+#[test]
+fn a_pot_above_the_in_flight_cap_cannot_open_and_a_rotated_server_lets_nobody_join() {
+    let mut s = splits();
+    let (ana, _) = stranger(&mut s.w, 50 * USDC);
+    let mut low_cap = settings_with(&s.server.pubkey(), &s.cc.pubkey(), &s.treasury);
+    low_cap.in_flight_cap = 20 * USDC;
+    s.w.h
+        .send(
+            &s.w.admin,
+            &[],
+            &[set_split_config_ix(&s.w.admin.pubkey(), low_cap, false)],
+        )
+        .unwrap();
+    refused(
+        s.open(&ana, &PRICES, 0),
+        "PotAboveMax",
+        "a $25 pot that could never be paid under a $20 cap",
+    );
+
+    let mut s = splits();
+    let (ana, _) = stranger(&mut s.w, 50 * USDC);
+    let (ben, _) = stranger(&mut s.w, 50 * USDC);
+    s.open(&ana, &PRICES, 0).unwrap();
+    let rotated = settings_with(&Keypair::new().pubkey(), &s.cc.pubkey(), &s.treasury);
+    s.w.h
+        .send(
+            &s.w.admin,
+            &[],
+            &[set_split_config_ix(&s.w.admin.pubkey(), rotated, false)],
+        )
+        .unwrap();
+    refused(
+        s.join(&ben, 1, PRICES[1]),
+        "NotSplitServer",
+        "a split whose pack could no longer be bought",
+    );
 }
 
 // ---------------------------------------------------------------- open
@@ -644,13 +711,12 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
     s.pay(0).unwrap();
     let caller = Keypair::new();
     s.w.h.fund(&caller.pubkey(), 1_000_000_000);
-    let ben = players[1].pubkey();
+    let (ana, ben) = (players[0].pubkey(), players[1].pubkey());
+    let reimburse = |answer: usize, holder: &Pubkey| {
+        reimburse_stake_ix(&caller.pubkey(), 0, answer as u8, holder, &ana)
+    };
     refused(
-        s.w.h.send(
-            &caller,
-            &[],
-            &[reimburse_stake_ix(&caller.pubkey(), 0, 1, &ben)],
-        ),
+        s.w.h.send(&caller, &[], &[reimburse(1, &ben)]),
         "ReimburseNotOpen",
         "before the deadline",
     );
@@ -659,40 +725,42 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
         let token = get_associated_token_address(&p.pubkey(), &pk(USDC_MINT));
         let before = s.w.h.token_balance(&token);
         s.w.h
-            .send(
-                &caller,
-                &[],
-                &[reimburse_stake_ix(
-                    &caller.pubkey(),
-                    0,
-                    answer as u8,
-                    &p.pubkey(),
-                )],
-            )
+            .send(&caller, &[], &[reimburse(answer, &p.pubkey())])
             .unwrap();
         assert_eq!(
             s.w.h.token_balance(&token),
             before + PRICES[answer],
             "answer {answer} paid back in full"
         );
+        if answer == 0 {
+            assert_eq!(
+                split_config(&s.w).in_flight,
+                25 * USDC,
+                "still in flight while stakes are owed"
+            );
+            assert_eq!(pack_split(&s.w, 0).state, SplitState::Paid);
+            refused(
+                s.w.h.send(&caller, &[], &[reimburse(0, &ana)]),
+                "AlreadyRefunded",
+                "Ana twice",
+            );
+        }
     }
-    assert_eq!(split_config(&s.w).in_flight, 0, "out of flight once");
-    assert_eq!(s.w.h.token_balance(&reserve_address(0)), 0);
-    refused(
-        s.w.h.send(
-            &caller,
-            &[],
-            &[reimburse_stake_ix(&caller.pubkey(), 0, 1, &ben)],
-        ),
-        "AlreadyRefunded",
-        "Ben twice",
+    assert_eq!(
+        split_config(&s.w).in_flight,
+        0,
+        "out of flight after the last stake"
     );
-    let ana = players[0].pubkey();
+    assert_eq!(pack_split(&s.w, 0).state, SplitState::Reimbursed);
+    assert!(
+        closed(&s.w, &escrow_address(0)) && closed(&s.w, &reserve_address(0)),
+        "their rent went to Ana"
+    );
     refused(
         s.w.h
             .send(&caller, &[], &[close_split_ix(&caller.pubkey(), 0, &ana)]),
-        "SplitNotClosable",
-        "the receipt is kept until a late Card is released",
+        "AccountNotInitialized",
+        "the split stays as the receipt; its escrow and reserve are already closed",
     );
     s.w.h.place_card(&split_address(0));
     refused(
@@ -701,8 +769,8 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
             &[],
             &[confirm_delivery_ix(&s.server.pubkey(), 0, &ben, 1, None, 0)],
         ),
-        "SplitNotPaid",
-        "a late Card cannot be awarded after a reimbursement",
+        "AccountNotInitialized",
+        "a late Card cannot be awarded after a reimbursement: the reserve it would use is closed",
     );
     let treasury = s.w.treasury.pubkey();
     s.w.h
@@ -713,8 +781,14 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
         )
         .unwrap();
     assert_eq!(s.w.h.card_owner(), treasury, "the late Card is Kasor's");
+    // a stray Card released first does not block the pack's own
+    s.w.h.place_card(&split_address(0));
     s.w.h
-        .send(&caller, &[], &[close_split_ix(&caller.pubkey(), 0, &ana)])
+        .send(
+            &caller,
+            &[],
+            &[release_late_card_ix(&caller.pubkey(), 0, &treasury)],
+        )
         .unwrap();
-    assert!(closed(&s.w, &split_address(0)));
+    assert_eq!(s.w.h.card_owner(), treasury);
 }

@@ -248,6 +248,7 @@ pub fn confirm_delivery_ix(
             answer,
             quote,
             ed25519_ix_index,
+            delivery_signature: [7; 64],
         }
         .data(),
     }
@@ -258,6 +259,7 @@ pub fn reimburse_stake_ix(
     split_id: u64,
     answer: u8,
     holder: &Pubkey,
+    opener: &Pubkey,
 ) -> Instruction {
     Instruction {
         program_id: card_margin::ID,
@@ -266,9 +268,12 @@ pub fn reimburse_stake_ix(
             config: config_address(),
             split_config: split_config_address(),
             split: split_address(split_id),
+            escrow: escrow_address(split_id),
             reserve: reserve_address(split_id),
             holder: *holder,
             holder_token: get_associated_token_address(holder, &pk(USDC_MINT)),
+            opener: *opener,
+            opener_token: get_associated_token_address(opener, &pk(USDC_MINT)),
             usdc_mint: pk(USDC_MINT),
             token_program: anchor_spl::token::ID,
         }

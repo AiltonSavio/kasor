@@ -464,6 +464,15 @@
         {
           "name": "ed25519_ix_index",
           "type": "u16"
+        },
+        {
+          "name": "delivery_signature",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
         }
       ]
     },
@@ -1583,95 +1592,9 @@
         {
           "name": "reimburse_pool",
           "docs": [
-            "Kasor's reimbursement pool, funded by the admin with plain transfers."
+            "funded by the admin with plain transfers."
           ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "account",
-                "path": "reimburse_authority"
-              },
-              {
-                "kind": "const",
-                "value": [
-                  6,
-                  221,
-                  246,
-                  225,
-                  215,
-                  101,
-                  161,
-                  147,
-                  217,
-                  203,
-                  225,
-                  70,
-                  206,
-                  235,
-                  121,
-                  172,
-                  28,
-                  180,
-                  133,
-                  237,
-                  95,
-                  91,
-                  55,
-                  145,
-                  58,
-                  140,
-                  245,
-                  133,
-                  126,
-                  255,
-                  0,
-                  169
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "usdc_mint"
-              }
-            ],
-            "program": {
-              "kind": "const",
-              "value": [
-                140,
-                151,
-                37,
-                143,
-                78,
-                36,
-                137,
-                241,
-                187,
-                61,
-                16,
-                41,
-                20,
-                142,
-                13,
-                131,
-                11,
-                90,
-                19,
-                153,
-                218,
-                255,
-                16,
-                132,
-                4,
-                142,
-                123,
-                216,
-                219,
-                233,
-                248,
-                89
-              ]
-            }
-          }
+          "writable": true
         },
         {
           "name": "usdc_mint"
@@ -2056,93 +1979,10 @@
         },
         {
           "name": "escrow",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "account",
-                "path": "split"
-              },
-              {
-                "kind": "const",
-                "value": [
-                  6,
-                  221,
-                  246,
-                  225,
-                  215,
-                  101,
-                  161,
-                  147,
-                  217,
-                  203,
-                  225,
-                  70,
-                  206,
-                  235,
-                  121,
-                  172,
-                  28,
-                  180,
-                  133,
-                  237,
-                  95,
-                  91,
-                  55,
-                  145,
-                  58,
-                  140,
-                  245,
-                  133,
-                  126,
-                  255,
-                  0,
-                  169
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "usdc_mint"
-              }
-            ],
-            "program": {
-              "kind": "const",
-              "value": [
-                140,
-                151,
-                37,
-                143,
-                78,
-                36,
-                137,
-                241,
-                187,
-                61,
-                16,
-                41,
-                20,
-                142,
-                13,
-                131,
-                11,
-                90,
-                19,
-                153,
-                218,
-                255,
-                16,
-                132,
-                4,
-                142,
-                123,
-                216,
-                219,
-                233,
-                248,
-                89
-              ]
-            }
-          }
+          "docs": [
+            "and that must not block the split's id."
+          ],
+          "writable": true
         },
         {
           "name": "reserve",
@@ -2882,6 +2722,10 @@
           }
         },
         {
+          "name": "escrow",
+          "writable": true
+        },
+        {
           "name": "reserve",
           "writable": true,
           "pda": {
@@ -2916,6 +2760,17 @@
         },
         {
           "name": "holder_token",
+          "writable": true
+        },
+        {
+          "name": "opener",
+          "writable": true,
+          "relations": [
+            "split"
+          ]
+        },
+        {
+          "name": "opener_token",
           "writable": true
         },
         {
@@ -4527,7 +4382,7 @@
     {
       "code": 6117,
       "name": "NoLateCard",
-      "msg": "Only a reimbursed split may release a Card that arrived late, once"
+      "msg": "Only a reimbursed split may release a Card that arrived late"
     },
     {
       "code": 6118,
@@ -5036,13 +4891,6 @@
           {
             "name": "true_answer",
             "type": "u8"
-          },
-          {
-            "name": "late_card_released",
-            "docs": [
-              "Set when a Card that reached a reimbursed split was sent to Kasor's Treasury."
-            ],
-            "type": "bool"
           }
         ]
       }

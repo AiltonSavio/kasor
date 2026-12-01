@@ -105,11 +105,15 @@ pub struct ConfirmDelivery<'info> {
     pub system_program: Program<'info, System>,
 }
 
+/// `delivery_signature` names the finalized transaction in which Collector Crypt sent this Card with the split's memo. The
+/// program cannot read it; it is carried in the server-signed instruction so anyone can check, from the transaction
+/// history, which delivery the server confirmed.
 pub fn confirm_delivery_handler(
     ctx: Context<ConfirmDelivery>,
     answer: u8,
     quote: Option<QuoteArgs>,
     ed25519_ix_index: u16,
+    _delivery_signature: [u8; 64],
 ) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let split_key = ctx.accounts.split.key();
@@ -208,27 +212,34 @@ pub struct ReimburseStake<'info> {
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [SPLIT_CONFIG_SEED], bump = split_config.bump)]
     pub split_config: Box<Account<'info, SplitConfig>>,
-    #[account(mut, seeds = [PACK_SPLIT_SEED, &split.split_id.to_le_bytes()], bump = split.bump)]
+    #[account(mut, seeds = [PACK_SPLIT_SEED, &split.split_id.to_le_bytes()], bump = split.bump, has_one = opener)]
     pub split: Box<Account<'info, PackSplit>>,
+    #[account(mut, address = get_associated_token_address(&split.key(), &config.usdc_mint))]
+    pub escrow: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [SPLIT_RESERVE_SEED, split.key().as_ref()], bump)]
     pub reserve: Box<Account<'info, TokenAccount>>,
     /// CHECK: compared with the answer's recorded holder.
     pub holder: UncheckedAccount<'info>,
     #[account(mut, address = get_associated_token_address(&holder.key(), &config.usdc_mint))]
     pub holder_token: Box<Account<'info, TokenAccount>>,
+    /// CHECK: named by the split; receives the token accounts' rent after the last payout.
+    #[account(mut)]
+    pub opener: UncheckedAccount<'info>,
+    #[account(mut, address = get_associated_token_address(&opener.key(), &config.usdc_mint))]
+    pub opener_token: Box<Account<'info, TokenAccount>>,
     #[account(address = config.usdc_mint @ CardMarginError::WrongMint)]
     pub usdc_mint: Box<Account<'info, Mint>>,
     pub token_program: Program<'info, Token>,
 }
 
-/// One stake back from the split's reserve, by anyone, once the Card was not confirmed by the deadline. The first one ends
-/// the pack's time in flight.
+/// One stake back from the split's reserve, by anyone, once the Card was not confirmed by the deadline. The last one ends
+/// the pack's time in flight, closes the escrow and the reserve (their rent to the opener) and leaves the split as the
+/// receipt for a Card that arrives later.
 pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let split = &ctx.accounts.split;
-    let first = split.state == SplitState::Paid;
     require!(
-        (first && now > split.decide_deadline) || split.state == SplitState::Reimbursed,
+        split.state == SplitState::Paid && now > split.decide_deadline,
         CardMarginError::ReimburseNotOpen
     );
     let slot = *ctx.accounts.split.answer_mut(answer)?;
@@ -242,17 +253,7 @@ pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Resu
         CardMarginError::NotTheHolder
     );
     require!(!slot.refunded, CardMarginError::AlreadyRefunded);
-    if first {
-        let pot = ctx.accounts.split.pot;
-        let config = &mut ctx.accounts.split_config;
-        config.in_flight = config
-            .in_flight
-            .checked_sub(pot)
-            .ok_or(CardMarginError::InFlightCapReached)?;
-    }
-    let split = &mut ctx.accounts.split;
-    split.answer_mut(answer)?.refunded = true;
-    split.state = SplitState::Reimbursed;
+    ctx.accounts.split.answer_mut(answer)?.refunded = true;
     let a = &ctx.accounts;
     move_usdc(
         &a.token_program,
@@ -261,7 +262,43 @@ pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Resu
         &a.usdc_mint,
         &a.holder_token,
         slot.price,
-    )
+    )?;
+    if !a.split.held().all(|s| s.refunded) {
+        return Ok(());
+    }
+
+    // the last stake: anything someone sent the escrow goes to the opener, then both token accounts close
+    if a.escrow.amount > 0 {
+        move_usdc(
+            &a.token_program,
+            &a.split,
+            &a.escrow,
+            &a.usdc_mint,
+            &a.opener_token,
+            a.escrow.amount,
+        )?;
+    }
+    for account in [&a.escrow, &a.reserve] {
+        split_signs(&a.split, |seeds| {
+            token::close_account(CpiContext::new_with_signer(
+                a.token_program.to_account_info(),
+                CloseAccount {
+                    account: account.to_account_info(),
+                    destination: a.opener.to_account_info(),
+                    authority: a.split.to_account_info(),
+                },
+                &[seeds],
+            ))
+        })?;
+    }
+    let pot = a.split.pot;
+    let config = &mut ctx.accounts.split_config;
+    config.in_flight = config
+        .in_flight
+        .checked_sub(pot)
+        .ok_or(CardMarginError::InFlightCapReached)?;
+    ctx.accounts.split.state = SplitState::Reimbursed;
+    Ok(())
 }
 
 #[derive(Accounts)]
@@ -286,11 +323,12 @@ pub struct ReleaseLateCard<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// A Card that reached a split after every stake was reimbursed goes to Kasor's Treasury, by anyone, once.
+/// A Card that reaches a split after every stake was reimbursed goes to Kasor's Treasury, by anyone. Any eligible Card the
+/// split holds may go, so a stray Card sent there first cannot block the pack's own.
 pub fn release_late_card_handler(ctx: Context<ReleaseLateCard>) -> Result<()> {
     let split = &ctx.accounts.split;
     require!(
-        split.state == SplitState::Reimbursed && !split.late_card_released,
+        split.state == SplitState::Reimbursed,
         CardMarginError::NoLateCard
     );
     let card = read_card(&ctx.accounts.card)?;
@@ -312,9 +350,7 @@ pub fn release_late_card_handler(ctx: Context<ReleaseLateCard>) -> Result<()> {
             system_program: &a.system_program.to_account_info(),
         }
         .invoke(&[seeds])
-    })?;
-    ctx.accounts.split.late_card_released = true;
-    Ok(())
+    })
 }
 
 // ---------------------------------------------------------------- close
@@ -348,7 +384,7 @@ pub struct CloseSplit<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Closes a split that owes nothing and holds no Card it must still send: anything someone sent its escrow goes to the
+/// Closes a split that owes nothing and holds no Card it must still send (a reimbursed split stays as its receipt): anything someone sent its escrow goes to the
 /// opener, anything left in its reserve to Kasor's pool, and all rent to the opener.
 pub fn close_split_handler(ctx: Context<CloseSplit>) -> Result<()> {
     let split = &ctx.accounts.split;
@@ -356,7 +392,6 @@ pub fn close_split_handler(ctx: Context<CloseSplit>) -> Result<()> {
     let done = match split.state {
         SplitState::Done => true,
         SplitState::Cancelled | SplitState::Refunding => all_refunded,
-        SplitState::Reimbursed => all_refunded && split.late_card_released,
         _ => false,
     };
     require!(done, CardMarginError::SplitNotClosable);

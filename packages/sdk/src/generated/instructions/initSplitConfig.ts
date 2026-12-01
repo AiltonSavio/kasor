@@ -6,8 +6,8 @@
  * @see https://github.com/codama-idl/codama
  */
 
-import { combineCodec, fixDecoderSize, fixEncoderSize, getAddressEncoder, getBytesDecoder, getBytesEncoder, getProgramDerivedAddress, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
-import { getAccountMetaFactory, getAddressFromResolvedInstructionAccount, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
+import { combineCodec, fixDecoderSize, fixEncoderSize, getBytesDecoder, getBytesEncoder, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlyUint8Array, type WritableAccount, type WritableSignerAccount } from '@solana/kit';
+import { getAccountMetaFactory, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findConfigPda, findReimburseAuthorityPda, findSplitConfigPda } from '../pdas';
 import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
 import { getSplitSettingsDecoder, getSplitSettingsEncoder, type SplitSettings, type SplitSettingsArgs } from '../types';
@@ -40,8 +40,8 @@ export type InitSplitConfigAsyncInput<TAccountAdmin extends InstructionSignerInp
 config?: TAccountConfig;
 splitConfig?: TAccountSplitConfig;
 reimburseAuthority?: TAccountReimburseAuthority;
-/** Kasor's reimbursement pool, funded by the admin with plain transfers. */
-reimbursePool?: TAccountReimbursePool;
+/** funded by the admin with plain transfers. */
+reimbursePool: TAccountReimbursePool;
 usdcMint: TAccountUsdcMint;
 tokenProgram?: TAccountTokenProgram;
 associatedTokenProgram?: TAccountAssociatedTokenProgram;
@@ -76,9 +76,6 @@ accounts.splitConfig.value = await findSplitConfigPda({ programAddress });
 if (!accounts.reimburseAuthority.value) {
 accounts.reimburseAuthority.value = await findReimburseAuthorityPda({ programAddress });
 }
-if (!accounts.reimbursePool.value) {
-accounts.reimbursePool.value = await getProgramDerivedAddress({ programAddress: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address<"ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL">, seeds: [getAddressEncoder().encode(getAddressFromResolvedInstructionAccount("reimburseAuthority", accounts.reimburseAuthority.value)), getBytesEncoder().encode(new Uint8Array([6, 221, 246, 225, 215, 101, 161, 147, 217, 203, 225, 70, 206, 235, 121, 172, 28, 180, 133, 237, 95, 91, 55, 145, 58, 140, 245, 133, 126, 255, 0, 169])), getAddressEncoder().encode(getAddressFromResolvedInstructionAccount("usdcMint", accounts.usdcMint.value))] });
-}
 if (!accounts.tokenProgram.value) {
 accounts.tokenProgram.value = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
 }
@@ -97,7 +94,7 @@ export type InitSplitConfigInput<TAccountAdmin extends InstructionSignerInput = 
 config: TAccountConfig;
 splitConfig: TAccountSplitConfig;
 reimburseAuthority: TAccountReimburseAuthority;
-/** Kasor's reimbursement pool, funded by the admin with plain transfers. */
+/** funded by the admin with plain transfers. */
 reimbursePool: TAccountReimbursePool;
 usdcMint: TAccountUsdcMint;
 tokenProgram?: TAccountTokenProgram;
@@ -143,7 +140,7 @@ admin: TAccountMetas[0];
 config: TAccountMetas[1];
 splitConfig: TAccountMetas[2];
 reimburseAuthority: TAccountMetas[3];
-/** Kasor's reimbursement pool, funded by the admin with plain transfers. */
+/** funded by the admin with plain transfers. */
 reimbursePool: TAccountMetas[4];
 usdcMint: TAccountMetas[5];
 tokenProgram: TAccountMetas[6];

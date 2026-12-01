@@ -8,7 +8,7 @@ use crate::state::{
     REIMBURSE_SEED, SPLIT_CONFIG_SEED, SPLIT_RESERVE_SEED, SPLIT_VERSION,
 };
 use anchor_lang::prelude::*;
-use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken};
+use anchor_spl::associated_token::{self, get_associated_token_address, AssociatedToken, Create};
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
 // ---------------------------------------------------------------- settings
@@ -24,14 +24,10 @@ pub struct InitSplitConfig<'info> {
     /// CHECK: a PDA with no data; it only signs for the reimbursement pool.
     #[account(seeds = [REIMBURSE_SEED], bump)]
     pub reimburse_authority: UncheckedAccount<'info>,
-    /// Kasor's reimbursement pool, funded by the admin with plain transfers.
-    #[account(
-        init,
-        payer = admin,
-        associated_token::mint = usdc_mint,
-        associated_token::authority = reimburse_authority,
-    )]
-    pub reimburse_pool: Box<Account<'info, TokenAccount>>,
+    /// CHECK: Kasor's reimbursement pool, created below (idempotently) as the authority's associated USDC account and
+    /// funded by the admin with plain transfers.
+    #[account(mut, address = get_associated_token_address(&reimburse_authority.key(), &config.usdc_mint))]
+    pub reimburse_pool: UncheckedAccount<'info>,
     #[account(address = config.usdc_mint @ CardMarginError::WrongMint)]
     pub usdc_mint: Box<Account<'info, Mint>>,
     pub token_program: Program<'info, Token>,
@@ -44,6 +40,23 @@ pub fn init_split_config_handler(
     settings: SplitSettings,
 ) -> Result<()> {
     require!(settings.in_bounds(), CardMarginError::SettingOutOfBounds);
+    // a late Card goes to the Treasury, so splits start only once it is set
+    require!(
+        ctx.accounts.config.treasury != Pubkey::default(),
+        CardMarginError::TreasuryNotSet
+    );
+    let a = &ctx.accounts;
+    associated_token::create_idempotent(CpiContext::new(
+        a.associated_token_program.to_account_info(),
+        Create {
+            payer: a.admin.to_account_info(),
+            associated_token: a.reimburse_pool.to_account_info(),
+            authority: a.reimburse_authority.to_account_info(),
+            mint: a.usdc_mint.to_account_info(),
+            system_program: a.system_program.to_account_info(),
+            token_program: a.token_program.to_account_info(),
+        },
+    ))?;
     let c = &mut ctx.accounts.split_config;
     c.version = SPLIT_VERSION;
     c.bump = ctx.bumps.split_config;
@@ -100,8 +113,10 @@ pub struct OpenSplit<'info> {
         bump,
     )]
     pub split: Box<Account<'info, PackSplit>>,
-    #[account(init, payer = opener, associated_token::mint = usdc_mint, associated_token::authority = split)]
-    pub escrow: Box<Account<'info, TokenAccount>>,
+    /// CHECK: the split's associated USDC account, created below idempotently: anyone can create it ahead of the split,
+    /// and that must not block the split's id.
+    #[account(mut, address = get_associated_token_address(&split.key(), &usdc_mint.key()))]
+    pub escrow: UncheckedAccount<'info>,
     /// Where Kasor's pool backs the pot once the pack is paid for; the opener pays its rent with the split's.
     #[account(
         init,
@@ -143,7 +158,10 @@ pub fn open_split_handler(
         .iter()
         .try_fold(0u64, |sum, p| sum.checked_add(*p))
         .ok_or(CardMarginError::PotAboveMax)?;
-    require!(pot <= config.max_pot, CardMarginError::PotAboveMax);
+    require!(
+        pot <= config.max_pot && pot <= config.in_flight_cap,
+        CardMarginError::PotAboveMax
+    );
     require!(
         (answer as usize) < prices.len(),
         CardMarginError::NoSuchAnswer
@@ -208,11 +226,22 @@ pub fn open_split_handler(
         .ok_or(CardMarginError::WrongSplitId)?;
 
     let a = &ctx.accounts;
+    associated_token::create_idempotent(CpiContext::new(
+        a.associated_token_program.to_account_info(),
+        Create {
+            payer: a.opener.to_account_info(),
+            associated_token: a.escrow.to_account_info(),
+            authority: a.split.to_account_info(),
+            mint: a.usdc_mint.to_account_info(),
+            system_program: a.system_program.to_account_info(),
+            token_program: a.token_program.to_account_info(),
+        },
+    ))?;
     pay_in(
         &a.token_program,
         &a.opener_token,
         &a.usdc_mint,
-        &a.escrow,
+        &a.escrow.to_account_info(),
         &a.opener,
         opener_price,
     )
@@ -240,6 +269,12 @@ pub struct JoinSplit<'info> {
 
 pub fn join_split_handler(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Result<()> {
     require!(!ctx.accounts.split_config.paused, CardMarginError::Paused);
+    // the pack could not be bought after a rotation, so nobody else is let in
+    require_keys_eq!(
+        ctx.accounts.split.server,
+        ctx.accounts.split_config.server,
+        CardMarginError::NotSplitServer
+    );
     let now = Clock::get()?.unix_timestamp;
     let player = ctx.accounts.player.key();
     let split = &mut ctx.accounts.split;
@@ -270,7 +305,7 @@ pub fn join_split_handler(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Re
         &a.token_program,
         &a.player_token,
         &a.usdc_mint,
-        &a.escrow,
+        &a.escrow.to_account_info(),
         &a.player,
         price,
     )
@@ -373,7 +408,7 @@ fn pay_in<'info>(
     token_program: &Program<'info, Token>,
     from: &Account<'info, TokenAccount>,
     mint: &Account<'info, Mint>,
-    escrow: &Account<'info, TokenAccount>,
+    escrow: &AccountInfo<'info>,
     authority: &Signer<'info>,
     amount: u64,
 ) -> Result<()> {

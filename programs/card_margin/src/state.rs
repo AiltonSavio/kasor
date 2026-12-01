@@ -329,7 +329,8 @@ pub enum SplitState {
     Done,
     /// Stakes are going back to their holders.
     Refunding,
-    /// The pack never arrived and Kasor paid every stake back.
+    /// The pack never arrived and every stake was paid back. The split stays as the receipt that lets a Card arriving
+    /// later go to Kasor's Treasury.
     Reimbursed,
     /// The opener took their stake back while alone.
     Cancelled,
@@ -369,8 +370,6 @@ pub struct PackSplit {
     pub memo: [u8; 44],
     pub card: Pubkey,
     pub true_answer: u8,
-    /// Set when a Card that reached a reimbursed split was sent to Kasor's Treasury.
-    pub late_card_released: bool,
 }
 
 impl PackSplit {

@@ -238,7 +238,7 @@ pub enum CardMarginError {
     AnswerOutOfRange,
     #[msg("The split cannot be reimbursed now")]
     ReimburseNotOpen,
-    #[msg("Only a reimbursed split may release a Card that arrived late, once")]
+    #[msg("Only a reimbursed split may release a Card that arrived late")]
     NoLateCard,
     #[msg("The split still owes a stake or holds a Card")]
     SplitNotClosable,
