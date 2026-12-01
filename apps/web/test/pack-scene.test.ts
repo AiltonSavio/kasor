@@ -3,9 +3,34 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { PACK_ART_PRICES, packArtFor, SCENE_CATEGORIES } from "../src/lib/packArt";
-import { CATEGORIES, MIXED } from "../src/lib/packs";
+import { CATEGORIES, listableMachines, MIXED } from "../src/lib/packs";
+import { checkedInFranchise } from "../src/server/packCoreVerdicts";
+import devnet from "./fixtures/machines-devnet-2026-11-30.json";
+import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
 
 const labelOf = (id: string) => [...CATEGORIES, MIXED].find((c) => c.id === id)?.label;
+
+/** Every Pokémon price Kasor can list on devnet or mainnet (ticket 70), from the machine lists ticket 71's test reads. */
+const POKEMON_PRICES = [
+  ...new Set(
+    [
+      ...listableMachines(devnet, "devnet", (code) => checkedInFranchise("devnet", code)),
+      ...listableMachines(mainnet, "mainnet", (code) => checkedInFranchise("mainnet", code)),
+    ]
+      .filter((p) => p.category.id === "pokemon")
+      .map((p) => p.price),
+  ),
+].sort((a, b) => a - b);
+
+/** The pouch's own foil above the oval, where the bake prints nothing: tells one pouch from another. */
+const foilOf = async (file: string): Promise<number[]> => [
+  ...(await sharp(file)
+    .extract({ left: 290, top: 240, width: 20, height: 20 })
+    .resize(1, 1)
+    .removeAlpha()
+    .raw()
+    .toBuffer()),
+];
 
 /** The oval the scene is printed into, in the 600 x 1000 pouch: the geometry of `design/round-29-illustrated-ovals/bake.sh`. */
 const OVAL = { cx: 300, cy: 510, rx: 223, ry: 102.5 };
@@ -64,20 +89,34 @@ describe("the engraved scenes in the oval (round 29)", () => {
   });
 
   it("wear the pouch of the nearest price at or below, like every pack", () => {
-    expect(packArtFor(2500, "One Piece")).toBe("/packs/scene/onepiece-1000.webp");
-    expect(packArtFor(75, "Pokémon")).toBe("/packs/scene/pokemon-50.webp");
+    expect(packArtFor(4000, "One Piece")).toBe("/packs/scene/onepiece-2500.webp");
+    expect(packArtFor(150, "Pokémon")).toBe("/packs/scene/pokemon-100.webp");
     expect(packArtFor(10, "Baseball")).toBe("/packs/scene/baseball-25.webp");
   });
 
-  it("give each Pokémon price its own scene, not one scene in two pouches", async () => {
-    // Every Pokémon price Kasor lists on devnet or mainnet (ticket 70), each named after its scene (ticket 71).
-    const prices = [25, 50, 100, 250, 500, 1000, 2500, 5000];
-    const files = prices.map((price) => packArtFor(price, "Pokémon"));
-    expect(files).toEqual(prices.map((price) => `/packs/scene/pokemon-${price}.webp`));
+  it("give each Pokémon price Kasor lists its own scene, not one scene in two pouches", async () => {
+    expect(POKEMON_PRICES).toEqual(expect.arrayContaining([25, 50, 100, 250, 500, 1000, 2500, 5000]));
+    const files = POKEMON_PRICES.map((price) => packArtFor(price, "Pokémon"));
+    expect(files).toEqual(POKEMON_PRICES.map((price) => `/packs/scene/pokemon-${price}.webp`));
     const ovals = await Promise.all(files.map((src) => ovalOf(join(__dirname, "..", "public", src))));
     for (let i = 0; i < files.length; i++) {
       for (let j = i + 1; j < files.length; j++) {
         expect(correlation(ovals[i] ?? [], ovals[j] ?? []), `${files[i]} and ${files[j]}`).toBeLessThan(0.5);
+      }
+    }
+  });
+
+  it("print every scene in the pouch whose ink the pack's lettering uses", async () => {
+    for (const id of SCENE_CATEGORIES) {
+      for (const price of PACK_ART_PRICES) {
+        const scene = await foilOf(join(__dirname, "..", "public", packArtFor(price, labelOf(id))));
+        const pouch = await foilOf(join(__dirname, "..", "public", packArtFor(price)));
+        scene.forEach((channel, i) => {
+          expect(
+            Math.abs(channel - (pouch[i] ?? 0)),
+            `${id} $${price}: ${scene} against ${pouch}`,
+          ).toBeLessThan(8);
+        });
       }
     }
   });

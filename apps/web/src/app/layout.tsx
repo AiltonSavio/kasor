@@ -6,6 +6,7 @@ import { ConnectDialog } from "@/components/ConnectDialog";
 import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
+import { ReferralCapture } from "@/components/ReferralCapture";
 import { RipProvider } from "@/components/RipProvider";
 import { RouteTransition } from "@/components/RouteTransition";
 import { ToastProvider } from "@/components/Toasts";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <GuideProvider>
               <RipProvider>
                 <RouteTransition />
+                <ReferralCapture />
                 {children}
                 <footer className="site-foot">
                   <DevnetStrip />

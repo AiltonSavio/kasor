@@ -1,9 +1,11 @@
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
 import { formatOwedCents, formatUsdc } from "@/lib/money";
+import { closedFacts, type ShareFacts, type ShareVenue } from "@/lib/shareCard";
 import { useCardNames } from "@/lib/useCardNames";
 import { Button } from "./Button";
 import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
+import { ShareCardButton } from "./ShareCardButton";
 import { saleRows } from "./SoldView";
 
 /** What the transaction that closed the Loan is, in the words of its link. */
@@ -31,6 +33,8 @@ export function ClosedLoan(p: {
   exitRead: boolean;
   /** The closed trade or bet, inside the panel. */
   steps?: ReceiptTail;
+  /** The same trade or bet for the shared card. */
+  venue?: ShareVenue;
   error?: string;
   claimable: bigint;
   /** What the Claim account holds for this Player now; undefined while unread, when the sentence keeps to what the sale showed. */
@@ -73,6 +77,25 @@ export function ClosedLoan(p: {
   } else {
     note = "This Card has no Loan: it was returned or sold.";
   }
+  // A Loan that ended with the Player keeping the Card or selling it can be shared; one that became ours cannot.
+  const devnet = NETWORK === "devnet";
+  let shareFacts: ShareFacts | undefined;
+  if (sale)
+    shareFacts = closedFacts({
+      cardName: p.name,
+      principal: p.principal,
+      end: { kind: "sold", price: sale.price, received: sale.toPlayer },
+      venue: p.venue,
+      devnet,
+    });
+  else if (p.exit?.kind === "reclaimed" && p.exitRead && p.mine && p.exit.paid > 0n)
+    shareFacts = closedFacts({
+      cardName: p.name,
+      principal: p.principal,
+      end: { kind: "repaid", repaid: p.exit.paid },
+      venue: p.venue,
+      devnet,
+    });
   const share = claimNote(p.exit, p.claimLeft);
   // The Collect just made: the receipt's rows say it, with a link to the closing transaction and one to the payout.
   const collectedHere = p.collected !== undefined && p.claimable === 0n && p.collectSignature !== undefined;
@@ -107,6 +130,7 @@ export function ClosedLoan(p: {
             </Button>
           ) : null}
           <DoneButton href="/" secondary={p.claimable > 0n} />
+          {shareFacts ? <ShareCardButton card={p.card} imageUrl={p.imageUrl} facts={shareFacts} /> : null}
         </>
       }
     >

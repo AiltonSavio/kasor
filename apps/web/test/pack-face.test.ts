@@ -53,15 +53,14 @@ describe("pack art", () => {
 
 describe("every price wears a pouch, never the CSS ticket (Ailton, 2026-11-26)", () => {
   it("the pouch of the nearest price at or below it, and the cheapest pouch below the cheapest price", () => {
-    expect(packArtFor(2500)).toBe("/packs/pack-1000.webp");
-    expect(packArtFor(5000)).toBe("/packs/pack-1000.webp");
-    expect(packArtFor(75)).toBe("/packs/pack-50.webp");
-    expect(packArtFor(500)).toBe("/packs/pack-250.webp");
+    expect(packArtFor(2500)).toBe("/packs/pack-2500.webp");
+    expect(packArtFor(4000)).toBe("/packs/pack-2500.webp");
+    expect(packArtFor(9999)).toBe("/packs/pack-5000.webp");
     expect(packArtFor(10)).toBe("/packs/pack-25.webp");
     expect(packArtFor(25)).toBe("/packs/pack-25.webp");
   });
   it("its lettering takes that pouch's ink, and its own price with thousands separators", () => {
-    expect(packInkFor(2500)).toEqual(packInkFor(1000));
-    expect(packLettering(2500).at(-1)?.text).toBe("$2,500");
+    expect(packInkFor(4000)).toEqual(packInkFor(2500));
+    expect(packLettering(4000).at(-1)?.text).toBe("$4,000");
   });
 });

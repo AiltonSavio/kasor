@@ -172,6 +172,18 @@ export class TransactionExpired extends Error {
   }
 }
 
+/** The wait for a sent transaction gave up without learning its fate: it may have landed. */
+export class ConfirmationUnknown extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConfirmationUnknown";
+  }
+}
+
+/** Whether a failed send may still have landed: its answer was lost, or its confirmation never came. Never offer the same action again on one. */
+export const mayHaveLanded = (error: unknown): boolean =>
+  error instanceof SendMaybeLanded || error instanceof ConfirmationUnknown;
+
 export type ConfirmDeps = {
   /** The status of the signature: the failure, or the confirmation level, or undefined when not seen yet. */
   status: () => Promise<{ err: unknown; confirmed: boolean } | undefined>;
@@ -194,7 +206,7 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
       return { value };
     } catch {
       if (++failedReads >= 12) {
-        throw new Error(
+        throw new ConfirmationUnknown(
           "Could not read the result from the network. The transaction may have gone through: check before trying again.",
         );
       }
@@ -222,7 +234,9 @@ async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefine
     }
     await deps.sleep(1000);
   }
-  throw new Error("The transaction did not confirm in time. Check your wallet before trying again.");
+  throw new ConfirmationUnknown(
+    "The transaction did not confirm in time. Check your wallet before trying again.",
+  );
 }
 
 /** Waits for the transaction to confirm, then announces it so every balance on screen is read again. */
