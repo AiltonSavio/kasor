@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PACK_ART_PRICES } from "../src/lib/packArt";
-import { MIN_PACK_USDC, PYTH_SOL_USD, ruleFor, type Template, TREASURY } from "../src/lib/pm/rules";
-import { latestSolCents, type Rpc, resolveTemplate } from "../src/lib/pm/sources";
+import { MIN_PACK_USDC, ruleFor, type Template, TREASURY } from "../src/lib/pm/rules";
+import { type Rpc, resolveTemplate } from "../src/lib/pm/sources";
 
 const DAY0 = Date.UTC(2026, 11, 5) / 1000;
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -40,7 +40,7 @@ const open = (n: number, t: number, usd: number, over: Partial<Entry> = {}): Ent
   micro: Math.round(usd * 1e6),
   ...over,
 });
-const deps = (rpc: Rpc) => ({ rpc, fetch: (async () => new Response("no")) as typeof fetch });
+const deps = (rpc: Rpc) => ({ rpc });
 
 describe("resolving a pack market from the treasury account", () => {
   const entries = [
@@ -125,51 +125,5 @@ describe("resolving a pack market from the treasury account", () => {
     await expect(
       resolveTemplate({ kind: "count", day: "2026-12-05", threshold: 1 }, "mainnet", deps(chain(short))),
     ).rejects.toThrow(/history/);
-  });
-});
-
-describe("resolving a price market from Pyth", () => {
-  const t: Template = { kind: "sol", at: DAY0 + 16 * 3600, strike: 14235 };
-  const reply = (price: string, expo: number, publish: number, status = 200) =>
-    (async (url: string | URL | Request, init?: RequestInit) => {
-      expect(String(url)).toContain(`/v2/updates/price/${t.at}`);
-      expect(String(url)).toContain(PYTH_SOL_USD);
-      expect((init?.headers as Record<string, string> | undefined)?.Authorization).toBe("Bearer key");
-      return new Response(
-        JSON.stringify({ parsed: [{ id: PYTH_SOL_USD, price: { price, expo, publish_time: publish } }] }),
-        { status },
-      );
-    }) as typeof fetch;
-  const run = (f: typeof fetch, key = "key") =>
-    resolveTemplate(t, "mainnet", { rpc: async () => null, fetch: f, pythKey: key || undefined });
-  it("compares the first price at or after the close with the strike", async () => {
-    const yes = await run(reply("14236000000", -8, t.at + 1));
-    expect(yes.answer).toBe("yes");
-    expect(yes.lines.join("\n")).toContain("142.36");
-    expect((await run(reply("14235000000", -8, t.at))).answer).toBe("no");
-    expect((await run(reply("14234999999", -8, t.at))).answer).toBe("no");
-  });
-  it("refuses a price from before the close, a late one, a missing key and a failed request", async () => {
-    await expect(run(reply("20000000000", -8, t.at - 1))).rejects.toThrow(/before/);
-    await expect(run(reply("20000000000", -8, t.at + 600))).rejects.toThrow(/after/);
-    await expect(run(reply("1", -8, t.at), "")).rejects.toThrow(/PYTH_API_KEY/);
-    await expect(run(reply("1", -8, t.at, 401))).rejects.toThrow(/401/);
-  });
-});
-
-describe("today's SOL price for a strike", () => {
-  it("reads the latest Hermes price in US cents, with the same key rule as resolving", async () => {
-    const fetchLatest = (async (url: string | URL | Request) => {
-      expect(String(url)).toContain("/v2/updates/price/latest");
-      return new Response(
-        JSON.stringify({
-          parsed: [{ id: PYTH_SOL_USD, price: { price: "14235499999", expo: -8, publish_time: 1 } }],
-        }),
-      );
-    }) as typeof fetch;
-    expect(await latestSolCents({ rpc: async () => null, fetch: fetchLatest, pythKey: "key" })).toBe(14235);
-    await expect(latestSolCents({ rpc: async () => null, fetch: fetchLatest })).rejects.toThrow(
-      /PYTH_API_KEY/,
-    );
   });
 });

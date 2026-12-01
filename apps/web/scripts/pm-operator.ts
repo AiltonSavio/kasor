@@ -1,7 +1,6 @@
 // Daily market operator. Run in apps/web with PM_CREATOR_KEY_FILE set (see README, "Daily operator workflow"):
 //   pnpm exec tsx scripts/pm-operator.ts devnet create volume 2026-12-05 250000 [--seed 25]
 //   pnpm exec tsx scripts/pm-operator.ts devnet create count 2026-12-05 3000
-//   pnpm exec tsx scripts/pm-operator.ts devnet create sol 2026-12-06T16:00Z [--strike 142.35]
 //   pnpm exec tsx scripts/pm-operator.ts devnet resolve MARKET [--manual yes|no]
 //   pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
 import { createRequire } from "node:module";
@@ -10,13 +9,13 @@ import { creatorMarkets, nowSeconds, readMarket } from "../src/lib/pm/client";
 import type { Network } from "../src/lib/pm/market";
 import { planCreate, planResolve } from "../src/lib/pm/operate";
 import type { Template } from "../src/lib/pm/rules";
-import { type Resolution, type Rpc, latestSolCents, resolveTemplate } from "../src/lib/pm/sources";
+import { type Resolution, type Rpc, resolveTemplate } from "../src/lib/pm/sources";
 
 const { connectOperator, createMarket } = createRequire(import.meta.url)("./pm-market.cjs");
 type Operator = Awaited<ReturnType<typeof connectOperator>>;
 
 const USAGE = `Usage: pm-operator.ts devnet|mainnet
-  create volume DAY USD | count DAY PACKS | sol YYYY-MM-DDTHH:MMZ [--strike USD] [--seed 25|50] [--qa-minutes 12]
+  create volume DAY USD | count DAY PACKS [--seed 25|50] [--qa-minutes 12]
   resolve MARKET [--manual yes|no]
   resolve-due`;
 
@@ -50,25 +49,14 @@ function rpcAt(url: string): Rpc {
 }
 const dataRpc = (network: Network) =>
   rpcAt(process.env.PM_DATA_RPC_URL ?? `https://api.${network === "mainnet" ? "mainnet-beta" : "devnet"}.solana.com`);
-const dataDeps = (network: Network) => ({ rpc: dataRpc(network), fetch, pythKey: process.env.PYTH_API_KEY });
 
 async function create(op: Operator, args: string[]) {
   const seed = Number(flag(args, "--seed") ?? 25);
-  const strike = flag(args, "--strike");
   const qa = flag(args, "--qa-minutes");
   if (qa !== undefined && op.network !== "devnet") throw new Error("A QA market is for devnet only.");
   const [kind, a, b] = args;
-  let template: Template;
-  if (kind === "volume" || kind === "count") template = { kind, day: a, threshold: Number(b) };
-  else if (kind === "sol") {
-    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})Z$/.exec(a ?? "");
-    if (!m) throw new Error("Give the time as YYYY-MM-DDTHH:MMZ.");
-    template = {
-      kind,
-      at: Date.parse(`${m[1]}T${m[2]}:${m[3]}:00Z`) / 1000,
-      strike: strike === undefined ? await latestSolCents(dataDeps(op.network)) : Math.round(Number(strike) * 100),
-    };
-  } else throw new Error(USAGE);
+  if (kind !== "volume" && kind !== "count") throw new Error(USAGE);
+  const template: Template = { kind, day: a, threshold: Number(b) };
   const plan = planCreate(template, await chainNow(op), nowSeconds(), qa === undefined ? {} : { qaMinutes: Number(qa) });
   console.error(`Opening "${plan.title}" for ${(plan.durationSecs / 3600).toFixed(2)} h with ${seed} USDC.`);
   const result = await createMarket(op, { ...plan, seed, minSecs: qa === undefined ? undefined : 600 });
@@ -92,7 +80,7 @@ async function resolveOne(op: Operator, address: string, manual?: "yes" | "no"):
   const plan = planResolve(m, await chainNow(op), manual);
   let resolution: Resolution;
   if (plan.action === "resolve")
-    resolution = await resolveTemplate(plan.template, op.network, dataDeps(op.network));
+    resolution = await resolveTemplate(plan.template, op.network, { rpc: dataRpc(op.network) });
   else if (plan.action === "resolve-manual")
     resolution = { answer: plan.answer, lines: ["MANUAL answer given by the operator; no data checked."] };
   else {

@@ -1,4 +1,4 @@
-import { formatCents, formatUsdc } from "../money";
+import { formatUsdc } from "../money";
 import type { MarketRule, Network } from "./market";
 import networks from "./networks.json";
 
@@ -9,20 +9,16 @@ export const TREASURY: Record<Network, string> = {
 };
 /** The cheapest pack the app lists, in USDC base units. A purchase raises the treasury by at least this much; less is a transfer that is not a pack. */
 export const MIN_PACK_USDC = 25_000_000n;
-/** Pyth's SOL/USD price feed (the same id on every network). */
-export const PYTH_SOL_USD = "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
 /** The most bytes a market's name holds. */
 export const TITLE_BYTES = 64;
 
 /**
  * A market the operator can open from a template: the title holds every parameter, so the chain is the only record
- * and any title can be read back into its rule. `day` is a UTC date, `at` unix seconds on a whole minute,
- * `strike` US cents, and `threshold` whole USD (volume) or whole packs (count).
+ * and any title can be read back into its rule. `day` is a UTC date and `threshold` whole USD (volume) or whole packs (count).
  */
 export type Template =
   | { kind: "volume"; day: string; threshold: number }
-  | { kind: "count"; day: string; threshold: number }
-  | { kind: "sol"; at: number; strike: number };
+  | { kind: "count"; day: string; threshold: number };
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -32,18 +28,13 @@ function dayStart(day: string): number | undefined {
   const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return new Date(ms).toISOString().slice(0, 10) === day ? ms / 1000 : undefined;
 }
-const stamp = (at: number) => new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ");
-/** US cents as "$142.35". */
-const dollars = (cents: number) => formatCents(BigInt(cents) * 10_000n);
 
 export function buildTitle(t: Template): string {
   closesAt(t);
   const title =
     t.kind === "volume"
       ? `Pack sales on ${t.day} UTC above $${t.threshold}?`
-      : t.kind === "count"
-        ? `Packs bought on ${t.day} UTC: more than ${t.threshold}?`
-        : `SOL above ${dollars(t.strike)} on ${stamp(t.at).replace(" ", " at ")} UTC?`;
+      : `Packs bought on ${t.day} UTC: more than ${t.threshold}?`;
   if (Buffer.byteLength(title) > TITLE_BYTES) throw new Error(`The title is over ${TITLE_BYTES} bytes.`);
   return title;
 }
@@ -64,25 +55,11 @@ function readTitle(title: string): Template | undefined {
   if (volume) return { kind: "volume", day: volume[1], threshold: Number(volume[2]) };
   const count = /^Packs bought on (\S+) UTC: more than (\d+)\?$/.exec(title);
   if (count) return { kind: "count", day: count[1], threshold: Number(count[2]) };
-  const sol = /^SOL above \$([\d,]+)\.(\d{2}) on (\d{4}-\d{2}-\d{2}) at (\d{2}):(\d{2}) UTC\?$/.exec(title);
-  const start = sol ? dayStart(sol[3]) : undefined;
-  if (sol && start !== undefined)
-    return {
-      kind: "sol",
-      at: start + Number(sol[4]) * 3600 + Number(sol[5]) * 60,
-      strike: Number(sol[1].replaceAll(",", "")) * 100 + Number(sol[2]),
-    };
   return undefined;
 }
 
 /** When the data the rule reads is complete, in unix seconds. A market must not close before it. Throws when the template's parameters are not valid. */
 export function closesAt(t: Template): number {
-  if (t.kind === "sol") {
-    if (!Number.isSafeInteger(t.at) || t.at % 60 !== 0)
-      throw new Error("The price time must be on a whole minute.");
-    if (!Number.isSafeInteger(t.strike) || t.strike <= 0) throw new Error("The price must be above zero.");
-    return t.at;
-  }
   const start = dayStart(t.day);
   if (start === undefined) throw new Error("The day must be a real UTC date, YYYY-MM-DD.");
   if (!Number.isSafeInteger(t.threshold) || t.threshold <= 0)
@@ -110,12 +87,6 @@ function transfersUrl(network: Network, day: string): string {
 export function ruleFor(title: string, network: Network): MarketRule | undefined {
   const t = parseTitle(title);
   if (!t) return undefined;
-  if (t.kind === "sol")
-    return {
-      text: `Yes if the SOL price is above ${dollars(t.strike)} at ${stamp(t.at)} UTC. Otherwise No.`,
-      source: "Pyth Network SOL/USD price feed, the first price published at or after that time",
-      verifyUrl: "https://insights.pyth.network/price-feeds/Crypto.SOL%2FUSD",
-    };
   return {
     text:
       t.kind === "volume"
