@@ -32,6 +32,21 @@ class OperatorProvider extends AnchorProvider {
   }
 }
 
+/** Adds a new market to our market table with the service's own command, which derives the entries the Attestor checks. */
+function addToTable(network, market, keyFile, rpc) {
+  const { spawnSync } = require("node:child_process");
+  const path = require("node:path");
+  const added = spawnSync("pnpm", ["-s", "pm-lookup-table", network, "add", market, "--send"], {
+    cwd: path.join(__dirname, "../../service"),
+    env: { ...process.env, PM_CREATOR_KEY: keyFile, RPC_URL: rpc },
+    stdio: "inherit",
+  });
+  if (added.status !== 0)
+    throw new Error(
+      `The market was created but not added to the table, so it takes no bets yet. From apps/service run: PM_CREATOR_KEY=<key> PM_LOOKUP_TABLE=${process.env.PM_LOOKUP_TABLE} pnpm pm-lookup-table ${network} add ${market} --send`,
+    );
+}
+
 async function main() {
   const [network, action, ...args] = process.argv.slice(2);
   if (!["devnet", "mainnet"].includes(network) || !["create", "fund", "resolve"].includes(action))
@@ -40,6 +55,12 @@ async function main() {
     );
   if (network === "mainnet" && process.env.PM_AUTHORIZE_MAINNET !== "yes")
     throw new Error("Set PM_AUTHORIZE_MAINNET=yes for an authorized mainnet operation.");
+  // A bet rides with its Draw only on a market in our market table, and is refused otherwise (ticket 46): a market is added to
+  // the table in the same run that creates it.
+  if (action === "create" && !process.env.PM_LOOKUP_TABLE)
+    throw new Error(
+      "Set PM_LOOKUP_TABLE to our market table: a market not in it takes no bets (see apps/service: pnpm pm-lookup-table).",
+    );
   const rpc =
     process.env.PM_RPC_URL ??
     (network === "mainnet" ? "https://api.mainnet-beta.solana.com" : "https://api.devnet.solana.com");
@@ -101,6 +122,7 @@ async function main() {
   console.log(
     JSON.stringify({ network, action, creator: key.publicKey.toBase58(), mint: mint.toBase58(), ...result }),
   );
+  if (action === "create") addToTable(network, result.marketPda.toString(), file, rpc);
 }
 main().catch((error) => {
   console.error(error.message);

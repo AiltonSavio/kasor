@@ -15,8 +15,10 @@ opening a market. A winning outcome token claims one unit of market collateral.
 Claims go to the wallet. Repayment and automatic sale keep their own Loan deadline.
 
 Run the following in `apps/web`, with `PM_CREATOR_KEY_FILE` pointing at the
-operator wallet. The optional `PM_RPC_URL` must belong to the named cluster.
-Creation seeds the pool in the same transaction. Additional funding is optional.
+operator wallet and `PM_LOOKUP_TABLE` at our market table (see below). The
+optional `PM_RPC_URL` must belong to the named cluster. Creation seeds the pool
+in the same transaction, then adds the market to the table: a market not in the
+table takes no bets. Additional funding is optional.
 
 ```sh
 node scripts/pm-market.cjs devnet create 24 25 'Will the first finalized slot after close be even?'
@@ -47,8 +49,9 @@ PM_CREATOR_KEY=creator.json pnpm pm-lookup-table devnet create --send
 PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table devnet add "$MARKET" --send
 ```
 
-`add` also creates the market's two fee accounts if missing. A market's entries
-are usable from the next finalized slot.
+`create` in `pm-market.cjs` runs `add` itself; run it by hand only for a market
+created before ticket 46. `add` also creates the market's two fee accounts if
+missing. A market's entries are usable from the next finalized slot.
 
 On an open Loan whose market has a result, the Card shows it with one button: a
 win takes the winnings and repays in one transaction; a loss opens the sale
