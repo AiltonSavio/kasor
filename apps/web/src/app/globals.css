@@ -3853,14 +3853,6 @@ body:has(.pinned-bar) {
   text-underline-offset: 3px;
 }
 
-.stat-share {
-  display: block;
-  font-weight: 600;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.3;
-}
-
 .owned-section {
   display: grid;
   gap: 10px;
