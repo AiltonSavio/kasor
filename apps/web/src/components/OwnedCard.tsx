@@ -4,7 +4,7 @@ import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { feeFor } from "@/lib/borrow";
-import { type BorrowOutcome, continueAfter, runBorrow } from "@/lib/borrowRun";
+import { type BorrowOutcome, continueAfter, openBorrowedSeat, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claim";
@@ -68,6 +68,8 @@ import { useWallet } from "./WalletContext";
 export function OwnedCard({
   reveal,
   selection,
+  pressedAt,
+  onPressUsed,
   checkingTicket,
   resume,
   borrowable,
@@ -78,6 +80,10 @@ export function OwnedCard({
 }: {
   reveal: Reveal;
   selection?: TicketSelection;
+  /** Ticket 77: the price the split screen's Borrow & take was pressed at, for its seat ticket. */
+  pressedAt?: bigint;
+  /** The seat ticket used that press (or saw another price): it is gone, so the ticket shown again never presses. */
+  onPressUsed?: () => void;
   checkingTicket?: boolean;
   /** The bets placed with this Card on Loans that are now closed, each with the way to its own screen. */
   bets?: React.ReactNode;
@@ -161,6 +167,8 @@ export function OwnedCard({
     retry?: Extract<BorrowOutcome, { betFailed: string }>["retry"];
     /** A Phoenix order that was refused after the Loan paid out: what placing it again needs. */
     retryTrade?: Extract<BorrowOutcome, { betFailed: string }>["retryTrade"];
+    /** Ticket 77: a new split that was not opened after the Loan paid out to the wallet: what opening it again needs. */
+    retrySeat?: Extract<BorrowOutcome, { betFailed: string }>["retrySeat"];
     /** A borrow that stopped with the Card in its Custody: the choice to run again from there. */
     again?: Parameters<typeof runBorrow>[0]["choice"];
     /** The terms moved since the ticket showed them: Continue opens the ticket again on terms read afresh. */
@@ -369,6 +377,31 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
+  /** Ticket 77: the new split again, opened from the wallet the Loan paid out to. */
+  const retrySeat = async () => {
+    const open = wait?.retrySeat;
+    if (!wallet || !open || busy) return;
+    setBusy(true);
+    const mine = ++borrowGen.current;
+    const current = () => borrowGen.current === mine;
+    setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
+    const outcome = await openBorrowedSeat({
+      wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
+      open,
+      onProgress: (p) => current() && step({ type: "progress", ...p }),
+    });
+    if (!current()) return;
+    setBusy(false);
+    if (outcome.ok && outcome.betFailed !== undefined) {
+      setWait((w) => (w ? { ...w, retrySeat: outcome.retrySeat } : w));
+      step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
+      return;
+    }
+    setWait((w) => (w ? { ...w, retrySeat: undefined } : w));
+    step({ type: "done" });
+    if (outcome.ok && outcome.seat) router.push(splitPath(outcome.seat));
+  };
+
   /** The Phoenix order again, for a Loan that paid out without it: the same Loan must still be open. */
   const retryTrade = async () => {
     const retry = wait?.retryTrade;
@@ -494,7 +527,9 @@ export function OwnedCard({
       return;
     }
     if (outcome.ok && outcome.betFailed !== undefined) {
-      setWait((w) => (w ? { ...w, retry: outcome.retry, retryTrade: outcome.retryTrade } : w));
+      setWait((w) =>
+        w ? { ...w, retry: outcome.retry, retryTrade: outcome.retryTrade, retrySeat: outcome.retrySeat } : w,
+      );
       step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
       return;
     }
@@ -519,7 +554,10 @@ export function OwnedCard({
         borrowed: false,
         message: outcome.message,
         words: {
-          line: `We could not confirm your borrow and ${"seat" in choice ? "seat" : "bet"}`,
+          line:
+            "seat" in choice && "machine" in choice.seat
+              ? "We could not confirm your borrow"
+              : `We could not confirm your borrow and ${"seat" in choice ? "seat" : "bet"}`,
           hint: outcome.message,
         },
       });
@@ -578,6 +616,8 @@ export function OwnedCard({
         return { label: "Try the bet again", onClick: () => void retryBet() };
       case "retry-trade":
         return { label: "Try the trade again", onClick: () => void retryTrade() };
+      case "retry-seat":
+        return { label: "Open the split again", onClick: () => void retrySeat() };
       case "repay":
         return { label: `Repay with USDC (${formatOwed(w.owed)})`, onClick: () => goToCard("repay") };
       case "give-up":
@@ -630,6 +670,7 @@ export function OwnedCard({
       actions={waitActions(wait.state, {
         betRetry: wait.retry !== undefined,
         tradeRetry: wait.retryTrade !== undefined,
+        seatRetry: wait.retrySeat !== undefined,
         canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
       onLeave={() => {
@@ -701,6 +742,8 @@ export function OwnedCard({
           cannotBorrow={cannotBorrow}
           onBorrow={borrow}
           onBack={back}
+          pressedAt={pressedAt}
+          onPressUsed={onPressUsed}
         />
       );
     }

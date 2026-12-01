@@ -1,4 +1,4 @@
-// Ticket 77: what the pack page's Split tab offers for a question. A Player joins a split that is filling with the answer
+// Ticket 77: what the split screen offers for a question. A Player joins a split that is filling with the answer
 // free, at that split's prices; only when none is, the Player opens a new split at today's prices.
 import { describe, expect, it } from "vitest";
 import { splitOffer } from "../src/lib/packSplit/offer";
@@ -36,7 +36,7 @@ function filling(over: Partial<SplitSummary> = {}): SplitSummary {
   };
 }
 
-describe("the Split tab's offer for a question", () => {
+describe("the split screen's offer for a question", () => {
   it("opens a new split at today's prices when none is filling", () => {
     expect(splitOffer({ prices: gen1, open: [], me: ME, now: NOW })).toEqual({
       kind: "open",

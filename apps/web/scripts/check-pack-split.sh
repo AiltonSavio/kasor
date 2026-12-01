@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A whole Pack Split in a real browser on devnet (ticket 77, screens 1A, 2A and 3A): Ana takes the first free answer on
-# the pack page's Split tab, Ben opens the invite link and takes the other seat, and the server's runner lane buys,
+# the pack's split screen, Ben opens the invite link and takes the other seat, and the server's runner lane buys,
 # opens and confirms the Card. Passes when one of them sees "Yours" and the other "Not this time".
 #
 #   BASE_URL=http://localhost:3126 ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> [SHOT_DIR=<folder>] [MACHINE=pokemon_25] \
@@ -34,7 +34,7 @@ click_take() { # session
   $b click "@$ref" >/dev/null
 }
 
-open_as ps-ana "$ANA_KEY_FILE" "$BASE_URL/packs/$MACHINE?split"
+open_as ps-ana "$ANA_KEY_FILE" "$BASE_URL/packs/$MACHINE/split"
 agent-browser --session ps-ana screenshot "$SHOT_DIR/1a.png" >/dev/null
 click_take ps-ana
 split=""

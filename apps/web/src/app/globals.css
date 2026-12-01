@@ -8943,7 +8943,7 @@ html[data-unpinned] .rcpt-screen .actions {
   }
 }
 
-/* Pack Split (ticket 77): the pack page's Split tab (mockup 1A), a split's seats (2A) and its reveal (3A) */
+/* Pack Split (ticket 77): the split screen (mockup 1A), a split's seats (2A) and its reveal (3A) */
 .pack-mode {
   width: min(100%, 400px);
   margin: 8px 0 4px;
@@ -9043,31 +9043,6 @@ html[data-unpinned] .rcpt-screen .actions {
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   text-align: right;
-}
-
-.split-pay {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.split-pay-label {
-  color: var(--steel);
-  font-size: 15px;
-}
-
-.split-pay-wallet {
-  display: inline-flex;
-  gap: 10px;
-  padding: 10px 16px;
-  border-radius: var(--radius-button);
-  background: var(--brass-pale);
-  color: var(--on-accent);
-  font-weight: 700;
-}
-
-.split-pay-amount {
-  font-variant-numeric: tabular-nums;
 }
 
 .split-take {
@@ -9272,18 +9247,129 @@ html[data-unpinned] .rcpt-screen .actions {
   min-width: 0;
 }
 
-/* Pack Split: paying a seat with a Borrow (ticket 77) */
-.split-pay > .btn {
-  min-height: 40px;
-}
-
-.split-borrow-cards {
+/* Pack Split: Pay with, the wallet row and the Cards side by side (ticket 77, mockup P1) */
+.split-pay {
   display: grid;
   gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.split-borrow-card {
-  width: 100%;
+.split-pay-label {
+  padding: 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.split-pay-source {
+  border: 1px solid rgb(232 241 250 / 0.16);
+  border-radius: var(--radius-button);
+  background: var(--charcoal);
+  color: var(--ice);
+  cursor: pointer;
+}
+
+.split-pay-source.on {
+  border-color: var(--brass-pale);
+  background: rgb(230 201 138 / 0.14);
+}
+
+.split-pay-source:disabled {
+  cursor: default;
+}
+
+.split-pay-wallet {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-height: 56px;
+  padding: 14px 18px;
+  text-align: left;
+}
+
+.split-pay-wallet:disabled {
+  opacity: 0.6;
+}
+
+.split-pay-name {
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+
+.split-pay-amount {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.split-pay-grade {
+  color: var(--steel);
+  font-size: 13px;
+}
+
+.split-pay-note {
+  margin-left: auto;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.split-pay-cards {
+  display: flex;
+  gap: 10px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 2px var(--gutter) 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+}
+
+.split-pay-card {
+  display: grid;
+  flex: 0 0 calc((100% - 2 * var(--gutter) - 20px) / 3);
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 8px;
+  text-align: center;
+  scroll-snap-align: start;
+}
+
+.split-pay-thumb {
+  width: 64px;
+  margin-bottom: 4px;
+}
+
+.split-pay-card .split-pay-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.split-pay-card .split-pay-amount {
+  color: var(--steel);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.split-pay-status {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 0;
+}
+
+.split-pay-terms {
+  margin: 0;
+  color: var(--steel);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .seat-ticket {
@@ -9329,23 +9415,65 @@ html[data-unpinned] .rcpt-screen .actions {
   width: 100%;
 }
 
-/* Pack Split (ticket 77): Split beside Rip, and the split screen it opens */
-.rip-actions {
+/* Pack Split (ticket 77): the split card under Rip (mockup M4), and the split screen it opens */
+.split-card {
   display: flex;
-  gap: 10px;
+  align-items: center;
+  gap: 14px;
   width: 100%;
-  margin-top: 6px;
+  margin-top: 10px;
+  padding: 14px 16px 14px 20px;
+  border: 1px solid rgb(232 241 250 / 0.16);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+  color: var(--ice);
+  text-align: left;
+  text-decoration: none;
 }
 
-.rip-actions > .btn.rip {
+.split-card-text {
+  display: grid;
   flex: 1 1 auto;
-  width: auto;
-  margin-top: 0;
+  gap: 2px;
+  min-width: 0;
 }
 
-.rip-actions > .split-entry {
-  flex: 0 0 auto;
-  min-width: 112px;
+.split-card-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.split-card-line {
+  color: var(--steel);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.split-card-dots {
+  display: flex;
+}
+
+.split-card-dot {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--glass);
+  border-radius: 50%;
+  background: linear-gradient(140deg, var(--brass-pale), var(--brass));
+}
+
+.split-card-dot + .split-card-dot {
+  margin-left: -9px;
+}
+
+.split-card-chevron {
+  flex: none;
+  color: var(--steel);
+}
+
+.pack-page-main > .split-card {
+  width: min(100%, 420px);
+  margin: 0 auto;
 }
 
 .split-pack-stage {

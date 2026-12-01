@@ -10,6 +10,7 @@ import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
+import { claimPress } from "@/lib/packSplit/seatPress";
 import { type Position, remembered } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { readMayLand } from "@/lib/readLanding";
@@ -49,17 +50,51 @@ type Loaded =
  */
 export function CardScreen({ card }: { card: string }) {
   const { wallet, restoring } = useWallet();
+  const [pressedAt, pressUsed] = useArrivalPress(card);
   return (
     <CardForViewer
       key={wallet?.address ?? "disconnected"}
       card={card}
       viewer={wallet?.address}
       restoring={restoring}
+      pressedAt={pressedAt}
+      onPressUsed={pressUsed}
     />
   );
 }
 
-function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Address; restoring: boolean }) {
+/**
+ * Ticket 77: the split screen's Borrow & take, claimed the moment this screen arrives (outside the per-wallet screen, which a
+ * restoring wallet mounts again), so leaving forgets it and only this arrival presses the seat ticket.
+ */
+function useArrivalPress(card: string): [bigint | undefined, () => void] {
+  const trade = useSelectedLayoutSegment() === "trade";
+  const query = useSearchParams();
+  const claimed = useRef(false);
+  const [pressedAt, setPressedAt] = useState<bigint>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: claimed once, on arrival
+  useEffect(() => {
+    if (claimed.current) return;
+    claimed.current = true;
+    const selection = trade ? parseTicketSelection(query) : undefined;
+    setPressedAt(selection?.tab === "seat" ? claimPress(card, selection) : undefined);
+  }, []);
+  return [pressedAt, () => setPressedAt(undefined)];
+}
+
+function CardForViewer({
+  card,
+  viewer,
+  restoring,
+  pressedAt,
+  onPressUsed,
+}: {
+  card: string;
+  viewer?: Address;
+  restoring: boolean;
+  pressedAt?: bigint;
+  onPressUsed: () => void;
+}) {
   const trade = useSelectedLayoutSegment() === "trade";
   const query = useSearchParams();
   const router = useRouter();
@@ -267,6 +302,8 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
         <OwnedCard
           checkingTicket={trade && (!lastTrade.current || !checkedForTicket)}
           selection={trade ? parseTicketSelection(query) : undefined}
+          pressedAt={pressedAt}
+          onPressUsed={onPressUsed}
           reveal={loaded.reveal}
           resume={loaded.resume}
           borrowable={loaded.borrowable}

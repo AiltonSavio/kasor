@@ -38,6 +38,7 @@ import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
+import type { SeatTarget } from "@/lib/packSplit/types";
 import type { Market, Network, PmPick } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
@@ -106,7 +107,7 @@ export type PredictionChoice = ChoiceBase & {
 };
 
 /** Ticket 77: the Loan pays for a Pack Split seat, its principal the seat's price. */
-export type SeatChoice = ChoiceBase & { seat: { split: string; answer: number }; label: string };
+export type SeatChoice = ChoiceBase & { seat: SeatTarget; label: string };
 
 export type TicketChoice = PerpChoice | PredictionChoice | (ChoiceBase & { pm: PmPick }) | SeatChoice;
 

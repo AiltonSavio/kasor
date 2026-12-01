@@ -21,3 +21,13 @@ describe("waitActions after a Loan paid out without its trade", () => {
     ]);
   });
 });
+
+describe("waitActions after a Loan paid out for a new split that was not opened (ticket 77)", () => {
+  it("offers opening the split again, Repay and Not now", () => {
+    expect(waitActions(failedAfterLoan, { betRetry: false, seatRetry: true, canContinue: false })).toEqual([
+      "retry-seat",
+      "repay",
+      "not-now",
+    ]);
+  });
+});

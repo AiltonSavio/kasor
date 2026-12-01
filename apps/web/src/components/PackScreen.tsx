@@ -10,10 +10,10 @@ import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
 import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
-import { RipButtons } from "./RipButtons";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
 import { PacksSkeleton } from "./Skeletons";
+import { SplitCard } from "./SplitCard";
 
 export type PackScreenProps = {
   /** The packs the chosen chip shows; undefined while the list loads. */
@@ -90,8 +90,16 @@ export function PackScreen(p: PackScreenProps) {
               <PackFacts pack={pack} />
               <PackBorrow pack={pack} />
               <RipRefusal error={p.error} offer={p.offer} />
-              <RipButtons pack={pack} rip={p.rip} />
+              <Button
+                variant="primary"
+                className="rip"
+                disabled={p.rip.disabled}
+                onClick={() => p.rip.onRip(pack)}
+              >
+                {p.rip.label}
+              </Button>
               {p.rip.hint}
+              <SplitCard pack={pack} />
             </div>
             <PackTabs pack={pack} key={`tabs-${pack.code}`} />
           </>
