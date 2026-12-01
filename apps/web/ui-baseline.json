@@ -156,6 +156,10 @@
       "path": "/dev/screens/pack-page-offer"
     },
     {
+      "name": "pouches",
+      "path": "/dev/screens/pouches"
+    },
+    {
       "name": "guide-1",
       "path": "/dev/guide/1",
       "waitFor": "html[data-guide-ready] dialog.story[open]"

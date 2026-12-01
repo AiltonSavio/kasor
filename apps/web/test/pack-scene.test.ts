@@ -2,8 +2,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { PACK_ART_PRICES, packArtFor, SCENE_CATEGORIES } from "../src/lib/packArt";
+import { PACK_SCENES, packArtFor, SCENE_CATEGORIES } from "../src/lib/packArt";
+import { MIXED_NAMES, PACK_NAMES } from "../src/lib/packNames";
 import { CATEGORIES, listableMachines, MIXED, type Pack } from "../src/lib/packs";
+import { POUCH_PRICES } from "../src/lib/pouches";
 import { checkedInFranchise } from "../src/server/packCoreVerdicts";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
@@ -16,7 +18,7 @@ const LISTED = {
   mainnet: listableMachines(mainnet, "mainnet", (code) => checkedInFranchise("mainnet", code)),
 };
 
-/** The categories that have a scene for each pack (ticket 73); sports and the rest follow in tickets 74 and 75. */
+/** The categories that have a scene for each pack (ticket 73). */
 const CARD_GAMES = ["pokemon", "onepiece", "riftbound", "mixed"];
 
 /** Every Pokémon price Kasor can list on devnet or mainnet (ticket 70). */
@@ -86,7 +88,7 @@ describe("the engraved scenes in the oval (round 29)", () => {
   it("have a pouch for every scene category at every price with art", () => {
     for (const id of SCENE_CATEGORIES) {
       expect(labelOf(id), id).toBeDefined();
-      for (const price of PACK_ART_PRICES) {
+      for (const price of POUCH_PRICES) {
         const src = packArtFor({ price, category: labelOf(id) });
         expect(src).toBe(`/packs/scene/${id}-${price}.webp`);
         expect(existsSync(join(__dirname, "..", "public", src)), src).toBe(true);
@@ -95,8 +97,8 @@ describe("the engraved scenes in the oval (round 29)", () => {
   });
 
   it("wear the pouch of the nearest price at or below, like every pack", () => {
-    expect(packArtFor({ price: 2500, category: "One Piece" })).toBe("/packs/scene/onepiece-1000.webp");
-    expect(packArtFor({ price: 75, category: "Pokémon" })).toBe("/packs/scene/pokemon-50.webp");
+    expect(packArtFor({ price: 4000, category: "One Piece" })).toBe("/packs/scene/onepiece-2500.webp");
+    expect(packArtFor({ price: 150, category: "Pokémon" })).toBe("/packs/scene/pokemon-100.webp");
     expect(packArtFor({ price: 10, category: "Baseball" })).toBe("/packs/scene/baseball-25.webp");
   });
 
@@ -112,12 +114,29 @@ describe("the engraved scenes in the oval (round 29)", () => {
     }
   });
 
-  it("print each Pokémon scene in the pouch whose ink the pack's lettering uses", async () => {
-    for (const price of POKEMON_PRICES) {
-      const scene = await foilOf(join(__dirname, "..", "public", packArtFor({ price, category: "Pokémon" })));
-      const pouch = await foilOf(join(__dirname, "..", "public", packArtFor({ price })));
+  it("print every scene in the pouch whose ink the pack's lettering uses", async () => {
+    const foil = (src: string) => foilOf(join(__dirname, "..", "public", src));
+    const pouches = new Map(
+      await Promise.all(
+        POUCH_PRICES.map(async (price) => [price, await foil(packArtFor({ price }))] as const),
+      ),
+    );
+    const scenes = await Promise.all(
+      SCENE_CATEGORIES.flatMap((id) =>
+        POUCH_PRICES.map(async (price) => ({
+          id,
+          price,
+          scene: await foil(packArtFor({ price, category: labelOf(id) })),
+        })),
+      ),
+    );
+    for (const { id, price, scene } of scenes) {
+      const pouch = pouches.get(price) ?? [];
       scene.forEach((channel, i) => {
-        expect(Math.abs(channel - (pouch[i] ?? 0)), `$${price}: ${scene} against ${pouch}`).toBeLessThan(8);
+        expect(
+          Math.abs(channel - (pouch[i] ?? 0)),
+          `${id} $${price}: ${scene} against ${pouch}`,
+        ).toBeLessThan(8);
       });
     }
   });
@@ -139,18 +158,29 @@ describe("a scene for every card-game pack (ticket 73)", () => {
     }
   });
 
+  it("gives every listed pack the scene its name names, and names only packs that exist", () => {
+    const names = new Set([...Object.values(PACK_NAMES), ...Object.values(MIXED_NAMES)]);
+    for (const name of Object.keys(PACK_SCENES)) expect(names.has(name), name).toBe(true);
+    for (const p of [...LISTED.devnet, ...LISTED.mainnet].filter((p) => CARD_GAMES.includes(p.category.id)))
+      expect(PACK_SCENES[p.name], `${p.code} (${p.name})`).toBeDefined();
+  });
+
   it("gives two packs with one name on different networks one scene", () => {
-    const pack = (list: Pack[], code: string) => list.find((p) => p.code === code) as Pack;
+    const pack = (list: Pack[], code: string): Pack => {
+      const found = list.find((p) => p.code === code);
+      if (!found) throw new Error(`${code} is not in the saved machine list`);
+      return found;
+    };
     expect(artOf(pack(LISTED.devnet, "eipokemon_100"))).toBe(artOf(pack(LISTED.mainnet, "pokemon_100")));
     expect(artOf(pack(LISTED.devnet, "eiriftbound_50"))).toBe(artOf(pack(LISTED.mainnet, "riftbound_50")));
   });
 
   it("keeps the category's scene at the nearest price for a pack the name table does not know", () => {
-    expect(packArtFor({ name: "One Piece Pack", price: 2500, category: "One Piece" })).toBe(
-      "/packs/scene/onepiece-1000.webp",
+    expect(packArtFor({ name: "One Piece Pack", price: 4000, category: "One Piece" })).toBe(
+      "/packs/scene/onepiece-2500.webp",
     );
-    expect(packArtFor({ name: "Riftbound Pack", price: 75, category: "Riftbound" })).toBe(
-      "/packs/scene/riftbound-50.webp",
+    expect(packArtFor({ name: "Riftbound Pack", price: 150, category: "Riftbound" })).toBe(
+      "/packs/scene/riftbound-100.webp",
     );
   });
 

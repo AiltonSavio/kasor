@@ -12,10 +12,10 @@ import { RevealScreen } from "@/components/RevealScreen";
 import { type FrameStats, preloadRip3D, Rip3D, type RipCard } from "@/components/rip3d/Rip3D";
 import type { Reveal } from "@/lib/flow";
 import { accentFor } from "@/lib/packs";
+import { POUCH_PRICES } from "@/lib/pouches";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { ripDetails } from "@/lib/ripDetails";
 
-const PRICES = [25, 50, 100, 250, 1000];
 const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc";
 
 function Dev() {
@@ -120,7 +120,7 @@ function Dev() {
     <>
       {showBar ? (
         <div className="rip3d-dev-bar">
-          {PRICES.map((p) => (
+          {POUCH_PRICES.map((p) => (
             <button key={p} type="button" aria-pressed={p === price} onClick={() => setPrice(p)}>
               ${p}
             </button>
