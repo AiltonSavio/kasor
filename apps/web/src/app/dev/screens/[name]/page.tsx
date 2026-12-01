@@ -186,7 +186,6 @@ const PM_MARKETS = [
     12 * 3600,
   ),
   pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
-  pmMarket("fixture-plain", "Will the first finalized slot after close be even?", 32000),
 ];
 
 function PmTicketFixture({
