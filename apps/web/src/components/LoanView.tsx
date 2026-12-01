@@ -456,21 +456,16 @@ export function LoanView({
    * on Phoenix, or by a liquidation) only has its USDC moved. Each step is saved as it lands, so Try again resumes.
    */
   const runClose = () => {
-    if (
-      !wallet ||
-      !trade ||
-      !ref ||
-      action.wait ||
-      trade.simulated ||
-      trade.phoenix?.owner !== wallet.address
-    )
-      return;
-    const left = trade.phoenix.left === undefined ? undefined : BigInt(trade.phoenix.left);
+    if (!wallet || !trade || !ref || action.wait || trade.simulated || !ownsTrade) return;
+    const left = trade.phoenix?.left === undefined ? undefined : BigInt(trade.phoenix.left);
+    // Until the chain says what came back: what is left on Phoenix, or the collateral and the trade's profit or loss.
+    const expected = left ?? trade.collateral + (mark?.pnl ?? 0n);
     void action.begin({
       run: "close",
-      amount: formatUsdc(left ?? mark?.value ?? trade.collateral),
+      amount: formatUsdc(expected > 0n ? expected : 0n),
       walletName: wallet.name,
-      describe: (e) => sendAndConfirmFailure(e) ?? describeError(e),
+      describe: (e) =>
+        e instanceof CloseOutcome ? e.message : (sendAndConfirmFailure(e) ?? describeError(e)),
       work: async (report) => {
         const current = loadTrade(ref) ?? trade;
         if (current.status === "closed") report.step(1);
@@ -485,7 +480,8 @@ export function LoanView({
             amount: report.amount,
           }),
         );
-        if (!outcome.ok) throw outcome.maybe ? new RunStopped(outcome.message) : new Error(outcome.message);
+        if (!outcome.ok)
+          throw outcome.maybe ? new CloseMaybeLanded(outcome.message) : new CloseOutcome(outcome.message);
       },
       finish: () => {
         const saved = loadTrade(ref);
@@ -506,7 +502,7 @@ export function LoanView({
         balance={balance}
         canAct={ownsTrade}
         busy={busy !== undefined || !!action.wait}
-        onClose={runClose}
+        onAct={runClose}
       />
     ) : undefined;
 
@@ -1007,6 +1003,17 @@ export function LoanView({
       {saleDialog}
     </>
   );
+}
+
+/** Why a Close trade stopped, in closePhoenixTrade's own words; Try again resumes where the trade stands. */
+class CloseOutcome extends Error {}
+
+/** A close or move whose transaction may have landed: the wait does not say it failed, and offers no Try again. */
+class CloseMaybeLanded extends SendMaybeLanded {
+  constructor(message: string) {
+    super();
+    this.message = message;
+  }
 }
 
 /** What the wait says when a Repay or Give up finds the Loan already closed. */

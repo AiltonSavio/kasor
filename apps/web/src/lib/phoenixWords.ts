@@ -29,34 +29,42 @@ export const TRADE_STAYS_LINE =
   "If the Loan is not repaid by then and the Card is sold, your trade stays open on Phoenix and stays yours.";
 
 /**
- * What the Loan says about a real Phoenix trade (ticket 69), with `move` when some of the trade's USDC is still on Phoenix and
- * can be moved to the wallet. `owed` is the open Loan's balance (none once the Loan has closed), `balance` the wallet's USDC
- * when read. Undefined for practice.
+ * What the Loan says about a real Phoenix trade (ticket 69), with `action`, the label of the one thing the Player can do with
+ * it: Close trade while it is open, or move its USDC to the wallet while some is on Phoenix. `owed` is the open Loan's
+ * balance (none once the Loan has closed), `balance` the wallet's USDC when read. Undefined for practice.
  */
 export function phoenixLoanLines(
   trade: SimulatedTrade,
   wallet: { owed?: bigint; balance?: bigint },
-): { text: string; move?: bigint } | undefined {
+): { text: string; action?: string } | undefined {
   const phoenix = trade.phoenix;
   if (trade.simulated || !phoenix) return undefined;
   if (trade.status !== "closed") {
-    return {
-      text:
-        wallet.owed === undefined
-          ? "Your trade is still open on Phoenix, and it is yours."
-          : TRADE_STAYS_LINE,
-    };
+    const text =
+      wallet.owed === undefined ? "Your trade is still open on Phoenix, and it is yours." : TRADE_STAYS_LINE;
+    return trade.status === "open" ? { text, action: "Close trade" } : { text };
   }
   const left = phoenix.left === undefined ? 0n : BigInt(phoenix.left);
-  const move = left > 0n ? { move: left } : {};
+  const moveLeft = left > 0n ? { action: `Move ${formatUsdc(left)} to your wallet` } : {};
   if (phoenix.liquidated) {
     const at =
       trade.exitPrice === undefined ? "" : ` when ${trade.market} reached ${formatUsdc(trade.exitPrice)}`;
-    return { text: `Phoenix liquidated your trade${at}: the position is gone.`, ...move };
+    return { text: `Phoenix liquidated your position${at}, so there is nothing left to close.`, ...moveLeft };
+  }
+  if (phoenix.sent) {
+    return {
+      text: "Your trade is closed. Its USDC may already be in your wallet: check it before moving it again.",
+      action: "Move it to your wallet",
+    };
   }
   if (left > 0n)
-    return { text: `Your trade is closed. ${formatUsdc(left)} of it is still on Phoenix.`, move: left };
-  if (phoenix.returned === undefined) return { text: "Your trade is closed on Phoenix." };
+    return { text: `Your trade is closed. ${formatUsdc(left)} of it is still on Phoenix.`, ...moveLeft };
+  if (phoenix.returned === undefined) {
+    // Closed here but not moved yet (Phoenix had not shown the close); closed on Phoenix itself, nothing of it is left there.
+    return phoenix.close
+      ? { text: "Your trade is closed. Its USDC is still on Phoenix.", action: "Move it to your wallet" }
+      : { text: "Your trade is closed on Phoenix." };
+  }
   const back = `${formatUsdc(BigInt(phoenix.returned))} came back to your wallet.`;
   if (wallet.owed === undefined || wallet.balance === undefined || wallet.balance >= wallet.owed)
     return { text: back };

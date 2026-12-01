@@ -304,9 +304,9 @@ type FillAnswer = {
 /**
  * The newest fill in `market` that left the main account's position at zero, from
  * `GET /v1/users/{wallet}/trades_v2?trader_pda_index=0&market_symbol={market}` (newest first). Undefined when there is none,
- * or Phoenix's history does not know the wallet.
+ * or Phoenix's history does not know the wallet. With `after` (ms), a fill before it is an earlier position's and is ignored.
  */
-export function phoenixLastFill(body: unknown, market: MarketKey): PhoenixFill | undefined {
+export function phoenixLastFill(body: unknown, market: MarketKey, after = 0): PhoenixFill | undefined {
   const fills = (body as { data?: FillAnswer[] })?.data;
   if (!Array.isArray(fills)) return undefined;
   const last = fills.find(
@@ -315,13 +315,15 @@ export function phoenixLastFill(body: unknown, market: MarketKey): PhoenixFill |
   if (!last) return undefined;
   const price = Number(last.price);
   if (!Number.isFinite(price) || price <= 0) return undefined;
+  const at = Date.parse(String(last.timestamp));
+  if (!(at >= after)) return undefined;
   return {
     signature: String(last.signature),
     // Phoenix writes prices as floats ("71.60000000000001"): rounded to the micro-dollar.
     price: BigInt(Math.round(price * 1_000_000)),
     // "adl" (auto-deleveraging) closes a position in profit: not a liquidation.
     liquidated: last.tradeType === "liquidation",
-    at: Date.parse(String(last.timestamp)),
+    at,
   };
 }
 

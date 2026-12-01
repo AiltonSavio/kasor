@@ -242,6 +242,7 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
       received: async (signature) => (signature === "withdraw-signature" ? 34_120_000n : undefined),
       save: (trade) => saved.push(trade),
       wait: async () => {},
+      now: () => 1_000_000,
       step: (i) => steps.push(i),
       amount: (text) => amounts.push(text),
       ...rest,
@@ -337,6 +338,70 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
   it("waits for Phoenix to show the close before it works out the withdraw", async () => {
     const t = deps({ states: [holding, holding, afterClose()] });
     expect(await closePhoenixTrade(open, t.deps)).toEqual({ ok: true, returned: 34_120_000n });
+  });
+
+  it("review fix: one empty read of a lagging Phoenix node at the tap does not end a trade that is still open", async () => {
+    // The first read misses the position; the next ones show it, so the close goes ahead.
+    const t = deps({ states: [afterClose(0), holding, holding, afterClose()] });
+    expect(await closePhoenixTrade(open, t.deps)).toEqual({ ok: true, returned: 34_120_000n });
+    expect(t.signed).toHaveLength(2);
+  });
+
+  it("review fix: a confirmed close Phoenix does not show yet ticks the close and leaves the USDC to move on Try again", async () => {
+    const t = deps({ states: [holding] });
+    const outcome = await closePhoenixTrade(open, t.deps);
+    expect(t.steps).toEqual([1]);
+    expect(outcome).toEqual({
+      ok: false,
+      maybe: false,
+      message:
+        "Your trade is closed. Phoenix does not show it yet: try again in a moment to move its USDC to your wallet.",
+    });
+    expect(t.saved.at(-1)).toMatchObject({ status: "closed", phoenix: { close: "close-signature" } });
+  });
+
+  it("review fix: after a move that may have landed, a tap within a minute and a half sends nothing", async () => {
+    const first = deps({
+      states: [holding, afterClose()],
+      sends: ["close-signature", new ConfirmationUnknown("lost")],
+    });
+    expect(await closePhoenixTrade(open, first.deps)).toEqual({
+      ok: false,
+      maybe: true,
+      message:
+        "Your trade is closed. We could not confirm the move of $34.12 to your wallet: it may have gone through. Check your wallet before moving it again.",
+    });
+    const unsure = first.saved.at(-1);
+    expect(unsure).toMatchObject({ phoenix: { sent: { amount: "34120000", at: 1_000_000 } } });
+    expect(unsure?.phoenix?.left).toBeUndefined();
+    if (!unsure) throw new Error("not saved");
+
+    const soon = deps({ states: [afterClose()], now: () => 1_060_000 });
+    expect(await closePhoenixTrade(unsure, soon.deps)).toEqual({
+      ok: false,
+      maybe: true,
+      message: "Your last move may still reach your wallet. Wait a minute, then try again.",
+    });
+    expect(soon.signed).toHaveLength(0);
+  });
+
+  it("review fix: once Phoenix shows nothing left after a move that may have landed, that move is what came back", async () => {
+    const unsure: SimulatedTrade = {
+      ...open,
+      status: "closed",
+      exitPrice: 72_970_000n,
+      phoenix: {
+        owner: ana,
+        collateralBefore: "0",
+        close: "close-signature",
+        sent: { amount: "34120000", at: 1_000_000 },
+      },
+    };
+    const later = deps({ states: [afterClose(0)], now: () => 1_200_000 });
+    expect(await closePhoenixTrade(unsure, later.deps)).toEqual({ ok: true, returned: 34_120_000n });
+    expect(later.signed).toHaveLength(0);
+    expect(later.saved.at(-1)?.phoenix).toMatchObject({ returned: "34120000" });
+    expect(later.saved.at(-1)?.phoenix?.sent).toBeUndefined();
   });
 
   it("a position Phoenix liquidated before the tap places no order: the trade reads liquidated, nothing to withdraw", async () => {

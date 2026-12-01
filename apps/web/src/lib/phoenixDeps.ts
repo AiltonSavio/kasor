@@ -39,6 +39,8 @@ export async function fetchPhoenixFills(wallet: string, market: MarketKey): Prom
 export const fetchPhoenixMarkPrice = async (market: MarketKey) =>
   parsePhoenixMarkPrice(await phoenixJson(`/v1/market/${market}/mark-price`));
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** The close of a real trade (ticket 69): Phoenix's API, the RPC, and the Player's wallet, already watched by the wait. */
 export function phoenixCloseDeps(
   wallet: AppWallet,
@@ -52,8 +54,17 @@ export function phoenixCloseDeps(
     sign: async (instructions) =>
       wallet.signTransaction(await unsignedTransaction(address(wallet.address), instructions)),
     send: (signed) => sendAndConfirm(signed),
-    received: (signature, owner) => readWalletPayout(signature, owner),
-    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    // What reached the wallet is read from the withdraw's own transaction: a node may not serve it at once.
+    received: async (signature, owner) => {
+      for (let read = 0; read < 3; read++) {
+        const amount = await readWalletPayout(signature, owner);
+        if (amount !== undefined) return amount;
+        await sleep(1_000);
+      }
+      return undefined;
+    },
+    wait: sleep,
+    now: Date.now,
     ...wait,
   };
 }

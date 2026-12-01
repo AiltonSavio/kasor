@@ -202,7 +202,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
         balance={phoenixState === "short" ? 21_500_000n : 40_000_000n}
         canAct
         busy={false}
-        onClose={() => {}}
+        onAct={() => {}}
       />
     );
     if (phoenixState === "sold") {

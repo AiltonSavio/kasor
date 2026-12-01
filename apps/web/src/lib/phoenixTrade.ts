@@ -20,6 +20,7 @@ import {
   phoenixSendRegisterRequest,
   phoenixShare,
 } from "./phoenix";
+import { EMPTY_READS_TO_CLOSE } from "./phoenixFollow";
 import { closeTrade, type SimulatedTrade } from "./trade";
 
 export type PhoenixTradeDeps = {
@@ -146,7 +147,7 @@ export type PhoenixCloseDeps = {
   exchange: () => Promise<unknown>;
   /** Phoenix's mark price in USD micro-units. */
   markPrice: (market: MarketKey) => Promise<bigint>;
-  /** `GET /v1/users/{wallet}/trades_v2` for the market; `{ error }` when Phoenix's history does not know the wallet. */
+  /** The wallet's fills in the market (`trades_v2`), newest first. */
   fills: (wallet: Address, market: MarketKey) => Promise<unknown>;
   /** The Player's wallet signs a transaction of these instructions. */
   sign: (instructions: Instruction[]) => Promise<Uint8Array>;
@@ -154,29 +155,29 @@ export type PhoenixCloseDeps = {
   send: (signed: Uint8Array) => Promise<string>;
   /** What the wallet's USDC rose by in a confirmed transaction; undefined when it cannot be read. */
   received: (signature: string, wallet: Address) => Promise<bigint | undefined>;
+  /** The builders (phoenixClose.ts, loaded on demand: Rise is heavy). */
+  builders?: typeof import("./phoenixClose");
   /** Keeps the trade as it now stands: the Card follows it even if the run stops later. */
   save: (trade: SimulatedTrade) => void;
-  /** Between reads while Phoenix catches up with the close. */
+  /** Between reads of Phoenix while it catches up with the chain. */
   wait: (ms: number) => Promise<void>;
+  now: () => number;
   /** The wait screen: step 1 (the USDC back to the wallet) once the trade is closed. */
   step?: (i: number) => void;
   /** The figure that came back, once the chain says so: "$34.12". */
   amount?: (text: string) => void;
-  /** True while the wallet is asked to approve, false once it has signed. */
-  approving?: (asked: boolean) => void;
-  /** The builders (phoenixClose.ts, loaded on demand). */
-  close?: typeof import("./phoenixClose").phoenixCloseInstructions;
-  withdraw?: typeof import("./phoenixClose").phoenixWithdrawInstructions;
 };
 
 export type PhoenixCloseOutcome =
   /** `returned`: what reached the wallet (0 when nothing was left of the trade). */
   | { ok: true; returned: bigint }
-  /** `maybe`: a transaction may have landed, so it is not offered again as not made. */
+  /** `maybe`: a transaction may have landed, so the run does not say it failed. */
   | { ok: false; maybe: boolean; message: string };
 
-/** Reads of Phoenix, 1.5 s apart, before a confirmed close that Phoenix does not show yet is left to the Card. */
+/** Reads of Phoenix, 1.5 s apart, before a confirmed close that Phoenix does not show yet is left to Try again. */
 const CLOSE_READS = 6;
+/** A withdraw whose answer was lost has landed or expired by then (a blockhash lives about a minute). */
+const SENT_SETTLES_MS = 90_000;
 
 /**
  * Close trade (ticket 69). The Player signs a reduce-only order that closes the whole position in the Loan's market, then a
@@ -189,55 +190,53 @@ export async function closePhoenixTrade(
 ): Promise<PhoenixCloseOutcome> {
   const phoenix = trade.phoenix;
   if (trade.simulated || !phoenix) throw new Error("Only a Phoenix trade closes on Phoenix");
-  const wallet = address(phoenix.owner);
+  const owner = phoenix.owner;
+  const wallet = address(owner);
   const market = trade.market as MarketKey;
-  const sign = async (instructions: Instruction[]) => {
-    deps.approving?.(true);
-    try {
-      return await deps.sign(instructions);
-    } finally {
-      deps.approving?.(false);
-    }
+  const builders = deps.builders ?? (await import("./phoenixClose"));
+  const save = (next: SimulatedTrade) => {
+    current = next;
+    deps.save(next);
   };
-  const builders = async () =>
-    deps.close && deps.withdraw
-      ? { close: deps.close, withdraw: deps.withdraw }
-      : {
-          close: (await import("./phoenixClose")).phoenixCloseInstructions,
-          withdraw: (await import("./phoenixClose")).phoenixWithdrawInstructions,
-        };
-  /** The fill that ended this trade's position; one from before the trade filled is an earlier position's. */
-  const lastFill = async () => {
+  const withPhoenix = (fields: Partial<NonNullable<SimulatedTrade["phoenix"]>>): SimulatedTrade => ({
+    ...current,
+    phoenix: { ...current.phoenix, ...fields, owner },
+  });
+  const readUntil = async (done: (state: unknown) => boolean, reads: number) => {
+    let state = await deps.traderState(wallet);
+    for (let read = 1; !done(state) && read < reads; read++) {
+      await deps.wait(1_500);
+      state = await deps.traderState(wallet);
+    }
+    return state;
+  };
+  const endingFill = async () => {
     try {
-      const fill = phoenixLastFill(await deps.fills(wallet, market), market);
-      return fill && fill.at >= (trade.filledAt ?? 0) ? fill : undefined;
+      return phoenixLastFill(await deps.fills(wallet, market), market, trade.filledAt);
     } catch {
       return undefined;
     }
   };
 
   let current = trade;
-  let state = await deps.traderState(wallet);
+  let state: unknown;
   if (current.status !== "closed") {
+    // A lagging Phoenix node can answer an empty account: the position is gone only when several reads in a row say so.
+    state = await readUntil((s) => phoenixPosition(s, market) !== undefined, EMPTY_READS_TO_CLOSE);
     const position = phoenixPosition(state, market);
     if (!position) {
-      // Gone before the tap: closed on Phoenix, or liquidated. Nothing to sell; its USDC, if any, still comes back.
-      const fill = await lastFill();
-      current = endedTrade(current, fill?.price ?? (await deps.markPrice(market)), fill?.liquidated ?? false);
-      deps.save(current);
+      // Closed on Phoenix, or liquidated, before the tap: nothing to sell; its USDC, if any, still comes back.
+      const fill = await endingFill();
+      save(endedTrade(current, fill?.price ?? (await deps.markPrice(market)), fill?.liquidated ?? false));
     } else {
       const price = await deps.markPrice(market);
       let signature: string;
       try {
-        const { close } = await builders();
-        const instructions = await close(parsePhoenixExchange(await deps.exchange()), {
-          wallet,
-          market,
-          side: position.side,
-          lots: position.lots,
-          price,
-        });
-        signature = await deps.send(await sign(instructions));
+        const instructions = await builders.phoenixCloseInstructions(
+          parsePhoenixExchange(await deps.exchange()),
+          { wallet, market, side: position.side, lots: position.lots, price },
+        );
+        signature = await deps.send(await deps.sign(instructions));
       } catch (e) {
         if (mayHaveLanded(e)) {
           return {
@@ -253,69 +252,78 @@ export async function closePhoenixTrade(
           message: "The trade was not closed on Phoenix. It is still open. Try again.",
         };
       }
-      // Confirmed: the order filled all of its lots. Phoenix's API can lag the chain by a read or two.
-      for (let read = 1; phoenixPosition(state, market) && read <= CLOSE_READS; read++) {
-        await deps.wait(1_500);
-        state = await deps.traderState(wallet);
-      }
-      const fill = await lastFill();
-      current = {
+      // Confirmed: the reduce-only order filled all its lots, so the trade is closed whatever Phoenix's API says yet.
+      deps.step?.(1);
+      state = await readUntil((s) => phoenixPosition(s, market) === undefined, CLOSE_READS);
+      const fill = await endingFill();
+      save({
         ...endedTrade(current, fill?.signature === signature ? fill.price : price, false),
         phoenix: { ...phoenix, close: signature },
-      };
-      deps.save(current);
+      });
       if (phoenixPosition(state, market)) {
         return {
           ok: false,
-          maybe: true,
+          maybe: false,
           message:
             "Your trade is closed. Phoenix does not show it yet: try again in a moment to move its USDC to your wallet.",
         };
       }
+      return withdrawShare(state);
     }
   }
   deps.step?.(1);
-
-  const share = phoenixShare(state, BigInt(current.phoenix?.collateralBefore ?? "0"));
-  if (share === 0n) {
-    current = {
-      ...current,
-      phoenix: { ...current.phoenix, owner: phoenix.owner, returned: "0", left: undefined },
-    };
-    deps.save(current);
-    return { ok: true, returned: 0n };
-  }
-  const stillThere = (maybe: boolean): PhoenixCloseOutcome => {
-    current = { ...current, phoenix: { ...current.phoenix, owner: phoenix.owner, left: share.toString() } };
-    deps.save(current);
+  const sent = current.phoenix?.sent;
+  if (sent && deps.now() - sent.at < SENT_SETTLES_MS) {
     return {
       ok: false,
-      maybe,
-      message: maybe
-        ? `Your trade is closed. We could not confirm the move of ${formatUsdc(share)} to your wallet: it may have gone through. Check your wallet before trying again.`
-        : `Your trade is closed. ${formatUsdc(share)} is still on Phoenix: try again to move it to your wallet.`,
+      maybe: true,
+      message: "Your last move may still reach your wallet. Wait a minute, then try again.",
     };
-  };
-  let withdrawSignature: string;
-  try {
-    const { withdraw } = await builders();
-    const instructions = await withdraw(parsePhoenixExchange(await deps.exchange()), {
-      wallet,
-      amount: share,
-    });
-    withdrawSignature = await deps.send(await sign(instructions));
-  } catch (e) {
-    return stillThere(mayHaveLanded(e));
   }
-  const returned = (await deps.received(withdrawSignature, wallet)) ?? share;
-  const { left: _left, ...rest } = current.phoenix ?? { owner: phoenix.owner };
-  current = {
-    ...current,
-    phoenix: { ...rest, owner: phoenix.owner, returned: returned.toString(), withdraw: withdrawSignature },
-  };
-  deps.save(current);
-  deps.amount?.(formatUsdc(returned));
-  return { ok: true, returned };
+  return withdrawShare(state ?? (await deps.traderState(wallet)));
+
+  async function withdrawShare(read: unknown): Promise<PhoenixCloseOutcome> {
+    const share = phoenixShare(read, BigInt(current.phoenix?.collateralBefore ?? "0"));
+    const earlier = current.phoenix?.sent;
+    if (share === 0n) {
+      // Nothing of the trade is left on Phoenix: an earlier move whose answer was lost landed, or nothing was left.
+      const returned = earlier ? BigInt(earlier.amount) : 0n;
+      save(withPhoenix({ returned: returned.toString(), left: undefined, sent: undefined }));
+      return { ok: true, returned };
+    }
+    let signature: string;
+    try {
+      const instructions = await builders.phoenixWithdrawInstructions(
+        parsePhoenixExchange(await deps.exchange()),
+        {
+          wallet,
+          amount: share,
+        },
+      );
+      signature = await deps.send(await deps.sign(instructions));
+    } catch (e) {
+      if (mayHaveLanded(e)) {
+        save(withPhoenix({ left: undefined, sent: { amount: share.toString(), at: deps.now() } }));
+        return {
+          ok: false,
+          maybe: true,
+          message: `Your trade is closed. We could not confirm the move of ${formatUsdc(share)} to your wallet: it may have gone through. Check your wallet before moving it again.`,
+        };
+      }
+      save(withPhoenix({ left: share.toString(), sent: undefined }));
+      return {
+        ok: false,
+        maybe: false,
+        message: `Your trade is closed. ${formatUsdc(share)} is still on Phoenix: try again to move it to your wallet.`,
+      };
+    }
+    const returned = (await deps.received(signature, wallet)) ?? share;
+    save(
+      withPhoenix({ returned: returned.toString(), withdraw: signature, left: undefined, sent: undefined }),
+    );
+    deps.amount?.(formatUsdc(returned));
+    return { ok: true, returned };
+  }
 }
 
 /** The trade closed at `price`; `liquidated` when Phoenix took it. */

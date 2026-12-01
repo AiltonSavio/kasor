@@ -200,13 +200,7 @@ describe("ticket 69: the Phoenix trade on the Loan", () => {
   const panel = (trade: SimulatedTrade, canAct = true) =>
     text(
       renderToStaticMarkup(
-        <PhoenixTradePanel
-          trade={trade}
-          owed={30_300_000n}
-          canAct={canAct}
-          busy={false}
-          onClose={() => {}}
-        />,
+        <PhoenixTradePanel trade={trade} owed={30_300_000n} canAct={canAct} busy={false} onAct={() => {}} />,
       ),
     );
   const ended = (
@@ -231,7 +225,9 @@ describe("ticket 69: the Phoenix trade on the Loan", () => {
 
   it("a liquidated trade says so in one sentence and offers no Close trade", () => {
     const shown = panel(ended({ liquidated: true, returned: "0" }, 47_550_000n));
-    expect(shown.trim()).toBe("Phoenix liquidated your trade when SOL reached $47.55: the position is gone.");
+    expect(shown.trim()).toBe(
+      "Phoenix liquidated your position when SOL reached $47.55, so there is nothing left to close.",
+    );
   });
 
   it("a closed trade with USDC still on Phoenix offers to move it, not to close again", () => {

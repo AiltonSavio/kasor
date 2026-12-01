@@ -56,6 +56,7 @@ describe("phoenixLoanLines", () => {
   it("while the trade is open: it stays the Player's if the Card is sold at the repay date", () => {
     expect(phoenixLoanLines(open, { owed: 30_300_000n })).toEqual({
       text: "If the Loan is not repaid by then and the Card is sold, your trade stays open on Phoenix and stays yours.",
+      action: "Close trade",
     });
   });
 
@@ -78,7 +79,28 @@ describe("phoenixLoanLines", () => {
   it("a trade closed with its USDC still on Phoenix offers to move it", () => {
     expect(phoenixLoanLines(closed({ left: "34120000" }), { owed: 30_300_000n })).toEqual({
       text: "Your trade is closed. $34.12 of it is still on Phoenix.",
-      move: 34_120_000n,
+      action: "Move $34.12 to your wallet",
+    });
+  });
+
+  it("review fix: a close Phoenix did not show in time leaves its USDC to move, amount not known yet", () => {
+    expect(phoenixLoanLines(closed({ close: "close-signature" }), { owed: 30_300_000n })).toEqual({
+      text: "Your trade is closed. Its USDC is still on Phoenix.",
+      action: "Move it to your wallet",
+    });
+  });
+
+  it("review fix: after a move that may have landed, it says to check the wallet before moving again", () => {
+    const unsure = closed({ close: "close-signature", sent: { amount: "34120000", at: 1 } });
+    expect(phoenixLoanLines(unsure, { owed: 30_300_000n })).toEqual({
+      text: "Your trade is closed. Its USDC may already be in your wallet: check it before moving it again.",
+      action: "Move it to your wallet",
+    });
+  });
+
+  it("a trade closed on Phoenix itself, with nothing of it left there, needs nothing", () => {
+    expect(phoenixLoanLines(closed({}), { owed: 30_300_000n })).toEqual({
+      text: "Your trade is closed on Phoenix.",
     });
   });
 
@@ -86,13 +108,14 @@ describe("phoenixLoanLines", () => {
     expect(
       phoenixLoanLines(closed({ liquidated: true, returned: "0" }, 47_550_000n), { owed: 30_300_000n }),
     ).toEqual({
-      text: "Phoenix liquidated your trade when SOL reached $47.55: the position is gone.",
+      text: "Phoenix liquidated your position when SOL reached $47.55, so there is nothing left to close.",
     });
   });
 
   it("once the Loan has closed (the Card sold at the repay date), an open trade is still the Player's", () => {
     expect(phoenixLoanLines(open, {})).toEqual({
       text: "Your trade is still open on Phoenix, and it is yours.",
+      action: "Close trade",
     });
     expect(phoenixLoanLines(closed({ returned: "21500000" }), { balance: 21_500_000n })).toEqual({
       text: "$21.50 came back to your wallet.",

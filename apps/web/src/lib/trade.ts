@@ -14,7 +14,8 @@ export type SimulatedTrade = {
   /**
    * A real Phoenix trade: the wallet whose main Phoenix account holds it, the open's signature, its size in lots and Phoenix's
    * liquidation price (USD micro-units). An order that may have gone through has only its owner (and signature) until Phoenix
-   * shows the position. Amounts are USDC base units, as decimal strings.
+   * shows the position. Numbers are decimal strings: `lots` in Phoenix base lots, `liquidation` in USD micro-units, the
+   * amounts below in USDC base units.
    */
   phoenix?: {
     owner: string;
@@ -29,6 +30,8 @@ export type SimulatedTrade = {
     liquidated?: boolean;
     /** The trade's USDC still on Phoenix after it closed, when the withdraw did not go through. */
     left?: string;
+    /** A withdraw whose answer was lost: what it asked for and when (ms). It may have landed, so it is not sent again soon. */
+    sent?: { amount: string; at: number };
     /** What came back to the wallet, read from the withdraw's transaction, and that transaction. */
     returned?: string;
     withdraw?: string;
