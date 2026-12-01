@@ -26,14 +26,15 @@ vi.mock("@/lib/pm/client", () => ({
 
 describe("GET /api/pm/markets", () => {
   beforeEach(() => vi.resetModules());
-  it("gives a template market its rule and leaves any other market without one", async () => {
+  it("offers only markets a template wrote, each with its rule", async () => {
     const { GET } = await import("../src/app/api/pm/markets/route");
-    const { markets } = (await (await GET()).json()) as {
+    const { markets, closed } = (await (await GET()).json()) as {
       markets: { title: string; rule?: { text: string; verifyUrl: string } }[];
+      closed: string[];
     };
-    const byTitle = Object.fromEntries(markets.map((m) => [m.title, m]));
-    expect(byTitle[title].rule?.text).toContain("more than 3000 pack purchases");
-    expect(byTitle[title].rule?.verifyUrl).toContain("solscan.io");
-    expect(byTitle["Will it rain?"].rule).toBeUndefined();
+    expect(markets.map((m) => m.title)).toEqual([title]);
+    expect(markets[0]?.rule?.text).toContain("more than 3,000 pack purchases");
+    expect(markets[0]?.rule?.verifyUrl).toContain("solscan.io");
+    expect(closed).not.toContain("Will it rain?");
   });
 });

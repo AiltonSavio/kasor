@@ -9,7 +9,8 @@ import { creatorMarkets, nowSeconds, readMarket } from "../src/lib/pm/client";
 import type { Network } from "../src/lib/pm/market";
 import { planCreate, planResolve } from "../src/lib/pm/operate";
 import type { Template } from "../src/lib/pm/rules";
-import { type Resolution, type Rpc, resolveTemplate } from "../src/lib/pm/sources";
+import { pacedRpc } from "../src/lib/pm/rpc";
+import { type Resolution, resolveTemplate } from "../src/lib/pm/sources";
 
 const { connectOperator, createMarket } = createRequire(import.meta.url)("./pm-market.cjs");
 type Operator = Awaited<ReturnType<typeof connectOperator>>;
@@ -27,28 +28,8 @@ function flag(args: string[], name: string) {
   return value;
 }
 
-/** A Solana JSON-RPC call for reading pack activity. Retries the public endpoint's rate limit. */
-function rpcAt(url: string): Rpc {
-  return async (method, params) => {
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      if (res.ok) {
-        const body = (await res.json()) as { result?: unknown; error?: { message: string } };
-        if (body.error) throw new Error(`${method}: ${body.error.message}`);
-        return body.result;
-      }
-      if (res.status !== 429 && res.status < 500) throw new Error(`${method}: HTTP ${res.status}`);
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-    }
-    throw new Error(`${method}: the data RPC kept refusing. Set PM_DATA_RPC_URL to a dedicated endpoint.`);
-  };
-}
 const dataRpc = (network: Network) =>
-  rpcAt(process.env.PM_DATA_RPC_URL ?? `https://api.${network === "mainnet" ? "mainnet-beta" : "devnet"}.solana.com`);
+  pacedRpc(process.env.PM_DATA_RPC_URL ?? `https://api.${network === "mainnet" ? "mainnet-beta" : "devnet"}.solana.com`);
 
 async function create(op: Operator, args: string[]) {
   const seed = Number(flag(args, "--seed") ?? 25);

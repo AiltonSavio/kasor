@@ -15,7 +15,11 @@ export async function GET() {
     const closed = all.filter((m) => m.end <= now || m.winner !== 0).map((m) => m.market);
     const markets = all
       .filter((m) => eligibleMarket(m, creator, now))
-      .map((m) => ({ ...m, rule: ruleFor(m.title, NETWORK) }))
+      .flatMap((m) => {
+        // The ticket states the resolution rule on every market card, so a title no template wrote is not offered.
+        const rule = ruleFor(m.title, NETWORK);
+        return rule ? [{ ...m, rule }] : [];
+      })
       .sort((a, b) => a.end - b.end);
     return Response.json({ markets, closed }, { headers: { "Cache-Control": "no-store" } });
   } catch {

@@ -147,4 +147,19 @@ describe("a wallet betting its own USDC", () => {
     expect(node.querySelector('[role="alert"]')).toBeNull();
     expect(node.textContent).toContain("Bet placed");
   });
+  it("keeps the market and side just bet on selected", async () => {
+    const second = { ...market, market: "odd", title: "Will it be odd?" };
+    const onBet = vi.fn(async () => ({ placed: true as const, signature: SIGNATURE }));
+    await act(async () =>
+      root.render(
+        <DirectBets fixture={{ markets: [market, second], now: NOW }} balance={usdc(40)} onBet={onBet} />,
+      ),
+    );
+    await click("Will it be odd?");
+    await act(async () => node.querySelectorAll<HTMLButtonElement>(".answer-key")[1]?.click());
+    await click("Place bet");
+    expect(onBet).toHaveBeenCalledTimes(1);
+    expect(node.querySelector(".pb-row.on .predict-question")?.textContent).toBe("Will it be odd?");
+    expect(node.querySelector('.answer-key[aria-pressed="true"] .answer-label')?.textContent).toBe("No");
+  });
 });

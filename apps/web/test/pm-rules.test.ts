@@ -96,4 +96,12 @@ describe("market templates", () => {
       expect(closesAt(template)).toBe(Date.UTC(2026, 11, 2) / 1000);
     }
   });
+
+  it("writes a count's threshold with a thousands separator in the rule, and leaves the title alone", () => {
+    const title = "Packs bought on 2026-12-01 UTC: more than 10000?";
+    expect(ruleFor(title, "devnet")?.text).toBe(
+      "Yes if more than 10,000 pack purchases are made on 2026-12-01 (00:00 to 24:00 UTC). Otherwise No.",
+    );
+    expect(parseTitle(title)).toEqual({ kind: "count", day: "2026-12-01", threshold: 10000 });
+  });
 });

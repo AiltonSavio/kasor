@@ -129,10 +129,8 @@ export function DirectBets({
           setDone(undefined);
           try {
             const result = await onBet(pick, typed);
-            if (result.placed) {
-              setDone({ signature: result.signature });
-              setSelection(defaultPredictions);
-            } else setDone(result.maybe ? { maybe: true } : { failed: true });
+            if (result.placed) setDone({ signature: result.signature });
+            else setDone(result.maybe ? { maybe: true } : { failed: true });
           } catch {
             setDone({ failed: true });
           } finally {
