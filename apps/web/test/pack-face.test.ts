@@ -36,7 +36,7 @@ describe("pack art", () => {
   it("has a file, and lettering with its own price, for every price in the map", () => {
     expect(PACK_ART_PRICES).toEqual(expect.arrayContaining([25, 50, 100, 250]));
     for (const price of PACK_ART_PRICES) {
-      const src = packArtFor(price);
+      const src = packArtFor({ price });
       expect(src, `art for $${price}`).toBeDefined();
       const file = join(__dirname, "..", "public", src ?? "");
       expect(existsSync(file), file).toBe(true);
@@ -53,12 +53,12 @@ describe("pack art", () => {
 
 describe("every price wears a pouch, never the CSS ticket (Ailton, 2026-11-26)", () => {
   it("the pouch of the nearest price at or below it, and the cheapest pouch below the cheapest price", () => {
-    expect(packArtFor(2500)).toBe("/packs/pack-1000.webp");
-    expect(packArtFor(5000)).toBe("/packs/pack-1000.webp");
-    expect(packArtFor(75)).toBe("/packs/pack-50.webp");
-    expect(packArtFor(500)).toBe("/packs/pack-250.webp");
-    expect(packArtFor(10)).toBe("/packs/pack-25.webp");
-    expect(packArtFor(25)).toBe("/packs/pack-25.webp");
+    expect(packArtFor({ price: 2500 })).toBe("/packs/pack-1000.webp");
+    expect(packArtFor({ price: 5000 })).toBe("/packs/pack-1000.webp");
+    expect(packArtFor({ price: 75 })).toBe("/packs/pack-50.webp");
+    expect(packArtFor({ price: 500 })).toBe("/packs/pack-250.webp");
+    expect(packArtFor({ price: 10 })).toBe("/packs/pack-25.webp");
+    expect(packArtFor({ price: 25 })).toBe("/packs/pack-25.webp");
   });
   it("its lettering takes that pouch's ink, and its own price with thousands separators", () => {
     expect(packInkFor(2500)).toEqual(packInkFor(1000));

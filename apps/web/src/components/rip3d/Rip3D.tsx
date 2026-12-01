@@ -49,6 +49,8 @@ export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: Frame
 
 export type Rip3DProps = {
   price: number;
+  /** The pack's own name ("Pokémon Meadow"): it picks the scene in the oval. */
+  name?: string;
   /** The franchise name set on the pack ("Pokémon"); the art itself carries no lettering. */
   category?: string;
   /** The pack's band colour as a hex string. */
@@ -121,7 +123,7 @@ export function Rip3D(p: Rip3DProps) {
   /** The 3D pack is on screen: the scene draws only from then on (until then the flat pack stands in). */
   const shown = useRef(false);
   const skip = useRef<() => void>(() => {});
-  const art = packArtFor(p.price, p.category);
+  const art = packArtFor(p);
   const cardReady = Boolean(p.card);
   const paying = !tearableStage(p.stage);
   // Without WebGL the Pack opens automatically once paid. Its Card can be late too.

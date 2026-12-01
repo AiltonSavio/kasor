@@ -184,6 +184,7 @@ function Overlay({
   return (
     <Rip3D
       price={active.pack.price}
+      name={active.pack.name}
       category={active.pack.category.label}
       accent={accentFor(active.pack.price)}
       card={card}

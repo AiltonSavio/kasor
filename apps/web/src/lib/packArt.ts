@@ -55,11 +55,51 @@ const SCENE_PRICES: Record<string, readonly number[]> = {
   pokemon: [25, 50, 100, 250, 500, 1000, 2500, 5000],
 };
 
-/** The pouch a pack wears: its category's scene printed in that pouch, else the pouch's own engraving. */
-export const packArtFor = (price: number, category?: string): string => {
-  const id = [...CATEGORIES, MIXED].find((c) => c.label === category)?.id;
-  if (!id || !SCENE_CATEGORIES.includes(id)) return pouchFor(price).src;
-  return `/packs/scene/${id}-${atOrBelow(SCENE_PRICES[id] ?? ART_PRICES, price)}.webp`;
+/**
+ * The scene each named pack wears (ticket 73), keyed by its name (`PACK_NAMES`, or the Mixed name for its price), so two
+ * machines with one name, one on each network, share it. The file is `public/packs/scene/<scene>.webp`: the art printed in
+ * the pouch of the pack's price by `bake-all.sh` and, for ticket 73's scenes, `design/ticket-73-card-game-scenes/bake-named.sh`.
+ * The scenes round 29 and ticket 70 drew keep their category-price file.
+ */
+const PACK_SCENES: Readonly<Record<string, string>> = {
+  "Pokémon Meadow": "pokemon-25",
+  "Pokémon Riverbank": "pokemon-riverbank",
+  "Pokémon Storm Peak": "pokemon-50",
+  "Pokémon Lightning": "pokemon-lightning",
+  "Pokémon Sea Arch": "pokemon-100",
+  "Pokémon Glacier": "pokemon-250",
+  "Pokémon Aurora": "pokemon-aurora",
+  "Pokémon Frostfall": "pokemon-500",
+  "Pokémon Volcano": "pokemon-1000",
+  "Pokémon Lava Flow": "pokemon-lava-flow",
+  "Pokémon Ashfall": "pokemon-2500",
+  "Pokémon Starfall": "pokemon-5000",
+  "One Piece Calm Sea": "onepiece-calm-sea",
+  "One Piece Fair Wind": "onepiece-fair-wind",
+  "One Piece Trade Wind": "onepiece-trade-wind",
+  "One Piece Full Sail": "onepiece-100",
+  "One Piece High Seas": "onepiece-high-seas",
+  "One Piece Deep Water": "onepiece-deep-water",
+  "One Piece Far Horizon": "onepiece-far-horizon",
+  "One Piece Lost Island": "onepiece-lost-island",
+  "Riftbound Ruins": "riftbound-ruins",
+  "Riftbound Runestone": "riftbound-100",
+  "Riftbound Crystal": "riftbound-crystal",
+  "Riftbound Skybreak": "riftbound-skybreak",
+  "Mixed Treasure Chest": "mixed-250",
+  "Mixed Hoard": "mixed-hoard",
+};
+
+/**
+ * The pouch a pack wears: its own scene, else its category's scene at the nearest price (a machine the name table lacks),
+ * printed in that pouch; else the pouch's own engraving.
+ */
+export const packArtFor = (pack: { name?: string; price: number; category?: string }): string => {
+  const scene = pack.name === undefined ? undefined : PACK_SCENES[pack.name];
+  if (scene) return `/packs/scene/${scene}.webp`;
+  const id = [...CATEGORIES, MIXED].find((c) => c.label === pack.category)?.id;
+  if (!id || !SCENE_CATEGORIES.includes(id)) return pouchFor(pack.price).src;
+  return `/packs/scene/${id}-${atOrBelow(SCENE_PRICES[id] ?? ART_PRICES, pack.price)}.webp`;
 };
 
 /** The lettering's ink and the shadow that lifts it off the foil: the pouch's own. */
