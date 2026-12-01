@@ -215,7 +215,11 @@ export function SplitPanel({
           onClick={() => {
             const card = borrowWith.reveal.card.address;
             // the Card's seat ticket reads the same terms and borrows at once: one press here
-            pressOnArrival(card, seat, price);
+            pressOnArrival(card, seat, {
+              price,
+              imageUrl: borrowWith.reveal.card.imageUrl,
+              name: borrowWith.reveal.card.name,
+            });
             router.push(ticketPath(card, { tab: "seat", ...seat }));
           }}
         >

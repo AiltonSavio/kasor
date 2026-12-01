@@ -65,6 +65,9 @@ import { useWallet } from "./WalletContext";
  * A Card the Player holds, or has deposited without drawing: its slab, Buyback Price, Sell and Borrow and trade. The
  * borrow sheet opens over it; a successful Draw moves to the same address, which then shows the Loan.
  */
+/** How long a taken seat's wait stays on its last step before the split's page (ticket 77). */
+const SEAT_STEP_MS = 1_500;
+
 export function OwnedCard({
   reveal,
   selection,
@@ -377,6 +380,12 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
+  /** Ticket 77: the wait on its last step, Take your seat, for long enough to be read before the split's page. */
+  const showSeatStep = async (current: () => boolean) => {
+    if (current()) step({ type: "progress", step: "place", approving: false });
+    await new Promise((r) => setTimeout(r, SEAT_STEP_MS));
+  };
+
   /** Ticket 77: the new split again, opened from the wallet the Loan paid out to. */
   const retrySeat = async () => {
     const open = wait?.retrySeat;
@@ -398,7 +407,8 @@ export function OwnedCard({
       return;
     }
     if (outcome.ok && outcome.seat) {
-      router.push(splitPath(outcome.seat));
+      await showSeatStep(current);
+      if (current()) router.push(splitPath(outcome.seat));
       return;
     }
     setWait((w) => (w ? { ...w, retrySeat: undefined } : w));
@@ -543,10 +553,11 @@ export function OwnedCard({
       return;
     }
     if (outcome.ok) {
-      // ticket 77: the seat is taken; the wait goes straight on to its split's page (its seats, later the Card), with no
-      // "Seat taken" screen in between
+      // ticket 77: the seat is taken; the wait stays on its last step long enough to be read, then goes on to its split's page
+      // (its seats, later the Card), with no "Seat taken" screen in between
       if (outcome.seat) {
-        router.push(splitPath(outcome.seat));
+        await showSeatStep(current);
+        if (current()) router.push(splitPath(outcome.seat));
         return;
       }
       setWait((w) => (w ? { ...w, figures: resultFigures(outcome) } : w));

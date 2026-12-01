@@ -45,6 +45,7 @@ export function CardWait({
   actions,
   onFreshPrice,
   onLeave,
+  arrival = false,
 }: {
   /** The borrow run's state, or the state of a Sell, Repay, Give up or Collect run: the same screen for all of them. */
   state: WaitState | RunState;
@@ -68,6 +69,8 @@ export function CardWait({
   onFreshPrice?: () => void;
   /** Leaves a run that waits for the wallet and has waited long (the sign never settles): a quiet Back, claiming nothing. */
   onLeave?: () => void;
+  /** Ticket 77: the wait Borrow & take lands on, standing in for the borrow's own until that one is on screen. */
+  arrival?: boolean;
 }) {
   const borrow = isRunState(state) ? undefined : state;
   const freshPriceAt = borrow && borrow.phase !== "done" ? borrow.freshPriceAt : undefined;
@@ -105,7 +108,7 @@ export function CardWait({
     <div
       ref={layer}
       tabIndex={-1}
-      className={`card-wait ${state.phase}`}
+      className={`card-wait ${state.phase}${arrival ? " arrival" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={waitLabel(state, borrowKind)}

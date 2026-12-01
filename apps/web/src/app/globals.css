@@ -9749,13 +9749,12 @@ html[data-unpinned] .rcpt-screen .actions {
   }
 }
 
-/* ticket 77: Borrow & take lands on the borrow's wait at once, over the Card's screen loading beneath */
-.arrival-wait {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  overflow: auto;
+/* ticket 77: Borrow & take lands on the borrow's wait at once: it is the next screen, not a layer arriving over one (no
+   fade), solid, and above the borrow's own wait (80) until that one is drawn beneath it */
+.card-wait.arrival {
+  z-index: 90;
   background: var(--ground);
+  animation: none;
 }
 
 /* ticket 77: a split's seats circle its pack (SeatOrbit writes each seat's place every frame) */
@@ -9847,4 +9846,15 @@ html[data-unpinned] .rcpt-screen .actions {
     width: 180px;
     height: 112px;
   }
+}
+
+/* ticket 77: after Borrow & take the borrow's wait is solid, so the Card's screen changing beneath it never shows through */
+body.borrow-arrived .card-wait {
+  background: var(--ground);
+}
+
+/* and its Card stands still as the waits hand over (each wait mounting would raise it again) */
+.card-wait.arrival .card-wait-card,
+body.borrow-arrived .card-wait .card-wait-card {
+  animation: none;
 }
