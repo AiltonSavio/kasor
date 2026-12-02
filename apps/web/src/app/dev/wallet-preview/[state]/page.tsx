@@ -1,0 +1,94 @@
+import { notFound } from "next/navigation";
+import { type PreviewState, WalletPreview } from "@/components/WalletPreview";
+import { WSOL_MINT } from "@/lib/tokenVerdict";
+import { ATTRIBUTION, type VerdictsReport } from "@/server/tokenVerdicts";
+
+const wallet = "11111111111111111111111111111111";
+const sol = {
+  mint: WSOL_MINT,
+  symbol: "SOL",
+  decimals: 9,
+  amount: "400000000",
+  valueUsd: 30,
+  value: "$30.00",
+  verdict: "can-pay",
+  reason: "Worth $30.00. About $17.00 of it covers the gap.",
+  cost: "$17.00",
+  spend: "226666667",
+} as const;
+const report: VerdictsReport = {
+  wallet,
+  due: "25000000",
+  usdcHeld: "8000000",
+  short: "17000000",
+  gap: "$17.00",
+  currency: "usd",
+  notListed: 0,
+  attribution: ATTRIBUTION,
+  tokens: [
+    sol,
+    {
+      ...sol,
+      mint: "thin",
+      symbol: "THIN",
+      verdict: "thin-market",
+      reason: "Its market holds $1,500. Selling about $17.38 of it would move the price 2.2%.",
+    },
+    {
+      ...sol,
+      mint: "small",
+      symbol: "SMALL",
+      verdict: "cant-pay",
+      valueUsd: 2,
+      value: "$2.00",
+      reason: "Worth $2.00. Covering the gap takes about $17.51.",
+    },
+  ],
+};
+const cases: Record<string, PreviewState> = {
+  start: { kind: "idle" },
+  connect: { kind: "idle" },
+  custom: { kind: "idle" },
+  loading: { kind: "loading" },
+  error: { kind: "error", message: "Token prices can't be read right now. Try again in a minute." },
+  covered: {
+    kind: "ready",
+    report: { ...report, short: "0", gap: "$0.00", usdcHeld: "30000000", tokens: [] },
+  },
+  empty: { kind: "ready", report: { ...report, tokens: [] } },
+  list: { kind: "ready", report },
+  "quote-loading": { kind: "ready", report, quote: { kind: "loading", mint: sol.mint } },
+  "quote-error": { kind: "ready", report, quote: { kind: "error", mint: sol.mint } },
+  quote: {
+    kind: "ready",
+    report,
+    quote: {
+      kind: "ready",
+      mint: sol.mint,
+      at: "2026-12-02T12:00:00Z",
+      quote: { spend: "233466667", expected: "17510000", minimum: "17334900" },
+    },
+  },
+  "quote-short": {
+    kind: "ready",
+    report,
+    quote: {
+      kind: "ready",
+      mint: sol.mint,
+      at: "2026-12-02T12:00:00Z",
+      quote: { spend: "233466667", expected: "17050000", minimum: "16879500" },
+    },
+  },
+};
+export default async function Page({ params }: { params: Promise<{ state: string }> }) {
+  const { state } = await params;
+  if (process.env.NODE_ENV === "production" || !Object.hasOwn(cases, state)) notFound();
+  return (
+    <WalletPreview
+      initial={cases[state]}
+      initialAddress={["start", "connect"].includes(state) ? "" : wallet}
+      initialCustom={state === "custom" ? "20.20" : undefined}
+      chooseWallet={state === "connect"}
+    />
+  );
+}

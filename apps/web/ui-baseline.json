@@ -5,6 +5,30 @@
   "hide": ["[data-ticker]"],
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    { "name": "check-wallet-connect", "path": "/dev/wallet-preview/connect", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-custom", "path": "/dev/wallet-preview/custom", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-start", "path": "/dev/wallet-preview/start", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-loading", "path": "/dev/wallet-preview/loading", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-error", "path": "/dev/wallet-preview/error", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-covered", "path": "/dev/wallet-preview/covered", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-empty", "path": "/dev/wallet-preview/empty", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-list", "path": "/dev/wallet-preview/list", "waitFor": ".wallet-preview" },
+    {
+      "name": "check-wallet-quote-loading",
+      "path": "/dev/wallet-preview/quote-loading",
+      "waitFor": ".wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-error",
+      "path": "/dev/wallet-preview/quote-error",
+      "waitFor": ".wallet-preview"
+    },
+    { "name": "check-wallet-quote", "path": "/dev/wallet-preview/quote", "waitFor": ".wallet-preview" },
+    {
+      "name": "check-wallet-quote-short",
+      "path": "/dev/wallet-preview/quote-short",
+      "waitFor": ".wallet-preview"
+    },
     {
       "name": "owned",
       "path": "/dev/screens/owned"

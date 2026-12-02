@@ -1,4 +1,4 @@
-import { betPath, CARDS, cardPath, HOME, marketPath, PREDICTIONS, packPath } from "./routes";
+import { betPath, CARDS, CHECK_WALLET, cardPath, HOME, marketPath, PREDICTIONS, packPath } from "./routes";
 
 /**
  * The real screen a `/dev` fixture screen shows, so the navigation marks that screen's tab on it and the approved
@@ -7,6 +7,7 @@ import { betPath, CARDS, cardPath, HOME, marketPath, PREDICTIONS, packPath } fro
 export function fixtureStandsFor(path: string): string | undefined {
   const [, dev, group, name = ""] = path.split("/");
   if (dev !== "dev") return undefined;
+  if (group === "wallet-preview") return CHECK_WALLET;
   if (group === "guide" || group === "rip3d") return undefined;
   if (group === "predict") return betPath({ card: "fixture", loanNumber: 1n });
   // the other groups show a Card's screen in one of its states

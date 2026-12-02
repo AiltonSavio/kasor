@@ -13,6 +13,10 @@ One Solana program (`card_margin`), a TypeScript SDK and the Settle Bot, which a
 
 Anyone may read, build, test and verify the program. Running it as a lending service for real funds needs the Licensor's permission until the Change Date in `programs/LICENSE`, when it becomes MIT. The SDK and the Settle Bot are MIT from the start. The reasoning is in [docs/adr/0001-program-under-business-source-license.md](docs/adr/0001-program-under-business-source-license.md).
 
+## Check a wallet
+
+[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature.
+
 ## Build and test
 
 Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with platform tools v1.52, Anchor 0.31, a recent Rust).

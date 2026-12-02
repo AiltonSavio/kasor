@@ -1,0 +1,44 @@
+// Read-only browser check. Pick a public mainnet address with some SOL and less USDC than the amount.
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { openTab, startChromium } from "./cdp.mjs";
+
+const { BASE_URL = "http://localhost:3000", WALLET, DUE = "20.20", SHOT_DIR } = process.env;
+if (!WALLET) throw new Error("Set WALLET to the public address to check.");
+if (SHOT_DIR) mkdirSync(SHOT_DIR, { recursive: true });
+const browser = await startChromium({ name: "kasor-check-wallet" });
+try {
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const tab = await openTab(browser.cdpUrl, "about:blank");
+    const shot = async (state) => {
+      if (SHOT_DIR) await tab.shot(join(SHOT_DIR, `${state}-${width}x${height}.png`));
+    };
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await tab.send("Page.navigate", { url: new URL("/check-wallet", BASE_URL).href });
+    assert(await tab.waitFor('!!document.querySelector("#preview-wallet")'));
+    await tab.js("document.fonts.ready.then(() => true)");
+    // A click that opens the wallet choices also proves hydration before typing.
+    assert(await tab.waitFor(`Boolean(document.querySelector(".preview-wallets")) || (${tab.button("Connect wallet")}?.click(), false)`));
+    await tab.js(`${tab.button("Connect wallet")}.click()`);
+    await shot("start");
+    await tab.js('document.querySelector("#preview-wallet").focus()');
+    await tab.send("Input.insertText", { text: WALLET });
+    await tab.js(`(() => { const price = document.querySelector("select"); price.value = "custom"; price.dispatchEvent(new Event("change",{bubbles:true})); })()`);
+    assert(await tab.waitFor('!!document.querySelector("input[inputmode=decimal]")'));
+    await tab.js('document.querySelector("input[inputmode=decimal]").focus()');
+    await tab.send("Input.insertText", { text: DUE });
+    await tab.js(`${tab.button("Check balance")}.click()`);
+    assert(await tab.waitFor('!!document.querySelector(".preview-results, [role=alert]")', 90000));
+    const sol = '[...document.querySelectorAll(".preview-results li")].find(el => el.querySelector("strong")?.textContent === "SOL")';
+    assert(await tab.js(`Boolean(${sol}?.querySelector("button"))`), (await tab.read()).text);
+    await shot("verdicts");
+    await tab.js(`${sol}.querySelector("button").click()`);
+    assert(await tab.waitFor('!!document.querySelector(".preview-quote, [role=alert]")', 30000));
+    assert(await tab.js('Boolean(document.querySelector(".preview-quote"))'), (await tab.read()).text);
+    await tab.js(`${sol}.scrollIntoView({block:"center",behavior:"instant"})`);
+    await shot("quote");
+    console.log("PASS", `${width}x${height}`, await tab.js('document.querySelector(".preview-results h2").textContent'), await tab.js('document.querySelector(".preview-quote").innerText.replace(/\\n/g," ")'));
+    await tab.close();
+  }
+} finally { browser.stop(); }
