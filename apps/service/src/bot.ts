@@ -591,17 +591,18 @@ export class SettleBot {
         `Card Margin: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
       );
     }
-    // A pNFT and a legacy NFT share both conditions: our own lookup table (their Settle does not fit without it) and the tested
-    // cc_buyback (the rent destination is read from the policy at a fixed place). A legacy forfeiture alone would fit (about
-    // 790 bytes), but it is held too: a Card is forfeited only after its Settle was tried, so one Quote covering the debt pays
-    // the Player their rest instead. LEGACY_NFT_ENABLED is not a condition: it stops new Draws only.
+    // A pNFT or legacy NFT Loan is held whole while the deployed cc_buyback is not the tested one (the rent destination is read
+    // from the policy at a fixed place). Without our own lookup table it is not held: every transaction is measured before it
+    // is sent, so a Settle that does not fit fails and holds the forfeiture while its Quote covers the debt, and a forfeiture
+    // that fits (a legacy one does, about 790 bytes) is still sent for a valid Quote under it. LEGACY_NFT_ENABLED is not a
+    // condition: it stops new Draws only.
     const kind = loan.standard === STANDARD_PNFT ? "a programmable NFT" : "a legacy NFT";
     if (loan.standard !== STANDARD_CORE && !this.deps.pnftLookupTable) {
       logger.error("pnft-not-configured", fields);
-      return this.cannotAct(
+      await this.raise(
         entry,
         "pnft-not-configured",
-        `Card Margin: Loan ${entry.address} is ${kind} and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Nothing is sent for it, not even a forfeiture, until it has.`,
+        `Card Margin: Loan ${entry.address} is ${kind} and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Its Settle does not fit without it, so it is not settled until the table is set; a forfeiture that fits is still sent when it is due.`,
       );
     }
     if (loan.standard !== STANDARD_CORE && this.deps.ccBuybackWatch && !this.ccBuybackAsTested) {

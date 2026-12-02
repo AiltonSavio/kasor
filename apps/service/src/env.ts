@@ -185,8 +185,9 @@ export interface AttestorGate {
    */
   pnftRuleSetRevision: number | undefined;
   /**
-   * `CC_BUYBACK_PROGRAM_HASH`: SHA-256 of the `cc_buyback` program the pNFT and legacy Settles were tested against. Required with the
-   * reviewed revision: while the deployed program differs, no new pNFT Draw is signed, because the Bot would not sell it.
+   * `CC_BUYBACK_PROGRAM_HASH`: SHA-256 of the `cc_buyback` program the pNFT and legacy Settles were tested against. Required
+   * with the reviewed revision and with `LEGACY_NFT_ENABLED=on`: while the deployed program differs, no new pNFT or legacy Draw
+   * is signed, because the Bot would not sell it.
    */
   ccBuybackHash: string | undefined;
   /**
@@ -376,7 +377,7 @@ export function loadBotConfig(env: Env): BotConfig {
   };
   if (config.pnftLookupTable && config.ccBuybackHash === undefined)
     r.problems.push(
-      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_LOOKUP_TABLE is set: the Bot stops sending pNFT transactions when the deployed cc_buyback is not the program they were tested against (see the README for how to read it)",
+      "CC_BUYBACK_PROGRAM_HASH is required when PNFT_LOOKUP_TABLE is set: the Bot stops sending pNFT and legacy transactions when the deployed cc_buyback is not the program they were tested against (see the README for how to read it)",
     );
   if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable)
     r.problems.push(
