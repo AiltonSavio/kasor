@@ -27,6 +27,7 @@ vi.mock("../src/components/GuideProvider", () => ({
 
 const { SiteFooter } = await import("../src/components/SiteFooter");
 const { navState } = await import("../src/lib/navigation");
+const { X_URL } = await import("../src/lib/footer");
 
 let leave: (() => void) | undefined;
 afterEach(() => {
@@ -62,19 +63,21 @@ describe("the footer", () => {
     expect(words).not.toContain("Risks");
   });
 
-  it("says what Kasor is, that it is independent, and which network it runs on", () => {
+  it("says what Kasor is and that it is independent", () => {
     const words = footerWords();
     expect(words).toContain("Rip card packs, borrow against the Cards you pull");
     expect(words).toContain("Kasor is an independent app.");
-    expect(words).toContain("Solana devnet");
-    expect(words).toContain("Test money only");
   });
 
-  it("drawn as on mainnet, names mainnet and no test money", () => {
-    leave = navState.standFor("/", "mainnet");
-    const words = footerWords();
-    expect(words).toContain("Solana mainnet");
-    expect(words).not.toMatch(/devnet|Test money/);
+  it("the Network group is Solana's logo alone, on devnet and drawn as on mainnet: no network is named", () => {
+    for (const network of [undefined, "mainnet"] as const) {
+      leave = navState.standFor("/", network);
+      const host = footer();
+      expect(host.querySelector('.foot-network [role="img"]')?.getAttribute("aria-label")).toBe("Solana");
+      expect(host.querySelector(".foot-network .foot-links")?.textContent).toBe("");
+      expect(host.textContent).not.toMatch(/devnet|mainnet|Test money/);
+      leave();
+    }
   });
 
   it("links the three destinations", () => {
@@ -91,9 +94,9 @@ describe("the footer", () => {
     expect(opened).toEqual(["borrow", "predictions", "split"]);
   });
 
-  it("the X link opens x.com in a new tab, with a name a screen reader can say", () => {
-    const x = footer().querySelector<HTMLAnchorElement>('a[href="https://x.com"]');
-    expect(x?.textContent).toBe("Kasor on X");
+  it("the X link opens in a new tab, with a name a screen reader can say", () => {
+    const x = footer().querySelector<HTMLAnchorElement>(`a[href="${X_URL}"]`);
+    expect(x?.textContent).toBe("X");
     expect(x?.target).toBe("_blank");
     expect(x?.rel).toContain("noopener");
   });

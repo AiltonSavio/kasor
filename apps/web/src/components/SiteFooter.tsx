@@ -16,12 +16,12 @@ import { useShownNetwork } from "./useNav";
  */
 export function SiteFooter() {
   const network = useShownNetwork();
-  const groups = footerGroups({ network, terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }) });
+  const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }) });
   return (
     <footer className="site-foot">
       <div className="foot-about">
         <p className="foot-brand">
-          <Seal className="wordmark-seal" />
+          <Seal className="foot-seal" />
           {PRODUCT_NAME}
         </p>
         <p className="foot-line">{PRODUCT_LINE}</p>
@@ -44,7 +44,7 @@ export function SiteFooter() {
       <div className="foot-base">
         <p>{FOOTER_INDEPENDENT}</p>
         <a className="foot-x" href={X_URL} target="_blank" rel="noopener noreferrer">
-          <span className="visually-hidden">{PRODUCT_NAME} on X</span>
+          <span className="visually-hidden">X</span>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path
               fill="currentColor"
@@ -59,11 +59,19 @@ export function SiteFooter() {
 
 function FootItem({ item }: { item: FooterItem }) {
   const { openGuide } = useGuide();
-  if (item.kind === "note") return <span className="foot-note">{item.label}</span>;
+  if (item.kind === "chain") return <SolanaLogo name={item.label} />;
   if (item.kind === "screen") return <Link href={item.href}>{item.label}</Link>;
   return (
     <button type="button" className="link" onClick={() => void openGuide(item.story)}>
       {item.label}
     </button>
   );
+}
+
+/**
+ * Solana's logo with its name, in the footer's ink: the official file (`public/solana-logo.svg`, from solana.com's branding
+ * folder, unaltered) used as a mask over the text colour.
+ */
+function SolanaLogo({ name }: { name: string }) {
+  return <span className="foot-chain" role="img" aria-label={name} />;
 }

@@ -1,20 +1,19 @@
 import { PRODUCT_NAME } from "./brand";
-import type { Network } from "./config";
 import type { StoryId } from "./guideState";
 import { STORIES } from "./guideStories";
 import { DESTINATIONS } from "./navigation";
 import { TERMS, TERMS_RISKS } from "./routes";
 
-/** Kasor has no X account yet (Ailton, 2026-12-02): the link opens x.com until this is its own address. */
+/** Where the footer's X mark goes: x.com itself, as Kasor has no account (Ailton, 2026-12-02). An account's address goes here. */
 export const X_URL = "https://x.com";
 
 export const FOOTER_INDEPENDENT = `${PRODUCT_NAME} is an independent app.`;
 
-/** A row of a footer group: a screen of the app, a story of "How it works", or a line of words. */
+/** A row of a footer group: a screen of the app, a story of "How it works", or the logo of the chain the app runs on. */
 export type FooterItem =
   | { kind: "screen"; label: string; href: string }
   | { kind: "story"; label: string; story: StoryId }
-  | { kind: "note"; label: string };
+  | { kind: "chain"; label: string };
 
 export type FooterGroup = { id: "product" | "learn" | "network"; title: string; items: FooterItem[] };
 
@@ -24,16 +23,12 @@ const STORY_NAMES: Record<StoryId, string> = {
   split: "Pack Split",
 };
 
-const NETWORK_NOTES: Record<Network, string[]> = {
-  devnet: ["Solana devnet", "Test money only"],
-  mainnet: ["Solana mainnet"],
-};
-
 /**
- * The footer's groups for a network. `terms` says whether the Terms page exists there (`termsAvailable`): the Risks are a
- * part of that page, so both links leave with it.
+ * The footer's groups. `terms` says whether the Terms page exists on this network (`termsAvailable`): the Risks are a part
+ * of that page, so both links leave with it. The Network group is Solana's logo alone, the same on devnet and mainnet
+ * (Ailton, 2026-12-02).
  */
-export function footerGroups({ network, terms }: { network: Network; terms: boolean }): FooterGroup[] {
+export function footerGroups({ terms }: { terms: boolean }): FooterGroup[] {
   const stories = (Object.keys(STORY_NAMES) as StoryId[]).filter((story) => STORIES[story]);
   return [
     {
@@ -59,7 +54,7 @@ export function footerGroups({ network, terms }: { network: Network; terms: bool
     {
       id: "network",
       title: "Network",
-      items: NETWORK_NOTES[network].map((label) => ({ kind: "note", label })),
+      items: [{ kind: "chain", label: "Solana" }],
     },
   ];
 }
