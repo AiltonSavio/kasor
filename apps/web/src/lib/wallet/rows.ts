@@ -1,6 +1,11 @@
-/** One row of the connect dialog. */
+import { MOBILE_WALLET_NAME } from "./phone";
+
+/** What the row for Mobile Wallet Adapter reads: it opens whichever wallet app the phone has, and its own name is a protocol's. */
+export const PHONE_WALLET_LABEL = "Wallet app on this phone";
+
+/** One row of the connect dialog. A wallet's `name` is the one it registered under; `label` is what the row reads. */
 export type WalletRow =
-  | { kind: "wallet"; name: string; icon?: string }
+  | { kind: "wallet"; name: string; label: string; icon?: string }
   | { kind: "dev"; name: string }
   | { kind: "demo"; name: string };
 
@@ -14,7 +19,12 @@ export function walletRows(input: {
   devAvailable: boolean;
   demo: boolean;
 }): WalletRow[] {
-  const rows: WalletRow[] = input.detected.map((w) => ({ kind: "wallet", name: w.name, icon: w.icon }));
+  const rows: WalletRow[] = input.detected.map((w) => ({
+    kind: "wallet",
+    name: w.name,
+    label: w.name === MOBILE_WALLET_NAME ? PHONE_WALLET_LABEL : w.name,
+    icon: w.icon,
+  }));
   if (input.devAvailable) rows.push({ kind: "dev", name: "Dev wallet (devnet only)" });
   if (input.demo) rows.push({ kind: "demo", name: "Try with a demo wallet" });
   return rows;

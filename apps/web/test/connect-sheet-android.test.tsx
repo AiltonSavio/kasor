@@ -53,7 +53,7 @@ describe("Connect wallet in an Android browser", () => {
     await vi.waitFor(
       () =>
         expect([...host.querySelectorAll(".wallet-row .wallet-name")].map((n) => n.textContent)).toEqual([
-          "Mobile Wallet Adapter",
+          "Wallet app on this phone",
         ]),
       { timeout: 15_000 },
     );
