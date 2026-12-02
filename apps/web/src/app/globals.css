@@ -530,7 +530,7 @@ a:focus-visible {
   flex: 1;
 }
 
-/* the header's items stand in the order SiteHeader writes them (name, the links, an action, the wallet): never reordered in CSS */
+/* the header's items stand in the order SiteHeader writes them (name, the links, the wallet): never reordered in CSS */
 .links {
   display: flex;
 }
@@ -1462,7 +1462,7 @@ html.dialog-open {
   border-radius: 22px;
   width: min(480px, calc(100% - 32px));
   max-width: 100%;
-  height: auto;
+  height: fit-content;
   max-height: min(90svh, 820px);
   margin: auto;
   overflow: hidden;
@@ -1589,8 +1589,6 @@ html.dialog-open {
 
   .dialog {
     width: 100%;
-    /* as tall as the content: a modal <dialog> with `height: auto` would stretch between its top and bottom insets */
-    height: fit-content;
     max-height: 88svh;
     margin: auto 0 0;
     border-left: 0;
@@ -2430,7 +2428,7 @@ p > .btn.text:first-child {
     var(--art-gap) -
     var(--art-peek, 0px)
   );
-  --art-w: clamp(110px, min(58vw, 300px, var(--art-room) * 0.6), 300px);
+  --art-w: clamp(var(--art-min-w, 110px), min(58vw, 300px, var(--art-room) * 0.6), 300px);
   --stage-h: calc(var(--art-w) / 0.6 + 64px);
   box-sizing: border-box;
   width: 100%;
@@ -2448,6 +2446,11 @@ p > .btn.text:first-child {
 /* ticket 77: a pack that can be split leaves the top of its split card in the first screen, so the Player sees it is there */
 .pack-page-main:has(> .split-card) .pack-stage {
   --art-peek: 64px;
+}
+
+/* Leave room above a taller Rip bar for its refusal and alternative pack on short screens. */
+.pack-page-main:has(.rip-refusal) .pack-stage {
+  --art-min-w: 75px;
 }
 
 .pack-stage .pack-face {
@@ -2475,39 +2478,10 @@ body:has(.pinned-bar) {
   pointer-events: auto;
 }
 
-.rip-hero {
-  display: none;
-}
-
-.header-rip {
-  display: none;
-}
-
-.btn.header-rip {
-  min-height: 44px;
-  padding: 0 22px;
-  font-size: 16px;
-}
-
 @media (min-width: 900px) {
-  /* the action block is in the page here, under the stage's own floor and margins: all of it stays in the first screen too */
-  .pack-stage {
-    --art-gap: 100px;
-  }
-
   .rip-bar {
-    display: none;
-  }
-
-  .rip-hero {
-    display: grid;
-    gap: 8px;
-    width: min(100%, 420px);
-    margin: 0 auto;
-  }
-
-  .header-rip {
-    display: inline-flex;
+    grid-template-columns: minmax(0, 420px);
+    justify-content: center;
   }
 
   .pack-page .site-header {
@@ -5353,10 +5327,6 @@ body:has(.pinned-bar) {
 .sale-confirm {
   display: grid;
   gap: 12px;
-}
-
-.dialog:has(.sale-confirm) {
-  height: fit-content;
 }
 
 /* a question before money or a Card is committed: one sentence, the figures as a short receipt, what happens either way */
@@ -8672,11 +8642,6 @@ button.rcpt-name::after {
 html[data-unpinned] .rcpt-screen .actions,
 html[data-unpinned] .tabbar {
   position: static;
-}
-
-/* Ticket 43: the Rip + Trade card shown before it is downloaded or copied. The dialog is as tall as the card and its buttons. */
-.dialog:has(.share-card) {
-  height: fit-content;
 }
 
 .share-card {
