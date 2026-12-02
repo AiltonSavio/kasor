@@ -217,6 +217,11 @@
       "path": "/dev/screens/pack-page-offer"
     },
     {
+      "name": "sweep",
+      "path": "/dev/screens/sweep",
+      "waitFor": ".sweep-text"
+    },
+    {
       "name": "pouches",
       "path": "/dev/screens/pouches"
     },

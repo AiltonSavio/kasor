@@ -93,6 +93,7 @@ export function PackScreen(p: PackScreenProps) {
               <Button
                 variant="primary"
                 className="rip"
+                sweep
                 disabled={p.rip.disabled}
                 onClick={() => p.rip.onRip(pack)}
               >

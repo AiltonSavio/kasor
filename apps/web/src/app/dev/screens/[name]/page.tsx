@@ -8,6 +8,7 @@ const DEV_SIGNATURE =
 import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
+import { Button } from "@/components/Button";
 import { CardData } from "@/components/CardData";
 import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
@@ -34,6 +35,7 @@ import {
 } from "@/components/Skeletons";
 import { SoldRow } from "@/components/SoldRow";
 import { SoldView } from "@/components/SoldView";
+import { SweepText } from "@/components/SweepText";
 import { Tile } from "@/components/Tile";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
@@ -837,6 +839,25 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           </div>
         ))}
       </div>
+    );
+  }
+  if (name === "sweep") {
+    // The light sweep (ticket 101): a main action at rest, disabled and busy (both flat), and the market's chance.
+    return (
+      <main className="screen sweep-preview">
+        <Button variant="primary" className="rip" sweep>
+          Rip · $25
+        </Button>
+        <Button variant="primary" className="rip" sweep disabled>
+          Rip · $25
+        </Button>
+        <Button variant="primary" className="rip" sweep pending>
+          Rip · $25
+        </Button>
+        <p className="sweep-preview-chance">
+          <SweepText>50%</SweepText>
+        </p>
+      </main>
     );
   }
   if (name === "packs-share") return <PacksWithShare />;

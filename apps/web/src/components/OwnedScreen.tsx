@@ -237,6 +237,7 @@ export function OwnedScreen({
             <Button
               variant="primary"
               className="two-line"
+              sweep
               disabled={selling || !canAct || borrowRefusal !== undefined}
               onClick={onBorrow}
             >
