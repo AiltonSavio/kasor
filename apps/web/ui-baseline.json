@@ -202,6 +202,20 @@
       "path": "/dev/forfeit/phoenix-liquidated?unpinned"
     },
     {
+      "name": "card-repay-token",
+      "path": "/dev/forfeit/repay-token"
+    },
+    {
+      "name": "card-repay-token-list",
+      "path": "/dev/forfeit/repay-token-list",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "card-repay-token-quote",
+      "path": "/dev/forfeit/repay-token-quote",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
       "name": "closed-phoenix-open",
       "path": "/dev/forfeit/phoenix-sold"
     },

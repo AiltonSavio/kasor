@@ -214,3 +214,24 @@ and the Pack payment does not, the USDC stays in the wallet and Rip pays with it
 
 Fixture screens: `/dev/screens/pack-page-other-token` and `/dev/screens/token-pay-<state>` (`loading`, `list`, `refused`,
 `none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
+
+## Repay with a token you hold (ticket 113, mainnet only)
+
+A Player short of a Loan's debt taps Repay as before; on mainnet it opens the same sheet, with "$8.00 USDC · any token you hold
+pays the rest" under the button and the Loan's words (owed, You owe, Swap SOL and repay). Unlike a pack, whose payment arrives
+signed by its seller, the Repay is built here, so the swap goes in front of it in **one transaction and one approval**
+(`swapRepayBytes` and `repayWithSwap` in `src/lib/exits.ts`): either both land or neither does.
+
+- Jupiter's `/swap-instructions` (`swapInstructions` in `src/lib/tokenSwap.ts`), refused unless only the Player signs.
+- One compute budget for both (`mergeComputeBudget` in `src/lib/swapRepay.ts`): the swap's measured units and the Repay's own
+  limit (pNFT, legacy) or 150,000 for a Core Repay, which sets none; the swap's priority price.
+- The route is capped at 40, then 30, then 24 accounts until the transaction fits 1,232 bytes (`fitSwapRepay`); the quote shown
+  is the one that fits. Jupiter's lookup tables are read from the chain; ours (Core's settle table, the pNFT table) are added
+  where they can be read.
+- It runs inside the Loan screen's own Repay wait and receipt.
+
+On a local mainnet fork (`scripts/check-swap-repay-fork.ts`, the program devnet runs, a Core Card's Loan owing 20.20, the Player
+holding 8 USDC and SOL): 982 bytes at the first cap, the Pool got 20.20, the Loan closed, the Card came back.
+
+Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-quote`.
+

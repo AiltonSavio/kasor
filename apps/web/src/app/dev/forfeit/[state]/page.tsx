@@ -13,10 +13,13 @@ import { ClosedLoan } from "@/components/ClosedLoan";
 import { PerpLoan } from "@/components/PerpLoan";
 import { PhoenixTradePanel } from "@/components/PhoenixTradePanel";
 import { receiptTail } from "@/components/Receipt";
+import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
 import { exitFromLogs } from "@/lib/exit";
 import type { OpenLoan } from "@/lib/loans";
 import type { StoredBet } from "@/lib/predict/store";
+import type { SheetState } from "@/lib/tokenPay";
 import { closeTrade, markTrade, openSimulatedTrade, realBack, type SimulatedTrade } from "@/lib/trade";
+import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
@@ -171,6 +174,56 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
         onReclaim={() => {}}
         onGiveUp={() => {}}
       />
+    );
+  }
+  // Ticket 113: the live Loan owes $30.30 and the wallet holds $18.10 of USDC, $12.20 short: the line under Repay, then the sheet on it.
+  const repayToken = /^repay-token(?:-(list|quote))?$/.exec(state);
+  if (repayToken) {
+    const sheet = repayToken[1] ? (TOKEN_PAY[repayToken[1]] as SheetState) : undefined;
+    const onLoan =
+      sheet && "report" in sheet
+        ? ({
+            ...sheet,
+            report: {
+              ...sheet.report,
+              due: "30300000",
+              short: "12200000",
+              gap: "$12.20",
+              dueLocal: "$30.30",
+              heldLocal: "$18.10",
+            },
+          } as SheetState)
+        : undefined;
+    return (
+      <>
+        {onLoan ? (
+          <TokenPaySheet
+            open
+            purpose="loan"
+            state={onLoan}
+            onPick={() => {}}
+            onBack={() => {}}
+            onSwap={() => {}}
+            onRetry={() => {}}
+            onClose={() => {}}
+          />
+        ) : null}
+        <PerpLoan
+          receipt={{ signature: DEV_SIGNATURE, network: "mainnet" }}
+          name={NAME}
+          imageUrl={IMAGE}
+          loan={loan(NOW, false)}
+          trade={trade}
+          mark={markTrade(trade, price)}
+          price={price}
+          now={NOW}
+          points={points}
+          isPlayer
+          onReclaim={() => {}}
+          repayNote={<AnyTokenLine held={18_100_000n} />}
+          onGiveUp={() => {}}
+        />
+      </>
     );
   }
   // Ticket 69, a real trade on Phoenix: phoenix-<open|back|short|left|liquidated|sold>.
