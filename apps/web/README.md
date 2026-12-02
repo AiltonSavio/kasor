@@ -154,7 +154,7 @@ one address.
 
 CoinGecko supplies every number: each token's price and liquidity (`/onchain/networks/solana/tokens/multi`, 30 a request), its
 safety flags and pools (`/onchain/networks/solana/tokens/{address}/info` and `/pools`, read only for a token that passed
-every earlier rule, the ten most valuable first) and USDC's price in the Player's currency (`/simple/price`). The server
+every earlier rule, the 25 most valuable first) and USDC's price in the Player's currency (`/simple/price`). The server
 holds the keys and the browser never sees them:
 
 - `COINGECKO_PRO_API_KEY`: the Analyst key, asked first.
@@ -175,7 +175,7 @@ The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fa
 | CoinGecko has a priced market for it | can't pay: "No market trades it." |
 | The Player's account for it is not frozen | can't pay |
 | Worth the gap and 3% more (the swap's 1% slip limit, its fees, the price moving before approval); SOL keeps 0.02 for fees | can't pay |
-| Its safety checks were read (only the ten most valuable candidates are) and are published | can't pay |
+| Its safety checks were read (only the 25 most valuable candidates are) and are published | can't pay |
 | Not flagged as one that can be bought but not sold | can't pay |
 | Its oldest listed pool opened at least 72 hours ago (the oldest, not the top: new pools claiming billions pair with SOL and USDC every hour) | can't pay |
 | Ten wallets hold at most 80% | can't pay |

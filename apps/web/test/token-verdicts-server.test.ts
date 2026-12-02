@@ -172,14 +172,14 @@ describe("a wallet with many tokens", () => {
     expect(report.notListed).toBe(5);
   });
 
-  it("reads safety checks for ten and says plainly that the rest were not checked", async () => {
+  it("reads safety checks for the 25 most valuable and says plainly that the rest were not checked", async () => {
     safetyReads.length = 0;
     const report = await readVerdicts(
       { wallet: ANA, due: 12_200_000n, currency: "usd", locale: "en-US" },
       { coingecko, rpc, now: () => RECORDED_AT },
     );
-    expect(safetyReads).toHaveLength(10);
-    expect(report.tokens.filter((t) => t.verdict === "can-pay")).toHaveLength(10);
-    expect(report.tokens.filter((t) => t.reason.startsWith("Not checked:"))).toHaveLength(80);
+    expect(safetyReads).toHaveLength(25);
+    expect(report.tokens.filter((t) => t.verdict === "can-pay")).toHaveLength(25);
+    expect(report.tokens.filter((t) => t.reason.startsWith("Not checked:"))).toHaveLength(65);
   });
 });
