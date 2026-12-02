@@ -6,7 +6,7 @@
   },
   "notAvailable": { "status": 200, "body": { "available": false } },
   "documented": {
-    "note": "Status codes and names are from https://docs.collectorcrypt.com/gacha/cc-buyback ('Errors'); the JSON body shape was not seen live, so the classifier reads the status and searches the body text for the name.",
+    "note": "Status codes and names are from https://docs.collectorcrypt.com/gacha/cc-buyback ('Errors'); the classifier reads the status and searches the body text for the name. NOT_OWNER was seen live on mainnet on 2026-12-02 (`quote-legacy-mainnet.json`): 403 with `{ error, code: \"NOT_OWNER\" }`.",
     "NOT_OWNER": 403,
     "INSUFFICIENT_FLOAT": 503,
     "QUOTE_SIGNER_MISMATCH": 503,
