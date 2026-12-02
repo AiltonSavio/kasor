@@ -5,7 +5,10 @@ import type { Wallet } from "@wallet-standard/base";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { PreviewVerdicts } from "../src/components/PreviewVerdicts";
 import { WalletPreview } from "../src/components/WalletPreview";
+import { ATTRIBUTION } from "../src/lib/coingeckoCredit";
+import type { VerdictsReport } from "../src/server/tokenVerdicts";
 import recorded from "./fixtures/wallet-preview/quote.json";
 
 const build = vi.hoisted(() =>
@@ -93,9 +96,11 @@ it.each([false, true])(
     };
     try {
       await act(async () => root.render(<WalletPreview />));
+      expect(host.querySelector(".preview-receipt"), "no results panel before Check wallet").toBeNull();
       await press("Connect wallet");
       await press("Judge wallet");
       await press("Check wallet");
+      expect(host.querySelector(".preview-receipt .preview-results")).not.toBeNull();
       expect(host.textContent).toContain("Can pay");
       await press("Get quote");
       expect(host.textContent).toContain("12.385101 USDC");
@@ -115,3 +120,30 @@ it.each([false, true])(
     }
   },
 );
+
+it("says nothing of unpriced tokens when the wallet's USDC already covers the amount", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const report = {
+    wallet: "11111111111111111111111111111111",
+    due: "25000000",
+    usdcHeld: "1323977297",
+    short: "0",
+    gap: "$0.00",
+    currency: "usd",
+    notListed: 227,
+    attribution: ATTRIBUTION,
+    tokens: [],
+  } satisfies VerdictsReport;
+  try {
+    await act(async () => root.render(<PreviewVerdicts report={report} />));
+    expect(host.textContent).toContain("USDC covers this amount");
+    expect(host.textContent).not.toMatch(/priced/);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

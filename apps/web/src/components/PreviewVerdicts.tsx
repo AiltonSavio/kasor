@@ -20,30 +20,23 @@ function tokenUnits(amount: string, decimals: number) {
   return padded.slice(0, -decimals) + (fraction ? `.${fraction}` : "");
 }
 
-function Credit({ link }: { link: boolean }) {
-  const inside = (
-    <>
+function Credit() {
+  return (
+    <a className="preview-credit" href={ATTRIBUTION.url}>
       <Image unoptimized src="/brand/coingecko.svg" width="20" height="20" alt="" />
       {ATTRIBUTION.text}
-    </>
-  );
-  return link ? (
-    <a className="preview-credit" href={ATTRIBUTION.url}>
-      {inside}
     </a>
-  ) : (
-    <p className="preview-credit">{inside}</p>
   );
 }
 
-/** The results panel before there are results: three rows still to come, shimmering while the wallet is read. */
-export function PreviewWaiting({ busy }: { busy: boolean }) {
+/** The results panel while the wallet is read: three rows still to come, shimmering. */
+export function PreviewWaiting() {
   return (
-    <div className="preview-waiting" aria-busy={busy || undefined}>
-      <h2 className="preview-label">{busy ? "Reading the wallet" : "Results"}</h2>
+    <div className="preview-waiting" aria-busy="true">
+      <h2 className="preview-label">Reading the wallet</h2>
       <ul aria-hidden="true">
         {[0, 1, 2].map((i) => (
-          <li key={i} className={busy ? "busy" : undefined}>
+          <li key={i}>
             <span className="sk preview-ghost-icon" />
             <span className="preview-ghost-lines">
               <span className="sk preview-ghost-name" />
@@ -53,7 +46,6 @@ export function PreviewWaiting({ busy }: { busy: boolean }) {
           </li>
         ))}
       </ul>
-      <Credit link={false} />
     </div>
   );
 }
@@ -180,14 +172,14 @@ export function PreviewVerdicts({
           })}
         </ul>
       )}
-      {report.notListed > 0 && (
+      {report.short !== "0" && report.notListed > 0 && (
         <p className="preview-none">
           {report.notListed === 1
             ? "One more token wasn’t priced."
             : `${report.notListed} more tokens weren’t priced.`}
         </p>
       )}
-      <Credit link />
+      <Credit />
     </section>
   );
 }

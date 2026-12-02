@@ -64,7 +64,8 @@ const cases: Record<string, PreviewState> = {
   error: { kind: "error", message: "Token prices can't be read right now. Try again in a minute." },
   covered: {
     kind: "ready",
-    report: { ...report, short: "0", gap: "$0.00", usdcHeld: "30000000", tokens: [] },
+    // A wallet that holds enough USDC is not priced, so its unpriced tokens are not mentioned.
+    report: { ...report, short: "0", gap: "$0.00", usdcHeld: "30000000", tokens: [], notListed: 227 },
   },
   empty: { kind: "ready", report: { ...report, tokens: [] } },
   list: { kind: "ready", report },

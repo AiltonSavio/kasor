@@ -165,31 +165,44 @@ export function WalletPreview({
             )}
             <label>
               Currency
-              <select
-                value={currency}
-                onChange={(e) => {
-                  reset();
-                  setCurrency(e.target.value);
-                }}
-              >
-                {[...FIAT].map((c) => (
-                  <option value={c} key={c}>
-                    {c.toUpperCase()}
-                  </option>
-                ))}
-              </select>
+              <span className="preview-select">
+                <select
+                  value={currency}
+                  onChange={(e) => {
+                    reset();
+                    setCurrency(e.target.value);
+                  }}
+                >
+                  {[...FIAT].map((c) => (
+                    <option value={c} key={c}>
+                      {c.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M6 9l6 6 6-6"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
             </label>
             <Button type="submit" variant="primary" pending={state.kind === "loading"}>
               {state.kind === "loading" ? "Checking wallet" : "Check wallet"}
             </Button>
             {state.kind === "error" && <p role="alert">{state.message}</p>}
           </form>
-          <div aria-live="polite" ref={results} className="preview-receipt">
-            {state.kind === "ready" ? (
-              <PreviewVerdicts report={state.report} initialQuote={state.quote} />
-            ) : (
-              <PreviewWaiting busy={state.kind === "loading"} />
-            )}
+          {/* The results panel opens with the check: shimmering rows while the wallet is read, then the results. */}
+          <div
+            aria-live="polite"
+            ref={results}
+            className={state.kind === "loading" || state.kind === "ready" ? "preview-receipt" : undefined}
+          >
+            {state.kind === "loading" && <PreviewWaiting />}
+            {state.kind === "ready" && <PreviewVerdicts report={state.report} initialQuote={state.quote} />}
           </div>
         </div>
       </main>

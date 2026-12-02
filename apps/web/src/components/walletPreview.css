@@ -74,6 +74,24 @@
   min-height: 52px;
   padding: 8px 16px;
 }
+/* the currency menu: the browser's own arrow replaced by the app's chevron */
+.preview-select {
+  position: relative;
+  display: block;
+  color: var(--muted);
+}
+.wallet-preview .preview-select select {
+  appearance: none;
+  padding-right: 48px;
+  cursor: pointer;
+}
+.preview-select svg {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 .wallet-preview input::placeholder {
   color: var(--muted);
   opacity: 0.8;
@@ -148,16 +166,9 @@
   padding: 24px 0;
   border-bottom: 1px solid var(--hairline);
 }
+/* a wallet can take a while to read: the rows keep shimmering until it is done */
 .preview-waiting .sk::after {
-  animation: none;
-}
-.preview-waiting li.busy .sk::after {
-  animation: sk-sweep 1.4s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .preview-waiting li.busy .sk::after {
-    animation: none;
-  }
+  animation-iteration-count: infinite;
 }
 .preview-ghost-icon {
   width: 52px;
@@ -188,12 +199,9 @@
   gap: 8px;
   width: fit-content;
   min-height: 44px;
-  margin: 12px 0 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-a.preview-credit {
+  margin-top: 12px;
   color: var(--ivory);
+  font-size: 14px;
 }
 
 .preview-results {
