@@ -10839,6 +10839,8 @@ body.borrow-arrived .card-wait .card-wait-card {
 .tp-attribution a {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   min-height: 44px;
   color: var(--muted);
+  text-decoration: none;
 }

@@ -34,11 +34,17 @@ const PHASE_WORDS: Record<SwapPhase, string> = {
 const UNREADABLE = "Your tokens can't be read right now. Try again in a minute.";
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 
+/**
+ * CoinGecko's logo attribution (its brand guide): the official CoinGecko API lockup for dark grounds, unaltered, with "Data
+ * powered by" beside it, linked to its API page.
+ */
 function Attribution({ report }: { report: VerdictsReport }) {
   return (
     <p className="tp-attribution">
       <a href={report.attribution.url} target="_blank" rel="noopener noreferrer">
-        {report.attribution.text}
+        <span>Data powered by</span>
+        {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, drawn at its size and never optimised */}
+        <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
       </a>
     </p>
   );

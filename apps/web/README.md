@@ -190,8 +190,9 @@ show these numbers carry "Powered by CoinGecko API", linked to https://www.coing
 
 ## Rip with a token you hold (ticket 112, mainnet only)
 
-A Player whose USDC is short of a Pack's price sees **Pay with another token** on the Rip button (on devnet the button says
-"Need $X more" as before: devnet USDC has no market). The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
+A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
+"You have $12.80 in USDC. You can pay with any token you hold." under it; Rip then opens the sheet. On devnet the button says
+"Need $X more" as before: devnet USDC has no market. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
 free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/lib/tokenSwap.ts`):
 
@@ -201,6 +202,8 @@ free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/
 - 1% slippage. A quote that would spend more than the wallet can (SOL keeps 0.02) or moves the price more than 5% is refused,
   with the reason beside the token. Jupiter turning a request away (429, 5xx) reads as busy, never as "no route".
 - Jupiter builds the swap's transaction; it is refused unless the Player is its only signer and pays its fee.
+- CoinGecko attribution follows its brand guide: the official CoinGecko API lockup for dark grounds (`public/coingecko-api.svg`,
+  from CoinGecko's Brand Kit, unaltered) with "Data powered by" beside it, linked to its API page.
 
 Then two approvals (Ailton, 2026-12-02): the swap, and once it has confirmed, the Pack's own payment exactly as with USDC
 held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `src/lib/tokenPay.ts`); one whose

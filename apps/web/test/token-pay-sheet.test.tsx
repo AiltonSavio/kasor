@@ -35,7 +35,8 @@ describe("the Pay with another token sheet", () => {
     expect(t).toContain("Can't pay");
     expect(t).toContain("You're $12.20 short of this $25.00 pack.");
     expect(html).toContain(`href="${ATTRIBUTION.url.replace(/&/g, "&amp;")}"`);
-    expect(t).toContain("Powered by CoinGecko API");
+    expect(t).toContain("Data powered by");
+    expect(html).toContain('<img src="/coingecko-api.svg" alt="CoinGecko API"');
   });
 
   it("lets the Player pick a token that can pay or whose market is thin, never one that can't pay", () => {
@@ -57,7 +58,7 @@ describe("the Pay with another token sheet", () => {
     expect(t).toContain("Most it can slip 1%");
     expect(t).toContain("Pack price $25.00");
     expect(t).toContain("Swap SOL and rip");
-    expect(t).toContain("Powered by CoinGecko API");
+    expect(t).toContain("Data powered by");
   });
 
   it("for an exact-in sale, says the least USDC it pays, that the rest stays in the wallet, and how far it moves the price", () => {

@@ -348,6 +348,10 @@ export function App({
       <p className="muted pack-hint" aria-live="polite">
         Your swap went through, so the USDC is in your wallet. Rip pays with it.
       </p>
+    ) : !message.error && !pending && action.offer && balance !== undefined ? (
+      <p className="muted pack-hint">
+        You have {formatUsdc(balance)} in USDC. You can pay with any token you hold.
+      </p>
     ) : !message.error && !pending && action.note === "short" && pack ? (
       <p className="muted pack-hint">
         This pack costs {formatPrice(pack.price)}. Your balance is{" "}

@@ -35,9 +35,9 @@ describe("the Rip button", () => {
 
 describe("paying with another token (ticket 112)", () => {
   const mainnet = { ...base, balance: 12_800_000n, swaps: true };
-  it("is what the Rip button offers on mainnet when the balance is short of the pack", () => {
+  it("keeps the button a Rip with the price on mainnet when the balance is short, and pays the rest with a token", () => {
     expect(ripAction(mainnet)).toEqual({
-      label: "Pay with another token",
+      label: "Rip · $25",
       disabled: false,
       note: "short",
       offer: "other-token",

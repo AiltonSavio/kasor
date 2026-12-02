@@ -37,9 +37,9 @@ export function ripAction({
   const cost = price === undefined ? undefined : BigInt(price) * 1_000_000n;
   const short = cost !== undefined && balance !== undefined && balance < cost ? cost - balance : undefined;
   const afford = cost !== undefined && balance !== undefined && balance >= cost;
-  // Short on mainnet: the button pays another way, by swapping a token the wallet holds into the USDC (ticket 112).
-  if (swaps && hasWallet && short !== undefined && !leaving)
-    return { label: "Pay with another token", disabled: false, note: "short", offer: "other-token" };
+  // Short on mainnet: Rip stays Rip, and pays the rest by swapping a token the wallet holds into USDC (ticket 112).
+  if (swaps && hasWallet && short !== undefined && !leaving && price !== undefined)
+    return { label: `Rip · ${formatPrice(price)}`, disabled: false, note: "short", offer: "other-token" };
   return {
     label:
       price === undefined

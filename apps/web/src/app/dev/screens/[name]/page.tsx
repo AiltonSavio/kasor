@@ -471,9 +471,11 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           pack={pokemon}
           loading={false}
           rip={{
-            label: "Pay with another token",
+            label: "Rip · $25",
             disabled: false,
-            hint: <p className="muted pack-hint">This pack costs $25. Your balance is $12.80.</p>,
+            hint: (
+              <p className="muted pack-hint">You have $12.80 in USDC. You can pay with any token you hold.</p>
+            ),
             onRip: () => {},
           }}
         />
