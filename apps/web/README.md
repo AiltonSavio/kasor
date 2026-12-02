@@ -1,5 +1,9 @@
 Phone-first web app: the pack, the Reveal and the live Card (tickets 11 to 13).
 
+## Check a wallet
+
+[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature. Start the web app with `pnpm dev`, with `COINGECKO_PRO_API_KEY` or `COINGECKO_DEMO_API_KEY` in the server environment. The attribution symbol comes from the [CoinGecko brand kit](https://brand.coingecko.com/resources/brand-kit).
+
 ## Terms on mainnet
 
 A mainnet build has no Terms page (it answers 404), and the borrow sheet shows no link to it, until `TERMS_APPROVED` is true in `src/lib/operator.ts` and the operator's name and email are set there. The draft line "Draft: not yet read by the operator." appears only while `TERMS_APPROVED` is false.
@@ -214,3 +218,28 @@ and the Pack payment does not, the USDC stays in the wallet and Rip pays with it
 
 Fixture screens: `/dev/screens/pack-page-other-token` and `/dev/screens/token-pay-<state>` (`loading`, `list`, `refused`,
 `none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.
+
+## Repay with a token you hold (ticket 113, mainnet only)
+
+A Player short of a Loan's debt taps Repay (the button reads "Repay ($30.30)", Ailton 2026-12-02); on mainnet it opens the same sheet, with "$8.00 USDC · any token you hold
+pays the rest" under the button and the Loan's words (owed, You owe, Swap SOL and repay). Unlike a pack, whose payment arrives
+signed by its seller, the Repay is built here, so the swap goes in front of it in **one transaction and one approval**
+(`swapRepayBytes` and `repayWithSwap` in `src/lib/exits.ts`): either both land or neither does.
+
+- Jupiter's `/swap-instructions` (`swapInstructions` in `src/lib/tokenSwap.ts`), refused unless only the Player signs.
+- One compute budget for both (`mergeComputeBudget` in `src/lib/swapRepay.ts`): the swap's measured units and the Repay's own
+  limit (pNFT, legacy) or 150,000 for a Core Repay, which sets none; the swap's priority price spread over all the units, so the
+  priority fee stays the one Jupiter set for the swap (at most 0.001 SOL).
+- The route is capped at 40, then 30, then 24 accounts until the transaction fits 1,232 bytes (`fitSwapRepay`); the quote shown
+  is the one that fits. Jupiter's lookup tables are read from the chain; ours (Core's settle table, the pNFT table) are added
+  where they can be read.
+- It runs inside the Loan screen's own Repay wait and receipt.
+
+On a local mainnet fork (`scripts/check-swap-repay-fork.ts`: the program devnet runs, a Core Card's Loan owing 20.20, the Player
+holding 8 USDC, built by `swapRepayBytes` itself with the app's reads pointed at the fork): with SOL (exact-out) 982 bytes, with
+mihao (`INPUT=mihao`, Token-2022, exact-in) 957 bytes and 0.388 USDC left in the wallet, both at the first cap; each time the
+Pool got 20.20, the Loan closed and the Card came back. A pNFT or legacy Card's Repay behind a swap has not been run (ticket 110
+measured its sizes: it fits only with our pNFT table).
+
+Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-quote`.
+

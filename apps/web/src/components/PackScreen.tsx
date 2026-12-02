@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
 import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
+import { packPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { HomeMarkets } from "./HomeMarkets";
 import { PackBorrow } from "./PackBorrow";
@@ -97,7 +99,26 @@ export function PackScreen(p: PackScreenProps) {
               leaving={p.leaving}
             />
             <div className={animate?.animate ? "pack-info" : "pack-info still"} key={`info-${pack.code}`}>
-              <h1 className="pack-title">{pack.name}</h1>
+              {/* The name stays the heading's own words; the link is the arrow, stretched over the whole title (ticket 124). */}
+              <h1 className="pack-title">
+                {pack.name}
+                <Link
+                  href={packPath(pack.code)}
+                  className="pack-title-link"
+                  aria-label="Open this pack"
+                  onClick={(e) => {
+                    // a plain click opens the pack as a tap on it does; a new-tab click is the browser's
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    // a pack being ripped is on its way to the rip, as on the carousel
+                    if (!p.leaving) p.onOpen(pack);
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                  </svg>
+                </Link>
+              </h1>
               <PackFacts pack={pack} />
               <PackBorrow pack={pack} />
               <RipRefusal error={p.error} offer={p.offer} />
