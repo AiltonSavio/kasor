@@ -3,17 +3,15 @@
 import { type KeyboardEvent, useState } from "react";
 import { formatAmount, parseAmount } from "@/lib/amount";
 import { formatCents, formatOwed, formatUsdc } from "@/lib/money";
-import { betCheck, type Key, pressKey } from "@/lib/pm/betSheet";
+import { betCheck, type Key, MIN_BET, pressKey, QUICK_TOP } from "@/lib/pm/betSheet";
 import { marketDisplay } from "@/lib/pm/display";
-import { type Market, marketQuote, type PmPick, type PmSide, yesPrice } from "@/lib/pm/market";
+import { type Market, marketQuote, type PmPick, type PmSide, sidePrice } from "@/lib/pm/market";
 import { formatContracts } from "@/lib/predict/view";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Info } from "./Info";
+import { wholeCents } from "./MarketCard";
 import { QuickBets } from "./QuickBets";
-
-/** The smallest bet a wallet places with its own USDC. */
-export const MIN_BET = 1_000_000n;
 
 export type BetResult = { placed: true; signature: string } | { placed: false; maybe: boolean };
 
@@ -66,8 +64,6 @@ export function BetSheet({
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
   const label = side === "yes" ? "Yes" : "No";
-  const yes = yesPrice(market, now);
-  const price = side === "yes" ? yes : 1 - yes;
   const amount = parseAmount(text);
   const check = betCheck({ wallet, balance, amount, min: MIN_BET });
   let terms: ReturnType<typeof marketQuote> | undefined;
@@ -79,7 +75,7 @@ export function BetSheet({
     }
   }
   const hasBalance = balance !== undefined && balance >= MIN_BET;
-  const range = { min: MIN_BET, max: hasBalance ? balance : 15_000_000n };
+  const range = { min: MIN_BET, max: hasBalance ? balance : QUICK_TOP };
   const type = (key: string) => {
     if (busy) return;
     setSaid(undefined);
@@ -114,7 +110,7 @@ export function BetSheet({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: typing digits anywhere in the sheet types the amount, as the keypad does */}
       <div className={`bet-sheet ${side}`} onKeyDown={onKeyDown}>
         <p className="bs-side">
-          <span className={`bs-side-word ${side}`}>{label}</span> · {Math.round(price * 100)}¢
+          <span className={`bs-side-word ${side}`}>{label}</span> · {wholeCents(sidePrice(market, side, now))}
         </p>
         {wallet && balance !== undefined && <p className="bs-balance">Balance {formatUsdc(balance)}</p>}
         <output className="bs-amount" aria-live="polite" aria-label="Amount to bet">

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { formatUsdc } from "@/lib/money";
 import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
-import type { Market } from "@/lib/pm/market";
+import { type Market, openAt } from "@/lib/pm/market";
 import { HOME } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
 import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
@@ -180,6 +180,6 @@ export function MarketFeed({ fixture }: { fixture?: { markets: Market[]; now: nu
   useSecondTick(!fixture);
   const { feed, failed, retry } = useMarkets(fixture?.markets);
   const now = fixture?.now ?? Math.floor(Date.now() / 1000);
-  const open = feed?.markets.filter((m) => m.end > now && !m.winner);
+  const open = feed && openAt(feed.markets, now);
   return <PredictionsBoard markets={open} failed={failed} retry={retry} now={now} />;
 }

@@ -1,3 +1,8 @@
+/** The smallest bet a wallet places with its own USDC. */
+export const MIN_BET = 1_000_000n;
+/** Without a balance to bet up to, the quick amounts go up to the largest of them. */
+export const QUICK_TOP = 15_000_000n;
+
 /** A key of the bet sheet's keypad: a digit, the decimal point, or delete. */
 export type Key = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "back";
 

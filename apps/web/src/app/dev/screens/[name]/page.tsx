@@ -296,7 +296,7 @@ function FixturePositions({ only, closed }: { only?: string; closed?: boolean })
 }
 
 /** The Predictions list: the markets, with no wallet, while they are read, and with none open. */
-function DirectBetsFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
+function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
   return (
     <div className="page">
       <SiteHeader />
@@ -505,12 +505,12 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "pm-ticket") return <PmTicketFixture />;
   if (name === "pm-markets") return <PmTicketFixture list />;
   if (name === "pm-gap") return <PmTicketFixture list gap />;
-  if (name === "direct-bets") return <DirectBetsFixture view="list" />;
+  if (name === "direct-bets") return <MarketListFixture view="list" />;
   // ticket 97: the two tabs a Player opens before connecting a wallet
-  if (name === "direct-bets-no-wallet") return <DirectBetsFixture view="no-wallet" />;
+  if (name === "direct-bets-no-wallet") return <MarketListFixture view="no-wallet" />;
   // ticket 98: the list while the markets are read, and with none open
-  if (name === "direct-bets-loading") return <DirectBetsFixture view="loading" />;
-  if (name === "direct-bets-none") return <DirectBetsFixture view="none" />;
+  if (name === "direct-bets-loading") return <MarketListFixture view="loading" />;
+  if (name === "direct-bets-none") return <MarketListFixture view="none" />;
   // ticket 99: a market's own screen and its bet sheet
   if (name === "market") return <MarketFixture view="open" />;
   if (name === "market-closed") return <MarketFixture view="closed" />;

@@ -85,6 +85,12 @@ describe("a market's own screen (ticket 99, mockup M2r)", () => {
     expect(text(".ms-result")).toBe("No won.");
     expect(sides()).toEqual([]);
   });
+  it("closes by its own clock the moment it ends, before the server says so, offering no bet", async () => {
+    await show({ now: sales.end + 1 });
+    expect(text(".ms-label")).toBe("Sales · Closed");
+    expect(text(".ms-result")).toBe("Closed. The result is on its way.");
+    expect(sides()).toEqual([]);
+  });
   it("says the result is on its way while a closed market waits for it", async () => {
     await show({ state: { kind: "closed", market: { ...sales, end: NOW - 60 } } });
     expect(text(".ms-result")).toBe("Closed. The result is on its way.");

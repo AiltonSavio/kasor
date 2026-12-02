@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
-import { type Market, yesPrice } from "@/lib/pm/market";
+import { type Market, sidePrice, yesPrice } from "@/lib/pm/market";
 import { marketPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { PackFace } from "./PackArt";
 
-/** A price in whole cents, as the list shows it. */
-const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
+/** A price in whole cents, as the list, the market's screen and its sheet show it. */
+export const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
 
 /** The Yes chance as a whole percent; a market at the edge still reads as a chance, never as a certainty. */
 export function chancePercent(price: number): string {
@@ -121,7 +121,7 @@ export function MarketCard({ market, now, lead }: { market: Market; now: number;
             size="small"
             href={`${path}?side=${side}`}
           >
-            {side === "yes" ? "Yes" : "No"} {wholeCents(side === "yes" ? yes : 1 - yes)}
+            {side === "yes" ? "Yes" : "No"} {wholeCents(sidePrice(market, side, now))}
           </Button>
         ))}
       </div>

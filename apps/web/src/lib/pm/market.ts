@@ -81,6 +81,14 @@ export function poolAt(price: number, liquidity: number, remaining: number, now:
   };
 }
 
+/** The markets still open at `now`: not ended and with no result. */
+export const openAt = (markets: readonly Market[], now: number) =>
+  markets.filter((m) => m.end > now && !m.winner);
+
+/** A side's price at `now`, from 0 to 1. */
+export const sidePrice = (m: Market, side: PmSide, now: number) =>
+  side === "yes" ? yesPrice(m, now) : 1 - yesPrice(m, now);
+
 export function yesPrice(m: Market, now: number) {
   const { yes, no, effective } = reserves(m, now);
   return priceFromReserves(yes, no, effective);

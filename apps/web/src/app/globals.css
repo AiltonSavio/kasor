@@ -9545,7 +9545,7 @@ html[data-unpinned] .tabbar {
   .action-bar.ms-bar {
     position: sticky;
     bottom: 0;
-    padding: 12px 0 16px;
+    padding: 12px 0 calc(16px + var(--floor));
     background: var(--ground);
   }
 }

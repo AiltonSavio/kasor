@@ -5,14 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { NETWORK } from "@/lib/config";
 import { closesCountdown } from "@/lib/pm/bets";
 import { type MarketCategory, marketDisplay } from "@/lib/pm/display";
-import { type Market, type PmSide, yesPrice } from "@/lib/pm/market";
+import { type Market, openAt, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
 import { betWithOwnUsdc } from "@/lib/pm/position";
 import { marketPath, PREDICTIONS } from "@/lib/routes";
 import { BetSheet } from "./BetSheet";
 import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
 import { Info } from "./Info";
-import { chancePercent, MarketCard } from "./MarketCard";
+import { chancePercent, MarketCard, wholeCents } from "./MarketCard";
 import { PackFace } from "./PackArt";
 import { PinnedBar } from "./PinnedBar";
 import { useMarkets, useSecondTick } from "./PmMarkets";
@@ -157,7 +157,8 @@ export function MarketView({
     );
   if (state.kind === "loading") return <MarketSkeleton back={back} />;
   const { market } = state;
-  const open = state.kind === "open";
+  // the screen ticks each second: a market is closed the moment it ends, before the server's next read says so
+  const open = state.kind === "open" && market.end > now;
   const { short, category } = marketDisplay(market, now);
   const yes = yesPrice(market, now);
   const rule = market.rule;
@@ -225,7 +226,7 @@ export function MarketView({
                 aria-haspopup="dialog"
                 onClick={() => onSide(side)}
               >
-                {side === "yes" ? "Yes" : "No"} {Math.round((side === "yes" ? yes : 1 - yes) * 100)}¢
+                {side === "yes" ? "Yes" : "No"} {wholeCents(sidePrice(market, side, now))}
               </Button>
             ))}
           </div>
@@ -277,19 +278,21 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
     arrivedWith && { side: arrivedWith, open: true },
   );
   const [placed, setPlaced] = useState<string>();
+  // read the wallet's bet here again after a bet that went through or may have
+  const [reads, setReads] = useState(0);
   const choose = (next: PmSide | undefined) => {
     setSheet((s) => (next ? { side: next, open: true } : s && { ...s, open: false }));
     // the address keeps the open side, so a reload or a shared link opens the same sheet
     window.history.replaceState(null, "", next ? `${marketPath(address)}?side=${next}` : marketPath(address));
   };
-  const market = state.kind === "open" ? state.market : undefined;
+  const market = state.kind === "open" && state.market.end > now ? state.market : undefined;
   return (
     <div className="page">
       <SiteHeader />
       <MarketView
         state={state}
         now={now}
-        others={feed?.markets.filter((m) => m.end > now && !m.winner) ?? []}
+        others={feed ? openAt(feed.markets, now) : []}
         onSide={choose}
         placed={placed}
         retry={retry}
@@ -298,7 +301,7 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
             <PmWalletPositions
               rows
               only={address}
-              key={`${wallet.address}:${placed}`}
+              key={`${wallet.address}:${reads}`}
               owner={wallet.address}
             />
           )
@@ -315,13 +318,17 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
           balance={wallet ? balance : undefined}
           connect={openConnect}
           getUsdc={MAINNET ? undefined : () => openAccount()}
-          onBet={(pick, amount) => {
+          onBet={async (pick, amount) => {
             if (!wallet) throw new Error("No wallet is connected.");
-            return betWithOwnUsdc(wallet, pick, amount);
+            const result = await betWithOwnUsdc(wallet, pick, amount);
+            if (result.placed || result.maybe) {
+              notifyFunded();
+              setReads((n) => n + 1);
+            }
+            return result;
           }}
           onPlaced={(signature) => {
             setPlaced(signature);
-            notifyFunded();
             choose(undefined);
           }}
           onClose={() => choose(undefined)}
