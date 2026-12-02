@@ -10835,6 +10835,10 @@ body.borrow-arrived .card-wait .card-wait-card {
   font-size: 13px;
 }
 
+/* the link takes a 44 px tall tap area, drawn as one short line */
 .tp-attribution a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--muted);
 }
