@@ -39,6 +39,7 @@ import { useLoanLimits } from "@/lib/useLoanLimits";
 import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
+import { useFullScreenFlow } from "./useNav";
 
 type GuideApi = {
   /** Shows a story now (from "How it works", Borrow by default); resolves when it is finished or skipped. */
@@ -511,6 +512,7 @@ function StoryDialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useFullScreenFlow("guide");
   useEffect(() => {
     const d = ref.current;
     if (d) showQuietly(d);

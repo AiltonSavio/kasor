@@ -58,6 +58,7 @@ function Ticket({
   amountArea,
   busy,
   disabled,
+  connect,
   onSelect,
   onBuy,
 }: {
@@ -69,6 +70,7 @@ function Ticket({
   amountArea: ReactNode;
   busy: boolean;
   disabled: boolean;
+  connect?: () => void;
   onSelect: (side: "yes" | "no") => void;
   onBuy: (pick: PmPick) => void;
 }) {
@@ -81,7 +83,6 @@ function Ticket({
       terms = undefined;
     }
   }
-  const label = side === "yes" ? "Yes" : "No";
   return (
     <div className="pb-ticket">
       <fieldset className="answer-keys" aria-label="Your answer">
@@ -96,6 +97,49 @@ function Ticket({
           />
         ))}
       </fieldset>
+      {connect ? (
+        <Button variant="primary" className="place-bet" onClick={connect} aria-haspopup="dialog">
+          Connect wallet to bet
+        </Button>
+      ) : (
+        <TicketAmount
+          market={market}
+          side={side}
+          balance={balance}
+          amount={amount}
+          amountArea={amountArea}
+          terms={terms}
+          disabled={disabled}
+          onBuy={onBuy}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The bet's amount, what it pays and costs, and Place bet. */
+function TicketAmount({
+  market,
+  side,
+  balance,
+  amount,
+  amountArea,
+  terms,
+  disabled,
+  onBuy,
+}: {
+  market: Market;
+  side: "yes" | "no" | undefined;
+  balance: bigint | undefined;
+  amount: bigint | undefined;
+  amountArea: ReactNode;
+  terms: ReturnType<typeof marketQuote> | undefined;
+  disabled: boolean;
+  onBuy: (pick: PmPick) => void;
+}) {
+  const label = side === "yes" ? "Yes" : "No";
+  return (
+    <>
       {balance !== undefined && <p className="pb-balance-line">Balance {formatUsdc(balance)}</p>}
       {amountArea}
       <div className="pb-receipt" aria-live="polite">
@@ -125,7 +169,7 @@ function Ticket({
       >
         {amount !== undefined ? `Place bet · ${formatUsdc(amount)}` : "Place bet"}
       </Button>
-    </div>
+    </>
   );
 }
 
@@ -170,6 +214,7 @@ export function PredictionsBoard({
   amountArea,
   busy,
   disabled,
+  connect,
   onBuy,
 }: {
   /** The markets open now; undefined while they are being read. */
@@ -184,6 +229,8 @@ export function PredictionsBoard({
   amountArea: ReactNode;
   busy: boolean;
   disabled: boolean;
+  /** No wallet is connected: the bet's button connects one, and no amount is asked. */
+  connect?: () => void;
   onBuy: (pick: PmPick) => void;
 }) {
   const wide = useWide();
@@ -201,6 +248,7 @@ export function PredictionsBoard({
       amountArea={amountArea}
       busy={busy}
       disabled={disabled}
+      connect={connect}
       onSelect={(side) => onSelect({ tab: "predictions", market: chosen.market, side })}
       onBuy={onBuy}
     />

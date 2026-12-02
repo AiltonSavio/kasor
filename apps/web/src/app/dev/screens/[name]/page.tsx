@@ -9,6 +9,7 @@ import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
 import { CardData } from "@/components/CardData";
+import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
 import { DirectBets, PredictionsTitle } from "@/components/DirectBets";
 import { OwnedScreen } from "@/components/OwnedScreen";
@@ -227,21 +228,23 @@ function PmTicketFixture({
 }
 
 /** A wallet's own bets: the list of markets, a chosen market, and a wallet with no USDC. */
-function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" }) {
+function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" | "no-wallet" }) {
+  const balance = view === "no-wallet" ? undefined : view === "empty" ? 0n : 48_200_000n;
   return (
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <PredictionsTitle balance={view === "empty" ? 0n : 48_200_000n} />
+        <PredictionsTitle balance={balance} />
         <DirectBets
-          balance={view === "empty" ? 0n : 48_200_000n}
           fixture={{ markets: PM_MARKETS, now: PM_NOW }}
           initial={
             view === "chosen" ? { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" } : undefined
           }
-          onBet={async () => ({ placed: false, maybe: false })}
+          {...(view === "no-wallet"
+            ? { connect: () => {} }
+            : { balance, onBet: async () => ({ placed: false, maybe: false }) })}
         />
-        {view !== "empty" && (
+        {(view === "list" || view === "chosen") && (
           <section className="pos-section" aria-labelledby="pos-heading">
             <h2 id="pos-heading" className="predict-heading">
               Your positions
@@ -431,6 +434,19 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "direct-bets") return <DirectBetsFixture view="list" />;
   if (name === "direct-bets-chosen") return <DirectBetsFixture view="chosen" />;
   if (name === "direct-bets-empty") return <DirectBetsFixture view="empty" />;
+  // ticket 97: the two tabs a Player opens before connecting a wallet
+  if (name === "direct-bets-no-wallet") return <DirectBetsFixture view="no-wallet" />;
+  if (name === "yours-no-wallet") {
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <h1 className="terms-title">Your Cards</h1>
+          <NoCards connect={() => {}} />
+        </main>
+      </div>
+    );
+  }
   if (name === "ticket") {
     return (
       <TradeTicket

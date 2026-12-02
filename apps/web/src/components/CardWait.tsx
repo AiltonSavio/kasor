@@ -10,6 +10,7 @@ import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { Seal } from "./Seal";
+import { useFullScreenFlow } from "./useNav";
 
 /** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down); `destructive` is the one that costs the Player the Card. */
 export type WaitAction = {
@@ -72,6 +73,7 @@ export function CardWait({
   /** Ticket 77: the wait Borrow & take lands on, standing in for the borrow's own until that one is on screen. */
   arrival?: boolean;
 }) {
+  useFullScreenFlow("approval");
   const borrow = isRunState(state) ? undefined : state;
   const freshPriceAt = borrow && borrow.phase !== "done" ? borrow.freshPriceAt : undefined;
   const now = useSecondTick(freshPriceAt !== undefined);

@@ -36,6 +36,14 @@
       "path": "/dev/screens/direct-bets-empty"
     },
     {
+      "name": "direct-bets-no-wallet",
+      "path": "/dev/screens/direct-bets-no-wallet"
+    },
+    {
+      "name": "yours-no-wallet",
+      "path": "/dev/screens/yours-no-wallet"
+    },
+    {
       "name": "predict-list",
       "path": "/dev/screens/predict-list"
     },

@@ -11,7 +11,8 @@ const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
 
 describe("the header's order is the order SiteHeader writes", () => {
   it("no CSS rule reorders a header item", () => {
-    const header = /\.site-header|\.links\b|\.pill\b|\.account-menu|\.header-cards|\.header-rip|\.wordmark/;
+    const header =
+      /\.site-header|\.links\b|\.pill\b|\.account-menu|\.header-nav|\.header-link|\.tabbar|\.header-rip|\.wordmark/;
     const reorders = rules
       .filter((r) => header.test(r.sel) && /(^|;|\s)order\s*:/.test(r.body))
       .map((r) => r.sel);
