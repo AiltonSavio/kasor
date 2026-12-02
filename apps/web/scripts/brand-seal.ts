@@ -1,7 +1,8 @@
 /**
  * Writes the Kasor seal's files from `src/lib/seal.ts`, so the SVGs and icons cannot drift from the geometry the app draws:
  * public/brand/kasor-seal*.svg, src/app/icon.svg (the favicon), src/app/apple-icon.png (180 px) and
- * public/brand/kasor-seal-192.png / -512.png and the maskable public/brand/kasor-seal-maskable-192.png / -512.png. The PNGs are rasterised with `rsvg-convert` (librsvg), which must be on PATH.
+ * public/brand/kasor-seal-192.png / -512.png, and the maskable public/brand/kasor-seal-maskable-192.png / -512.png.
+ * The PNGs are rasterised with `rsvg-convert` (librsvg), which must be on PATH.
  *
  * Run from apps/web: `npx tsx scripts/brand-seal.ts`
  */

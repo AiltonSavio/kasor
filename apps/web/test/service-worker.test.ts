@@ -8,6 +8,9 @@ const WEB = join(import.meta.dirname, "..");
 const SW_SOURCE = readFileSync(join(WEB, "public/sw.js"), "utf8");
 const ORIGIN = "https://kasor.example";
 
+/** What the worker keeps for offline: the page and the one font it draws its heading in. */
+const OFFLINE_FILES = ["/offline.html", "/fonts/instrument-serif-latin.woff2"];
+
 /** The cache name `public/sw.js` declares. */
 function cacheName(): string {
   const match = /const OFFLINE_CACHE = "([^"]+)";/.exec(SW_SOURCE);
@@ -83,11 +86,14 @@ function loadWorker(network: (request: FakeRequest) => Promise<FakeResponse>) {
   }
 
   /** Dispatches a fetch: `undefined` when the worker left it to the browser, else what it answered. */
-  async function fetchEvent(request: FakeRequest): Promise<FakeResponse | undefined> {
+  async function fetchEvent(
+    request: FakeRequest,
+    preloaded?: FakeResponse,
+  ): Promise<FakeResponse | undefined> {
     let answer: Promise<FakeResponse> | undefined;
     listeners.get("fetch")?.({
       request,
-      preloadResponse: Promise.resolve(undefined),
+      preloadResponse: Promise.resolve(preloaded),
       respondWith: (p: Promise<FakeResponse>) => {
         answer = p;
       },
@@ -187,13 +193,38 @@ describe("the service worker's caching rule", () => {
     const worker = loadWorker(online);
     await worker.lifecycle("install");
     await worker.lifecycle("activate");
-    expect(worker.writes).toEqual([`${ORIGIN}/offline.html`]);
+    expect(worker.writes).toEqual(OFFLINE_FILES.map((path) => `${ORIGIN}${path}`));
     for (const screen of ["/", "/packs/onepiece", "/predictions"]) {
       expect((await worker.fetchEvent(new FakeRequest(screen, { mode: "navigate" })))?.body).toBe(
         `network:${screen}`,
       );
     }
-    expect(worker.writes).toEqual([`${ORIGIN}/offline.html`]);
+    expect(worker.writes).toEqual(OFFLINE_FILES.map((path) => `${ORIGIN}${path}`));
+  });
+
+  it("uses the response the browser started while the worker woke, without asking the network again", async () => {
+    let asked = 0;
+    const worker = loadWorker(async (request) => {
+      asked++;
+      return online(request);
+    });
+    await worker.lifecycle("install");
+    const before = asked;
+    const answer = await worker.fetchEvent(
+      new FakeRequest("/predictions", { mode: "navigate" }),
+      new FakeResponse("preloaded"),
+    );
+    expect(answer?.body).toBe("preloaded");
+    expect(asked).toBe(before);
+  });
+
+  it("draws the offline page in Kasor's serif, from the cache, with no network", async () => {
+    let network = online;
+    const worker = loadWorker((request) => network(request));
+    await worker.lifecycle("install");
+    network = offline;
+    const font = await worker.fetchEvent(new FakeRequest("/fonts/instrument-serif-latin.woff2"));
+    expect(font?.body).toBe("network:/fonts/instrument-serif-latin.woff2");
   });
 
   it("drops an earlier version's offline page when a new worker takes over", async () => {
@@ -207,13 +238,13 @@ describe("the service worker's caching rule", () => {
     expect([...worker.stores.keys()]).toEqual([cacheName()]);
   });
 
-  it("names its cache after the offline page it holds, so a changed page installs a new worker", () => {
-    const page = readFileSync(join(WEB, "public/offline.html"));
-    const expected = `kasor-offline-${createHash("sha256").update(page).digest("hex").slice(0, 10)}`;
-    expect(
-      cacheName(),
-      `public/offline.html changed: set OFFLINE_CACHE in public/sw.js to "${expected}"`,
-    ).toBe(expected);
+  it("names its cache after the files it keeps, so a changed offline page installs a new worker", () => {
+    const hash = createHash("sha256");
+    for (const path of OFFLINE_FILES) hash.update(readFileSync(join(WEB, "public", path)));
+    const expected = `kasor-offline-${hash.digest("hex").slice(0, 10)}`;
+    expect(cacheName(), `the offline files changed: set OFFLINE_CACHE in public/sw.js to "${expected}"`).toBe(
+      expected,
+    );
   });
 
   it("leaves scripts, images, other hosts and every request but a GET to the network", async () => {

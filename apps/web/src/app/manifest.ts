@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { PRODUCT_NAME } from "@/lib/brand";
 
-const phone = { sizes: "780x1688", type: "image/webp", form_factor: "narrow" } as const;
+const phoneShot = { sizes: "780x1688", type: "image/webp", form_factor: "narrow" } as const;
 
 /**
  * The web app manifest: the name, the seal icons (`scripts/brand-seal.ts` writes them), the page's near-black, and what an
@@ -27,9 +27,13 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/brand/kasor-seal-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     screenshots: [
-      { src: "/install/packs-phone.webp", ...phone, label: "Choose a pack and rip it" },
-      { src: "/install/pack-phone.webp", ...phone, label: "What a pack holds and what you can borrow" },
-      { src: "/install/split-phone.webp", ...phone, label: "Split a pack: each seat backs an answer" },
+      { src: "/install/packs-phone.webp", ...phoneShot, label: "Choose a pack and rip it" },
+      { src: "/install/pack-phone.webp", ...phoneShot, label: "What a pack holds and what you can borrow" },
+      {
+        src: "/install/split-phone.webp",
+        ...phoneShot,
+        label: "Split a pack: pick your answer, pay your share",
+      },
       {
         src: "/install/packs-wide.webp",
         sizes: "1440x900",

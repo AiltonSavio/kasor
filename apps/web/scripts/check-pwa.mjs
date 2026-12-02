@@ -1,19 +1,19 @@
 // The installable app in a real browser (ticket 105). A proxy on a free port stands between Chromium and the dev server,
 // so the check can take the network away and ship a "deploy" without touching the server:
 //   1. Chrome's own installability check finds nothing missing, and the manifest parses without errors;
-//   2. the worker controls the page and Cache Storage holds the offline page only;
+//   2. the worker controls the page and Cache Storage holds the offline page and its font only;
 //   3. with the network gone, opening a screen shows Kasor's offline page and an API request fails (nothing cached);
 //   4. a deploy (new HTML, a new worker) reaches the open app on its next open: no stale screen, the old cache gone.
 //
 // BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-pwa.mjs   (from apps/web, with this checkout's dev server up)
-import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { attachTab, sleep, startChromium } from "./cdp.mjs";
+import { attachTab, startChromium } from "./cdp.mjs";
 
-const upstream = new URL(process.env.BASE_URL ?? "http://localhost:3111");
+if (!process.env.BASE_URL) throw new Error("set BASE_URL to a dev server of this checkout (the worker must be the one under test)");
+const upstream = new URL(process.env.BASE_URL);
 let online = true;
 let release = "A";
 
@@ -89,8 +89,8 @@ try {
   await open("/packs/pokemon_25");
   await open("/predictions");
   check(
-    JSON.stringify(await cacheContents()) === JSON.stringify([[await swCacheName(), ["/offline.html"]]]),
-    `Cache Storage holds the offline page only, after three screens and their API calls: ${JSON.stringify(await cacheContents())}`,
+    JSON.stringify(await cacheContents()) === JSON.stringify([[await swCacheName(), ["/offline.html", "/fonts/instrument-serif-latin.woff2"]]]),
+    `Cache Storage holds the offline page and its font only, after three screens and their API calls: ${JSON.stringify(await cacheContents())}`,
   );
 
   // 3: offline
@@ -123,7 +123,6 @@ try {
   );
   const newWorker = await tab.waitFor(`caches.keys().then((k) => k.length === 1 && k[0] === "kasor-offline-release-b")`, 60_000);
   check(newWorker, `after a deploy that changes the worker, the new worker takes over and the old cache is gone (${JSON.stringify(await cacheContents())})`);
-  await sleep(200);
 } finally {
   chromium.stop();
   proxy.close();
