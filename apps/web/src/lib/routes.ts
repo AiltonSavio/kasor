@@ -3,6 +3,9 @@ export const HOME = "/";
 export const CARDS = "/cards";
 export const CHECK_WALLET = "/check-wallet";
 export const TERMS = "/terms";
+/** The Risks, a part of the Terms page. */
+export const TERMS_RISKS_ID = "risks";
+export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
 /** A wallet's own bets on markets, with its own USDC and no Card or Loan. */
 export const PREDICTIONS = "/predictions";
 /** A market's own screen (ticket 99): its chance, its rule and Yes and No. A shared link opens it. */
