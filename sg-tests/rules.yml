@@ -41,6 +41,9 @@ valid:
   - 'use anchor_lang::prelude::*;'
   - 'use anchor_lang::error::ErrorCode;'
   - 'fn f() -> Result<()> { Err(anchor_lang::error::ErrorCode::AccountNotProgramData.into()) }'
+  - 'use anchor_lang::error as anchor_error;'
+  - 'use other_crate::require as guard;'
+  - '#[cfg(test)] mod tests { fn f(ok: bool) -> Result<()> { require!(ok, E::ZeroAmount); Ok(()) } }'
 invalid:
   - 'fn f(x: bool) -> Result<()> { require!(x, CardMarginError::ZeroAmount); Ok(()) }'
   - 'fn f(a: Pubkey, b: Pubkey) -> Result<()> { require_keys_eq!(a, b, CardMarginError::NotAdmin); Ok(()) }'
@@ -55,3 +58,4 @@ invalid:
   - 'use anchor_lang::{prelude::*, err as fail_now};'
   - 'fn f() -> Vec<Error> { vec![error!(CardMarginError::PackMalformed)] }'
   - 'fn f() { msg!("{:?}", err!(CardMarginError::PackMalformed)); }'
+  - 'mod checks { fn f(ok: bool) -> Result<()> { require!(ok, E::ZeroAmount); Ok(()) } }'
