@@ -7,15 +7,16 @@ import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
 import { packPath } from "@/lib/routes";
 import { Button } from "./Button";
+import { HomeMarkets } from "./HomeMarkets";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
 import { PackFacts } from "./PackFacts";
-import { PackTabs } from "./PackTabs";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
 import { PacksSkeleton } from "./Skeletons";
 import { SplitCard } from "./SplitCard";
+import { WhatsInside } from "./WhatsInside";
 
 export type PackScreenProps = {
   /** The packs the chosen chip shows; undefined while the list loads. */
@@ -48,7 +49,10 @@ export type PackScreenProps = {
   leaving: boolean;
 };
 
-/** The first screen: a pack to choose and rip. No cards, no landing text. */
+/**
+ * The first screen: a pack to choose and rip, its odds, then a few open markets (ticket 123). The cards a pack holds and its
+ * latest pulls are on the pack's own screen.
+ */
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
   // Which pack was shown before, to tell a move to another pack from the first pack replacing its skeleton: state adjusted while
@@ -131,9 +135,10 @@ export function PackScreen(p: PackScreenProps) {
               {p.rip.footnote}
               <SplitCard pack={pack} />
             </div>
-            <PackTabs pack={pack} key={`tabs-${pack.code}`} />
+            <WhatsInside pack={pack} key={`odds-${pack.code}`} />
           </>
         ) : null}
+        <HomeMarkets />
       </main>
     </div>
   );

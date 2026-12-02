@@ -13,7 +13,8 @@ import type { Pack } from "../src/lib/packs";
 import { packPath } from "../src/lib/routes";
 
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
-vi.mock("../src/components/PackTabs", () => ({ PackTabs: () => null }));
+vi.mock("../src/components/WhatsInside", () => ({ WhatsInside: () => null }));
+vi.mock("../src/components/HomeMarkets", () => ({ HomeMarkets: () => null }));
 vi.mock("../src/components/PackFacts", () => ({ PackFacts: () => null }));
 vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
 vi.mock("../src/components/SplitCard", () => ({ SplitCard: () => null }));

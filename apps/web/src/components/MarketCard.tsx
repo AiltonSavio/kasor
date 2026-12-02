@@ -5,8 +5,9 @@ import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
 import { type Market, sidePrice, yesPrice } from "@/lib/pm/market";
 import { marketPath } from "@/lib/routes";
-import { Button } from "./Button";
+import { Button, buttonClass } from "./Button";
 import { PackFace } from "./PackArt";
+import { Skeleton, SkLine } from "./Skeletons";
 
 /** A price in whole cents, as the list, the market's screen and its sheet show it. */
 export const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
@@ -126,5 +127,32 @@ export function MarketCard({ market, now, lead }: { market: Market; now: number;
         ))}
       </div>
     </li>
+  );
+}
+
+/** A market card being read: blocks in the card's own cells, under `.mk-skeleton`. */
+export function MarketCardSkeleton({ lead }: { lead?: boolean }) {
+  return (
+    <div className={lead ? "mk lead" : "mk"}>
+      <span className="mk-open">
+        <Skeleton className="mk-pic" />
+        <span className="mk-title">
+          <SkLine width={lead ? "88%" : "76%"} />
+          <SkLine width={lead ? "62%" : "48%"} />
+        </span>
+        <span className="mk-meta">
+          <SkLine width="40%" />
+        </span>
+      </span>
+      <span className="mk-odds">
+        <span className="mk-chance">
+          <SkLine width="2.2em" />
+        </span>
+      </span>
+      <span className="mk-sides">
+        <span className={buttonClass({ size: "small", className: "sk" })} />
+        <span className={buttonClass({ size: "small", className: "sk" })} />
+      </span>
+    </div>
   );
 }
