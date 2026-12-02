@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 let wallet: { restoring: boolean; wallet: { address: string } | undefined };
 vi.mock("../src/components/WalletContext", () => ({
-  useWallet: () => ({ ...wallet, openConnect: () => {}, notifyFunded: () => {} }),
+  useWallet: () => ({ ...wallet, openConnect: () => {}, openAccount: () => {}, notifyFunded: () => {} }),
 }));
-vi.mock("../src/components/useFunds", () => ({ useFunds: () => ({ balance: undefined }) }));
+vi.mock("../src/components/useFunds", () => ({ MAINNET: false, useFunds: () => ({ balance: undefined }) }));
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 
 const { PredictionsScreen } = await import("../src/components/PredictionsScreen");
@@ -64,7 +64,7 @@ describe("a Player who picks a side and then connects", () => {
     const root = createRoot(node);
     await act(async () => root.render(<PredictionsScreen />));
     const no = () => [...node.querySelectorAll<HTMLButtonElement>(".answer-keys button")][1];
-    await act(async () => [...node.querySelectorAll<HTMLButtonElement>(".mk-side")][1]?.click());
+    await act(async () => [...node.querySelectorAll<HTMLButtonElement>(".mk-sides button")][1]?.click());
     expect(no()?.getAttribute("aria-pressed")).toBe("true");
     wallet = { restoring: false, wallet: { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" } };
     await act(async () => root.render(<PredictionsScreen />));

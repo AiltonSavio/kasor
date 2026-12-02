@@ -9019,14 +9019,10 @@ html[data-unpinned] .tabbar {
   display: grid;
 }
 
-.mk-chip-sk {
-  height: 40px;
-  border-radius: var(--radius-button);
-}
-
-.mk-side-sk {
-  height: 40px;
-  border-radius: var(--radius-button);
+/* a chip being read keeps its label's room, unseen, so it is as wide as the chip that replaces it */
+.mk-chip-sk-label {
+  display: flex;
+  visibility: hidden;
 }
 
 .mk-skeleton .mk .mk-pic {

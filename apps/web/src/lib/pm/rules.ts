@@ -57,7 +57,8 @@ export function templateDisplay(t: Template, now: number): MarketDisplay {
 function dayWords(day: string, now: number): string {
   const start = dayStart(day);
   if (start === undefined) return day;
-  const away = Math.round((start - (now - (((now % 86400) + 86400) % 86400))) / 86400);
+  const todayStart = Math.floor(now / 86400) * 86400;
+  const away = Math.round((start - todayStart) / 86400);
   if (away === 0) return "today";
   if (away === 1) return "tomorrow";
   if (away === -1) return "yesterday";

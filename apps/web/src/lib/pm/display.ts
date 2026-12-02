@@ -6,7 +6,7 @@ export type { MarketCategory, MarketDisplay } from "./rules";
  * The markets opened before the templates wrote a short title, or that no template wrote, by address. A new template market
  * needs no entry: its template gives its short title and category.
  */
-const KNOWN: Record<string, MarketDisplay> = {
+const SHORT_TITLES_BY_ADDRESS: Record<string, MarketDisplay> = {
   // devnet, read 2026-12-02
   ya3qxn3RUdFEwYUEZWoKWkhiTFL6LYuZz8JE3pUU4Cz: { short: "Even slot after close?", category: "other" },
   "4x4LvrBgN4PWoXWqnmgtMZFSAb8SivsmnoN4S4godmFy": { short: "Even slot after close?", category: "other" },
@@ -35,7 +35,7 @@ function shorten(title: string): string {
  * question shortened. The on-chain question and rule never change: they are what the market resolves on.
  */
 export function marketDisplay(m: { market: string; title: string }, now: number): MarketDisplay {
-  const known = KNOWN[m.market];
+  const known = SHORT_TITLES_BY_ADDRESS[m.market];
   if (known) return known;
   const template = parseTitle(m.title);
   if (template) return templateDisplay(template, now);
@@ -56,16 +56,16 @@ export const MARKET_CHIPS: readonly { id: MarketChip; label: string }[] = [
 /** A market is closing soon in its last hours and new in its first. */
 const SOON_SECS = 6 * 3600;
 
-/** The markets a chip shows at `now`, in the list's order. */
+/** The markets a chip shows, judged at `at` (when it was chosen, so no card leaves while the Player reads), in the list's order. */
 export function marketsFor<M extends { market: string; title: string; start: number; end: number }>(
   chip: MarketChip,
   markets: readonly M[],
-  now: number,
+  at: number,
 ): M[] {
   return markets.filter((m) => {
     if (chip === "all") return true;
-    if (chip === "closing") return m.end - now <= SOON_SECS;
-    if (chip === "new") return now - m.start <= SOON_SECS;
-    return marketDisplay(m, now).category === chip;
+    if (chip === "closing") return m.end - at <= SOON_SECS;
+    if (chip === "new") return at - m.start <= SOON_SECS;
+    return marketDisplay(m, at).category === chip;
   });
 }

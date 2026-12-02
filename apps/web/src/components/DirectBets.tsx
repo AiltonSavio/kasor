@@ -36,10 +36,13 @@ export function DirectBets({
   fixture,
   initial,
   connect,
+  getUsdc,
 }: {
   fixture?: { markets: Market[]; now: number };
   /** Where the ticket starts, for the fixture screens. */
   initial?: Extract<TicketSelection, { tab: "predictions" }>;
+  /** Where a wallet short of USDC gets more: devnet's account dialog. */
+  getUsdc?: () => void;
 } & (
   | {
       /** The wallet's USDC; unknown while it is being read. */
@@ -129,6 +132,7 @@ export function DirectBets({
         busy={busy}
         disabled={busy || !inRange}
         refusal={refusal}
+        getUsdc={getUsdc}
         connect={connect}
         onBuy={async (pick) => {
           if (!onBet || !inRange || typed === undefined) return;

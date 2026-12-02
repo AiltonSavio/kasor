@@ -18,8 +18,8 @@ export function chancePercent(price: number): string {
   return `${percent}%`;
 }
 
-/** The pouches each category is pictured with: Kasor's own packs, one for sales in dollars and a stack for a count of packs. */
-const POUCHES: Record<Exclude<MarketCategory, "other">, number[]> = { sales: [25], packs: [50, 25, 100] };
+/** How many pouches each category is pictured with (Kasor's own $25 pouch, as the approved mockup): one for sales in dollars, a stack for a count of packs. */
+const POUCHES: Record<Exclude<MarketCategory, "other">, number> = { sales: 1, packs: 3 };
 
 /** A market's picture: its category's pouches, or the seal for a market no template wrote. */
 export function MarketPicture({ category }: { category: MarketCategory }) {
@@ -30,11 +30,11 @@ export function MarketPicture({ category }: { category: MarketCategory }) {
         <img className="mk-seal" src="/brand/kasor-seal-brass.svg" alt="" draggable={false} />
       </span>
     );
-  const prices = POUCHES[category];
   return (
     <span className={`mk-pic mk-pic-${category}`} aria-hidden="true">
-      {prices.map((price) => (
-        <PackFace key={price} className="mk-pouch" src={`/packs/pack-${price}.webp`} price={price} />
+      {Array.from({ length: POUCHES[category] }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: identical pouches in a fixed order
+        <PackFace key={i} className="mk-pouch" src="/packs/pack-25.webp" price={25} />
       ))}
     </span>
   );
@@ -47,7 +47,7 @@ const GLYPHS: Record<Exclude<MarketChip, "all">, string[]> = {
   new: ["M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z", "M18.5 16.5v4M16.5 18.5h4"],
 };
 
-function ChipGlyph({ chip }: { chip: Exclude<MarketChip, "all"> }) {
+export function ChipGlyph({ chip }: { chip: Exclude<MarketChip, "all"> }) {
   return (
     <svg className="chip-glyph" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       {GLYPHS[chip].map((d) => (
@@ -139,7 +139,6 @@ export function MarketCard({
             key={side}
             variant={side === "yes" ? "up" : "down"}
             size="small"
-            className="mk-side"
             disabled={busy}
             onClick={() => onSide(side)}
           >

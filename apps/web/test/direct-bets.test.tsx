@@ -96,12 +96,24 @@ describe("a wallet betting its own USDC", () => {
     await click("Yes");
     expect(["$5", "$10", "$15", "Max"].map((w) => button(w)?.disabled)).toEqual([false, true, true, false]);
   });
-  it("still shows the markets to a wallet with no USDC, and says so at the bet", async () => {
-    await show(0n);
+  it("still shows the markets to a wallet with no USDC, and offers a way to get some at the bet", async () => {
+    const getUsdc = vi.fn();
+    await act(async () =>
+      root.render(
+        <DirectBets
+          fixture={{ markets: [market], now: NOW }}
+          balance={0n}
+          onBet={vi.fn()}
+          getUsdc={getUsdc}
+        />,
+      ),
+    );
     expect(node.querySelectorAll(".mk")).toHaveLength(1);
     await click("Will it be even?");
     expect(node.querySelector(".pb-ticket")?.textContent).toContain("You have no USDC to bet with");
     expect(button("Place bet")).toBeUndefined();
+    await click("Get devnet USDC");
+    expect(getUsdc).toHaveBeenCalledTimes(1);
   });
   it("says when the bet may not have landed", async () => {
     const onBet = vi.fn(async () => ({ placed: false as const, maybe: true }));
@@ -191,9 +203,9 @@ describe("the list of markets (ticket 98)", () => {
     end: NOW + 3 * 3600,
     yes: 4_000_000,
   };
-  const list = (markets: Market[], balance: bigint | undefined = usdc(40)) =>
+  const list = (markets: Market[], now = NOW) =>
     act(async () =>
-      root.render(<DirectBets fixture={{ markets, now: NOW }} balance={balance} onBet={vi.fn()} />),
+      root.render(<DirectBets fixture={{ markets, now }} balance={usdc(40)} onBet={vi.fn()} />),
     );
   const cards = () =>
     [...node.querySelectorAll(".mk")].map((c) => ({
@@ -219,7 +231,7 @@ describe("the list of markets (ticket 98)", () => {
   });
   it("opens a market's bet with the side tapped on its card already chosen", async () => {
     await list([sales, count]);
-    const no = node.querySelectorAll(".mk")[1]?.querySelectorAll<HTMLButtonElement>("button.mk-side")[1];
+    const no = node.querySelectorAll(".mk")[1]?.querySelectorAll<HTMLButtonElement>(".mk-sides button")[1];
     await act(async () => no?.click());
     expect(node.querySelector(".mk.on .mk-title")?.textContent).toBe("More than 300 packs today?");
     expect(node.querySelector('.answer-key[aria-pressed="true"] .answer-label')?.textContent).toBe("No");
@@ -237,10 +249,33 @@ describe("the list of markets (ticket 98)", () => {
     await click("Show all");
     expect(cards()).toHaveLength(2);
   });
+  it("judges Closing soon when it is tapped, so no card leaves the list while the Player reads", async () => {
+    const later = {
+      ...count,
+      market: "later",
+      title: buildTitle({ kind: "count", day: "2026-12-01", threshold: 900 }),
+      end: NOW + 8 * 3600,
+    };
+    await list([count, later]);
+    await click("Closing soon");
+    expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?"]);
+    // two and a half hours on, the later market has under 6 hours left, but the list the Player chose stays as it was
+    await list([count, later], NOW + 2.5 * 3600);
+    expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?"]);
+    await click("Closing soon");
+    expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?", "More than 900 packs today?"]);
+  });
+  it("opens the wide panel on the first market under the chosen chip", async () => {
+    window_(true);
+    await list([sales, count]);
+    expect(node.querySelector(".pb-panel h3")?.textContent).toBe("Packs sold today above $12,000?");
+    await click("Packs");
+    expect(node.querySelector(".pb-panel h3")?.textContent).toBe("More than 300 packs today?");
+  });
   it("says in one sentence when no market is open, with a way to the packs", async () => {
     await list([]);
     expect(node.querySelector('[role="status"]')?.textContent).toBe("No markets are open right now.");
-    expect(node.querySelector<HTMLAnchorElement>('a[href="/"]')?.textContent).toBe("Open a pack");
+    expect(node.querySelector<HTMLAnchorElement>('a[href="/"]')?.textContent).toBe("Rip a pack");
     expect(node.querySelector(".chips")).toBeNull();
   });
   it("refreshes prices in place: the same cards, in the same order, with the new figures", async () => {

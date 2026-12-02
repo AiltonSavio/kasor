@@ -4,13 +4,13 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { closesCountdown } from "@/lib/pm/bets";
-import { type MarketChip, marketDisplay, marketsFor } from "@/lib/pm/display";
+import { MARKET_CHIPS, type MarketChip, marketDisplay, marketsFor } from "@/lib/pm/display";
 import { type Market, marketQuote, type PmPick, yesPrice } from "@/lib/pm/market";
 import { HOME } from "@/lib/routes";
 import type { TicketSelection } from "@/lib/ticketAddress";
 import { BetPayout } from "./BetPayout";
-import { Button } from "./Button";
-import { MarketCard, MarketChips } from "./MarketCard";
+import { Button, buttonClass } from "./Button";
+import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
 import { RuleLine } from "./PmMarkets";
 import { AnswerKey } from "./PredictionPanel";
 import { Skeleton, SkLine } from "./Skeletons";
@@ -46,6 +46,7 @@ function Ticket({
   busy,
   disabled,
   refusal,
+  getUsdc,
   connect,
   onSelect,
   onBuy,
@@ -60,6 +61,8 @@ function Ticket({
   disabled: boolean;
   /** Why this wallet cannot bet at all, said in place of the amount. */
   refusal?: string;
+  /** Where a wallet short of USDC gets more (devnet), offered with the refusal. */
+  getUsdc?: () => void;
   connect?: () => void;
   onSelect: (side: "yes" | "no") => void;
   onBuy: (pick: PmPick) => void;
@@ -92,9 +95,16 @@ function Ticket({
           Connect wallet to bet
         </Button>
       ) : refusal ? (
-        <p className="muted" role="status">
-          {refusal}
-        </p>
+        <>
+          <p className="muted" role="status">
+            {refusal}
+          </p>
+          {getUsdc && (
+            <Button size="compact" onClick={getUsdc} aria-haspopup="dialog">
+              Get devnet USDC
+            </Button>
+          )}
+        </>
       ) : (
         <TicketAmount
           market={market}
@@ -187,8 +197,15 @@ export function MarketsSkeleton() {
     <section aria-busy="true" aria-label="Loading markets" className="pb-main mk-skeleton">
       <div className="chips-row mk-chips" aria-hidden="true">
         <div className="chips">
-          {["44px", "128px", "84px", "88px", "72px"].map((width) => (
-            <Skeleton key={width} className="mk-chip-sk" style={{ width }} />
+          {MARKET_CHIPS.map((c) => (
+            <span key={c.id} className={buttonClass({ size: "chip", className: "sk" })}>
+              {c.id === "all" ? null : (
+                <span className="mk-chip-sk-label">
+                  <ChipGlyph chip={c.id} />
+                </span>
+              )}
+              <span className="mk-chip-sk-label">{c.label}</span>
+            </span>
           ))}
         </div>
       </div>
@@ -211,8 +228,8 @@ export function MarketsSkeleton() {
               </span>
             </span>
             <span className="mk-sides">
-              <Skeleton className="mk-side-sk" />
-              <Skeleton className="mk-side-sk" />
+              <span className={buttonClass({ size: "small", className: "sk" })} />
+              <span className={buttonClass({ size: "small", className: "sk" })} />
             </span>
           </div>
         ))}
@@ -229,14 +246,14 @@ function NoMarkets() {
         No markets are open right now.
       </p>
       <Button href={HOME} size="compact">
-        Open a pack
+        Rip a pack
       </Button>
     </div>
   );
 }
 
-const NONE_UNDER: Record<MarketChip, string> = {
-  all: "No markets are open right now.",
+/** What a chip with no market says; All always has one, since an empty list says so before the chips. */
+const NONE_UNDER: Record<Exclude<MarketChip, "all">, string> = {
   closing: "No market closes in the next few hours.",
   sales: "No sales markets right now.",
   packs: "No packs markets right now.",
@@ -261,6 +278,7 @@ export function PredictionsBoard({
   busy,
   disabled,
   refusal,
+  getUsdc,
   connect,
   onBuy,
 }: {
@@ -278,16 +296,20 @@ export function PredictionsBoard({
   disabled: boolean;
   /** Why this wallet cannot bet at all; the markets are still shown. */
   refusal?: string;
+  getUsdc?: () => void;
   /** No wallet is connected: the bet's button connects one, and no amount is asked. */
   connect?: () => void;
   onBuy: (pick: PmPick) => void;
 }) {
   const wide = useWide();
-  const [chip, setChip] = useState<MarketChip>("all");
+  // a chip is judged when it is tapped, so the clock never takes a card out of the list the Player is reading
+  const [filter, setFilter] = useState<{ chip: MarketChip; at: number }>({ chip: "all", at: now });
+  const choose = (chip: MarketChip) => setFilter({ chip, at: now });
   if (!markets) return failed ? <MarketsFailed retry={retry} /> : <MarketsSkeleton />;
   if (markets.length === 0) return <NoMarkets />;
-  const shown = marketsFor(chip, markets, now);
-  const chosen = markets.find((m) => m.market === selection.market) ?? (wide ? markets[0] : undefined);
+  const { chip } = filter;
+  const shown = marketsFor(chip, markets, filter.at);
+  const chosen = markets.find((m) => m.market === selection.market) ?? (wide ? shown[0] : undefined);
   const ticket = (m: Market) => (
     <Ticket
       market={m}
@@ -299,6 +321,7 @@ export function PredictionsBoard({
       busy={busy}
       disabled={disabled}
       refusal={refusal}
+      getUsdc={getUsdc}
       connect={connect}
       onSelect={(side) => onSelect({ tab: "predictions", market: m.market, side })}
       onBuy={onBuy}
@@ -315,11 +338,11 @@ export function PredictionsBoard({
             </Button>
           </p>
         )}
-        <MarketChips chosen={chip} onChoose={setChip} />
-        {shown.length === 0 ? (
+        <MarketChips chosen={chip} onChoose={choose} />
+        {shown.length === 0 && chip !== "all" ? (
           <p className="mk-none-under" role="status">
             {NONE_UNDER[chip]}{" "}
-            <Button variant="quiet" size="text" onClick={() => setChip("all")}>
+            <Button variant="quiet" size="text" onClick={() => choose("all")}>
               Show all
             </Button>
           </p>
