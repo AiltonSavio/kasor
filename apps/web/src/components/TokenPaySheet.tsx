@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useReducer, useRef, useState } from "react";
+import { useCallback, useId, useReducer, useRef, useState } from "react";
 import { sendAndConfirm } from "@/lib/chain";
 import { playerCurrency } from "@/lib/localMoney";
+import { formatUsdc } from "@/lib/money";
 import {
   formatTokenAmount,
   INITIAL_SHEET,
@@ -50,36 +51,115 @@ function Attribution({ report }: { report: VerdictsReport }) {
   );
 }
 
+/**
+ * Under Rip when the wallet is short on mainnet (Astra R1): the USDC it holds and that any token pays the rest, after two small
+ * overlapping marks, SOL and USDC, drawn here.
+ */
+export function AnyTokenLine({ held }: { held: bigint }) {
+  const sol = useId();
+  return (
+    <p className="muted pack-hint any-token">
+      <span className="any-token-marks">
+        <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
+          <defs>
+            <linearGradient id={sol} x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0" stopColor="#9945ff" />
+              <stop offset="1" stopColor="#14f195" />
+            </linearGradient>
+          </defs>
+          <circle cx="9" cy="9" r="8.5" fill="#000" stroke="#4b5967" />
+          <path d="M6.2 4.8h7.6l-2 2H4.2zM4.2 8h7.6l2 2H6.2zM6.2 11.2h7.6l-2 2H4.2z" fill={`url(#${sol})`} />
+        </svg>
+        <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
+          <circle cx="9" cy="9" r="9" fill="#2775ca" />
+          <path
+            d="M11.3 6.6c-.4-.7-1.2-1.1-2.3-1.1-1.4 0-2.3.7-2.3 1.7 0 2.4 4.8 1.2 4.8 3.7 0 1.1-1 1.8-2.5 1.8-1.2 0-2.1-.5-2.5-1.3M9 4.2v1.3M9 12.7v1.2"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </svg>
+      </span>
+      {formatUsdc(held)} USDC · any token you hold pays the rest
+    </p>
+  );
+}
+
+/** A token's picture from CoinGecko, or its first letter on a plain disc where CoinGecko has none. */
+function TokenIcon({ token }: { token: TokenVerdict }) {
+  return token.image ? (
+    // biome-ignore lint/performance/noImgElement: a token's picture on CoinGecko's own image host, 36 px
+    <img className="tp-icon" src={token.image} alt="" width={36} height={36} />
+  ) : (
+    <span className="tp-icon tp-mark" aria-hidden="true">
+      {token.symbol.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/** The gap as one figure, with the pack's price and the USDC held under it. */
+function Gap({ report }: { report: VerdictsReport }) {
+  return (
+    <div className="tp-gap">
+      <p className="tp-gap-figure">{report.gap}</p>
+      <p className="tp-gap-label">to cover</p>
+      <p className="tp-gap-facts">
+        {report.dueLocal} pack · {report.heldLocal} in USDC
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The wallet's tokens as picker rows: picture, symbol and verdict, what is held and its value. A row that can pay, or whose
+ * market is thin, is a button; one that can't pay is dimmed and says why.
+ */
 function TokenRows({
   report,
   refused,
+  quoting,
   onPick,
 }: {
   report: VerdictsReport;
   refused?: { mint: string; words: string };
+  /** The token whose quote is being asked for. */
+  quoting?: string;
   onPick: (mint: string) => void;
 }) {
-  if (report.tokens.length === 0)
-    return <p className="muted">This wallet holds no other token with a market.</p>;
+  if (report.tokens.length === 0) return <p className="muted">No other token in this wallet has a market.</p>;
   return (
     <ul className="tp-rows">
       {report.tokens.map((t) => {
-        const reason = refused?.mint === t.mint ? refused.words : t.reason;
-        const can = t.verdict !== "cant-pay" && refused?.mint !== t.mint;
+        const refusal = refused?.mint === t.mint ? refused.words : undefined;
+        const pickable = t.verdict !== "cant-pay" && !refusal;
+        const reason = refusal ?? (t.verdict === "cant-pay" ? t.reason : undefined);
         const inside = (
           <>
-            <span className="tp-row-top">
+            <TokenIcon token={t} />
+            <span className="tp-name">
               <span className="tp-symbol">{t.symbol}</span>
+              <span className={`tp-verdict ${t.verdict}`}>
+                {quoting === t.mint ? "Getting a quote" : VERDICT_WORDS[t.verdict]}
+              </span>
+            </span>
+            <span className="tp-held">
+              <span className="tp-amount">{formatTokenAmount(BigInt(t.amount), t.decimals, "down")}</span>
               <span className="tp-value">{t.value}</span>
             </span>
-            <span className={`tp-verdict ${t.verdict}`}>{VERDICT_WORDS[t.verdict]}</span>
-            <span className="tp-reason">{reason}</span>
+            {reason ? <span className="tp-reason">{reason}</span> : null}
           </>
         );
         return (
           <li key={t.mint}>
-            {can ? (
-              <button type="button" className="tp-row" onClick={() => onPick(t.mint)}>
+            {pickable ? (
+              <button
+                type="button"
+                className="tp-row"
+                aria-busy={quoting === t.mint || undefined}
+                disabled={quoting !== undefined}
+                onClick={() => onPick(t.mint)}
+              >
                 {inside}
               </button>
             ) : (
@@ -117,7 +197,7 @@ export function TokenPaySheet({
 }) {
   const busy = state.step === "swapping";
   return (
-    <Dialog open={open} title="Pay with another token" onClose={busy ? () => {} : onClose}>
+    <Dialog open={open} title="Pay with a token you hold" onClose={busy ? () => {} : onClose}>
       <div className="token-pay">
         <SheetBody
           state={state}
@@ -132,16 +212,8 @@ export function TokenPaySheet({
   );
 }
 
-function Lead({ report }: { report: VerdictsReport }) {
-  return (
-    <p className="confirm-lead">
-      You're {report.gap} short of this {report.dueLocal} pack. Swap a token you hold into USDC to cover it.
-    </p>
-  );
-}
-
 const TWO_APPROVALS =
-  "Two approvals: first the swap into USDC, then the pack. If the swap goes through and the pack doesn't, the USDC stays in your wallet.";
+  "Two approvals: first the swap, then the pack. If the pack fails after the swap, the USDC stays in your wallet.";
 
 function SheetBody({
   state,
@@ -155,14 +227,18 @@ function SheetBody({
     case "loading":
       return (
         <>
-          <p className="confirm-lead" aria-busy="true">
-            <SkLine width="16em" />
-          </p>
+          <div className="tp-gap" aria-busy="true">
+            <SkLine width="4.5em" className="tp-gap-figure" />
+            <SkLine width="12em" />
+          </div>
           <ul className="tp-rows" aria-busy="true">
             {[0, 1, 2].map((i) => (
               <li key={i} className="tp-row off">
-                <SkLine width="10em" />
-                <SkLine width="14em" />
+                <span className="tp-icon tp-mark" />
+                <span className="tp-name">
+                  <SkLine width="4em" />
+                  <SkLine width="5em" />
+                </span>
               </li>
             ))}
           </ul>
@@ -189,22 +265,14 @@ function SheetBody({
     case "quoting":
       return (
         <>
-          <Lead report={state.report} />
-          <p className="muted confirm-note">{TWO_APPROVALS}</p>
-          {state.step === "quoting" ? (
-            <p className="muted confirm-note" role="status">
-              Asking for a swap quote for {state.token.symbol}.
-            </p>
-          ) : null}
+          <Gap report={state.report} />
           <TokenRows
             report={state.report}
             refused={state.step === "list" ? state.refused : undefined}
+            quoting={state.step === "quoting" ? state.token.mint : undefined}
             onPick={onPick}
           />
           <Attribution report={state.report} />
-          <div className="actions">
-            <Button onClick={onClose}>Close</Button>
-          </div>
         </>
       );
     case "quote":
@@ -215,17 +283,21 @@ function SheetBody({
       const swapping = state.step === "swapping";
       return (
         <>
-          <p className="confirm-lead">
-            Swap {token.symbol} for the {report.gap} you're short.
-          </p>
-          <dl className="sale-split confirm-rows">
-            <div>
-              <dt>You spend</dt>
-              <dd>
-                {quote.mode === "ExactOut" ? "At most " : ""}
+          <div className="tp-spend">
+            <p className="tp-spend-label">You spend</p>
+            <p className="tp-spend-figure">
+              <TokenIcon token={token} />
+              <span>
                 {spend} {token.symbol}
-              </dd>
-            </div>
+              </span>
+            </p>
+            <p className="tp-spend-sub">
+              {[quote.mode === "ExactOut" ? "At most" : undefined, token.cost ? `≈ ${token.cost}` : undefined]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+          <dl className="sale-split confirm-rows">
             <div>
               <dt>You get</dt>
               <dd>
@@ -238,17 +310,18 @@ function SheetBody({
               <dd>{SWAP_RULES.slippageBps / 100}%</dd>
             </div>
             <div className="sale-received">
-              <dt>Pack price</dt>
+              <dt>Pack</dt>
               <dd>{report.dueLocal}</dd>
             </div>
           </dl>
-          <p className="muted confirm-note">
-            {token.cost ? `At CoinGecko's price the gap is about ${token.cost} of ${token.symbol}. ` : ""}
-            {quote.mode === "ExactIn" ? "Anything above the gap stays in your wallet as USDC. " : ""}
-            {quote.impact > THRESHOLDS.thinImpact
-              ? `This sale moves its price ${(quote.impact * 100).toFixed(1)}%.`
-              : ""}
-          </p>
+          {quote.mode === "ExactIn" || quote.impact > THRESHOLDS.thinImpact ? (
+            <p className="muted confirm-note">
+              {quote.mode === "ExactIn" ? "Anything above the gap stays in your wallet as USDC. " : ""}
+              {quote.impact > THRESHOLDS.thinImpact
+                ? `This sale moves its price ${(quote.impact * 100).toFixed(1)}%.`
+                : ""}
+            </p>
+          ) : null}
           <Attribution report={report} />
           <p className="muted confirm-note" role="status">
             {state.step === "quote" && state.note
@@ -257,11 +330,11 @@ function SheetBody({
                 ? PHASE_WORDS[state.phase]
                 : TWO_APPROVALS}
           </p>
-          <div className="actions">
+          <div className="actions tp-actions">
             <Button variant="primary" onClick={onSwap} pending={swapping}>
               {swapping ? "Swapping" : `Swap ${token.symbol} and rip`}
             </Button>
-            <Button disabled={swapping} onClick={onBack}>
+            <Button variant="quiet" disabled={swapping} onClick={onBack}>
               Pick another token
             </Button>
           </div>

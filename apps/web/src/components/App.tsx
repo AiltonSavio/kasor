@@ -48,7 +48,7 @@ import { PackScreen } from "./PackScreen";
 import { useRip } from "./RipProvider";
 import { preloadRip3D } from "./rip3d/Rip3D";
 import { ShareNotice } from "./ShareNotice";
-import { useTokenPay } from "./TokenPaySheet";
+import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
 import { useWallet } from "./WalletContext";
 
 /** The pack the Player pressed Rip for, as drawn on this screen (the carousel's chosen pack, or the pack's own page). */
@@ -340,6 +340,10 @@ export function App({
     label: action.label,
     disabled: action.disabled || pending !== undefined,
     onRip: (chosen: Pack) => void (action.offer ? payWithToken(chosen) : ripPackNow(chosen)),
+    footnote:
+      !message.error && !message.hint && !pending && action.offer && balance !== undefined ? (
+        <AnyTokenLine held={balance} />
+      ) : undefined,
     hint: message.hint ? (
       <p className="muted pack-hint" aria-live="polite">
         {message.hint}
@@ -347,10 +351,6 @@ export function App({
     ) : tokenPay.swappedOnly && !pending && !action.offer ? (
       <p className="muted pack-hint" aria-live="polite">
         Your swap went through, so the USDC is in your wallet. Rip pays with it.
-      </p>
-    ) : !message.error && !pending && action.offer && balance !== undefined ? (
-      <p className="muted pack-hint">
-        You have {formatUsdc(balance)} in USDC. You can pay with any token you hold.
       </p>
     ) : !message.error && !pending && action.note === "short" && pack ? (
       <p className="muted pack-hint">

@@ -95,6 +95,7 @@ describe("the sheet's states", () => {
     short: "12200000",
     gap: "$12.20",
     dueLocal: "$25.00",
+    heldLocal: "$12.80",
     currency: "usd",
     tokens: [token("sol", "can-pay"), token("thin", "thin-market"), token("xora", "cant-pay")],
     notListed: 0,

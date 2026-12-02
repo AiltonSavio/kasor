@@ -191,7 +191,8 @@ show these numbers carry "Powered by CoinGecko API", linked to https://www.coing
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
-"You have $12.80 in USDC. You can pay with any token you hold." under it; Rip then opens the sheet. On devnet the button says
+"$12.80 USDC · any token you hold pays the rest" under it (Astra R1, Ailton's pick); Rip then opens the sheet (Astra S1:
+the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
 "Need $X more" as before: devnet USDC has no market. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
 free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/lib/tokenSwap.ts`):

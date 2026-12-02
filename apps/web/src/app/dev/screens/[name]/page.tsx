@@ -39,7 +39,7 @@ import { SoldRow } from "@/components/SoldRow";
 import { SoldView } from "@/components/SoldView";
 import { SweepText } from "@/components/SweepText";
 import { Tile } from "@/components/Tile";
-import { TokenPaySheet } from "@/components/TokenPaySheet";
+import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
 import { YoursList } from "@/components/YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
@@ -473,9 +473,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           rip={{
             label: "Rip · $25",
             disabled: false,
-            hint: (
-              <p className="muted pack-hint">You have $12.80 in USDC. You can pay with any token you hold.</p>
-            ),
+            footnote: <AnyTokenLine held={12_800_000n} />,
             onRip: () => {},
           }}
         />

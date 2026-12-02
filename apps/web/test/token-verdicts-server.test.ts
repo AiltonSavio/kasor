@@ -79,9 +79,17 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
     });
   });
 
-  it("gives what she owes in reais too: R$ 112,92", async () => {
+  it("gives what she owes and the 8 USDC she holds in reais too: R$ 112,92 and R$ 44,72", async () => {
     const { report } = await anaReport();
     expect(report.dueLocal).toBe("R$\u00a0112,92");
+    expect(report.heldLocal).toBe("R$\u00a044,72");
+  });
+
+  it("gives each token CoinGecko's picture of it, and none for a token CoinGecko doesn't list", async () => {
+    const { report } = await anaReport();
+    const by = Object.fromEntries(report.tokens.map((t) => [t.symbol, t.image]));
+    expect(by.SOL).toBe("https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989");
+    expect(by["6Mv4…gQX8"]).toBeUndefined();
   });
 
   it("lists every token she holds with a value, those that can pay first and the largest first", async () => {

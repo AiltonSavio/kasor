@@ -10747,10 +10747,40 @@ body.borrow-arrived .card-wait .card-wait-card {
   line-height: 1;
 }
 
-/* Pay with another token (ticket 112): the wallet's tokens as rows, each with its value, CoinGecko's verdict and the reason */
+/* Pay with a token you hold (ticket 112, Astra S1): the gap as one figure, then the wallet's tokens as picker rows */
 .token-pay {
   display: grid;
-  gap: 12px;
+  gap: 14px;
+}
+
+.tp-gap {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0 6px;
+  text-align: center;
+}
+
+.tp-gap-figure {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-gap-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.tp-gap-facts {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .tp-rows {
@@ -10762,13 +10792,16 @@ body.borrow-arrived .card-wait .card-wait-card {
 
 .tp-row {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
   width: 100%;
-  min-height: 64px;
-  padding: 12px 0;
+  min-height: 60px;
+  padding: 10px 4px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -10776,9 +10809,12 @@ body.borrow-arrived .card-wait .card-wait-card {
   cursor: pointer;
 }
 
-.tp-row.off {
+.tp-row:active:not(:disabled) {
+  background: rgb(157 177 198 / 0.08);
+}
+
+.tp-row:disabled {
   cursor: default;
-  color: var(--muted);
 }
 
 .tp-row:focus-visible {
@@ -10786,29 +10822,58 @@ body.borrow-arrived .card-wait .card-wait-card {
   outline-offset: 2px;
 }
 
-.tp-row-top {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+.tp-row.off {
+  cursor: default;
+}
+
+.tp-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tp-mark {
+  display: grid;
+  place-items: center;
+  background: var(--charcoal);
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.tp-name,
+.tp-held {
+  display: grid;
+  gap: 2px;
   min-width: 0;
 }
 
-.tp-symbol {
-  font-weight: 800;
-  font-size: 18px;
-  overflow-wrap: anywhere;
-}
-
-.tp-value {
-  color: var(--muted);
-  font-size: 15px;
+.tp-held {
+  justify-items: end;
   font-variant-numeric: tabular-nums;
 }
 
-.tp-verdict {
-  align-self: center;
-  font-size: 14px;
+.tp-symbol {
   font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.tp-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tp-verdict::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
 }
 
 .tp-verdict.can-pay {
@@ -10823,11 +10888,89 @@ body.borrow-arrived .card-wait .card-wait-card {
   color: var(--muted);
 }
 
-.tp-reason {
-  grid-column: 1 / -1;
+.tp-amount {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.tp-value {
   color: var(--muted);
   font-size: 14px;
-  line-height: 1.4;
+}
+
+.tp-reason {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.tp-spend {
+  display: grid;
+  gap: 4px;
+}
+
+.tp-spend-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.tp-spend-figure {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-spend-figure .tp-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.tp-spend-sub {
+  margin: 0;
+  padding-left: 52px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* a row that can't be picked is dimmed by colour, not opacity, so its words keep their contrast */
+.tp-row.off .tp-icon {
+  opacity: 0.55;
+}
+
+.tp-row.off .tp-symbol,
+.tp-row.off .tp-amount,
+.tp-row.off .tp-verdict {
+  color: var(--muted);
+}
+
+.any-token {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  text-wrap: balance;
+}
+
+.any-token-marks {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.any-token-marks svg + svg {
+  margin-left: -5px;
+}
+
+.tp-actions {
+  padding-top: 4px;
 }
 
 .tp-attribution {

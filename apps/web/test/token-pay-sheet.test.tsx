@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TokenPaySheet } from "../src/components/TokenPaySheet";
+import { AnyTokenLine, TokenPaySheet } from "../src/components/TokenPaySheet";
 import { showsNeverShown } from "../src/lib/playerWords";
 import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
 import { ATTRIBUTION } from "../src/server/tokenVerdicts";
@@ -24,8 +24,8 @@ const text = (html: string) =>
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ");
 
-describe("the Pay with another token sheet", () => {
-  it("lists the tokens can pay first, each with its value, verdict and reason, and attributes CoinGecko beside them", () => {
+describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
+  it("leads with the gap as one figure, then lists the tokens can pay first, and attributes CoinGecko beside them", () => {
     const html = render(STATES.list as SheetState);
     const t = text(html);
     expect(t.indexOf("SOL")).toBeLessThan(t.indexOf("TROLL"));
@@ -33,7 +33,7 @@ describe("the Pay with another token sheet", () => {
     expect(t).toContain("Can pay");
     expect(t).toContain("Thin market");
     expect(t).toContain("Can't pay");
-    expect(t).toContain("You're $12.20 short of this $25.00 pack.");
+    expect(t).toContain("$12.20 to cover $25.00 pack · $12.80 in USDC");
     expect(html).toContain(`href="${ATTRIBUTION.url.replace(/&/g, "&amp;")}"`);
     expect(t).toContain("Data powered by");
     expect(html).toContain('<img src="/coingecko-api.svg" alt="CoinGecko API"');
@@ -44,26 +44,41 @@ describe("the Pay with another token sheet", () => {
     expect(rows.map((r) => r.startsWith("<button"))).toEqual([true, true, false]);
   });
 
-  it("says before the first approval that there are two", () => {
-    for (const state of ["list", "quote"])
-      expect(text(render(STATES[state]))).toContain(
-        "Two approvals: first the swap into USDC, then the pack.",
-      );
+  it("shows each token as a picker row: its picture, symbol and verdict, what is held and its value; a reason only where it can't pay", () => {
+    const html = render(STATES.list as SheetState);
+    const t = text(html);
+    expect(html).toContain(
+      '<img class="tp-icon" src="https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989" alt=""',
+    );
+    expect(t).toContain("SOL Can pay 0.5541 $40.00");
+    expect(t).toContain("TROLL Thin market 640.00 $40.00");
+    expect(t).toContain("XORA Can't pay 9,950.00 $40.00 Its market opened 20 hours ago");
+    expect(t).not.toContain("Selling $12.40");
+  });
+
+  it("draws a token CoinGecko has no picture of by its first letter", () => {
+    expect(render(STATES.list as SheetState)).toMatch(/<span class="tp-icon tp-mark"[^>]*>X<\/span>/);
+  });
+
+  it("says on the quote, before the first approval, that there are two", () => {
+    expect(text(render(STATES.quote))).toContain(
+      "Two approvals: first the swap, then the pack. If the pack fails after the swap, the USDC stays in your wallet.",
+    );
   });
 
   it("quotes what is spent at most, what USDC comes in, the most it can slip and the pack's price", () => {
     const t = text(render(STATES.quote));
-    expect(t).toContain("You spend At most 0.1706 SOL");
+    expect(t).toContain("You spend 0.1706 SOL At most · ≈ $12.20");
     expect(t).toContain("You get 12.20 USDC");
     expect(t).toContain("Most it can slip 1%");
-    expect(t).toContain("Pack price $25.00");
+    expect(t).toContain("Pack $25.00");
     expect(t).toContain("Swap SOL and rip");
     expect(t).toContain("Data powered by");
   });
 
   it("for an exact-in sale, says the least USDC it pays, that the rest stays in the wallet, and how far it moves the price", () => {
     const t = text(render(STATES.thin));
-    expect(t).toContain("You spend 2,550.76 TROLL");
+    expect(t).toContain("You spend 2,550.76 TROLL ≈ $12.20");
     expect(t).toContain("You get At least 12.38 USDC");
     expect(t).toContain("Anything above the gap stays in your wallet as USDC.");
     expect(t).toContain("This sale moves its price 2.7%.");
@@ -96,4 +111,13 @@ describe("the Pay with another token sheet", () => {
       expect(showsNeverShown(t)).toBe(false);
     },
   );
+});
+
+describe("the line under Rip (R1, Ailton's pick)", () => {
+  it("says what USDC the wallet holds and that any token pays the rest, beside two small token marks", () => {
+    const html = renderToStaticMarkup(<AnyTokenLine held={12_800_000n} />);
+    expect(text(html).trim()).toBe("$12.80 USDC · any token you hold pays the rest");
+    expect(html.match(/<svg/g)).toHaveLength(2);
+    expect(html).toContain('aria-hidden="true"');
+  });
 });
