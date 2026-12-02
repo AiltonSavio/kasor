@@ -8,7 +8,7 @@ import { rpc } from "../lib/chain";
 import { CC_API, CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
-import { chainReaders, chunk, METADATA_BATCH, readPnftCard } from "../lib/pnftCards";
+import { chainReaders, chunk, METADATA_BATCH, readLegacyCard, readPnftCard } from "../lib/pnftCards";
 import { WindowLimiter } from "./rateLimit";
 
 export type PackCard = {
@@ -256,6 +256,19 @@ export const pnftSupportedOnChain: PnftSupported = async (mints) => {
   return found;
 };
 
+/** Which of these mints are Collector Crypt legacy NFTs `deposit_legacy` accepts (token standard 0, verified collection). */
+export const legacySupportedOnChain: PnftSupported = async (mints) => {
+  const found = new Set<string>();
+  for (const batch of chunk(mints, METADATA_BATCH)) {
+    const metadata = await chainReaders.readMetadata(batch.map((m) => address(m)));
+    metadata.forEach((data, i) => {
+      const card = data ? readLegacyCard(data) : undefined;
+      if (card && card.mint === batch[i]) found.add(card.mint);
+    });
+  }
+  return found;
+};
+
 export const ownersOnChain: OwnersOf = async (addresses) => {
   const out = new Map<string, string | undefined>();
   for (const batch of batchesOf(addresses)) {
@@ -270,23 +283,27 @@ export const ownersOnChain: OwnersOf = async (addresses) => {
   return out;
 };
 
-/** The pulls of the winners feed by standard: `supported` is Core, `pnft` is counted apart because the feed does not say its rule set. */
-export type FeedCounts = PullCounts & { pnft: number };
+/**
+ * The pulls of the winners feed by standard: `supported` is Core, `pnft` is counted apart because the feed does not say its rule
+ * set, and `legacy` (the feed's `nft`) because it does not say its collection is verified.
+ */
+export type FeedCounts = PullCounts & { pnft: number; legacy: number };
 
 /**
  * The standard of each pull in the winners feed: Core, pNFT (counted apart: the feed does not say which rule set a pNFT is
- * under, so the on-chain tier sample decides whether it counts), anything else ("cnft-core", for one), or not stated.
+ * under, so the on-chain tier sample decides whether it counts), legacy ("nft", counted apart the same way), anything else ("cnft-core", for one), or not stated.
  * Undefined when the body is no feed.
  */
 export function parsePullCounts(text: string): FeedCounts | undefined {
   const body = parseJson(text);
   if (!Array.isArray(body.data)) return undefined;
-  const counts: FeedCounts = { supported: 0, pnft: 0, unsupported: 0, unknown: 0 };
+  const counts: FeedCounts = { supported: 0, pnft: 0, legacy: 0, unsupported: 0, unknown: 0 };
   for (const row of body.data) {
     const standard = obj(obj(row).nft).nft_standard;
     if (typeof standard !== "string" || standard.length === 0) counts.unknown++;
     else if (standard === "core") counts.supported++;
     else if (standard === "pnft") counts.pnft++;
+    else if (standard === "nft") counts.legacy++;
     else {
       counts.unsupported++;
       if (standard.startsWith("cnft")) counts.compressed = (counts.compressed ?? 0) + 1;
@@ -307,6 +324,9 @@ type VerdictDeps = Deps & {
   pnftSupported?: PnftSupported;
   /** Whether the Attestor lends against pNFTs now; when it does not, a pNFT is a Card the app cannot borrow against. */
   pnftEnabled?: boolean;
+  /** Whether the Attestor lends against legacy NFTs now; when it does not, a legacy pull is a Card the app cannot borrow against. */
+  legacyEnabled?: boolean;
+  legacySupported?: PnftSupported;
   background?: (work: Promise<unknown>) => void;
 };
 
@@ -331,16 +351,18 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
   if (winnersText === undefined) return undefined;
   const feed = parsePullCounts(winnersText);
   const pnftOn = deps.pnftEnabled === true;
+  const legacyOn = deps.legacyEnabled === true;
   const pnftPulls = feed?.pnft ?? 0;
-  // With loans off, a pNFT pull is one the app cannot borrow against. With them on it counts only once the tier sample has
-  // found pNFTs of this pack under the accepted rule set, so the feed alone never decides for one.
+  const legacyPulls = feed?.legacy ?? 0;
+  // With loans off, a pNFT or legacy pull is one the app cannot borrow against. With them on it counts only once the tier sample
+  // has found such Cards of this pack that the program accepts, so the feed alone never decides for one.
   const pulls: PullCounts | undefined = feed && {
     supported: feed.supported,
-    unsupported: feed.unsupported + (pnftOn ? 0 : pnftPulls),
+    unsupported: feed.unsupported + (pnftOn ? 0 : pnftPulls) + (legacyOn ? 0 : legacyPulls),
     unknown: feed.unknown,
     ...(feed.compressed ? { compressed: feed.compressed } : {}),
   };
-  if (!pnftOn || pnftPulls === 0) {
+  if ((!pnftOn || pnftPulls === 0) && (!legacyOn || legacyPulls === 0)) {
     const first = coreVerdict({ pulls, odds: pack.odds });
     if (first.method === "pulls") return first;
   }
@@ -357,27 +379,37 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
   const found = samples.flatMap((s) => (s ? [s] : []));
   let owners: Map<string, string | undefined>;
   let pnfts: Set<string>;
+  let legacies: Set<string>;
   try {
     const all = found.flatMap((s) => s.addresses);
     owners = await (deps.owners ?? ownersOnChain)(all);
-    // A card the Token program owns is a mint: it counts only when its Metadata makes it a Collector Crypt pNFT we accept.
+    // A card the Token program owns is a mint: it counts only when its Metadata makes it a Collector Crypt pNFT or legacy NFT we accept.
     const mints = [...new Set(all)].filter((a) => owners.get(a) === TOKEN_PROGRAM_ADDRESS);
     pnfts =
       !pnftOn || mints.length === 0 ? new Set() : await (deps.pnftSupported ?? pnftSupportedOnChain)(mints);
+    legacies =
+      !legacyOn || mints.length === 0
+        ? new Set()
+        : await (deps.legacySupported ?? legacySupportedOnChain)(mints);
   } catch {
     return undefined;
   }
   const tiers: TierShare[] = found.map((s) => ({
     tier: s.tier,
-    supported: s.addresses.filter((a) => owners.get(a) === CORE_PROGRAM || pnfts.has(a)).length,
+    supported: s.addresses.filter((a) => owners.get(a) === CORE_PROGRAM || pnfts.has(a) || legacies.has(a))
+      .length,
     n: s.addresses.length,
   }));
-  const confirmed = pnftOn && pnfts.size > 0;
-  const decided: PullCounts | undefined =
-    pulls &&
-    (confirmed
-      ? { ...pulls, supported: pulls.supported + pnftPulls }
-      : { ...pulls, unconfirmedPnft: pnftOn ? pnftPulls : 0 });
+  const confirmedPnft = pnftOn && pnfts.size > 0;
+  const confirmedLegacy = legacyOn && legacies.size > 0;
+  // A pull of either kind the sample did not confirm is counted apart: some of what the figure calls unsupported may be borrowable.
+  const unconfirmed =
+    (pnftOn && !confirmedPnft ? pnftPulls : 0) + (legacyOn && !confirmedLegacy ? legacyPulls : 0);
+  const decided: PullCounts | undefined = pulls && {
+    ...pulls,
+    supported: pulls.supported + (confirmedPnft ? pnftPulls : 0) + (confirmedLegacy ? legacyPulls : 0),
+    ...(confirmedPnft && confirmedLegacy ? {} : { unconfirmedPnft: unconfirmed }),
+  };
   const verdict = coreVerdict({ pulls: decided, tiers, odds: pack.odds });
   return verdict.method === "unknown" ? undefined : verdict;
 }
@@ -392,7 +424,7 @@ export async function machineVerdict(
   deps: VerdictDeps = {},
 ): Promise<CoreVerdict | undefined> {
   const now = (deps.now ?? Date.now)();
-  const key = `${pack.code}|${deps.pnftEnabled === true ? "pnft" : "core"}`;
+  const key = `${pack.code}|${deps.pnftEnabled === true ? "pnft" : "core"}|${deps.legacyEnabled === true ? "legacy" : "plain"}`;
   const known = verdicts.get(key);
   if (known && now - known.at < DAY_MS) return known.verdict;
   if (known) {

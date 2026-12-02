@@ -15,7 +15,8 @@ import {
 } from "@solana/kit";
 import { rpc, sendAndConfirm } from "./chain";
 import { COLLECTION } from "./config";
-import { fetchLoanForCard } from "./loans";
+import { type CardStandard, fetchLoanForCard, type OpenLoan } from "./loans";
+import { loadPnftLookupTable } from "./lookupTable";
 import { buildForRuleSet } from "./ruleSet";
 import { depositInstructions, reclaimInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
@@ -53,11 +54,30 @@ export async function unsignedTransaction(
   return assertFits(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
 }
 
+/**
+ * An exit's transaction for a Loan. A legacy NFT's Reclaim is built without a lookup table first, so an unreachable table never
+ * stops one that fits, and again on our pNFT table when it does not; every other standard is built as the caller gives it.
+ */
+export async function exitTransaction(
+  loan: Pick<OpenLoan, "standard">,
+  payer: Address,
+  instructions: Instruction[],
+  tables: () => Promise<Record<Address, Address[]>> = loadPnftLookupTable,
+): Promise<Uint8Array> {
+  if (loan.standard !== "legacy") return unsignedTransaction(payer, instructions);
+  try {
+    return await unsignedTransaction(payer, instructions);
+  } catch (error) {
+    if (!(error instanceof TransactionTooLarge)) throw error;
+    return unsignedTransaction(payer, instructions, await tables());
+  }
+}
+
 /** First approval: the Deposit moves the Card into its Custody and opens the Loan with nothing owed. */
 export async function deposit(
   wallet: AppWallet,
   card: Address,
-  target: { standard: "core" | "pnft" | "unsupported"; ruleSet: Address | null },
+  target: { standard: CardStandard | "unsupported"; ruleSet: Address | null },
 ): Promise<string> {
   const instructions = await depositInstructions({ ...target, player: address(wallet.address), card });
   const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions));
@@ -82,7 +102,8 @@ export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");
   const build = async (ruleSet: Address | null) =>
-    unsignedTransaction(
+    exitTransaction(
+      loan,
       wallet.address,
       await reclaimInstructions({ loan, player: address(wallet.address), ruleSet }),
     );

@@ -67,6 +67,11 @@ export async function createAttestorDeps(input: {
     ]);
   }
   if (input.gate.pnft !== "off" && !input.alertWebhookUrl) throw new ConfigError([NEEDS_WEBHOOK]);
+  if (input.gate.legacy !== "off" && !input.pnftLookupTable) {
+    throw new ConfigError([
+      "PNFT_LOOKUP_TABLE is required when LEGACY_NFT_ENABLED is on: a legacy Settle does not fit in a packet without our own table",
+    ]);
+  }
   const chain = createChain({ rpcUrl: input.rpcUrl });
   return {
     attestor: input.signer,
@@ -103,6 +108,7 @@ export function createPreflightDeps(input: {
     allowedPlayers: input.gate.allowedPlayers,
     allowance: input.gate.allowance,
     pnft: input.gate.pnft,
+    legacy: input.gate.legacy,
     alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
   };
 }

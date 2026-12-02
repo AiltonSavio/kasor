@@ -6,6 +6,7 @@ export {
   attestDraw,
   createAttestor,
   type DrawSummary,
+  legacyLendable,
   type PreflightOutcome,
   type PreflightRequest,
   pnftLendable,
