@@ -9,6 +9,7 @@ import {
   verdictFor,
   WSOL_MINT,
 } from "@/lib/tokenVerdict";
+import { previewAmount } from "@/lib/walletPreview";
 import type { CoinGecko } from "./coingecko";
 
 /**
@@ -53,6 +54,8 @@ export type TokenVerdict = {
   spend?: string;
   /** What that costs in the Player's currency. */
   cost?: string;
+  /** Market value of the buffered input used by the preview, in the requested currency. */
+  previewCost?: string;
 };
 
 export type VerdictsReport = {
@@ -172,7 +175,7 @@ export async function readVerdicts(
   const tokens = inputs
     .map((input) => {
       const v = verdictFor({ ...input, safety: checks.get(input.mint) });
-      const quoted = v.kind !== "cant-pay" && v.spend !== undefined && v.costUsd !== undefined;
+
       return {
         mint: input.mint,
         symbol: input.market?.symbol || (input.mint === WSOL_MINT ? "SOL" : shortMint(input.mint)),
@@ -182,7 +185,15 @@ export async function readVerdicts(
         value: money(v.valueUsd),
         verdict: v.kind,
         reason: v.reason,
-        ...(quoted ? { spend: v.spend?.toString(), cost: money(v.costUsd ?? 0) } : {}),
+        ...(v.kind !== "cant-pay" && v.spend !== undefined && v.costUsd !== undefined
+          ? {
+              spend: v.spend.toString(),
+              cost: money(v.costUsd),
+              previewCost: money(
+                v.valueUsd * (Number(previewAmount(v.spend, input.amount)) / Number(input.amount)),
+              ),
+            }
+          : {}),
       } satisfies TokenVerdict;
     })
     .sort((a, b) => ORDER[a.verdict] - ORDER[b.verdict] || b.valueUsd - a.valueUsd);

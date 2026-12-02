@@ -89,6 +89,7 @@
   line-height: 1.5;
 }
 .preview-source {
+  gap: 10px;
   display: inline-flex;
   align-items: center;
   width: fit-content;
@@ -132,6 +133,10 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px;
   font-size: 14px;
+}
+.preview-quote dd small {
+  display: block;
+  color: var(--muted);
 }
 .preview-quote dd {
   margin: 0;

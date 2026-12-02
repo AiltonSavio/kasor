@@ -15,7 +15,7 @@ Anyone may read, build, test and verify the program. Running it as a lending ser
 
 ## Check a wallet
 
-[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature.
+Kasor’s web app includes a read-only preview at `/check-wallet`. With the web app running locally, [open Check a wallet](http://localhost:3000/check-wallet) to see which tokens could cover a Pack price or custom amount. The public judge URL will go here when hosting is live.
 
 ## Build and test
 

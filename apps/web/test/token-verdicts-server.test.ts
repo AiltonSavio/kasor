@@ -101,6 +101,7 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
       value: "R$ 276,84",
       reason: "Worth R$ 276,84. About R$ 68,20 of it covers the gap.",
       cost: "R$ 68,20",
+      previewCost: "R$ 70,25",
     });
     // SOL keeps 0.02 for fees: 0.38 SOL is $27.43; the gap's $12.1948 is 0.16893 SOL
     expect(by.SOL).toMatchObject({ mint: MINTS.sol, amount: "380000000", decimals: 9, value: "R$ 153,41" });

@@ -1,10 +1,8 @@
 "use client";
 
-import { tabOf } from "@/lib/navigation";
-import { parseRoute } from "@/lib/routes";
 import { Button } from "./Button";
 import { MAINNET, useFunds } from "./useFunds";
-import { useScreenPath } from "./useNav";
+import { useShowsDevnetFunds } from "./useNav";
 import { useWallet } from "./WalletContext";
 
 /**
@@ -13,10 +11,8 @@ import { useWallet } from "./WalletContext";
  * button). Nothing on mainnet: no starter funds, no devnet USDC, no demo wallet, so no element and no funds read.
  */
 export function DevnetStrip() {
-  const path = useScreenPath();
-  return MAINNET || parseRoute(path).name === "check-wallet" || tabOf(path) === "predictions" ? null : (
-    <DevnetLine />
-  );
+  const show = useShowsDevnetFunds();
+  return !MAINNET && show ? <DevnetLine /> : null;
 }
 
 function DevnetLine() {

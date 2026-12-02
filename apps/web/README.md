@@ -2,7 +2,7 @@ Phone-first web app: the pack, the Reveal and the live Card (tickets 11 to 13).
 
 ## Check a wallet
 
-[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature.
+[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature. Start the web app with `pnpm dev`, with `COINGECKO_PRO_API_KEY` or `COINGECKO_DEMO_API_KEY` in the server environment. The attribution symbol comes from the [CoinGecko brand kit](https://brand.coingecko.com/resources/brand-kit).
 
 ## Terms on mainnet
 

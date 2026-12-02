@@ -3,6 +3,8 @@ import { type PreviewState, WalletPreview } from "@/components/WalletPreview";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { ATTRIBUTION, type VerdictsReport } from "@/server/tokenVerdicts";
 
+import { FixtureWallet } from "./FixtureWallet";
+
 const wallet = "11111111111111111111111111111111";
 const sol = {
   mint: WSOL_MINT,
@@ -14,6 +16,7 @@ const sol = {
   verdict: "can-pay",
   reason: "Worth $30.00. About $17.00 of it covers the gap.",
   cost: "$17.00",
+  previewCost: "$17.51",
   spend: "226666667",
 } as const;
 const report: VerdictsReport = {
@@ -48,6 +51,7 @@ const report: VerdictsReport = {
 const cases: Record<string, PreviewState> = {
   start: { kind: "idle" },
   connect: { kind: "idle" },
+  wallets: { kind: "idle" },
   custom: { kind: "idle" },
   loading: { kind: "loading" },
   error: { kind: "error", message: "Token prices can't be read right now. Try again in a minute." },
@@ -84,11 +88,16 @@ export default async function Page({ params }: { params: Promise<{ state: string
   const { state } = await params;
   if (process.env.NODE_ENV === "production" || !Object.hasOwn(cases, state)) notFound();
   return (
-    <WalletPreview
-      initial={cases[state]}
-      initialAddress={["start", "connect"].includes(state) ? "" : wallet}
-      initialCustom={state === "custom" ? "20.20" : undefined}
-      chooseWallet={state === "connect"}
-    />
+    <>
+      {state === "wallets" && <FixtureWallet />}
+      <WalletPreview
+        fixture={{
+          state: cases[state],
+          address: ["start", "connect", "wallets"].includes(state) ? "" : wallet,
+          custom: state === "custom" ? "20.20" : undefined,
+          chooseWallet: state === "connect" || state === "wallets",
+        }}
+      />
+    </>
   );
 }

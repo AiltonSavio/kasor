@@ -3,6 +3,12 @@ import { NETWORKS } from "./config";
 
 export type PreviewQuote = { spend: string; expected: string; minimum: string };
 
+/** Leave 3% headroom for the price to move, capped at the balance available after fees. */
+export function previewAmount(spend: bigint, available: bigint): bigint {
+  const buffered = (spend * 103n + 99n) / 100n;
+  return buffered < available ? buffered : available;
+}
+
 /** A quote needs only the mint and the amount. Jupiter never receives a wallet or a request to build a swap. */
 export async function previewQuote(
   token: Pick<TokenVerdict, "mint" | "amount" | "spend">,
@@ -10,9 +16,7 @@ export async function previewQuote(
   read: typeof fetch = fetch,
 ): Promise<PreviewQuote> {
   if (!token.spend) throw new Error("This token has no quote.");
-  // Leave room for the price to move, up to the spendable balance (already net of SOL kept for fees).
-  const buffered = (BigInt(token.spend) * 103n + 99n) / 100n;
-  const amount = buffered < BigInt(token.amount) ? buffered.toString() : token.amount;
+  const amount = previewAmount(BigInt(token.spend), BigInt(token.amount)).toString();
   const url = new URL("https://lite-api.jup.ag/swap/v1/quote");
   url.search = new URLSearchParams({
     inputMint: token.mint,

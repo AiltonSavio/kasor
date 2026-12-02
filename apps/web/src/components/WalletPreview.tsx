@@ -18,25 +18,24 @@ export type PreviewState =
   | { kind: "ready"; report: VerdictsReport; quote?: QuoteState };
 
 export function WalletPreview({
-  initial = { kind: "idle" },
-  initialAddress = "",
-  initialCustom,
-  chooseWallet = false,
+  fixture,
 }: {
-  initial?: PreviewState;
-  initialAddress?: string;
-  initialCustom?: string;
-  chooseWallet?: boolean;
+  fixture?: {
+    state?: PreviewState;
+    address?: string;
+    custom?: string;
+    chooseWallet?: boolean;
+  };
 }) {
-  const [wallet, setWallet] = useState(initialAddress);
-  const [price, setPrice] = useState(initialCustom === undefined ? "25" : "custom");
-  const [custom, setCustom] = useState(initialCustom ?? "");
+  const [wallet, setWallet] = useState(fixture?.address ?? "");
+  const [price, setPrice] = useState(fixture?.custom === undefined ? String(POUCH_PRICES[0]) : "custom");
+  const [custom, setCustom] = useState(fixture?.custom ?? "");
   const [currency, setCurrency] = useState("usd");
-  const [state, setState] = useState(initial);
-  const current = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => current.current?.abort(), []);
+  const [state, setState] = useState<PreviewState>(fixture?.state ?? { kind: "idle" });
+  const request = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => request.current?.abort(), []);
   const reset = () => {
-    current.current?.abort();
+    request.current?.abort();
     setState({ kind: "idle" });
   };
   const changeWallet = (address: string) => {
@@ -61,7 +60,7 @@ export function WalletPreview({
       return;
     }
     const controller = new AbortController();
-    current.current = controller;
+    request.current = controller;
     setState({ kind: "loading" });
     const query = new URLSearchParams({
       wallet: wallet.trim(),
@@ -105,7 +104,7 @@ export function WalletPreview({
           >
             <div className="preview-address">
               <label htmlFor="preview-wallet">Wallet address</label>
-              <PreviewConnect onAddress={changeWallet} initiallyOpen={chooseWallet} />
+              <PreviewConnect onAddress={changeWallet} initiallyOpen={fixture?.chooseWallet} />
             </div>
             <input
               id="preview-wallet"

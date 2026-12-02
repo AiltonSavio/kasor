@@ -5,6 +5,11 @@
   "hide": ["[data-ticker]"],
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    {
+      "name": "check-wallet-wallets",
+      "path": "/dev/wallet-preview/wallets",
+      "waitFor": ".preview-wallets button"
+    },
     { "name": "check-wallet-connect", "path": "/dev/wallet-preview/connect", "waitFor": ".wallet-preview" },
     { "name": "check-wallet-custom", "path": "/dev/wallet-preview/custom", "waitFor": ".wallet-preview" },
     { "name": "check-wallet-start", "path": "/dev/wallet-preview/start", "waitFor": ".wallet-preview" },

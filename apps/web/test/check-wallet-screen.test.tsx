@@ -25,72 +25,84 @@ vi.mock("@solana/web3.js", async (importOriginal) => ({
   VersionedTransaction: build,
 }));
 
-it("connects for an address and shows verdicts and a quote with no signer, transaction builder or payment call", async () => {
-  const wallet = "11111111111111111111111111111111";
-  const connect = vi.fn(async () => ({ accounts: [{ address: wallet, chains: ["solana:mainnet"] }] }));
-  const leave = getWallets().register({
-    name: "Judge wallet",
-    chains: ["solana:mainnet"],
-    features: { "standard:connect": { connect } },
-  } as unknown as Wallet);
-  const calls: string[] = [];
-  const read = vi.fn(async (url: string | URL, init?: RequestInit) => {
-    expect(init?.method ?? "GET").toBe("GET");
-    const q = new URL(url, "http://localhost");
-    calls.push(q.pathname);
-    if (q.pathname === "/swap/v1/quote") return Response.json(recorded);
-    expect(q.pathname).toBe("/api/tokens/verdicts");
-    expect(q.searchParams.get("wallet")).toBe(wallet);
-    expect(q.searchParams.get("due")).toBe("25000000");
-    return Response.json({
-      wallet,
-      due: "25000000",
-      usdcHeld: "12800000",
-      short: "12200000",
-      gap: "$12.20",
-      currency: "usd",
-      notListed: 0,
-      attribution: { text: "Powered by CoinGecko API", url: "https://www.coingecko.com/en/api" },
-      tokens: [
-        {
-          mint: recorded.inputMint,
-          symbol: "mihao",
-          spend: "2500000000",
-          amount: recorded.inAmount,
-          decimals: 6,
-          verdict: "can-pay",
-          reason: "This token can cover the gap.",
-          value: "$14.00",
-          cost: "$12.30",
-        },
-      ],
+it.each([false, true])(
+  "checks and quotes without signing or building, with signing support %s",
+  async (canSign) => {
+    const wallet = "11111111111111111111111111111111";
+    const connect = vi.fn(async () => ({ accounts: [{ address: wallet, chains: ["solana:mainnet"] }] }));
+    const sign = vi.fn(() => {
+      throw new Error("The wallet preview requested a signature");
     });
-  });
-  vi.stubGlobal("fetch", read);
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const press = async (label: string) => {
-    const btn = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
-    expect(btn, label).toBeDefined();
-    await act(async () => btn?.click());
-  };
-  try {
-    await act(async () => root.render(<WalletPreview />));
-    await press("Connect wallet");
-    await press("Judge wallet");
-    await press("Check balance");
-    expect(host.textContent).toContain("Can pay");
-    await press("Get quote");
-    expect(host.textContent).toContain("12.385101 USDC");
-    expect(connect).toHaveBeenCalledOnce();
-    expect(build).not.toHaveBeenCalled();
-    expect(calls).toEqual(["/api/tokens/verdicts", "/swap/v1/quote"]);
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-    leave();
-    vi.unstubAllGlobals();
-  }
-});
+    const leave = getWallets().register({
+      name: "Judge wallet",
+      chains: ["solana:mainnet"],
+      features: {
+        "standard:connect": { connect },
+        ...(canSign ? { "solana:signTransaction": { signTransaction: sign } } : {}),
+      },
+    } as unknown as Wallet);
+    const calls: string[] = [];
+    const read = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      expect(init?.method ?? "GET").toBe("GET");
+      const q = new URL(url, "http://localhost");
+      calls.push(q.pathname);
+      if (q.pathname === "/swap/v1/quote") return Response.json(recorded);
+      expect(q.pathname).toBe("/api/tokens/verdicts");
+      expect(q.searchParams.get("wallet")).toBe(wallet);
+      expect(q.searchParams.get("due")).toBe("25000000");
+      return Response.json({
+        wallet,
+        due: "25000000",
+        usdcHeld: "12800000",
+        short: "12200000",
+        gap: "$12.20",
+        currency: "usd",
+        notListed: 0,
+        attribution: { text: "Powered by CoinGecko API", url: "https://www.coingecko.com/en/api" },
+        tokens: [
+          {
+            mint: recorded.inputMint,
+            symbol: "mihao",
+            spend: "2500000000",
+            amount: recorded.inAmount,
+            decimals: 6,
+            verdict: "can-pay",
+            reason: "This token can cover the gap.",
+            value: "$14.00",
+            cost: "$12.30",
+            previewCost: "$12.55",
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", read);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const press = async (label: string) => {
+      const btn = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+      expect(btn, label).toBeDefined();
+      await act(async () => btn?.click());
+    };
+    try {
+      await act(async () => root.render(<WalletPreview />));
+      await press("Connect wallet");
+      await press("Judge wallet");
+      await press("Check balance");
+      expect(host.textContent).toContain("Can pay");
+      await press("Get quote");
+      expect(host.textContent).toContain("12.385101 USDC");
+      expect(connect).toHaveBeenCalledOnce();
+      expect(build).not.toHaveBeenCalled();
+      expect(sign).not.toHaveBeenCalled();
+      expect(host.querySelector(".preview-quote")?.textContent).toContain("$12.55");
+      expect(calls).toEqual(["/api/tokens/verdicts", "/swap/v1/quote"]);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      leave();
+      vi.unstubAllGlobals();
+    }
+  },
+);

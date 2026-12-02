@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { formatExact } from "@/lib/money";
 import { type PreviewQuote, previewQuote } from "@/lib/walletPreview";
@@ -48,6 +49,7 @@ export function PreviewVerdicts({
         The wallet holds {formatExact(BigInt(report.usdcHeld))} toward {formatExact(BigInt(report.due))}.
       </p>
       <a className="preview-source" href={report.attribution.url}>
+        <Image unoptimized src="/brand/coingecko.svg" width="32" height="32" alt="" />
         {report.attribution.text}
       </a>
       {report.short !== "0" && !report.tokens.length && <p>No other tokens to check in this wallet.</p>}
@@ -79,7 +81,7 @@ export function PreviewVerdicts({
                 <p role="alert">Jupiter couldn’t quote this amount. Try again or pick another token.</p>
               )}
               {choice?.kind === "ready" && (
-                <div className="preview-quote" role="status">
+                <div className="preview-quote">
                   <h3>Jupiter quote</h3>
                   <p>
                     <time dateTime={choice.at}>{choice.at.slice(11, 19)} UTC</time>
@@ -88,6 +90,7 @@ export function PreviewVerdicts({
                     <dt>You’d spend</dt>
                     <dd>
                       {tokenUnits(choice.quote.spend, t.decimals)} {t.symbol}
+                      {t.previewCost && <small>About {t.previewCost}</small>}
                     </dd>
                     <dt>You’d get</dt>
                     <dd>{formatExact(BigInt(choice.quote.expected))}</dd>
@@ -105,7 +108,13 @@ export function PreviewVerdicts({
           );
         })}
       </ul>
-      {report.notListed > 0 && <p>{report.notListed} more tokens weren’t priced.</p>}
+      {report.notListed > 0 && (
+        <p>
+          {report.notListed === 1
+            ? "One more token wasn’t priced."
+            : `${report.notListed} more tokens weren’t priced.`}
+        </p>
+      )}
     </section>
   );
 }
