@@ -272,10 +272,15 @@ describe("the list of markets (ticket 98)", () => {
     await click("Packs");
     expect(node.querySelector(".pb-panel h3")?.textContent).toBe("More than 300 packs today?");
   });
-  it("says in one sentence when no market is open, with a way to the packs", async () => {
+  it("shows the Yes and No coins, one sentence and the main way to the packs when no market is open", async () => {
     await list([]);
+    const coins = [...node.querySelectorAll<HTMLImageElement>(".mk-empty-coins img")].map((i) =>
+      i.getAttribute("src"),
+    );
+    expect(coins).toEqual(["/guide/coin-no.webp", "/guide/coin-yes.webp"]);
     expect(node.querySelector('[role="status"]')?.textContent).toBe("No markets are open right now.");
-    expect(node.querySelector<HTMLAnchorElement>('a[href="/"]')?.textContent).toBe("Rip a pack");
+    const way = node.querySelector<HTMLAnchorElement>('a[href="/"]');
+    expect([way?.textContent, way?.classList.contains("primary")]).toEqual(["Rip a pack", true]);
     expect(node.querySelector(".chips")).toBeNull();
   });
   it("refreshes prices in place: the same cards, in the same order, with the new figures", async () => {

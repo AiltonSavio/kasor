@@ -9005,14 +9005,53 @@ html[data-unpinned] .tabbar {
   overflow: hidden;
 }
 
-.mk-none {
-  display: grid;
-  justify-items: start;
-  gap: 14px;
-  padding: 24px 0;
+/* no market open: the Yes and No coins under a soft gold light, as Your Cards shows its pouches when it has none */
+.mk-empty-coins {
+  --coin: clamp(120px, 34vw, 176px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 420px);
+  height: clamp(200px, 62vw, 300px);
+  background: radial-gradient(ellipse at 50% 55%, rgb(253 181 42 / 0.3), rgb(253 181 42 / 0) 68%);
 }
 
-.mk-none-line,
+.mk-empty-coin {
+  position: relative;
+  width: var(--coin);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.55));
+}
+
+/* the No coin stands a little behind and below the Yes */
+.mk-empty-coin-no {
+  width: calc(var(--coin) * 0.86);
+  margin-right: calc(var(--coin) * -0.16);
+  transform: translateY(14%) rotate(-10deg);
+}
+
+.mk-empty-coin-yes {
+  z-index: 1;
+  transform: rotate(6deg);
+}
+
+.mk-empty-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mk-empty-word {
+  font-family: var(--font-display);
+  font-size: 30px;
+  text-transform: uppercase;
+  fill: #f0d28f;
+  stroke: #5a3c0c;
+  stroke-width: 0.6px;
+  paint-order: stroke;
+}
+
 .mk-none-under {
   margin: 0;
   font-size: 18px;
@@ -9186,7 +9225,8 @@ html[data-unpinned] .tabbar {
     grid-column: 1;
   }
 
-  .predictions-screen > .predictions-head {
+  .predictions-screen > .predictions-head,
+  .predictions-screen > .mk-empty {
     grid-column: 1 / -1;
   }
 
