@@ -39,6 +39,37 @@ export function buildTitle(t: Template): string {
   return title;
 }
 
+/** What a Player is shown of a market, beside the on-chain question it resolves on. */
+export type MarketCategory = "sales" | "packs" | "other";
+export type MarketDisplay = { short: string; category: MarketCategory };
+
+const dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
+
+/** The template's short title and category, as a Player reads them at `now`. */
+export function templateDisplay(t: Template, now: number): MarketDisplay {
+  const when = dayWords(t.day, now);
+  return t.kind === "volume"
+    ? { short: `Packs sold ${when} above ${dollars(t.threshold)}?`, category: "sales" }
+    : { short: `More than ${t.threshold.toLocaleString("en-US")} packs ${when}?`, category: "packs" };
+}
+
+/** The template's UTC day as the Player reads it beside today's UTC day: the rule counts UTC days. */
+function dayWords(day: string, now: number): string {
+  const start = dayStart(day);
+  if (start === undefined) return day;
+  const todayStart = Math.floor(now / 86400) * 86400;
+  const away = Math.round((start - todayStart) / 86400);
+  if (away === 0) return "today";
+  if (away === 1) return "tomorrow";
+  if (away === -1) return "yesterday";
+  const date = new Date(start * 1000).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return `on ${date}`;
+}
+
 /** The template that wrote `title`, or undefined when none did. A title that does not read back to itself is not ours. */
 export function parseTitle(title: string): Template | undefined {
   const parsed = readTitle(title);

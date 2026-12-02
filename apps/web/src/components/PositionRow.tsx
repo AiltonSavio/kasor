@@ -56,7 +56,7 @@ export function PositionRow({
   return (
     <li className="pos-row">
       <div className="pos-main">
-        <span className="pos-title">{read?.title ?? title}</span>
+        <span className="pos-title">{title}</span>
         <span className="pos-sub">
           <span className={side === "yes" ? "tone-profit" : "tone-loss"}>
             {side === "yes" ? "Yes" : "No"}

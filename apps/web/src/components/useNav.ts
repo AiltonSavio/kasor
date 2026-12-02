@@ -2,13 +2,23 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { type Flow, type NavItem, navItems, navState } from "@/lib/navigation";
+import { type Flow, type NavItem, navItems, navState, type Tab, tabOf } from "@/lib/navigation";
+
+/** The screen's address, or the real screen's a fixture screen stands in for. */
+function useScreenPath(): string {
+  const path = usePathname() ?? "/";
+  const standIn = useSyncExternalStore(navState.subscribe, navState.standIn, () => undefined);
+  return standIn ?? path;
+}
 
 /** The three destinations as they are drawn on this screen. */
 export function useNavItems(): NavItem[] {
-  const path = usePathname() ?? "/";
-  const standIn = useSyncExternalStore(navState.subscribe, navState.standIn, () => undefined);
-  return navItems(standIn ?? path);
+  return navItems(useScreenPath());
+}
+
+/** The tab this screen belongs to, or none. */
+export function useTab(): Tab | undefined {
+  return tabOf(useScreenPath());
 }
 
 export function useBarHidden(): boolean {

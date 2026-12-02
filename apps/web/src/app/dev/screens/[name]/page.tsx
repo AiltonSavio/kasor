@@ -17,6 +17,7 @@ import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionRow } from "@/components/PositionRow";
+import { MarketsSkeleton } from "@/components/PredictionsBoard";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -192,6 +193,32 @@ const PM_MARKETS = [
   pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
 ];
 
+/** The Predictions list's markets as the approved mockup (L2r) shows them: four template markets at their own chances. */
+const LIST_MARKETS = [
+  {
+    ...pmMarket("fixture-sales", buildTitle({ kind: "volume", day: "2026-11-27", threshold: 12000 }), 13020),
+    yes: 17506341,
+  },
+  {
+    ...pmMarket("fixture-300", buildTitle({ kind: "count", day: "2026-11-27", threshold: 300 }), 13020),
+    yes: 17506341,
+    no: 50227083,
+  },
+  {
+    ...pmMarket("fixture-10000", buildTitle({ kind: "count", day: "2026-11-27", threshold: 10000 }), 13020),
+    yes: 61300188,
+  },
+  {
+    ...pmMarket(
+      "fixture-tomorrow",
+      buildTitle({ kind: "volume", day: "2026-11-28", threshold: 15000 }),
+      97200,
+    ),
+    start: PM_NOW - 3600,
+    yes: 46536559,
+  },
+];
+
 function PmTicketFixture({
   list,
   gap,
@@ -227,23 +254,36 @@ function PmTicketFixture({
   );
 }
 
-/** A wallet's own bets: the list of markets, a chosen market, and a wallet with no USDC. */
-function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" | "no-wallet" }) {
+/**
+ * A wallet's own bets: the list of markets, a chosen market, a wallet with no USDC, no wallet, the list loading and no market
+ * open.
+ */
+function DirectBetsFixture({
+  view,
+}: {
+  view: "list" | "chosen" | "empty" | "no-wallet" | "loading" | "none";
+}) {
   const balance = view === "no-wallet" ? undefined : view === "empty" ? 0n : 48_200_000n;
   return (
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <PredictionsTitle balance={balance} />
-        <DirectBets
-          fixture={{ markets: PM_MARKETS, now: PM_NOW }}
-          initial={
-            view === "chosen" ? { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" } : undefined
-          }
-          {...(view === "no-wallet"
-            ? { connect: () => {} }
-            : { balance, onBet: async () => ({ placed: false, maybe: false }) })}
-        />
+        <PredictionsTitle balance={view === "loading" ? undefined : balance} />
+        {view === "loading" ? (
+          <MarketsSkeleton />
+        ) : (
+          <DirectBets
+            fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }}
+            initial={
+              view === "chosen"
+                ? { tab: "predictions", market: LIST_MARKETS[0]?.market, side: "yes" }
+                : undefined
+            }
+            {...(view === "no-wallet"
+              ? { connect: () => {} }
+              : { balance, onBet: async () => ({ placed: false, maybe: false }) })}
+          />
+        )}
         {(view === "list" || view === "chosen") && (
           <section className="pos-section" aria-labelledby="pos-heading">
             <h2 id="pos-heading" className="predict-heading">
@@ -251,7 +291,7 @@ function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" | "no-w
             </h2>
             <ul className="pos-list">
               <PositionRow
-                title="Packs bought on 2026-11-26 UTC: more than 280?"
+                title="More than 280 packs yesterday?"
                 side="yes"
                 now={PM_NOW}
                 read={{
@@ -266,11 +306,11 @@ function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" | "no-w
                 onClaim={() => {}}
               />
               <PositionRow
-                title="Packs bought on 2026-11-27 UTC: more than 900?"
+                title="More than 300 packs today?"
                 side="no"
                 now={PM_NOW}
                 read={{
-                  title: "Packs bought on 2026-11-27 UTC: more than 900?",
+                  title: "Packs bought on 2026-11-27 UTC: more than 300?",
                   amount: 16_950_000,
                   worth: 10_000_000,
                   winner: 0,
@@ -436,6 +476,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "direct-bets-empty") return <DirectBetsFixture view="empty" />;
   // ticket 97: the two tabs a Player opens before connecting a wallet
   if (name === "direct-bets-no-wallet") return <DirectBetsFixture view="no-wallet" />;
+  // ticket 98: the list while the markets are read, and with none open
+  if (name === "direct-bets-loading") return <DirectBetsFixture view="loading" />;
+  if (name === "direct-bets-none") return <DirectBetsFixture view="none" />;
   if (name === "yours-no-wallet") {
     return (
       <div className="page">
