@@ -27,7 +27,7 @@ fail() {
 open_as() { # session key-file url
   local b="agent-browser --session $1"
   $b set viewport 390 844 >/dev/null
-  $b open "$BASE_URL/" >/dev/null
+  $b open "$BASE_URL/offline.html" >/dev/null
   python3 - "$2" "$stories_seen" <<'PYTHON' | $b eval --stdin >/dev/null
 import json, sys
 with open(sys.argv[1]) as key:
@@ -40,7 +40,11 @@ PYTHON
   $b wait 7000 >/dev/null
 }
 open_as ps-ana "$ANA_KEY_FILE" "$BASE_URL/packs/$MACHINE/split"
-agent-browser --session ps-ana wait --fn 'document.querySelector("button.split-take:not(:disabled)")?.textContent.trim().startsWith("Take ")' >/dev/null
+agent-browser --session ps-ana wait --fn 'document.querySelector("button.split-take:not(:disabled)")?.textContent.trim().startsWith("Take ")' >/dev/null || {
+  agent-browser --session ps-ana screenshot "$SHOT_DIR/choose-unavailable.png" >/dev/null
+  agent-browser --session ps-ana get text main >&2
+  fail "Ana has no available Take action"
+}
 agent-browser --session ps-ana screenshot "$SHOT_DIR/1a.png" >/dev/null
 # A test must open its own split. Check the offer and press in the same browser task
 # so a list refresh cannot turn an Open into a Join between the check and the click.
@@ -70,7 +74,11 @@ curl -fsS "$BASE_URL/api/split/${split##*/}" |
 open_as ps-ben "$BEN_KEY_FILE" "$split"
 agent-browser --session ps-ben click 'button.split-seat[aria-label^="Take "]:not(:disabled)' >/dev/null
 verdict() {
-  agent-browser --session "$1" eval 'document.querySelector(".split-money-back, .split-result:not(.waiting) .split-verdict")?.textContent ?? ""' --json |
+  agent-browser --session "$1" eval '(() => {
+    const skip = document.querySelector("button.rip3d-skip");
+    if (skip && !skip.disabled && skip.offsetWidth) skip.click();
+    return document.querySelector(".split-money-back, .split-result:not(.waiting) .split-verdict")?.textContent ?? "";
+  })()' --json |
     jq -r '.data.result'
 }
 verdicts=""
