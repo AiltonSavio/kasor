@@ -1,6 +1,6 @@
 const RING = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0";
 
-/** The Pack Split's line icons on a 24-unit grid (ticket 109, mockup P1), drawn in the text's colour. */
+/** The Pack Split's line icons on a 24-unit grid (ticket 109, mockup P1), in the `.split-icon` colour. */
 const PATHS = {
   gen1: [RING, "M3 12h6.5M14.5 12H21", "M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"],
   "beat-the-pack": [
@@ -18,23 +18,19 @@ const PATHS = {
   clock: [RING, "M12 7v5l3.2 2"],
   refund: ["M9 14L4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"],
   add: [RING, "M12 8v8M8 12h8"],
+  invite: [
+    "M12 3v12M7.5 7.5 12 3l4.5 4.5",
+    "M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2",
+  ],
   check: [RING, "M8 12.5l2.7 2.7L16 9.5"],
 } satisfies Record<string, string[]>;
 
 export type SplitIconName = keyof typeof PATHS;
 
-export function SplitIcon({
-  name,
-  size = 20,
-  className,
-}: {
-  name: SplitIconName;
-  size?: number;
-  className?: string;
-}) {
+export function SplitIcon({ name, size = 20 }: { name: SplitIconName; size?: number }) {
   return (
     <svg
-      className={className ?? "split-icon"}
+      className="split-icon"
       width={size}
       height={size}
       viewBox="0 0 24 24"

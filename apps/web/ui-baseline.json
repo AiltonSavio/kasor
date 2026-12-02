@@ -276,6 +276,11 @@
       "name": "split-lost",
       "path": "/dev/screens/split-lost",
       "waitFor": ".split-verdict"
+    },
+    {
+      "name": "split-decided",
+      "path": "/dev/screens/split-decided",
+      "waitFor": ".split-verdict"
     }
   ],
   "clockRuns": "^split-(filling|refunded|buying)",
@@ -284,13 +289,7 @@
       "rule": "axe/color-contrast",
       "screen": "^split-buying-",
       "match": "split-seat",
-      "why": "once a split is full, on a phone its seats blur back behind the steps panel (ticket 77): a backdrop, not words to read"
-    },
-    {
-      "rule": "text-overlap",
-      "screen": "^split-buying-",
-      "match": "split-seat",
-      "why": "once a split is full, on a phone its seats blur back behind the steps panel (ticket 77): a backdrop, not words to read"
+      "why": "once a split is full, on a phone its seats blur back behind the steps panel (ticket 77): a backdrop dimmed on purpose"
     }
   ]
 }

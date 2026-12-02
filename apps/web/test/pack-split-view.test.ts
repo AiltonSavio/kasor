@@ -1,33 +1,10 @@
 // Ticket 77: what a split's page shows (2A while it fills and runs, 3A once the Card is decided), for the Player looking at it.
 import { describe, expect, it } from "vitest";
-import type { SplitSummary } from "../src/lib/packSplit/types";
 import { formatPrice, formatWait, seatAction, splitCard, splitScreen } from "../src/lib/packSplit/view";
+import { BEN, gradeSplit, ME, NOW } from "./fixtures/pack-split";
 
-const NOW = 1_800_000_000;
-const ME = "Me11111111111111111111111111111111111111111";
-const BEN = "RghiLB3WWCoFfRZJwPLAvSQE1vD2zqhetAv24tDAidu";
 const CARD = "D2FypwuduvUKScphba31rfVgzfgBUNeLUeS32Ni81s69";
-
-function grade(over: Partial<SplitSummary> = {}): SplitSummary {
-  return {
-    address: "Split1111111111111111111111111111111111111",
-    id: "8",
-    state: "Open",
-    machine: "pokemon_25",
-    question: "grade",
-    title: "What grade?",
-    answers: [
-      { label: "PSA 10", price: "8900000", holder: ME, refunded: false },
-      { label: "PSA 9", price: "7480000", holder: BEN, refunded: false },
-      { label: "PSA 8 or lower", price: "2830000", refunded: false },
-      { label: "Not PSA", price: "5780000", refunded: false },
-    ],
-    joinDeadline: NOW + 1_320,
-    buyDeadline: NOW + 1_920,
-    decideDeadline: NOW + 90_000,
-    ...over,
-  };
-}
+const grade = gradeSplit;
 
 describe("a split's page", () => {
   it("while filling: the seats with You, the others' short addresses and the free prices; 2 of 4 and 22m", () => {

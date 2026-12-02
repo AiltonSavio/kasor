@@ -3,9 +3,10 @@
 
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
 import { SplitResult, SplitRunning } from "@/components/SplitPage";
-import type { QuestionPrices, SplitSummary } from "@/lib/packSplit/types";
+import type { QuestionPrices } from "@/lib/packSplit/types";
 import { splitScreen } from "@/lib/packSplit/view";
 import { categoryOf, type Pack, packName } from "@/lib/packs";
+import { BEN, gradeSplit, ME, NOW } from "../../../../../test/fixtures/pack-split";
 
 export const SPLIT_FIXTURES = [
   "split-choose",
@@ -15,12 +16,10 @@ export const SPLIT_FIXTURES = [
   "split-refunded",
   "split-won",
   "split-lost",
+  "split-decided",
 ] as const;
 export type SplitFixtureName = (typeof SPLIT_FIXTURES)[number];
 
-const NOW = 1_800_000_000;
-const ME = "Me11111111111111111111111111111111111111111";
-const BEN = "RghiLB3WWCoFfRZJwPLAvSQE1vD2zqhetAv24tDAidu";
 const CARD = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 
 const PACK: Pack = {
@@ -77,27 +76,6 @@ const QUESTIONS: QuestionPrices[] = [
   },
 ];
 
-function gradeSplit(over: Partial<SplitSummary> = {}): SplitSummary {
-  return {
-    address: "Split1111111111111111111111111111111111111",
-    id: "8",
-    state: "Open",
-    machine: PACK.code,
-    question: "grade",
-    title: "What grade?",
-    answers: [
-      { label: "PSA 10", price: "8900000", holder: ME, refunded: false },
-      { label: "PSA 9", price: "7480000", holder: BEN, refunded: false },
-      { label: "PSA 8 or lower", price: "2830000", refunded: false },
-      { label: "Not PSA", price: "5780000", refunded: false },
-    ],
-    joinDeadline: NOW + 1_320,
-    buyDeadline: NOW + 1_920,
-    decideDeadline: NOW + 90_000,
-    ...over,
-  };
-}
-
 const ignore = () => undefined;
 
 export function SplitFixture({ name }: { name: SplitFixtureName }) {
@@ -108,9 +86,10 @@ export function SplitFixture({ name }: { name: SplitFixtureName }) {
       </SplitPackFrame>
     );
   }
-  if (name === "split-won" || name === "split-lost") {
+  if (name === "split-won" || name === "split-lost" || name === "split-decided") {
     const decided = gradeSplit({ state: "Closed", outcome: { card: CARD, answer: 0 } });
-    const screen = splitScreen(decided, name === "split-won" ? ME : BEN, NOW);
+    const viewer = { "split-won": ME, "split-lost": BEN, "split-decided": undefined }[name];
+    const screen = splitScreen(decided, viewer, NOW);
     return (
       <SplitResult
         split={decided.address}

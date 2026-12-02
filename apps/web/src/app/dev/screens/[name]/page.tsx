@@ -298,10 +298,10 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
-  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (the first category with
-  // no scene), then a scene printed in it (Pokémon).
   if ((SPLIT_FIXTURES as readonly string[]).includes(name))
     return <SplitFixture name={name as SplitFixtureName} />;
+  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (the first category with
+  // no scene), then a scene printed in it (Pokémon).
   if (name === "pouches") {
     const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id))?.id;
     if (!bare)

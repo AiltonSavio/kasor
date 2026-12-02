@@ -135,7 +135,8 @@ export function SplitPanel({
             }}
           >
             <SplitIcon name={q.id} size={22} />
-            <span className="split-question-words">{q.title}</span>
+            {/* "Gen 1", "PSA 10": a number never starts a line of its own */}
+            <span className="split-question-words">{q.title.replace(/ (?=\d)/g, "\u00a0")}</span>
           </Button>
         ))}
       </fieldset>

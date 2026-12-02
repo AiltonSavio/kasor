@@ -254,6 +254,7 @@ export function SplitRunning({
               </div>
             </VaultStage>
           }
+          backdrop={full}
           seats={screen.seats.map((s, i) => {
             const action = seatAction(screen, i, hasWallet);
             return (
@@ -428,7 +429,7 @@ function SeatTile({
         </span>
       ) : (
         <span className="split-seat-price">
-          {action ? <SplitIcon name="add" size={18} /> : null}
+          {action ? <SplitIcon name={action === "invite" ? "invite" : "add"} size={18} /> : null}
           {taking ? "Taking…" : price}
         </span>
       )}
@@ -451,7 +452,7 @@ function SeatTile({
 }
 
 /** `kind`: the seats while the split runs, or its result; wide screens lay each out in two columns (mockup B1). */
-export function SplitShell({
+function SplitShell({
   children,
   busy,
   kind,
