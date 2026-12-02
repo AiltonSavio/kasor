@@ -285,7 +285,114 @@ a:focus-visible {
 .btn.primary:focus-visible {
   outline-color: var(--ink);
 }
+
+/* ---- the light sweep (ticket 101): the one main action of a screen, through <Button variant="primary" sweep> ----
+   The brass shifts like foil catching light, with a cool tint: the family's one gradient. Quieter than the approved mockup
+   (ticket 96, "S4 Foil"): one pass in 9 s, the pale, cool and deep bands at half its contrast. The foil is a layer two tiles
+   wide that slides by one tile, so the motion is a transform and repaints nothing. A disabled, busy or pressed button shows
+   its flat fill. */
+.btn.primary.sweep {
+  --sweep-pale: color-mix(in srgb, #f3e2b8 50%, var(--brass-pale));
+  --sweep-cool: color-mix(in srgb, #dfeaf2 50%, var(--brass-pale));
+  --sweep-deep: color-mix(in srgb, var(--brass) 50%, var(--brass-pale));
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn.primary.sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 520%;
+  background:
+    linear-gradient(
+      100deg,
+      var(--brass-pale) 0%,
+      var(--sweep-pale) 22%,
+      var(--sweep-cool) 30%,
+      var(--brass-pale) 44%,
+      var(--sweep-deep) 62%,
+      var(--brass-pale) 80%,
+      var(--sweep-pale) 92%,
+      var(--brass-pale) 100%
+    )
+    0 0 / 50% 100% repeat-x;
+  pointer-events: none;
+  animation: sweep-foil 9s linear infinite;
+}
+
+/* the rip covers the page: its sweep waits under it */
+.rip-page[inert] .btn.primary.sweep::before {
+  animation-play-state: paused;
+}
+
+.btn.primary.sweep:is(:disabled, :active, [aria-busy="true"])::before,
+html.dialog-open .btn.primary.sweep:not(dialog *)::before {
+  /* flat: and a dialog's button takes the sweep from the page under it, never two on a screen */
+  content: none;
+}
+
+@keyframes sweep-foil {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* reduced motion: the mockup's still frame of the foil */
+@media (prefers-reduced-motion: reduce) {
+  .btn.primary.sweep::before {
+    animation: none;
+    transform: translateX(-12.3%);
+  }
+}
 /* button-family:end */
+
+/* the words of the light sweep (<SweepText>): only a market's chance, on the market's own screen, takes it. The same bands
+   over ivory; the background moves by exactly one tile a pass, so the loop has no seam. */
+.sweep-text {
+  color: transparent;
+  background:
+    linear-gradient(
+      100deg,
+      var(--ivory) 0%,
+      color-mix(in srgb, var(--brass-pale) 50%, var(--ivory)) 25%,
+      color-mix(in srgb, #e8f1fa 50%, var(--ivory)) 38%,
+      var(--ivory) 55%,
+      color-mix(in srgb, var(--brass-pale) 50%, var(--ivory)) 80%,
+      var(--ivory) 100%
+    )
+    0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: sweep-foil-text 9s linear infinite;
+}
+
+/* a background 2.6 times as wide moves 1.6 widths per 100%: one tile (2.6 widths) is 162.5% */
+@keyframes sweep-foil-text {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -32.5% 0;
+  }
+}
+
+html.dialog-open .sweep-text:not(dialog *),
+.rip-page[inert] .sweep-text {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep-text {
+    animation: none;
+    background-position: 40% 0;
+  }
+}
 
 .error {
   color: var(--error);
@@ -6845,6 +6952,11 @@ html[data-vt="back"]::view-transition-new(root) {
     background: color-mix(in srgb, var(--btn-fill) 90%, var(--ivory));
   }
 
+  /* the foil of the light sweep lets that wash through */
+  .btn.primary.sweep:hover:not(:disabled, :active)::before {
+    opacity: 0.6;
+  }
+
   :is(.outcome-btn, .predict-row) {
     transition:
       transform 180ms var(--ease-out),
@@ -10010,4 +10122,17 @@ body.borrow-arrived .card-wait .card-wait-card {
   .split-page-running.full .seat-orbit {
     transition: none;
   }
+}
+
+/* dev only: the light sweep at rest, disabled, busy, and on the market's chance */
+.sweep-preview {
+  display: grid;
+  gap: 20px;
+  max-width: 420px;
+}
+
+.sweep-preview-chance {
+  font-size: 76px;
+  font-weight: 800;
+  line-height: 1;
 }

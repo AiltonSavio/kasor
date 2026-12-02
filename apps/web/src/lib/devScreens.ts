@@ -15,6 +15,6 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (name === "packs-share") return HOME;
   if (name.startsWith("direct-bets")) return PREDICTIONS;
   if (name.startsWith("yours")) return CARDS;
-  if (name === "pouches" || name === "rarity" || name === "skeletons") return undefined;
+  if (name === "pouches" || name === "rarity" || name === "skeletons" || name === "sweep") return undefined;
   return cardPath("fixture");
 }

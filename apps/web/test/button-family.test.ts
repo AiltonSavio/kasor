@@ -120,9 +120,19 @@ describe("one button family (ticket 48)", () => {
     ).toEqual([]);
   });
 
-  it("the family itself has no gradient, no pill and no shadow", () => {
+  it("the family itself has no pill and no shadow", () => {
     const block = css.match(family)?.[0] ?? "";
-    expect(block).not.toMatch(/linear-gradient|box-shadow|radius-pill|999px|border-radius:\s*50%/);
+    expect(block).not.toMatch(/box-shadow|radius-pill|999px|border-radius:\s*50%/);
+  });
+
+  it("the family's one gradient is the light sweep's foil (ticket 101); every other button is flat", () => {
+    const block = css.match(family)?.[0] ?? "";
+    const painted = [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => GRADIENT.test(m[2] ?? ""))
+      .map((m) => (m[1] ?? "").split("*/").pop()?.trim());
+    expect(painted, "A gradient on a button: buttons are flat, only <Button sweep> shimmers").toEqual([
+      ".btn.primary.sweep::before",
+    ]);
   });
 });
 

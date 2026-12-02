@@ -18,12 +18,22 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
  * States: rest, pressed (a darker fill), `disabled` (the fill dimmed) and `pending` (the same fill, a small spinner left of
  * the label; the button keeps its size and ignores taps). `selected` is a chip that is on: the brass fill.
  * Pass an `href` for a link that looks like a button.
+ *
+ * `sweep` (ticket 101): the light sweep, the brass of a primary button shifting like foil catching light. Only the one main
+ * action of a screen takes it, never two on a screen; a disabled, busy or pressed button holds a flat fill, and reduced motion
+ * holds a still frame of the foil.
  */
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "destructive" | "up" | "down";
 export type ButtonSize = "default" | "compact" | "small" | "chip" | "text";
 
-type Look = {
-  variant?: ButtonVariant;
+type Look = (
+  | {
+      variant: "primary";
+      /** The light sweep of the screen's one main action: only a primary button takes it. */
+      sweep: true;
+    }
+  | { variant?: ButtonVariant; sweep?: false }
+) & {
   size?: ButtonSize;
   /** The action is under way: a spinner left of the label, and taps are ignored. */
   pending?: boolean;
@@ -34,8 +44,21 @@ type Look = {
 };
 
 /** The class list of a button, for the one place that must draw its shape without a button (a skeleton). */
-export function buttonClass({ variant = "secondary", size = "default", selected, className }: Look): string {
-  return ["btn", variant, size === "default" ? "" : size, selected ? "on" : "", className ?? ""]
+export function buttonClass({
+  variant = "secondary",
+  size = "default",
+  selected,
+  sweep,
+  className,
+}: Look): string {
+  return [
+    "btn",
+    variant,
+    size === "default" ? "" : size,
+    selected ? "on" : "",
+    className ?? "",
+    sweep ? "sweep" : "",
+  ]
     .filter(Boolean)
     .join(" ");
 }
@@ -54,8 +77,8 @@ type ButtonProps = Look & Omit<ComponentPropsWithRef<"button">, keyof Look>;
 type LinkProps = Look & Omit<ComponentPropsWithRef<"a">, keyof Look | "href"> & { href: string };
 
 export function Button(props: ButtonProps | LinkProps) {
-  const { variant, size, pending, selected, className, children, ...rest } = props;
-  const look = buttonClass({ variant, size, selected, className });
+  const { variant, size, pending, selected, sweep, className, children, ...rest } = props;
+  const look = buttonClass(props);
   const inside = (
     <>
       {pending ? <Spinner /> : null}

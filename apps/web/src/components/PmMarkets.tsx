@@ -326,6 +326,7 @@ export function PmMarkets({
               <Button
                 variant="primary"
                 className="place-bet"
+                sweep
                 disabled={disabled || failed || !terms}
                 onClick={() => {
                   if (market.end <= marketTime()) {

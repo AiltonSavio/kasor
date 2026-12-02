@@ -5,6 +5,9 @@
 //     animation, so it neither moves nor fades;
 //   - the carousel: the chosen pack still bobs, and every position it takes is a whole number of device pixels (at a
 //     part-pixel offset the browser redraws the pack blended between two rows of pixels, and its fine lines shimmer);
+//   - the light sweep (ticket 101): on the packs screen one main action sweeps (Rip) and its foil moves, and is flat under an
+//     open dialog; the pack page's Rip, the Card's Borrow and the Predictions Place bet each sweep alone on their screen; on /dev/screens/sweep a disabled and a busy button are flat, the market's chance moves, and under reduced
+//     motion both hold a still frame;
 //   - WITH_RIP=1: a rip moves to the Card's address without a View Transition while the rip covers the window.
 //   - RIP_STAGE=1 (ticket 64, on the dev rip screen, no purchase): at 1440x900 and 390x844 the stage covers the window with the
 //     art drawn for its shape while the Pack waits; after the burst, and after Skip, the stage layer is blurred and the Card's
@@ -232,6 +235,78 @@ await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduc
 await sleep(300);
 const reduced = JSON.parse(await tab.js(names(true)));
 check("carousel: no pack floats under reduced motion", reduced.chosen === "none", JSON.stringify(reduced));
+await tab.send("Emulation.setEmulatedMedia", { features: [] });
+
+// ---- the light sweep (ticket 101): the one main action moves; disabled, busy and reduced motion hold still ----
+// What each sweep shows now: its foil's transform (a button) or its background's position (words), and whether it runs.
+const SWEEPS = `JSON.stringify([...document.querySelectorAll(".btn.primary.sweep, .sweep-text")]
+  .filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().bottom > 0 && el.getBoundingClientRect().top < innerHeight)
+  .map((el) => {
+    const words = el.classList.contains("sweep-text");
+    const s = getComputedStyle(el, words ? null : "::before");
+    return { label: el.textContent.trim(), words, foil: words || s.content !== "none", at: words ? s.backgroundPosition : s.transform, state: s.animationPlayState, name: s.animationName };
+  }))`;
+const sweepsOver = async (ms) => {
+  const a = JSON.parse(await tab.js(SWEEPS));
+  await sleep(ms);
+  const b = JSON.parse(await tab.js(SWEEPS));
+  return a.map((s, i) => ({ ...s, moved: s.at !== b[i]?.at }));
+};
+const list = (sweeps) => sweeps.map((s) => `"${s.label}" ${s.moved ? "moves" : "still"}${s.foil ? "" : " (flat)"}`).join(", ");
+
+await tab.js(`localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); 1`);
+await tab.send("Page.navigate", { url: `${BASE}/` });
+await tab.waitFor(`!!document.querySelector(".btn.rip") && document.querySelector(".site-header button.btn.chip")?.textContent === "Connect wallet"`, 60_000);
+await sleep(500);
+let home = await sweepsOver(700);
+check("sweep, packs: one main action sweeps, and it is Rip", home.length === 1 && /^Rip/.test(home[0].label), list(home));
+check("sweep, packs: Rip's foil moves", home.length === 1 && home[0].moved && home[0].name === "sweep-foil", JSON.stringify(home[0]));
+await shot("sweep-packs.png");
+// a dialog over the page: the page's sweep holds still under it
+await tab.js(`document.querySelector(".site-header button.btn.chip").click()`);
+await tab.waitFor(`!!document.querySelector("dialog[open]")`);
+await sleep(300);
+const under = await sweepsOver(700);
+check("sweep, packs: under an open dialog, Rip is flat (the dialog takes the sweep)", under.length === 1 && !under[0].foil, list(under));
+await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await tab.waitFor(`!document.querySelector("dialog[open]")`);
+await sleep(300);
+home = await sweepsOver(700);
+check("sweep, packs: the dialog closed, Rip's foil moves again", home.length === 1 && home[0].moved, list(home));
+
+// the other main actions, each alone on its screen
+for (const [label, path, wanted] of [
+  ["pack page", "/packs/pokemon_25", /^Rip/],
+  ["Card", "/dev/screens/owned", /^Borrow/],
+  ["Predictions", "/dev/screens/direct-bets-chosen", /^Place bet/],
+]) {
+  await tab.send("Page.navigate", { url: `${BASE}${path}` });
+  const shown = `[...document.querySelectorAll(".btn.primary.sweep:not(:disabled)")].find((b) => b.getClientRects().length)`;
+  if (!(await tab.waitFor(`!!${shown}`, 60_000))) {
+    check(`sweep, ${label}: its main action is shown`, false, path);
+    continue;
+  }
+  await tab.js(`${shown}.scrollIntoView({ block: "center" }); 1`);
+  await sleep(500);
+  const seen = await sweepsOver(700);
+  check(`sweep, ${label}: one main action sweeps, and it moves`, seen.length === 1 && wanted.test(seen[0].label) && seen[0].foil && seen[0].moved, list(seen));
+}
+
+await tab.send("Page.navigate", { url: `${BASE}/dev/screens/sweep` });
+await tab.waitFor(`!!document.querySelector(".sweep-text")`, 60_000);
+await sleep(500);
+const gallery = await sweepsOver(700);
+const [rest, disabled, busy, chance] = gallery;
+check("sweep, gallery: a main action at rest moves", !!rest?.foil && rest.moved, list(gallery));
+check("sweep, gallery: a disabled and a busy one are flat and still", !!disabled && !!busy && !disabled.foil && !busy.foil, list(gallery));
+check("sweep, gallery: the market's chance moves", !!chance?.words && chance.moved && chance.name === "sweep-foil-text", list(gallery));
+await shot("sweep-gallery.png");
+await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await sleep(300);
+const still = await sweepsOver(700);
+check("sweep, reduced motion: the button and the words hold a still frame", still.length === 4 && still.every((s) => !s.moved && s.name === "none"), list(still));
+check("sweep, reduced motion: the button's foil is still drawn", still[0]?.foil === true && still[0].at !== "none", JSON.stringify(still[0]));
+await shot("sweep-gallery-reduced.png");
 await tab.send("Emulation.setEmulatedMedia", { features: [] });
 
 // ---- a rip: the address changes to the Card's while the rip covers the window, with no View Transition ----

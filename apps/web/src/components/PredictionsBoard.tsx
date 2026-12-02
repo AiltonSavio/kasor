@@ -155,6 +155,7 @@ function TicketAmount({
       <Button
         variant="primary"
         className="place-bet"
+        sweep
         disabled={disabled || !side || !terms}
         onClick={() => {
           if (side && terms)
