@@ -1,9 +1,10 @@
 use crate::errors::CardMarginError;
 use crate::events::Claimed;
 use crate::state::{Config, CLAIM_SEED, CONFIG_SEED};
+use crate::tokens;
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
-use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use anchor_spl::token::{Mint, Token, TokenAccount, TransferChecked};
 
 #[derive(Accounts)]
 pub struct Claim<'info> {
@@ -37,7 +38,7 @@ pub fn claim_handler(ctx: Context<Claim>) -> Result<()> {
     let player = a.player.key();
     let bump = ctx.bumps.claim_authority;
     let seeds: &[&[u8]] = &[CLAIM_SEED, player.as_ref(), &[bump]];
-    token::transfer_checked(
+    tokens::transfer_checked(
         CpiContext::new_with_signer(
             a.token_program.to_account_info(),
             TransferChecked {
