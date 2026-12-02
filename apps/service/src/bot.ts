@@ -340,7 +340,7 @@ export class SettleBot {
     }
   }
 
-  /** Whether the deployed `cc_buyback` is the one the pNFT Settle was tested against; undefined until it has been read. */
+  /** Whether the deployed `cc_buyback` is the one the pNFT and legacy Settles were tested against; undefined until it has been read. */
   private ccBuybackAsTested: boolean | undefined;
   private ccBuybackTold: string | undefined;
 
@@ -367,8 +367,8 @@ export class SettleBot {
     logger.error("cc-buyback-changed", { expected: watch.expectedHash, found });
     const text =
       found === "unreadable"
-        ? "Card Margin: the deployed cc_buyback program could not be read, so the Bot cannot tell whether it is the one the pNFT Settle was tested against. No pNFT Loan is settled or forfeited until it can."
-        : `Card Margin: the deployed cc_buyback program (SHA-256 ${found}) is not the one the pNFT Settle was tested against (${watch.expectedHash}). Its policy layout may have changed. No pNFT Loan is settled or forfeited until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+        ? "Card Margin: the deployed cc_buyback program could not be read, so the Bot cannot tell whether it is the one the pNFT and legacy Settles were tested against. No pNFT or legacy Loan is settled or forfeited until it can."
+        : `Card Margin: the deployed cc_buyback program (SHA-256 ${found}) is not the one the pNFT and legacy Settles were tested against (${watch.expectedHash}). Its policy layout may have changed. No pNFT or legacy Loan is settled or forfeited until the layout is re-checked, both Settles are re-run against it and CC_BUYBACK_PROGRAM_HASH is updated.`;
     try {
       await watch.notify({ event: "cc-buyback-changed", text });
     } catch (error) {
@@ -591,9 +591,10 @@ export class SettleBot {
         `Card Margin: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
       );
     }
-    // A pNFT and a legacy NFT share both conditions: our own lookup table (neither transaction fits without it) and the tested
-    // cc_buyback (the rent destination is read from the policy at a fixed place). LEGACY_NFT_ENABLED is not one of them: it
-    // stops new Draws only.
+    // A pNFT and a legacy NFT share both conditions: our own lookup table (their Settle does not fit without it) and the tested
+    // cc_buyback (the rent destination is read from the policy at a fixed place). A legacy forfeiture alone would fit (about
+    // 790 bytes), but it is held too: a Card is forfeited only after its Settle was tried, so one Quote covering the debt pays
+    // the Player their rest instead. LEGACY_NFT_ENABLED is not a condition: it stops new Draws only.
     const kind = loan.standard === STANDARD_PNFT ? "a programmable NFT" : "a legacy NFT";
     if (loan.standard !== STANDARD_CORE && !this.deps.pnftLookupTable) {
       logger.error("pnft-not-configured", fields);
