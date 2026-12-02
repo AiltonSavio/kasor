@@ -5,6 +5,7 @@ mod flow;
 mod legacy;
 mod pnft;
 pub mod split;
+mod svm;
 #[allow(unused_imports)]
 pub use cm::*;
 #[allow(unused_imports)]
@@ -13,9 +14,9 @@ pub use flow::*;
 pub use legacy::*;
 #[allow(unused_imports)]
 pub use pnft::*;
+pub use svm::Svm;
 
 use anchor_lang::prelude::Pubkey;
-use litesvm::LiteSVM;
 use solana_sdk::{
     account::Account,
     bpf_loader_upgradeable,
@@ -83,7 +84,7 @@ pub struct Quote {
 }
 
 pub struct Harness {
-    pub svm: LiteSVM,
+    pub svm: Svm,
     pub quote_signer: Keypair,
     /// While a transaction is signed for later, sends keep the blockhash it was signed with, so it can still land.
     held_blockhash: bool,
@@ -91,7 +92,7 @@ pub struct Harness {
 
 impl Harness {
     pub fn new() -> Self {
-        let mut svm = LiteSVM::new();
+        let mut svm = Svm::new();
         let mut clock = svm.get_sysvar::<Clock>();
         clock.unix_timestamp = NOW;
         svm.set_sysvar(&clock);
@@ -465,7 +466,7 @@ pub fn authorize_and_pay(quote: &Quote, seller: &Pubkey, seller_token: &Pubkey) 
 }
 
 pub fn set_token_account(
-    svm: &mut LiteSVM,
+    svm: &mut Svm,
     address: &Pubkey,
     mint: &Pubkey,
     owner: &Pubkey,
