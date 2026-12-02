@@ -1,7 +1,7 @@
 // How it works in a real browser (ticket 50): on each phone size every step's content block (object, numbers, title, line) is
 // centred between the progress bar and Next within 24 px, each title is one line, Next stays at the same height on all six
-// steps; then, with real touch input, Next, Back, a swipe either way, Skip, the X and Got it do what they say; and with
-// reduced motion nothing in the guide moves.
+// steps; then, with real touch input, Next, Back, a swipe either way, a tap on either side (ticket 103), Skip, the X and Got it
+// do what they say; and with reduced motion nothing in the guide moves.
 //
 //   BASE_URL=http://localhost:3148 [SHOT_DIR=<folder>] node scripts/check-guide.mjs
 //
@@ -179,10 +179,56 @@ check("the X closes it (before a purchase: cancelled)", await waitFor(`document.
 
 await load("/dev/guide/2");
 await waitFor(`!!document.querySelector("dialog.story[open]")`);
-const [x, y] = await js(`(() => { const r = document.querySelector(".g-labels li").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-await tapAt(x, y);
+check("the choices under the Card are labels, not buttons", await js(`!document.querySelector(".g-labels button, .g-labels a, .g-labels [role=button]")`));
+
+// 2b. tap to move (ticket 103), at a phone's size: the left third is Back, the rest Next, and a tap never finishes it
+await viewport(390, 844);
+const at = async (n) => (await step())?.startsWith(`Step ${n} of 6`) && (await ended()) === null;
+const tapSide = async (x, y = 300) => {
+  await tapAt(x, y);
+  await settle();
+};
+await load("/dev/guide/2");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await tapSide(60);
+check("390x844: a tap on the left third goes back (step 2 to 1)", await at(1), await step());
+await tapSide(60);
+check("390x844: a tap on the left third of step 1 stays there and keeps it open", await at(1), await step());
+await tapSide(330);
+check("390x844: a tap on the right goes forward (step 1 to 2)", await at(2), await step());
+await tapSide(200);
+check("390x844: a tap in the middle goes forward too (step 2 to 3)", await at(3), await step());
+const [lx, ly] = await js(`(() => { const r = document.querySelector(".story-title").getBoundingClientRect(); return [r.right - 4, r.top + r.height / 2]; })()`);
+await tapSide(lx, ly);
+check("390x844: a tap on the step's words moves by its side too (step 3 to 4)", await at(4), await step());
+await tap(`document.querySelector(".story-next")`);
 await settle();
-check("a tap on a choice under the Card does nothing (labels, not buttons)", (await step())?.startsWith("Step 2 of 6") && (await ended()) === null);
+check("390x844: a tap on Next moves one step, not two", await at(5), await step());
+await tap(`document.querySelector('button[aria-label="Back"]')`);
+await settle();
+check("390x844: a tap on Back moves one step, not two", await at(4), await step());
+await load("/dev/guide/6");
+await waitFor(`!!document.querySelector("dialog.story[open]")`);
+await tapSide(330);
+await tapSide(200, 600);
+check("390x844: taps on the right of the last step do not finish it", await at(6), await step());
+await tap(`document.querySelector(".info-btn")`);
+await settle();
+check("390x844: a tap on the (i) opens it and stays on the step", (await at(6)) && (await js(`document.querySelector(".info-btn").getAttribute("aria-expanded")`)) === "true");
+await tapSide(60, 200);
+check("390x844: a tap beside the open (i) only closes it", (await at(6)) && (await js(`document.querySelector(".info-btn").getAttribute("aria-expanded")`)) === "false", await step());
+await tapSide(60, 200);
+check("390x844: with the (i) closed, a tap on the left third goes back (step 6 to 5)", await at(5), await step());
+await swipe(330, 80);
+check("390x844: swiping still works beside the taps", await at(6), await step());
+await tap(`document.querySelector(".story-next")`);
+check("390x844: Got it still finishes it", await waitFor(`document.querySelector("#guide-ended")?.textContent === "finished"`, 3000));
+if (SHOTS) {
+  await load("/dev/guide/1");
+  await waitFor(`!!document.documentElement.dataset.guideReady`);
+  await tab.shot(join(SHOTS, "guide-1-390x844-tap.png"));
+}
+await viewport(400, 850);
 // a step taller than a phone on its side scrolls under a finger moving up (the sideways-swipe guard leaves that alone)
 await viewport(740, 360);
 await load("/dev/guide/3");
@@ -200,6 +246,22 @@ await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 await sleep(800);
 const scrolled = await js(`document.querySelector(".story-body").scrollTop`);
 check("740x360 step 3: a finger moving up scrolls the step", scrolled > 20, `${scrolled} px`);
+// a quick flick down, then a tap while the step still scrolls: the tap stops the scroll and stays on the step
+const midY = (bodyTop + bodyBottom) / 2;
+await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 600, y: bodyTop + 10 }] });
+for (let i = 1; i <= 4; i++)
+  await send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 600, y: bodyTop + 10 + ((bodyBottom - bodyTop - 20) * i) / 4 }],
+  });
+await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+await tapAt(600, midY);
+await settle();
+check("740x360 step 3: a tap that stops the step's scroll does not move it", (await step())?.startsWith("Step 3 of 6"), await step());
+await sleep(400);
+await tapAt(600, midY);
+await settle();
+check("740x360 step 3: once still, a tap on the right moves on", (await step())?.startsWith("Step 4 of 6"), await step());
 await viewport(400, 850);
 await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 

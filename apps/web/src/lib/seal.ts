@@ -59,9 +59,11 @@ export function sealSvg(seal: string, k?: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SEAL_VIEW} ${SEAL_VIEW}" role="img" aria-label="Kasor"><title>Kasor</title>${body}</svg>\n`;
 }
 
-/** The seal on a square of the page's near-black, with a margin: the opaque icons a home screen shows. */
-export function sealTileSvg(): string {
-  const pad = 8;
+/**
+ * The seal on a square of the page's near-black, with a margin: the opaque icons a home screen shows. Android crops a
+ * maskable icon to any shape inside the middle 80% circle, so its margin (16) keeps the seal's scallops well inside that.
+ */
+export function sealTileSvg(pad = 8): string {
   const side = SEAL_VIEW + 2 * pad;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}"><rect width="${side}" height="${side}" fill="#07090C"/><g transform="translate(${pad} ${pad})"><path fill="${SEAL_COLOURS.brass}" d="${SEAL_EDGE}"/><path fill="${SEAL_COLOURS.ink}" d="${SEAL_K}"/></g></svg>\n`;
 }

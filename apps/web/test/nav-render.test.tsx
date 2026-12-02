@@ -1,0 +1,161 @@
+// Ticket 97: the phone's tab bar and the wide screen's header links, as a Player and a screen reader meet them.
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountMenu } from "../src/components/AccountMenu";
+import { HeaderLinks, TabBar } from "../src/components/Navigation";
+import { SiteHeader } from "../src/components/SiteHeader";
+
+const state = vi.hoisted(() => ({
+  path: "/",
+  wallet: undefined as { address: string } | undefined,
+  restoring: false,
+}));
+vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
+vi.mock("../src/components/WalletContext", () => ({
+  useWallet: () => ({
+    wallet: state.wallet,
+    restoring: state.restoring,
+    openConnect: () => undefined,
+    openAccount: () => undefined,
+    chooseWallet: () => undefined,
+  }),
+}));
+
+const ADDRESS = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
+const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+
+/** Each link of a rendered navigation: its words, its address and whether it is marked current. */
+const links = (html: string) =>
+  [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/g)].map((m) => ({
+    label: (m[2] ?? "").replace(/<[^>]+>/g, ""),
+    href: /href="([^"]*)"/.exec(m[1] ?? "")?.[1],
+    current: /aria-current="([^"]*)"/.exec(m[1] ?? "")?.[1],
+    icon: /<svg[^>]*aria-hidden="true"/.test(m[2] ?? ""),
+  }));
+
+beforeEach(() => {
+  state.path = "/";
+  state.wallet = undefined;
+  state.restoring = false;
+});
+
+describe("the phone's tab bar", () => {
+  it("is a navigation of Packs, Predictions and Your Cards, each an icon with a label", () => {
+    const html = renderToStaticMarkup(<TabBar />);
+    expect(html).toMatch(/^<nav class="tabbar" aria-label="Main">/);
+    expect(links(html)).toEqual([
+      { label: "Packs", href: "/", current: "page", icon: true },
+      { label: "Predictions", href: "/predictions", current: undefined, icon: true },
+      { label: "Your Cards", href: "/cards", current: undefined, icon: true },
+    ]);
+  });
+
+  it("marks the tab of the screen the Player is on, a screen under a tab included", () => {
+    state.path = "/predictions";
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
+      undefined,
+      "page",
+      undefined,
+    ]);
+    state.path = "/cards/abc";
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
+      undefined,
+      undefined,
+      "true",
+    ]);
+  });
+
+  it("works the same with no wallet connected", () => {
+    state.path = "/cards";
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.href)).toEqual([
+      "/",
+      "/predictions",
+      "/cards",
+    ]);
+  });
+
+  it("is put away by its look as well as its reach", () => {
+    expect(css).toMatch(/\.tabbar\[inert\] \{\s*visibility: hidden;/);
+  });
+
+  it("each full-screen flow says it is up from the component that takes the window", () => {
+    const src = (file: string) => readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
+    expect(src("rip3d/Rip3D.tsx")).toMatch(/export function Rip3D\([^)]*\) \{\s*useFullScreenFlow\("rip"\);/);
+    expect(src("GuideProvider.tsx")).toMatch(/function StoryDialog\([\s\S]*?useFullScreenFlow\("guide"\);/);
+    expect(src("CardWait.tsx")).toMatch(/export function CardWait\([\s\S]*?useFullScreenFlow\("approval"\);/);
+  });
+
+  it("is on every screen: the layout draws it once, beside the pages", () => {
+    const layout = readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
+    expect(layout.match(/<TabBar \/>/g)).toHaveLength(1);
+  });
+});
+
+describe("the bar and the page on a phone", () => {
+  it("the bar stands above the phone's gesture area", () => {
+    expect(css).toMatch(/\.tabbar \{[^}]*padding-bottom: env\(safe-area-inset-bottom, 0px\);/);
+  });
+
+  it("the page ends above the bar, and a pinned bar and the toasts stand on it", () => {
+    expect(css).toMatch(/--floor: calc\(var\(--tab-h\) \+ env\(safe-area-inset-bottom, 0px\)\);/);
+    expect(css).toMatch(/\nbody \{\s*padding-bottom: var\(--floor\);/);
+    for (const bar of ["rip-bar", "action-bar", "ticket-bar"])
+      expect(css, bar).toMatch(
+        new RegExp(`\\.${bar} \\{[^}]*padding: [^;]*calc\\(14px \\+ var\\(--floor\\)\\);`),
+      );
+    expect(css).toMatch(/\.toasts \{[^}]*bottom: calc\(16px \+ var\(--floor\)\);/);
+  });
+
+  it("only a phone has the bar: a wide screen has the header's links instead", () => {
+    expect(css).toMatch(
+      /@media \(min-width: 900px\) \{\s*:root \{\s*--tab-h: 0px;\s*\}\s*\.tabbar \{\s*display: none;/,
+    );
+    expect(css).toMatch(/@media \(max-width: 899px\) \{\s*\.site-header \.header-nav \{\s*display: none;/);
+  });
+
+  it("the bar keeps still through a page change, as the header does", () => {
+    expect(css).toMatch(/\.tabbar \{[^}]*view-transition-name: tabbar;/);
+    expect(css).toMatch(
+      /::view-transition-group\(tabbar\),\s*::view-transition-new\(tabbar\) \{\s*animation: none;/,
+    );
+    expect(css).toMatch(/::view-transition-old\(tabbar\) \{\s*display: none;/);
+  });
+});
+
+describe("the wide screen's header links", () => {
+  it("are the same three destinations, with or without a wallet, and the current one marked", () => {
+    state.path = "/predictions";
+    const html = renderToStaticMarkup(<HeaderLinks />);
+    expect(html).toMatch(/^<nav class="links header-nav" aria-label="Main">/);
+    expect(links(html).map((l) => [l.label, l.href, l.current])).toEqual([
+      ["Packs", "/", undefined],
+      ["Predictions", "/predictions", "page"],
+      ["Your Cards", "/cards", undefined],
+    ]);
+  });
+
+  it("stand in the header before the wallet button, which stays last", () => {
+    const html = renderToStaticMarkup(<SiteHeader />);
+    expect(html.indexOf("header-nav")).toBeGreaterThan(html.indexOf("wordmark"));
+    expect(html.indexOf("Connect wallet")).toBeGreaterThan(html.indexOf("Your Cards"));
+    state.wallet = { address: ADDRESS };
+    const withWallet = renderToStaticMarkup(<SiteHeader />);
+    expect(withWallet.indexOf('aria-haspopup="menu"')).toBeGreaterThan(withWallet.indexOf("Your Cards"));
+  });
+
+  it("are real links from the first paint, while the wallet button is still held", () => {
+    state.restoring = true;
+    const html = renderToStaticMarkup(<SiteHeader />);
+    expect(links(html).map((l) => l.label)).toEqual(["Kasor", "Packs", "Predictions", "Your Cards"]);
+    expect(html).toContain('<span class="btn secondary chip header-hold" aria-hidden="true"></span>');
+  });
+});
+
+describe("the account menu", () => {
+  it("no longer holds Predictions: the navigation does", () => {
+    const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
+    const items = [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    expect(items).toEqual(["Your Cards", "Copy address", "Balance and funds", "Disconnect"]);
+  });
+});

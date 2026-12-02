@@ -99,13 +99,13 @@ const shot = async (name) => {
 // What of the page must not move while a dialog is open.
 const PAGE = `(() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); };
-  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .btn.chip:not(.header-cards)"), carousel: box(".carousel"), rip: box(".btn.rip"), title: box(".pack-title"), scrollY: Math.round(scrollY) });
+  return JSON.stringify({ wordmark: box(".wordmark"), pill: box(".topbar .btn.chip"), carousel: box(".carousel"), rip: box(".btn.rip"), title: box(".pack-title"), scrollY: Math.round(scrollY) });
 })()`;
 
 // Connect wallet is the dialog reachable without a wallet. The borrow sheet needs a funded wallet holding a Card, so
 // it is checked by hand (see the ticket) and by e2e flows rather than here.
 const OPENERS = {
-  "Connect wallet": `document.querySelector(".topbar .btn.chip:not(.header-cards)")`,
+  "Connect wallet": `document.querySelector(".topbar .btn.chip")`,
 };
 
 await send("Page.enable");
@@ -208,7 +208,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   // What is measured is the page behind a dialog, so it is measured once the page is ready: hydrated (the header's button answers
   // a click), the pack's real content in place of its skeleton, and its entrance finished. The skeleton-to-content swap is not
   // this check's business (ticket 59 covers the first paint).
-  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar .btn.chip:not(.header-cards)")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
+  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar .btn.chip")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
   for (const [name, opener] of Object.entries(OPENERS)) {
     const tag = `${label} ${name}`;
     const before = await js(PAGE);
@@ -468,15 +468,14 @@ if (process.env.WITH_WALLET) {
   await send("Page.navigate", { url: BASE });
   ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
   // the header shows a placeholder wallet until the page has hydrated and found no saved wallet
-  ok("wallet: the page hydrates with a Connect wallet button", await waitFor(`${hydrated(".site-header .btn.chip:not(.header-cards)")} && /Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000));
-  ok("wallet: before connecting, the header has no Your Cards", await js(`!/Your Cards/.test(document.querySelector(".site-header").innerText)`));
+  ok("wallet: the page hydrates with a Connect wallet button", await waitFor(`${hydrated(".site-header .btn.chip")} && /Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000));
   // a throwaway demo wallet, created in this profile's storage by the app itself, with its starter funds
-  await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
+  await js(`document.querySelector(".site-header .btn.chip").click()`);
   ok("wallet: Connect wallet offers the demo wallet", await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`));
   await js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   // The footer no longer shows the balance, so funds are read from the account dialog's USDC balance, opened from the menu.
   const usdcInAccount = async () => {
-    await js(`document.querySelector(".site-header .btn.chip:not(.header-cards)").click()`);
+    await js(`document.querySelector(".site-header .btn.chip").click()`);
     if (!(await waitFor(`!!document.querySelector('[role="menuitem"]')`, 3000))) return false;
     await js(`[...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === "Balance and funds").click()`);
     if (!(await waitFor(`!!document.querySelector("dialog[open] .account-balance")`, 5000))) return false;
@@ -492,11 +491,11 @@ if (process.env.WITH_WALLET) {
   }
   ok("wallet: the demo wallet gets starter funds", funded);
   // the connected wallet's button opens a small menu under it (not a dialog): Your Cards, Copy address, Balance and funds, Disconnect
-  const pill = `document.querySelector(".site-header .btn.chip:not(.header-cards)")`;
-  const menuState = `JSON.stringify({ open: !!document.querySelector('[role="menu"]'), dialog: document.querySelectorAll("dialog[open]").length, items: [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent), expanded: ${pill}.getAttribute("aria-expanded"), pillFocused: document.activeElement === ${pill}, navVisible: !!document.querySelector(".site-header nav.links")?.offsetParent })`;
+  const pill = `document.querySelector(".site-header .btn.chip")`;
+  const menuState = `JSON.stringify({ open: !!document.querySelector('[role="menu"]'), dialog: document.querySelectorAll("dialog[open]").length, items: [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent), expanded: ${pill}.getAttribute("aria-expanded"), pillFocused: document.activeElement === ${pill}, navVisible: !!document.querySelector('.tabbar a[href="/cards"]')?.offsetParent })`;
   const menu = async () => JSON.parse(await js(menuState));
   let m = await menu();
-  ok("wallet: on a phone the navbar shows Your Cards once connected", m.navVisible, JSON.stringify(m));
+  ok("wallet: on a phone the tab bar shows Your Cards", m.navVisible, JSON.stringify(m));
   await js(`${pill}.click()`);
   await sleep(300);
   m = await menu();

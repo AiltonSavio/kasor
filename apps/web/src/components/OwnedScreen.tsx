@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { buybackShare, shareFigures } from "@/lib/buybackShare";
+import { buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
 import { fetchCardData } from "@/lib/cardDataClient";
 import { displayName, titleSize } from "@/lib/cardName";
@@ -101,7 +101,7 @@ export function OwnedScreen({
   const pop = details?.population;
   const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = formatUsdc(reveal.buyback);
-  const share = buybackShare({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
+  const priceInfo = buybackInfo({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
 
   return (
     <div className="card-page">
@@ -154,8 +154,7 @@ export function OwnedScreen({
             <Tile
               label="Buyback Price"
               value={figures.buyback}
-              info={share ? <Info label="the Buyback Price">{share.info}</Info> : undefined}
-              below={share ? <span className="stat-share">{share.text}</span> : undefined}
+              info={priceInfo ? <Info label="the Buyback Price">{priceInfo}</Info> : undefined}
             />
             {borrowUpTo !== undefined ? (
               <Tile label="Borrow up to" value={formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} wide />
