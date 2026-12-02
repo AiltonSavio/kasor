@@ -5,6 +5,7 @@ import { PublicKey } from "@solana/web3.js";
 import { useEffect, useState } from "react";
 import { showsNeverShown } from "@/lib/playerWords";
 import { ata, creatorMarkets, readMarket } from "@/lib/pm/client";
+import { marketDisplay } from "@/lib/pm/display";
 import { type ClosedSides, closedPositionSides, type Holding, unlinkedHoldings } from "@/lib/pm/holdings";
 import { positionsFor } from "@/lib/pm/position";
 import { builder, marketClient } from "@/lib/pm/settings";
@@ -12,15 +13,16 @@ import { PmPosition } from "./PmPosition";
 import { PositionRow } from "./PositionRow";
 import { usePmPosition } from "./usePmPosition";
 
-/** One holding as a row, with its own reading and claim. */
-function HoldingRow({ position }: { position: Holding & { owner: string } }) {
+/** One holding as a row, named by its market's short title, with its own reading and claim. */
+export function HoldingRow({ position }: { position: Holding & { owner: string } }) {
   const { read, claim, busy, error, claimWinnings, canClaim } = usePmPosition(position);
+  const now = Math.floor(Date.now() / 1000);
   return (
     <PositionRow
-      title={position.title}
+      title={marketDisplay(position, now).short}
       side={position.side}
       read={read}
-      now={Math.floor(Date.now() / 1000)}
+      now={now}
       claim={claim}
       busy={busy}
       canClaim={canClaim}

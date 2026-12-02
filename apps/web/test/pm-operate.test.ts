@@ -7,9 +7,14 @@ const count: Template = { kind: "count", day: "2026-12-05", threshold: 3000 };
 const end = DAY + 86400;
 
 describe("opening a market from a template", () => {
-  it("lasts until the data is complete", () => {
+  it("lasts until the data is complete, and names the short title and category the Player sees", () => {
     const plan = planCreate(count, DAY + 2 * 3600, DAY + 2 * 3600);
-    expect(plan).toEqual({ title: buildTitle(count), durationSecs: 22 * 3600 });
+    expect(plan).toEqual({
+      title: buildTitle(count),
+      durationSecs: 22 * 3600,
+      short: "More than 3,000 packs today?",
+      category: "packs",
+    });
   });
   it("lasts 12 to 24 hours", () => {
     expect(planCreate(count, DAY, DAY).durationSecs).toBe(86400);
@@ -29,6 +34,8 @@ describe("opening a short QA market", () => {
     expect(planCreate(count, end + 3600, end + 3600, { qaMinutes: 12 })).toEqual({
       title: buildTitle(count),
       durationSecs: 720,
+      short: "More than 3,000 packs yesterday?",
+      category: "packs",
     });
   });
   it("is refused for data still being written, or for under 10 minutes", () => {

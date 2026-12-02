@@ -105,7 +105,7 @@ const PAGE = `(() => {
 // Connect wallet is the dialog reachable without a wallet. The borrow sheet needs a funded wallet holding a Card, so
 // it is checked by hand (see the ticket) and by e2e flows rather than here.
 const OPENERS = {
-  "Connect wallet": `document.querySelector(".topbar .btn.chip")`,
+  "Connect wallet": `document.querySelector(".topbar button[aria-haspopup=dialog]")`,
 };
 
 await send("Page.enable");
@@ -208,7 +208,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   // What is measured is the page behind a dialog, so it is measured once the page is ready: hydrated (the header's button answers
   // a click), the pack's real content in place of its skeleton, and its entrance finished. The skeleton-to-content swap is not
   // this check's business (ticket 59 covers the first paint).
-  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar .btn.chip")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
+  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar button[aria-haspopup=dialog]")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
   for (const [name, opener] of Object.entries(OPENERS)) {
     const tag = `${label} ${name}`;
     const before = await js(PAGE);
@@ -448,10 +448,16 @@ for (const [w, h, mobile, label] of BAR_SIZES) {
     const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed" })`));
     check(`${label} ${name}: the page's bottom padding is at least the bar's height`, !pad.fixed || pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
     if (w >= 900) {
-      const fixedBar = await js(`(() => { const s = getComputedStyle(document.querySelector(".pinned-bar")); return s.position === "fixed" && s.display !== "none"; })()`);
-      check(`${label} ${name}: on a wide window its actions end the panel, no fixed band covers or cuts the page`, fixedBar === false);
-      const fixedBands = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).position === "fixed" && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && !el.closest("dialog") && !el.closest("nextjs-portal")).map((el) => el.className || el.tagName))`));
-      check(`${label} ${name}: nothing fixed covers the page on a wide window`, fixedBands.length === 0, fixedBands.join(", "));
+      const fixedBands = await js(`[...document.querySelectorAll("body *")].filter(el =>
+        getComputedStyle(el).position === "fixed" && el.getBoundingClientRect().width > 0 &&
+        el.getBoundingClientRect().height > 0 && !el.closest("dialog, nextjs-portal")
+      ).map(el => el.className || el.tagName)`);
+      if (name === "pack screen") {
+        check(`${label} ${name}: only the Rip bar stays fixed on desktop`,
+          fixedBands.length === 1 && fixedBands[0] === "pinned-bar rip-bar", fixedBands.join(", "));
+      } else {
+        check(`${label} ${name}: nothing fixed covers the page on a wide window`, fixedBands.length === 0, fixedBands.join(", "));
+      }
     }
     if (name === "pack screen") continue;
     await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);

@@ -34,6 +34,9 @@ export function onWalletsChange(listener: () => void): () => void {
 export async function connectStandardWallet(wallet: Wallet): Promise<AppWallet> {
   if (!isCapable(wallet)) throw new Error(`${wallet.name} cannot sign Solana transactions`);
   const { accounts } = await wallet.features["standard:connect"].connect();
+  // Mobile Wallet Adapter learns at connect whether the phone's wallet signs without sending: check again.
+  if (!("solana:signTransaction" in wallet.features))
+    throw new Error(`${wallet.name} cannot sign Solana transactions`);
   const account: WalletAccount | undefined =
     accounts.find((a) => a.chains.includes(CHAIN)) ??
     accounts.find((a) => a.chains.some((c) => c.startsWith("solana:")));

@@ -238,9 +238,6 @@ export function PackPageSkeleton() {
           <Skeleton className="sk-pack" />
         </div>
       </VaultStage>
-      <div className="rip-hero">
-        <RipButtonSkeleton />
-      </div>
       <PackTabsSkeleton />
       <PinnedBar className="rip-bar">
         <RipButtonSkeleton />

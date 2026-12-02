@@ -40,6 +40,14 @@
       "path": "/dev/screens/direct-bets-no-wallet"
     },
     {
+      "name": "direct-bets-loading",
+      "path": "/dev/screens/direct-bets-loading"
+    },
+    {
+      "name": "direct-bets-none",
+      "path": "/dev/screens/direct-bets-none"
+    },
+    {
       "name": "yours-no-wallet",
       "path": "/dev/screens/yours-no-wallet"
     },
