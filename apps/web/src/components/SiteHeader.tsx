@@ -11,7 +11,7 @@ import { Seal } from "./Seal";
 import { useWallet } from "./WalletContext";
 
 /** The shared header with the name, wide-screen navigation and wallet button. */
-export function SiteHeader() {
+export function SiteHeader({ hideWallet = false }: { hideWallet?: boolean } = {}) {
   const { wallet, restoring, openConnect } = useWallet();
   // Until the app knows whether a remembered wallet comes back, the wallet button is held. The page knows before the app
   // does (`headerHintScript`), so the held button is drawn as what it becomes and nothing changes when the app starts.
@@ -23,7 +23,7 @@ export function SiteHeader() {
         {PRODUCT_NAME}
       </Link>
       <HeaderLinks />
-      {holding ? (
+      {hideWallet ? null : holding ? (
         <span className={buttonClass({ size: "chip", className: "header-hold" })} aria-hidden="true" />
       ) : pillAction(wallet) === "account" && wallet ? (
         <AccountMenu address={wallet.address} />

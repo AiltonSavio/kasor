@@ -15,6 +15,13 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const STORIES_SEEN = `for (const k of ["card-margin:guide-seen", "card-margin:guide-seen:predictions", "card-margin:guide-seen:split"]) localStorage.setItem(k, "1");`;
 
 /**
+ * A headless browser reports no pointer at all, so `(hover: hover) and (pointer: fine)` never matches and no hover style can
+ * be checked. This switch for `startChromium`'s `args` gives it a mouse: a fine pointer that hovers.
+ */
+export const WITH_MOUSE =
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
+/**
  * Starts a headless Chromium with a throwaway profile in the temp folder (`<name>-…`) and resolves once its DevTools answer.
  *
  * The port is one the browser picks itself (`port` 0, the default), read from the `DevToolsActivePort` file it writes into
@@ -26,13 +33,15 @@ export const STORIES_SEEN = `for (const k of ["card-margin:guide-seen", "card-ma
  * reboot. A browser that is only asked to quit saves its profile on the way out, and its helper processes outlive it for a
  * moment and write theirs back, so the whole process group is killed and the profile is deleted until it stays deleted.
  *
+ * `args` are more switches for the browser; `WITH_MOUSE` is the one that gives it a mouse.
+ *
  * Resolves with `cdpUrl` (for `openTab` and `attachTab`), `profile`, `pid` and `stop`.
  */
-export async function startChromium({ name, port = 0, command = "chromium", waitMs = 20_000 }) {
+export async function startChromium({ name, port = 0, command = "chromium", waitMs = 20_000, args = [] }) {
   const profile = mkdtempSync(join(tmpdir(), `${name}-`));
   const browser = spawn(
     command,
-    ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", "about:blank"],
+    ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", ...args, "about:blank"],
     // its own process group, so its helpers can be killed with it
     { stdio: "ignore", detached: true },
   );

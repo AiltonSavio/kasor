@@ -1,0 +1,74 @@
+{
+ "inputMint": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+ "inAmount": "2550754431",
+ "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+ "outAmount": "12510203",
+ "otherAmountThreshold": "12385101",
+ "swapMode": "ExactIn",
+ "slippageBps": 100,
+ "platformFee": null,
+ "priceImpactPct": "0.0073592945723511109273380279",
+ "routePlan": [
+  {
+   "swapInfo": {
+    "ammKey": "92iqiEu5XADScMugFLSjaQUqS1uAKWeCsstNuJo35Cbs",
+    "label": "Meteora DLMM",
+    "inputMint": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+    "outputMint": "So11111111111111111111111111111111111111112",
+    "inAmount": "2550754431",
+    "outAmount": "173265581",
+    "updateContextSlot": "476407409"
+   },
+   "percent": 100,
+   "bps": null
+  },
+  {
+   "swapInfo": {
+    "ammKey": "4FXYufEqW2iFMLdfq5Z6PyvKHXrXT5nsNfWN92hTAbuw",
+    "label": "Whirlpool",
+    "inputMint": "So11111111111111111111111111111111111111112",
+    "outputMint": "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH",
+    "inAmount": "173265581",
+    "outAmount": "12512318",
+    "updateContextSlot": "476407556"
+   },
+   "percent": 100,
+   "bps": null
+  },
+  {
+   "swapInfo": {
+    "ammKey": "E1XDrrALLZJuzicaw7xBfQeSsFCWsZ6tY3dthWuB7GiU",
+    "label": "Manifest",
+    "inputMint": "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH",
+    "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "inAmount": "12512318",
+    "outAmount": "12510203",
+    "updateContextSlot": "476407704"
+   },
+   "percent": 100,
+   "bps": null
+  }
+ ],
+ "contextSlot": 476407708,
+ "timeTaken": 0.00145625,
+ "swapUsdValue": "12.504852036155881854668",
+ "mostReliableAmmsQuoteReport": {
+  "info": {
+   "BZtgQEyS6eXUXicYPHecYQ7PybqodXQMvkjUbP4R8mUU": "12509341",
+   "Ho1aSG6WGH1FfXdEHrK2f4Ggt1Hoxo9s5jcLMDqeyeBz": "172339390",
+   "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE": "12508889",
+   "3wijQvPKm6jHQrAkfPpok5o8WjCWPm1DGG17NmeW8q1w": "12231772"
+  }
+ },
+ "longtailMarketQuoteReport": null,
+ "useIncurredSlippageForQuoting": null,
+ "useRewards": null,
+ "loadedLongtailToken": false,
+ "instructionVersion": null,
+ "transactionVersion": 0,
+ "additionalIntermediateTokens": [
+  "43K3tGuiertZaubSoCWnbPsckzxzzEYEA4wETAKCpump",
+  "EswmFS4AG8moBhtKeKrU2A5dVWUWJjg426GPpUUXpump",
+  "HBVmarMgAwP4b4p5mw8ieK323G8k8uMpw4GfC4jKpump"
+ ]
+}

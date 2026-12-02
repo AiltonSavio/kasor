@@ -2,7 +2,7 @@
 
 import { Button } from "./Button";
 import { MAINNET, useFunds } from "./useFunds";
-import { useShownNetwork, useTab } from "./useNav";
+import { useShownNetwork, useShowsDevnetFunds } from "./useNav";
 import { useWallet } from "./WalletContext";
 
 /**
@@ -11,9 +11,9 @@ import { useWallet } from "./WalletContext";
  * button). Nothing on mainnet (or a fixture drawn as on mainnet): no starter funds, no devnet USDC, no demo wallet, so no element and no funds read.
  */
 export function DevnetStrip() {
-  const tab = useTab();
+  const show = useShowsDevnetFunds();
   const network = useShownNetwork();
-  return MAINNET || network === "mainnet" || tab === "predictions" ? null : <DevnetLine />;
+  return MAINNET || network === "mainnet" || !show ? null : <DevnetLine />;
 }
 
 function DevnetLine() {
