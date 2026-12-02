@@ -74,24 +74,6 @@
   min-height: 52px;
   padding: 8px 16px;
 }
-/* the currency menu: the browser's own arrow replaced by the app's chevron */
-.preview-select {
-  position: relative;
-  display: block;
-  color: var(--muted);
-}
-.wallet-preview .preview-select select {
-  appearance: none;
-  padding-right: 48px;
-  cursor: pointer;
-}
-.preview-select svg {
-  position: absolute;
-  top: 50%;
-  right: 16px;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
 .wallet-preview input::placeholder {
   color: var(--muted);
   opacity: 0.8;
@@ -122,24 +104,129 @@
   min-height: 52px;
   font-size: 17px;
 }
-.preview-wallets {
-  width: 100%;
+.preview-wallets p {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* the Custom amount: grouped as typed, USDC inside the field */
+.preview-amount {
+  position: relative;
+  display: block;
+}
+.wallet-preview .preview-amount input {
+  padding-right: 68px;
+  font-variant-numeric: tabular-nums;
+}
+.preview-amount > span {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* the currency: a field with the flag that opens the list */
+.preview-currency {
   display: grid;
   gap: 8px;
-  padding-bottom: 12px;
-}
-.preview-wallets .wallet-row {
-  min-height: 56px;
-  font-size: 16px;
-}
-.preview-wallets .wallet-row img,
-.preview-wallets .wallet-mark {
-  width: 32px;
-  height: 32px;
-}
-.preview-wallets p {
+  font-size: 17px;
+  font-weight: 600;
   color: var(--muted);
-  line-height: 1.5;
+}
+.currency-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.currency-field:hover {
+  border-color: var(--muted);
+}
+.currency-field:focus-visible,
+.currency-row:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+.currency-now {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  font-size: 17px;
+}
+.currency-name {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.currency-flag {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 27px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(157 177 198 / 0.25);
+}
+.currency-flag svg {
+  width: 100%;
+  height: 100%;
+}
+.currency-body {
+  display: grid;
+  gap: 12px;
+}
+.currency-rows {
+  display: grid;
+}
+.currency-row {
+  display: grid;
+  grid-template-columns: auto 48px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.currency-row:hover {
+  color: var(--ivory);
+}
+.currency-code {
+  flex-shrink: 0;
+  color: var(--ivory);
+  font-weight: 700;
+}
+.currency-row[aria-pressed="true"] .currency-code,
+.currency-check {
+  color: var(--brass-pale);
+}
+.currency-none {
+  margin: 8px 0;
+  color: var(--muted);
 }
 .wallet-preview [role="alert"] {
   color: var(--error);
@@ -409,6 +496,7 @@
   .wallet-preview label,
   .preview-prices legend,
   .preview-address,
+  .preview-currency,
   .preview-label {
     font-size: 15px;
   }

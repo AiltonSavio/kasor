@@ -3,6 +3,13 @@
   "baseUrl": "http://localhost:3111",
   "viewports": ["390x844", "360x640"],
   "hide": ["[data-ticker]"],
+  "allow": [
+    {
+      "rule": "under-pinned-bar",
+      "screen": "^check-wallet-(connect|wallets)-",
+      "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
+    }
+  ],
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
     {
@@ -12,6 +19,7 @@
     },
     { "name": "check-wallet-connect", "path": "/dev/wallet-preview/connect", "waitFor": ".wallet-preview" },
     { "name": "check-wallet-custom", "path": "/dev/wallet-preview/custom", "waitFor": ".wallet-preview" },
+    { "name": "check-wallet-currency", "path": "/dev/wallet-preview/currency", "waitFor": ".currency-row" },
     { "name": "check-wallet-start", "path": "/dev/wallet-preview/start", "waitFor": ".wallet-preview" },
     { "name": "check-wallet-loading", "path": "/dev/wallet-preview/loading", "waitFor": ".wallet-preview" },
     { "name": "check-wallet-error", "path": "/dev/wallet-preview/error", "waitFor": ".wallet-preview" },

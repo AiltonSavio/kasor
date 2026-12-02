@@ -60,6 +60,7 @@ const cases: Record<string, PreviewState> = {
   connect: { kind: "idle" },
   wallets: { kind: "idle" },
   custom: { kind: "idle" },
+  currency: { kind: "idle" },
   loading: { kind: "loading" },
   error: { kind: "error", message: "Token prices can't be read right now. Try again in a minute." },
   covered: {
@@ -101,9 +102,10 @@ export default async function Page({ params }: { params: Promise<{ state: string
       <WalletPreview
         fixture={{
           state: cases[state],
-          address: ["start", "connect", "wallets"].includes(state) ? "" : wallet,
-          custom: state === "custom" ? "20.20" : undefined,
+          address: ["start", "connect", "wallets", "currency"].includes(state) ? "" : wallet,
+          custom: state === "custom" ? "1,250.50" : undefined,
           chooseWallet: state === "connect" || state === "wallets",
+          chooseCurrency: state === "currency",
         }}
       />
     </>

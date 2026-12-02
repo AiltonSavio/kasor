@@ -5,6 +5,7 @@ import type { Wallet } from "@wallet-standard/base";
 import type { StandardConnectFeature } from "@wallet-standard/features";
 import { useEffect, useState } from "react";
 import { Button } from "./Button";
+import { Dialog } from "./Dialog";
 
 type ReadWallet = Wallet & { features: StandardConnectFeature };
 
@@ -52,27 +53,28 @@ export function PreviewConnect({
       onAddress(account.address);
       setOpen(false);
     } catch {
-      setError("Couldn’t read the address. Try again or paste it below.");
+      setError("Couldn’t read the address. Try again, or close this and paste it.");
     } finally {
       setPending(false);
     }
+  };
+  const close = () => {
+    setOpen(false);
+    setError("");
   };
   return (
     <>
       <Button
         variant="quiet"
         size="small"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-          setError("");
-        }}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
         disabled={pending}
       >
         Connect wallet
       </Button>
-      {open && (
-        <div className="preview-wallets">
+      <Dialog open={open} title="Connect wallet" onClose={close}>
+        <div className="connect-body preview-wallets">
           {wallets.length ? (
             <div className="wallet-rows">
               {wallets.map((w) => (
@@ -92,15 +94,32 @@ export function PreviewConnect({
                     </span>
                   )}
                   <span className="wallet-name">{w.name}</span>
+                  <svg
+                    className="chev"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                  </svg>
                 </button>
               ))}
             </div>
           ) : (
-            <p>Open this page in a wallet browser or paste a Solana address below.</p>
+            <p className="muted">
+              No Solana wallet found in this browser. Open this page in a wallet’s browser, or paste an
+              address.
+            </p>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
         </div>
-      )}
+      </Dialog>
     </>
   );
 }

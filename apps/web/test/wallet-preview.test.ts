@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { previewQuote } from "../src/lib/walletPreview";
+import { describe, expect, it, vi } from "vitest";
+import { previewQuote, typedUsdc } from "../src/lib/walletPreview";
 import recorded from "./fixtures/wallet-preview/quote.json";
 
 it("reads a live exact-in quote without asking for a transaction or sending a wallet address", async () => {
@@ -37,4 +37,22 @@ it.each([
       async () => Response.json({ ...recorded, ...change }),
     ),
   ).rejects.toThrow();
+});
+
+describe("the Custom amount as it is typed", () => {
+  it.each([
+    ["20.20", "20.20"],
+    ["1234.5", "1,234.5"],
+    ["1234567", "1,234,567"],
+    ["1,2345", "12,345"],
+    [".5", "0.5"],
+    ["0007", "7"],
+    ["12.3456789", "12.345678"],
+    ["1.2.3", "1.23"],
+    ["$ 25 usdc", "25"],
+    ["abc", ""],
+    ["100.", "100."],
+  ])("%s becomes %s", (typed, shown) => {
+    expect(typedUsdc(typed)).toBe(shown);
+  });
 });

@@ -43,3 +43,16 @@ export async function previewQuote(
     throw new Error("Jupiter could not confirm this quote. Try again.");
   return { spend: amount, expected: q.outAmount, minimum: q.otherAmountThreshold };
 }
+
+/** The Custom amount as it is typed: digits and one point, six decimals at most, the whole part grouped by thousands. */
+export function typedUsdc(text: string): string {
+  const clean = text.replace(/[^\d.]/g, "");
+  const dot = clean.indexOf(".");
+  const whole = (dot < 0 ? clean : clean.slice(0, dot)).replace(/^0+(?=\d)/, "");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  if (dot < 0) return grouped;
+  return `${grouped || "0"}.${clean
+    .slice(dot + 1)
+    .replace(/\./g, "")
+    .slice(0, 6)}`;
+}

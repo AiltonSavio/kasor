@@ -183,6 +183,14 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "a wallet choice drawn as a list row with its logo",
   },
+  "components/CurrencyPicker.tsx currency-field": {
+    count: 1,
+    reason: "a form field that opens the currency list, drawn like the inputs beside it",
+  },
+  "components/CurrencyPicker.tsx currency-row": {
+    count: 1,
+    reason: "a currency choice drawn as a list row with its flag",
+  },
   "components/PreviewConnect.tsx wallet-row": {
     count: 1,
     reason: "the wallet preview's wallet choice, the same list row with its logo as the connect dialog's",

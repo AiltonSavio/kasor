@@ -18,9 +18,10 @@ try {
     await tab.send("Page.navigate", { url: new URL("/check-wallet", BASE_URL).href });
     assert(await tab.waitFor('!!document.querySelector("#preview-wallet")'));
     await tab.js("document.fonts.ready.then(() => true)");
-    // A click that opens the wallet choices also proves hydration before typing.
-    assert(await tab.waitFor(`Boolean(document.querySelector(".preview-wallets")) || (${tab.button("Connect wallet")}?.click(), false)`));
-    await tab.js(`${tab.button("Connect wallet")}.click()`);
+    // A click that opens the wallet dialog also proves hydration before typing; its Close button shuts it again.
+    assert(await tab.waitFor(`Boolean(document.querySelector("dialog[open] .preview-wallets")) || (${tab.button("Connect wallet")}?.click(), false)`));
+    await tab.js('document.querySelector("dialog[open] .dialog-x").click()');
+    assert(await tab.waitFor('!document.querySelector("dialog[open]")'));
     await shot("start");
     await tab.js('document.querySelector("#preview-wallet").focus()');
     await tab.send("Input.insertText", { text: WALLET });
@@ -28,7 +29,13 @@ try {
     assert(await tab.waitFor('!!document.querySelector("input[inputmode=decimal]")'));
     await tab.js('document.querySelector("input[inputmode=decimal]").focus()');
     await tab.send("Input.insertText", { text: DUE });
-    await tab.js(`(() => { const currency = document.querySelector("form select"); currency.value = ${JSON.stringify(CURRENCY)}; currency.dispatchEvent(new Event("change",{bubbles:true})); })()`);
+    // The currency list opens in a dialog; the row with the asked code chooses it and closes the dialog.
+    await tab.js('document.querySelector(".currency-field").click()');
+    const row = `[...document.querySelectorAll("dialog[open] .currency-row")].find((r) => r.querySelector(".currency-code")?.textContent === ${JSON.stringify(CURRENCY.toUpperCase())})`;
+    assert(await tab.waitFor(`Boolean(${row})`), `no ${CURRENCY} in the currency list`);
+    await tab.js(`${row}.click()`);
+    assert(await tab.waitFor('!document.querySelector("dialog[open]")'));
+    assert(await tab.js(`document.querySelector(".currency-field .currency-code").textContent === ${JSON.stringify(CURRENCY.toUpperCase())}`));
     await tab.js(`${tab.button("Check wallet")}.click()`);
     assert(await tab.waitFor('!!document.querySelector(".preview-results, [role=alert]")', 90000));
     const sol = '[...document.querySelectorAll(".preview-results li")].find(el => el.querySelector("strong")?.textContent === "SOL")';

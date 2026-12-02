@@ -2,10 +2,11 @@
 
 import { isAddress } from "@solana/kit";
 import { useEffect, useRef, useState } from "react";
-import { FIAT } from "@/lib/localMoney";
 import { parseUsdc } from "@/lib/money";
+import { typedUsdc } from "@/lib/walletPreview";
 import type { VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
+import { CurrencyPicker } from "./CurrencyPicker";
 import { PreviewConnect } from "./PreviewConnect";
 import { PreviewVerdicts, PreviewWaiting, type QuoteState } from "./PreviewVerdicts";
 import { SiteHeader } from "./SiteHeader";
@@ -28,6 +29,7 @@ export function WalletPreview({
     address?: string;
     custom?: string;
     chooseWallet?: boolean;
+    chooseCurrency?: boolean;
   };
 }) {
   const [wallet, setWallet] = useState(fixture?.address ?? "");
@@ -66,7 +68,7 @@ export function WalletPreview({
     }
     let due: bigint;
     try {
-      due = parseUsdc(price === "custom" ? custom : price);
+      due = parseUsdc(price === "custom" ? custom.replaceAll(",", "") : price);
       if (due <= 0n || due > 100_000_000_000n) throw new Error();
     } catch {
       setState({
@@ -150,46 +152,35 @@ export function WalletPreview({
             </fieldset>
             {price === "custom" && (
               <label>
-                Amount in USDC
-                <input
-                  inputMode="decimal"
-                  value={custom}
-                  placeholder="20.20"
-                  maxLength={20}
-                  onChange={(e) => {
-                    reset();
-                    setCustom(e.target.value);
-                  }}
-                />
+                Amount
+                <span className="preview-amount">
+                  <input
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={custom}
+                    placeholder="0.00"
+                    maxLength={20}
+                    onChange={(e) => {
+                      reset();
+                      setCustom(typedUsdc(e.target.value));
+                    }}
+                  />
+                  <span aria-hidden="true">USDC</span>
+                </span>
               </label>
             )}
-            <label>
-              Currency
-              <span className="preview-select">
-                <select
-                  value={currency}
-                  onChange={(e) => {
-                    reset();
-                    setCurrency(e.target.value);
-                  }}
-                >
-                  {[...FIAT].map((c) => (
-                    <option value={c} key={c}>
-                      {c.toUpperCase()}
-                    </option>
-                  ))}
-                </select>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M6 9l6 6 6-6"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-            </label>
+            <div className="preview-currency">
+              <span id="preview-currency-label">Currency</span>
+              <CurrencyPicker
+                value={currency}
+                labelledBy="preview-currency-label"
+                initiallyOpen={fixture?.chooseCurrency}
+                onChange={(c) => {
+                  reset();
+                  setCurrency(c);
+                }}
+              />
+            </div>
             <Button type="submit" variant="primary" pending={state.kind === "loading"}>
               {state.kind === "loading" ? "Checking wallet" : "Check wallet"}
             </Button>
