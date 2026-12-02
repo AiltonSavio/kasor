@@ -133,8 +133,7 @@ fn another_program_in_token_metadatas_place_is_refused() {
     let mut s = legacy_drawn();
     let caller = at_opening(&mut s);
     let mut ix = forfeit_legacy_ix(&s.k, &caller.pubkey(), &s.w.treasury.pubkey(), 1);
-    let at = ix.accounts.iter().position(|m| m.pubkey == tm()).unwrap();
-    ix.accounts[at].pubkey = pk(CORE_PROGRAM);
+    replace_account(&mut ix, &tm(), pk(CORE_PROGRAM));
     assert_refused(
         s.w.h.send_logs(&caller, &[], &[budget(), ix]),
         "WrongTokenMetadataProgram",
@@ -151,12 +150,7 @@ fn a_treasury_account_that_is_not_the_treasurys_associated_one_is_refused() {
     // PATCHED: a clean, empty token account of the Treasury's at another address.
     set_token_account(&mut s.w.h.svm, &elsewhere, &mint, &treasury, 0);
     let mut ix = forfeit_legacy_ix(&s.k, &caller.pubkey(), &treasury, 1);
-    let at = ix
-        .accounts
-        .iter()
-        .position(|m| m.pubkey == ata(&treasury, &mint))
-        .unwrap();
-    ix.accounts[at].pubkey = elsewhere;
+    replace_account(&mut ix, &ata(&treasury, &mint), elsewhere);
     assert_refused(
         s.w.h.send_logs(&caller, &[], &[budget(), ix]),
         "WrongTreasuryToken",

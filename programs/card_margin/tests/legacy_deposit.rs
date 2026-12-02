@@ -253,7 +253,7 @@ fn an_edition_whose_maximum_supply_tag_is_neither_none_nor_some_is_refused() {
 }
 
 #[test]
-fn a_mint_whose_data_is_not_82_bytes_long_is_refused() {
+fn a_mint_whose_data_is_longer_than_82_bytes_is_refused() {
     for len in [83usize, 165] {
         let mut s = legacy_setup();
         let mint = s.k.mint;

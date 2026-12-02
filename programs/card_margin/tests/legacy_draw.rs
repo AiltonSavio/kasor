@@ -193,7 +193,7 @@ fn an_edition_not_owned_by_token_metadata_is_refused() {
 }
 
 #[test]
-fn a_mint_whose_data_is_not_82_bytes_long_is_refused() {
+fn a_mint_whose_data_is_longer_than_82_bytes_is_refused() {
     let mut s = legacy_deposited();
     let mint = s.k.mint;
     // PATCHED: zero bytes appended; every field of the mint is still the real one.

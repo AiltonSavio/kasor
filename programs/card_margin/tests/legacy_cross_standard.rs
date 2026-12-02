@@ -1,6 +1,7 @@
 //! Ticket 116: each entry point serves one standard of Card. Every legacy instruction refuses a Core or pNFT Loan, and the
-//! pNFT and Core exits refuse a legacy Loan, by name (`WrongCardStandard`) and before any Card or USDC moves. The Draws are
-//! covered in `legacy_draw.rs` and the pNFT Settle in `legacy_settle.rs`.
+//! Core and pNFT instructions refuse a legacy Loan, by name (`WrongCardStandard`) and before any Card or USDC moves. The
+//! legacy Draw of a pNFT Loan is in `legacy_draw.rs` (`a_loan_of_another_standard_is_refused`) and the pNFT Settle of a
+//! legacy Loan in `legacy_settle.rs`.
 mod common;
 
 use common::*;
@@ -197,7 +198,7 @@ fn a_core_loan_and_the_legacy_keys_of_its_card() -> (Setup, Keypair, LegacyKeys)
     (core, player, k)
 }
 
-fn core_loan_is_open(core: &Setup) {
+fn assert_core_loan_open(core: &Setup) {
     assert!(
         loan(&core.w, &core.card).is_some(),
         "the Core Loan is still open"
@@ -223,7 +224,7 @@ fn the_legacy_settle_refuses_a_core_loan() {
         "WrongCardStandard",
         "settle_legacy of a Core Loan",
     );
-    core_loan_is_open(&core);
+    assert_core_loan_open(&core);
 }
 
 #[test]
@@ -235,7 +236,7 @@ fn the_legacy_forfeit_refuses_a_core_loan() {
         "WrongCardStandard",
         "forfeit_legacy of a Core Loan",
     );
-    core_loan_is_open(&core);
+    assert_core_loan_open(&core);
 }
 
 #[test]
@@ -257,5 +258,5 @@ fn the_legacy_draw_refuses_a_core_loan() {
         "WrongCardStandard",
         "draw_legacy of a Core Loan",
     );
-    core_loan_is_open(&core);
+    assert_core_loan_open(&core);
 }

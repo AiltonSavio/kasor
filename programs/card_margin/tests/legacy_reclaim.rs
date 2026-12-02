@@ -190,8 +190,7 @@ fn a_metadata_not_owned_by_token_metadata_is_refused() {
 fn another_program_in_token_metadatas_place_is_refused() {
     let mut s = legacy_deposited();
     let mut ix = reclaim_legacy_ix(&s.k, &s.player.pubkey(), 1, None);
-    let at = ix.accounts.iter().position(|m| m.pubkey == tm()).unwrap();
-    ix.accounts[at].pubkey = pk(CORE_PROGRAM);
+    replace_account(&mut ix, &tm(), pk(CORE_PROGRAM));
     let player = s.player_key();
     assert_refused(
         s.w.h.send_logs(&player, &[], &[budget(), ix]),

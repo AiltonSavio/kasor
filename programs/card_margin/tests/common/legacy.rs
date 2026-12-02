@@ -708,3 +708,13 @@ pub fn legacy_drawn() -> LegacySetup {
     s.draw(&LegacyDraw::valid()).expect("a valid legacy Draw");
     s
 }
+
+/// Puts `with` in the place of the account `key` in one instruction, for the tests that pass a substituted account.
+pub fn replace_account(ix: &mut Instruction, key: &Pubkey, with: Pubkey) {
+    let at = ix
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == *key)
+        .expect("the instruction names the account to replace");
+    ix.accounts[at].pubkey = with;
+}
