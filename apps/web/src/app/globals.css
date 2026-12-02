@@ -126,7 +126,9 @@ ul {
   --btn-fill-pressed: var(--brass);
   --btn-fill-disabled: color-mix(in srgb, var(--brass-pale) 36%, var(--ground));
   --btn-ink: var(--on-accent);
-  --btn-ink-disabled: var(--brass-pale);
+  /* a quieter brass than the live fill, so a button that cannot be pressed never looks brighter than one that can; 3.2:1,
+     enough for its 22 px bold label (WCAG large text) */
+  --btn-ink-disabled: color-mix(in srgb, var(--brass-pale) 65%, var(--btn-fill-disabled));
   min-height: 64px;
   font-size: 22px;
   font-weight: 700;
@@ -187,6 +189,11 @@ ul {
   min-height: 40px;
   font-size: 14px;
   font-weight: 600;
+}
+
+/* a small primary's 14 px label needs 4.5:1, which on the dimmed fill only full brass reaches */
+.btn.primary.small {
+  --btn-ink-disabled: var(--brass-pale);
 }
 
 /* a 44px target around the 40px button */
