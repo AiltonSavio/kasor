@@ -6,7 +6,7 @@
 //   - the carousel: the chosen pack still bobs, and every position it takes is a whole number of device pixels (at a
 //     part-pixel offset the browser redraws the pack blended between two rows of pixels, and its fine lines shimmer);
 //   - the light sweep (ticket 101): on the packs screen one main action sweeps (Rip) and its foil moves, and is flat under an
-//     open dialog; the pack page's Rip, the Card's Borrow and the Predictions Place bet each sweep alone on their screen; on /dev/screens/sweep a disabled and a busy button are flat, the market's chance moves, and under reduced
+//     open dialog; the pack page's Rip and the Card's Borrow each sweep alone on their screen, a market's chance sweeps on its screen and the bet sheet's Place bet over it; on /dev/screens/sweep a disabled and a busy button are flat, the market's chance moves, and under reduced
 //     motion both hold a still frame;
 //   - WITH_RIP=1: a rip moves to the Card's address without a View Transition while the rip covers the window.
 //   - RIP_STAGE=1 (ticket 64, on the dev rip screen, no purchase): at 1440x900 and 390x844 the stage covers the window with the
@@ -278,7 +278,6 @@ check("sweep, packs: the dialog closed, Rip's foil moves again", home.length ===
 for (const [label, path, wanted] of [
   ["pack page", "/packs/pokemon_25", /^Rip/],
   ["Card", "/dev/screens/owned", /^Borrow/],
-  ["Predictions", "/dev/screens/direct-bets-chosen", /^Place bet/],
 ]) {
   await tab.send("Page.navigate", { url: `${BASE}${path}` });
   const shown = `[...document.querySelectorAll(".btn.primary.sweep:not(:disabled)")].find((b) => b.getClientRects().length)`;
@@ -291,6 +290,24 @@ for (const [label, path, wanted] of [
   const seen = await sweepsOver(700);
   check(`sweep, ${label}: one main action sweeps, and it moves`, seen.length === 1 && wanted.test(seen[0].label) && seen[0].foil && seen[0].moved, list(seen));
 }
+
+// a market's own screen (ticket 99): its chance is the one sweep; with the bet sheet open, Place bet sweeps and the chance
+// under the sheet holds still
+await tab.send("Page.navigate", { url: `${BASE}/dev/screens/market` });
+if (await tab.waitFor(`!!document.querySelector(".ms-chance .sweep-text")`, 60_000)) {
+  await sleep(500);
+  const market = await sweepsOver(700);
+  check("sweep, market: the chance is the one sweep, and it moves", market.length === 1 && market[0].words && market[0].moved, list(market));
+} else check("sweep, market: the chance is shown", false);
+await tab.send("Page.navigate", { url: `${BASE}/dev/screens/market-sheet` });
+if (await tab.waitFor(`!!document.querySelector("dialog[open] .btn.primary.sweep:not(:disabled)")`, 60_000)) {
+  await sleep(700);
+  const sheet = await sweepsOver(700);
+  const place = sheet.find((s) => /^Place bet/.test(s.label));
+  const chance = sheet.find((s) => s.words);
+  check("sweep, bet sheet: Place bet sweeps and moves", !!place?.foil && !!place?.moved, list(sheet));
+  check("sweep, bet sheet: the chance under the sheet holds still", !chance || !chance.moved, list(sheet));
+} else check("sweep, bet sheet: Place bet is shown", false);
 
 await tab.send("Page.navigate", { url: `${BASE}/dev/screens/sweep` });
 await tab.waitFor(`!!document.querySelector(".sweep-text")`, 60_000);

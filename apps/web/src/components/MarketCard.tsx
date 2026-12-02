@@ -1,14 +1,15 @@
 "use client";
 
-import type { ReactNode } from "react";
+import Link from "next/link";
 import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
-import { type Market, type PmSide, yesPrice } from "@/lib/pm/market";
+import { type Market, sidePrice, yesPrice } from "@/lib/pm/market";
+import { marketPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { PackFace } from "./PackArt";
 
-/** A price in whole cents, as the list shows it. */
-const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
+/** A price in whole cents, as the list, the market's screen and its sheet show it. */
+export const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
 
 /** The Yes chance as a whole percent; a market at the edge still reads as a chance, never as a certainty. */
 export function chancePercent(price: number): string {
@@ -94,41 +95,20 @@ export function MarketChips({
 
 /**
  * A market in the list (mockup L2r): its picture, short title, the Yes chance in large figures, Yes and No with their prices,
- * and one quiet line with its closing time. The first card of the list leads, larger. Tapping the card opens its bet; tapping
- * Yes or No opens it with that side chosen. `children` is the bet, shown inside the card when it is open on a phone.
+ * and one quiet line with its closing time. The first card of the list leads, larger. The card opens the market's own
+ * screen (ticket 99); Yes and No open it with that side's bet ready.
  */
-export function MarketCard({
-  market,
-  now,
-  lead,
-  on,
-  expanded,
-  busy,
-  onOpen,
-  onSide,
-  children,
-}: {
-  market: Market;
-  now: number;
-  lead: boolean;
-  /** The market whose bet is open, here or in the panel beside the list. */
-  on: boolean;
-  /** Whether the card is a disclosure (a phone) and its bet is open inside it. Undefined in a wide window. */
-  expanded: boolean | undefined;
-  busy: boolean;
-  onOpen: () => void;
-  onSide: (side: PmSide) => void;
-  children?: ReactNode;
-}) {
+export function MarketCard({ market, now, lead }: { market: Market; now: number; lead: boolean }) {
   const { short, category } = marketDisplay(market, now);
   const yes = yesPrice(market, now);
+  const path = marketPath(market.market);
   return (
-    <li className={["mk", lead ? "lead" : "", on ? "on" : ""].filter(Boolean).join(" ")}>
-      <button type="button" className="mk-open" aria-expanded={expanded} disabled={busy} onClick={onOpen}>
+    <li className={lead ? "mk lead" : "mk"}>
+      <Link className="mk-open" href={path}>
         <MarketPicture category={category} />
         <span className="mk-title">{short}</span>
         <span className="mk-meta">Closes in {closesCountdown(market.end, now)}</span>
-      </button>
+      </Link>
       <span className="mk-odds">
         <span className="mk-chance">{chancePercent(yes)}</span>
         <span className="mk-chance-word">chance</span>
@@ -139,14 +119,12 @@ export function MarketCard({
             key={side}
             variant={side === "yes" ? "up" : "down"}
             size="small"
-            disabled={busy}
-            onClick={() => onSide(side)}
+            href={`${path}?side=${side}`}
           >
-            {side === "yes" ? "Yes" : "No"} {wholeCents(side === "yes" ? yes : 1 - yes)}
+            {side === "yes" ? "Yes" : "No"} {wholeCents(sidePrice(market, side, now))}
           </Button>
         ))}
       </div>
-      {children}
     </li>
   );
 }

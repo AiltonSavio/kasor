@@ -14,6 +14,7 @@ import {
   CARDS,
   cardPath,
   HOME,
+  marketPath,
   PREDICTIONS,
   packPath,
   splitPackPath,
@@ -50,6 +51,7 @@ describe("every route maps to its tab or to no tab", () => {
   it("Predictions holds the markets", () => {
     expect(tabOf(PREDICTIONS)).toBe("predictions");
     expect(tabOf("/predictions/")).toBe("predictions");
+    expect(tabOf(marketPath("63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp"))).toBe("predictions");
   });
 
   it("Your Cards holds the list, a Card, its trade and its bet", () => {
@@ -163,7 +165,7 @@ describe("a fixture screen stands in for a real one", () => {
       return real === undefined ? undefined : tabOf(real);
     };
     expect(tab("/dev/screens/pack-page-offer")).toBe("packs");
-    expect(tab("/dev/screens/direct-bets-chosen")).toBe("predictions");
+    expect(tab("/dev/screens/market-sheet")).toBe("predictions");
     expect(tab("/dev/screens/yours")).toBe("cards");
     expect(tab("/dev/screens/owned")).toBe("cards");
     expect(tab("/dev/forfeit/live")).toBe("cards");

@@ -145,11 +145,12 @@ ul {
 }
 
 /* the two position colours of a Long and a Short, flat */
+/* dark ink on both (mockup M2r): white on the green is under 3:1; a dimmed one keeps the pale ink that reads on its dim fill */
 .btn.up {
   --btn-fill: var(--long);
   --btn-fill-pressed: #34914a;
   --btn-fill-disabled: color-mix(in srgb, var(--long) 40%, var(--ground));
-  --btn-ink: #fff;
+  --btn-ink: var(--ground);
   --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--long));
 }
 
@@ -157,7 +158,7 @@ ul {
   --btn-fill: var(--short);
   --btn-fill-pressed: #c4434d;
   --btn-fill-disabled: color-mix(in srgb, var(--short) 40%, var(--ground));
-  --btn-ink: #fff;
+  --btn-ink: var(--ground);
   --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--short));
 }
 
@@ -1661,6 +1662,7 @@ html.dialog-open {
 
 .dialog-x {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -8861,10 +8863,6 @@ html[data-unpinned] .tabbar {
   transition: border-color 160ms var(--ease-out);
 }
 
-.mk.on {
-  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--tile-line));
-}
-
 .mk-open {
   grid-column: 1 / -1;
   grid-row: 1 / 3;
@@ -8878,6 +8876,7 @@ html[data-unpinned] .tabbar {
   color: var(--ink);
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -8995,23 +8994,6 @@ html[data-unpinned] .tabbar {
   margin-top: 8px;
 }
 
-/* on a phone an open card's bet holds Yes and No, so the card's own keys step aside */
-@media (max-width: 1023.98px) {
-  .mk.on .mk-sides {
-    display: none;
-  }
-}
-
-.mk-bet {
-  grid-column: 1 / -1;
-  grid-row: 4;
-  display: grid;
-  gap: 12px;
-  margin-top: 6px;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-}
-
 /* the leading card: the picture large on the right under a soft light, the title and chance large on the left */
 .mk.lead {
   grid-template-columns: minmax(0, 1fr) clamp(112px, 34%, 200px);
@@ -9083,10 +9065,6 @@ html[data-unpinned] .tabbar {
   grid-column: 1 / -1;
   grid-row: 4;
   margin-top: 8px;
-}
-
-.mk.lead .mk-bet {
-  grid-row: 5;
 }
 
 /* a list being read: the same cards, with blocks where the words and pictures will be */
@@ -9177,10 +9155,6 @@ html[data-unpinned] .tabbar {
 }
 
 /* the question a market resolves on and its rule, under the bet until asked for */
-.pb-panel .mk-rule {
-  margin-top: 4px;
-}
-
 .mk-rule summary {
   width: max-content;
   padding-block: 12px;
@@ -9202,77 +9176,6 @@ html[data-unpinned] .tabbar {
 
 .pos-sub .tone-loss {
   color: var(--loss);
-}
-
-.pb-ticket {
-  display: grid;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.pb .answer-keys {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-}
-
-.pb .outcome-btn.answer-key {
-  min-height: 56px;
-  padding: 0 14px;
-  gap: 8px;
-}
-
-/* two keys side by side on a phone have room for the answer, its check and its price, not the arrow */
-.pb .answer-icon,
-.pb .answer-check {
-  display: none;
-}
-
-.pb .answer-label {
-  font-size: 22px;
-}
-
-.pb .answer-price {
-  font-size: 19px;
-}
-
-.pb .rule-line {
-  overflow-wrap: anywhere;
-}
-
-.pb-balance-line {
-  margin: 0;
-}
-
-.pb-receipt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  min-height: 24px;
-}
-
-.pb-pays {
-  font-weight: 700;
-}
-
-.pb-fee {
-  color: var(--muted);
-}
-
-.pb .quick-bets {
-  gap: 8px;
-}
-
-.pb .quick-bets .quick-pick {
-  min-width: 56px;
-  padding-inline: 14px;
-}
-
-.pb-ticket .place-bet {
-  width: 100%;
-  min-height: 52px;
 }
 
 .pos-section {
@@ -9334,26 +9237,6 @@ html[data-unpinned] .tabbar {
   }
 
   /* the page is two columns: the list and the positions on the left, the ticket on the right */
-  .predictions-screen {
-    grid-template-columns: minmax(0, 1fr) 440px;
-    align-items: start;
-    column-gap: 32px;
-  }
-
-  .predictions-screen > * {
-    grid-column: 1;
-  }
-
-  .predictions-screen > .predictions-head,
-  .predictions-screen > .mk-empty {
-    grid-column: 1 / -1;
-  }
-
-  .pb {
-    display: contents;
-  }
-
-  /* a wide list has room for Yes and No beside the chance */
   .mk:not(.lead) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
@@ -9381,36 +9264,289 @@ html[data-unpinned] .tabbar {
     grid-row: 1 / 4;
   }
 
-  .pb-panel {
-    grid-column: 2;
-    grid-row: 2 / span 4;
-    position: sticky;
-    top: 16px;
-    padding: 20px;
-    border: 1px solid var(--tile-line);
-    border-radius: 16px;
-    background: var(--tile);
-  }
-
-  .pb-panel .predict-subline {
-    margin: 4px 0 12px;
-  }
-
-  .pb .answer-keys {
-    grid-template-columns: 1fr;
-  }
-
-  .pb .answer-icon,
-  .pb .answer-check {
-    display: block;
-  }
-
   .pos-row {
     padding: 12px 16px;
     border: 1px solid var(--tile-line);
     border-radius: 14px;
     background: var(--tile);
     margin-top: 10px;
+  }
+}
+
+/* ---- a market's own screen (ticket 99, mockup M2r) ---- */
+.market-screen {
+  max-width: min(760px, 100%);
+  gap: 12px;
+  padding-top: 8px;
+}
+
+/* the picture leads under a light from above; the label below it never runs into it */
+.ms-hero {
+  position: relative;
+  background: radial-gradient(ellipse 55% 70% at 60% 10%, rgb(214 234 222 / 0.16), transparent 70%);
+}
+
+.ms-back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+}
+
+.ms-hero-art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: clamp(220px, 58vw, 320px);
+  padding-top: 8px;
+}
+
+.ms-pouch {
+  flex: none;
+  width: auto;
+  height: 100%;
+  filter: drop-shadow(0 22px 28px rgb(0 0 0 / 0.6));
+}
+
+.ms-hero-sales .ms-pouch:first-child {
+  margin-right: 4%;
+  transform: rotate(-4deg);
+}
+
+.ms-hero-sales .ms-pouch:last-child {
+  height: 92%;
+  transform: rotate(5deg);
+}
+
+.ms-hero-packs .ms-pouch {
+  height: 82%;
+}
+
+.ms-hero-packs .ms-pouch:first-child {
+  position: relative;
+  z-index: 1;
+  order: 2;
+  height: 100%;
+}
+
+.ms-hero-packs .ms-pouch:nth-child(2) {
+  order: 1;
+  margin-right: -10%;
+  transform: rotate(-8deg);
+}
+
+.ms-hero-packs .ms-pouch:nth-child(3) {
+  order: 3;
+  margin-left: -10%;
+  transform: rotate(8deg);
+}
+
+.ms-seal {
+  width: 160px;
+  height: auto;
+  align-self: center;
+}
+
+.ms-hero-sk {
+  width: 46%;
+  height: 100%;
+  border-radius: 14px;
+}
+
+.ms-label {
+  margin: 8px 0 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.ms-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(34px, 9.6vw, 52px);
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+}
+
+.ms-chance {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0;
+}
+
+.ms-chance-figure {
+  font-family: var(--font-display);
+  font-size: clamp(68px, 20vw, 104px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-chance-word {
+  color: var(--profit);
+  font-weight: 800;
+  font-size: 30px;
+}
+
+.ms-result {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 9vw, 44px);
+}
+
+.ms-placed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.ms-rule {
+  display: grid;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.ms-rule-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.ms-more {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.ms-missing {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 56px 0 24px;
+}
+
+.ms-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ---- the bet sheet (ticket 99, mockup B1): the side, the amount on a keypad, what it pays, Place bet ---- */
+.bet-sheet {
+  display: grid;
+  gap: 12px;
+}
+
+.bs-side {
+  margin: 0;
+  font-weight: 800;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-side-word.yes {
+  color: var(--profit);
+}
+
+.bs-side-word.no {
+  color: var(--loss);
+}
+
+.bs-balance {
+  margin: 0;
+  color: var(--steel);
+  text-align: center;
+}
+
+.bs-amount {
+  display: block;
+  font-weight: 800;
+  font-size: 56px;
+  line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bet-sheet .quick-bets {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.bs-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bs-pays {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.bs-pays-label {
+  color: var(--steel);
+  font-size: 19px;
+}
+
+.bs-pays-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bs-pays-figure {
+  font-weight: 800;
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-short {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bs-check,
+.bs-said,
+.bs-check-how {
+  margin: 0;
+}
+
+.bs-check {
+  font-weight: 700;
+}
+
+.bs-place {
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  /* the list two cards to a row, the leading one across both */
+  .pb-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mk.lead {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* Yes and No stay in reach at the bottom of the window while the market is read */
+  .action-bar.ms-bar {
+    position: sticky;
+    bottom: 0;
+    padding: 12px 0 calc(16px + var(--floor));
+    background: var(--ground);
   }
 }
 

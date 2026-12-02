@@ -36,9 +36,12 @@ export function PmWalletPositions({
   owner,
   onRead,
   rows,
+  only,
   payoutHere = true,
 }: {
   owner: string;
+  /** One market's screen: its holdings only, under "Your bet". */
+  only?: string;
   onRead?: (result: { owner: string; closed: ClosedSides }) => void;
   /** Show the holdings as compact rows under a "Your positions" heading (the Predictions page) instead of one section each. */
   rows?: boolean;
@@ -71,7 +74,9 @@ export function PmWalletPositions({
           no: account.noMint.toBase58(),
           winner: account.winningSide,
         }));
-        const shown = sides.filter((m) => !showsNeverShown(m.title));
+        const shown = sides.filter(
+          (m) => !showsNeverShown(m.title) && (only === undefined || m.market === only),
+        );
         const holdings = unlinkedHoldings(
           shown,
           owned,
@@ -95,7 +100,7 @@ export function PmWalletPositions({
       window.clearInterval(timer);
       window.removeEventListener("focus", read);
     };
-  }, [owner, onRead]);
+  }, [owner, onRead, only]);
   if (result?.owner !== owner) return null;
   if (result.failed)
     return <p role="status">Other prediction positions could not be read from your wallet.</p>;
@@ -103,7 +108,7 @@ export function PmWalletPositions({
     return result.holdings.length === 0 ? null : (
       <section className="pos-section" aria-labelledby="pos-heading">
         <h2 id="pos-heading" className="predict-heading">
-          Your positions
+          {only ? "Your bet" : "Your positions"}
         </h2>
         <ul className="pos-list">
           {result.holdings.map((h) => (

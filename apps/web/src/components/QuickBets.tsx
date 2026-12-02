@@ -9,15 +9,19 @@ export function QuickBets({
   amount,
   busy,
   onPick,
+  max = true,
 }: {
   range: { min: bigint; max: bigint } | undefined;
   amount: bigint | undefined;
   busy: boolean;
   onPick: (amount: bigint) => void;
+  /** Offer Max: only when the wallet's balance is known and enough to bet. */
+  max?: boolean;
 }) {
+  const shown = quickBets(range, amount).filter((q) => max || q.label !== "Max");
   return (
     <div className="quick-picks quick-bets">
-      {quickBets(range, amount).map((q) => (
+      {shown.map((q) => (
         <Button
           key={q.label}
           size="chip"

@@ -201,11 +201,6 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "an event row of a list, with its own layout",
   },
-  "components/MarketCard.tsx mk-open": {
-    count: 1,
-    reason:
-      "a market card of the Predictions list that opens its bet: its picture, title and closing line, with its own layout",
-  },
   "components/PredictionPanel.tsx outcome-btn": {
     count: 1,
     reason: "an outcome key of a bet, coloured by its tone",
