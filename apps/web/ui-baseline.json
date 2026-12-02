@@ -3,8 +3,92 @@
   "baseUrl": "http://localhost:3111",
   "viewports": ["390x844", "360x640"],
   "hide": ["[data-ticker]"],
+  "allow": [
+    {
+      "rule": "under-pinned-bar",
+      "screen": "^check-wallet-(connect|wallets)-",
+      "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
+    },
+    {
+      "rule": "axe/color-contrast",
+      "screen": "^split-buying-",
+      "match": "split-seat",
+      "why": "once a split is full, on a phone its seats blur back behind the steps panel (ticket 77): a backdrop dimmed on purpose"
+    }
+  ],
+  "clockRuns": "^split-(filling|refunded|buying)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    {
+      "name": "check-wallet-wallets",
+      "path": "/dev/wallet-preview/wallets",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-connect",
+      "path": "/dev/wallet-preview/connect",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-custom",
+      "path": "/dev/wallet-preview/custom",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-currency",
+      "path": "/dev/wallet-preview/currency",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-start",
+      "path": "/dev/wallet-preview/start",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-loading",
+      "path": "/dev/wallet-preview/loading",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-error",
+      "path": "/dev/wallet-preview/error",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-covered",
+      "path": "/dev/wallet-preview/covered",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-empty",
+      "path": "/dev/wallet-preview/empty",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-list",
+      "path": "/dev/wallet-preview/list",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-loading",
+      "path": "/dev/wallet-preview/quote-loading",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-error",
+      "path": "/dev/wallet-preview/quote-error",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote",
+      "path": "/dev/wallet-preview/quote",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-short",
+      "path": "/dev/wallet-preview/quote-short",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
     {
       "name": "home",
       "path": "/dev/screens/home",
@@ -200,6 +284,20 @@
     {
       "name": "card-phoenix-liquidated",
       "path": "/dev/forfeit/phoenix-liquidated?unpinned"
+    },
+    {
+      "name": "card-repay-token",
+      "path": "/dev/forfeit/repay-token"
+    },
+    {
+      "name": "card-repay-token-list",
+      "path": "/dev/forfeit/repay-token-list",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "card-repay-token-quote",
+      "path": "/dev/forfeit/repay-token-quote",
+      "waitFor": "dialog.dialog[open]"
     },
     {
       "name": "closed-phoenix-open",
@@ -406,6 +504,46 @@
       "name": "guide-split-5",
       "path": "/dev/guide/split/5",
       "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "split-choose",
+      "path": "/dev/screens/split-choose",
+      "waitFor": ".split-answer-bar"
+    },
+    {
+      "name": "split-filling",
+      "path": "/dev/screens/split-filling",
+      "waitFor": ".split-countdown"
+    },
+    {
+      "name": "split-filling-visitor",
+      "path": "/dev/screens/split-filling-visitor",
+      "waitFor": "button.split-seat"
+    },
+    {
+      "name": "split-buying",
+      "path": "/dev/screens/split-buying",
+      "waitFor": ".split-steps-over"
+    },
+    {
+      "name": "split-refunded",
+      "path": "/dev/screens/split-refunded",
+      "waitFor": ".split-money-back"
+    },
+    {
+      "name": "split-won",
+      "path": "/dev/screens/split-won",
+      "waitFor": ".split-verdict"
+    },
+    {
+      "name": "split-lost",
+      "path": "/dev/screens/split-lost",
+      "waitFor": ".split-verdict"
+    },
+    {
+      "name": "split-decided",
+      "path": "/dev/screens/split-decided",
+      "waitFor": ".split-verdict"
     }
   ]
 }

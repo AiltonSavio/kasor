@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { NETWORK, type Network } from "@/lib/config";
-import { type Flow, type NavItem, navItems, navState, type Tab, tabOf } from "@/lib/navigation";
+import { type Flow, type NavItem, navItems, navState, showsDevnetFunds } from "@/lib/navigation";
 
 /** The screen's address, or the real screen's a fixture screen stands in for. */
 function useScreenPath(): string {
@@ -17,9 +17,9 @@ export function useNavItems(): NavItem[] {
   return navItems(useScreenPath());
 }
 
-/** The tab this screen belongs to, or none. */
-export function useTab(): Tab | undefined {
-  return tabOf(useScreenPath());
+/** Whether the screen allows the devnet funding controls. */
+export function useShowsDevnetFunds(): boolean {
+  return showsDevnetFunds(useScreenPath());
 }
 
 export function useBarHidden(): boolean {

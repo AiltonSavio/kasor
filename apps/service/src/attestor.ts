@@ -685,7 +685,7 @@ export function resetProgramHashCacheForTests() {
 }
 
 /**
- * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against: `yes`, `no` (a different program) or
+ * Whether the deployed `cc_buyback` is the program the pNFT and legacy Settles were tested against: `yes`, `no` (a different program) or
  * `unknown` (it could not be read). No alert; the caller decides what to do with each.
  */
 async function ccBuybackState(

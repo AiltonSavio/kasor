@@ -64,7 +64,7 @@ async function place(label, action) {
   await js("history.back()");
   await wait("Back leaves the result without a ticket", hasPath(back.url));
   await guard(cardUrl);
-  await click("Repay with USDC");
+  await click("Repay");
   await wait(
     "repayment receipt",
     `document.querySelector("h1")?.textContent === "Card returned" && !!document.querySelector('[title="View the repayment on the explorer"]')`,

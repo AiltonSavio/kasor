@@ -8,7 +8,7 @@ import { NETWORK } from "@/lib/config";
 import { readLoanTerms } from "@/lib/loanTerms";
 import { TERMS_AVAILABLE_NOW, TERMS_NAMES } from "@/lib/operator";
 import { RISKS } from "@/lib/risks";
-import { HOME } from "@/lib/routes";
+import { HOME, TERMS_RISKS_ID } from "@/lib/routes";
 import { MAINNET_RISKS, mainnetTerms, termsAvailable } from "@/lib/termsText";
 
 export const metadata: Metadata = { title: `Terms · ${TERMS_NAMES.product}` };
@@ -28,14 +28,16 @@ export default async function Page() {
       <SiteHeader />
       <main className="terms">
         <h1 className="terms-title">Terms</h1>
-        <h2 className="terms-sub">Risks</h2>
+        <h2 id={TERMS_RISKS_ID} className="terms-sub">
+          Risks
+        </h2>
         <ol className="terms-list">
           {RISKS.map((risk) => (
             <li key={risk}>{risk}</li>
           ))}
         </ol>
         <p>
-          <GuideLink variant="button" />
+          <GuideLink />
         </p>
         <p>
           <Button variant="quiet" size="text" href={HOME}>
@@ -63,7 +65,9 @@ function MainnetPage({ limits }: { limits: LoanTerms }) {
           </section>
         ))}
         <section>
-          <h2 className="terms-sub">Risks</h2>
+          <h2 id={TERMS_RISKS_ID} className="terms-sub">
+            Risks
+          </h2>
           <ol className="terms-list">
             {MAINNET_RISKS(TERMS_NAMES).map((risk) => (
               <li key={risk}>{risk}</li>
@@ -71,7 +75,7 @@ function MainnetPage({ limits }: { limits: LoanTerms }) {
           </ol>
         </section>
         <p>
-          <GuideLink variant="button" />
+          <GuideLink />
         </p>
         <p>
           <Button variant="quiet" size="text" href={HOME}>

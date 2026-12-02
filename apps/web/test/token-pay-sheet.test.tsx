@@ -6,10 +6,11 @@ import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay"
 import { ATTRIBUTION } from "../src/server/tokenVerdicts";
 import { STATES } from "./fixtures/token-pay";
 
-const render = (state: SheetState) =>
+const render = (state: SheetState, purpose: "pack" | "loan" = "pack") =>
   renderToStaticMarkup(
     <TokenPaySheet
       open
+      purpose={purpose}
       state={state}
       onPick={() => undefined}
       onBack={() => undefined}
@@ -119,5 +120,32 @@ describe("the line under Rip (R1, Ailton's pick)", () => {
     expect(text(html).trim()).toBe("$12.80 USDC · any token you hold pays the rest");
     expect(html.match(/<svg/g)).toHaveLength(2);
     expect(html).toContain('aria-hidden="true"');
+  });
+});
+
+describe("the sheet on a Loan (ticket 113): one approval, the Repay instead of a pack", () => {
+  // Ana owes $20.20 and holds $8.00 of USDC: the fixture's figures are relabelled for a Loan
+  const loanState = (state: SheetState) =>
+    "report" in state
+      ? ({
+          ...state,
+          report: { ...state.report, dueLocal: "$20.20", gap: "$12.20", heldLocal: "$8.00" },
+        } as SheetState)
+      : state;
+
+  it("names what is owed, not a pack", () => {
+    const t = text(render(loanState(STATES.list as SheetState), "loan"));
+    expect(t).toContain("$12.20 to cover $20.20 owed · $8.00 in USDC");
+    expect(t).not.toMatch(/pack/i);
+  });
+
+  it("says the swap and the Repay are one approval that lands whole or not at all, and swaps to repay", () => {
+    const t = text(render(loanState(STATES.quote as SheetState), "loan"));
+    expect(t).toContain("You owe $20.20");
+    expect(t).toContain(
+      "One approval: the swap and the Repay go together. If either fails, neither happens.",
+    );
+    expect(t).toContain("Swap SOL and repay");
+    expect(t).not.toMatch(/two approvals|pack/i);
   });
 });

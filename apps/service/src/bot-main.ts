@@ -103,6 +103,11 @@ try {
     email: "off",
     alerts: config.alertWebhookUrl ? "webhook" : "log only",
   });
+  if (config.pnftLookupTable && config.pnftRuleSetRevision === undefined)
+    logger.warn("rule-set-not-watched", {
+      detail:
+        "PNFT_LOOKUP_TABLE is set without PNFT_REVIEWED_RULE_SET_REVISION: nobody is told if the Foundation rule set changes under a pNFT in Custody. Set it wherever pNFT Loans can exist.",
+    });
   await bot.run(controller.signal, (seconds) =>
     delay(seconds * 1_000, undefined, { signal: controller.signal }).catch(() => undefined),
   );

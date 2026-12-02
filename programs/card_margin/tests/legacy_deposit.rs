@@ -103,12 +103,12 @@ fn a_card_outside_collector_crypts_verified_collection_is_refused() {
     refused_deposit(&mut s, "LegacyCollectionMismatch", "another collection");
 }
 
-/// One change to the mint's bytes.
-type MintChange = fn(&mut Vec<u8>);
+/// One change to an account's bytes.
+type DataChange = fn(&mut Vec<u8>);
 
 #[test]
 fn a_mint_that_is_not_a_master_edition_mint_is_refused() {
-    let cases: [(&str, MintChange); 6] = [
+    let cases: [(&str, DataChange); 6] = [
         ("a mint authority that is not the edition", |d| {
             d[4..36].copy_from_slice(Pubkey::new_unique().as_ref())
         }),
@@ -251,22 +251,14 @@ fn a_token_account_that_is_not_the_players_associated_one_is_refused() {
 }
 
 #[test]
-fn the_metadata_and_edition_must_be_the_mints_own_and_token_metadata_must_be_the_real_program() {
+fn a_copy_of_the_metadata_at_another_address_is_refused() {
     let mut s = legacy_setup();
-    let mut k = s.k.clone();
-    let (fake, account) = (
-        Pubkey::new_unique(),
-        s.w.h.svm.get_account(&s.k.metadata).unwrap(),
-    );
-    s.w.h.svm.set_account(fake, account).unwrap();
-    k.metadata = fake;
-    let p = s.player_key();
-    assert_refused(
-        s.w.h.send_logs(&p, &[], &[budget(), deposit_legacy_ix(&k)]),
-        "WrongLegacyAccount",
-        "a copy of the Metadata at another address",
-    );
+    s.use_a_copy_of_the_metadata();
+    refused_deposit(&mut s, "WrongLegacyAccount", "a copy of the Metadata");
+}
 
+#[test]
+fn another_program_in_token_metadatas_place_is_refused() {
     let mut s = legacy_setup();
     let mut ix = deposit_legacy_ix(&s.k);
     let tm_at = ix.accounts.iter().position(|m| m.pubkey == tm()).unwrap();
@@ -277,6 +269,73 @@ fn the_metadata_and_edition_must_be_the_mints_own_and_token_metadata_must_be_the
         "WrongTokenMetadataProgram",
         "another program in Token Metadata's place",
     );
+}
+
+#[test]
+fn an_edition_at_another_address_is_refused_even_when_the_mint_names_it() {
+    let mut s = legacy_setup();
+    s.use_a_copy_of_the_edition();
+    refused_deposit(&mut s, "WrongLegacyAccount", "a copy of the edition");
+}
+
+#[test]
+fn an_edition_not_owned_by_token_metadata_is_refused() {
+    let mut s = legacy_setup();
+    let edition = s.k.edition;
+    s.set_owner(&edition, pk(CORE_PROGRAM));
+    refused_deposit(&mut s, "WrongLegacyAccount", "an edition of another owner");
+}
+
+#[test]
+fn an_edition_whose_maximum_supply_tag_is_neither_none_nor_some_is_refused() {
+    let mut s = legacy_setup();
+    let edition = s.k.edition;
+    // PATCHED: the optional maximum supply's tag (byte 9) is 2.
+    s.w.h.patch(&edition, |d| d[9] = 2);
+    refused_deposit(&mut s, "WrongLegacyAccount", "a maximum supply tag of 2");
+}
+
+#[test]
+fn a_mint_whose_data_is_longer_than_82_bytes_is_refused() {
+    for len in [83usize, 165] {
+        let mut s = legacy_setup();
+        let mint = s.k.mint;
+        // PATCHED: zero bytes appended; every field of the mint is still the real one.
+        s.w.h.patch(&mint, |d| d.resize(len, 0));
+        refused_deposit(&mut s, "WrongLegacyAccount", &format!("a {len}-byte mint"));
+    }
+}
+
+#[test]
+fn a_metadata_that_names_another_mint_is_refused() {
+    let mut s = legacy_setup();
+    // PATCHED: the Metadata's `mint` field (bytes 33..65).
+    s.patch_metadata(|d, _| d[33..65].copy_from_slice(Pubkey::new_unique().as_ref()));
+    refused_deposit(&mut s, "WrongLegacyAccount", "a Metadata of another mint");
+}
+
+#[test]
+fn a_custody_token_account_that_does_not_end_up_clean_is_refused_after_the_transfer() {
+    // A Custody token account that exists before the Deposit with a close authority (or a delegate) the Custody never set.
+    // Token Metadata still delivers the Card into it, so only the check after the transfer can refuse. Nobody but the
+    // Custody could set either on chain; the state is written by the test.
+    let cases: [(&str, DataChange); 2] = [
+        ("a close authority", |d| {
+            d[129..133].copy_from_slice(&1u32.to_le_bytes());
+            d[133..165].copy_from_slice(Pubkey::new_unique().as_ref());
+        }),
+        ("an SPL delegate", |d| {
+            d[72..76].copy_from_slice(&1u32.to_le_bytes());
+            d[76..108].copy_from_slice(Pubkey::new_unique().as_ref());
+        }),
+    ];
+    for (what, change) in cases {
+        let mut s = legacy_setup();
+        let (token, mint, custody) = (s.k.custody_token, s.k.mint, s.k.custody);
+        set_token_account(&mut s.w.h.svm, &token, &mint, &custody, 0);
+        s.w.h.patch(&token, change);
+        refused_deposit(&mut s, "LegacyEncumbered", what);
+    }
 }
 
 #[test]

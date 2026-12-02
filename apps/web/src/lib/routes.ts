@@ -1,7 +1,11 @@
 /** The addresses of the app's screens. A reload or a pasted link opens the same screen. */
 export const HOME = "/";
 export const CARDS = "/cards";
+export const CHECK_WALLET = "/check-wallet";
 export const TERMS = "/terms";
+/** The Risks, a part of the Terms page. */
+export const TERMS_RISKS_ID = "risks";
+export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
 /** A wallet's own bets on markets, with its own USDC and no Card or Loan. */
 export const PREDICTIONS = "/predictions";
 /** A market's own screen (ticket 99): its chance, its rule and Yes and No. A shared link opens it. */
@@ -23,6 +27,7 @@ export type Route =
   | { name: "card"; card: string }
   | { name: "ticket"; card: string }
   | { name: "bet"; card: string; loanNumber: bigint }
+  | { name: "check-wallet" }
   | { name: "terms" }
   | { name: "split"; split: string }
   | { name: "split-pack"; code: string }
@@ -36,6 +41,7 @@ export function parseRoute(path: string): Route {
   const parts = clean.split("/").filter(Boolean).map(decodeURIComponent);
   const [first, second, third] = parts;
   if (parts.length === 0) return { name: "home" };
+  if (clean === CHECK_WALLET) return { name: "check-wallet" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };
   if (first === "predictions" && parts.length === 1) return { name: "predictions" };
   if (first === "predictions" && second && parts.length === 2) return { name: "market", market: second };
