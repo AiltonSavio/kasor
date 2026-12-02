@@ -442,8 +442,11 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   // Ticket 112, mainnet: the pack page 12.20 USDC short offers another token, and the sheet over it in each of its states.
-  if (name === "pack-page-other-token" || (name.startsWith("token-pay-") && TOKEN_PAY[name.slice(10)])) {
-    const state = TOKEN_PAY[name.slice(10)];
+  const tokenPayState = name.startsWith("token-pay-")
+    ? TOKEN_PAY[name.slice("token-pay-".length)]
+    : undefined;
+  if (name === "pack-page-other-token" || tokenPayState) {
+    const state = tokenPayState;
     const pokemon = {
       ...pack,
       code: "dev_fixture_pack",

@@ -308,6 +308,16 @@
       "waitFor": "dialog.dialog[open]"
     },
     {
+      "name": "token-pay-confirming",
+      "path": "/dev/screens/token-pay-confirming",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-declined",
+      "path": "/dev/screens/token-pay-declined",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
       "name": "token-pay-failed",
       "path": "/dev/screens/token-pay-failed",
       "waitFor": "dialog.dialog[open]"

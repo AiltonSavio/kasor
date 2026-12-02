@@ -248,6 +248,7 @@ export function App({
     }
     // a new tap: the watch of an earlier rip must not write its outcome over this one
     const run = ++ripRun.current;
+    tokenPay.forget();
     setError(undefined);
     setRefusal(undefined);
     setOffer(undefined);
@@ -343,7 +344,7 @@ export function App({
       <p className="muted pack-hint" aria-live="polite">
         {message.hint}
       </p>
-    ) : tokenPay.swappedOnly && !pending ? (
+    ) : tokenPay.swappedOnly && !pending && !action.offer ? (
       <p className="muted pack-hint" aria-live="polite">
         Your swap went through, so the USDC is in your wallet. Rip pays with it.
       </p>

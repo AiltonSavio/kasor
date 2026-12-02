@@ -60,6 +60,8 @@ export const STATES: Record<string, SheetState> = {
   quote: { step: "quote", report, token: sol, quote: exactOut },
   thin: { step: "quote", report, token: { ...troll, decimals: 6 }, quote: exactIn },
   approving: { step: "swapping", report, token: sol, quote: exactOut, phase: "approving" },
+  confirming: { step: "swapping", report, token: sol, quote: exactOut, phase: "confirming" },
+  declined: { step: "quote", report, token: sol, quote: exactOut, note: "You declined in your wallet. Nothing was paid." },
   failed: { step: "failed", report, token: sol, words: SWAP_FAILED },
   unknown: { step: "unknown", words: SWAP_UNKNOWN },
   none: { step: "list", report: { ...report, tokens: cantPay } },

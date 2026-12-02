@@ -8,10 +8,12 @@ import {
   INITIAL_SHEET,
   type SheetState,
   SWAP_FAILED,
+  type SwapPhase,
   sheetReduce,
   swapThenRip,
 } from "@/lib/tokenPay";
-import { quoteSwap, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
+import { quoteSwap, SWAP_RULES, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
+import { THRESHOLDS } from "@/lib/tokenVerdict";
 import type { AppWallet } from "@/lib/wallet/types";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
@@ -24,6 +26,11 @@ const VERDICT_WORDS: Record<TokenVerdict["verdict"], string> = {
   "cant-pay": "Can't pay",
 };
 const USDC_DECIMALS = 6;
+const PHASE_WORDS: Record<SwapPhase, string> = {
+  preparing: "Preparing the swap.",
+  approving: "Approve the swap in your wallet. The pack is the second approval.",
+  confirming: "Swapping into USDC. The pack payment comes next.",
+};
 const UNREADABLE = "Your tokens can't be read right now. Try again in a minute.";
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 
@@ -222,7 +229,7 @@ function SheetBody({
             </div>
             <div>
               <dt>Most it can slip</dt>
-              <dd>1%</dd>
+              <dd>{SWAP_RULES.slippageBps / 100}%</dd>
             </div>
             <div className="sale-received">
               <dt>Pack price</dt>
@@ -232,16 +239,16 @@ function SheetBody({
           <p className="muted confirm-note">
             {token.cost ? `At CoinGecko's price the gap is about ${token.cost} of ${token.symbol}. ` : ""}
             {quote.mode === "ExactIn" ? "Anything above the gap stays in your wallet as USDC. " : ""}
-            {quote.impact > 0.01 ? `This sale moves its price ${(quote.impact * 100).toFixed(1)}%.` : ""}
+            {quote.impact > THRESHOLDS.thinImpact
+              ? `This sale moves its price ${(quote.impact * 100).toFixed(1)}%.`
+              : ""}
           </p>
           <Attribution report={report} />
           <p className="muted confirm-note" role="status">
             {state.step === "quote" && state.note
               ? state.note
               : swapping
-                ? state.phase === "approving"
-                  ? "Approve the swap in your wallet. The pack is the second approval."
-                  : "Swapping into USDC. The pack payment comes next."
+                ? PHASE_WORDS[state.phase]
                 : TWO_APPROVALS}
           </p>
           <div className="actions">
@@ -321,6 +328,9 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
   }, [wallet]);
 
   /** Opens the sheet for an amount due in USDC base units: a Pack's price. */
+  /** A new purchase has started: what the last swap left behind no longer needs saying. */
+  const forget = useCallback(() => setSwappedOnly(false), []);
+
   const show = useCallback(
     (amount: bigint) => {
       due.current = amount;
@@ -354,7 +364,7 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
 
   const swap = useCallback(async () => {
     if (state.step !== "quote" || !wallet) return;
-    dispatch({ type: "step", step: "approving" });
+    dispatch({ type: "step", step: "preparing" });
     let built: Awaited<ReturnType<typeof swapTransaction>>;
     try {
       built = await swapTransaction(state.quote, wallet.address);
@@ -364,7 +374,7 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
     }
     const outcome = await swapThenRip(built, {
       sign: (tx) => wallet.signTransaction(tx),
-      send: (signed, lastValidBlockHeight) => sendAndConfirm(signed, lastValidBlockHeight),
+      send: sendAndConfirm,
       onStep: (step) => dispatch({ type: "step", step }),
       rip: async () => {
         setOpen(false);
@@ -385,5 +395,5 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
       onClose={() => setOpen(false)}
     />
   );
-  return { show, sheet, swappedOnly };
+  return { show, sheet, swappedOnly, forget };
 }

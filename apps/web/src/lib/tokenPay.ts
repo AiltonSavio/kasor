@@ -1,6 +1,6 @@
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { definitelyNotLanded, NotSent } from "./chain";
-import { DECLINED, phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
+import { phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
 import type { SwapQuote } from "./tokenSwap";
 
 /** What the Player reads when the swap is known not to have landed: nothing moved, so nothing was paid for the Pack. */
@@ -62,7 +62,8 @@ export type SheetState =
       report: VerdictsReport;
       token: TokenVerdict;
       quote: SwapQuote;
-      phase: "approving" | "confirming";
+      /** "preparing": Jupiter builds the transaction; "approving": the wallet is asked; "confirming": it is sent. */
+      phase: SwapPhase;
     }
   | { step: "failed"; report: VerdictsReport; token: TokenVerdict; words: string }
   | { step: "unknown"; words: string }
@@ -76,12 +77,14 @@ export type SheetEvent =
   | { type: "quoted"; mint: string; quote: SwapQuote }
   | { type: "refused"; mint: string; words: string }
   | { type: "back" }
-  | { type: "step"; step: "approving" | "confirming" }
+  | { type: "step"; step: SwapPhase }
   | { type: "outcome"; outcome: SwapOutcome };
+
+export type SwapPhase = "preparing" | "approving" | "confirming";
 
 export const INITIAL_SHEET: SheetState = { step: "loading" };
 
-const DECLINED_SWAP = `${DECLINED.replace(/\.$/, "")}. Nothing was paid.`;
+const DECLINED_SWAP = "You declined in your wallet. Nothing was paid.";
 
 export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
   switch (event.type) {
@@ -152,9 +155,8 @@ export function formatTokenAmount(units: bigint, decimals: number, round: "up" |
     scaled = units / unit + (round === "up" && units % unit !== 0n ? 1n : 0n);
   }
   const places = Math.min(kept, decimals);
-  const text = (Number(scaled) / 10 ** places).toLocaleString("en-US", {
+  return (Number(scaled) / 10 ** places).toLocaleString("en-US", {
     minimumFractionDigits: units >= one ? places : 0,
     maximumFractionDigits: places,
   });
-  return text;
 }

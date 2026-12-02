@@ -61,6 +61,9 @@ const isQuote = (b: unknown): b is RawQuote => {
 
 const NOT_ENOUGH = "You don't hold enough of it to cover the gap.";
 const NO_ROUTE = "No swap route can sell it for USDC right now.";
+const BUSY = "The swap service is busy. Try again in a moment.";
+/** Jupiter turned the request away (its rate limit, or down): that says nothing about a route. */
+const turnedAway = (status: number) => status === 429 || status >= 500;
 
 /**
  * A quote that pays at least `short` USDC for at most `spendable` of the token. Exact-out first (the gap to the unit); where
@@ -92,11 +95,14 @@ export async function quoteSwap(
 
   const exact = await ask("ExactOut", input.short);
   if (exact.status === 200 && isQuote(exact.body)) return accept("ExactOut", exact.body);
+  if (turnedAway(exact.status)) throw new SwapRefused(BUSY);
+  if (input.estimate <= 0n) throw new SwapRefused(NO_ROUTE);
 
   let amount = (input.estimate * (100n + SWAP_RULES.headroomPct)) / 100n;
   for (let i = 0; i < SWAP_RULES.exactInTries; i++) {
     if (amount > input.spendable) throw new SwapRefused(NOT_ENOUGH);
     const answer = await ask("ExactIn", amount);
+    if (turnedAway(answer.status)) throw new SwapRefused(BUSY);
     if (answer.status !== 200 || !isQuote(answer.body)) throw new SwapRefused(NO_ROUTE);
     const least = BigInt(answer.body.otherAmountThreshold);
     if (least >= input.short) return accept("ExactIn", answer.body);

@@ -165,6 +165,20 @@ describe("the sheet's states", () => {
     });
   });
 
+  it("prepares the swap before asking the wallet, and a swap that can't be built pays nothing", () => {
+    const quoted = run(
+      { type: "loaded", report },
+      { type: "pick", mint: "sol" },
+      { type: "quoted", mint: "sol", quote },
+    );
+    const preparing = sheetReduce(quoted, { type: "step", step: "preparing" });
+    expect(preparing).toMatchObject({ step: "swapping", phase: "preparing" });
+    expect(sheetReduce(preparing, { type: "back" })).toBe(preparing);
+    expect(
+      sheetReduce(preparing, { type: "outcome", outcome: { kind: "failed", words: SWAP_FAILED } }),
+    ).toMatchObject({ step: "failed", words: SWAP_FAILED });
+  });
+
   it("returns to the quote when the Player declines, saying nothing was paid", () => {
     const approving = run(
       { type: "loaded", report },

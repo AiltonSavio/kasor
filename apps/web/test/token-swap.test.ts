@@ -95,6 +95,30 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     ).rejects.toThrow(new SwapRefused("Selling this much would move its price 6.2%: too much to pay with."));
   });
 
+  it.each([429, 503])(
+    "says the swap service is busy, never that no route exists, when Jupiter answers %s",
+    async (status) => {
+      const busy = { status, body: { error: "busy" } };
+      for (const answers of [[busy], [{ status: 400, body: noRoute }, busy]]) {
+        const jup = jupiter(...answers);
+        await expect(
+          quoteSwap(
+            { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
+            jup.get,
+          ),
+        ).rejects.toThrow(new SwapRefused("The swap service is busy. Try again in a moment."));
+      }
+    },
+  );
+
+  it("asks for no exact-in sale without an estimate of what the gap takes", async () => {
+    const jup = jupiter({ status: 400, body: noRoute });
+    await expect(
+      quoteSwap({ inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 0n }, jup.get),
+    ).rejects.toThrow(new SwapRefused("No swap route can sell it for USDC right now."));
+    expect(jup.asked).toHaveLength(1);
+  });
+
   it("says so when no route exists either way", async () => {
     const jup = jupiter({ status: 400, body: noRoute }, { status: 400, body: noRoute });
     await expect(

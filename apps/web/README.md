@@ -199,7 +199,7 @@ free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/
   **exact-in** from the verdict's estimate and 3% more, raised (three tries) until the least it pays covers the gap; the rest
   stays in the wallet as USDC.
 - 1% slippage. A quote that would spend more than the wallet can (SOL keeps 0.02) or moves the price more than 5% is refused,
-  with the reason beside the token.
+  with the reason beside the token. Jupiter turning a request away (429, 5xx) reads as busy, never as "no route".
 - Jupiter builds the swap's transaction; it is refused unless the Player is its only signer and pays its fee.
 
 Then two approvals (Ailton, 2026-12-02): the swap, and once it has confirmed, the Pack's own payment exactly as with USDC
