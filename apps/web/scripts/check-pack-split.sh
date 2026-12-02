@@ -6,14 +6,19 @@
 #   BASE_URL=http://localhost:3126 ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> [SHOT_DIR=<folder>] [MACHINE=pokemon_25] \
 #     scripts/check-pack-split.sh
 #
-# Needs: agent-browser; a dev server with the three PACK_SPLIT_* settings; Ana and Ben's throwaway devnet keys holding
+# Needs: agent-browser, solana-keygen and jq; a dev server with the three PACK_SPLIT_* settings; Ana and Ben's throwaway devnet keys holding
 # SOL and enough USDC for a two-answer question's answers. Their seeds go into each browser's demo wallet.
 set -euo pipefail
 : "${BASE_URL:?}" "${ANA_KEY_FILE:?}" "${BEN_KEY_FILE:?}"
 MACHINE=${MACHINE:-pokemon_25}
 SHOT_DIR=${SHOT_DIR:-$(mktemp -d)}
 mkdir -p "$SHOT_DIR"
-seed() { python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))[:32]))" "$1"; }
+stories_seen=$(node --input-type=module -e 'import { STORIES_SEEN } from "./scripts/cdp.mjs"; console.log(STORIES_SEEN)')
+cleanup() {
+  agent-browser --session ps-ana close >/dev/null 2>&1 || true
+  agent-browser --session ps-ben close >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 fail() {
   echo "FAILED: $1" >&2
   exit 1
@@ -22,21 +27,35 @@ fail() {
 open_as() { # session key-file url
   local b="agent-browser --session $1"
   $b set viewport 390 844 >/dev/null
-  $b open "$BASE_URL/" >/dev/null
-  $b eval "localStorage.setItem('card-margin:demo-wallet', '$(seed "$2")'); localStorage.setItem('card-margin:wallet','demo'); 'ok'" >/dev/null
+  $b open "$BASE_URL/offline.html" >/dev/null
+  python3 - "$2" "$stories_seen" <<'PYTHON' | $b eval --stdin >/dev/null
+import json, sys
+with open(sys.argv[1]) as key:
+    seed = json.dumps(json.load(key)[:32])
+print(f"localStorage.setItem('card-margin:demo-wallet', '{seed}');")
+print("localStorage.setItem('card-margin:wallet', 'demo');")
+print(sys.argv[2], "'ok'")
+PYTHON
   $b open "$3" >/dev/null
   $b wait 7000 >/dev/null
 }
-click_take() { # session
-  local b="agent-browser --session $1" ref
-  ref=$($b snapshot -i | grep -oE 'button "Take[^"]*" \[ref=e[0-9]+' | head -1 | grep -oE 'e[0-9]+$') ||
-    fail "$1 has no Take button: $($b snapshot -i | grep -oE 'button "[^"]*"' | head -5 | tr '\n' ' ')"
-  $b click "@$ref" >/dev/null
-}
-
 open_as ps-ana "$ANA_KEY_FILE" "$BASE_URL/packs/$MACHINE/split"
+agent-browser --session ps-ana wait --fn 'document.querySelector("button.split-take:not(:disabled)")?.textContent.trim().startsWith("Take ")' >/dev/null || {
+  agent-browser --session ps-ana screenshot "$SHOT_DIR/choose-unavailable.png" >/dev/null
+  agent-browser --session ps-ana get text main >&2
+  fail "Ana has no available Take action"
+}
 agent-browser --session ps-ana screenshot "$SHOT_DIR/1a.png" >/dev/null
-click_take ps-ana
+# A test must open its own split. Check the offer and press in the same browser task
+# so a list refresh cannot turn an Open into a Join between the check and the click.
+agent-browser --session ps-ana eval '(() => {
+  const take = document.querySelector("button.split-take");
+  if (!take || take.disabled || !take.textContent.trim().startsWith("Take ") ||
+      document.querySelector(".split-joining") || document.querySelectorAll(".split-answer:not(:disabled)").length !== 2)
+    throw new Error("Ana needs a fresh two-answer split");
+  take.click();
+  return "opened";
+})()' >/dev/null
 split=""
 for _ in $(seq 1 30); do
   url=$(agent-browser --session ps-ana get url | tail -1)
@@ -45,17 +64,30 @@ for _ in $(seq 1 30); do
 done
 [ -n "$split" ] || fail "Ana's take did not reach a split's page"
 echo "split: $split"
+agent-browser --session ps-ana wait ".split-seat.mine" >/dev/null
 agent-browser --session ps-ana screenshot --full "$SHOT_DIR/2a-filling.png" >/dev/null
 
+ana_address=$(solana-keygen pubkey "$ANA_KEY_FILE")
+curl -fsS "$BASE_URL/api/split/${split##*/}" |
+  jq -e --arg ana "$ana_address" '(.split.answers | length) == 2 and [.split.answers[].holder | select(. != null)] == [$ana]' >/dev/null ||
+  fail "Ben may join only the fresh split whose only holder is Ana"
 open_as ps-ben "$BEN_KEY_FILE" "$split"
-click_take ps-ben
+agent-browser --session ps-ben click 'button.split-seat[aria-label^="Take "]:not(:disabled)' >/dev/null
+verdict() {
+  agent-browser --session "$1" eval '(() => {
+    const skip = document.querySelector("button.rip3d-skip");
+    if (skip && !skip.disabled && skip.offsetWidth) skip.click();
+    return document.querySelector(".split-money-back, .split-result:not(.waiting) .split-verdict")?.textContent ?? "";
+  })()' --json |
+    jq -r '.data.result'
+}
 verdicts=""
 for _ in $(seq 1 60); do
-  a=$(agent-browser --session ps-ana get text body)
-  b=$(agent-browser --session ps-ben get text body)
-  case "$a$b" in *"did not go ahead"* | *"No Card came out"*) fail "the split ended with refunds" ;; esac
-  if [[ "$a" == *Yours* || "$a" == *"Not this time"* ]] && [[ "$b" == *Yours* || "$b" == *"Not this time"* ]]; then
-    verdicts="$(grep -oE 'Yours|Not this time' <<<"$a" | head -1) / $(grep -oE 'Yours|Not this time' <<<"$b" | head -1)"
+  a=$(verdict ps-ana)
+  b=$(verdict ps-ben)
+  case "$a$b" in *"didn't go ahead."* | *"No Card came out"*) fail "the split ended with refunds" ;; esac
+  if [ -n "$a" ] && [ -n "$b" ]; then
+    verdicts="$a / $b"
     break
   fi
   sleep 6
@@ -67,5 +99,3 @@ case "$verdicts" in
   "Yours / Not this time" | "Not this time / Yours") echo "passed: Ana $verdicts Ben; screenshots in $SHOT_DIR" ;;
   *) fail "both or neither won: $verdicts" ;;
 esac
-agent-browser --session ps-ana close >/dev/null 2>&1 || true
-agent-browser --session ps-ben close >/dev/null 2>&1 || true

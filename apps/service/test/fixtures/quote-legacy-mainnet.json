@@ -1,0 +1,52 @@
+{
+  "note": "Real mainnet capture, ticket 120 (ticket 90's read-only probe), 2026-12-02T21:20:37.542Z, slot 476717314: POST https://gacha.collectorcrypt.com/api/buyback for the legacy Token Metadata Card Ev4HXPM5... Nothing was signed or sent. `holder` is the Card's owner at that slot; `custody` names Card Margin's Custody PDA for the Card, which did not hold it.",
+  "holder": {
+    "request": {
+      "playerAddress": "CiFBLzCxsj7Y6R41SYZbqqmmNpXzo59NBZfwmyy48uFe",
+      "nftAddress": "Ev4HXPM5QFYCZKL2b2WAnQVjfnqYybxDbUU8oYvGeijR",
+      "sellerProgram": "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"
+    },
+    "status": 200,
+    "response": {
+      "success": true,
+      "memo": "cc-6b475cd4-1de5-4c75-99a4-289fc7aae943",
+      "refundAmount": 59500000,
+      "quote": {
+        "hash": "9EmHpK4tg8Ev84zAMG86xjsQHAcNGQij8zQ3cEMR3FaD",
+        "signature": "rETtzg3c7pSw6EcKVNfzR+4G7cAG9VYv7qVI59uH2iaEgVOyMpodfVCAbQ6mqpOwH4N8m1IhsQO8ktyqFr9GAQ==",
+        "ed25519Instruction": {
+          "programId": "Ed25519SigVerify111111111111111111111111111",
+          "keys": [],
+          "data": "AQAwAP//EAD//3AAIAD//+d71hNwnx/P2MtkMWPpufVol1UMbaqjUg49GQh2vvz+rETtzg3c7pSw6EcKVNfzR+4G7cAG9VYv7qVI59uH2iaEgVOyMpodfVCAbQ6mqpOwH4N8m1IhsQO8ktyqFr9GAXpkH+zbxSnn+StCS+ECVHJP8JVH4vvBDcOr4djxY7KO"
+        },
+        "quoteMarker": "13mB6K5m7YCZZkGgcabWPCSyu6UCi2zmuQ7nRGD2ihzm",
+        "quoteId": "9924323",
+        "price": "59500000",
+        "expiresAt": 1796247035,
+        "paymentMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "destinationOwner": "miDtj3vgdxVykHzRyFwyG8MXpvK8eQqamSLVdBr7WPt",
+        "ccProgram": "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF",
+        "memo": "cc-6b475cd4-1de5-4c75-99a4-289fc7aae943:buyback",
+        "standard": "nft",
+        "treasury": "D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk",
+        "rentVault": "HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk",
+        "memoProgram": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+        "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "computeUnitLimit": 500000,
+        "addressLookupTable": "HbtcHZ3GNcZrxQEMcPRPiT5Yhn7SXGY8Us7tUuF7vY6M"
+      }
+    }
+  },
+  "custody": {
+    "request": {
+      "playerAddress": "DxiNSWy7icd1V8GeR1WqCqenJbBh8VNVY3Vpd75tz5qt",
+      "nftAddress": "Ev4HXPM5QFYCZKL2b2WAnQVjfnqYybxDbUU8oYvGeijR",
+      "sellerProgram": "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"
+    },
+    "status": 403,
+    "response": {
+      "error": "This wallet does not hold the card",
+      "code": "NOT_OWNER"
+    }
+  }
+}

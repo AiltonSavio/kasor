@@ -33,8 +33,8 @@ import {
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   type TransactionSigner,
 } from "@solana/kit";
-import { decodeAddressLookupTable, fetchAddressLookupTable } from "@solana-program/address-lookup-table";
-import { checkPnftTable } from "./pnft-table";
+import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
+import { checkPnftTable, tableStateOf } from "./pnft-table";
 import { createRetryingRpc } from "./rpc-retry";
 
 export interface RawAccount {
@@ -173,25 +173,18 @@ export async function loadLookupTable(rpcUrl: string, table: Address): Promise<R
 }
 
 /**
- * Our own lookup table for programmable NFTs, loaded for use: checked first (it exists, has no authority, is not
- * deactivated, holds the program's own accounts), so a table anyone can change, such as Collector Crypt's, is refused at start.
+ * Our own lookup table for programmable NFTs, loaded for use: checked first (it exists, is a table the lookup table program
+ * owns, has no authority, is not deactivated, holds the program's own accounts), so a table anyone can change, such as
+ * Collector Crypt's, is refused at start.
  */
 export async function loadOurPnftTable(
   rpcUrl: string,
   table: Address,
   usdcMint: Address,
 ): Promise<Record<Address, Address[]>> {
-  const account = await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "finalized" });
-  const state = account.exists
-    ? (() => {
-        const { data } = decodeAddressLookupTable(account);
-        return {
-          addresses: [...data.addresses],
-          authority: data.authority.__option === "Some" ? data.authority.value : null,
-          deactivationSlot: data.deactivationSlot,
-        };
-      })()
-    : null;
+  const state = tableStateOf(
+    await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "finalized" }),
+  );
   await checkPnftTable(state, { usdcMint });
   return { [table]: state?.addresses ?? [] };
 }

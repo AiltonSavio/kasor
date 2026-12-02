@@ -7,8 +7,13 @@ import {
   getPnftLookupTableAddresses,
   type LookupTables,
 } from "@card-margin/sdk";
-import type { Address, Instruction, TransactionSigner } from "@solana/kit";
-import { getFreezeLookupTableInstruction } from "@solana-program/address-lookup-table";
+import type { Address, Instruction, MaybeEncodedAccount, TransactionSigner } from "@solana/kit";
+import {
+  ADDRESS_LOOKUP_TABLE_DISCRIMINATOR,
+  ADDRESS_LOOKUP_TABLE_PROGRAM_ADDRESS,
+  decodeAddressLookupTable,
+  getFreezeLookupTableInstruction,
+} from "@solana-program/address-lookup-table";
 
 /** What a lookup table holds on chain. `authority` is null once it was frozen; `deactivationSlot` is u64::MAX while active. */
 export interface TableState {
@@ -79,6 +84,27 @@ export async function createFrozenPnftLookupTable(input: {
     throw new TableError(`the table ${lookupTable} does not hold the planned addresses in order`);
   }
   return { table: lookupTable, addresses };
+}
+
+/**
+ * The configured table's account as a table, or null when it does not exist. An account that another program owns, or whose
+ * first byte does not say "initialized lookup table", is refused even when its bytes decode as one: the runtime resolves only
+ * a real table, so a look-alike would pass the checks below and then fail every transaction compiled against it.
+ */
+export function tableStateOf(account: MaybeEncodedAccount): TableState | null {
+  if (!account.exists) return null;
+  if (account.programAddress !== ADDRESS_LOOKUP_TABLE_PROGRAM_ADDRESS)
+    throw new TableError(
+      `PNFT_LOOKUP_TABLE is not owned by the Address Lookup Table program (owner ${account.programAddress})`,
+    );
+  const { data } = decodeAddressLookupTable(account);
+  if (data.discriminator !== ADDRESS_LOOKUP_TABLE_DISCRIMINATOR)
+    throw new TableError("PNFT_LOOKUP_TABLE is not an initialized lookup table");
+  return {
+    addresses: [...data.addresses],
+    authority: data.authority.__option === "Some" ? data.authority.value : null,
+    deactivationSlot: data.deactivationSlot,
+  };
 }
 
 /** The tables map the Attestor and the Bot give their builders. */

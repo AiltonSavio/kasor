@@ -257,11 +257,11 @@ async function drawThroughAttestor(w: World, legacy: "on" | "off" = "on") {
   return { ...outcome, bytes: new Uint8Array(getBase64Encoder().encode(outcome.transaction)).length };
 }
 
-function bot(w: World, quote: () => Promise<unknown>, sends: { size: number }[]) {
+function bot(w: World, quote: () => Promise<unknown>, sends: { size: number }[], withTable = true) {
   const logger = recordingLogger();
   const alerts: { event: string; text: string }[] = [];
   const settler = new SettleBot({
-    chain: svmChain(w.svm, w.lookupTables, sends, LEGACY_MINT),
+    chain: svmChain(w.svm, withTable ? w.lookupTables : {}, sends, LEGACY_MINT),
     cc: {
       buybackWindow: async () => ({ kind: "no-buyback" }),
       requestQuote: async () => ({ kind: "quote", quote: (await quote()) as never }),
@@ -280,7 +280,7 @@ function bot(w: World, quote: () => Promise<unknown>, sends: { size: number }[])
     now: () => Number(w.clock()),
     random: () => 0.5,
     settleState: memorySettleState(),
-    pnftLookupTable: true,
+    pnftLookupTable: withTable,
     postAlert: async (alert) => {
       alerts.push(alert);
     },
@@ -365,6 +365,39 @@ maybe("a legacy NFT Loan end to end on mainnet's Token Metadata and cc_buyback",
     expect(alerts.map((x) => x.event).filter((e) => e !== "unsettled-at-window-end")).toEqual([
       "forfeit-sent",
     ]);
+  });
+
+  it("without our lookup table, holds the forfeiture while a Quote covers the debt (its Settle does not fit), then forfeits in one packet for a Quote under it", async () => {
+    const w = await world();
+    const drawn = await drawThroughAttestor(w);
+    if (!drawn.ok) throw new Error(`the Attestor refused: ${drawn.reason}`);
+    const loan = decodeLoan(w.svm.getAccount(w.a.loan) as never).data;
+    const sends: { size: number }[] = [];
+    let price = 50n * USDC;
+    let nonce = 7004n;
+    const { settler, alerts } = bot(w, async () => w.quote(price, w.clock() + 600n, nonce++), sends, false);
+    await settler.tick();
+    w.setClock(loan.deadline + 3n);
+    await settler.tick();
+    expect(sends[0]?.size, "the Settle without our table").toBeGreaterThan(PACKET_LIMIT);
+    const at = forfeitStart(loan.windowEnd, loan.drawnAt);
+    w.setClock(at + 46n);
+    await settler.tick();
+    expect(w.svm.getAccount(w.a.loan).exists).toBe(true);
+    const events = () => alerts.map((x) => x.event);
+    expect(events()).toContain("forfeit-held-covering-quote");
+    expect(events()).not.toContain("forfeit-sent");
+
+    price = 30_299_999n;
+    // after the window, the Bot looks again every GRACE_RETRY_SECS (6 hours here)
+    w.setClock(at + 46n + 21_700n);
+    await settler.tick();
+    console.log(`legacy forfeiture by the Bot without our table: ${sends.at(-1)?.size} bytes`);
+    expect(sends.at(-1)?.size).toBeLessThanOrEqual(PACKET_LIMIT);
+    expect(w.svm.getAccount(w.a.loan).exists).toBe(false);
+    expect(w.tokenBalance(w.svm, await findPnftTokenAddress(w.treasury.address, LEGACY_MINT))).toBe(1n);
+    expect(events()).toContain("forfeit-sent");
+    expect(events().filter((e) => e === "pnft-not-configured")).toHaveLength(1);
   });
 
   it("refuses a frozen Card in Custody before anything is signed, and the Loan stays undrawn", async () => {

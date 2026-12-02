@@ -1,37 +1,13 @@
 // Ticket 77: what a split's page shows (2A while it fills and runs, 3A once the Card is decided), for the Player looking at it.
 import { describe, expect, it } from "vitest";
-import type { SplitSummary } from "../src/lib/packSplit/types";
-import { formatPrice, formatWait, splitCard, splitScreen } from "../src/lib/packSplit/view";
+import { formatPrice, formatWait, seatAction, splitCard, splitScreen } from "../src/lib/packSplit/view";
+import { BEN, gradeSplit, ME, NOW } from "./fixtures/pack-split";
 
-const NOW = 1_800_000_000;
-const ME = "Me11111111111111111111111111111111111111111";
-const BEN = "RghiLB3WWCoFfRZJwPLAvSQE1vD2zqhetAv24tDAidu";
 const CARD = "D2FypwuduvUKScphba31rfVgzfgBUNeLUeS32Ni81s69";
-
-function grade(over: Partial<SplitSummary> = {}): SplitSummary {
-  return {
-    address: "Split1111111111111111111111111111111111111",
-    id: "8",
-    state: "Open",
-    machine: "pokemon_25",
-    question: "grade",
-    title: "What grade?",
-    answers: [
-      { label: "PSA 10", price: "8900000", holder: ME, refunded: false },
-      { label: "PSA 9", price: "7480000", holder: BEN, refunded: false },
-      { label: "PSA 8 or lower", price: "2830000", refunded: false },
-      { label: "Not PSA", price: "5780000", refunded: false },
-    ],
-    joinDeadline: NOW + 1_320,
-    buyDeadline: NOW + 1_920,
-    decideDeadline: NOW + 90_000,
-    ...over,
-  };
-}
 
 describe("a split's page", () => {
   it("while filling: the seats with You, the others' short addresses and the free prices; 2 of 4 and 22m", () => {
-    expect(splitScreen(grade(), ME, NOW)).toEqual({
+    expect(splitScreen(gradeSplit(), ME, NOW)).toEqual({
       stage: "filling",
       title: "What grade?",
       taken: 2,
@@ -48,32 +24,51 @@ describe("a split's page", () => {
   });
 
   it("says, while it opens, when everyone is paid back if the Card cannot be decided", () => {
-    const split = grade({ state: "Paid" });
+    const split = gradeSplit({ state: "Paid" });
     expect(splitScreen(split, ME, NOW)).toMatchObject({ stage: "opening", paidBackBy: split.decideDeadline });
   });
 
   it("names the steps after it fills: buying, then opening", () => {
-    expect(splitScreen(grade({ state: "Full" }), ME, NOW).stage).toBe("buying");
-    expect(splitScreen(grade({ state: "Paid" }), ME, NOW).stage).toBe("opening");
+    expect(splitScreen(gradeSplit({ state: "Full" }), ME, NOW).stage).toBe("buying");
+    expect(splitScreen(gradeSplit({ state: "Paid" }), ME, NOW).stage).toBe("opening");
   });
 
   it("once decided: Yours for the holder of the true answer, lost for the others, decided for a visitor", () => {
-    const decided = grade({ state: "Closed", outcome: { card: CARD, answer: 0 } });
+    const decided = gradeSplit({ state: "Closed", outcome: { card: CARD, answer: 0 } });
     expect(splitScreen(decided, ME, NOW)).toMatchObject({ stage: "won", card: CARD, winner: 0 });
     expect(splitScreen(decided, BEN, NOW)).toMatchObject({ stage: "lost", card: CARD, winner: 0, mine: 1 });
     expect(splitScreen(decided, undefined, NOW)).toMatchObject({ stage: "decided", card: CARD, winner: 0 });
   });
 
   it("says the money came back when the split did not fill, was not bought, or no Card came", () => {
-    expect(splitScreen(grade({ joinDeadline: NOW - 1 }), ME, NOW).stage).toBe("refunding");
-    const refunded = grade({
+    expect(splitScreen(gradeSplit({ joinDeadline: NOW - 1 }), ME, NOW).stage).toBe("refunding");
+    const refunded = gradeSplit({
       state: "Refunding",
-      answers: grade().answers.map((a) => ({ ...a, refunded: true })),
+      answers: gradeSplit().answers.map((a) => ({ ...a, refunded: true })),
     });
     expect(splitScreen(refunded, ME, NOW).stage).toBe("refunded");
-    expect(splitScreen(grade({ state: "Closed" }), ME, NOW).stage).toBe("refunded");
-    expect(splitScreen(grade({ state: "Paid", decideDeadline: NOW - 1 }), ME, NOW).stage).toBe("reimbursing");
-    expect(splitScreen(grade({ state: "Reimbursed" }), ME, NOW).stage).toBe("reimbursed");
+    expect(splitScreen(gradeSplit({ state: "Closed" }), ME, NOW).stage).toBe("refunded");
+    expect(splitScreen(gradeSplit({ state: "Paid", decideDeadline: NOW - 1 }), ME, NOW).stage).toBe(
+      "reimbursing",
+    );
+    expect(splitScreen(gradeSplit({ state: "Reimbursed" }), ME, NOW).stage).toBe("reimbursed");
+  });
+});
+
+describe("what pressing a seat does while the split fills (ticket 109)", () => {
+  it("a free seat invites for its holder, takes for a visitor with a wallet, and connects one without", () => {
+    const filling = gradeSplit();
+    expect(seatAction(splitScreen(filling, ME, NOW), 2, true)).toBe("invite");
+    expect(seatAction(splitScreen(filling, undefined, NOW), 2, true)).toBe("take");
+    expect(seatAction(splitScreen(filling, undefined, NOW), 3, false)).toBe("connect");
+  });
+
+  it("a taken seat, and any seat once the split stops filling, does nothing", () => {
+    expect(seatAction(splitScreen(gradeSplit(), undefined, NOW), 1, true)).toBeUndefined();
+    expect(seatAction(splitScreen(gradeSplit({ state: "Full" }), undefined, NOW), 2, true)).toBeUndefined();
+    expect(
+      seatAction(splitScreen(gradeSplit({ joinDeadline: NOW - 1 }), undefined, NOW), 2, true),
+    ).toBeUndefined();
   });
 });
 

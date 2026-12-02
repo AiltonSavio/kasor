@@ -79,6 +79,7 @@ import homeOnePiece from "../../../../../test/fixtures/home/onepiece_50.json";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
+import { isSplitFixture, SplitFixture } from "./split-fixtures";
 
 const reveal: Reveal = {
   packType: "onepiece_50",
@@ -381,6 +382,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
+  if (isSplitFixture(name)) return <SplitFixture name={name} />;
   // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (the first category with
   // no scene), then a scene printed in it (Pokémon).
   if (name === "pouches") {
@@ -890,7 +892,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
               ? [{ label: "See your Card", onClick: () => {} }]
               : at === "lost"
                 ? [
-                    { label: "Repay with USDC ($15.76)", onClick: () => {} },
+                    { label: "Repay ($15.76)", onClick: () => {} },
                     { label: "Sell Card to repay", onClick: () => {} },
                     { label: "Not now", onClick: () => {}, link: true },
                   ]

@@ -146,7 +146,7 @@ describe("the wait on screen", () => {
           card={{ address: "So11111111111111111111111111111111111111112", name: "Shanks" }}
           plate="Long SOL · 3x · $15.61"
           actions={[
-            { label: "Repay with USDC ($16)", onClick: () => {} },
+            { label: "Repay ($16)", onClick: () => {} },
             { label: "Sell Card to repay", onClick: () => {}, destructive: true },
           ]}
         />,
