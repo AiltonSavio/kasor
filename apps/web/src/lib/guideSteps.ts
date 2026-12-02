@@ -28,7 +28,20 @@ export type GuideFigure =
   /** The Buyback Price's seal split into the Loan and what is left. */
   | { kind: "split"; price: string; loan: string; rest: string; fraction: number }
   /** A short timeline of three points. */
-  | { kind: "timeline"; points: [string, string, string] };
+  | { kind: "timeline"; points: [string, string, string] }
+  /** The Yes and No coins, their words engraved on them, a figure under each; a dimmed coin is the side that pays nothing. */
+  | { kind: "coins"; yes: GuideCoin; no: GuideCoin; caption?: string }
+  /** The Yes coin with the brass check: what was claimed. */
+  | { kind: "claim"; amount: string; caption: string }
+  /** A pack's pouch with one key per answer around it, the taken ones gold. */
+  | { kind: "seats"; price: number; category: string; taken: number; of: number; caption: string }
+  /** A Pack Split's question with its answers and their prices, the Player's one marked. */
+  | { kind: "answers"; question: string; answers: { label: string; price: string }[]; picked: number }
+  /** The sample Card with the true answer on its plaque. */
+  | { kind: "won"; caption: string };
+
+/** One coin of a prediction: the word on its face, an optional price under the word and a figure under the coin. */
+export type GuideCoin = { face: string; price?: string; under?: string; dim?: boolean };
 
 /** `detail`: the full sentence behind the step's (i), for a rule that must be stated whole somewhere the Player can read it. */
 export type GuideStep = { title: string; line?: string; detail?: string; figure: GuideFigure };

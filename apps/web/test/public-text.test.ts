@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMAIL_ON } from "../src/lib/emailOn";
+import { predictionSteps, splitSteps } from "../src/lib/featureStories";
 import { GUIDE_STEPS } from "../src/lib/guideSteps";
 import { RISKS } from "../src/lib/risks";
 import { MAINNET_RISKS, mainnetTerms, type TermsNames } from "../src/lib/termsText";
@@ -22,6 +23,8 @@ describe("nothing a Player can read says whether a lawyer has checked it", () =>
     "the mainnet Risks": MAINNET_RISKS(names).join("\n"),
     "the devnet risk statements": JSON.stringify(RISKS),
     "the first-time guide": JSON.stringify(GUIDE_STEPS),
+    "the Predictions story": JSON.stringify(predictionSteps()),
+    "the Pack Split story": JSON.stringify(splitSteps()),
   };
   for (const [where, text] of Object.entries(texts)) {
     it(`${where}`, () => {
@@ -41,6 +44,8 @@ describe("nothing a Player can read says the program is unaudited", () => {
     "the mainnet Risks": MAINNET_RISKS(names).join("\n"),
     "the devnet risk statements": JSON.stringify(RISKS),
     "the first-time guide": JSON.stringify(GUIDE_STEPS),
+    "the Predictions story": JSON.stringify(predictionSteps()),
+    "the Pack Split story": JSON.stringify(splitSteps()),
   };
   for (const [where, text] of Object.entries(texts)) {
     it(`${where}`, () => {
@@ -71,6 +76,8 @@ describe("nothing a Player can read describes an email the app does not take", (
       "the mainnet Risks": MAINNET_RISKS(names).join("\n"),
       "the devnet risk statements": JSON.stringify(RISKS),
       "the first-time guide": JSON.stringify(GUIDE_STEPS),
+      "the Predictions story": JSON.stringify(predictionSteps()),
+      "the Pack Split story": JSON.stringify(splitSteps()),
     }),
   )("%s", (_where, text) => {
     if (EMAIL_ON) return;

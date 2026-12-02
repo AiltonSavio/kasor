@@ -8289,8 +8289,220 @@ dialog.story::backdrop {
   margin-left: calc(var(--node) * -0.08);
 }
 
+/* ---- the Predictions story (ticket 104, cover C1): the Yes and No coins, their words engraved on blank enamel by code ---- */
+.g-coins,
+.g-claim,
+.g-seats,
+.g-answers {
+  position: relative;
+}
+
+.g-coin-pair {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.g-coin {
+  --coin: min(calc(var(--fig-h) * 0.52), 42vw, 220px);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+/* the No coin stands a little behind the Yes, as on the cover */
+.g-coin-pair .g-coin-no {
+  --coin: min(calc(var(--fig-h) * 0.46), 37vw, 196px);
+  margin-left: calc(var(--coin) * -0.12);
+}
+
+.g-coin-face {
+  position: relative;
+  display: block;
+  width: var(--coin);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.55));
+}
+
+.g-coin-yes .g-coin-face {
+  z-index: 1;
+}
+
+.g-coin-art,
+.g-coin-text {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-coin-word {
+  font-family: var(--font-display);
+  font-size: 30px;
+  text-transform: uppercase;
+  fill: #f0d28f;
+  stroke: #5a3c0c;
+  stroke-width: 0.6px;
+  paint-order: stroke;
+}
+
+.g-coin-price {
+  font-size: 17px;
+  font-weight: 800;
+  fill: var(--ivory);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the side that pays nothing: the coin goes dull */
+.g-coin.dim .g-coin-face {
+  filter: grayscale(0.7) brightness(0.5) drop-shadow(0 12px 18px rgb(0 0 0 / 0.55));
+}
+
+.g-coin-under {
+  color: var(--ivory);
+  font-size: clamp(19px, 5.6vw, 23px);
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.g-coin.dim .g-coin-under {
+  color: var(--steel);
+}
+
+/* the claimed coin carries the brass check at its shoulder, as the Card carries its Buyback Price seal */
+.g-claim .g-coin {
+  --coin: min(calc(var(--fig-h) * 0.5), 46vw, 220px);
+}
+
+.g-claim .g-check {
+  position: absolute;
+  top: -2%;
+  right: -10%;
+  width: 34%;
+  height: auto;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.55));
+}
+
+/* ---- the Pack Split story (ticket 104, cover C4): Kasor's pouch with one key per answer, the taken keys gold ---- */
+.g-seats-stage {
+  --pack-h: calc(var(--fig-h) * 0.74);
+  --key: min(calc(var(--fig-h) * 0.3), 26vw);
+  position: relative;
+  width: min(100%, calc(var(--pack-h) * 0.6 + var(--key) * 1.7));
+  height: var(--pack-h);
+}
+
+.g-seats-pack {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: auto;
+  height: 100%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.55));
+  -webkit-box-reflect: below 2px linear-gradient(transparent 82%, rgb(255 255 255 / 0.2));
+}
+
+.g-key {
+  position: absolute;
+  z-index: 1;
+  width: var(--key);
+  filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.6));
+}
+
+.g-key.gold {
+  filter: drop-shadow(0 0 12px rgb(255 190 90 / 0.55)) drop-shadow(0 8px 10px rgb(0 0 0 / 0.5));
+}
+
+/* two keys at each side of the pack, standing with their bows up, as on the cover */
+.g-key-1 {
+  left: 0;
+  bottom: 12%;
+  transform: rotate(52deg);
+}
+
+.g-key-2 {
+  left: 0;
+  top: 30%;
+  transform: rotate(52deg);
+}
+
+.g-key-3 {
+  right: 0;
+  top: 30%;
+  transform: scaleX(-1) rotate(52deg);
+}
+
+.g-key-4 {
+  right: 0;
+  bottom: 12%;
+  transform: scaleX(-1) rotate(52deg);
+}
+
+/* the question and its answers engraved in rows, brass rules between them; the Player's answer in a gold frame with its key */
+.g-question {
+  margin: 0 0 calc(var(--fig-h) * 0.05);
+  color: var(--ice);
+  font-family: var(--font-display);
+  font-size: clamp(28px, 8.6vw, 36px);
+  line-height: 1.1;
+}
+
+.g-answer-list {
+  display: grid;
+  width: min(100%, 340px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ivory);
+  font-size: clamp(18px, 5.4vw, 21px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.g-answer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: clamp(44px, calc(var(--fig-h) * 0.13), 58px);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.g-answer + .g-answer:not(.picked) {
+  box-shadow: inset 0 1px 0 rgb(201 162 90 / 0.35);
+}
+
+.g-answer.picked {
+  border-color: var(--brass);
+  background: rgb(201 162 90 / 0.1);
+}
+
+.g-answer.picked + .g-answer {
+  box-shadow: none;
+}
+
+.g-answer-label {
+  flex: 1;
+  text-align: left;
+}
+
+.g-answer-list strong {
+  font-weight: 800;
+}
+
+.g-answer-key {
+  width: 46px;
+  margin-left: -4px;
+  filter: drop-shadow(0 0 8px rgb(255 190 90 / 0.5));
+}
+
 /* the floor under each object: a soft cool glow where the beam lands */
-:is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
+:is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline, .g-coins, .g-claim, .g-seats)::after {
   content: "";
   position: absolute;
   z-index: -1;

@@ -29,9 +29,9 @@ import {
   type StoryId,
   sidewaysMove,
 } from "@/lib/guideState";
-import type { GuideFigure } from "@/lib/guideSteps";
-import { storySteps } from "@/lib/guideStories";
-import { packInkFor } from "@/lib/packArt";
+import type { GuideCoin, GuideFigure } from "@/lib/guideSteps";
+import { storySteps, storyToOffer } from "@/lib/guideStories";
+import { packArtFor, packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
@@ -39,6 +39,7 @@ import { useLoanLimits } from "@/lib/useLoanLimits";
 import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
+import { PackFace } from "./PackArt";
 import { useFullScreenFlow } from "./useNav";
 
 type GuideApi = {
@@ -64,6 +65,10 @@ const TORN_PACK = "/guide/pack-torn.webp";
 const SEAL = "/guide/seal.webp";
 const K_SEAL = "/guide/seal-k.webp";
 const NODE = "/guide/node.webp";
+const COIN = { yes: "/guide/coin-yes.webp", no: "/guide/coin-no.webp" };
+const KEY = { gold: "/guide/key-gold.webp", brass: "/guide/key-brass.webp" };
+/** The sample pack of the Pack Split story: the $25 Pokémon pouch. */
+const SPLIT_POUCH = packArtFor({ name: "", price: 25, category: "Pokémon" });
 
 /** The art each step shows: the next step's is fetched while this one is read. */
 const ART: Record<GuideFigure["kind"], string[]> = {
@@ -73,6 +78,11 @@ const ART: Record<GuideFigure["kind"], string[]> = {
   repay: [SLAB, SEAL],
   split: [K_SEAL],
   timeline: [NODE],
+  coins: [COIN.yes, COIN.no],
+  claim: [COIN.yes, SEAL],
+  seats: [SPLIT_POUCH, KEY.gold, KEY.brass],
+  answers: [KEY.gold],
+  won: [SLAB, SEAL],
 };
 
 /** The sample Card in its slab, on the vault's floor; marked Example where it could read as the Player's own. */
@@ -114,6 +124,44 @@ function TornPackFace({ price }: { price: number }) {
         {formatPrice(price)}
       </text>
     </svg>
+  );
+}
+
+/** A brass check seal: what is done. */
+function Check() {
+  return (
+    <span className="g-check" aria-hidden="true">
+      {/* biome-ignore lint/performance/noImgElement: static seal art */}
+      <img src={SEAL} alt="" draggable={false} />
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M6 12.5l4 4L18 8" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+/** A Yes or No coin with its word (and a price) engraved on its blank enamel face by code, and a figure under it. */
+function Coin({ side, coin, children }: { side: "yes" | "no"; coin: GuideCoin; children?: ReactNode }) {
+  const said = coin.price ? `${coin.face} ${coin.price}` : coin.face;
+  return (
+    <span className={`g-coin g-coin-${side}${coin.dim ? " dim" : ""}`}>
+      <span className="g-coin-face" role="img" aria-label={said}>
+        {/* biome-ignore lint/performance/noImgElement: static coin art */}
+        <img className="g-coin-art" src={COIN[side]} alt="" draggable={false} />
+        <svg className="g-coin-text" viewBox="0 0 100 100" aria-hidden="true">
+          <text x="50" y={coin.price ? 50 : 61} textAnchor="middle" className="g-coin-word">
+            {coin.face}
+          </text>
+          {coin.price ? (
+            <text x="50" y="72" textAnchor="middle" className="g-coin-price">
+              {coin.price}
+            </text>
+          ) : null}
+        </svg>
+        {children}
+      </span>
+      {coin.under ? <span className="g-coin-under">{coin.under}</span> : null}
+    </span>
   );
 }
 
@@ -191,13 +239,7 @@ function Figure({ figure }: { figure: GuideFigure }) {
         <div className="story-fig g-repay">
           <Slab example>
             <span className="g-plaque">
-              <span className="g-check" aria-hidden="true">
-                {/* biome-ignore lint/performance/noImgElement: static seal art */}
-                <img src={SEAL} alt="" draggable={false} />
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M6 12.5l4 4L18 8" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
-                </svg>
-              </span>
+              <Check />
               {figure.caption}
             </span>
           </Slab>
@@ -241,6 +283,82 @@ function Figure({ figure }: { figure: GuideFigure }) {
             </li>
           ))}
         </ol>
+      );
+    case "coins":
+      return (
+        <div className="story-fig g-coins">
+          <div className="g-coin-pair">
+            <Coin side="yes" coin={figure.yes} />
+            <Coin side="no" coin={figure.no} />
+          </div>
+          {figure.caption ? <p className="g-caption">{figure.caption}</p> : null}
+        </div>
+      );
+    case "claim":
+      return (
+        <div className="story-fig g-claim">
+          <Coin side="yes" coin={{ face: "Yes" }}>
+            <Check />
+          </Coin>
+          <p className="g-big g-paid">
+            {figure.amount}
+            <span className="g-big-label">{figure.caption}</span>
+          </p>
+        </div>
+      );
+    case "seats":
+      return (
+        <div className="story-fig g-seats">
+          <div className="g-seats-stage">
+            <PackFace
+              className="g-seats-pack"
+              src={SPLIT_POUCH}
+              price={figure.price}
+              category={figure.category}
+            />
+            {Array.from({ length: figure.of }, (_, i) => (
+              // biome-ignore lint/performance/noImgElement: static key art
+              <img
+                // biome-ignore lint/suspicious/noArrayIndexKey: the keys are places around the pack, fixed in number
+                key={i}
+                className={`g-key g-key-${i + 1}${i < figure.taken ? " gold" : ""}`}
+                src={i < figure.taken ? KEY.gold : KEY.brass}
+                alt=""
+                draggable={false}
+              />
+            ))}
+          </div>
+          <p className="g-caption">{figure.caption}</p>
+        </div>
+      );
+    case "answers":
+      return (
+        <div className="story-fig g-answers">
+          <p className="g-question">{figure.question}</p>
+          <ul className="g-answer-list">
+            {figure.answers.map((a, i) => (
+              <li key={a.label} className={i === figure.picked ? "g-answer picked" : "g-answer"}>
+                {i === figure.picked ? (
+                  // biome-ignore lint/performance/noImgElement: static key art
+                  <img className="g-answer-key" src={KEY.gold} alt="Your answer:" draggable={false} />
+                ) : null}
+                <span className="g-answer-label">{a.label}</span>
+                <strong>{a.price}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    case "won":
+      return (
+        <div className="story-fig g-repay g-won">
+          <Slab example>
+            <span className="g-plaque">
+              <Check />
+              {figure.caption}
+            </span>
+          </Slab>
+        </div>
       );
   }
 }
@@ -427,7 +545,10 @@ export function GuideStory({
   );
 }
 
-/** Mounted once in the layout: opens a story from "How it works", and the Borrow story before a first purchase. */
+/**
+ * Mounted once in the layout: opens a story from "How it works", the Borrow story before a first purchase, and the Predictions
+ * and Pack Split stories the first time their screens are opened.
+ */
 export function GuideProvider({ children }: { children: ReactNode }) {
   // each story's first-time offer is remembered on its own
   const guides = useRef<Partial<Record<StoryId, ReturnType<typeof createGuide>>>>({});
@@ -476,6 +597,12 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 
   // The browser's Back (or any move to another page) while the guide is open for a purchase cancels it.
   const pathname = usePathname();
+  // The first time the Player opens Predictions or Pack Split, that feature's story is offered once (ticket 104).
+  useEffect(() => {
+    if (open) return;
+    const offer = storyToOffer(pathname, (id) => !guideFor(id).shouldShow());
+    if (offer) void show(offer, false);
+  }, [pathname, open, guideFor, show]);
   const openedAt = useRef(pathname);
   useEffect(() => {
     if (!open) {

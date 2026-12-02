@@ -241,6 +241,51 @@
       "name": "guide-6",
       "path": "/dev/guide/6",
       "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-predictions-1",
+      "path": "/dev/guide/predictions/1",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-predictions-2",
+      "path": "/dev/guide/predictions/2",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-predictions-3",
+      "path": "/dev/guide/predictions/3",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-predictions-4",
+      "path": "/dev/guide/predictions/4",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-1",
+      "path": "/dev/guide/split/1",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-2",
+      "path": "/dev/guide/split/2",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-3",
+      "path": "/dev/guide/split/3",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-4",
+      "path": "/dev/guide/split/4",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-5",
+      "path": "/dev/guide/split/5",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
     }
   ]
 }
