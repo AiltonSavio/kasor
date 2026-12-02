@@ -39,9 +39,12 @@ async function create(op: Operator, args: string[]) {
   if (kind !== "volume" && kind !== "count") throw new Error(USAGE);
   const template: Template = { kind, day: a, threshold: Number(b) };
   const plan = planCreate(template, await chainNow(op), nowSeconds(), qa === undefined ? {} : { qaMinutes: Number(qa) });
-  console.error(`Opening "${plan.title}" for ${(plan.durationSecs / 3600).toFixed(2)} h with ${seed} USDC.`);
-  const result = await createMarket(op, { ...plan, seed, minSecs: qa === undefined ? undefined : 600 });
-  console.log(JSON.stringify({ network: op.network, action: "create", title: plan.title, ...result }));
+  console.error(
+    `Opening "${plan.title}" for ${(plan.durationSecs / 3600).toFixed(2)} h with ${seed} USDC; the list shows "${plan.short}" under ${plan.category}.`,
+  );
+  const { title, durationSecs, short, category } = plan;
+  const result = await createMarket(op, { title, durationSecs, seed, minSecs: qa === undefined ? undefined : 600 });
+  console.log(JSON.stringify({ network: op.network, action: "create", title, short, category, ...result }));
 }
 
 /** The chain's clock at the finalized slot, so a market is never resolved on data that could still change. */

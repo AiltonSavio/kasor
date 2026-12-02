@@ -1,5 +1,5 @@
 import lengths from "./lengths.json";
-import { buildTitle, closesAt, parseTitle, type Template } from "./rules";
+import { buildTitle, closesAt, parseTitle, type Template, templateDisplay } from "./rules";
 
 /** How long after a market's data is complete the chain clock must read before the answer is signed, so every read is finalized. */
 export const RESOLVE_MARGIN_SECS = 120;
@@ -9,7 +9,7 @@ const MAX_CLOCK_SKEW_SECS = 60;
 /**
  * `now` is the chain's clock; `laptopNow` is the clock the SDK will date the market's end by.
  * `qaMinutes` opens a short market to test resolving: only for data that is already complete, so its answer cannot move.
- * The program takes a market of 10 minutes or more (it refuses 5).
+ * The program takes a market of 10 minutes or more (it refuses 5). The plan names the short title and category the list shows.
  */
 export function planCreate(t: Template, now: number, laptopNow: number, opts: { qaMinutes?: number } = {}) {
   if (Math.abs(laptopNow - now) > MAX_CLOCK_SKEW_SECS)
@@ -19,14 +19,18 @@ export function planCreate(t: Template, now: number, laptopNow: number, opts: { 
   if (opts.qaMinutes !== undefined) {
     if (closesAt(t) > now) throw new Error("A QA market needs data that is already complete.");
     if (!(opts.qaMinutes >= 10)) throw new Error("A QA market lasts at least 10 minutes.");
-    return { title: buildTitle(t), durationSecs: Math.round(opts.qaMinutes * 60) };
+    return {
+      title: buildTitle(t),
+      durationSecs: Math.round(opts.qaMinutes * 60),
+      ...templateDisplay(t, now),
+    };
   }
   const durationSecs = closesAt(t) - now;
   if (durationSecs < lengths.minSecs || durationSecs > lengths.templateMaxSecs)
     throw new Error(
       `The data is complete in ${(durationSecs / 3600).toFixed(1)} hours; a market lasts 12 to 24 hours.`,
     );
-  return { title: buildTitle(t), durationSecs };
+  return { title: buildTitle(t), durationSecs, ...templateDisplay(t, now) };
 }
 
 type Due = { title: string; end: number; winner: number };

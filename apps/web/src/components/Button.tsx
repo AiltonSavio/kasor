@@ -10,7 +10,8 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
  * - `secondary`: a second action beside or under it (Copy address, Done). Flat charcoal, ivory label.
  * - `quiet`: a way out or a small choice (Keep it, Disconnect, Skip). Brass words, no box.
  * - `destructive`: the one that costs the Player the Card (Give up the Card). Oxblood fill, soft red-ivory label.
- * - `up` and `down`: a Long or Short trade. The two position colours, flat, with no other use.
+ * - `up` and `down`: a Long or Short trade, or Yes and No. The two position colours, flat; at `small` size, a side's key in a
+ *   list (Yes and No on a market card): the colour as words and edge over a tint.
  *
  * Sizes: `default` is 56 px high (the primary is 64), `compact` 48 px (a second choice under a primary), `small` 40 px with a 44 px tap target, `chip` a 40 px control of a
  * row (the category chips, the header's Your Cards and wallet), `text` a line of words that sits inside a sentence's row.

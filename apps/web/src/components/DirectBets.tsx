@@ -96,18 +96,12 @@ export function DirectBets({
       )}
     </>
   );
-  if (balance === 0n)
-    return (
-      <p className="muted" role="status">
-        You have no USDC to bet with.
-      </p>
-    );
-  if (balance !== undefined && balance < MIN_DIRECT)
-    return (
-      <p className="muted" role="status">
-        You need at least {formatUsdc(MIN_DIRECT)} in USDC to bet. You have {formatUsdc(balance)}.
-      </p>
-    );
+  const refusal =
+    balance === 0n
+      ? "You have no USDC to bet with."
+      : balance !== undefined && balance < MIN_DIRECT
+        ? `You need at least ${formatUsdc(MIN_DIRECT)} in USDC to bet. You have ${formatUsdc(balance)}.`
+        : undefined;
   return (
     <>
       {done?.signature && (
@@ -134,6 +128,7 @@ export function DirectBets({
         amountArea={amountArea}
         busy={busy}
         disabled={busy || !inRange}
+        refusal={refusal}
         connect={connect}
         onBuy={async (pick) => {
           if (!onBet || !inRange || typed === undefined) return;
