@@ -11,7 +11,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "predict") return betPath({ card: "fixture", loanNumber: 1n });
   // the other groups show a Card's screen in one of its states
   if (group !== "screens") return cardPath("fixture");
-  if (name.startsWith("pack-page")) return packPath("fixture");
+  if (name.startsWith("pack-page") || name.startsWith("token-pay")) return packPath("fixture");
   if (name === "packs-share") return HOME;
   if (name.startsWith("direct-bets")) return PREDICTIONS;
   if (name.startsWith("market")) return marketPath("fixture");

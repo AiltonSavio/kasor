@@ -1,0 +1,160 @@
+import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
+import { definitelyNotLanded, NotSent } from "./chain";
+import { DECLINED, phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
+import type { SwapQuote } from "./tokenSwap";
+
+/** What the Player reads when the swap is known not to have landed: nothing moved, so nothing was paid for the Pack. */
+export const SWAP_FAILED =
+  "The swap did not go through. Nothing was paid and your tokens are still in your wallet.";
+/** What the Player reads when the swap may have landed: no Pack is paid for until they look. */
+export const SWAP_UNKNOWN =
+  "We could not confirm the swap yet. No pack was bought. Check your USDC before trying again.";
+
+export type SwapOutcome =
+  | { kind: "swapped"; signature: string }
+  | { kind: "declined" }
+  | { kind: "failed"; words: string }
+  | { kind: "unknown"; words: string };
+
+/**
+ * The first of two approvals: the Player signs the swap into USDC, and only once it has confirmed is the Pack paid for, through
+ * the same rip as with USDC already held (the second approval). A swap that failed, expired or may have landed never leads to
+ * the Pack payment.
+ */
+export async function swapThenRip(
+  swap: { transaction: Uint8Array; lastValidBlockHeight: bigint },
+  deps: {
+    sign: (transaction: Uint8Array) => Promise<Uint8Array>;
+    send: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
+    rip: () => Promise<unknown>;
+    onStep?: (step: "approving" | "confirming") => void;
+  },
+): Promise<SwapOutcome> {
+  deps.onStep?.("approving");
+  let signed: Uint8Array;
+  try {
+    signed = await deps.sign(swap.transaction);
+  } catch (error) {
+    if (walletDeclined(error)) return { kind: "declined" };
+    return { kind: "failed", words: phoneWalletFailureWords(error) ?? SWAP_FAILED };
+  }
+  deps.onStep?.("confirming");
+  let signature: string;
+  try {
+    signature = await deps.send(signed, swap.lastValidBlockHeight);
+  } catch (error) {
+    if (error instanceof NotSent || definitelyNotLanded(error)) return { kind: "failed", words: SWAP_FAILED };
+    return { kind: "unknown", words: SWAP_UNKNOWN };
+  }
+  await deps.rip();
+  return { kind: "swapped", signature };
+}
+
+/** The sheet, from the wallet's verdicts to the swap's outcome. "done": the swap landed and the rip takes over. */
+export type SheetState =
+  | { step: "loading" }
+  | { step: "error"; words: string }
+  | { step: "list"; report: VerdictsReport; refused?: { mint: string; words: string } }
+  | { step: "quoting"; report: VerdictsReport; token: TokenVerdict }
+  | { step: "quote"; report: VerdictsReport; token: TokenVerdict; quote: SwapQuote; note?: string }
+  | {
+      step: "swapping";
+      report: VerdictsReport;
+      token: TokenVerdict;
+      quote: SwapQuote;
+      phase: "approving" | "confirming";
+    }
+  | { step: "failed"; report: VerdictsReport; token: TokenVerdict; words: string }
+  | { step: "unknown"; words: string }
+  | { step: "done" };
+
+export type SheetEvent =
+  | { type: "open" }
+  | { type: "loaded"; report: VerdictsReport }
+  | { type: "unreadable"; words: string }
+  | { type: "pick"; mint: string }
+  | { type: "quoted"; mint: string; quote: SwapQuote }
+  | { type: "refused"; mint: string; words: string }
+  | { type: "back" }
+  | { type: "step"; step: "approving" | "confirming" }
+  | { type: "outcome"; outcome: SwapOutcome };
+
+export const INITIAL_SHEET: SheetState = { step: "loading" };
+
+const DECLINED_SWAP = `${DECLINED.replace(/\.$/, "")}. Nothing was paid.`;
+
+export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
+  switch (event.type) {
+    case "open":
+      return state.step === "swapping" ? state : INITIAL_SHEET;
+    case "loaded":
+      return state.step === "loading" ? { step: "list", report: event.report } : state;
+    case "unreadable":
+      return state.step === "loading" ? { step: "error", words: event.words } : state;
+    case "pick": {
+      if (state.step !== "list" && state.step !== "quote") return state;
+      const token = state.report.tokens.find((t) => t.mint === event.mint);
+      if (!token || token.verdict === "cant-pay") return state;
+      return { step: "quoting", report: state.report, token };
+    }
+    case "quoted":
+      return state.step === "quoting" && state.token.mint === event.mint
+        ? { step: "quote", report: state.report, token: state.token, quote: event.quote }
+        : state;
+    case "refused":
+      return state.step === "quoting" && state.token.mint === event.mint
+        ? { step: "list", report: state.report, refused: { mint: event.mint, words: event.words } }
+        : state;
+    case "back":
+      return state.step === "quote" || state.step === "quoting" || state.step === "failed"
+        ? { step: "list", report: state.report }
+        : state;
+    case "step":
+      if (state.step === "quote" || state.step === "swapping")
+        return {
+          step: "swapping",
+          report: state.report,
+          token: state.token,
+          quote: state.quote,
+          phase: event.step,
+        };
+      return state;
+    case "outcome": {
+      if (state.step !== "swapping") return state;
+      const { outcome } = event;
+      if (outcome.kind === "swapped") return { step: "done" };
+      if (outcome.kind === "unknown") return { step: "unknown", words: outcome.words };
+      if (outcome.kind === "declined")
+        return {
+          step: "quote",
+          report: state.report,
+          token: state.token,
+          quote: state.quote,
+          note: DECLINED_SWAP,
+        };
+      return { step: "failed", report: state.report, token: state.token, words: outcome.words };
+    }
+  }
+}
+
+/**
+ * A token amount in base units as the sheet shows it: two decimals from 1 up ("2,550.76"), four significant digits below
+ * ("0.1706"). "up" for the most the Player may spend, "down" for the least they receive, so the words never promise better.
+ */
+export function formatTokenAmount(units: bigint, decimals: number, round: "up" | "down"): string {
+  const one = 10n ** BigInt(decimals);
+  const digits = units.toString().padStart(decimals, "0");
+  const kept = units >= one ? 2 : digits.search(/[1-9]/) - (digits.length - decimals) + 4;
+  const drop = decimals - kept;
+  let scaled = units;
+  if (drop > 0) {
+    const unit = 10n ** BigInt(drop);
+    scaled = units / unit + (round === "up" && units % unit !== 0n ? 1n : 0n);
+  }
+  const places = Math.min(kept, decimals);
+  const text = (Number(scaled) / 10 ** places).toLocaleString("en-US", {
+    minimumFractionDigits: units >= one ? places : 0,
+    maximumFractionDigits: places,
+  });
+  return text;
+}

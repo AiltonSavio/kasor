@@ -79,6 +79,11 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
     });
   });
 
+  it("gives what she owes in reais too: R$ 112,92", async () => {
+    const { report } = await anaReport();
+    expect(report.dueLocal).toBe("R$\u00a0112,92");
+  });
+
   it("lists every token she holds with a value, those that can pay first and the largest first", async () => {
     const { report } = await anaReport();
     expect(report.tokens.map((t) => [t.symbol, t.verdict])).toEqual([

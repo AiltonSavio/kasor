@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fiatCode, localMoney, shortOf } from "@/lib/localMoney";
+import { fiatCode, localMoney, playerCurrency, shortOf } from "@/lib/localMoney";
 import recorded from "./fixtures/coingecko/keyless-simple-price.json";
 
 // CoinGecko's recorded USDC prices (2026-12-02): $0.999575, R$5.59, €0.920938, ¥160.68 per USDC.
@@ -38,4 +38,26 @@ describe("money in the Player's own currency", () => {
     expect(fiatCode("xyz")).toBeUndefined();
     expect(fiatCode(null)).toBeUndefined();
   });
+});
+
+describe("playerCurrency: the currency a Player's browser language points to", () => {
+  it.each([
+    ["pt-BR", "brl"],
+    ["en-US", "usd"],
+    ["de-DE", "eur"],
+    ["fr", "eur"],
+    ["en", "usd"],
+    ["id-ID", "idr"],
+    ["en-PH", "php"],
+    ["ja", "jpy"],
+  ])("%s pays in %s", (locale, currency) => {
+    expect(playerCurrency(locale)).toBe(currency);
+  });
+
+  it.each([["es-VE"], ["zz"], [""], ["not a locale!"]])(
+    "falls back to dollars for %j, a place CoinGecko has no price in or no place at all",
+    (locale) => {
+      expect(playerCurrency(locale)).toBe("usd");
+    },
+  );
 });

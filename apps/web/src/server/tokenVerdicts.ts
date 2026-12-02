@@ -63,6 +63,8 @@ export type VerdictsReport = {
   short: string;
   /** The gap in the Player's currency. */
   gap: string;
+  /** The whole amount due in the Player's currency: a Pack's price, a Loan's debt. */
+  dueLocal: string;
   currency: string;
   tokens: TokenVerdict[];
   /** Tokens held but not priced: past the first 90. */
@@ -134,13 +136,15 @@ export async function readVerdicts(
   ]);
   const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
   const short = shortOf(request.due, usdc);
-  const gapUsd = (Number(short) / 1e6) * price.usd;
+  const usdOf = (units: bigint) => (Number(units) / 1e6) * price.usd;
+  const gapUsd = usdOf(short);
   const report = {
     wallet: request.wallet,
     due: request.due.toString(),
     usdcHeld: usdc.toString(),
     short: short.toString(),
     gap: money(gapUsd),
+    dueLocal: money(usdOf(request.due)),
     currency: request.currency,
     notListed,
     attribution: ATTRIBUTION,

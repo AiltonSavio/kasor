@@ -10746,3 +10746,95 @@ body.borrow-arrived .card-wait .card-wait-card {
   font-weight: 800;
   line-height: 1;
 }
+
+/* Pay with another token (ticket 112): the wallet's tokens as rows, each with its value, CoinGecko's verdict and the reason */
+.token-pay {
+  display: grid;
+  gap: 12px;
+}
+
+.tp-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tp-row.off {
+  cursor: default;
+  color: var(--muted);
+}
+
+.tp-row:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.tp-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tp-symbol {
+  font-weight: 800;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.tp-value {
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-verdict {
+  align-self: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tp-verdict.can-pay {
+  color: var(--profit);
+}
+
+.tp-verdict.thin-market {
+  color: var(--brass-pale);
+}
+
+.tp-verdict.cant-pay {
+  color: var(--muted);
+}
+
+.tp-reason {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.tp-attribution {
+  margin: 0;
+  font-size: 13px;
+}
+
+.tp-attribution a {
+  color: var(--muted);
+}

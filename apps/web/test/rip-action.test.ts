@@ -33,6 +33,31 @@ describe("the Rip button", () => {
   });
 });
 
+describe("paying with another token (ticket 112)", () => {
+  const mainnet = { ...base, balance: 12_800_000n, swaps: true };
+  it("is what the Rip button offers on mainnet when the balance is short of the pack", () => {
+    expect(ripAction(mainnet)).toEqual({
+      label: "Pay with another token",
+      disabled: false,
+      note: "short",
+      offer: "other-token",
+    });
+  });
+  it("is never offered on devnet, where USDC has no market: the button says what is missing", () => {
+    expect(ripAction({ ...mainnet, swaps: false })).toEqual({
+      label: "Need $12.20 more",
+      disabled: true,
+      note: "short",
+    });
+  });
+  it("is not offered when the balance covers the pack, without a wallet, or while starter funds are coming", () => {
+    expect(ripAction({ ...mainnet, balance: 25_000_000n }).offer).toBeUndefined();
+    expect(ripAction({ ...mainnet, hasWallet: false, balance: undefined }).offer).toBeUndefined();
+    expect(ripAction({ ...mainnet, starterOnItsWay: true }).offer).toBeUndefined();
+    expect(ripAction({ ...mainnet, leaving: true }).offer).toBeUndefined();
+  });
+});
+
 describe("the starter funds belong to one demo wallet (QA review 5)", () => {
   it("are on their way only while that wallet is connected", () => {
     expect(starterIsFor("demo1", "demo1")).toBe(true);

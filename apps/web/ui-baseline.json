@@ -262,6 +262,65 @@
       "name": "guide-6",
       "path": "/dev/guide/6",
       "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "pack-page-other-token",
+      "path": "/dev/screens/pack-page-other-token"
+    },
+    {
+      "name": "token-pay-loading",
+      "path": "/dev/screens/token-pay-loading",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-list",
+      "path": "/dev/screens/token-pay-list",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-refused",
+      "path": "/dev/screens/token-pay-refused",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-none",
+      "path": "/dev/screens/token-pay-none",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-quoting",
+      "path": "/dev/screens/token-pay-quoting",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-quote",
+      "path": "/dev/screens/token-pay-quote",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-thin",
+      "path": "/dev/screens/token-pay-thin",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-approving",
+      "path": "/dev/screens/token-pay-approving",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-failed",
+      "path": "/dev/screens/token-pay-failed",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-unknown",
+      "path": "/dev/screens/token-pay-unknown",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-error",
+      "path": "/dev/screens/token-pay-error",
+      "waitFor": "dialog.dialog[open]"
     }
   ]
 }
