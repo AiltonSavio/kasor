@@ -2,7 +2,7 @@
  * The fiat currencies CoinGecko prices USDC in (`/simple/supported_vs_currencies`, read 2026-12-02), less its crypto, metals,
  * the defunct bolívar and the IMF's drawing right.
  */
-const FIAT: ReadonlySet<string> = new Set(
+export const FIAT: ReadonlySet<string> = new Set(
   (
     "usd aed ars aud bdt bhd bmd brl cad chf clp cny czk dkk eur gbp gel hkd huf idr ils inr jpy krw kwd lkr mmk mxn myr " +
     "ngn nok nzd php pkr pln rub sar sek sgd thb try twd uah vnd zar"
