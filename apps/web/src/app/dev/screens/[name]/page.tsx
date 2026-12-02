@@ -5,6 +5,7 @@
 const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
+import { address } from "@solana/kit";
 import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { App } from "@/components/App";
@@ -41,6 +42,7 @@ import { SoldView } from "@/components/SoldView";
 import { SweepText } from "@/components/SweepText";
 import { Tile } from "@/components/Tile";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
+import { useWallet } from "@/components/WalletContext";
 import { YoursList } from "@/components/YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -48,7 +50,7 @@ import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
 import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
-import { type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";
+import { answerFetch, type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";
 import { rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { SCENE_CATEGORIES } from "@/lib/packArt";
@@ -67,8 +69,9 @@ import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait"
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
-
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
+import { DEMO_WALLET_NAME } from "@/lib/wallet/demo";
+import type { AppWallet } from "@/lib/wallet/types";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import homeOnePiece from "../../../../../test/fixtures/home/onepiece_50.json";
@@ -97,12 +100,11 @@ const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBL
 // of the screen fails and the screenshots read nothing live: no cards and no pulls.
 if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
   (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
-  const real = window.fetch.bind(window);
-  window.fetch = (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (!url.includes("/api/packs/dev_fixture_pack")) return real(input, init);
-    return Promise.resolve(Response.json(url.includes("?") ? { items: [] } : { cards: [], pulls: [] }));
-  };
+  answerFetch((url) =>
+    url.includes("/api/packs/dev_fixture_pack")
+      ? { json: url.includes("?") ? { items: [] } : { cards: [], pulls: [] } }
+      : undefined,
+  );
 }
 
 const pack: Pack = {
@@ -903,7 +905,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   }
   if (name === "packs-share") return <PacksWithShare />;
   const home = HOME_SCREENS[name];
-  if (home) return <HomeFixtureScreen markets={home} />;
+  if (home) return <HomeFixtureScreen {...home} />;
   if (name === "skeletons") {
     // Every loading state, one under the other: for the layout check and for looking at the shapes.
     return (
@@ -986,43 +988,49 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   notFound();
 }
 
-/**
- * The first screen (ticket 122): the real app, as a visitor with no wallet sees it, over a pack list and a pack recorded from
- * devnet on 2026-12-02 (`test/fixtures/home/`) and the fixture markets. `home-mainnet` draws the footer as on mainnet.
- */
 const HOME_PACK = "onepiece_50";
-const HOME_SCREENS: Record<string, FixtureMarkets> = {
-  home: { state: "loaded", list: HOME_MARKETS },
-  "home-markets-loading": { state: "loading" },
-  "home-markets-none": { state: "none" },
-  "home-mainnet": { state: "loaded", list: HOME_MARKETS },
+const HOME_PACKS = homePacks.packs as Pack[];
+// the recorded split questions name their ids as plain strings
+const HOME_CONTENTS = { [HOME_PACK]: homeOnePiece } as HomeFixture["contents"];
+
+/** A demo wallet that holds nothing: the header shows it and the footer's devnet strip offers starter funds. */
+const FIXTURE_WALLET: AppWallet = {
+  name: DEMO_WALLET_NAME,
+  address: address("FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB"),
+  signTransaction: () => Promise.reject(new Error("The fixture wallet signs nothing.")),
 };
 
-function HomeFixtureScreen({ markets }: { markets: FixtureMarkets }) {
-  const [packs] = useState(() => homePacks.packs as Pack[]);
+/** The first screen's fixtures: the markets each one reads, and whether a wallet is connected (a visitor has none). */
+const HOME_SCREENS: Record<string, { markets: FixtureMarkets; wallet?: true }> = {
+  home: { markets: { state: "loaded", list: HOME_MARKETS } },
+  "home-markets-loading": { markets: { state: "loading" } },
+  "home-markets-none": { markets: { state: "none" } },
+  "home-markets-error": { markets: { state: "error" } },
+  "home-wallet": { markets: { state: "loaded", list: HOME_MARKETS }, wallet: true },
+  // drawn for mainnet by its name (`fixtureNetwork`)
+  "home-mainnet": { markets: { state: "loaded", list: HOME_MARKETS } },
+};
+
+/**
+ * The first screen (ticket 122): the real app over a pack list and a pack recorded from devnet on 2026-12-02
+ * (`test/fixtures/home/`), the fixture markets and, for `home-wallet`, a demo wallet with nothing in it.
+ */
+function HomeFixtureScreen({ markets, wallet }: { markets: FixtureMarkets; wallet?: true }) {
+  const { chooseWallet } = useWallet();
   const [ready, setReady] = useState(false);
   // The answers are in place before the app mounts, so its first requests are already the fixture's.
   useEffect(() => {
-    const fixture: HomeFixture = {
-      packs,
-      contents: { [HOME_PACK]: homeOnePiece as HomeFixture["contents"][string] },
-      markets,
-    };
+    const fixture: HomeFixture = { packs: HOME_PACKS, contents: HOME_CONTENTS, markets };
     rememberPack(HOME_PACK);
-    const real = window.fetch;
-    window.fetch = (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const answer = homeFixtureAnswer(url, fixture);
-      if (answer === undefined) return real(input, init);
-      if (answer === "pending") return new Promise<Response>(() => {});
-      return Promise.resolve(Response.json(answer.json));
-    };
+    const stop = answerFetch((url, body) => homeFixtureAnswer(url, fixture, body));
+    if (wallet) chooseWallet(FIXTURE_WALLET);
     setReady(true);
     return () => {
-      window.fetch = real;
+      if (wallet) chooseWallet(undefined);
+      stop();
     };
-  }, [packs, markets]);
-  return ready ? <App initialPacks={packs} initialPackCode={HOME_PACK} /> : null;
+  }, [markets, wallet, chooseWallet]);
+  return ready ? <App initialPacks={HOME_PACKS} initialPackCode={HOME_PACK} /> : null;
 }
 
 /** The main page with the notice that something waits in Your Cards, over the real packs. */

@@ -2,17 +2,18 @@
 
 import { Button } from "./Button";
 import { MAINNET, useFunds } from "./useFunds";
-import { useTab } from "./useNav";
+import { useShownNetwork, useTab } from "./useNav";
 import { useWallet } from "./WalletContext";
 
 /**
  * The sandbox line at the foot of every screen: a button for starter funds or devnet USDC, and a note on the demo wallet.
  * Absent without a wallet, and on Predictions, where it would sit under the markets (the account dialog keeps the devnet USDC
- * button). Nothing on mainnet: no starter funds, no devnet USDC, no demo wallet, so no element and no funds read.
+ * button). Nothing on mainnet (or a fixture drawn as on mainnet): no starter funds, no devnet USDC, no demo wallet, so no element and no funds read.
  */
 export function DevnetStrip() {
   const tab = useTab();
-  return MAINNET || tab === "predictions" ? null : <DevnetLine />;
+  const network = useShownNetwork();
+  return MAINNET || network === "mainnet" || tab === "predictions" ? null : <DevnetLine />;
 }
 
 function DevnetLine() {

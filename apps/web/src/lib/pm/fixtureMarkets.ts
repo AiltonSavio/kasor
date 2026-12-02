@@ -6,6 +6,9 @@ import { buildTitle, ruleFor } from "./rules";
 /** ui-baseline's clock (`ui-baseline.json`), in seconds. */
 export const PM_NOW = Date.UTC(2026, 10, 27, 12) / 1000;
 
+/** As deep as the devnet markets. */
+const LIQUIDITY = 301_294.84713592025;
+
 const rule = (title: string) => {
   const found = ruleFor(title, "mainnet");
   return found ? { rule: found } : {};
@@ -18,7 +21,7 @@ export const pmMarket = (id: string, title: string, closesIn: number) => ({
   start: PM_NOW - 11259,
   last: PM_NOW - 2283,
   end: PM_NOW + closesIn,
-  liquidity: 301294.84713592025,
+  liquidity: LIQUIDITY,
   yes: 27753913.333161183,
   no: 17506341.148593873,
   winner: 0,
@@ -27,10 +30,10 @@ export const pmMarket = (id: string, title: string, closesIn: number) => ({
   ...rule(title),
 });
 
-/** A market whose pool stands on the pm-AMM curve at its price, as deep as the devnet markets, so a bet quotes what it would pay. */
+/** A market whose pool stands on the pm-AMM curve at its price, so a bet quotes what it would pay. */
 const atChance = (id: string, title: string, price: number, closesIn: number) => ({
   ...pmMarket(id, title, closesIn),
-  ...poolAt(price, 301_294.84713592025, closesIn, PM_NOW),
+  ...poolAt(price, LIQUIDITY, closesIn, PM_NOW),
 });
 
 /** The Predictions list's markets as the approved mockup (L2r) shows them: four template markets at their own chances. */

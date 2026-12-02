@@ -57,6 +57,32 @@ describe("the first screen's fixture", () => {
     });
   });
 
+  it("answers the markets read failing as the server does", () => {
+    expect(homeFixtureAnswer("/api/pm/markets", fixture({ state: "error" }))).toEqual({
+      json: { error: "unavailable" },
+      status: 503,
+    });
+  });
+
+  it("gives a wallet no purchases, no USDC, no SOL and nothing to collect", () => {
+    expect(homeFixtureAnswer("/api/purchases?wallet=W1&network=devnet", loaded)).toEqual({
+      json: { network: "devnet", wallet: "W1", seq: 0, purchases: [] },
+    });
+    const rpc = (method: string) =>
+      homeFixtureAnswer(
+        "https://api.devnet.solana.com",
+        loaded,
+        JSON.stringify({ jsonrpc: "2.0", id: 7, method }),
+      );
+    expect(rpc("getBalance")).toEqual({
+      json: { jsonrpc: "2.0", id: 7, result: { context: { slot: 1 }, value: 0 } },
+    });
+    expect(rpc("getAccountInfo")).toEqual({
+      json: { jsonrpc: "2.0", id: 7, result: { context: { slot: 1 }, value: null } },
+    });
+    expect(rpc("sendTransaction")).toBeUndefined();
+  });
+
   it("leaves the app's own files and pages to the server", () => {
     expect(homeFixtureAnswer("/_next/static/chunks/app.js", loaded)).toBeUndefined();
     expect(homeFixtureAnswer("/packs/onepiece_50?_rsc=1", loaded)).toBeUndefined();

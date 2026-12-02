@@ -12,7 +12,7 @@ export function SiteFooter() {
   const network = useShownNetwork();
   return (
     <footer className="site-foot">
-      {network === "devnet" ? <DevnetStrip /> : null}
+      <DevnetStrip />
       <GuideLink />
       {termsAvailable({ ...TERMS_AVAILABLE_NOW, network }) ? (
         <>
