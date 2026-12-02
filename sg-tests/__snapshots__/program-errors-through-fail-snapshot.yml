@@ -20,6 +20,34 @@ snapshots:
       style: secondary
       start: 23
       end: 26
+  "fn f() -> Vec<Error> { vec![error!(CardMarginError::PackMalformed)] }":
+    labels:
+    - source: error
+      style: primary
+      start: 28
+      end: 33
+    - source: "[error!(CardMarginError::PackMalformed)]"
+      style: secondary
+      start: 27
+      end: 67
+    - source: "!"
+      style: secondary
+      start: 33
+      end: 34
+  "fn f() { msg!(\"{:?}\", err!(CardMarginError::PackMalformed)); }":
+    labels:
+    - source: err
+      style: primary
+      start: 22
+      end: 25
+    - source: ("{:?}", err!(CardMarginError::PackMalformed))
+      style: secondary
+      start: 13
+      end: 59
+    - source: "!"
+      style: secondary
+      start: 25
+      end: 26
   "fn f(a: Pubkey, b: Pubkey) -> Result<()> { require_keys_eq!(a, b, CardMarginError::NotAdmin); Ok(()) }":
     labels:
     - source: require_keys_eq!(a, b, CardMarginError::NotAdmin)
@@ -50,6 +78,16 @@ snapshots:
       style: secondary
       start: 37
       end: 48
+  "fn f(x: bool) -> Result<()> { anchor_lang:: require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+    labels:
+    - source: "anchor_lang:: require!(x, CardMarginError::ZeroAmount)"
+      style: primary
+      start: 30
+      end: 84
+    - source: "anchor_lang:: require"
+      style: secondary
+      start: 30
+      end: 51
   "fn f(x: bool) -> Result<()> { anchor_lang::require!(x, CardMarginError::ZeroAmount); Ok(()) }":
     labels:
     - source: anchor_lang::require!(x, CardMarginError::ZeroAmount)
@@ -60,6 +98,16 @@ snapshots:
       style: secondary
       start: 30
       end: 50
+  "fn f(x: bool) -> Result<()> { r#require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+    labels:
+    - source: r#require!(x, CardMarginError::ZeroAmount)
+      style: primary
+      start: 30
+      end: 72
+    - source: r#require
+      style: secondary
+      start: 30
+      end: 39
   "fn f(x: bool) -> Result<()> { require!(x, CardMarginError::ZeroAmount); Ok(()) }":
     labels:
     - source: require!(x, CardMarginError::ZeroAmount)
@@ -70,3 +118,15 @@ snapshots:
       style: secondary
       start: 30
       end: 37
+  "use anchor_lang::require as guard;":
+    labels:
+    - source: use anchor_lang::require as guard;
+      style: primary
+      start: 0
+      end: 34
+  "use anchor_lang::{prelude::*, err as fail_now};":
+    labels:
+    - source: use anchor_lang::{prelude::*, err as fail_now};
+      style: primary
+      start: 0
+      end: 47
