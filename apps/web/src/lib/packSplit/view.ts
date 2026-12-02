@@ -32,10 +32,8 @@ export type SplitScreen = {
   winner?: number;
 };
 
-/** How long a split has to fill before everyone is refunded (the SplitConfig's join window), as every split screen states it. */
+/** How long a split has to fill before everyone is refunded (the SplitConfig's join window). */
 export const FILL_MINUTES = 30;
-/** The split's rule in one line, as the choosing and the filling screens state it. */
-export const SPLIT_RULE = `Bought when every answer is taken. Refunded if not in ${FILL_MINUTES} min.`;
 
 export const shortAddress = (address: string) => `${address.slice(0, 5)}...${address.slice(-4)}`;
 
@@ -82,6 +80,18 @@ export function splitScreen(split: SplitSummary, me: string | undefined, now: nu
     case "Closed":
       return { ...base, stage: "refunded" };
   }
+}
+
+export type SeatAction = "take" | "invite" | "connect";
+
+/**
+ * What pressing a seat does while the split fills: a free seat invites someone for the Player who holds a seat, is taken
+ * by a visitor with a wallet, and connects one for a visitor without. A taken seat, or any seat once filling ended, does nothing.
+ */
+export function seatAction(screen: SplitScreen, index: number, hasWallet: boolean): SeatAction | undefined {
+  if (screen.stage !== "filling" || screen.seats[index]?.holder !== undefined) return undefined;
+  if (screen.mine !== undefined) return "invite";
+  return hasWallet ? "take" : "connect";
 }
 
 /** "22m", "1h 05m": the time left to fill, as the seats show it. */

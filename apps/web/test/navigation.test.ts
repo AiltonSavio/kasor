@@ -172,6 +172,9 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/predict/open")).toBe("cards");
     expect(tab("/dev/screens/direct-bets-no-wallet")).toBe("predictions");
     expect(tab("/dev/screens/yours-no-wallet")).toBe("cards");
+    expect(tab("/dev/screens/split-choose")).toBe("packs");
+    expect(tab("/dev/screens/split-filling")).toBe("packs");
+    expect(tab("/dev/screens/split-won")).toBe("packs");
   });
 
   it("the first screen's fixtures stand for it, and one shows it as on mainnet, so the footer is drawn for that network", () => {

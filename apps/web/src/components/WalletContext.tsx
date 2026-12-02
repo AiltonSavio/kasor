@@ -43,7 +43,7 @@ type Ctx = {
   setStarterFor: (address: string | undefined) => void;
 };
 
-const WalletContext = createContext<Ctx>({
+export const WalletContext = createContext<Ctx>({
   wallet: undefined,
   restoring: false,
   chooseWallet: () => undefined,

@@ -231,6 +231,11 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     reason:
       "a way to pay for a Pack Split seat: the wallet row with its balance, or a Card tile with its picture and limit",
   },
+  "components/SplitPage.tsx (no class)": {
+    count: 1,
+    reason:
+      "a free seat circling a Pack Split's pack: a tile with its answer and price, pressed whole to take or invite",
+  },
   "components/Receipt.tsx rcpt-name": {
     count: 1,
     reason: "a name in the receipt that opens to its full text; looks like text",

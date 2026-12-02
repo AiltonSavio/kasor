@@ -10,7 +10,16 @@ const TURN_MS = 36_000;
  * smaller and dimmer. The first seat starts at the top. It stops while the pointer or the focus is on it (a
  * seat's button is then still), and stands still under reduced motion. Positions are written to the seats directly each frame.
  */
-export function SeatOrbit({ pack, seats }: { pack: ReactNode; seats: ReactNode[] }) {
+export function SeatOrbit({
+  pack,
+  seats,
+  backdrop = false,
+}: {
+  pack: ReactNode;
+  seats: ReactNode[];
+  /** The seats blur back behind words drawn over them (a full split on a phone): their overlap is meant. */
+  backdrop?: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLDivElement | null)[]>([]);
   const count = seats.length;
@@ -71,7 +80,7 @@ export function SeatOrbit({ pack, seats }: { pack: ReactNode; seats: ReactNode[]
   }, [count]);
 
   return (
-    <div className="seat-orbit" ref={host}>
+    <div className="seat-orbit" ref={host} data-layout-ok={backdrop || undefined}>
       <div className="seat-orbit-pack">{pack}</div>
       {seats.map((seat, i) => (
         <div
