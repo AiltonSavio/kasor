@@ -288,7 +288,7 @@ export function PackCarousel({
         className="carousel-viewport"
         ref={viewport}
         role="slider"
-        aria-label="Choose a pack. Use the left and right arrow keys, or swipe."
+        aria-label="Choose a pack. Use the left and right arrow keys, or swipe. Press Enter to open the pack."
         aria-valuemin={1}
         aria-valuemax={packs.length}
         aria-valuenow={index + 1}
@@ -338,6 +338,20 @@ export function PackCarousel({
             </div>
           );
         })}
+        {/* What a tap on the middle pack does (ticket 124). It is words in the swipe area, not a control: a tap on it is a tap
+            on the chosen pack (`data-pack`), a swipe from it is the carousel's, and a screen reader hears the label above. */}
+        <span className="pack-cue" data-pack={index} aria-hidden="true">
+          See what's inside
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M4 12h15m-6-6 6 6-6 6"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
       </div>
       <p className="visually-hidden" aria-live="polite">
         {packs[index]

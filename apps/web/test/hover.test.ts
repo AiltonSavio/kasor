@@ -31,6 +31,7 @@ const PRESSABLE = [
   ".card-zoom-hit",
   ".amount-slider",
   ".carousel-viewport",
+  ".pack-title-link",
   "a:not([class])",
   ".story-x",
 ];
