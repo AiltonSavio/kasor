@@ -138,6 +138,12 @@ export interface AttestDeps {
    * could make a Card in our Custody impossible to move.
    */
   pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
+  /**
+   * Legacy Token Metadata NFTs (Loan standard 2), required so it cannot be left out. `off` refuses every legacy Draw plainly
+   * (the default until the switch-on condition of ticket 116 holds); on, with the `cc_buyback` hash the legacy Settle was
+   * tested against, a Draw is signed only while the deployed program is that one.
+   */
+  legacy: { ccBuybackHash?: string } | "off";
   /** pm-AMM bets bundled with their Draw: our market creator and the lookup table of its markets. Absent, none is bundled. */
   pm?: PmSettings;
   /** Unix seconds for the minutes the `cc_buyback` hash is kept; the wall clock when absent. For tests. */
@@ -185,6 +191,7 @@ export type RefusalReason =
   | "draw-too-large"
   | "unsupported-standard"
   | "pnft-not-enabled"
+  | "legacy-not-enabled"
   | "card-not-a-pnft"
   | "card-not-collector-crypts"
   | "card-encumbered"
@@ -639,6 +646,10 @@ const PNFT_OFF = refuse(
   "pnft-not-enabled",
   "This service does not lend against programmable NFTs on this network yet.",
 );
+const LEGACY_OFF = refuse(
+  "legacy-not-enabled",
+  "This service does not lend against legacy NFT Cards on this network yet.",
+);
 
 type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert" | "hashClock">;
 
@@ -659,11 +670,14 @@ export function resetProgramHashCacheForTests() {
  * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against: `yes`, `no` (a different program) or
  * `unknown` (it could not be read). No alert; the caller decides what to do with each.
  */
-async function ccBuybackState(deps: PnftDeps, ccProgram: Address): Promise<"yes" | "no" | "unknown"> {
-  const setting = deps.pnft;
-  if (setting === "off" || setting.ccBuybackHash === undefined) return "yes";
+async function ccBuybackState(
+  deps: Pick<AttestDeps, "chain" | "hashClock">,
+  ccProgram: Address,
+  expectedHash: string | undefined,
+): Promise<"yes" | "no" | "unknown"> {
+  if (expectedHash === undefined) return "yes";
   const now = deps.hashClock?.() ?? Date.now() / 1_000;
-  const cacheKey = `${ccProgram}:${setting.ccBuybackHash}`;
+  const cacheKey = `${ccProgram}:${expectedHash}`;
   let kept: { at: number; hash: string } | undefined = programHashes.get(cacheKey);
   if (kept && !(now - kept.at >= 0 && now - kept.at <= HASH_KEPT_SECS)) kept = undefined;
   if (!kept) {
@@ -674,7 +688,7 @@ async function ccBuybackState(deps: PnftDeps, ccProgram: Address): Promise<"yes"
       return "unknown";
     }
   }
-  return kept.hash === setting.ccBuybackHash ? "yes" : "no";
+  return kept.hash === expectedHash ? "yes" : "no";
 }
 
 /**
@@ -682,7 +696,11 @@ async function ccBuybackState(deps: PnftDeps, ccProgram: Address): Promise<"yes"
  * so no new pNFT is lent against meanwhile; unreadable counts as different, and either raises an alert.
  */
 async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<boolean> {
-  const state = await ccBuybackState(deps, ccProgram);
+  const state = await ccBuybackState(
+    deps,
+    ccProgram,
+    deps.pnft === "off" ? undefined : deps.pnft.ccBuybackHash,
+  );
   if (state === "yes") return true;
   const setting = deps.pnft;
   if (setting === "off") return false;
@@ -1065,7 +1083,7 @@ export async function pnftLendable(
   if (deps.pnft === "off") return "no";
   try {
     const config = await deps.chain.getConfig();
-    const hash = await ccBuybackState(deps, config.ccProgram);
+    const hash = await ccBuybackState(deps, config.ccProgram, deps.pnft.ccBuybackHash);
     if (hash === "no") return "no";
     const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
     const revision = checkRuleSetRevision(
@@ -1075,6 +1093,22 @@ export async function pnftLendable(
     );
     if (!revision.ok) return revision.latest === undefined ? "unknown" : "no";
     return hash === "yes" ? "yes" : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Whether new legacy NFT Draws can be made now: the gate is on and the deployed `cc_buyback` is the program the legacy
+ * Settle was tested against. `unknown` when the chain could not be read.
+ */
+export async function legacyLendable(
+  deps: Pick<AttestDeps, "chain" | "legacy" | "hashClock">,
+): Promise<"yes" | "no" | "unknown"> {
+  if (deps.legacy === "off") return "no";
+  try {
+    const config = await deps.chain.getConfig();
+    return await ccBuybackState(deps, config.ccProgram, deps.legacy.ccBuybackHash);
   } catch {
     return "unknown";
   }

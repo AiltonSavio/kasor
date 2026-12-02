@@ -343,6 +343,7 @@ async function drawThroughAttestor(w: World, reviewed = REVIEWED) {
       now: w.clock,
       ...OPEN_GATES,
       pnft: { reviewedRuleSetRevision: reviewed },
+      legacy: "off",
     },
   );
   if (!outcome.ok) return outcome;
