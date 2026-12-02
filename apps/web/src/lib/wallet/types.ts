@@ -6,4 +6,6 @@ export interface AppWallet {
   readonly address: Address;
   /** Takes the wire bytes of a transaction and returns them with this wallet's signature added. */
   signTransaction(transaction: Uint8Array): Promise<Uint8Array>;
+  /** Tells the wallet the app has let go of it, when the wallet wants to know (it may keep an approval otherwise). */
+  disconnect?: () => Promise<void>;
 }

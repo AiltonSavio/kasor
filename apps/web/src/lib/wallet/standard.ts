@@ -2,7 +2,7 @@ import { address } from "@solana/kit";
 import type { SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
-import type { StandardConnectFeature } from "@wallet-standard/features";
+import type { StandardConnectFeature, StandardDisconnectFeature } from "@wallet-standard/features";
 import { CHAIN } from "../config";
 import type { AppWallet } from "./types";
 
@@ -41,9 +41,11 @@ export async function connectStandardWallet(wallet: Wallet): Promise<AppWallet> 
     accounts.find((a) => a.chains.includes(CHAIN)) ??
     accounts.find((a) => a.chains.some((c) => c.startsWith("solana:")));
   if (!account) throw new Error(`${wallet.name} gave no Solana account`);
+  const leave = (wallet.features as Partial<StandardDisconnectFeature>)["standard:disconnect"];
   return {
     name: wallet.name,
     address: address(account.address),
+    disconnect: leave ? () => leave.disconnect() : undefined,
     async signTransaction(transaction) {
       const [out] = await wallet.features["solana:signTransaction"].signTransaction({
         account,

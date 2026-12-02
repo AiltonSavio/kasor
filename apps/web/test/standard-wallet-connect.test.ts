@@ -57,3 +57,43 @@ describe("connecting a wallet that may change its features", () => {
     );
   });
 });
+
+describe("disconnecting a connected wallet", () => {
+  const signing = {
+    "solana:signTransaction": {
+      version: "1.0.0",
+      supportedTransactionVersions: [0],
+      signTransaction: async () => [{ signedTransaction: new Uint8Array([7]) }],
+    },
+  };
+  const base = {
+    version: "1.0.0",
+    icon: "data:image/svg+xml;base64,AAA",
+    chains: ["solana:devnet"],
+    accounts: [],
+  };
+  const connect = {
+    "standard:connect": { version: "1.0.0", connect: async () => ({ accounts: [ACCOUNT] }) },
+  };
+
+  it("tells the wallet, so it forgets the approval it kept", async () => {
+    let told = 0;
+    const disconnect = { "standard:disconnect": { version: "1.0.0", disconnect: async () => void told++ } };
+    const wallet = await connectStandardWallet({
+      ...base,
+      name: "Mobile Wallet Adapter",
+      features: { ...connect, ...signing, ...disconnect },
+    } as Wallet);
+    await wallet.disconnect?.();
+    expect(told).toBe(1);
+  });
+
+  it("has nothing to tell a wallet that offers no disconnect", async () => {
+    const wallet = await connectStandardWallet({
+      ...base,
+      name: "Old",
+      features: { ...connect, ...signing },
+    } as Wallet);
+    expect(wallet.disconnect).toBeUndefined();
+  });
+});

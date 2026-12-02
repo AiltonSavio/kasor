@@ -126,7 +126,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     done();
   }, []);
 
+  // The wallet being left is told so (Disconnect, or another wallet chosen over it): Mobile Wallet Adapter keeps its approval
+  // otherwise and would hand the same account back without opening the wallet app. Its failure changes nothing here.
+  const connected = useRef<AppWallet>(undefined);
+  connected.current = wallet;
   const chooseWallet = useCallback((w: AppWallet | undefined) => {
+    const left = connected.current;
+    if (left && left !== w) void left.disconnect?.().catch(() => undefined);
     setWallet(w);
     try {
       if (w?.name === "Dev wallet") localStorage.setItem("card-margin:wallet", "dev");

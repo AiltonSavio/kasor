@@ -27,6 +27,18 @@ describe("the connect dialog's rows", () => {
     expect(rows.map((r) => r.kind)).toEqual(["wallet", "dev", "demo"]);
   });
 
+  it("the phone's wallets, reached through Mobile Wallet Adapter, read as words a Player knows", () => {
+    const rows = walletRows({
+      detected: [{ name: "Mobile Wallet Adapter" }, { name: "Phantom" }],
+      devAvailable: false,
+      demo: false,
+    });
+    expect(rows).toEqual([
+      { kind: "wallet", name: "Mobile Wallet Adapter", label: "Wallet app on this phone", icon: undefined },
+      { kind: "wallet", name: "Phantom", label: "Phantom", icon: undefined },
+    ]);
+  });
+
   it("a mainnet build with nothing detected has no row", () => {
     expect(walletRows({ detected: [], devAvailable: false, demo: false })).toEqual([]);
   });
