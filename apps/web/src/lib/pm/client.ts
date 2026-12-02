@@ -16,6 +16,7 @@ import {
   type Network,
   type PmSide,
   PROGRAM,
+  qaMarketsOn,
 } from "./market";
 import sdk from "./sdk.cjs";
 
@@ -86,7 +87,7 @@ export async function orderTransaction(client: PmAmmClient, network: Network, bu
     createAssociatedTokenAccountIdempotentInstruction(signer, ata(token, owner), owner, token);
   tx.add(ensure(mint, signer), ensure(raw.yesMint, signer), ensure(raw.noMint, signer));
   if (order.kind === "buy") {
-    if (!eligibleMarket(m, builder, nowSeconds()))
+    if (!eligibleMarket(m, builder, nowSeconds(), { qa: qaMarketsOn(network) }))
       throw new Error("This market is closed or has no liquidity.");
     if (
       !Number.isSafeInteger(order.minimum) ||

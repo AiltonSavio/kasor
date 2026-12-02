@@ -41,7 +41,24 @@ export function fundingRoute(network: Network, loanMint: string, marketMint: str
 /** Whether `side` won a market whose result is `winner` (0 before a result, 1 YES, 2 NO, as the program stores it). */
 export const sideWon = (side: PmSide, winner: number): boolean => winner === (side === "yes" ? 1 : 2);
 
-export function eligibleMarket(m: Market, creator: string, now: number) {
+/** The shortest market the app offers: twelve hours, or ten minutes for a QA market. */
+const MIN_SECS = 43_200;
+const QA_MIN_SECS = 600;
+
+/**
+ * Whether QA markets are offered: devnet only, with `NEXT_PUBLIC_PM_QA_MARKETS=on`, so a bet and its Claim can be tested on
+ * a ten-minute market over already-complete data instead of waiting a day. Never on mainnet, whatever the setting.
+ */
+export function qaMarketsOn(network: Network, setting = process.env.NEXT_PUBLIC_PM_QA_MARKETS): boolean {
+  return network === "devnet" && setting === "on";
+}
+
+export function eligibleMarket(
+  m: Market,
+  creator: string,
+  now: number,
+  { qa = false }: { qa?: boolean } = {},
+) {
   const duration = m.end - m.start;
   // Operator supplies a wall-clock expiry; initialization takes a few seconds to land.
   return (
@@ -49,7 +66,7 @@ export function eligibleMarket(m: Market, creator: string, now: number) {
     !showsNeverShown(m.title) &&
     m.start <= now &&
     m.end > now &&
-    duration >= 43200 &&
+    duration >= (qa ? QA_MIN_SECS : MIN_SECS) &&
     duration <= 172800 &&
     m.liquidity > 0 &&
     m.winner === 0
