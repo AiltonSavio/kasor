@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 /**
  * A bar fixed to the bottom of the window (Rip, Reclaim, Borrow and trade). It reports its height as `--bar-h` on the
@@ -8,7 +8,8 @@ import { type ReactNode, useEffect, useRef } from "react";
  */
 export function PinnedBar({ className, children }: { className: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Replace the loading bar's observer before the browser measures the mounted screen.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const root = document.documentElement;
