@@ -10413,7 +10413,7 @@ button.split-seat:disabled {
   gap: 10px;
 }
 
-.split-invite-icon {
+.split-invite .split-icon {
   flex: none;
   margin-top: -2px;
 }

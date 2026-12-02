@@ -285,21 +285,7 @@ export function SplitRunning({
           </p>
         ) : screen.stage === "filling" ? (
           <Button variant="primary" className="split-invite" sweep onClick={onInvite}>
-            <svg
-              className="split-invite-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
-              <path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
-            </svg>
+            <SplitIcon name="invite" size={18} />
             {copied ? "Link copied" : "Share invite"}
           </Button>
         ) : null}
@@ -307,7 +293,7 @@ export function SplitRunning({
         {screen.stage === "filling" ? (
           <p className="split-page-rule">
             <SplitIcon name="refund" />
-            Refunded if it doesn't fill
+            Bought when full. Otherwise refunded.
           </p>
         ) : null}
         {screen.paidBackBy !== undefined ? (
@@ -398,7 +384,7 @@ export function SplitResult({
 
 const SEAT_WORDS: Record<SeatAction, (label: string, price: string) => string> = {
   take: (label, price) => `Take ${label} for ${price}`,
-  invite: (label) => `Invite someone to take ${label}`,
+  invite: (label) => `Invite to this split · ${label}`,
   connect: (label, price) => `Connect a wallet to take ${label} for ${price}`,
 };
 

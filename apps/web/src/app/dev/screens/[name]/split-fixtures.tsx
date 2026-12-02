@@ -1,14 +1,16 @@
 // DEV ONLY: the Pack Split's screens (ticket 109) with fixed data and no wallet or server, for ui-baseline and design checks.
 "use client";
 
+import { address } from "@solana/kit";
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
 import { SplitResult, SplitRunning } from "@/components/SplitPage";
+import { useWallet, WalletContext } from "@/components/WalletContext";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { splitScreen } from "@/lib/packSplit/view";
 import { categoryOf, type Pack, packName } from "@/lib/packs";
 import { BEN, gradeSplit, ME, NOW } from "../../../../../test/fixtures/pack-split";
 
-export const SPLIT_FIXTURES = [
+const SPLIT_FIXTURES = [
   "split-choose",
   "split-filling",
   "split-filling-visitor",
@@ -18,7 +20,11 @@ export const SPLIT_FIXTURES = [
   "split-lost",
   "split-decided",
 ] as const;
-export type SplitFixtureName = (typeof SPLIT_FIXTURES)[number];
+type SplitFixtureName = (typeof SPLIT_FIXTURES)[number];
+
+export function isSplitFixture(name: string): name is SplitFixtureName {
+  return SPLIT_FIXTURES.some((fixture) => fixture === name);
+}
 
 const CARD = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 
@@ -79,6 +85,30 @@ const QUESTIONS: QuestionPrices[] = [
 const ignore = () => undefined;
 
 export function SplitFixture({ name }: { name: SplitFixtureName }) {
+  const context = useWallet();
+  const viewer =
+    name === "split-choose" || name === "split-decided"
+      ? undefined
+      : name === "split-lost"
+        ? BEN
+        : name === "split-filling-visitor"
+          ? "FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB"
+          : ME;
+  const wallet = viewer
+    ? {
+        name: "Fixture wallet",
+        address: address(viewer),
+        signTransaction: () => Promise.reject(new Error("The fixture wallet signs nothing.")),
+      }
+    : undefined;
+  return (
+    <WalletContext.Provider value={{ ...context, wallet, restoring: false }}>
+      <SplitFixtureView name={name} viewer={viewer} />
+    </WalletContext.Provider>
+  );
+}
+
+function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: string }) {
   if (name === "split-choose") {
     return (
       <SplitPackFrame code={PACK.code}>
@@ -88,19 +118,19 @@ export function SplitFixture({ name }: { name: SplitFixtureName }) {
   }
   if (name === "split-won" || name === "split-lost" || name === "split-decided") {
     const decided = gradeSplit({ state: "Closed", outcome: { card: CARD, answer: 0 } });
-    const viewer = { "split-won": ME, "split-lost": BEN, "split-decided": undefined }[name];
     const screen = splitScreen(decided, viewer, NOW);
+    if (screen.card === undefined || screen.winner === undefined) throw new Error("Missing fixture outcome");
     return (
       <SplitResult
         split={decided.address}
         machine={PACK.code}
-        screen={{ ...screen, card: CARD, winner: 0 }}
+        screen={{ ...screen, card: screen.card, winner: screen.winner }}
         pack={PACK}
         card={{
           standard: "core",
           borrowable: true,
           address: CARD,
-          name: "2023 #080 Slowbro PSA 10",
+          name: "Glimmer Otter PSA 10",
           imageUrl: "/slab-glimmer-otter.webp",
           owner: ME,
         }}
@@ -127,12 +157,12 @@ export function SplitFixture({ name }: { name: SplitFixtureName }) {
         : gradeSplit();
   return (
     <SplitRunning
-      screen={splitScreen(split, name === "split-filling-visitor" ? undefined : ME, NOW)}
+      screen={splitScreen(split, viewer, NOW)}
       pack={PACK}
       error={undefined}
       copied={false}
       taking={undefined}
-      hasWallet={name === "split-filling-visitor"}
+      hasWallet={viewer !== undefined}
       onTake={ignore}
       onInvite={ignore}
       onConnect={ignore}

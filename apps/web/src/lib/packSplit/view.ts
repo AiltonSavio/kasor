@@ -32,7 +32,7 @@ export type SplitScreen = {
   winner?: number;
 };
 
-/** How long a split has to fill before everyone is refunded (the SplitConfig's join window), as every split screen states it. */
+/** How long a split has to fill before everyone is refunded (the SplitConfig's join window). */
 export const FILL_MINUTES = 30;
 
 export const shortAddress = (address: string) => `${address.slice(0, 5)}...${address.slice(-4)}`;
