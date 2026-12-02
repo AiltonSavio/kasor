@@ -1,6 +1,6 @@
 // Ticket 97: one navigation model for the phone's tab bar and the wide screen's header links.
 import { describe, expect, it } from "vitest";
-import { fixtureStandsFor } from "../src/lib/devScreens";
+import { fixtureNetwork, fixtureStandsFor } from "../src/lib/devScreens";
 import {
   createNavState,
   DESTINATIONS,
@@ -14,6 +14,7 @@ import {
   CARDS,
   cardPath,
   HOME,
+  marketPath,
   PREDICTIONS,
   packPath,
   splitPackPath,
@@ -50,6 +51,7 @@ describe("every route maps to its tab or to no tab", () => {
   it("Predictions holds the markets", () => {
     expect(tabOf(PREDICTIONS)).toBe("predictions");
     expect(tabOf("/predictions/")).toBe("predictions");
+    expect(tabOf(marketPath("63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp"))).toBe("predictions");
   });
 
   it("Your Cards holds the list, a Card, its trade and its bet", () => {
@@ -163,7 +165,7 @@ describe("a fixture screen stands in for a real one", () => {
       return real === undefined ? undefined : tabOf(real);
     };
     expect(tab("/dev/screens/pack-page-offer")).toBe("packs");
-    expect(tab("/dev/screens/direct-bets-chosen")).toBe("predictions");
+    expect(tab("/dev/screens/market-sheet")).toBe("predictions");
     expect(tab("/dev/screens/yours")).toBe("cards");
     expect(tab("/dev/screens/owned")).toBe("cards");
     expect(tab("/dev/forfeit/live")).toBe("cards");
@@ -173,6 +175,19 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/screens/split-choose")).toBe("packs");
     expect(tab("/dev/screens/split-filling")).toBe("packs");
     expect(tab("/dev/screens/split-won")).toBe("packs");
+  });
+
+  it("the first screen's fixtures stand for it, and one shows it as on mainnet, so the footer is drawn for that network", () => {
+    for (const name of ["home", "home-markets-loading", "home-markets-none", "home-mainnet"])
+      expect(fixtureStandsFor(`/dev/screens/${name}`), name).toBe(HOME);
+    expect(fixtureNetwork("/dev/screens/home-mainnet")).toBe("mainnet");
+    expect(fixtureNetwork("/dev/screens/home")).toBeUndefined();
+    expect(fixtureNetwork("/cards")).toBeUndefined();
+    const nav = createNavState();
+    const leave = nav.standFor(HOME, "mainnet");
+    expect(nav.standInNetwork()).toBe("mainnet");
+    leave();
+    expect(nav.standInNetwork()).toBeUndefined();
   });
 
   it("a gallery, a full-screen flow and a real address stand for nothing", () => {

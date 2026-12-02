@@ -61,7 +61,7 @@ describe("the prediction ticket asks a question and answers with keys (round 19,
   it("before a pick the receipt asks for one and Place bet waits", () => {
     const words = text(ticket());
     expect(words).toContain("Pick Harbor Gulls or Ridge Wolves");
-    expect(ticket()).toMatch(/<button type="button" class="btn primary place-bet" disabled="">/);
+    expect(ticket()).toMatch(/<button type="button" class="btn primary place-bet sweep" disabled="">/);
   });
 
   it("before a pick there is no amount: no field, chips, slider, 'You bet', nor an amount on the button (phone test defect 8)", () => {

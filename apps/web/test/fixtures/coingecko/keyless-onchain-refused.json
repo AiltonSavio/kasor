@@ -1,0 +1,16 @@
+{
+ "url": "https://api.coingecko.com/api/v3/onchain/networks/solana/tokens/So11111111111111111111111111111111111111112/info",
+ "recordedAt": "2026-12-02T02:39:34.241Z",
+ "status": 401,
+ "headers": {
+  "cache-control": "no-cache",
+  "cf-cache-status": "EXPIRED"
+ },
+ "body": {
+  "status": {
+   "timestamp": "2026-12-02T02:39:34.151Z",
+   "error_code": 401,
+   "error_message": "Requests without API key are not allowed for this endpoint. Sign up for an API plan at: https://www.coingecko.com/en/api/pricing."
+  }
+ }
+}

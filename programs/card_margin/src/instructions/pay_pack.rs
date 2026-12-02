@@ -19,7 +19,7 @@ use anchor_lang::solana_program::sysvar::instructions::{
 };
 use anchor_lang::Discriminator;
 use anchor_spl::associated_token::get_associated_token_address;
-use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use anchor_spl::token::{Mint, Token, TokenAccount, TransferChecked};
 
 #[derive(Accounts)]
 pub struct PayPack<'info> {
@@ -160,7 +160,7 @@ pub fn pay_pack_handler(ctx: Context<PayPack>, expiry: i64) -> Result<()> {
     let pot = split.pot;
     let id = split.split_id.to_le_bytes();
     let split_seeds: &[&[u8]] = &[PACK_SPLIT_SEED, &id, &[split.bump]];
-    token::transfer_checked(
+    crate::tokens::transfer_checked(
         CpiContext::new_with_signer(
             a.token_program.to_account_info(),
             TransferChecked {
@@ -175,7 +175,7 @@ pub fn pay_pack_handler(ctx: Context<PayPack>, expiry: i64) -> Result<()> {
         a.usdc_mint.decimals,
     )?;
     let pool_seeds: &[&[u8]] = &[REIMBURSE_SEED, &[ctx.bumps.reimburse_authority]];
-    token::transfer_checked(
+    crate::tokens::transfer_checked(
         CpiContext::new_with_signer(
             a.token_program.to_account_info(),
             TransferChecked {

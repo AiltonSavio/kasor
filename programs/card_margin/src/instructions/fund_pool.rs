@@ -1,8 +1,9 @@
 use crate::errors::CardMarginError;
 use crate::state::{Config, CONFIG_SEED};
+use crate::tokens;
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
-use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use anchor_spl::token::{Mint, Token, TokenAccount, TransferChecked};
 
 #[derive(Accounts)]
 pub struct FundPool<'info> {
@@ -25,7 +26,7 @@ pub struct FundPool<'info> {
 pub fn fund_pool_handler(ctx: Context<FundPool>, amount: u64) -> Result<()> {
     require!(amount > 0, CardMarginError::ZeroAmount);
     let a = &ctx.accounts;
-    token::transfer_checked(
+    tokens::transfer_checked(
         CpiContext::new(
             a.token_program.to_account_info(),
             TransferChecked {

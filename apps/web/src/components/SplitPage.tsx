@@ -284,7 +284,7 @@ export function SplitRunning({
             {moneyBack}
           </p>
         ) : screen.stage === "filling" ? (
-          <Button variant="primary" className="split-invite" onClick={onInvite}>
+          <Button variant="primary" className="split-invite" sweep onClick={onInvite}>
             <svg
               className="split-invite-icon"
               width="18"

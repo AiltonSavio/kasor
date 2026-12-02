@@ -272,7 +272,7 @@ describe("the borrow result", () => {
   it.each([
     ["Long", placed, "Trade open", "See your Card", undefined],
     ["Place bet", placed, "Bet placed", "See your Card", undefined],
-    ["Place bet", failed, "The bet was not placed", "Repay with USDC ($10.10)", "repay"],
+    ["Place bet", failed, "The bet was not placed", "Repay ($10.10)", "repay"],
     ["Place bet", failed, "The bet was not placed", "Sell Card to repay", "giveup"],
     ["Place bet", failed, "The bet was not placed", "Not now", undefined],
   ] as const)(

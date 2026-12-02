@@ -38,6 +38,8 @@ pub const GRACE_SECS: i64 = 604_800;
 pub const STANDARD_CORE: u8 = 0;
 /// A programmable NFT: a Token Metadata mint held in a token account, not a Core asset.
 pub const STANDARD_PNFT: u8 = 1;
+/// A legacy Token Metadata NFT (token standard 0): an SPL Token mint, no TokenRecord, no rule set.
+pub const STANDARD_LEGACY: u8 = 2;
 
 /// Loans of version 1 predate forfeiture; they keep the exits they were drawn with and can never be forfeited.
 pub const VERSION_WITHOUT_FORFEIT: u8 = 1;

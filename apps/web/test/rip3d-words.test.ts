@@ -53,4 +53,10 @@ describe("what the Player sees during a rip", () => {
   it("clears the late line when the Card arrives", () => {
     expect(ripWords({ ...base, stage: "delivered", tornForMs: 7000, cardReady: true })).toEqual({});
   });
+
+  it("says where the Card is once the move to its screen is lost, torn or not (ticket 118)", () => {
+    const line = { line: "Your Card is in Your Cards" };
+    expect(ripWords({ ...base, stage: "delivered", tornForMs: 7000, moveLost: true })).toEqual(line);
+    expect(ripWords({ ...base, stage: "delivered", action: "tear", moveLost: true })).toEqual(line);
+  });
 });

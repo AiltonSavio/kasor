@@ -189,6 +189,13 @@ export interface AttestorGate {
    * reviewed revision: while the deployed program differs, no new pNFT Draw is signed, because the Bot would not sell it.
    */
   ccBuybackHash: string | undefined;
+  /**
+   * `LEGACY_NFT_ENABLED` (`on` or `off`, default `off`): whether new Draws against legacy Token Metadata NFT Cards (Loan
+   * standard 2) are signed. Off until Collector Crypt's API is seen to quote a legacy Card held by a program address and the
+   * production Settle has been simulated with that Quote (ticket 116). Off stops new Draws only: the Bot still settles,
+   * and Players still reclaim, every legacy Loan.
+   */
+  legacyNft: boolean;
 }
 
 function requireHashWithRevision(r: Reader, gate: AttestorGate) {
@@ -196,6 +203,16 @@ function requireHashWithRevision(r: Reader, gate: AttestorGate) {
     r.problems.push(
       "CC_BUYBACK_PROGRAM_HASH is required when PNFT_REVIEWED_RULE_SET_REVISION is set: no pNFT Draw is signed while the deployed cc_buyback is not the program the pNFT Settle was tested against (pnpm read-program-hash prints it)",
     );
+  if (gate.legacyNft && gate.ccBuybackHash === undefined)
+    r.problems.push(
+      "CC_BUYBACK_PROGRAM_HASH is required when LEGACY_NFT_ENABLED is on: no legacy Draw is signed while the deployed cc_buyback is not the program the legacy Settle was tested against (pnpm read-program-hash prints it)",
+    );
+}
+
+function readLegacyNft(r: Reader): boolean {
+  const value = r.string("LEGACY_NFT_ENABLED", "off");
+  if (value !== "on" && value !== "off") r.problems.push("LEGACY_NFT_ENABLED must be on or off");
+  return value === "on";
 }
 
 function readGate(r: Reader): AttestorGate {
@@ -208,6 +225,7 @@ function readGate(r: Reader): AttestorGate {
     emailStoreDir: r.emailStoreDir(),
     pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
     ccBuybackHash: r.optionalHash("CC_BUYBACK_PROGRAM_HASH"),
+    legacyNft: readLegacyNft(r),
   };
 }
 
@@ -274,6 +292,11 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
   if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable) {
     r.problems.push(
       "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: a pNFT Draw does not fit in a transaction without our own table",
+    );
+  }
+  if (config.legacyNft && !config.pnftLookupTable) {
+    r.problems.push(
+      "PNFT_LOOKUP_TABLE is required when LEGACY_NFT_ENABLED is on: a legacy Settle does not fit in a transaction without our own table",
     );
   }
   r.finish();

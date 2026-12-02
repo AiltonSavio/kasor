@@ -1,6 +1,6 @@
 import { NETWORK } from "@/lib/config";
 import { creatorMarkets, nowSeconds, readMarket } from "@/lib/pm/client";
-import { eligibleMarket } from "@/lib/pm/market";
+import { eligibleMarket, qaMarketsOn } from "@/lib/pm/market";
 import { ruleFor } from "@/lib/pm/rules";
 import { builder, marketClient } from "@/lib/pm/settings";
 
@@ -14,7 +14,7 @@ export async function GET() {
     const now = nowSeconds();
     const closed = all.filter((m) => m.end <= now || m.winner !== 0).map((m) => m.market);
     const markets = all
-      .filter((m) => eligibleMarket(m, creator, now))
+      .filter((m) => eligibleMarket(m, creator, now, { qa: qaMarketsOn(NETWORK) }))
       .flatMap((m) => {
         // The ticket states the resolution rule on every market card, so a title no template wrote is not offered.
         const rule = ruleFor(m.title, NETWORK);

@@ -5,6 +5,7 @@ export * from "./drawLimits";
 export * from "./forfeit";
 export * from "./generated";
 export * from "./hardBounds";
+export * from "./legacy";
 export * from "./lookupTable";
 export * from "./pmAmm";
 export * from "./pnft";

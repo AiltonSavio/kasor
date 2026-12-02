@@ -1,0 +1,20 @@
+{
+ "url": "https://api.geckoterminal.com/api/v2/networks/solana/tokens/6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8/info",
+ "recordedAt": "2026-12-02T02:43:15.080Z",
+ "status": 404,
+ "headers": {
+  "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+  "cf-cache-status": "MISS"
+ },
+ "body": {
+  "errors": [
+   {
+    "status": "404",
+    "title": "Not Found"
+   }
+  ],
+  "meta": {
+   "ref_id": "04b1d8a3-4efd-461c-8d77-84c8b349f282"
+  }
+ }
+}

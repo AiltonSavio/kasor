@@ -1,4 +1,4 @@
-// How it works in a real browser (ticket 50): on each phone size every step's content block (object, numbers, title, line) is
+// How it works in a real browser (ticket 50; every story since ticket 104): on each phone size every step's content block (object, numbers, title, line) is
 // centred between the progress bar and Next within 24 px, each title is one line, Next stays at the same height on all six
 // steps; then, with real touch input, Next, Back, a swipe either way, a tap on either side (ticket 103), Skip, the X and Got it
 // do what they say; and with reduced motion nothing in the guide moves.
@@ -53,40 +53,51 @@ const step = () => js(`document.querySelector("dialog.story[open] .visually-hidd
 const ended = () => js(`document.querySelector("#guide-ended")?.textContent ?? null`);
 const settle = () => sleep(450);
 
-// 1. centring, one-line titles and a still Next, on every size
+// every story's dev pages (ticket 104): its path under /dev/guide, its name in the checks and its number of steps
+const STORIES = [
+  { at: "", name: "Borrow", steps: 6 },
+  { at: "predictions/", name: "Predictions", steps: 4 },
+  { at: "split/", name: "Pack Split", steps: 5 },
+];
+
+// 1. centring, one-line titles and a still Next, on every size, in every story
 for (const [w, h] of VIEWPORTS) {
   await viewport(w, h);
-  await load("/dev/guide/1?measure");
-  const done = await waitFor(`!!document.querySelector("#guide-measure-json")`, 60_000);
-  check(`${w}x${h}: all six steps measured`, done);
-  if (!done) continue;
-  const rows = JSON.parse(await js(`document.querySelector("#guide-measure-json").textContent`));
-  check(`${w}x${h}: six steps`, rows.length === 6, `${rows.length}`);
-  for (const r of rows) {
-    if (r.overflows) {
-      check(`${w}x${h} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
-    } else {
-      check(`${w}x${h} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
-      check(`${w}x${h} step ${r.step}: nothing reaches the head row or Next`, r.clear);
+  for (const story of STORIES) {
+    const size = `${w}x${h} ${story.name}`;
+    await load(`/dev/guide/${story.at}1?measure`);
+    const done = await waitFor(`!!document.querySelector("#guide-measure-json")`, 60_000);
+    check(`${size}: every step measured`, done);
+    if (!done) continue;
+    const rows = JSON.parse(await js(`document.querySelector("#guide-measure-json").textContent`));
+    check(`${size}: ${story.steps} steps`, rows.length === story.steps, `${rows.length}`);
+    for (const r of rows) {
+      if (r.overflows) {
+        check(`${size} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+      } else {
+        // a scene step's words stand under its plate, above Next (ticket 104), so only Borrow's steps are centred
+        if (!r.scene) check(`${size} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+        check(`${size} step ${r.step}: nothing reaches the head row or Next`, r.clear);
+      }
+      check(`${size} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
+      check(`${size} step ${r.step}: the title fits the width`, r.titleFits);
     }
-    check(`${w}x${h} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
-    check(`${w}x${h} step ${r.step}: the title fits the width`, r.titleFits);
-  }
-  const tops = new Set(rows.map((r) => r.nextTop));
-  check(`${w}x${h}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));
-  if (w < h) {
-    await load("/dev/guide/2");
-    await waitFor(`!!document.documentElement.dataset.guideReady`);
-    const lines = await js(`new Set([...document.querySelectorAll(".g-labels li")].map((l) => Math.round(l.getBoundingClientRect().top))).size`);
-    check(`${w}x${h}: Keep, Sell for $51 and Borrow on one line`, lines === 1, `${lines} lines`);
-  }
-  if (SHOTS) {
-    for (let i = 1; i <= 6; i++) {
-      await load(`/dev/guide/${i}`);
-      await waitFor(`!!document.querySelector("dialog.story[open]")`);
-      await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
-      await settle();
-      await tab.shot(join(SHOTS, `guide-${i}-${w}x${h}.png`));
+    const tops = new Set(rows.map((r) => r.nextTop));
+    check(`${size}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));
+    if (w < h && story.at === "") {
+      await load("/dev/guide/2");
+      await waitFor(`!!document.documentElement.dataset.guideReady`);
+      const lines = await js(`new Set([...document.querySelectorAll(".g-labels li")].map((l) => Math.round(l.getBoundingClientRect().top))).size`);
+      check(`${w}x${h}: Keep, Sell for $51 and Borrow on one line`, lines === 1, `${lines} lines`);
+    }
+    if (SHOTS) {
+      for (let i = 1; i <= story.steps; i++) {
+        await load(`/dev/guide/${story.at}${i}`);
+        await waitFor(`!!document.querySelector("dialog.story[open]")`);
+        await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
+        await settle();
+        await tab.shot(join(SHOTS, `guide-${story.at.replace("/", "-")}${i}-${w}x${h}.png`));
+      }
     }
   }
 }
@@ -95,24 +106,26 @@ for (const [w, h] of VIEWPORTS) {
 // keeps its X on screen, and a step fits centred or scrolls with both ends reachable; nothing is cut off or overlaps
 for (const [w, h] of VIEWPORTS) {
   await viewport(w, h);
-  for (let i = 1; i <= 6; i++) {
-    await load(`/dev/guide/${i}`);
-    await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
-    await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
-    await settle();
-    await js(SCALE_TEXT);
-    await settle();
-    const r = await js(`window.measureGuide()`);
-    const x = await js(`(() => { const r = document.querySelector(".story-x").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; })()`);
-    const tag = `${w}x${h} at 120% text, step ${i}`;
-    check(`${tag}: the X stays on screen`, x);
-    check(`${tag}: the title fits the width in at most two lines`, r.titleFits && r.titleLines <= 2, `${r.titleLines} lines`);
-    if (r.overflows) check(`${tag}: taller than the space, it scrolls with both ends reachable`, r.reachable);
-    else {
-      check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
-      check(`${tag}: nothing reaches the head row or Next`, r.clear);
+  for (const story of STORIES) {
+    for (let i = 1; i <= story.steps; i++) {
+      await load(`/dev/guide/${story.at}${i}`);
+      await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+      await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
+      await settle();
+      await js(SCALE_TEXT);
+      await settle();
+      const r = await js(`window.measureGuide()`);
+      const x = await js(`(() => { const r = document.querySelector(".story-x").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; })()`);
+      const tag = `${w}x${h} ${story.name} at 120% text, step ${i}`;
+      check(`${tag}: the X stays on screen`, x);
+      check(`${tag}: the title fits the width in at most two lines`, r.titleFits && r.titleLines <= 2, `${r.titleLines} lines`);
+      if (r.overflows) check(`${tag}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+      else {
+        if (!r.scene) check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+        check(`${tag}: nothing reaches the head row or Next`, r.clear);
+      }
+      if (SHOTS && (w === 360 || w === 740)) await tab.shot(join(SHOTS, `guide-${story.at.replace("/", "-")}${i}-${w}x${h}-text120.png`));
     }
-    if (SHOTS && (w === 360 || w === 740)) await tab.shot(join(SHOTS, `guide-${i}-${w}x${h}-text120.png`));
   }
 }
 
@@ -189,7 +202,8 @@ const tapSide = async (x, y = 300) => {
   await settle();
 };
 await load("/dev/guide/2");
-await waitFor(`!!document.querySelector("dialog.story[open]")`);
+// the page's handlers are attached once it has set measureGuide (an effect): a tap before that is lost
+await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
 await tapSide(60);
 check("390x844: a tap on the left third goes back (step 2 to 1)", await at(1), await step());
 await tapSide(60);
@@ -265,6 +279,26 @@ check("740x360 step 3: once still, a tap on the right moves on", (await step())?
 await viewport(400, 850);
 await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
+// 2c. tap to move in a story offered on a first visit (ticket 104): the same zones, and no Skip in its head row
+await viewport(390, 844);
+await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+await load("/dev/guide/predictions/2");
+await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+check("Predictions: Skip in the head row, as on its accepted cover", await js(`!!document.querySelector("dialog.story .story-skip")`));
+await tapAt(60, 300);
+await settle();
+check("Predictions 390x844: a tap on the left third goes back (step 2 to 1)", (await step())?.startsWith("Step 1 of 4"), await step());
+await tapAt(330, 300);
+await settle();
+check("Predictions 390x844: a tap on the right goes on (step 1 to 2)", (await step())?.startsWith("Step 2 of 4"), await step());
+await load("/dev/guide/split/5");
+await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+await tapAt(330, 300);
+await settle();
+check("Pack Split 390x844: a tap on the right of the last step does not finish it", (await step())?.startsWith("Step 5 of 5") && (await ended()) === null, await step());
+await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+await viewport(400, 850);
+
 // 3. reduced motion: only a short fade, nothing that moves
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 await load("/dev/guide/1");
@@ -275,6 +309,61 @@ const moving = await js(`JSON.stringify(document.querySelector("dialog.story").g
   return frames.some((f) => f.transform && f.transform !== "none") || (a.transitionProperty ?? "") === "transform";
 }).map((a) => a.animationName ?? a.transitionProperty))`);
 check("reduced motion: nothing in the guide moves", moving === "[]", moving);
+
+// 4. the first time a Player opens Predictions or Pack Split, its story is offered once (ticket 104): closing it with the X counts
+// as seen, so the next visit opens the screen; a page of another feature offers nothing
+await send("Emulation.setEmulatedMedia", { features: [] });
+const storyShown = () => waitFor(`!!document.querySelector("dialog.story[open]")`, 30_000);
+const storyTitle = () => js(`document.querySelector("dialog.story[open] .story-title")?.textContent ?? null`);
+for (const [path, title, key] of [
+  ["/predictions", "Pick a side", "predictions"],
+  ["/packs/pokemon_25/split", "Split a pack, one Card", "split"],
+]) {
+  await js(`localStorage.removeItem("card-margin:guide-seen:${key}"); 1`);
+  await load(path);
+  check(`first visit to ${path}: its story opens`, (await storyShown()) && (await storyTitle()) === title, await storyTitle());
+  await js(`document.querySelector("dialog.story .story-x").click()`);
+  await settle();
+  check(`${path}: the X closes it and marks it seen`, (await js(`localStorage.getItem("card-margin:guide-seen:${key}")`)) === "1");
+  await load(path);
+  await sleep(2500);
+  check(`second visit to ${path}: no story`, !(await js(`!!document.querySelector("dialog.story[open]")`)));
+}
+// an offered story closes when the Player goes back, and counts as seen
+await load("/cards");
+await sleep(1500);
+await js(`localStorage.removeItem("card-margin:guide-seen:predictions"); 1`);
+await js(`document.querySelector('a[href="/predictions"]').click()`);
+check("a first visit to /predictions by its link: the story opens", await storyShown());
+await js(`history.back()`);
+await sleep(1500);
+check(
+  "Back from it: the story closes and is not offered again",
+  !(await js(`!!document.querySelector("dialog.story[open]")`)) && (await js(`localStorage.getItem("card-margin:guide-seen:predictions")`)) === "1",
+);
+await js(`localStorage.clear(); 1`);
+await load("/cards");
+await sleep(2500);
+check("a first visit to Your Cards offers no story (Borrow waits for the first purchase)", !(await js(`!!document.querySelector("dialog.story[open]")`)));
+
+// 5. the footer's "How it works" links each open their own story (ticket 125), whatever screen the Player is on
+await load("/cards");
+// the links are in the server's HTML: wait until React has taken them over, or the click does nothing
+await waitFor(`(() => { const b = document.querySelector(".site-foot .foot-links button"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); })()`, 30_000);
+for (const [feature, title] of [
+  ["Borrow", "Rip a pack, get one Card"],
+  ["Predictions", "Pick a side"],
+  ["Pack Split", "Split a pack, one Card"],
+]) {
+  const opened = await js(`(() => {
+    const link = [...document.querySelectorAll(".site-foot .foot-links button")].find((b) => b.textContent === "How it works: ${feature}");
+    link?.click();
+    return !!link;
+  })()`);
+  check(`the footer's "How it works: ${feature}" opens its story`, opened && (await storyShown()) && (await storyTitle()) === title, await storyTitle());
+  await js(`document.querySelector("dialog.story .story-x")?.click()`);
+  await settle();
+}
 
 await tab.close();
 await chromium.stop();

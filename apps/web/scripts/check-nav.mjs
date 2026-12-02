@@ -12,7 +12,7 @@
 // any check fails.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { attachTab, sleep, startChromium } from "./cdp.mjs";
+import { attachTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
@@ -68,7 +68,7 @@ await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, 
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 await tab.send("Page.navigate", { url: `${BASE}/terms` });
 await tab.waitFor(`document.readyState === "complete"`, 60_000);
-await tab.js(`localStorage.setItem("card-margin:guide-seen", "1"); localStorage.removeItem("card-margin:wallet"); 1`);
+await tab.js(`${STORIES_SEEN} localStorage.removeItem("card-margin:wallet"); 1`);
 
 check("phone: the terms open", await open("/terms"));
 let b = await bar();
@@ -121,7 +121,7 @@ await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, 
 
 // a full-screen flow puts the bar away
 check("phone: the terms open again", await open("/terms"));
-await tab.tap(`[...document.querySelectorAll("footer button")].find((el) => el.textContent.trim() === "How it works")`);
+await tab.tap(`[...document.querySelectorAll("footer button")].find((el) => el.textContent.trim() === "How it works: Borrow")`);
 const story = await tab.waitFor(`!!document.querySelector("dialog.story[open]")`, 15_000);
 await sleep(400);
 b = await bar();

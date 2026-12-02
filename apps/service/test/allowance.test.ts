@@ -59,6 +59,7 @@ async function setup(
     allowedPlayers: "everyone" as const,
     emails: "off" as const,
     pnft: "off" as const,
+    legacy: "off" as const,
     allowance: options.check === false ? ("off" as const) : { treasury: TREASURY },
   };
   const request: AttestRequest = {

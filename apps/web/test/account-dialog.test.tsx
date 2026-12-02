@@ -87,7 +87,9 @@ describe("the copy state", () => {
 
 const mocks = vi.hoisted(() => ({
   wallet: { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR", name: "Demo wallet" },
+  path: "/",
 }));
+vi.mock("next/navigation", () => ({ usePathname: () => mocks.path }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
     wallet: mocks.wallet,
@@ -128,6 +130,15 @@ describe("the account dialog", () => {
 });
 
 describe("the footer strip", () => {
+  it("offers no funding action on the read-only wallet preview, even with a remembered demo wallet", async () => {
+    const { DevnetStrip } = await import("../src/components/DevnetStrip");
+    mocks.path = "/check-wallet";
+    try {
+      expect(renderToStaticMarkup(<DevnetStrip />)).toBe("");
+    } finally {
+      mocks.path = "/";
+    }
+  });
   it("has no Devnet badge and no balance, and keeps the devnet USDC button, the demo note and Forget it", async () => {
     const { DevnetStrip } = await import("../src/components/DevnetStrip");
     const html = renderToStaticMarkup(<DevnetStrip />);
@@ -137,6 +148,14 @@ describe("the footer strip", () => {
     expect(html).toContain("Get 100 devnet USDC");
     expect(html).toContain("Demo wallet:");
     expect(html).toContain("Forget it");
+  });
+  it("stays away from the markets: nothing on Predictions, where the account dialog keeps the devnet USDC button", async () => {
+    const { DevnetStrip } = await import("../src/components/DevnetStrip");
+    mocks.path = "/predictions";
+    expect(renderToStaticMarkup(<DevnetStrip />)).toBe("");
+    mocks.path = "/cards";
+    expect(renderToStaticMarkup(<DevnetStrip />)).toContain("Demo wallet:");
+    mocks.path = "/";
   });
 });
 

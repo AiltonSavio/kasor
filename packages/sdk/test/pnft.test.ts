@@ -117,6 +117,7 @@ describe("the pNFT addresses and decoders", () => {
       mint: MINT,
       tokenStandard: TOKEN_STANDARD_PROGRAMMABLE_NFT,
       collection: { verified: true, key: COLLECTOR_CRYPT_PNFT_COLLECTION },
+      hasCollectionDetails: false,
       hasProgrammableConfig: true,
       ruleSet: FOUNDATION_RULE_SET_ADDRESS,
     });

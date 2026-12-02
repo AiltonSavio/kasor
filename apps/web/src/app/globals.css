@@ -126,7 +126,9 @@ ul {
   --btn-fill-pressed: var(--brass);
   --btn-fill-disabled: color-mix(in srgb, var(--brass-pale) 36%, var(--ground));
   --btn-ink: var(--on-accent);
-  --btn-ink-disabled: var(--brass-pale);
+  /* a quieter brass than the live fill, so a button that cannot be pressed never looks brighter than one that can; 3.2:1,
+     enough for its 22 px bold label (WCAG large text) */
+  --btn-ink-disabled: color-mix(in srgb, var(--brass-pale) 65%, var(--btn-fill-disabled));
   min-height: 64px;
   font-size: 22px;
   font-weight: 700;
@@ -143,11 +145,12 @@ ul {
 }
 
 /* the two position colours of a Long and a Short, flat */
+/* dark ink on both (mockup M2r): white on the green is under 3:1; a dimmed one keeps the pale ink that reads on its dim fill */
 .btn.up {
   --btn-fill: var(--long);
   --btn-fill-pressed: #34914a;
   --btn-fill-disabled: color-mix(in srgb, var(--long) 40%, var(--ground));
-  --btn-ink: #fff;
+  --btn-ink: var(--ground);
   --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--long));
 }
 
@@ -155,7 +158,7 @@ ul {
   --btn-fill: var(--short);
   --btn-fill-pressed: #c4434d;
   --btn-fill-disabled: color-mix(in srgb, var(--short) 40%, var(--ground));
-  --btn-ink: #fff;
+  --btn-ink: var(--ground);
   --btn-ink-disabled: color-mix(in srgb, #fff 60%, var(--short));
 }
 
@@ -163,6 +166,31 @@ ul {
 .btn.down {
   font-size: 22px;
   font-weight: 700;
+}
+
+/* a small Up or Down is a side's key in a list (Yes and No on a market card): the side's colour as its words and edge over
+   a tint, so a list of them stays quiet beside the one main action */
+.btn.up.small,
+.btn.down.small {
+  --btn-ink: var(--side);
+  --btn-fill: color-mix(in srgb, var(--side) 12%, transparent);
+  --btn-fill-pressed: color-mix(in srgb, var(--side) 24%, transparent);
+  --btn-fill-disabled: transparent;
+  --btn-ink-disabled: color-mix(in srgb, var(--side) 50%, var(--ground));
+  border: 1.5px solid color-mix(in srgb, var(--side) 70%, transparent);
+  padding-inline: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.btn.up.small {
+  --side: var(--profit);
+}
+
+.btn.down.small {
+  --side: var(--loss);
 }
 
 /* words with no box: brass on the ground */
@@ -187,6 +215,11 @@ ul {
   min-height: 40px;
   font-size: 14px;
   font-weight: 600;
+}
+
+/* a small primary's 14 px label needs 4.5:1, which on the dimmed fill only full brass reaches */
+.btn.primary.small {
+  --btn-ink-disabled: var(--brass-pale);
 }
 
 /* a 44px target around the 40px button */
@@ -285,7 +318,114 @@ a:focus-visible {
 .btn.primary:focus-visible {
   outline-color: var(--ink);
 }
+
+/* ---- the light sweep (ticket 101): the one main action of a screen, through <Button variant="primary" sweep> ----
+   The brass shifts like foil catching light, with a cool tint: the family's one gradient. Quieter than the approved mockup
+   (ticket 96, "S4 Foil"): one pass in 9 s, the pale, cool and deep bands at half its contrast. The foil is a layer two tiles
+   wide that slides by one tile, so the motion is a transform and repaints nothing. A disabled, busy or pressed button shows
+   its flat fill. */
+.btn.primary.sweep {
+  --sweep-pale: color-mix(in srgb, #f3e2b8 50%, var(--brass-pale));
+  --sweep-cool: color-mix(in srgb, #dfeaf2 50%, var(--brass-pale));
+  --sweep-deep: color-mix(in srgb, var(--brass) 50%, var(--brass-pale));
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn.primary.sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 520%;
+  background:
+    linear-gradient(
+      100deg,
+      var(--brass-pale) 0%,
+      var(--sweep-pale) 22%,
+      var(--sweep-cool) 30%,
+      var(--brass-pale) 44%,
+      var(--sweep-deep) 62%,
+      var(--brass-pale) 80%,
+      var(--sweep-pale) 92%,
+      var(--brass-pale) 100%
+    )
+    0 0 / 50% 100% repeat-x;
+  pointer-events: none;
+  animation: sweep-foil 9s linear infinite;
+}
+
+/* the rip covers the page: its sweep waits under it */
+.rip-page[inert] .btn.primary.sweep::before {
+  animation-play-state: paused;
+}
+
+.btn.primary.sweep:is(:disabled, :active, [aria-busy="true"])::before,
+html.dialog-open .btn.primary.sweep:not(dialog *)::before {
+  /* flat: and a dialog's button takes the sweep from the page under it, never two on a screen */
+  content: none;
+}
+
+@keyframes sweep-foil {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* reduced motion: the mockup's still frame of the foil */
+@media (prefers-reduced-motion: reduce) {
+  .btn.primary.sweep::before {
+    animation: none;
+    transform: translateX(-12.3%);
+  }
+}
 /* button-family:end */
+
+/* the words of the light sweep (<SweepText>): only a market's chance, on the market's own screen, takes it. The same bands
+   over ivory; the background moves by exactly one tile a pass, so the loop has no seam. */
+.sweep-text {
+  color: transparent;
+  background:
+    linear-gradient(
+      100deg,
+      var(--ivory) 0%,
+      color-mix(in srgb, var(--brass-pale) 50%, var(--ivory)) 25%,
+      color-mix(in srgb, #e8f1fa 50%, var(--ivory)) 38%,
+      var(--ivory) 55%,
+      color-mix(in srgb, var(--brass-pale) 50%, var(--ivory)) 80%,
+      var(--ivory) 100%
+    )
+    0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: sweep-foil-text 9s linear infinite;
+}
+
+/* a background 2.6 times as wide moves 1.6 widths per 100%: one tile (2.6 widths) is 162.5% */
+@keyframes sweep-foil-text {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -32.5% 0;
+  }
+}
+
+html.dialog-open .sweep-text:not(dialog *),
+.rip-page[inert] .sweep-text {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep-text {
+    animation: none;
+    background-position: 40% 0;
+  }
+}
 
 .error {
   color: var(--error);
@@ -505,7 +645,7 @@ a:focus-visible {
   flex: 1;
 }
 
-/* the header's items stand in the order SiteHeader writes them (name, the links, an action, the wallet): never reordered in CSS */
+/* the header's items stand in the order SiteHeader writes them (name, the links, the wallet): never reordered in CSS */
 .links {
   display: flex;
 }
@@ -1143,7 +1283,8 @@ a.btn {
 
 .vault-pack .pack-img {
   --dim: 0.6;
-  filter: brightness(var(--dim)) drop-shadow(0 10px 12px rgb(0 0 0 / 0.55));
+  --pack-shadow: 0 10px 12px rgb(0 0 0 / 0.55);
+  filter: brightness(var(--dim)) drop-shadow(var(--pack-shadow));
   transition: filter 320ms var(--ease-out);
 }
 
@@ -1220,7 +1361,7 @@ a.btn {
 }
 
 .packs-free .vault-pack .pack-img {
-  filter: brightness(var(--dim)) drop-shadow(0 14px 16px rgb(0 0 0 / 0.5));
+  --pack-shadow: 0 14px 16px rgb(0 0 0 / 0.5);
 }
 
 .pack {
@@ -1328,6 +1469,37 @@ a.btn {
   transform: translate(-50%, -50%);
 }
 
+/* what a tap on the middle pack does, under its reflection (ticket 124, cue C1). Words in the swipe area: it takes the
+   carousel's grab cursor and its pointer, and dims with the spotlight while the packs move */
+.pack-cue {
+  position: absolute;
+  /* over the middle pack's own box (z-index 100, `slotFor`), whose foot it stands on */
+  z-index: 101;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: var(--beam);
+  transition: color 180ms var(--ease-out);
+}
+
+.pack-cue > svg {
+  flex: none;
+  transition: transform 180ms var(--ease-out);
+}
+
+.carousel.leaving .pack-cue {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+
 /* past seven packs the row is a window on the chosen one: its edge dots shrink where more packs lie beyond */
 .dot.small {
   --ds: 0.7;
@@ -1379,6 +1551,46 @@ a.btn {
   line-height: 1;
   letter-spacing: -0.015em;
   color: var(--ivory);
+}
+
+/* the title is a link to the pack's own screen: its arrow is the link, stretched over the whole title (ticket 124). The
+   arrow takes no width of its own and hangs after the name's last word, so the name stands where it stood and the arrow never
+   wraps to a line of its own */
+.pack-info .pack-title {
+  position: relative;
+}
+
+.pack-title-link {
+  display: inline-block;
+  width: 0;
+  white-space: nowrap;
+  color: var(--steel);
+  transition: color 180ms var(--ease-out);
+}
+
+.pack-title-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+
+.pack-title-link:focus-visible {
+  outline: none;
+}
+
+.pack-title-link:focus-visible::after {
+  outline: 2px solid var(--brass);
+  outline-offset: 4px;
+}
+
+.pack-title-link > svg {
+  width: 0.42em;
+  height: 0.42em;
+  margin-left: 0.2em;
+  vertical-align: 0.08em;
+  overflow: visible;
+  transition: transform 180ms var(--ease-out);
 }
 
 .pack-facts {
@@ -1437,7 +1649,7 @@ html.dialog-open {
   border-radius: 22px;
   width: min(480px, calc(100% - 32px));
   max-width: 100%;
-  height: auto;
+  height: fit-content;
   max-height: min(90svh, 820px);
   margin: auto;
   overflow: hidden;
@@ -1522,6 +1734,7 @@ html.dialog-open {
 
 .dialog-x {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -1564,8 +1777,6 @@ html.dialog-open {
 
   .dialog {
     width: 100%;
-    /* as tall as the content: a modal <dialog> with `height: auto` would stretch between its top and bottom insets */
-    height: fit-content;
     max-height: 88svh;
     margin: auto 0 0;
     border-left: 0;
@@ -2181,18 +2392,199 @@ html.dialog-open {
   }
 }
 
+/* ---- the footer (ticket 125, F1 columns): the seal and line, the link groups, then the independent line and X ---- */
 .site-foot {
-  max-width: 1200px;
+  /* the page column, so its edges are the header's on every screen */
+  box-sizing: border-box;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 20px var(--gutter) 28px;
-  color: var(--steel);
-  text-align: center;
-  font-size: 13px;
+  padding: 0 var(--page-pad) 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-areas: "about about" "product learn" "network network" "base base";
+  gap: 20px 16px;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
 }
 
-.site-foot a {
-  color: var(--muted);
+.foot-about {
+  grid-area: about;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding-top: 28px;
+  border-top: 1px solid var(--hairline);
+}
+
+.foot-product {
+  grid-area: product;
+}
+
+.foot-learn {
+  grid-area: learn;
+}
+
+.foot-network {
+  grid-area: network;
+}
+
+.foot-brand {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.foot-seal {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.foot-line {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.foot-title {
+  margin: 0 0 2px;
+  color: var(--steel);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.foot-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foot-links li {
+  display: flex;
+}
+
+/* a link's row is 44px tall on a phone, so each is a 44px target */
+.foot-links a,
+.foot-links button.link {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.foot-chain {
+  width: 121px;
+  height: 18px;
+  margin: 10px 0 6px;
+  background: currentColor;
+  mask: url("/solana-logo.svg") center / contain no-repeat;
+}
+
+.foot-links a:hover,
+.foot-links button.link:hover {
+  text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.foot-links a:focus-visible,
+.foot-links button.link:focus-visible,
+.foot-x:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.site-foot .devnet {
+  justify-content: flex-start;
+  margin: 8px 0 0;
+}
+
+.foot-base {
+  grid-area: base;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  color: var(--steel);
+  font-size: 14px;
+}
+
+.foot-base p {
+  margin: 0;
+}
+
+.foot-x {
+  /* holds its hidden name */
+  position: relative;
+  flex: none;
+  /* a 44px target with the mark at the column's right edge */
+  display: grid;
+  place-items: center end;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+
+.foot-x svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (min-width: 900px) {
+  .site-foot {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+    grid-template-areas: "about product learn network" "base base base base";
+    gap: 36px 32px;
+    padding-top: 56px;
+    padding-bottom: 20px;
+    font-size: 16px;
+  }
+
+  .foot-about {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .foot-brand {
+    font-size: 46px;
+  }
+
+  .foot-seal {
+    width: 44px;
+    height: 44px;
+  }
+
+  .foot-line {
+    max-width: 30ch;
+  }
+
+  .foot-title {
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .foot-links a,
+  .foot-links button.link {
+    min-height: 34px;
+  }
 }
 
 .terms,
@@ -2214,6 +2606,8 @@ html.dialog-open {
   font-weight: 800;
   font-size: 20px;
   margin-top: 8px;
+  /* the footer's Risks link lands on its heading */
+  scroll-margin-top: 16px;
 }
 
 /* a quiet text button that starts a line sits on the text edge, its tap padding hanging outside */
@@ -2405,7 +2799,7 @@ p > .btn.text:first-child {
     var(--art-gap) -
     var(--art-peek, 0px)
   );
-  --art-w: clamp(110px, min(58vw, 300px, var(--art-room) * 0.6), 300px);
+  --art-w: clamp(var(--art-min-w, 110px), min(58vw, 300px, var(--art-room) * 0.6), 300px);
   --stage-h: calc(var(--art-w) / 0.6 + 64px);
   box-sizing: border-box;
   width: 100%;
@@ -2423,6 +2817,11 @@ p > .btn.text:first-child {
 /* ticket 77: a pack that can be split leaves the top of its split card in the first screen, so the Player sees it is there */
 .pack-page-main:has(> .split-card) .pack-stage {
   --art-peek: 64px;
+}
+
+/* Leave room above a taller Rip bar for its refusal and alternative pack on short screens. */
+.pack-page-main:has(.rip-refusal) .pack-stage {
+  --art-min-w: 75px;
 }
 
 .pack-stage .pack-face {
@@ -2450,39 +2849,10 @@ body:has(.pinned-bar) {
   pointer-events: auto;
 }
 
-.rip-hero {
-  display: none;
-}
-
-.header-rip {
-  display: none;
-}
-
-.btn.header-rip {
-  min-height: 44px;
-  padding: 0 22px;
-  font-size: 16px;
-}
-
 @media (min-width: 900px) {
-  /* the action block is in the page here, under the stage's own floor and margins: all of it stays in the first screen too */
-  .pack-stage {
-    --art-gap: 100px;
-  }
-
   .rip-bar {
-    display: none;
-  }
-
-  .rip-hero {
-    display: grid;
-    gap: 8px;
-    width: min(100%, 420px);
-    margin: 0 auto;
-  }
-
-  .header-rip {
-    display: inline-flex;
+    grid-template-columns: minmax(0, 420px);
+    justify-content: center;
   }
 
   .pack-page .site-header {
@@ -3921,7 +4291,7 @@ body:has(.pinned-bar) {
   inset: -12.5px -4px;
 }
 
-.site-foot button.link {
+.site-foot .demo-note button.link {
   position: relative;
   padding: 0;
   border: 0;
@@ -3934,7 +4304,7 @@ body:has(.pinned-bar) {
 }
 
 /* a 44px target around the 16px line */
-.site-foot button.link::after {
+.site-foot .demo-note button.link::after {
   content: "";
   position: absolute;
   inset: -14px 0;
@@ -5328,10 +5698,6 @@ body:has(.pinned-bar) {
 .sale-confirm {
   display: grid;
   gap: 12px;
-}
-
-.dialog:has(.sale-confirm) {
-  height: fit-content;
 }
 
 /* a question before money or a Card is committed: one sentence, the figures as a short receipt, what happens either way */
@@ -6845,6 +7211,11 @@ html[data-vt="back"]::view-transition-new(root) {
     background: color-mix(in srgb, var(--btn-fill) 90%, var(--ivory));
   }
 
+  /* the foil of the light sweep lets that wash through */
+  .btn.primary.sweep:hover:not(:disabled, :active)::before {
+    opacity: 0.6;
+  }
+
   :is(.outcome-btn, .predict-row) {
     transition:
       transform 180ms var(--ease-out),
@@ -6950,8 +7321,36 @@ html[data-vt="back"]::view-transition-new(root) {
     transform: translateY(-3px);
   }
 
-  .carousel:not(.leaving) .carousel-viewport:hover .pack-lift.selected {
+  /* the middle pack rises under the pointer, where a click opens it: on the pack or on its cue (ticket 124) */
+  .carousel:not(.leaving)
+    .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
+    .pack-lift {
     transform: translateY(-5px);
+  }
+
+  .pack-title-link:hover > svg,
+  .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover) .pack-cue > svg {
+    transform: translateX(3px);
+  }
+}
+
+/* and takes a faint gold rim (cue C1), with the cue and the title's arrow brightening: colour and light, so reduced motion
+   keeps them */
+@media (hover: hover) and (pointer: fine) {
+  .carousel:not(.leaving)
+    .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
+    .selected
+    .pack-img {
+    filter: brightness(var(--dim)) drop-shadow(0 0 1px rgb(230 201 138 / 0.9))
+      drop-shadow(0 0 7px rgb(230 201 138 / 0.4)) drop-shadow(var(--pack-shadow));
+  }
+
+  .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover) .pack-cue {
+    color: var(--ivory);
+  }
+
+  .pack-title-link:hover {
+    color: var(--brass-pale);
   }
 }
 
@@ -8289,6 +8688,45 @@ dialog.story::backdrop {
   margin-left: calc(var(--node) * -0.08);
 }
 
+/* ---- the Predictions and Pack Split stories (ticket 104): each step is a whole scene, as on its accepted cover (C1, C4). The
+   plate stands at the top of the screen behind the head row, and fades into the page at its foot and its sides; the caption
+   and the title sit under it, above Next. ---- */
+.story-scene {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 50%;
+  /* as wide as a phone, and on a short or wide screen as tall as leaves room for the words and Next */
+  height: min(150vw, calc(100dvh - 230px), 900px);
+  aspect-ratio: 2 / 3;
+  transform: translateX(-50%);
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  mask-image:
+    linear-gradient(to bottom, #000 72%, transparent),
+    linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-composite: intersect;
+  animation: content-in var(--dur-base) var(--ease-out);
+}
+
+/* the words sit under the plate, above Next, where the covers have them, rather than in the middle of the screen */
+.story-body.scene {
+  align-content: end;
+  padding-bottom: clamp(12px, calc(100svh - 790px), 48px);
+}
+
+@supports (align-content: safe end) {
+  .story-body.scene {
+    align-content: safe end;
+  }
+}
+
+.g-scene .g-caption {
+  margin: 0 0 6px;
+}
+
 /* the floor under each object: a soft cool glow where the beam lands */
 :is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
   content: "";
@@ -8649,11 +9087,6 @@ html[data-unpinned] .tabbar {
   position: static;
 }
 
-/* Ticket 43: the Rip + Trade card shown before it is downloaded or copied. The dialog is as tall as the card and its buttons. */
-.dialog:has(.share-card) {
-  height: fit-content;
-}
-
 .share-card {
   display: grid;
   gap: 16px;
@@ -8714,185 +9147,319 @@ html[data-unpinned] .tabbar {
   min-width: 0;
 }
 
-.pb-heading {
-  display: none;
+/* ---- the Predictions list (ticket 98, mockup L2r): chips over a feed of market cards, the first one leading ---- */
+.mk-chips {
+  --chips-h: 52px;
+  width: auto;
+  margin-inline: -16px;
+}
+
+.mk-chips .chips {
+  justify-content: flex-start;
 }
 
 .pb-list {
   display: grid;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--tile-line);
-  border-radius: 16px;
-  background: var(--tile);
-  overflow: hidden;
 }
 
-.pb-row {
-  padding: 14px 16px;
-  min-width: 0;
-}
-
-.pb-row + .pb-row {
-  border-top: 1px solid var(--hairline);
-}
-
-.pb-row .rule-line {
-  padding: 8px 0 0;
-}
-
-.pb-open-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.pb-open-head .predict-chevron {
-  margin-top: 10px;
-}
-
-.pb-open-head + .predict-subline {
-  margin: 4px 0 8px;
-}
-
-.pb-row-btn {
+/*
+ * A card is one grid; its open button spans the picture, title and closing line as a subgrid, so the whole card is the tap
+ * target while the chance and Yes and No sit over it in their own cells. Columns: picture, words, chance.
+ * Rows: title, closing line, Yes and No, the open bet.
+ */
+.mk {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "q chev"
-    "closes closes"
-    "prices prices";
-  align-items: start;
-  gap: 4px 12px;
-  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto;
+  gap: 4px 14px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: 18px;
+  background: var(--tile);
+  transition: border-color 160ms var(--ease-out);
+}
+
+.mk-open {
+  grid-column: 1 / -1;
+  grid-row: 1 / 3;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  align-items: center;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-family: var(--font);
+  font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.pb-row-btn:focus-visible {
+.mk-open:focus-visible {
   outline: 3px solid var(--amber);
-  outline-offset: 4px;
-  border-radius: 6px;
+  outline-offset: 6px;
+  border-radius: 12px;
 }
 
-.pb-row-btn:disabled {
-  opacity: 0.6;
+.mk-open:disabled {
   cursor: default;
 }
 
-.pb-q {
-  grid-area: q;
-  font-weight: 800;
-  font-size: 18px;
+.mk-pic {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, rgb(95 174 132 / 0.38), rgb(17 32 26 / 0.9) 72%);
+  box-shadow: inset 0 0 0 1px rgb(157 177 198 / 0.14);
+  overflow: hidden;
+}
+
+.mk-pouch {
+  flex: none;
+  width: auto;
+  height: 82%;
+  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.5));
+}
+
+.mk-pic-packs .mk-pouch {
+  height: 72%;
+}
+
+.mk-pic-packs .mk-pouch:first-child {
+  position: relative;
+  z-index: 1;
+  order: 2;
+  height: 88%;
+}
+
+.mk-pic-packs .mk-pouch:nth-child(2) {
+  order: 1;
+  margin-right: -14%;
+  transform: rotate(-10deg);
+}
+
+.mk-pic-packs .mk-pouch:nth-child(3) {
+  order: 3;
+  margin-left: -14%;
+  transform: rotate(10deg);
+}
+
+.mk-pic-other {
+  background: radial-gradient(circle at 50% 40%, rgb(201 165 92 / 0.3), rgb(26 22 14 / 0.9) 72%);
+}
+
+.mk-seal {
+  width: 62%;
+  height: auto;
+}
+
+.mk-title {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.12;
   overflow-wrap: anywhere;
 }
 
-.pb-row-btn .predict-chevron {
-  grid-area: chev;
-  margin-top: 2px;
-}
-
-.pb-closes {
-  grid-area: closes;
+.mk-meta {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
   color: var(--steel);
-  font-size: 15px;
-}
-
-.pb-prices {
-  grid-area: prices;
-  display: flex;
-  gap: 16px;
-  font-weight: 700;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
-.pb-prices .tone-profit,
+.mk-odds {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  display: grid;
+  justify-items: end;
+  align-self: center;
+  pointer-events: none;
+}
+
+.mk-chance {
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-chance-word {
+  color: var(--steel);
+  font-size: 13px;
+}
+
+.mk-sides {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* the leading card: the picture large on the right under a soft light, the title and chance large on the left */
+.mk.lead {
+  grid-template-columns: minmax(0, 1fr) clamp(112px, 34%, 200px);
+  grid-template-rows: auto auto auto auto auto;
+  gap: 6px 12px;
+  padding: 20px 18px 16px;
+  overflow: hidden;
+}
+
+.mk.lead .mk-open {
+  grid-row: 1 / 5;
+}
+
+.mk.lead .mk-pic {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 100%;
+  height: 190px;
+  border-radius: 0;
+  box-shadow: none;
+  background: radial-gradient(ellipse 60% 70% at 50% 30%, rgb(214 234 222 / 0.2), transparent 70%);
+  overflow: visible;
+}
+
+.mk.lead .mk-pouch {
+  height: 100%;
+  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.6));
+}
+
+.mk.lead .mk-pic-packs .mk-pouch {
+  height: 76%;
+}
+
+.mk.lead .mk-pic-packs .mk-pouch:first-child {
+  height: 92%;
+}
+
+.mk.lead .mk-seal {
+  width: min(100%, 110px);
+}
+
+.mk.lead .mk-title {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: start;
+  font-size: clamp(26px, 7.4vw, 34px);
+  line-height: 1.06;
+}
+
+.mk.lead .mk-odds {
+  grid-column: 1;
+  grid-row: 2;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mk.lead .mk-chance {
+  font-size: clamp(48px, 14vw, 64px);
+}
+
+.mk.lead .mk-sides {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+.mk.lead .mk-meta {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  margin-top: 8px;
+}
+
+/* a list being read: the same cards, with blocks where the words and pictures will be */
+.mk-skeleton .mk .mk-open {
+  cursor: default;
+}
+
+.mk-skeleton {
+  display: grid;
+  gap: 12px;
+}
+
+.mk-skeleton .mk .mk-title {
+  display: grid;
+}
+
+/* a chip being read keeps its label's room, unseen, so it is as wide as the chip that replaces it */
+.mk-chip-sk-label {
+  display: flex;
+  visibility: hidden;
+}
+
+.mk-skeleton .mk .mk-pic {
+  background: rgb(157 177 198 / 0.07);
+  box-shadow: none;
+}
+
+/* the leading card's pouch as a block of a pouch's proportions */
+.mk-skeleton .mk.lead .mk-pic {
+  background: rgb(157 177 198 / 0.07);
+  justify-self: center;
+  width: auto;
+  aspect-ratio: 600 / 1000;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* no market open: Astra's art on the page's own ground, as Your Cards shows its pouches when it has none */
+.mk-empty-art {
+  width: min(100%, 320px);
+  height: auto;
+  aspect-ratio: 1;
+  /* the art's near-black is a shade off the page's: its edges melt into the page */
+  mask-image: radial-gradient(closest-side, #000 62%, transparent);
+}
+
+.mk-none-under {
+  margin: 0;
+  font-size: 18px;
+}
+
+/* the question a market resolves on and its rule, under the bet until asked for */
+.mk-rule summary {
+  width: max-content;
+  padding-block: 12px;
+  line-height: 20px;
+  color: var(--brass-pale);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mk-question {
+  margin: 10px 0 4px;
+  font-weight: 700;
+}
+
 .pos-sub .tone-profit,
 .pos-state.tone-profit {
   color: var(--profit);
 }
 
-.pb-prices .tone-loss,
 .pos-sub .tone-loss {
   color: var(--loss);
-}
-
-.pb-ticket {
-  display: grid;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.pb .answer-keys {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-}
-
-.pb .outcome-btn.answer-key {
-  min-height: 56px;
-  padding: 0 14px;
-  gap: 8px;
-}
-
-/* two keys side by side on a phone have room for the answer, its check and its price, not the arrow */
-.pb .answer-icon,
-.pb .answer-check {
-  display: none;
-}
-
-.pb .answer-label {
-  font-size: 22px;
-}
-
-.pb .answer-price {
-  font-size: 19px;
-}
-
-.pb .rule-line {
-  overflow-wrap: anywhere;
-}
-
-.pb-balance-line {
-  margin: 0;
-}
-
-.pb-receipt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  min-height: 24px;
-}
-
-.pb-pays {
-  font-weight: 700;
-}
-
-.pb-fee {
-  color: var(--muted);
-}
-
-.pb .quick-bets {
-  gap: 8px;
-}
-
-.pb .quick-bets .quick-pick {
-  min-width: 56px;
-  padding-inline: 14px;
-}
-
-.pb-ticket .place-bet {
-  width: 100%;
-  min-height: 52px;
 }
 
 .pos-section {
@@ -8953,88 +9520,33 @@ html[data-unpinned] .tabbar {
     font-weight: 400;
   }
 
-  /* the page is two columns: the list and the positions on the left, the ticket on the right */
-  .predictions-screen {
-    grid-template-columns: minmax(0, 1fr) 440px;
-    align-items: start;
-    column-gap: 32px;
+  /* the page is two columns: the list and the positions on the left, the ticket on the right; a card wide enough puts Yes and
+     No beside its words, which the first screen's narrower cards (.home-markets-list) never are */
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto;
+    padding-bottom: 14px;
   }
 
-  .predictions-screen > * {
-    grid-column: 1;
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-odds {
+    grid-column: 3;
   }
 
-  .predictions-screen > .predictions-head {
-    grid-column: 1 / -1;
-  }
-
-  .pb {
-    display: contents;
-  }
-
-  .pb-row-btn .predict-chevron {
-    justify-self: end;
-  }
-
-  .pb-heading {
-    display: block;
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-sides {
+    grid-column: 4;
+    grid-row: 1 / 3;
+    align-self: center;
+    grid-template-columns: repeat(2, 104px);
     margin: 0;
   }
 
-  .pb-list {
-    gap: 10px;
-    border: 0;
-    background: transparent;
-    overflow: visible;
+  .mk.lead .mk-sides {
+    grid-column: 1;
+    grid-template-columns: repeat(2, minmax(0, 180px));
   }
 
-  .pb-row {
-    border: 1px solid var(--tile-line);
-    border-radius: 14px;
-    background: var(--tile);
-  }
-
-  .pb-row + .pb-row {
-    border-top: 1px solid var(--tile-line);
-  }
-
-  .pb-row.on {
-    border-color: var(--brass-pale);
-  }
-
-  .pb-row-btn {
-    grid-template-areas:
-      "q chev"
-      "closes prices";
-    align-items: center;
-  }
-
-  .pb-prices {
-    justify-self: end;
-  }
-
-  .pb-panel {
-    grid-column: 2;
-    grid-row: 2 / span 4;
-    position: sticky;
-    top: 16px;
-    padding: 20px;
-    border: 1px solid var(--tile-line);
-    border-radius: 16px;
-    background: var(--tile);
-  }
-
-  .pb-panel .predict-subline {
-    margin: 4px 0 12px;
-  }
-
-  .pb .answer-keys {
-    grid-template-columns: 1fr;
-  }
-
-  .pb .answer-icon,
-  .pb .answer-check {
-    display: block;
+  .mk.lead .mk-pic {
+    grid-row: 1 / 4;
   }
 
   .pos-row {
@@ -9043,6 +9555,539 @@ html[data-unpinned] .tabbar {
     border-radius: 14px;
     background: var(--tile);
     margin-top: 10px;
+  }
+}
+
+/* ---- a market's own screen (ticket 99), laid out as world.xyz lays out an event ---- */
+.market-screen {
+  max-width: min(1180px, 100%);
+  padding-top: 12px;
+}
+
+.ms-layout {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.ms-main {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* the category on the left and the closing time on the right, under the way back */
+.ms-topline {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.ms-topline > :last-child {
+  margin-left: auto;
+}
+
+.ms-back {
+  margin-right: 2px;
+}
+
+/* the picture, the short title and the chance on one row */
+.ms-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+/* a phone's title takes the row's width, the chance under it, as world.xyz's phone screen does */
+@media (max-width: 599.98px) {
+  .ms-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .ms-head > :last-child {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+.ms-pic {
+  grid-row: auto;
+  grid-column: auto;
+  width: 52px;
+  height: 52px;
+}
+
+.ms-panel {
+  display: none;
+}
+
+.ms-chart {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-key::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: currentColor;
+}
+
+.ms-key.yes::before {
+  color: var(--profit);
+}
+
+.ms-key.no::before {
+  color: var(--loss);
+}
+
+.chance-chart {
+  width: 100%;
+}
+
+.cc-grid {
+  stroke: var(--hairline);
+  stroke-dasharray: 2 4;
+}
+
+.cc-tick,
+.cc-time {
+  fill: var(--steel);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.cc-tail {
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.cc-yes {
+  --side: var(--profit);
+}
+
+.cc-no {
+  --side: var(--loss);
+}
+
+.cc-line,
+.cc-tail {
+  stroke: var(--side);
+}
+
+.cc-ring {
+  fill: color-mix(in srgb, var(--side) 22%, transparent);
+}
+
+.cc-dot,
+.cc-tag {
+  fill: var(--side);
+}
+
+.cc-tag-text {
+  fill: var(--ground);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.ms-stats {
+  margin: 0;
+  color: var(--steel);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-ranges {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ms-activity ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ms-trade {
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-side.yes {
+  color: var(--profit);
+  font-weight: 700;
+}
+
+.ms-side.no {
+  color: var(--loss);
+  font-weight: 700;
+}
+
+.ms-chart-sk {
+  height: 260px;
+  border-radius: 12px;
+}
+
+/* the trade panel beside the market on a wide screen (world.xyz's), the same bet as the phone's sheet */
+.bet-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+}
+
+.bp-market {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bp-pic {
+  grid-row: auto;
+  grid-column: auto;
+  width: 36px;
+  height: 36px;
+}
+
+.bp-title {
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.15;
+}
+
+.bp-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bp-said {
+  margin: 0;
+  color: var(--steel);
+}
+
+.bp-amount {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 14px;
+  background: var(--ground);
+}
+
+.bp-amount-top {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--steel);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 44px;
+  line-height: 1.1;
+}
+
+.bp-input {
+  field-sizing: content;
+  min-width: 1ch;
+  max-width: 7ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.bp-input:focus-visible {
+  outline: none;
+}
+
+.bp-field:focus-within {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.bet-panel .quick-bets {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.ms-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(24px, 6.4vw, 34px);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+}
+
+.ms-chance {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0;
+}
+
+.ms-chance-figure {
+  font-weight: 800;
+  font-size: clamp(30px, 8.4vw, 44px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-chance-word {
+  color: var(--steel);
+  font-size: 13px;
+}
+
+/* a closed market's result in the chance's place: a small badge in the winning side's colour */
+.ms-result {
+  justify-self: start;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.ms-result.yes {
+  --tone: var(--profit);
+}
+
+.ms-result.no {
+  --tone: var(--loss);
+}
+
+.ms-result.waiting {
+  --tone: var(--steel);
+}
+
+.ms-placed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.ms-rule {
+  display: grid;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.ms-rule-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.ms-more {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.ms-missing {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 56px 0 24px;
+}
+
+.ms-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ---- the bet sheet (ticket 99, mockup B1): the side, the amount on a keypad, what it pays, Place bet ---- */
+.bet-sheet {
+  display: grid;
+  gap: 12px;
+}
+
+.bs-side {
+  margin: 0;
+  font-weight: 800;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-side-word.yes {
+  color: var(--profit);
+}
+
+.bs-side-word.no {
+  color: var(--loss);
+}
+
+.bs-balance {
+  margin: 0;
+  color: var(--steel);
+  text-align: center;
+}
+
+.bs-amount {
+  display: block;
+  font-weight: 800;
+  font-size: 56px;
+  line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bet-sheet .quick-bets {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.bs-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bs-pays {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.bs-pays-label {
+  color: var(--steel);
+  font-size: 19px;
+}
+
+.bs-pays-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bs-pays-figure {
+  font-weight: 800;
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bs-short {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bs-check,
+.bs-said,
+.bs-check-how {
+  margin: 0;
+}
+
+.bs-check {
+  font-weight: 700;
+}
+
+.bs-place {
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  /* the list two cards to a row, the leading one across both */
+  .pb-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mk.lead {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* Yes and No stay in reach at the bottom of the window while the market is read */
+  /* the trade panel stays beside the market as it scrolls; the phone's Yes and No bar is not needed */
+  .ms-layout {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 40px;
+    align-items: start;
+  }
+
+  .ms-panel {
+    display: block;
+    position: sticky;
+    top: 24px;
+  }
+
+  .action-bar.ms-bar {
+    display: none;
+  }
+
+  .ms-pic {
+    width: 60px;
+    height: 60px;
   }
 }
 
@@ -10158,5 +11203,311 @@ body.borrow-arrived .card-wait .card-wait-card {
 @media (prefers-reduced-motion: reduce) {
   .split-page-running.full .seat-orbit {
     transition: none;
+  }
+}
+
+/* dev only: the light sweep at rest, disabled, busy, and on the market's chance */
+.sweep-preview {
+  display: grid;
+  gap: 20px;
+  max-width: 420px;
+}
+
+.sweep-preview-chance {
+  font-size: 76px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Pay with a token you hold (ticket 112, Astra S1): the gap as one figure, then the wallet's tokens as picker rows */
+.token-pay {
+  display: grid;
+  gap: 14px;
+}
+
+.tp-gap {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0 6px;
+  text-align: center;
+}
+
+.tp-gap-figure {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-gap-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.tp-gap-facts {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tp-row:active:not(:disabled) {
+  background: rgb(157 177 198 / 0.08);
+}
+
+.tp-row:disabled {
+  cursor: default;
+}
+
+.tp-row:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.tp-row.off {
+  cursor: default;
+}
+
+.tp-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tp-mark {
+  display: grid;
+  place-items: center;
+  background: var(--charcoal);
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.tp-name,
+.tp-held {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tp-held {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-symbol {
+  font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.tp-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tp-verdict::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.tp-verdict.can-pay {
+  color: var(--profit);
+}
+
+.tp-verdict.thin-market {
+  color: var(--brass-pale);
+}
+
+.tp-verdict.cant-pay {
+  color: var(--muted);
+}
+
+.tp-amount {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.tp-value {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tp-reason {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.tp-spend {
+  display: grid;
+  gap: 4px;
+}
+
+.tp-spend-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.tp-spend-figure {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-spend-figure .tp-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.tp-spend-sub {
+  margin: 0;
+  padding-left: 52px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* a row that can't be picked is dimmed by colour, not opacity, so its words keep their contrast */
+.tp-row.off .tp-icon {
+  opacity: 0.55;
+}
+
+.tp-row.off .tp-symbol,
+.tp-row.off .tp-amount,
+.tp-row.off .tp-verdict {
+  color: var(--muted);
+}
+
+.any-token {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  text-wrap: balance;
+}
+
+.any-token-marks {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.any-token-marks svg + svg {
+  margin-left: -5px;
+}
+
+.tp-actions {
+  padding-top: 4px;
+}
+
+.tp-attribution {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* the link takes a 44 px tall tap area, drawn as one short line */
+.tp-attribution a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+/* ---- the first screen under the Split card (ticket 123, mockup H1): the pack's odds, then Predictions ---- */
+.packs-main > .inside,
+.sk-packs > .inside,
+.home-markets {
+  width: 100%;
+  max-width: 1200px;
+}
+
+.home-markets {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.home-markets-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home-markets-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--ivory);
+}
+
+/* a phone shows four markets; the two more a wide screen shows keep their place in the list, unseen */
+@media (max-width: 1023px) {
+  .home-markets-list > :nth-child(n + 5) {
+    display: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .home-markets-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* after the Predictions list's own two columns at this width, which the same list class would otherwise keep */
+@media (min-width: 1024px) {
+  .home-markets-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

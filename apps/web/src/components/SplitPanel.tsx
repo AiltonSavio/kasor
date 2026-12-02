@@ -12,7 +12,7 @@ import { splitOffer } from "@/lib/packSplit/offer";
 import { type PayOptions, type PaySource, payOptions } from "@/lib/packSplit/pay";
 import { pressOnArrival } from "@/lib/packSplit/seatPress";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
-import { formatPrice, formatWait } from "@/lib/packSplit/view";
+import { FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
@@ -250,7 +250,7 @@ export function SplitPanel({
       <p className="muted split-rule">
         <span className="split-rule-fact">
           <SplitIcon name="clock" />
-          30 min to fill
+          {FILL_MINUTES} min to fill
         </span>
         <span className="split-rule-fact">
           <SplitIcon name="refund" />

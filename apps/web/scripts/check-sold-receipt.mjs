@@ -53,7 +53,7 @@ try {
     const labels = await tab.waitFor(`(() => {
       const buttons = [...document.querySelectorAll(".action-bar button")].map((b) => b.textContent.trim());
       return [...document.querySelectorAll(".stat-label")].some(el => el.firstChild?.textContent.trim() === "You owe") &&
-        buttons.includes("Repay with USDC (${owed})") && buttons.includes("Sell Card to repay");
+        buttons.includes("Repay (${owed})") && buttons.includes("Sell Card to repay");
     })()`);
     assert(labels, `Missing repayment actions on ${path}`);
   }

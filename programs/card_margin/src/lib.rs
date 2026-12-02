@@ -5,6 +5,8 @@ pub mod engine;
 pub mod errors;
 pub mod events;
 pub mod instructions;
+pub mod legacy_asset;
+pub mod loader_state;
 pub mod pack_message;
 pub mod pnft_asset;
 pub mod quote;
@@ -151,6 +153,52 @@ pub mod card_margin {
     pub fn forfeit_pnft(ctx: Context<ForfeitPnft>, expected_loan_number: u64) -> Result<()> {
         instructions::forfeit_pnft::forfeit_pnft_handler(ctx, expected_loan_number)
     }
+
+    pub fn deposit_legacy(ctx: Context<DepositLegacy>) -> Result<()> {
+        instructions::deposit_legacy::deposit_legacy_handler(ctx)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_legacy(
+        ctx: Context<DrawLegacy>,
+        expected_loan_number: u64,
+        terms_version: u8,
+        max_fee: u64,
+        min_deadline: i64,
+        principal: u64,
+        quote: QuoteArgs,
+        window_end: i64,
+        ed25519_ix_index: u16,
+    ) -> Result<()> {
+        instructions::draw_legacy::draw_legacy_handler(
+            ctx,
+            expected_loan_number,
+            terms_version,
+            max_fee,
+            min_deadline,
+            principal,
+            quote,
+            window_end,
+            ed25519_ix_index,
+        )
+    }
+
+    pub fn reclaim_legacy(ctx: Context<ReclaimLegacy>, expected_loan_number: u64) -> Result<()> {
+        instructions::reclaim_legacy::reclaim_legacy_handler(ctx, expected_loan_number)
+    }
+
+    pub fn settle_legacy(
+        ctx: Context<SettleLegacy>,
+        expected_loan_number: u64,
+        quote: QuoteArgs,
+    ) -> Result<()> {
+        instructions::settle_legacy::settle_legacy_handler(ctx, expected_loan_number, quote)
+    }
+
+    pub fn forfeit_legacy(ctx: Context<ForfeitLegacy>, expected_loan_number: u64) -> Result<()> {
+        instructions::forfeit_legacy::forfeit_legacy_handler(ctx, expected_loan_number)
+    }
+
     pub fn init_split_config(ctx: Context<InitSplitConfig>, settings: SplitSettings) -> Result<()> {
         instructions::pack_split::init_split_config_handler(ctx, settings)
     }

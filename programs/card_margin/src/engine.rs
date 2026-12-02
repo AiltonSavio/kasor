@@ -8,20 +8,19 @@ use crate::events::{Forfeited, Settled};
 use crate::quote::{
     parse_ed25519_data, policy_signer, quote_digest, QuoteArgs, ED25519_PROGRAM, MEMO_MAX_LEN,
 };
-use crate::rules::{check_caller_and_price, forfeit_start, payout};
+use crate::rules::{check_caller_and_price, forfeit_start, payout, share_of, share_of_rounded_up};
 use crate::state::{
     require_known_version, Config, Loan, LoanState, LOAN_VERSION, POOL_SEED, RECOVERY_SECS,
     VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT,
 };
-use crate::tokens::{claim_authority, read_token_account};
+use crate::tokens::{self, claim_authority, read_token_account};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::solana_program::program::invoke_signed;
 use anchor_lang::solana_program::sysvar::instructions::load_instruction_at_checked;
-use anchor_spl::associated_token::{self, get_associated_token_address, Create};
-use anchor_spl::token::{self, CloseAccount, Mint, TokenAccount, TransferChecked};
+use anchor_spl::associated_token::{get_associated_token_address, Create};
+use anchor_spl::token::{CloseAccount, Mint, TokenAccount, TransferChecked};
 
-const BPS: u128 = 10_000;
 const AUTHORIZE_AND_PAY: [u8; 8] = [196, 1, 233, 204, 98, 232, 22, 54];
 
 // ------------------------------------------------------------------------------------------------ Deposit
@@ -192,10 +191,7 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
         request.principal >= limits.min_draw,
         CardMarginError::BelowSmallestDraw
     );
-    let share_limit = u128::from(quote.price)
-        .checked_mul(u128::from(limits.max_draw_bps))
-        .and_then(|value| value.checked_div(BPS))
-        .ok_or(CardMarginError::AboveShareLimit)?;
+    let share_limit = share_of(quote.price, limits.max_draw_bps);
     require!(
         u128::from(request.principal) <= share_limit,
         CardMarginError::AboveShareLimit
@@ -215,11 +211,8 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
             .is_some_and(|total| total <= limits.max_outstanding),
         CardMarginError::AboveTotalCap
     );
-    let fee = u128::from(request.principal)
-        .checked_mul(u128::from(limits.fee_bps))
-        .ok_or(CardMarginError::AboveLoanCap)?
-        .div_ceil(BPS);
-    let fee = u64::try_from(fee).map_err(|_| CardMarginError::AboveLoanCap)?;
+    let fee = u64::try_from(share_of_rounded_up(request.principal, limits.fee_bps))
+        .map_err(|_| CardMarginError::AboveLoanCap)?;
     require!(fee <= request.max_fee, CardMarginError::FeeAboveMax);
     Ok(DrawPlan {
         fee,
@@ -246,7 +239,7 @@ pub struct LendParts<'info> {
 
 /// Creates the Player's Claim account when missing (the Player pays) and moves the principal from the Pool to the Player.
 pub fn lend(p: &LendParts<'_>, pool_bump: u8, principal: u64) -> Result<()> {
-    associated_token::create_idempotent(CpiContext::new(
+    tokens::create_idempotent(CpiContext::new(
         p.associated_token_program.clone(),
         Create {
             payer: p.player.clone(),
@@ -258,7 +251,7 @@ pub fn lend(p: &LendParts<'_>, pool_bump: u8, principal: u64) -> Result<()> {
         },
     ))?;
     let seeds: &[&[u8]] = &[POOL_SEED, &[pool_bump]];
-    token::transfer_checked(
+    tokens::transfer_checked(
         CpiContext::new_with_signer(
             p.token_program.clone(),
             TransferChecked {
@@ -328,7 +321,7 @@ pub fn repay(config: &mut Config, loan: &Loan, p: &RepayParts) -> Result<u64> {
         .principal
         .checked_add(loan.fee)
         .ok_or(CardMarginError::AboveLoanCap)?;
-    token::transfer_checked(
+    tokens::transfer_checked(
         CpiContext::new(
             p.token_program.clone(),
             TransferChecked {
@@ -432,7 +425,7 @@ fn custody_balance(account: &AccountInfo) -> Result<u64> {
 
 /// Creates the Custody's USDC account when missing and returns its balance before the sale.
 pub fn prepare_receipt(p: &SettleParts) -> Result<u64> {
-    associated_token::create_idempotent(CpiContext::new(
+    tokens::create_idempotent(CpiContext::new(
         p.associated_token_program.clone(),
         Create {
             payer: p.receipt_payer.clone(),
@@ -468,7 +461,7 @@ pub fn finish_settle(
         let to = player_side(p, config, loan, check.by_player)?;
         pay_from_custody(p, &to, paid.to_player_side, seeds)?;
     }
-    token::close_account(CpiContext::new_with_signer(
+    tokens::close_account(CpiContext::new_with_signer(
         p.token_program.clone(),
         CloseAccount {
             account: p.custody_token.clone(),
@@ -534,7 +527,7 @@ fn pay_from_custody<'info>(
     amount: u64,
     seeds: &[&[u8]],
 ) -> Result<()> {
-    token::transfer_checked(
+    tokens::transfer_checked(
         CpiContext::new_with_signer(
             p.token_program.clone(),
             TransferChecked {
@@ -677,7 +670,7 @@ pub fn sweep_receipt(
         return Ok((view.amount, 0));
     }
     if view.amount > 0 {
-        token::transfer_checked(
+        tokens::transfer_checked(
             CpiContext::new_with_signer(
                 p.token_program.clone(),
                 TransferChecked {
@@ -692,7 +685,7 @@ pub fn sweep_receipt(
             p.usdc_decimals,
         )?;
     }
-    token::close_account(CpiContext::new_with_signer(
+    tokens::close_account(CpiContext::new_with_signer(
         p.token_program.clone(),
         CloseAccount {
             account: p.custody_token.clone(),

@@ -13,9 +13,13 @@ One Solana program (`card_margin`), a TypeScript SDK and the Settle Bot, which a
 
 Anyone may read, build, test and verify the program. Running it as a lending service for real funds needs the Licensor's permission until the Change Date in `programs/LICENSE`, when it becomes MIT. The SDK and the Settle Bot are MIT from the start. The reasoning is in [docs/adr/0001-program-under-business-source-license.md](docs/adr/0001-program-under-business-source-license.md).
 
+## Check a wallet
+
+Kasor’s web app includes a read-only preview at `/check-wallet`. With the web app running locally, [open Check a wallet](http://localhost:3000/check-wallet) to see which tokens could cover a Pack price or custom amount. The public judge URL will go here when hosting is live.
+
 ## Build and test
 
-Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with platform tools v1.52, Anchor 0.31, a recent Rust).
+Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with platform tools v1.58, Anchor 0.31, a recent Rust).
 
 ```sh
 ./scripts/build.sh   # program .so in target/deploy, IDL in target/idl
@@ -42,6 +46,10 @@ The test fixtures (devnet program binaries and accounts) are committed under `pr
 ## pNFT Cards
 
 Programmable NFTs have their own instructions (`deposit_pnft`, `draw_pnft`, `reclaim_pnft`, `settle_pnft`, `forfeit_pnft`) next to the Core ones; each side refuses the other's Loans by name (`WrongCardStandard`), and the checks, accounting and payout are one implementation (`engine.rs`). `Loan.standard` is written once at the Deposit (0 Core, 1 pNFT) and `Loan.card` is the Core asset or the pNFT's mint. Every pNFT instruction that transfers takes a plain-wallet `payer` that signs: Token Metadata's transfer refunds the closed TokenRecord to its payer and the payer funds what it creates, and a payer that is an executable account cannot pay at all. A Settle closes the Custody's emptied pNFT token account to the rent destination in Collector Crypt's policy (bytes 1676..1708, read at every sale) between the transfer and `authorize_and_pay`, as direct children.
+
+## Legacy NFT Cards
+
+Some mainnet packs hand out a legacy Token Metadata NFT (token standard 0, an SPL Token mint, no TokenRecord, no rule set) in the same verified collection as the pNFTs. They have their own instructions (`deposit_legacy`, `draw_legacy`, `reclaim_legacy`, `settle_legacy`, `forfeit_legacy`), Loan `standard` 2, and their own reading of the Card (`legacy_asset.rs`): the mint's mint and freeze authority are its MasterEdition, the token standard is exactly 0 with no programmable configuration and no collection details, and the token account holds the Card unfrozen with no delegate or close authority. Every move is Token Metadata's `TransferV1` in the shape of Collector Crypt's own buyback (no edition, no TokenRecords, no rule set): `cc_buyback` checks the sale's sibling instructions and refuses a Card moved by a plain SPL Token transfer. A Settle closes the emptied token account to the policy's rent destination, as for a pNFT. Token Metadata can no longer turn a legacy NFT into a pNFT (`Migrate` is removed, `Update` refuses a new token standard; `tests/legacy_migrate.rs`); if that changed, the Card's token account would be frozen, and every legacy instruction refuses a frozen Custody account by name (`LegacyCardFrozen`). The Attestor signs a legacy Draw only with `LEGACY_NFT_ENABLED=on` (`apps/service/README.md`); the exits never depend on it.
 
 ## Compute units
 
@@ -81,3 +89,7 @@ Measured with the real Token Metadata, Auth Rules and `cc_buyback` binaries of e
 | `forfeit_pnft` | about 267,000 |
 
 The SDK test `pnft.test.ts` measures whole transactions in the Node LiteSVM: Draw 971 bytes and Settle 1,051 bytes (a 21-byte memo, the caller paying) with our own lookup table (Collector Crypt's 12 entries plus ours), against a limit of 1,232 (Draw 1,216 and Settle 1,482 without one); the longest Settle the program accepts, a 100-byte memo with the Player calling and another wallet paying, is 1,227 bytes with our table, so it fits only with it, and the SDK refuses to sign any transaction over the limit. About 78,000 to 92,000 compute units for the Draw, 317,000 to 329,000 for a Settle, 221,000 to 233,000 for a forfeiture (the spread is the cost of each key's PDA bump searches; the SDK test draws fresh keys on every run).
+
+### Legacy NFT instructions
+
+Measured with mainnet's Token Metadata and `cc_buyback` in LiteSVM (`tests/legacy_*.rs`, the SDK's `legacy.test.ts`): `deposit_legacy` about 107,000, `draw_legacy` about 85,000, `reclaim_legacy` about 88,000 undrawn and 119,000 drawn, `settle_legacy` about 214,000 to 267,000, `forfeit_legacy` about 129,000. With the pNFT lookup table a Draw is 971 bytes and a Settle 978 (1,154 with a 100-byte memo and a separate payer); without it, 1,216 and 1,316.

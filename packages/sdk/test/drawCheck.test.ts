@@ -30,6 +30,7 @@ import {
   type ExpectedDraw,
   findPoolTokenAddress,
   getDrawInstructions,
+  getDrawLegacyInstructions,
   getDrawPnftInstructions,
   getJoinSplitInstructionAsync,
   getLookupTableAddresses,
@@ -37,6 +38,7 @@ import {
   PACKET_LIMIT,
   type PmMarket,
   pmMarketTableAddresses,
+  STANDARD_LEGACY,
   STANDARD_PNFT,
   TERMS_VERSION,
   transactionSize,
@@ -729,5 +731,73 @@ describe("a Draw with the Pack Split seat it pays for, checked as exactly that D
     const tx = await build([...bundled, await joinFor()], { lookup: tables });
     expect(transactionSize(tx)).toBeLessThanOrEqual(PACKET_LIMIT);
     expect(await verifyDrawTransaction(tx, { ...withSplit, lookupTables: tables })).toEqual({ ok: true });
+  });
+});
+
+describe("a legacy NFT Draw is checked by the same function", () => {
+  let legacyDraw: Instruction[];
+  let legacyExpected: ExpectedDraw;
+
+  beforeAll(async () => {
+    const { collection: _unused, ...rest } = expected;
+    legacyExpected = { ...rest, standard: STANDARD_LEGACY };
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: player,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    legacyDraw = await getDrawLegacyInstructions({
+      player: createNoopSigner(player),
+      attestor: createNoopSigner(attestor),
+      card,
+      ccPolicy,
+      usdcMint: USDC_MINT,
+      playerToken,
+      expectedLoanNumber: expected.expectedLoanNumber,
+      termsVersion: expected.termsVersion,
+      maxFee: expected.maxFee,
+      minDeadline: expected.minDeadline,
+      principal: expected.principal,
+      quote,
+      windowEnd: 1_800_100_000n,
+    });
+  });
+
+  it("accepts the draw_legacy the SDK builds, and refuses it when a Core or a pNFT Draw was expected", async () => {
+    expect(await verifyDrawTransaction(await build(legacyDraw), legacyExpected)).toEqual({ ok: true });
+    const { collection: _c, ...rest } = expected;
+    for (const [other, name] of [
+      [expected, "draw"],
+      [{ ...rest, standard: STANDARD_PNFT }, "draw_pnft"],
+    ] as const) {
+      expect(await verifyDrawTransaction(await build(legacyDraw), other as ExpectedDraw)).toMatchObject({
+        ok: false,
+        field: "instructions",
+        detail: `the last instruction is not a ${name}`,
+      });
+    }
+  });
+
+  it("refuses a Core draw when a legacy Draw was expected", async () => {
+    expect(await verifyDrawTransaction(await build(draw), legacyExpected)).toMatchObject({
+      ok: false,
+      field: "instructions",
+      detail: "the last instruction is not a draw_legacy",
+    });
+  });
+
+  it("refuses the draw_legacy when any one of its accounts is swapped, each in turn", async () => {
+    const last = legacyDraw[2] as Instruction & { accounts: { address: Address }[] };
+    for (let i = 0; i < last.accounts.length; i++) {
+      const swapped = {
+        ...last,
+        accounts: last.accounts.map((a, j) => (j === i ? { ...a, address: stranger } : a)),
+      } as Instruction;
+      const bad = await verifyDrawTransaction(
+        await build([legacyDraw[0], legacyDraw[1], swapped] as Instruction[]),
+        legacyExpected,
+      );
+      expect(bad, `account ${i}`).toMatchObject({ ok: false });
+    }
   });
 });

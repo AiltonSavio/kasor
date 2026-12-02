@@ -9,7 +9,7 @@
 //   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] [ONLY=<names>] [SIZES=412x915,360x640] node scripts/check-layout.mjs
 //
 // ONLY limits the run: screen names from the list below (a part of a name is enough), "sent" (Your Cards as the server
-// sends it), "wallet" (the screens that need a wallet) and "routes". SIZES limits the window sizes.
+// sends it), "wallet" (the screens that need a wallet), "routes", or "rip-scroll". SIZES limits the window sizes.
 //
 // Starts its own headless Chromium; the dev server must already be running. The screens that need a Card or a Loan are the
 // dev pages (/dev/screens/*, /dev/forfeit/*, /dev/reveal) with fixed data; Your Cards empty, the dialogs and the guide use a
@@ -479,7 +479,7 @@ async function connectDemoWallet() {
 }
 
 // Ticket 58 (Seeker, 2026-11-29): the pack page shows its whole pack, top crimp to bottom crimp, above the action block (the price
-// line and the Rip button; the pinned bar on a phone, the in-page block on a wide window), under the header, with no overlap
+// line and the Rip button; pinned at the bottom), under the header, with no overlap
 // and nothing cropped, at the first screen (no scrolling). Checked with and without a wallet (the wallet has $0: "Need $X more"
 // and its price line make the action block taller).
 const PACK_FIT_SIZES = [[360, 640], [390, 844], [412, 720], [412, 915], [1440, 900]];
@@ -500,7 +500,7 @@ async function checkPackFit(state, path = `/packs/${firstPack}`, scale = "100%")
     const found = JSON.parse(await js(`(() => {
       const visible = (el) => el && el.getBoundingClientRect().height > 0 && getComputedStyle(el).display !== "none";
       const art = document.querySelector(".pack-page-art img, .pack-page-art .pack");
-      const action = [document.querySelector(".rip-bar"), document.querySelector(".rip-hero")].find(visible);
+      const action = document.querySelector(".rip-bar");
       const head = document.querySelector(".pack-page .site-header");
       if (!art || !action || !head) return JSON.stringify({ missing: !art ? "pack" : !action ? "action block" : "header" });
       const a = art.getBoundingClientRect(), b = action.getBoundingClientRect(), t = head.getBoundingClientRect();
@@ -510,7 +510,7 @@ async function checkPackFit(state, path = `/packs/${firstPack}`, scale = "100%")
       const out = [];
       if (a.bottom > f.top + 0.5) out.push("pack bottom " + Math.round(a.bottom) + " reaches the action block at " + Math.round(f.top));
       if (a.top < t.bottom - 0.5) out.push("pack top " + Math.round(a.top) + " is under the header (ends " + Math.round(t.bottom) + ")");
-      if (action.classList.contains("rip-hero") && b.bottom > innerHeight + 0.5) out.push("the price line and button end at " + Math.round(b.bottom) + ", below the window (" + innerHeight + ")");
+      if (b.bottom > innerHeight + 0.5) out.push("the price line and button end at " + Math.round(b.bottom) + ", below the window (" + innerHeight + ")");
       if (a.bottom > innerHeight) out.push("pack bottom " + Math.round(a.bottom) + " is below the window (" + innerHeight + ")");
       if (a.left < 0 || a.right > innerWidth) out.push("pack is cut at the sides");
       if (a.height < 120) out.push("pack is only " + Math.round(a.height) + "px tall");
@@ -521,6 +521,36 @@ async function checkPackFit(state, path = `/packs/${firstPack}`, scale = "100%")
     const issues = Array.isArray(found) ? found : [found.missing + " missing"];
     report(issues.length === 0, `${w}x${h}, ${state}${scale === "100%" ? "" : `, root font ${scale}`}: the whole pack is on the pack page's first screen`, issues.join("; "));
     if (SHOTS) await shot(`packfit-${state.replace(/\W+/g, "-")}-${w}x${h}-${scale}.png`);
+  }
+}
+
+if (!ONLY || ONLY.includes("rip-scroll")) {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await open(`/packs/${firstPack}`, w, h, "100%");
+    if (!(await waitFor(`!!document.querySelector(".grid-card[data-address]")`))) {
+      report(false, `${w}x${h}: the pack's cards load before scrolling`);
+      continue;
+    }
+    const buttonBox = `document.querySelector(".rip-bar .btn.rip")?.getBoundingClientRect().toJSON()`;
+    const before = await js(buttonBox);
+    await js('window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })');
+    await drawn("100%");
+    const after = await js(buttonBox);
+    const clear = await js(`document.querySelector(".pack-tabs").getBoundingClientRect().bottom <=
+      document.querySelector(".rip-bar").getBoundingClientRect().top + 1`);
+    report(before && after && await js("scrollY > 0") && Math.abs(before.top - after.top) < 1 &&
+      after.top > h / 2 && after.bottom <= h && clear,
+      `${w}x${h}: Rip stays at the bottom while the last cards scroll clear of it`,
+      `Rip top ${before?.top} -> ${after?.top}, last cards clear: ${clear}`);
+    if (SHOTS) await shot(`rip-scroll-${w}x${h}.png`);
+    const connect = await js(`document.querySelector(".site-header .btn.chip")?.textContent === "Connect wallet"`);
+    if (connect && after?.height) {
+      const point = { x: after.x + after.width / 2, y: after.y + after.height / 2, button: "left", clickCount: 1 };
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point });
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point });
+      report(await waitFor(`!!document.querySelector("dialog[open]")`, 3000),
+        `${w}x${h}: clicking Rip after scrolling opens the wallet dialog`);
+    }
   }
 }
 
