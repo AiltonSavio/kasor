@@ -547,9 +547,10 @@ export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<Atte
  */
 export async function preflightDraw(
   request: PreflightRequest,
-  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance" | "pnft" | "alert" | "hashClock"> &
-    // A caller that predates the legacy gate leaves it out and is answered as `off`: the safe reading.
-    Partial<Pick<AttestDeps, "legacy">>,
+  deps: Pick<
+    AttestDeps,
+    "chain" | "allowedPlayers" | "allowance" | "pnft" | "legacy" | "alert" | "hashClock"
+  >,
 ): Promise<PreflightOutcome> {
   let player: Address;
   try {
@@ -603,9 +604,7 @@ export async function preflightDraw(
           : { card, player, ccProgram: config.ccProgram };
         // The kind comes from the Loan when there is one, else from what the Token Metadata says.
         const legacy = loan ? loan.standard === STANDARD_LEGACY : await isLegacyKind(deps.chain, card);
-        const refusal = legacy
-          ? await legacyRefusal({ ...deps, legacy: deps.legacy ?? "off" }, input)
-          : await pnftRefusal(deps, input);
+        const refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
         if (refusal) return result(refusal);
       } else if (account?.owner !== CORE_PROGRAM) {
         return result(

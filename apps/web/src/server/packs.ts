@@ -116,8 +116,7 @@ export async function evaluatePacks(
           return core === undefined ? undefined : { shown: core, share: core ? 1 : 0, method: "pulls" };
         }
       : async (pack: Pack) => {
-          const { pnft: pnftEnabled, legacy } = await attestorCapabilities();
-          const legacyEnabled = legacy === true;
+          const { pnft: pnftEnabled, legacy: legacyEnabled } = await attestorCapabilities();
           // The checked-in verdict first, so a cold start sends no Core checks; a machine it does not list is checked live. The
           // checked-in ones do not count legacy NFTs, so with those lent against every machine is checked live.
           return (

@@ -70,7 +70,7 @@ fn a_drawn_loan_without_the_repayment_or_the_usdc_keeps_the_card() {
     // SPL Token's `InsufficientFunds`: the Player's USDC account holds the 30 USDC drawn, not the 30.3 owed.
     assert_refused(
         s.reclaim(&payer, 1),
-        "custom program error: 0x1",
+        "Error: insufficient funds",
         "too little USDC to repay",
     );
     assert_eq!(s.card_balance(&s.k.custody), 1);

@@ -256,7 +256,7 @@ const programCalls = (instructions: Instruction[]) =>
     .filter((i) => i.programAddress === CARD_MARGIN_PROGRAM_ADDRESS)
     .map((i) => Array.from((i.data ?? []).slice(0, 8)));
 
-describe("the exits of a legacy Loan, with the capability off", () => {
+describe("the transactions of a legacy Loan, built from the SDK (none of them reads the capability)", () => {
   it("Deposit uses deposit_legacy", async () => {
     const ix = await depositInstructions({ standard: "legacy", player: PLAYER, card: MINT, ruleSet: null });
     expect(programCalls(ix)).toEqual([Array.from(DEPOSIT_LEGACY_DISCRIMINATOR)]);

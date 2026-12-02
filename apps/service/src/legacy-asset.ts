@@ -7,6 +7,7 @@ import {
   decodePnftMetadata,
   isCollectorCryptLegacyCard,
   TOKEN_METADATA_PROGRAM_ADDRESS,
+  TOKEN_STANDARD_NON_FUNGIBLE,
 } from "@card-margin/sdk";
 import type { Address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
@@ -50,7 +51,11 @@ export function readLegacyMetadata(card: Address, metadata: RawAccount | null): 
   const facts = decodePnftMetadata(metadata.data);
   if (!facts || facts.mint !== card) return problem("metadata-unreadable", "the Metadata could not be read");
   if (isCollectorCryptLegacyCard(facts)) return { ok: true };
-  if (facts.tokenStandard !== 0 || facts.hasProgrammableConfig || facts.hasCollectionDetails)
+  if (
+    facts.tokenStandard !== TOKEN_STANDARD_NON_FUNGIBLE ||
+    facts.hasProgrammableConfig ||
+    facts.hasCollectionDetails
+  )
     return problem("not-a-legacy-nft", "the Card is not a plain NonFungible Token Metadata NFT");
   return problem(
     "not-collector-crypts",

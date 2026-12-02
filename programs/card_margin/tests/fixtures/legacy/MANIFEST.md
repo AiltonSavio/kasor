@@ -1,6 +1,6 @@
 # Legacy NFT fixtures (ticket 116)
 
-Read-only mainnet dumps. The programs, policy, treasury, rent vault and the Card `Ev4HXPM5…` (mint, Metadata, MasterEdition) were copied unchanged from ticket 90's spike (dumped at slot 476272171 on 2026-12-01; its manifest is `SPIKE-MANIFEST.json`; the Card by `dump-legacy.mjs`). The collection NFT `CCryptWBYk…` was dumped on 2026-12-01 by `spikes/formats/dump-legacy-collection.mjs`; each of its files carries its slot. Files are the flat JSON shape (`pubkey`, `owner`, `lamports`, base64 `data`). What the tests patch is listed in `tests/common/legacy.rs`.
+Read-only mainnet dumps; nothing here was sent to any cluster. The programs, policy, treasury, rent vault and the Card `Ev4HXPM5…` (mint, Metadata, MasterEdition) were dumped at mainnet slot 476272171 on 2026-12-01 for ticket 90's LiteSVM proof and copied here unchanged (that proof's manifest is `SPIKE-MANIFEST.json`). The collection NFT `CCryptWBYk…` (mint, Metadata, MasterEdition) was read with `getAccountInfo` on 2026-12-01; each of its files carries its slot. Files are the flat JSON shape (`pubkey`, `owner`, `lamports`, base64 `data`). What the tests patch is listed in `tests/common/legacy.rs`.
 
 | File | sha256 |
 |---|---|

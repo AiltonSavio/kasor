@@ -126,15 +126,19 @@ fn cc_buyback_refuses_a_quote_signed_for_another_price_and_nothing_moves() {
     let pool_before = s.w.h.token_balance(&pool_token());
     let mut sale = s.sale_by_player(50 * USDC);
     sale.signed_price = Some(60 * USDC);
-    // `cc_buyback`'s own error 6017, as in `pnft_settle.rs`: the transfer and the close inside the instruction roll back.
-    assert_refused(s.settle(&sale), "Custom(6017)", "cc_buyback refuses");
+    // `cc_buyback`\'s own refusal: the transfer and the close inside the instruction roll back.
+    assert_refused(
+        s.settle(&sale),
+        "Ed25519MessageMismatch",
+        "cc_buyback refuses",
+    );
     assert_eq!(s.card_balance(&s.k.custody), 1, "the Card stays");
     assert_eq!(s.w.h.token_balance(&pool_token()), pool_before);
     assert!(s.loan().is_some());
 }
 
 #[test]
-fn a_legacy_loan_cannot_leave_through_the_core_or_pnft_settle() {
+fn a_legacy_loan_cannot_leave_through_the_pnft_settle() {
     let mut s = legacy_drawn();
     let mut keys = Keys::new(s.k.mint, s.k.metadata, s.k.edition, &s.player.pubkey());
     keys.rule_set = None;
@@ -161,6 +165,23 @@ fn a_legacy_loan_cannot_leave_through_the_core_or_pnft_settle() {
         s.w.h.send_logs(&player, &[], &ixs),
         "WrongCardStandard",
         "settle_pnft",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1);
+}
+
+#[test]
+fn a_frozen_destination_account_is_refused() {
+    let mut s = legacy_drawn();
+    let (mint, destination) = (s.k.mint, pk(MAINNET_DESTINATION));
+    let token = ata(&destination, &mint);
+    // PATCHED: the Quote destination's account of this mint exists, empty and frozen.
+    set_token_account(&mut s.w.h.svm, &token, &mint, &destination, 0);
+    s.w.h.freeze_token(&token);
+    let sale = s.sale_by_player(50 * USDC);
+    assert_refused(
+        s.settle(&sale),
+        "WrongDestinationToken",
+        "a frozen destination",
     );
     assert_eq!(s.card_balance(&s.k.custody), 1);
 }

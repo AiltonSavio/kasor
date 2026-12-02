@@ -72,3 +72,22 @@ fn a_frozen_custody_account_is_refused_by_name() {
     let caller = s.funded(1_000_000_000);
     assert_refused(s.forfeit(&caller, 1), "LegacyCardFrozen", "frozen");
 }
+
+#[test]
+fn a_frozen_treasury_account_is_refused() {
+    let mut s = legacy_drawn();
+    let at = s.opening();
+    s.w.h.set_time(at);
+    let (mint, treasury) = (s.k.mint, s.w.treasury.pubkey());
+    let token = ata(&treasury, &mint);
+    // PATCHED: the Treasury's account of this mint exists, empty and frozen.
+    set_token_account(&mut s.w.h.svm, &token, &mint, &treasury, 0);
+    s.w.h.freeze_token(&token);
+    let caller = s.funded(1_000_000_000);
+    assert_refused(
+        s.forfeit(&caller, 1),
+        "WrongTreasuryToken",
+        "a frozen Treasury account",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1);
+}

@@ -13,6 +13,8 @@ mod common;
 use common::*;
 use solana_sdk::{pubkey::Pubkey, signature::Signer};
 
+/// Token Metadata is not an Anchor program and logs only its error number: 75 is `Removed`, 135 `InvalidTokenStandard`
+/// (`mpl-token-metadata`'s error list).
 const REMOVED: &str = "custom program error: 0x4b";
 const INVALID_TOKEN_STANDARD: &str = "custom program error: 0x87";
 
@@ -49,35 +51,53 @@ fn standard_byte(s: &LegacySetup) -> (u8, u8) {
 }
 
 #[test]
-fn token_metadata_has_removed_migrate_for_a_custody_held_legacy_card() {
+fn token_metadata_has_removed_migrate_for_a_legacy_card_in_the_custody_or_a_wallet() {
     let mut with_rule_set = vec![0u8, 1, 1];
     with_rule_set.extend_from_slice(pk(FOUNDATION_RULE_SET).as_ref());
-    for args in [vec![], vec![0u8, 1, 0], with_rule_set, vec![0u8, 0, 0]] {
-        let (mut s, authority) = deposited_with_update_authority();
-        let (token, custody) = (s.k.custody_token, s.k.custody);
-        let ix = migrate_ix(
-            &s.k,
-            &token,
-            &custody,
-            &authority.pubkey(),
-            &authority.pubkey(),
-            &args,
-        );
-        assert_refused(
-            s.w.h.send_logs(&authority, &[], &[budget(), ix]),
-            REMOVED,
-            &format!("Migrate with arguments {args:?}"),
-        );
-        assert_eq!(standard_byte(&s), (1, 0), "still NonFungible");
-        assert_eq!(
-            s.w.h.svm.get_account(&token).unwrap().data[108],
-            1,
-            "not frozen"
-        );
-        assert!(
-            !exists(&s.w.h, &token_record(&s.k.mint, &token)),
-            "no TokenRecord"
-        );
+    for in_custody in [true, false] {
+        for args in [
+            vec![],
+            vec![0u8, 1, 0],
+            with_rule_set.clone(),
+            vec![0u8, 0, 0],
+        ] {
+            let mut s = if in_custody {
+                legacy_deposited()
+            } else {
+                legacy_setup()
+            };
+            let authority = s.funded(5_000_000_000);
+            s.become_update_authority(&authority.pubkey());
+            let (token, holder) = if in_custody {
+                (s.k.custody_token, s.k.custody)
+            } else {
+                (s.k.player_token, s.k.player)
+            };
+            let ix = migrate_ix(
+                &s.k,
+                &token,
+                &holder,
+                &authority.pubkey(),
+                &authority.pubkey(),
+                &args,
+            );
+            let what = format!("Migrate (in Custody: {in_custody}) with arguments {args:?}");
+            assert_refused(
+                s.w.h.send_logs(&authority, &[], &[budget(), ix]),
+                REMOVED,
+                &what,
+            );
+            assert_eq!(standard_byte(&s), (1, 0), "{what}: still NonFungible");
+            assert_eq!(
+                s.w.h.svm.get_account(&token).unwrap().data[108],
+                1,
+                "{what}: not frozen"
+            );
+            assert!(
+                !exists(&s.w.h, &token_record(&s.k.mint, &token)),
+                "{what}: no TokenRecord"
+            );
+        }
     }
 }
 
