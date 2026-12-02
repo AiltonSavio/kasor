@@ -186,20 +186,41 @@ describe("forfeiting a legacy NFT Loan", () => {
 });
 
 describe("a legacy NFT Loan the Bot cannot act on", () => {
-  it("alerts when it was given no lookup table of its own, once, and sends nothing, not even a forfeiture", async () => {
+  it("alerts once when it was given no lookup table of its own, and still forfeits for a valid Quote under the debt (the forfeiture fits without the table)", async () => {
     const h = await Harness.createLegacy({}, BIG);
     h.pnftTable = false;
     h.bot = h.build(BIG);
+    h.quote = () => noCover;
     await h.bot.tick();
     h.at(603);
     await h.bot.tick();
-    h.quote = () => noCover;
-    h.now = SEND + 10;
-    await h.bot.tick();
     expect(h.sent).toEqual([]);
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(startsWith(h.sent[0]?.instructions.at(-1)?.data as Uint8Array, FORFEIT_LEGACY_DISCRIMINATOR)).toBe(
+      true,
+    );
     const told = h.alerts.filter((a) => a.event === "pnft-not-configured");
     expect(told).toHaveLength(1);
     expect(told[0]?.text).toContain("legacy NFT");
+  });
+
+  it("with no lookup table of its own, does not forfeit while a Quote covers the debt and the Settle does not fit", async () => {
+    const h = await Harness.createLegacy({}, BIG);
+    h.pnftTable = false;
+    h.bot = h.build(BIG);
+    h.sendResult = () => ({ ok: false, error: "1,310 bytes", programError: "transaction-too-large" });
+    await h.bot.tick();
+    h.at(603);
+    await h.bot.tick();
+    h.now = SEND + 10;
+    await h.bot.tick();
+    const kinds = h.sent.map((t) => t.instructions.at(-1)?.data as Uint8Array);
+    expect(kinds.every((d) => startsWith(d, SETTLE_LEGACY_DISCRIMINATOR))).toBe(true);
+    expect(raised(h)).toContain("forfeit-held-covering-quote");
+    expect(raised(h)).not.toContain("forfeit-sent");
+    expect(h.alerts.filter((a) => a.event === "pnft-not-configured")).toHaveLength(1);
   });
 
   it("alerts a Metadata that is missing or not Token Metadata's, and sends nothing", async () => {

@@ -235,7 +235,7 @@ describe("programmable NFT settings", () => {
     ).toBe(8);
   });
 
-  it("make the Bot watch the rule set's revision: the reviewed number is required with a table, and is optional without", () => {
+  it("make the Bot watch the rule set's revision when it is given, and need the table with it", () => {
     expect(loadBotConfig(botEnv).pnftRuleSetRevision).toBeUndefined();
     expect(
       loadBotConfig({
@@ -245,9 +245,6 @@ describe("programmable NFT settings", () => {
         CC_BUYBACK_PROGRAM_HASH: "ab".repeat(32),
       }).pnftRuleSetRevision,
     ).toBe(2);
-    expect(problems(() => loadBotConfig({ ...botEnv, PNFT_LOOKUP_TABLE: PNFT_TABLE })).join()).toContain(
-      "PNFT_REVIEWED_RULE_SET_REVISION is required when PNFT_LOOKUP_TABLE is set",
-    );
     expect(
       problems(() => loadBotConfig({ ...botEnv, PNFT_REVIEWED_RULE_SET_REVISION: "2" })).join(),
     ).toContain("PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set");
@@ -268,6 +265,18 @@ describe("programmable NFT settings", () => {
       ).toContain("CC_BUYBACK_PROGRAM_HASH must be 64 hexadecimal digits");
     }
     expect(loadBotConfig(botEnv).ccBuybackHash).toBeUndefined();
+  });
+
+  it("start the Bot on the legacy-only settings the Attestor accepts: the table and the hash, no rule-set revision", () => {
+    const legacyOnly = { PNFT_LOOKUP_TABLE: PNFT_TABLE, CC_BUYBACK_PROGRAM_HASH: "ab".repeat(32) };
+    expect(loadAttestorConfig({ ...attestorEnv, ...legacyOnly, LEGACY_NFT_ENABLED: "on" }).legacyNft).toBe(
+      true,
+    );
+    expect(loadBotConfig({ ...botEnv, ...legacyOnly })).toMatchObject({
+      pnftLookupTable: PNFT_TABLE,
+      ccBuybackHash: "ab".repeat(32),
+      pnftRuleSetRevision: undefined,
+    });
   });
 
   it("give the Bot an optional table of its own", () => {

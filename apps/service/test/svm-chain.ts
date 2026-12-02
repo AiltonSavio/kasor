@@ -6,6 +6,7 @@ import {
   findCardMarginPda,
   findConfigPda,
   LoanState,
+  TransactionTooLargeError,
   transactionSize,
 } from "@card-margin/sdk";
 import type { Address, TransactionSigner } from "@solana/kit";
@@ -72,12 +73,20 @@ export function svmChain(
         : { ok: true };
     },
     async send({ feePayer, instructions }): Promise<SendResult> {
-      const transaction = await buildSignedTransaction({
-        feePayer,
-        instructions,
-        blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
-        lookupTables,
-      });
+      let transaction: Awaited<ReturnType<typeof buildSignedTransaction>>;
+      try {
+        transaction = await buildSignedTransaction({
+          feePayer,
+          instructions,
+          blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
+          lookupTables,
+        });
+      } catch (error) {
+        // As the real chain: the SDK measures before signing, and a transaction that does not fit is a failed send.
+        if (!(error instanceof TransactionTooLargeError)) throw error;
+        sends.push({ size: error.size });
+        return { ok: false, error: `${error.size} bytes`, programError: TRANSACTION_TOO_LARGE };
+      }
       const size = transactionSize(transaction);
       sends.push({ size });
       if (size > PACKET_LIMIT) {

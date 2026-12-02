@@ -369,18 +369,19 @@ describe("what the Bot will not guess", () => {
     expect(h.alerts.filter((a) => a.event === "unsupported-standard")).toHaveLength(1);
   });
 
-  it("alerts a pNFT Loan when it was given no lookup table of its own, and sends nothing", async () => {
+  it("alerts a pNFT Loan once when it was given no lookup table of its own, and sends what is measured to fit", async () => {
     const h = await Harness.createPnft({}, BIG);
     h.pnftTable = false;
     h.bot = h.build(BIG);
+    h.sendResult = () => ({ ok: false, error: "1,482 bytes", programError: "transaction-too-large" });
     await h.bot.tick();
     h.at(603);
     await h.bot.tick();
-    h.quote = () => noCover;
     h.now = SEND + 10;
     await h.bot.tick();
-    expect(h.sent).toEqual([]);
     expect(h.alerts.filter((a) => a.event === "pnft-not-configured")).toHaveLength(1);
+    expect(h.alerts.map((a) => a.event)).toContain("forfeit-held-covering-quote");
+    expect(h.alerts.map((a) => a.event)).not.toContain("forfeit-sent");
   });
 
   it("alerts a transaction that does not fit, and does not forfeit for it", async () => {

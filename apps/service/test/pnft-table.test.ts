@@ -1,4 +1,5 @@
-import { type Address, generateKeyPairSigner, type Instruction } from "@solana/kit";
+import { type Address, generateKeyPairSigner, type Instruction, lamports } from "@solana/kit";
+import { getAddressLookupTableEncoder } from "@solana-program/address-lookup-table";
 import { describe, expect, it } from "vitest";
 import {
   checkPnftTable,
@@ -7,6 +8,7 @@ import {
   type TableCluster,
   TableError,
   type TableState,
+  tableStateOf,
 } from "../src/pnft-table";
 import { collectorCryptTableEntries } from "./pnft-fixtures";
 import { USDC_MINT } from "./support";
@@ -133,5 +135,51 @@ describe("checking our table when the Attestor and the Bot start", () => {
       await expect(checkPnftTable(state, { usdcMint: USDC_MINT })).rejects.toThrow(TableError);
       await expect(checkPnftTable(state, { usdcMint: USDC_MINT })).rejects.toThrow(message);
     }
+  });
+});
+
+describe("reading the configured table's account", () => {
+  const LOOKUP_TABLE_PROGRAM = "AddressLookupTab1e1111111111111111111111111" as Address;
+  const tableBytes = (addresses: Address[]) =>
+    new Uint8Array(
+      getAddressLookupTableEncoder().encode({
+        deactivationSlot: 2n ** 64n - 1n,
+        lastExtendedSlot: 0n,
+        lastExtendedSlotStartIndex: 0,
+        authority: null,
+        addresses,
+      }),
+    );
+  const account = (owner: Address, data: Uint8Array) => ({
+    exists: true as const,
+    address: RENT_VAULT,
+    programAddress: owner,
+    data,
+    executable: false,
+    lamports: lamports(1n),
+    space: BigInt(data.length),
+  });
+
+  it("reads a lookup table the lookup table program owns", () => {
+    expect(tableStateOf(account(LOOKUP_TABLE_PROGRAM, tableBytes([RENT_VAULT])))).toEqual({
+      addresses: [RENT_VAULT],
+      authority: null,
+      deactivationSlot: 2n ** 64n - 1n,
+    });
+  });
+
+  it("answers null for a missing account", () => {
+    expect(tableStateOf({ exists: false, address: RENT_VAULT })).toBeNull();
+  });
+
+  it("refuses an account with a table's bytes that another program owns, or one whose discriminator is not a table's", () => {
+    const stranger = account(RENT_VAULT, tableBytes([RENT_VAULT]));
+    expect(() => tableStateOf(stranger)).toThrow(TableError);
+    expect(() => tableStateOf(stranger)).toThrow(/not owned by the Address Lookup Table program/);
+    const uninitialized = tableBytes([RENT_VAULT]);
+    uninitialized[0] = 0;
+    expect(() => tableStateOf(account(LOOKUP_TABLE_PROGRAM, uninitialized))).toThrow(
+      /not an initialized lookup table/,
+    );
   });
 });
