@@ -39,6 +39,18 @@ describe("the web app manifest", () => {
     }
   });
 
+  it("draws every icon on the page's near-black, never on a transparent ground a launcher fills with white", async () => {
+    for (const icon of m.icons ?? []) {
+      const { data, info } = await sharp(join(PUBLIC, icon.src))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const [r, g, b, a] = data.subarray(0, 4); // the top-left corner, outside the seal
+      expect({ r, g, b, a }, icon.src).toEqual({ r: 0x07, g: 0x09, b: 0x0c, a: 255 });
+      expect(info.channels).toBe(4);
+    }
+  });
+
   it("has a maskable icon for Android's home screen", () => {
     expect(m.icons?.some((icon) => icon.purpose === "maskable" && icon.sizes === "512x512")).toBe(true);
   });

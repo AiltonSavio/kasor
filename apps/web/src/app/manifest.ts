@@ -22,7 +22,6 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: "/brand/kasor-seal-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/brand/kasor-seal-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/brand/kasor-seal.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
       { src: "/brand/kasor-seal-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
       { src: "/brand/kasor-seal-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
