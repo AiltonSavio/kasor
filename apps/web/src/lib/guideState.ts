@@ -1,13 +1,19 @@
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const KEY = "card-margin:guide-seen";
+/** The stories of "How it works", one per feature. */
+export type StoryId = "borrow" | "predictions" | "split";
+
+/** Borrow keeps the key from before there were stories, so a device that saw the guide is not offered it again. */
+const keyFor = (story: StoryId) =>
+  story === "borrow" ? "card-margin:guide-seen" : `card-margin:guide-seen:${story}`;
 
 /**
- * Whether the first-time guide has been seen on this device. A skip counts as seen. Where storage is unavailable
- * the answer is kept in memory for the session, so a Player is not asked again and again and a purchase never waits
- * on storage.
+ * Whether a story's first-time offer has been seen on this device, each story on its own. A skip counts as seen. Where
+ * storage is unavailable the answer is kept in memory for the session, so a Player is not asked again and again and a
+ * purchase never waits on storage.
  */
-export function createGuide(store: Store | undefined) {
+export function createGuide(store: Store | undefined, story: StoryId = "borrow") {
+  const KEY = keyFor(story);
   let inMemory = false;
   return {
     shouldShow(): boolean {
@@ -93,6 +99,12 @@ export function guideStepper(total: number) {
     back(): void {
       if (state.index > 0) state.index--;
     },
+    /** A swipe or a tap: one step either way, never past either end, so it never finishes the guide. Whether it moved. */
+    go(move: "next" | "back"): boolean {
+      if (move === "next" ? state.index >= total - 1 : state.index === 0) return false;
+      state.index += move === "next" ? 1 : -1;
+      return true;
+    },
     skip(): void {
       state.done = "skipped";
     },
@@ -112,6 +124,29 @@ export function guideSwipe(dx: number, dy: number): "next" | "back" | undefined 
 
 /** Past this, a finger's move is no longer a tap's jitter. */
 const MOVE_SLOP_PX = 8;
+
+/** Longer than this, a finger held still is a press, not a tap. */
+const TAP_MAX_MS = 500;
+/** A finger down this soon after the step scrolled is stopping the scroll, not tapping. */
+const SCROLL_SETTLE_MS = 150;
+
+/**
+ * A finger that went down and up without travelling, briefly, while the step was not scrolling: a tap, not a swipe, a scroll,
+ * a press or a finger stopping a scroll (a tall step scrolls on a phone on its side or with large text).
+ */
+export function isTap(touch: { dx: number; dy: number; heldMs: number; sinceScrollMs: number }): boolean {
+  return (
+    Math.abs(touch.dx) <= MOVE_SLOP_PX &&
+    Math.abs(touch.dy) <= MOVE_SLOP_PX &&
+    touch.heldMs <= TAP_MAX_MS &&
+    touch.sinceScrollMs >= SCROLL_SETTLE_MS
+  );
+}
+
+/** A tap on the guide as a step, as in stories apps: the left third of the screen is Back, the rest is Next. */
+export function guideTap(x: number, width: number): "next" | "back" {
+  return x < width / 3 ? "back" : "next";
+}
 
 /**
  * Whether a finger's move so far is the guide's sideways swipe rather than the browser's: the guide then cancels the browser's

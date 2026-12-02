@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import {
   type CSSProperties,
   createContext,
+  type PointerEvent,
   type ReactNode,
   type TouchEvent,
   useCallback,
@@ -22,10 +23,14 @@ import {
   type GuideEnd,
   guideStepper,
   guideSwipe,
+  guideTap,
+  isTap,
   runWithGuide,
+  type StoryId,
   sidewaysMove,
 } from "@/lib/guideState";
-import { type GuideFigure, guideSteps } from "@/lib/guideSteps";
+import type { GuideFigure } from "@/lib/guideSteps";
+import { storySteps } from "@/lib/guideStories";
 import { packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
@@ -37,8 +42,8 @@ import { InfoTail } from "./InfoTail";
 import { useFullScreenFlow } from "./useNav";
 
 type GuideApi = {
-  /** Shows the guide now (from "How it works"); resolves when it is finished or skipped. */
-  openGuide: () => Promise<GuideEnd>;
+  /** Shows a story now (from "How it works", Borrow by default); resolves when it is finished or skipped. */
+  openGuide: (story?: StoryId) => Promise<GuideEnd>;
   /**
    * Before a purchase: shows the first-time guide when it has not been seen. "go" only after a step that says so (the last
    * step or "Skip and continue"); "cancel" when the Player closed it any other way, and nothing may be spent. Call it before
@@ -240,17 +245,24 @@ function Figure({ figure }: { figure: GuideFigure }) {
   }
 }
 
+/** What a tap lands on that is its own control, not the screen's tap to move. */
+const CONTROLS = "button, a, input, select, textarea, label, summary, [role='button']";
+
 /**
- * "How it works" (round 31, G1 · Spotlit object): six progress bars, "How it works", Skip (before a purchase) and one X at the
- * top; one real object under the spotlight with its numbers, the title and at most one line, centred between the bars and
- * Next; Next fixed at the bottom with a quiet Back from step 2, Got it on the last. A sideways swipe is Next or Back.
+ * "How it works" (round 31, G1 · Spotlit object): one progress bar per step, "How it works", Skip (before a purchase) and one X
+ * at the top; one real object under the spotlight with its numbers, the title and at most one line, centred between the bars
+ * and Next; Next fixed at the bottom with a quiet Back from step 2, Got it on the last. A sideways swipe is Next or Back, and
+ * on a touch screen a tap on the left third is Back and anywhere else Next, as in stories apps (ticket 103).
  */
 export function GuideStory({
+  story = "borrow",
   purchase,
   startAt = 0,
   limits: fixed,
   onEnd,
 }: {
+  /** Which feature's story to tell. */
+  story?: StoryId;
   /** Before a first purchase: Skip goes on to it, the X cancels it. */
   purchase: boolean;
   /** The step to open on, from 0 (the dev screens open each step). */
@@ -262,14 +274,19 @@ export function GuideStory({
   // the network's declared terms until its Config is read, then the Config's: the same read the borrow screens use
   const live = useLoanLimits();
   const limits = fixed ?? live;
-  const steps = useMemo(() => guideSteps(limits), [limits]);
+  const steps = useMemo(() => storySteps(story)(limits), [story, limits]);
   const stepper = useRef<ReturnType<typeof guideStepper> | undefined>(undefined);
   if (!stepper.current) {
     stepper.current = guideStepper(steps.length);
     for (let i = 0; i < startAt; i++) stepper.current.next();
   }
   const [, rerender] = useState(0);
-  const touch = useRef<{ x: number; y: number } | undefined>(undefined);
+  const touch = useRef<{ x: number; y: number; at: number } | undefined>(undefined);
+  // an (i) open when the finger went down: that tap closes it and does nothing else
+  const infoWasOpen = useRef(false);
+  // when the step last scrolled: a finger that stops a scroll is not a tap. Read at the finger's lift, so the last frame of
+  // the scroll it stopped, which can arrive just after it went down, counts too
+  const scrolledAt = useRef(Number.NEGATIVE_INFINITY);
 
   const s = stepper.current;
   const step = steps[s.index] ?? steps[0];
@@ -303,24 +320,44 @@ export function GuideStory({
     s.back();
     rerender((n) => n + 1);
   };
+  // a swipe or a tap never finishes the guide: on the last step only Got it does, since it may go on to a purchase
+  const go = (move: "next" | "back") => {
+    if (s.go(move)) rerender((n) => n + 1);
+  };
   if (!step) return null;
 
   return (
     <StoryDialog
       onCancel={close}
+      onPointerDownCapture={(e) => {
+        // before the (i)'s own outside-tap listener closes it
+        infoWasOpen.current = !!e.currentTarget.querySelector('[aria-expanded="true"]');
+      }}
       onTouchStart={(e) => {
         const t = e.touches[0];
-        touch.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : undefined;
+        touch.current =
+          e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : undefined;
       }}
       onTouchEnd={(e) => {
         const from = touch.current;
         const t = e.changedTouches[0];
         touch.current = undefined;
         if (!from || !t) return;
-        const swipe = guideSwipe(t.clientX - from.x, t.clientY - from.y);
-        // a swipe never finishes the guide: on the last step only Got it does, since it may go on to a purchase
-        if (swipe === "next" && !last) next();
-        else if (swipe === "back" && s.index > 0) back();
+        const dx = t.clientX - from.x;
+        const dy = t.clientY - from.y;
+        const swipe = guideSwipe(dx, dy);
+        if (swipe) return go(swipe);
+        const tap = isTap({
+          dx,
+          dy,
+          heldMs: e.timeStamp - from.at,
+          sinceScrollMs: from.at - scrolledAt.current,
+        });
+        if (!tap || infoWasOpen.current || (e.target as Element).closest(CONTROLS)) return;
+        // the click the browser would send next would land on whatever the new step puts under the finger
+        e.preventDefault();
+        const screen = e.currentTarget.getBoundingClientRect();
+        go(guideTap(t.clientX - screen.left, screen.width));
       }}
     >
       <div className="story-top">
@@ -352,6 +389,9 @@ export function GuideStory({
       <div
         ref={body}
         className="story-body guide"
+        onScroll={(e) => {
+          scrolledAt.current = e.timeStamp;
+        }}
         {...(scrolls ? { tabIndex: 0, role: "group", "aria-label": `${s.counter}: ${step.title}` } : {})}
       >
         <div className={`story-block g-step-${s.index + 1}`} key={s.index}>
@@ -387,14 +427,21 @@ export function GuideStory({
   );
 }
 
-/** Mounted once in the layout: opens the guide from "How it works" and before a first purchase. */
+/** Mounted once in the layout: opens a story from "How it works", and the Borrow story before a first purchase. */
 export function GuideProvider({ children }: { children: ReactNode }) {
-  const guide = useRef(createGuide(browserStorage()));
+  // each story's first-time offer is remembered on its own
+  const guides = useRef<Partial<Record<StoryId, ReturnType<typeof createGuide>>>>({});
+  const guideFor = useCallback(
+    (id: StoryId) => (guides.current[id] ??= createGuide(browserStorage(), id)),
+    [],
+  );
   const finish = useRef<((end: GuideEnd) => void) | undefined>(undefined);
   const [open, setOpen] = useState(0);
+  const [story, setStory] = useState<StoryId>("borrow");
   const [purchase, setPurchase] = useState(false);
 
-  const show = useCallback((forPurchase: boolean) => {
+  const show = useCallback((id: StoryId, forPurchase: boolean) => {
+    setStory(id);
     setPurchase(forPurchase);
     setOpen((n) => n + 1);
     return new Promise<GuideEnd>((resolve) => {
@@ -404,7 +451,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 
   const end = (how: GuideEnd) => {
     // Only a step the Player took counts as seen; closing the purchase guide without one cancels the purchase.
-    if (how !== "cancelled") guide.current.markSeen();
+    if (how !== "cancelled") guideFor(story).markSeen();
     setOpen(0);
     finish.current?.(how);
     finish.current = undefined;
@@ -412,19 +459,19 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<GuideApi>(
     () => ({
-      openGuide: () => show(false),
+      openGuide: (id = "borrow") => show(id, false),
       beforePurchase: async () =>
         (
           await runWithGuide(
-            guide.current,
-            () => show(true),
+            guideFor("borrow"),
+            () => show("borrow", true),
             async () => "go" as const,
           )
         ).proceeded
           ? "go"
           : "cancel",
     }),
-    [show],
+    [show, guideFor],
   );
 
   // The browser's Back (or any move to another page) while the guide is open for a purchase cancels it.
@@ -442,7 +489,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   return (
     <GuideContext.Provider value={api}>
       {children}
-      {open ? <GuideStory key={open} purchase={purchase} onEnd={end} /> : null}
+      {open ? <GuideStory key={open} story={story} purchase={purchase} onEnd={end} /> : null}
     </GuideContext.Provider>
   );
 }
@@ -453,11 +500,13 @@ export function GuideProvider({ children }: { children: ReactNode }) {
  */
 function StoryDialog({
   onCancel,
+  onPointerDownCapture,
   onTouchStart,
   onTouchEnd,
   children,
 }: {
   onCancel: () => void;
+  onPointerDownCapture: (e: PointerEvent<HTMLDialogElement>) => void;
   onTouchStart: (e: TouchEvent) => void;
   onTouchEnd: (e: TouchEvent) => void;
   children: ReactNode;
@@ -498,6 +547,7 @@ function StoryDialog({
         e.preventDefault();
         onCancel();
       }}
+      onPointerDownCapture={onPointerDownCapture}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
