@@ -19,6 +19,7 @@ import { ticketPath } from "@/lib/ticketAddress";
 import { useYours } from "@/lib/useYours";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
+import { SplitIcon } from "./SplitIcon";
 import { useWallet } from "./WalletContext";
 
 /**
@@ -133,14 +134,16 @@ export function SplitPanel({
               setAnswer(undefined);
             }}
           >
-            {q.title}
+            <SplitIcon name={q.id} size={22} />
+            <span className="split-question-words">{q.title}</span>
           </Button>
         ))}
       </fieldset>
       {offer.kind === "join" ? (
         <p className="split-joining">
-          {offer.split.answers.filter((a) => a.holder).length} of {offer.answers.length} taken · Fills in{" "}
-          {formatWait(offer.fillsIn)}
+          <SplitIcon name="clock" size={18} />
+          {offer.split.answers.filter((a) => a.holder).length} of {offer.answers.length} taken ·{" "}
+          {formatWait(offer.fillsIn)} left
         </p>
       ) : null}
       <fieldset className="split-answers" aria-label="Answer">
@@ -175,6 +178,9 @@ export function SplitPanel({
             <span className="split-answer-label">{a.label}</span>
             <span className="split-answer-price">{a.taken ? "Taken" : formatPrice(BigInt(a.price))}</span>
             <span className="split-answer-odds">{a.odds}%</span>
+            <span className="split-answer-bar" aria-hidden="true">
+              <span className="split-answer-fill" style={{ width: `${a.odds}%` }} />
+            </span>
           </button>
         ))}
       </fieldset>
@@ -240,7 +246,16 @@ export function SplitPanel({
           {pick ? `Take ${pick.label} · ${formatPrice(price)}` : "Every answer is taken"}
         </Button>
       )}
-      <p className="muted split-rule">Bought when every answer is taken. Refunded if not in 30 min.</p>
+      <p className="muted split-rule">
+        <span className="split-rule-fact">
+          <SplitIcon name="clock" />
+          30 min to fill
+        </span>
+        <span className="split-rule-fact">
+          <SplitIcon name="refund" />
+          or refunded
+        </span>
+      </p>
     </div>
   );
 }

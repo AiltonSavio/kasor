@@ -79,6 +79,18 @@ export function splitScreen(split: SplitSummary, me: string | undefined, now: nu
   }
 }
 
+export type SeatAction = "take" | "invite" | "connect";
+
+/**
+ * What pressing a seat does while the split fills: a free seat invites someone for the Player who holds a seat, is taken
+ * by a visitor with a wallet, and connects one for a visitor without. A taken seat, or any seat once filling ended, does nothing.
+ */
+export function seatAction(screen: SplitScreen, index: number, hasWallet: boolean): SeatAction | undefined {
+  if (screen.stage !== "filling" || screen.seats[index]?.holder !== undefined) return undefined;
+  if (screen.mine !== undefined) return "invite";
+  return hasWallet ? "take" : "connect";
+}
+
 /** "22m", "1h 05m": the time left to fill, as the seats show it. */
 export function formatWait(seconds: number): string {
   const minutes = Math.max(1, Math.ceil(seconds / 60));

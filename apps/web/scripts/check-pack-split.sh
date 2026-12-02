@@ -53,7 +53,7 @@ verdicts=""
 for _ in $(seq 1 60); do
   a=$(agent-browser --session ps-ana get text body)
   b=$(agent-browser --session ps-ben get text body)
-  case "$a$b" in *"did not go ahead"* | *"No Card came out"*) fail "the split ended with refunds" ;; esac
+  case "$a$b" in *"go ahead."* | *"No Card came out"*) fail "the split ended with refunds" ;; esac
   if [[ "$a" == *Yours* || "$a" == *"Not this time"* ]] && [[ "$b" == *Yours* || "$b" == *"Not this time"* ]]; then
     verdicts="$(grep -oE 'Yours|Not this time' <<<"$a" | head -1) / $(grep -oE 'Yours|Not this time' <<<"$b" | head -1)"
     break

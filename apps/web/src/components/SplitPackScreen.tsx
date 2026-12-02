@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
-import type { SplitSummary } from "@/lib/packSplit/types";
+import type { QuestionPrices, SplitSummary } from "@/lib/packSplit/types";
 import { useFillingSplits } from "@/lib/packSplit/useFillingSplits";
 import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import { formatWait } from "@/lib/packSplit/view";
@@ -39,6 +39,24 @@ export function SplitPackScreen({ code }: { code: string }) {
   }, [code]);
 
   return (
+    <SplitPackFrame code={code}>
+      {pack === undefined || (pack && questions === undefined) ? (
+        <PackPageSkeleton />
+      ) : !pack || !questions || questions.length === 0 ? (
+        <>
+          <p className="packs-empty">This pack can't be split right now.</p>
+          <Button href={packPath(code)}>Back to the pack</Button>
+        </>
+      ) : (
+        <SplitPackView pack={pack} questions={questions} filling={filling} now={now} />
+      )}
+    </SplitPackFrame>
+  );
+}
+
+/** The split screen's page: the header, the way back to the pack, and its main column. */
+export function SplitPackFrame({ code, children }: { code: string; children: ReactNode }) {
+  return (
     <div className="page pack-page split-pack-page">
       <SiteHeader />
       <div className="pack-page-bar">
@@ -48,37 +66,39 @@ export function SplitPackScreen({ code }: { code: string }) {
           </svg>
         </Link>
       </div>
-      <main className="pack-page-main">
-        {pack === undefined || (pack && questions === undefined) ? (
-          <PackPageSkeleton />
-        ) : !pack || !questions || questions.length === 0 ? (
-          <>
-            <p className="packs-empty">This pack can't be split right now.</p>
-            <Button href={packPath(code)}>Back to the pack</Button>
-          </>
-        ) : (
-          <>
-            <div className="split-pack-side">
-              <h1 className="pack-title">Split {pack.name}</h1>
-              <div className="split-pack-facts">
-                <PackFacts pack={pack} />
-              </div>
-              <VaultStage
-                className="split-pack-stage"
-                spotlight={false}
-                glow={hexToRgb(accentFor(pack.price))}
-              >
-                <div className="split-pack-stage-art">
-                  <PackArt pack={pack} accent={accentFor(pack.price)} />
-                </div>
-              </VaultStage>
-              <FillingRows splits={filling} now={now} />
-            </div>
-            <SplitPanel pack={pack} questions={questions} filling={filling} now={now} />
-          </>
-        )}
-      </main>
+      <main className="pack-page-main">{children}</main>
     </div>
+  );
+}
+
+/** The pack on its stage and the answers to take (mockups A1 and P1a), once the pack and its prices are read. */
+export function SplitPackView({
+  pack,
+  questions,
+  filling,
+  now,
+}: {
+  pack: Pack;
+  questions: QuestionPrices[];
+  filling: SplitSummary[];
+  now: number;
+}) {
+  return (
+    <>
+      <div className="split-pack-side">
+        <h1 className="pack-title">Split {pack.name}</h1>
+        <div className="split-pack-facts">
+          <PackFacts pack={pack} />
+        </div>
+        <VaultStage className="split-pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+          <div className="split-pack-stage-art">
+            <PackArt pack={pack} accent={accentFor(pack.price)} />
+          </div>
+        </VaultStage>
+        <FillingRows splits={filling} now={now} />
+      </div>
+      <SplitPanel pack={pack} questions={questions} filling={filling} now={now} />
+    </>
   );
 }
 
@@ -95,7 +115,7 @@ function FillingRows({ splits, now }: { splits: SplitSummary[]; now: number }) {
           <span>
             {s.answers.filter((a) => a.holder !== undefined).length} of {s.answers.length} taken
           </span>
-          <span>Fills in {formatWait(s.joinDeadline - now)}</span>
+          <span>{formatWait(s.joinDeadline - now)} left</span>
         </Link>
       ))}
     </section>

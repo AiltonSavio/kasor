@@ -61,6 +61,7 @@ import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
+import { SPLIT_FIXTURES, SplitFixture, type SplitFixtureName } from "./split-fixtures";
 
 const reveal: Reveal = {
   packType: "onepiece_50",
@@ -299,6 +300,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (!mounted) return null;
   // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (the first category with
   // no scene), then a scene printed in it (Pokémon).
+  if ((SPLIT_FIXTURES as readonly string[]).includes(name))
+    return <SplitFixture name={name as SplitFixtureName} />;
   if (name === "pouches") {
     const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id))?.id;
     if (!bare)

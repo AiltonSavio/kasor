@@ -9068,25 +9068,68 @@ html[data-unpinned] .tabbar {
   min-height: 320px;
 }
 
+/* an icon takes its container's --split-icon colour, else the text's */
+.split-icon {
+  flex: none;
+  color: var(--split-icon, currentColor);
+}
+
+/* ticket 109 (P1a): the questions in one row, each an icon over its words */
 .split-questions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
 }
 
 /* the chips are Button chips; a question reads in the display serif at a size a phone can read */
 .split-questions > .split-question {
-  min-height: 54px;
+  --split-icon: var(--brass-pale);
+  flex-direction: column;
+  gap: 6px;
+  min-height: 96px;
+  padding: 10px 6px;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 400;
   line-height: 1.1;
   white-space: normal;
+  text-align: center;
+}
+
+.split-question-words {
+  text-wrap: balance;
+}
+
+/* the narrowest phones: four questions and an answer's words still fit their row */
+@media (max-width: 380px) {
+  .split-questions > .split-question {
+    padding-inline: 4px;
+    font-size: 15px;
+  }
+
+  .split-answer {
+    column-gap: 10px;
+    padding-inline: 14px;
+  }
+
+  .split-answer-label {
+    font-size: 21px;
+  }
+}
+
+.split-question.on {
+  --split-icon: var(--on-accent);
 }
 
 .split-joining {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   color: var(--steel);
   font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 .split-answers {
@@ -9098,9 +9141,9 @@ html[data-unpinned] .tabbar {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   min-height: 64px;
-  padding: 0 18px;
+  padding: 12px 18px 14px;
   border: 1px solid rgb(232 241 250 / 0.16);
   border-radius: var(--radius-button);
   background: var(--charcoal);
@@ -9148,15 +9191,51 @@ html[data-unpinned] .tabbar {
   text-align: right;
 }
 
+/* ticket 109 (P1a): the answer's share of the pack's recent pulls, as a bar under the row */
+.split-answer-bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: rgb(232 241 250 / 0.08);
+}
+
+.split-answer-fill {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  border-radius: inherit;
+  background: var(--steel);
+  opacity: 0.7;
+}
+
+.split-answer.on .split-answer-fill {
+  background: var(--brass-pale);
+  opacity: 1;
+}
+
 .split-take {
   width: 100%;
 }
 
+/* ticket 109 (P1a): the rule as two short facts with their icons */
 .split-rule {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 28px;
   margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid rgb(201 165 92 / 0.5);
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
   font-size: 15px;
+}
+
+.split-rule-fact,
+.split-money-back,
+.split-page-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .split-page {
@@ -9205,7 +9284,32 @@ html[data-unpinned] .tabbar {
   border: 1px solid rgb(232 241 250 / 0.16);
   border-radius: 14px;
   background: var(--glass);
+  color: inherit;
+  font: inherit;
   text-align: center;
+}
+
+/* ticket 109 (P1b): a free seat is the button that takes it (or invites someone to it) */
+button.split-seat {
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
+}
+
+button.split-seat:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  button.split-seat:hover:not(:disabled) {
+    border-color: var(--brass-pale);
+  }
+}
+
+button.split-seat:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .split-seat.mine {
@@ -9218,6 +9322,13 @@ html[data-unpinned] .tabbar {
   font-size: 24px;
   line-height: 1.05;
   color: var(--ivory);
+}
+
+.split-seat-holder,
+.split-seat-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .split-seat-holder {
@@ -9290,10 +9401,47 @@ html[data-unpinned] .tabbar {
   color: var(--ivory);
 }
 
+/* the step it is at breathes, so the screen reads as working, not stuck */
+.split-step.now::before {
+  animation: split-step-now 1.6s ease-in-out infinite;
+}
+
+@keyframes split-step-now {
+  50% {
+    box-shadow: 0 0 0 5px rgb(230 201 138 / 0.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-step.now::before {
+    animation: none;
+  }
+}
+
 .split-money-back {
   margin: 6px 0 0;
   color: var(--ivory);
   font-size: 17px;
+}
+
+.split-money-back {
+  --split-icon: var(--brass-pale);
+}
+
+/* ticket 109 (P1b): the time left to fill, under the pack, inside the circling seats */
+.split-pack-hold {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.split-countdown {
+  margin: 0;
+  color: var(--steel);
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .split-reveal {
@@ -9308,23 +9456,24 @@ html[data-unpinned] .tabbar {
   margin-top: calc(min(72vw, 300px) * 0.26);
 }
 
+/* ticket 109 (P1c): the true answer as a green chip over the verdict */
 .split-truth {
   display: flex;
-  justify-content: center;
+  justify-self: center;
   align-items: center;
-  gap: 14px;
-  margin: 0;
-  color: var(--steel);
-  font-size: 17px;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 7px 16px 7px 12px;
+  border: 1px solid rgb(61 220 132 / 0.45);
+  border-radius: var(--radius-pill);
+  background: rgb(61 220 132 / 0.1);
+  color: var(--ice);
+  font-size: 16px;
 }
 
-.split-truth-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 14px;
-  border-left: 1px solid var(--hairline);
-  color: var(--brass-pale);
+.split-truth {
+  --split-icon: var(--profit);
 }
 
 .split-verdict {
@@ -9810,7 +9959,7 @@ html[data-unpinned] .tabbar {
   }
 
   .split-page-rule {
-    display: block;
+    display: flex;
     margin: 4px 0 0;
     padding-top: 14px;
     border-top: 1px solid var(--hairline);

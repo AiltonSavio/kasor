@@ -241,6 +241,56 @@
       "name": "guide-6",
       "path": "/dev/guide/6",
       "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "split-choose",
+      "path": "/dev/screens/split-choose",
+      "waitFor": ".split-answer-bar"
+    },
+    {
+      "name": "split-filling",
+      "path": "/dev/screens/split-filling",
+      "waitFor": ".split-countdown"
+    },
+    {
+      "name": "split-filling-visitor",
+      "path": "/dev/screens/split-filling-visitor",
+      "waitFor": "button.split-seat"
+    },
+    {
+      "name": "split-buying",
+      "path": "/dev/screens/split-buying",
+      "waitFor": ".split-steps-over"
+    },
+    {
+      "name": "split-refunded",
+      "path": "/dev/screens/split-refunded",
+      "waitFor": ".split-money-back"
+    },
+    {
+      "name": "split-won",
+      "path": "/dev/screens/split-won",
+      "waitFor": ".split-verdict"
+    },
+    {
+      "name": "split-lost",
+      "path": "/dev/screens/split-lost",
+      "waitFor": ".split-verdict"
+    }
+  ],
+  "clockRuns": "^split-(filling|refunded|buying)",
+  "allow": [
+    {
+      "rule": "axe/color-contrast",
+      "screen": "^split-buying-",
+      "match": "split-seat",
+      "why": "once a split is full, on a phone its seats blur back behind the steps panel (ticket 77): a backdrop, not words to read"
+    },
+    {
+      "rule": "text-overlap",
+      "screen": "^split-buying-",
+      "match": "split-seat",
+      "why": "once a split is full, on a phone its seats blur back behind the steps panel (ticket 77): a backdrop, not words to read"
     }
   ]
 }

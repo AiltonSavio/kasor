@@ -1,4 +1,4 @@
-import { betPath, CARDS, cardPath, HOME, PREDICTIONS, packPath } from "./routes";
+import { betPath, CARDS, cardPath, HOME, PREDICTIONS, packPath, splitPackPath, splitPath } from "./routes";
 
 /**
  * The real screen a `/dev` fixture screen shows, so the navigation marks that screen's tab on it and the approved
@@ -12,6 +12,8 @@ export function fixtureStandsFor(path: string): string | undefined {
   // the other groups show a Card's screen in one of its states
   if (group !== "screens") return cardPath("fixture");
   if (name.startsWith("pack-page")) return packPath("fixture");
+  if (name === "split-choose") return splitPackPath("fixture");
+  if (name.startsWith("split-")) return splitPath("fixture");
   if (name === "packs-share") return HOME;
   if (name.startsWith("direct-bets")) return PREDICTIONS;
   if (name.startsWith("yours")) return CARDS;

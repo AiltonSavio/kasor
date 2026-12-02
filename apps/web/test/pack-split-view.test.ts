@@ -1,7 +1,7 @@
 // Ticket 77: what a split's page shows (2A while it fills and runs, 3A once the Card is decided), for the Player looking at it.
 import { describe, expect, it } from "vitest";
 import type { SplitSummary } from "../src/lib/packSplit/types";
-import { formatPrice, formatWait, splitCard, splitScreen } from "../src/lib/packSplit/view";
+import { formatPrice, formatWait, seatAction, splitCard, splitScreen } from "../src/lib/packSplit/view";
 
 const NOW = 1_800_000_000;
 const ME = "Me11111111111111111111111111111111111111111";
@@ -74,6 +74,23 @@ describe("a split's page", () => {
     expect(splitScreen(grade({ state: "Closed" }), ME, NOW).stage).toBe("refunded");
     expect(splitScreen(grade({ state: "Paid", decideDeadline: NOW - 1 }), ME, NOW).stage).toBe("reimbursing");
     expect(splitScreen(grade({ state: "Reimbursed" }), ME, NOW).stage).toBe("reimbursed");
+  });
+});
+
+describe("what pressing a seat does while the split fills (ticket 109)", () => {
+  it("a free seat invites for its holder, takes for a visitor with a wallet, and connects one without", () => {
+    const filling = grade();
+    expect(seatAction(splitScreen(filling, ME, NOW), 2, true)).toBe("invite");
+    expect(seatAction(splitScreen(filling, undefined, NOW), 2, true)).toBe("take");
+    expect(seatAction(splitScreen(filling, undefined, NOW), 3, false)).toBe("connect");
+  });
+
+  it("a taken seat, and any seat once the split stops filling, does nothing", () => {
+    expect(seatAction(splitScreen(grade(), undefined, NOW), 1, true)).toBeUndefined();
+    expect(seatAction(splitScreen(grade({ state: "Full" }), undefined, NOW), 2, true)).toBeUndefined();
+    expect(
+      seatAction(splitScreen(grade({ joinDeadline: NOW - 1 }), undefined, NOW), 2, true),
+    ).toBeUndefined();
   });
 });
 
