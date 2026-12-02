@@ -160,9 +160,9 @@ pub enum CardMarginError {
     PnftNotInCustody,
     #[msg("The account is not the rent destination in the Collector Crypt policy")]
     WrongRentDestination,
-    #[msg("The Treasury's token account cannot receive the pNFT")]
+    #[msg("The Treasury's token account cannot receive the Card")]
     WrongTreasuryToken,
-    #[msg("The destination token account cannot receive the pNFT")]
+    #[msg("The destination token account cannot receive the Card")]
     WrongDestinationToken,
     #[msg("The account is not the Token Metadata program")]
     WrongTokenMetadataProgram,
@@ -242,4 +242,18 @@ pub enum CardMarginError {
     NoLateCard,
     #[msg("The split still owes a stake or holds a Card")]
     SplitNotClosable,
+    #[msg("An account of the legacy NFT is not the canonical one or is not shaped as a legacy NFT's account is")]
+    WrongLegacyAccount,
+    #[msg("The token is not a legacy NFT (Token Metadata NonFungible with no programmable configuration)")]
+    NotALegacyNft,
+    #[msg("The legacy NFT is not in Collector Crypt's verified collection")]
+    LegacyCollectionMismatch,
+    #[msg("The Player does not hold the legacy NFT in the token account passed")]
+    LegacyNotHeldByPlayer,
+    #[msg("The Custody does not hold the legacy NFT")]
+    LegacyNotInCustody,
+    #[msg("The legacy NFT's token account is frozen")]
+    LegacyCardFrozen,
+    #[msg("The legacy NFT's token account has a delegate or a close authority")]
+    LegacyEncumbered,
 }
