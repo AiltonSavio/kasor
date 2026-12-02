@@ -4,6 +4,7 @@ import {
   decodePnftMetadata,
   FOUNDATION_RULE_SET_ADDRESS,
   findPnftMetadataAddress,
+  isCollectorCryptLegacyCard,
   TOKEN_STANDARD_PROGRAMMABLE_NFT,
 } from "@card-margin/sdk";
 import { type Address, getAddressDecoder } from "@solana/kit";
@@ -66,6 +67,23 @@ export function readPnftCard(data: Uint8Array): PnftCard | undefined {
   };
 }
 
+/** A Collector Crypt legacy Token Metadata NFT (token standard 0, no rule set), as the lists show it. */
+export type LegacyCard = { mint: Address; name: string; uri: string };
+
+/**
+ * What the app shows of a Token Metadata account that is a Collector Crypt legacy NFT: the Cards `deposit_legacy` accepts (the
+ * SDK's `isCollectorCryptLegacyCard`). Undefined for anything else, a pNFT included.
+ */
+export function readLegacyCard(data: Uint8Array): LegacyCard | undefined {
+  const decoded = decodePnftMetadata(data);
+  if (!decoded || !isCollectorCryptLegacyCard(decoded)) return undefined;
+  const name = readPadded(data, NAMES_AT);
+  const symbol = name && readPadded(data, name.next);
+  const uri = symbol && readPadded(data, symbol.next);
+  if (!name || !uri) return undefined;
+  return { mint: decoded.mint, name: name.value, uri: uri.value };
+}
+
 export type TokenHolding = { mint: Address; owner: Address; amount: bigint };
 
 /** A classic SPL Token account's mint, owner and amount: the first 72 bytes. */
@@ -122,23 +140,25 @@ export const chainReaders: PnftReaders = {
   },
 };
 
-/** A pNFT Card as the lists see it; the same shape as a Core Card. */
+/** A Token Metadata Card (a pNFT or a legacy NFT) as the lists see it; the same shape as a Core Card. */
 export type OwnedPnft = {
   address: Address;
   owner: Address;
   name: string;
   uri: string;
-  standard: "pnft";
+  standard: "pnft" | "legacy";
   borrowable: boolean;
 };
 
 /**
- * The Collector Crypt pNFTs a wallet holds. Token accounts holding exactly one are found first, then only those mints'
+ * The Collector Crypt pNFTs and legacy NFTs a wallet holds. A legacy NFT is borrowable only when `legacyLending` says new
+ * legacy Draws are open. Token accounts holding exactly one are found first, then only those mints'
  * Metadata are read, in batches of 100, so a wallet with many tokens costs a few requests, not one per token.
  */
 export async function fetchOwnedPnfts(
   owner: Address,
   readers: PnftReaders = chainReaders,
+  legacyLending = false,
 ): Promise<OwnedPnft[]> {
   const mints = mintsHeldOnce(await readers.listTokenAccounts(owner));
   const cards: OwnedPnft[] = [];
@@ -154,6 +174,18 @@ export async function fetchOwnedPnfts(
           uri: card.uri,
           standard: "pnft",
           borrowable: card.borrowable,
+        });
+        return;
+      }
+      const legacy = data ? readLegacyCard(data) : undefined;
+      if (legacy && legacy.mint === batch[i]) {
+        cards.push({
+          address: legacy.mint,
+          owner,
+          name: legacy.name,
+          uri: legacy.uri,
+          standard: "legacy",
+          borrowable: legacyLending,
         });
       }
     });

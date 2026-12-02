@@ -29,7 +29,7 @@ import {
   tooLittleToBorrow,
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
-import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
+import { type Capabilities, fetchCapabilities, UNASKED } from "@/lib/capabilities";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
@@ -225,7 +225,7 @@ export function TradeTicket({
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
-  const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
+  const [capabilities, setCapabilities] = useState<Capabilities>(UNASKED);
   useEffect(() => {
     let cancelled = false;
     if (preview || pmFixture) return;

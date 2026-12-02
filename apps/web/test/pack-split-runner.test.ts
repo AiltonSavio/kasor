@@ -263,6 +263,47 @@ describe("confirming the Card", () => {
     expect(alerts).toEqual(["split-card-not-core"]);
   });
 
+  it("does not confirm a legacy NFT pull, which is a Token Metadata transfer and not a Core one, and says so", async () => {
+    // Collector Crypt's own `nft` standard: the delivery check cannot tell it from a pNFT, and the split hands over Core only
+    const tx = structuredClone(delivery.transaction) as {
+      meta: Record<string, unknown>;
+      transaction: { message: { instructions: Record<string, unknown>[] } };
+    };
+    tx.transaction.message.instructions[1] = {
+      programId: "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+      data: "D9kCuD4PTuQuyCK",
+      accounts: [CARD, delivery.split],
+    };
+    const balance = (amount: string) => [{ mint: CARD, owner: delivery.split, uiTokenAmount: { amount } }];
+    tx.meta.preTokenBalances = [];
+    tx.meta.postTokenBalances = balance("1");
+    const { runner, actions, alerts, deps } = harness([paid()], {
+      openPack: async () => opened("Gloom"),
+    });
+    deps.chain.deliveryTransaction = async () => tx;
+    await runner.tick();
+    expect(actions.filter((a) => a[0] === "confirm")).toEqual([]);
+    expect(alerts).toEqual(["split-card-not-core"]);
+  });
+
+  it("does not confirm a legacy NFT pull sent by a plain Token program transfer either", async () => {
+    const tx = structuredClone(delivery.transaction) as {
+      transaction: { message: { instructions: Record<string, unknown>[] } };
+    };
+    tx.transaction.message.instructions[1] = {
+      programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      data: "3Bxs4h24hBtQy9rw",
+      accounts: [CARD, delivery.split],
+    };
+    const { runner, actions, alerts, deps } = harness([paid()], {
+      openPack: async () => opened("Gloom"),
+    });
+    deps.chain.deliveryTransaction = async () => tx;
+    await runner.tick();
+    expect(actions.filter((a) => a[0] === "confirm")).toEqual([]);
+    expect(alerts).toEqual(["split-delivery-unproven"]);
+  });
+
   it("waits, rather than read PSA 8 or lower, when a PSA Card's grade is missing", async () => {
     const bare = opened("Mew EX");
     const body = bare.body as { nftWon: { content: { metadata: { attributes: { trait_type: string }[] } } } };
