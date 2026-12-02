@@ -890,7 +890,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
               ? [{ label: "See your Card", onClick: () => {} }]
               : at === "lost"
                 ? [
-                    { label: "Repay with USDC ($15.76)", onClick: () => {} },
+                    { label: "Repay ($15.76)", onClick: () => {} },
                     { label: "Sell Card to repay", onClick: () => {} },
                     { label: "Not now", onClick: () => {}, link: true },
                   ]

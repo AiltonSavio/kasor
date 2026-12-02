@@ -13,7 +13,7 @@ import {
   sheetReduce,
   swapThenRip,
 } from "@/lib/tokenPay";
-import { quoteSwap, SWAP_RULES, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
+import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
 import { THRESHOLDS } from "@/lib/tokenVerdict";
 import type { AppWallet } from "@/lib/wallet/types";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
@@ -98,14 +98,14 @@ function TokenIcon({ token }: { token: TokenVerdict }) {
   );
 }
 
-/** The gap as one figure, with the pack's price and the USDC held under it. */
-function Gap({ report }: { report: VerdictsReport }) {
+/** The gap as one figure, with what is due (a pack's price, a Loan's debt) and the USDC held under it. */
+function Gap({ report, purpose }: { report: VerdictsReport; purpose: Purpose }) {
   return (
     <div className="tp-gap">
       <p className="tp-gap-figure">{report.gap}</p>
       <p className="tp-gap-label">to cover</p>
       <p className="tp-gap-facts">
-        {report.dueLocal} pack · {report.heldLocal} in USDC
+        {report.dueLocal} {WORDS[purpose].due} · {report.heldLocal} in USDC
       </p>
     </div>
   );
@@ -180,6 +180,7 @@ function TokenRows({
  */
 export function TokenPaySheet({
   open,
+  purpose = "pack",
   state,
   onPick,
   onBack,
@@ -188,6 +189,8 @@ export function TokenPaySheet({
   onClose,
 }: {
   open: boolean;
+  /** What the USDC pays for: a pack (two approvals) or a Loan's Repay (one). */
+  purpose?: Purpose;
   state: SheetState;
   onPick: (mint: string) => void;
   onBack: () => void;
@@ -200,6 +203,7 @@ export function TokenPaySheet({
     <Dialog open={open} title="Pay with a token you hold" onClose={busy ? () => {} : onClose}>
       <div className="token-pay">
         <SheetBody
+          purpose={purpose}
           state={state}
           onPick={onPick}
           onBack={onBack}
@@ -212,10 +216,30 @@ export function TokenPaySheet({
   );
 }
 
-const TWO_APPROVALS =
-  "Two approvals: first the swap, then the pack. If the pack fails after the swap, the USDC stays in your wallet.";
+export type Purpose = "pack" | "loan";
+
+/**
+ * The words that differ between a pack and a Loan. A pack's payment arrives signed by its seller, so the swap is its own
+ * approval first; a Repay is built here, so the swap goes in front of it in one transaction (ticket 110).
+ */
+const WORDS: Record<Purpose, { due: string; row: string; approvals: string; verb: string }> = {
+  pack: {
+    due: "pack",
+    row: "Pack",
+    approvals:
+      "Two approvals: first the swap, then the pack. If the pack fails after the swap, the USDC stays in your wallet.",
+    verb: "rip",
+  },
+  loan: {
+    due: "owed",
+    row: "You owe",
+    approvals: "One approval: the swap and the Repay go together. If either fails, neither happens.",
+    verb: "repay",
+  },
+};
 
 function SheetBody({
+  purpose = "pack",
   state,
   onPick,
   onBack,
@@ -265,7 +289,7 @@ function SheetBody({
     case "quoting":
       return (
         <>
-          <Gap report={state.report} />
+          <Gap report={state.report} purpose={purpose} />
           <TokenRows
             report={state.report}
             refused={state.step === "list" ? state.refused : undefined}
@@ -310,7 +334,7 @@ function SheetBody({
               <dd>{SWAP_RULES.slippageBps / 100}%</dd>
             </div>
             <div className="sale-received">
-              <dt>Pack</dt>
+              <dt>{WORDS[purpose].row}</dt>
               <dd>{report.dueLocal}</dd>
             </div>
           </dl>
@@ -328,11 +352,11 @@ function SheetBody({
               ? state.note
               : swapping
                 ? PHASE_WORDS[state.phase]
-                : TWO_APPROVALS}
+                : WORDS[purpose].approvals}
           </p>
           <div className="actions tp-actions">
             <Button variant="primary" onClick={onSwap} pending={swapping}>
-              {swapping ? "Swapping" : `Swap ${token.symbol} and rip`}
+              {swapping ? "Swapping" : `Swap ${token.symbol} and ${WORDS[purpose].verb}`}
             </Button>
             <Button variant="quiet" disabled={swapping} onClick={onBack}>
               Pick another token
@@ -371,17 +395,31 @@ function SheetBody({
   }
 }
 
+type QuoteInput = Parameters<typeof quoteSwap>[0];
+
+type TokenPayOptions =
+  /** `rip` answers whether the pack was bought. */
+  | { purpose: "pack"; wallet: AppWallet | undefined; rip: () => Promise<boolean> }
+  | {
+      purpose: "loan";
+      wallet: AppWallet | undefined;
+      quote: (input: QuoteInput) => Promise<SwapQuote>;
+      confirm: (quote: SwapQuote) => void;
+    };
+
 /**
- * The sheet's state and its calls: the wallet's verdicts from Kasor's server, Jupiter's quote and transaction, the wallet's
- * signature, then `rip` (the Pack payment, as with USDC held). `rip` answers whether the Pack was bought.
+ * The sheet's state and its calls: the wallet's verdicts from Kasor's server, then a quote for the token picked. For a pack,
+ * Jupiter's transaction, the wallet's signature, then `rip` (two approvals). For a Loan (ticket 113), `quote` fits the swap
+ * beside the Repay and `confirm` hands the quote to the Loan screen, whose Repay sends swap and Repay as one approval.
  */
-export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; rip: () => Promise<boolean> }) {
+export function useTokenPay(options: TokenPayOptions) {
+  const { wallet } = options;
   const [state, dispatch] = useReducer(sheetReduce, INITIAL_SHEET);
   const [open, setOpen] = useState(false);
   /** The swap landed and the Pack was then not bought: the USDC is in the wallet, and Rip pays with it. */
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
-  /** The Pack's price in USDC base units, from when the sheet opened. */
+  /** What is due in USDC base units (a pack's price, a Loan's debt), from when the sheet opened. */
   const due = useRef(0n);
 
   const load = useCallback(async () => {
@@ -406,10 +444,10 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
     }
   }, [wallet]);
 
-  /** Opens the sheet for an amount due in USDC base units: a Pack's price. */
   /** A new purchase has started: what the last swap left behind no longer needs saying. */
   const forget = useCallback(() => setSwappedOnly(false), []);
 
+  /** Opens the sheet for an amount due in USDC base units: a pack's price or a Loan's debt. */
   const show = useCallback(
     (amount: bigint) => {
       due.current = amount;
@@ -427,7 +465,7 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
       if (!token || token.verdict === "cant-pay") return;
       dispatch({ type: "pick", mint });
       try {
-        const quote = await quoteSwap({
+        const quote = await (options.purpose === "loan" ? options.quote : quoteSwap)({
           inputMint: mint,
           spendable: BigInt(token.amount),
           short: BigInt(state.report.short),
@@ -438,11 +476,16 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
         dispatch({ type: "refused", mint, words: e instanceof SwapRefused ? e.message : NO_QUOTE });
       }
     },
-    [state],
+    [state, options],
   );
 
   const swap = useCallback(async () => {
     if (state.step !== "quote" || !wallet) return;
+    if (options.purpose === "loan") {
+      setOpen(false);
+      return options.confirm(state.quote);
+    }
+    const { rip } = options;
     dispatch({ type: "step", step: "preparing" });
     let built: Awaited<ReturnType<typeof swapTransaction>>;
     try {
@@ -461,11 +504,12 @@ export function useTokenPay({ wallet, rip }: { wallet: AppWallet | undefined; ri
       },
     });
     dispatch({ type: "outcome", outcome });
-  }, [state, wallet, rip]);
+  }, [state, wallet, options]);
 
   const sheet = (
     <TokenPaySheet
       open={open}
+      purpose={options.purpose}
       state={state}
       onPick={(mint) => void pick(mint)}
       onBack={() => dispatch({ type: "back" })}

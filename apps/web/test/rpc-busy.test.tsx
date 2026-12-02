@@ -115,7 +115,7 @@ describe("an open Loan whose read failed keeps its exits", () => {
 
   it("offers Repay, Give up the Card and Try again", () => {
     const html = renderToStaticMarkup(<LoanUnread canAct onRetry={noop} onRepay={noop} onGiveUp={noop} />);
-    expect(buttons(html)).toEqual(["Repay with USDC", "Sell Card to repay", "Try again"]);
+    expect(buttons(html)).toEqual(["Repay", "Sell Card to repay", "Try again"]);
   });
 
   it("reads again soon, then every 15 seconds", () => {

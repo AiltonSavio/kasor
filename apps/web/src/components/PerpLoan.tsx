@@ -43,6 +43,8 @@ type Props = {
   /** The borrow's transaction, when this browser kept it. */
   receipt?: Receipt;
   onReclaim: () => void;
+  /** A line under Repay (ticket 113: any token pays the rest). */
+  repayNote?: React.ReactNode;
   onGiveUp: () => void;
 };
 
@@ -160,8 +162,8 @@ export function PerpLoan(p: Props) {
                 The automatic sale has not gone through
               </h2>
               <p className="overdue-text">
-                You owe {formatOwed(owed)}. Repay with USDC to keep the Card, or sell it for what Collector
-                Crypt offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
+                You owe {formatOwed(owed)}. Repay to keep the Card, or sell it for what Collector Crypt
+                offers. If neither happens, the Card becomes ours on {formatDay(oursAt)}.
               </p>
             </section>
           ) : null}
@@ -169,7 +171,7 @@ export function PerpLoan(p: Props) {
           {p.phoenix}
           {p.facts}
           {!p.isPlayer ? (
-            <p className="muted">Connect the wallet that borrowed to repay with USDC or sell this Card.</p>
+            <p className="muted">Connect the wallet that borrowed to repay or sell this Card.</p>
           ) : null}
           <PinnedBar className="action-bar">
             {p.error ? (
@@ -183,8 +185,9 @@ export function PerpLoan(p: Props) {
               onClick={p.onReclaim}
               pending={p.busy === "reclaim"}
             >
-              {p.busy === "reclaim" ? "Repaying" : `Repay with USDC (${formatOwed(owed)})`}
+              {p.busy === "reclaim" ? "Repaying" : `Repay (${formatOwed(owed)})`}
             </Button>
+            {p.repayNote}
             <Button
               variant="destructive"
               disabled={!p.isPlayer || p.busy !== undefined}
