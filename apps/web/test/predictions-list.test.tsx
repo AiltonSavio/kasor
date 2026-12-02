@@ -134,12 +134,11 @@ describe("the list of markets (ticket 98)", () => {
     await click("Closing soon");
     expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?", "More than 900 packs today?"]);
   });
-  it("shows the Yes and No coins, one sentence and the main way to the packs when no market is open", async () => {
+  it("shows its art, one sentence and the main way to the packs when no market is open", async () => {
     await list([]);
-    const coins = [...node.querySelectorAll<HTMLImageElement>(".mk-empty-coins img")].map((i) =>
-      i.getAttribute("src"),
+    expect(node.querySelector(".mk-empty-art")?.getAttribute("src")).toMatch(
+      /^\/predictions\/empty-E\d\.webp$/,
     );
-    expect(coins).toEqual(["/guide/coin-no.webp", "/guide/coin-yes.webp"]);
     expect(node.querySelector('[role="status"]')?.textContent).toBe("No markets are open right now.");
     const way = node.querySelector<HTMLAnchorElement>('a[href="/"]');
     expect([way?.textContent, way?.classList.contains("primary")]).toEqual(["Rip a pack", true]);

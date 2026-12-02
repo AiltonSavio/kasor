@@ -1,19 +1,18 @@
 "use client";
 
-import { type KeyboardEvent, useState } from "react";
-import { formatAmount, parseAmount } from "@/lib/amount";
-import { formatCents, formatOwed, formatUsdc } from "@/lib/money";
-import { betCheck, type Key, MIN_BET, pressKey, QUICK_TOP } from "@/lib/pm/betSheet";
+import type { KeyboardEvent } from "react";
+import { formatAmount } from "@/lib/amount";
+import { formatUsdc } from "@/lib/money";
+import type { Key } from "@/lib/pm/betSheet";
 import { marketDisplay } from "@/lib/pm/display";
-import { type Market, marketQuote, type PmPick, type PmSide, sidePrice } from "@/lib/pm/market";
-import { formatContracts } from "@/lib/predict/view";
+import { type Market, type PmPick, type PmSide, sidePrice } from "@/lib/pm/market";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
-import { Info } from "./Info";
 import { wholeCents } from "./MarketCard";
 import { QuickBets } from "./QuickBets";
+import { BetPays, type BetResult, CheckLine, PlaceBet, useBet } from "./useBet";
 
-export type BetResult = { placed: true; signature: string } | { placed: false; maybe: boolean };
+export type { BetResult } from "./useBet";
 
 const KEYS: { key: Key; label: string }[] = [
   ..."123456789".split("").map((d) => ({ key: d as Key, label: d })),
@@ -22,14 +21,10 @@ const KEYS: { key: Key; label: string }[] = [
   { key: "back", label: "Delete" },
 ];
 
-const NOT_PLACED = "Your bet was not placed, and nothing was spent.";
-const UNCONFIRMED = "We could not confirm your bet. Check your bet on this market before betting again.";
-
 /**
- * A bet on one side of a market (ticket 99, mockup B1), as a sheet over the market's screen: the side at its price, the
- * balance, the amount typed on a keypad or picked, what the bet pays if the side wins as one figure, and Place bet. A
- * wallet short of USDC is told by how much and where to get more; without a wallet the button connects one. What is signed
- * is the direct bet of ticket 66, unchanged.
+ * A bet on one side of a market on a phone (ticket 99, mockup B1), as a sheet over the market's screen: the side at its
+ * price, the balance, the amount typed on a keypad or picked, what the bet pays if the side wins as one figure, and Place
+ * bet. A wallet short of USDC is told by how much and where to get more; without a wallet the button connects one.
  */
 export function BetSheet({
   open = true,
@@ -60,145 +55,52 @@ export function BetSheet({
   onPlaced: (signature: string) => void;
   onClose: () => void;
 }) {
-  const [text, setText] = useState("5");
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
-  const label = side === "yes" ? "Yes" : "No";
-  const amount = parseAmount(text);
-  const check = betCheck({ wallet, balance, amount, min: MIN_BET });
-  let terms: ReturnType<typeof marketQuote> | undefined;
-  if (amount !== undefined && amount > 0n) {
-    try {
-      terms = marketQuote(market, side, Number(amount), now);
-    } catch {
-      terms = undefined;
-    }
-  }
-  const hasBalance = balance !== undefined && balance >= MIN_BET;
-  const range = { min: MIN_BET, max: hasBalance ? balance : QUICK_TOP };
-  const type = (key: string) => {
-    if (busy) return;
-    setSaid(undefined);
-    setText((t) => pressKey(t, key));
-  };
+  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced });
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key === "Backspace" ? "back" : e.key === "," ? "." : e.key;
     if (key !== "back" && key !== "." && !/^\d$/.test(key)) return;
     e.preventDefault();
-    type(key);
-  };
-  const place = async () => {
-    if (check.kind !== "ok" || !terms) return;
-    setBusy(true);
-    setSaid(undefined);
-    try {
-      const result = await onBet(
-        { market: market.market, side, minimum: terms.minimum, title: market.title, end: market.end },
-        amount ?? 0n,
-      );
-      if (result.placed) onPlaced(result.signature);
-      else setSaid(result.maybe ? UNCONFIRMED : NOT_PLACED);
-    } catch {
-      setSaid(NOT_PLACED);
-    } finally {
-      setBusy(false);
-    }
+    bet.press(key);
   };
   return (
     <Dialog open={open} title={marketDisplay(market, now).short} onClose={onClose}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: typing digits anywhere in the sheet types the amount, as the keypad does */}
       <div className={`bet-sheet ${side}`} onKeyDown={onKeyDown}>
         <p className="bs-side">
-          <span className={`bs-side-word ${side}`}>{label}</span> · {wholeCents(sidePrice(market, side, now))}
+          <span className={`bs-side-word ${side}`}>{side === "yes" ? "Yes" : "No"}</span> ·{" "}
+          {wholeCents(sidePrice(market, side, now))}
         </p>
         {wallet && balance !== undefined && <p className="bs-balance">Balance {formatUsdc(balance)}</p>}
         <output className="bs-amount" aria-live="polite" aria-label="Amount to bet">
-          ${text || "0"}
+          ${bet.text || "0"}
         </output>
         <QuickBets
-          range={range}
-          amount={amount}
-          busy={busy}
-          onPick={(a) => {
-            setSaid(undefined);
-            setText(formatAmount(a));
-          }}
-          max={hasBalance}
+          range={bet.range}
+          amount={bet.amount}
+          busy={bet.busy}
+          onPick={(a) => bet.pick(formatAmount(a))}
+          max={bet.hasBalance}
         />
         <div className="bs-keys">
-          {KEYS.map(({ key, label: name }) => (
+          {KEYS.map(({ key, label }) => (
             <Button
               key={key}
               size="compact"
               className="bs-key"
-              aria-label={name}
-              disabled={busy}
-              onClick={() => type(key)}
+              aria-label={label}
+              disabled={bet.busy}
+              onClick={() => bet.press(key)}
             >
               {key === "back" ? <DeleteGlyph /> : key}
             </Button>
           ))}
         </div>
-        <div className="bs-pays" aria-live="polite">
-          <span className="bs-pays-label">If {label} wins</span>
-          {terms ? (
-            <span className="bs-pays-value">
-              <span className="bs-pays-figure">{formatCents(BigInt(terms.payout))}</span>
-              <Info label="what the bet buys">
-                About {formatContracts(BigInt(terms.payout))} shares, each paying $1 if the market settles on{" "}
-                {label}. The fee is {formatOwed(BigInt(terms.fee))}. If the price moves before your bet is
-                placed, your minimum payout is {formatUsdc(BigInt(terms.minimum))}; the bet will not go
-                through at less. A loss pays nothing.
-              </Info>
-            </span>
-          ) : (
-            <span className="bs-pays-figure muted">–</span>
-          )}
-        </div>
-        <CheckLine check={check} getUsdc={getUsdc} />
-        {said && (
-          <p className="bs-said" role="alert">
-            {said}
-          </p>
-        )}
-        {check.kind === "connect" ? (
-          <Button variant="primary" className="bs-place" onClick={connect} aria-haspopup="dialog">
-            Connect wallet to bet
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            className="bs-place"
-            sweep
-            disabled={check.kind !== "ok" || !terms}
-            pending={busy}
-            onClick={place}
-          >
-            {amount !== undefined && amount > 0n ? `Place bet · ${formatUsdc(amount)}` : "Place bet"}
-          </Button>
-        )}
+        <BetPays bet={bet} side={side} />
+        <CheckLine check={bet.check} getUsdc={getUsdc} />
+        <PlaceBet bet={bet} connect={connect} sweep />
       </div>
     </Dialog>
-  );
-}
-
-/** Why the amount cannot be bet yet, in one line, with the way to more USDC when the wallet is short. */
-function CheckLine({ check, getUsdc }: { check: ReturnType<typeof betCheck>; getUsdc?: () => void }) {
-  if (check.kind === "under")
-    return <p className="bs-check muted">The smallest bet is {formatUsdc(check.min)}.</p>;
-  if (check.kind !== "short") return null;
-  return (
-    <div className="bs-short">
-      <p className="bs-check">You're {formatUsdc(check.by)} short.</p>
-      {getUsdc ? (
-        <Button size="small" onClick={getUsdc} aria-haspopup="dialog">
-          Get devnet USDC
-        </Button>
-      ) : (
-        <p className="muted bs-check-how">Add USDC to this wallet to bet.</p>
-      )}
-    </div>
   );
 }
 

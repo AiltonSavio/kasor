@@ -292,13 +292,24 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   for (const [name, opener] of Object.entries(OPENERS)) await checkDialog(`${label} ${name}`, opener, mobile);
 }
 
-// The bet sheet over a market's own screen (ticket 99), opened by its Yes
-for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
-  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+// A market's own screen (ticket 99): on a phone the bet sheet opens from Yes like every dialog; on a wide screen the trade
+// panel stands beside the market instead, with no bar and no sheet
+{
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Page.navigate", { url: `${BASE}/dev/screens/market` });
-  if (!(await must(`${label} bet sheet: the market's screen hydrates`, hydrated(".ms-bar button"), 45000))) continue;
-  await checkDialog(`${label} bet sheet`, `document.querySelector(".ms-bar button")`, mobile);
+  if (await must("390x844 bet sheet: the market's screen hydrates", hydrated(".ms-bar button"), 45000))
+    await checkDialog("390x844 bet sheet", `document.querySelector(".ms-bar button")`, true);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${BASE}/dev/screens/market` });
+  if (await must("1440x900 trade panel: the market's screen hydrates", hydrated(".ms-panel .bs-place"), 45000)) {
+    const wide = JSON.parse(
+      await js(`(() => { const p = document.querySelector(".ms-panel").getBoundingClientRect(); const m = document.querySelector(".ms-main").getBoundingClientRect(); return JSON.stringify({ beside: p.left >= m.right, top: p.top, bottom: p.bottom, vh: innerHeight, bar: !!document.querySelector(".ms-bar")?.getClientRects().length, dialogs: document.querySelectorAll("dialog[open]").length }); })()`),
+    );
+    check("1440x900 trade panel: beside the market, inside the window", wide.beside && wide.top >= 0 && wide.bottom <= wide.vh, JSON.stringify(wide));
+    check("1440x900 trade panel: no Yes and No bar and no sheet", !wide.bar && wide.dialogs === 0, JSON.stringify(wide));
+    await shot("market-panel-1440x900.png");
+  }
 }
 
 // The guide ("How it works", a full-screen story), reopened from the footer: six steps announced as "Step N of 6: title",

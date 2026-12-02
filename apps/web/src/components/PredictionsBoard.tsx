@@ -81,29 +81,16 @@ export function MarketsSkeleton() {
   );
 }
 
-/** One of the empty list's coins: the blank enamel art with its side's word engraved by code, as How it works draws them. */
-function EmptyCoin({ side }: { side: "yes" | "no" }) {
-  return (
-    <span className={`mk-empty-coin mk-empty-coin-${side}`}>
-      {/* biome-ignore lint/performance/noImgElement: static coin art */}
-      <img className="mk-empty-art" src={`/guide/coin-${side}.webp`} alt="" draggable={false} />
-      <svg className="mk-empty-art" viewBox="0 0 100 100" aria-hidden="true">
-        <text className="mk-empty-word" x="50" y="61" textAnchor="middle">
-          {side === "yes" ? "Yes" : "No"}
-        </text>
-      </svg>
-    </span>
-  );
-}
+/** The empty list's art (Astra, 2026-12-02): text-free, on the page's own ground. The options are E1, E2 and E3. */
+export type EmptyArt = "E1" | "E2" | "E3";
+const EMPTY_ART: EmptyArt = "E2";
 
-/** No market is open: the Yes and No coins, one sentence and the main way to the packs, as Your Cards says it has none. */
-function NoMarkets() {
+/** No market is open: its art, one sentence and the main way to the packs, as Your Cards says it has none. */
+function NoMarkets({ art = EMPTY_ART }: { art?: EmptyArt }) {
   return (
     <div className="cards-empty mk-empty">
-      <div className="mk-empty-coins" aria-hidden="true">
-        <EmptyCoin side="no" />
-        <EmptyCoin side="yes" />
-      </div>
+      {/* biome-ignore lint/performance/noImgElement: static art, sized by its container */}
+      <img className="mk-empty-art" src={`/predictions/empty-${art}.webp`} alt="" draggable={false} />
       <p className="empty-line" role="status">
         No markets are open right now.
       </p>
@@ -132,18 +119,21 @@ export function PredictionsBoard({
   failed,
   retry,
   now,
+  emptyArt,
 }: {
   /** The markets open now; undefined while they are being read. */
   markets: Market[] | undefined;
   failed: boolean;
   retry: () => void;
   now: number;
+  /** The empty list's art, for the fixtures that compare the options. */
+  emptyArt?: EmptyArt;
 }) {
   // a chip is judged when it is tapped, so the clock never takes a card out of the list the Player is reading
   const [filter, setFilter] = useState<{ chip: MarketChip; at: number }>({ chip: "all", at: now });
   const choose = (chip: MarketChip) => setFilter({ chip, at: now });
   if (!markets) return failed ? <MarketsFailed retry={retry} /> : <MarketsSkeleton />;
-  if (markets.length === 0) return <NoMarkets />;
+  if (markets.length === 0) return <NoMarkets art={emptyArt} />;
   const { chip } = filter;
   const shown = marketsFor(chip, markets, filter.at);
   return (
@@ -176,10 +166,16 @@ export function PredictionsBoard({
 }
 
 /** The open markets, read and refreshed every few seconds, as the feed; a fixture keeps the markets and time it is given. */
-export function MarketFeed({ fixture }: { fixture?: { markets: Market[]; now: number } }) {
+export function MarketFeed({
+  fixture,
+}: {
+  fixture?: { markets: Market[]; now: number; emptyArt?: EmptyArt };
+}) {
   useSecondTick(!fixture);
   const { feed, failed, retry } = useMarkets(fixture?.markets);
   const now = fixture?.now ?? Math.floor(Date.now() / 1000);
   const open = feed && openAt(feed.markets, now);
-  return <PredictionsBoard markets={open} failed={failed} retry={retry} now={now} />;
+  return (
+    <PredictionsBoard markets={open} failed={failed} retry={retry} now={now} emptyArt={fixture?.emptyArt} />
+  );
 }

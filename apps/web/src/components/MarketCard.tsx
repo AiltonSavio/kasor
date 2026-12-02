@@ -23,16 +23,16 @@ export function chancePercent(price: number): string {
 const POUCHES: Record<Exclude<MarketCategory, "other">, number> = { sales: 1, packs: 3 };
 
 /** A market's picture: its category's pouches, or the seal for a market no template wrote. */
-export function MarketPicture({ category }: { category: MarketCategory }) {
+export function MarketPicture({ category, className }: { category: MarketCategory; className?: string }) {
   if (category === "other")
     return (
-      <span className="mk-pic mk-pic-other" aria-hidden="true">
+      <span className={`mk-pic mk-pic-other ${className ?? ""}`.trim()} aria-hidden="true">
         {/* biome-ignore lint/performance/noImgElement: the static seal, sized by its container */}
         <img className="mk-seal" src="/brand/kasor-seal-brass.svg" alt="" draggable={false} />
       </span>
     );
   return (
-    <span className={`mk-pic mk-pic-${category}`} aria-hidden="true">
+    <span className={`mk-pic mk-pic-${category} ${className ?? ""}`.trim()} aria-hidden="true">
       {Array.from({ length: POUCHES[category] }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: identical pouches in a fixed order
         <PackFace key={i} className="mk-pouch" src="/packs/pack-25.webp" price={25} />
