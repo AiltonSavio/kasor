@@ -79,7 +79,8 @@ export async function collectAndRepay(
     try {
       return await deps.unsigned(player, instructions);
     } catch (e) {
-      if (!(e instanceof TransactionTooLarge) || loan.standard !== "pnft") throw e;
+      if (!(e instanceof TransactionTooLarge) || (loan.standard !== "pnft" && loan.standard !== "legacy"))
+        throw e;
       return deps.unsigned(player, instructions, await deps.pnftTable());
     }
   };

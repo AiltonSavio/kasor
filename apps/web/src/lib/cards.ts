@@ -1,4 +1,5 @@
 import { type Address, address, getAddressDecoder } from "@solana/kit";
+import { fetchLegacyLending } from "./capabilities";
 import { CcError, checkBody } from "./cc";
 import { fromBase64, rpc } from "./chain";
 import { COLLECTION, CORE_PROGRAM } from "./config";
@@ -45,22 +46,32 @@ export type OwnedCard = {
   owner: Address;
   name: string;
   uri: string;
-  standard: "core" | "pnft";
+  standard: "core" | "pnft" | "legacy";
   /** False for a Card that can be kept and sold back but not borrowed against. */
   borrowable: boolean;
 };
 
 export type OwnedCardReaders = {
   core: (owner: Address) => Promise<CoreAsset[]>;
-  pnft: (owner: Address) => Promise<OwnedPnft[]>;
+  /** The pNFTs and legacy NFTs, the latter borrowable only when `legacyLending` is true. */
+  pnft: (owner: Address, legacyLending: boolean) => Promise<OwnedPnft[]>;
+  /** Whether new Draws against legacy NFT Cards are open now. */
+  legacyLending?: () => Promise<boolean>;
 };
 
-/** Every Collector Crypt Card a wallet holds: Core assets and programmable NFTs, read together. */
+/** Every Collector Crypt Card a wallet holds: Core assets, programmable NFTs and legacy NFTs, read together. */
 export async function fetchOwnedCards(
   owner: Address,
-  readers: OwnedCardReaders = { core: fetchOwnedCoreAssets, pnft: (o) => fetchOwnedPnfts(o) },
+  readers: OwnedCardReaders = {
+    core: fetchOwnedCoreAssets,
+    pnft: (o, legacyLending) => fetchOwnedPnfts(o, undefined, legacyLending),
+    legacyLending: fetchLegacyLending,
+  },
 ): Promise<OwnedCard[]> {
-  const [core, pnft] = await Promise.all([readers.core(owner), readers.pnft(owner)]);
+  const [core, pnft] = await Promise.all([
+    readers.core(owner),
+    (async () => readers.pnft(owner, (await readers.legacyLending?.()) ?? false))(),
+  ]);
   return [
     ...core.map(
       (a): OwnedCard => ({

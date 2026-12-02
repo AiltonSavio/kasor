@@ -24,7 +24,7 @@ import {
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
-import { fetchLoanForCard } from "./loans";
+import { type CardStandard, fetchLoanForCard } from "./loans";
 import { loadMarketTable } from "./lookupTable";
 import { formatUsdc } from "./money";
 import { prepareOpenSplit } from "./packSplit/client";
@@ -296,7 +296,7 @@ export const BORROWING_UNAVAILABLE =
   "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.";
 
 type Preflight =
-  | { ok: true; deps: DrawCheckDeps; windowEnd: bigint; standard: "core" | "pnft"; ruleSet: Address | null }
+  | { ok: true; deps: DrawCheckDeps; windowEnd: bigint; standard: CardStandard; ruleSet: Address | null }
   | { ok: false; message: string; cannotBorrow?: boolean };
 
 /**
@@ -310,7 +310,7 @@ export async function preflight(input: {
   reveal: Reveal;
   choice: TicketChoice;
   now?: bigint;
-  loadDeps?: (card: Address, standard: "core" | "pnft") => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address, standard: CardStandard) => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   /** The end of the Card's Buyback Window, fetched when the Reveal in hand does not carry it. */
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
@@ -454,7 +454,7 @@ export async function runBorrow(input: {
   choice: TicketChoice;
   /** The step the run is on and whether the wallet is asked right now: the wait's three dots follow it. */
   onProgress: (progress: WaitProgress) => void;
-  loadDeps?: (card: Address, standard: "core" | "pnft") => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address, standard: CardStandard) => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
   readCard?: (card: Address) => Promise<CardInfo>;

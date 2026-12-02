@@ -17,6 +17,7 @@ const CANNOT_BORROW = new Set([
   "too-little-time-left",
   "unsupported-standard",
   "pnft-not-enabled",
+  "legacy-not-enabled",
   "card-not-a-pnft",
   "card-not-collector-crypts",
   "card-encumbered",
@@ -81,6 +82,7 @@ export const PLAIN: Record<string, string> = {
   "too-little-time-left": "Too little time is left on this Card's buyback to borrow against it safely.",
   "unsupported-standard": "This kind of Card cannot be borrowed against yet.",
   "pnft-not-enabled": "Borrowing against this kind of Card is not open yet.",
+  "legacy-not-enabled": "Borrowing against this kind of Card is not open yet.",
   "card-not-a-pnft": "We could not read this Card's details, so we cannot lend against it.",
   "card-not-collector-crypts": "This Card is not one we can lend against.",
   "card-encumbered":
@@ -130,6 +132,7 @@ export const CARD_TAIL_REASONS = new Set([
   "draw-too-large",
   "unsupported-standard",
   "pnft-not-enabled",
+  "legacy-not-enabled",
   "card-not-a-pnft",
   "card-not-collector-crypts",
   "card-encumbered",

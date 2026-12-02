@@ -172,26 +172,38 @@ describe("what can be known is settled before the Deposit is signed", () => {
 
 describe("the email field follows the server's capabilities", () => {
   it("is on only for a clear yes", () => {
-    expect(parseCapabilities({ email: true })).toEqual({ email: true, borrowing: true });
+    expect(parseCapabilities({ email: true })).toEqual({ email: true, borrowing: true, legacy: false });
     for (const body of [{ email: false }, { email: "true" }, {}, null, "x", 1]) {
-      expect(parseCapabilities(body)).toEqual({ email: false, borrowing: true });
+      expect(parseCapabilities(body)).toEqual({ email: false, borrowing: true, legacy: false });
     }
   });
 
   it("is off when the route fails, is missing or cannot be reached", async () => {
     const json = (status: number, body: unknown) =>
       (async () => new Response(JSON.stringify(body), { status })) as never;
-    expect(await fetchCapabilities(json(200, { email: true }))).toEqual({ email: true, borrowing: true });
-    expect(await fetchCapabilities(json(404, { email: true }))).toEqual({ email: false, borrowing: true });
+    expect(await fetchCapabilities(json(200, { email: true }))).toEqual({
+      email: true,
+      borrowing: true,
+      legacy: false,
+    });
+    expect(await fetchCapabilities(json(404, { email: true }))).toEqual({
+      email: false,
+      borrowing: true,
+      legacy: false,
+    });
     expect(
       await fetchCapabilities((async () => {
         throw new Error("offline");
       }) as never),
-    ).toEqual({ email: false, borrowing: true });
+    ).toEqual({ email: false, borrowing: true, legacy: false });
   });
 
   it("reads borrowing as off only when the server says so", () => {
-    expect(parseCapabilities({ email: false, borrowing: false })).toEqual({ email: false, borrowing: false });
+    expect(parseCapabilities({ email: false, borrowing: false })).toEqual({
+      email: false,
+      borrowing: false,
+      legacy: false,
+    });
     for (const body of [{ borrowing: true }, {}, { borrowing: "false" }, null]) {
       expect(parseCapabilities(body).borrowing).toBe(true);
     }
