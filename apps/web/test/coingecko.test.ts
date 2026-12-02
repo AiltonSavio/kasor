@@ -14,6 +14,8 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       symbol: "mihao",
       priceUsd: 0.004950286033,
       reserveUsd: 307001.2657096747, // "307001.2657096746829" as recorded
+      image:
+        "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
     });
     expect(markets.get(MINTS.sol)?.priceUsd).toBe(72.1905857312);
     expect(fake.asked).toEqual([

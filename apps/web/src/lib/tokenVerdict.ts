@@ -9,6 +9,8 @@ export type Market = {
   priceUsd: number;
   /** The liquidity in all its pools, in dollars (`total_reserve_in_usd`). */
   reserveUsd: number;
+  /** Its picture on CoinGecko's image hosts, when it has one. */
+  image?: string;
 };
 
 /**

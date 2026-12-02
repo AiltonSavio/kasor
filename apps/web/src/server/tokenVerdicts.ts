@@ -1,3 +1,4 @@
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORKS } from "@/lib/config";
 import { localMoney, shortOf } from "@/lib/localMoney";
 import {
@@ -34,14 +35,13 @@ export const SOL_KEPT_LAMPORTS = 20_000_000n;
  */
 const MAX_TOKENS = 90;
 
-export const ATTRIBUTION = {
-  text: "Powered by CoinGecko API",
-  url: "https://www.coingecko.com/en/api?utm_source=kasor&utm_medium=referral",
-} as const;
+export { ATTRIBUTION };
 
 export type TokenVerdict = {
   mint: string;
   symbol: string;
+  /** Its picture on CoinGecko's image hosts, when it has one. */
+  image?: string;
   /** Base units that can be spent (SOL less what is kept for fees). */
   amount: string;
   decimals: number;
@@ -179,6 +179,7 @@ export async function readVerdicts(
       return {
         mint: input.mint,
         symbol: input.market?.symbol || (input.mint === WSOL_MINT ? "SOL" : shortMint(input.mint)),
+        ...(input.market?.image ? { image: input.market.image } : {}),
         amount: input.amount.toString(),
         decimals: input.decimals,
         valueUsd: v.valueUsd,

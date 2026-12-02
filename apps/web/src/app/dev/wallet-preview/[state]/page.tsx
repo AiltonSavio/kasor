@@ -9,6 +9,9 @@ const wallet = "11111111111111111111111111111111";
 const sol = {
   mint: WSOL_MINT,
   symbol: "SOL",
+  // A local picture: fixture screens never load CoinGecko's image hosts.
+  image:
+    "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iMjAiIGZpbGw9IiMxNDE4MjAiLz48cGF0aCBkPSJNMTIgMTRoMTZsLTMgM0g5ek0xMiAyM2gxNmwtMyAzSDl6IiBmaWxsPSIjOWI2Y2YwIi8+PHBhdGggZD0iTTE1IDE4LjVoMTZsLTMgM0gxMnoiIGZpbGw9IiMzZGRjYjQiLz48L3N2Zz4=",
   decimals: 9,
   amount: "400000000",
   valueUsd: 30,
@@ -33,14 +36,18 @@ const report: VerdictsReport = {
     {
       ...sol,
       mint: "thin",
-      symbol: "THIN",
+      symbol: "BONK",
+      image: undefined,
+      valueUsd: 24.1,
+      value: "$24.10",
       verdict: "thin-market",
       reason: "Its market holds $1,500. Selling about $17.38 of it would move the price 2.2%.",
     },
     {
       ...sol,
       mint: "small",
-      symbol: "SMALL",
+      symbol: "WIF",
+      image: undefined,
       verdict: "cant-pay",
       valueUsd: 2,
       value: "$2.00",

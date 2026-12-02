@@ -184,3 +184,14 @@ describe("a wallet with many tokens", () => {
     expect(report.tokens.filter((t) => t.reason.startsWith("Not checked:"))).toHaveLength(65);
   });
 });
+
+describe("each token's picture", () => {
+  it("passes on CoinGecko's and GeckoTerminal's own image addresses", async () => {
+    const { report } = await anaReport();
+    const image = (symbol: string) => report.tokens.find((t) => t.symbol === symbol)?.image;
+    expect(image("SOL")).toBe(
+      "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989",
+    );
+    expect(image("XORA")).toBe("https://assets.geckoterminal.com/3hzzus2n9r4fesyk0d44ngyuky8t");
+  });
+});

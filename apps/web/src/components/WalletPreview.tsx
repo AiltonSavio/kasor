@@ -4,13 +4,16 @@ import { isAddress } from "@solana/kit";
 import { useEffect, useRef, useState } from "react";
 import { FIAT } from "@/lib/localMoney";
 import { parseUsdc } from "@/lib/money";
-import { POUCH_PRICES } from "@/lib/pouches";
 import type { VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
 import { PreviewConnect } from "./PreviewConnect";
-import { PreviewSkeleton, PreviewVerdicts, type QuoteState } from "./PreviewVerdicts";
+import { PreviewVerdicts, PreviewWaiting, type QuoteState } from "./PreviewVerdicts";
 import { SiteHeader } from "./SiteHeader";
 import "./walletPreview.css";
+
+/** The Pack prices offered as chips; any other amount goes in Custom. */
+const PRICE_CHIPS = ["25", "50", "100", "250", "custom"] as const;
+type PriceChip = (typeof PRICE_CHIPS)[number];
 
 export type PreviewState =
   | { kind: "idle" | "loading" }
@@ -28,7 +31,7 @@ export function WalletPreview({
   };
 }) {
   const [wallet, setWallet] = useState(fixture?.address ?? "");
-  const [price, setPrice] = useState(fixture?.custom === undefined ? String(POUCH_PRICES[0]) : "custom");
+  const [price, setPrice] = useState<PriceChip>(fixture?.custom === undefined ? "25" : "custom");
   const [custom, setCustom] = useState(fixture?.custom ?? "");
   const [currency, setCurrency] = useState("usd");
   const [state, setState] = useState<PreviewState>(fixture?.state ?? { kind: "idle" });
@@ -46,6 +49,10 @@ export function WalletPreview({
   const reset = () => {
     request.current?.abort();
     setState({ kind: "idle" });
+  };
+  const pick = (chip: PriceChip) => {
+    reset();
+    setPrice(chip);
   };
   const changeWallet = (address: string) => {
     reset();
@@ -123,41 +130,24 @@ export function WalletPreview({
               autoCapitalize="none"
               autoComplete="off"
             />
-            <div className="preview-fields">
-              <label>
-                Pack price
-                <select
-                  value={price}
-                  onChange={(e) => {
-                    reset();
-                    setPrice(e.target.value);
-                  }}
-                >
-                  {POUCH_PRICES.map((n) => (
-                    <option key={n} value={n}>
-                      {n.toLocaleString("en-US")} USDC
-                    </option>
-                  ))}
-                  <option value="custom">Custom amount</option>
-                </select>
-              </label>
-              <label>
-                Currency
-                <select
-                  value={currency}
-                  onChange={(e) => {
-                    reset();
-                    setCurrency(e.target.value);
-                  }}
-                >
-                  {[...FIAT].map((c) => (
-                    <option value={c} key={c}>
-                      {c.toUpperCase()}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <fieldset className="preview-prices">
+              <legend>
+                Pack price <span className="preview-unit">USDC</span>
+              </legend>
+              <div>
+                {PRICE_CHIPS.map((n) => (
+                  <Button
+                    key={n}
+                    size="chip"
+                    selected={price === n}
+                    aria-pressed={price === n}
+                    onClick={() => pick(n)}
+                  >
+                    {n === "custom" ? "Custom" : n}
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
             {price === "custom" && (
               <label>
                 Amount in USDC
@@ -173,14 +163,33 @@ export function WalletPreview({
                 />
               </label>
             )}
-            <Button type="submit" size="compact" variant="primary" pending={state.kind === "loading"}>
+            <label>
+              Currency
+              <select
+                value={currency}
+                onChange={(e) => {
+                  reset();
+                  setCurrency(e.target.value);
+                }}
+              >
+                {[...FIAT].map((c) => (
+                  <option value={c} key={c}>
+                    {c.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button type="submit" variant="primary" pending={state.kind === "loading"}>
               {state.kind === "loading" ? "Checking wallet" : "Check wallet"}
             </Button>
             {state.kind === "error" && <p role="alert">{state.message}</p>}
           </form>
-          <div aria-live="polite" ref={results} className="preview-results-slot">
-            {state.kind === "loading" && <PreviewSkeleton />}
-            {state.kind === "ready" && <PreviewVerdicts report={state.report} initialQuote={state.quote} />}
+          <div aria-live="polite" ref={results} className="preview-receipt">
+            {state.kind === "ready" ? (
+              <PreviewVerdicts report={state.report} initialQuote={state.quote} />
+            ) : (
+              <PreviewWaiting busy={state.kind === "loading"} />
+            )}
           </div>
         </div>
       </main>

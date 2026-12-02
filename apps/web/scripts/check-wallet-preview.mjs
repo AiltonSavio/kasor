@@ -24,11 +24,11 @@ try {
     await shot("start");
     await tab.js('document.querySelector("#preview-wallet").focus()');
     await tab.send("Input.insertText", { text: WALLET });
-    await tab.js(`(() => { const price = document.querySelector("select"); price.value = "custom"; price.dispatchEvent(new Event("change",{bubbles:true})); })()`);
+    await tab.js(`${tab.button("Custom")}.click()`);
     assert(await tab.waitFor('!!document.querySelector("input[inputmode=decimal]")'));
     await tab.js('document.querySelector("input[inputmode=decimal]").focus()');
     await tab.send("Input.insertText", { text: DUE });
-    await tab.js(`(() => { const currency = document.querySelectorAll("form select")[1]; currency.value = ${JSON.stringify(CURRENCY)}; currency.dispatchEvent(new Event("change",{bubbles:true})); })()`);
+    await tab.js(`(() => { const currency = document.querySelector("form select"); currency.value = ${JSON.stringify(CURRENCY)}; currency.dispatchEvent(new Event("change",{bubbles:true})); })()`);
     await tab.js(`${tab.button("Check wallet")}.click()`);
     assert(await tab.waitFor('!!document.querySelector(".preview-results, [role=alert]")', 90000));
     const sol = '[...document.querySelectorAll(".preview-results li")].find(el => el.querySelector("strong")?.textContent === "SOL")';

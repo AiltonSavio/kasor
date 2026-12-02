@@ -44,12 +44,31 @@ const num = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+const IMAGE_HOSTS = new Set(["coin-images.coingecko.com", "assets.geckoterminal.com"]);
+
+/** A token's picture, only from CoinGecko's own image hosts over https: a viewer's browser loads it. */
+export function tokenImage(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  try {
+    const url = new URL(v);
+    return url.protocol === "https:" && IMAGE_HOSTS.has(url.hostname) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** One token's market from a `tokens/multi` answer; undefined without a price. */
 function parseMarket(token: Raw): Market | undefined {
   const a = obj(token.attributes);
   const priceUsd = num(a?.price_usd);
   if (!a || priceUsd === undefined || priceUsd <= 0) return undefined;
-  return { symbol: String(a.symbol ?? ""), priceUsd, reserveUsd: num(a.total_reserve_in_usd) ?? 0 };
+  const image = tokenImage(a.image_url);
+  return {
+    symbol: String(a.symbol ?? ""),
+    priceUsd,
+    reserveUsd: num(a.total_reserve_in_usd) ?? 0,
+    ...(image ? { image } : {}),
+  };
 }
 
 /** The flags from `/info` and, from `/pools` (its 20 deepest), when the oldest pool opened. */
