@@ -101,6 +101,7 @@ pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
 - Pack sales and pack counts read Collector Crypt's USDC treasury account (mainnet `D9CEog…uzQZk`, devnet `9ZSgA3…t7Jq`). A pack purchase is a successful transaction with a memo ending in `:open` that raises the account's USDC balance by at least $25, the cheapest pack the app lists (`MIN_PACK_USDC`); a transaction that only names the account, adds nothing, adds dust or pays out (`:buyback`) is not a purchase and is skipped. Sales and count use the same rule. A day is 00:00 to 24:00 UTC by block time, finalized, and "more than" means strictly more. A day holds tens of thousands of transactions on mainnet: the data calls are paced 350 ms apart and retried up to 30 times (waits grow to 15 s), which gets a devnet day through the public endpoint, but a full mainnet day (tens of thousands of `getTransaction` calls) needs `PM_DATA_RPC_URL` set to a dedicated RPC.
 - To check a day by hand: the market's "Check it" link goes to Solscan with that account's USDC transfers for that UTC day asked for (`activity_type=ACTIVITY_SPL_TRANSFER`, `token_address` the USDC mint, `block_time[]` the day's start and end). The exact reproducing query is printed by `resolve`: `getSignaturesForAddress <account>` (finalized, newest first, paged with `before` until a block time before the day starts), keep each transaction without an error whose memo ends in `:open`, then `getTransaction` (jsonParsed, finalized) and compare the account's USDC `postTokenBalances` and `preTokenBalances`; keep the ones that rose by 25 USDC or more.
 - The list shows each market by a short title and category (`src/lib/pm/display.ts`): a template market's come from its template, and `create` prints them. A market no template wrote shows its question cut short unless it has an entry in `SHORT_TITLES_BY_ADDRESS` there; add one when opening such a market. The on-chain question and rule never change.
+- To test a bet and its Claim without waiting a day (devnet only): open a QA market on a day whose data is complete, `create volume <yesterday> <threshold> --qa-minutes 15`, and run the app with `NEXT_PUBLIC_PM_QA_MARKETS=on`, which lets the list, the market's screen and the bet take a market of ten minutes or more. Pick a threshold whose answer is certain (sales above $10,000,000 is No) so the test bet wins. After it closes, `resolve-due` resolves it (set `PM_DATA_RPC_URL` to a dedicated endpoint; the public one rate-limits), and Your bet offers Claim. Never on mainnet: the setting is ignored there.
 - `create` takes the market's length from the chain's clock and refuses a laptop clock more than 60 s away from it (the SDK dates the end by the laptop's clock). A template market lasts 12 to 24 hours.
 - `resolve` waits until the chain's finalized clock is 120 s past both the market's end and the moment its data is complete (it never refuses a market for closing early; it waits), prints the numbers and the exact query before it signs, and skips a resolved market. `--manual yes|no` is only for a title no template wrote; a template market always resolves from its data.
 - `resolve-due` resolves what it can, prints why it skipped the rest, and exits non-zero if any market failed. The signature is printed before the transaction is sent, so check it before repeating a command that stopped half way.
@@ -170,7 +171,7 @@ build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=�
 if a client chunk holds either key, its variable's name or CoinGecko's key headers.
 
 Amounts in dollars are USDC at face value (12.20 USDC short reads $12.20); other currencies convert at USDC's price in
-them. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
+them; `dueLocal` is the whole amount due in the Player's currency. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
 
 The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fails decides:
 
@@ -191,3 +192,29 @@ authority are not rules: neither stops a Player selling a token they hold (a fro
 RPC), and stablecoins such as USDC carry both. The exact slip comes from the swap quote, not from here. Screens that
 show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
+
+## Rip with a token you hold (ticket 112, mainnet only)
+
+A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
+"$12.80 USDC · any token you hold pays the rest" under it (Astra R1, Ailton's pick); Rip then opens the sheet (Astra S1:
+the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
+"Need $X more" as before: devnet USDC has no market. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
+the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
+free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/lib/tokenSwap.ts`):
+
+- **Exact-out first**: the gap to the unit, spending at most the quote's threshold. Where Jupiter has no exact-out route,
+  **exact-in** from the verdict's estimate and 3% more, raised (three tries) until the least it pays covers the gap; the rest
+  stays in the wallet as USDC.
+- 1% slippage. A quote that would spend more than the wallet can (SOL keeps 0.02) or moves the price more than 5% is refused,
+  with the reason beside the token. Jupiter turning a request away (429, 5xx) reads as busy, never as "no route".
+- Jupiter builds the swap's transaction; it is refused unless the Player is its only signer and pays its fee.
+- CoinGecko attribution follows its brand guide: the official CoinGecko API lockup for dark grounds (`public/coingecko-api.svg`,
+  from CoinGecko's Brand Kit, unaltered) with "Data powered by" beside it, linked to its API page.
+
+Then two approvals (Ailton, 2026-12-02): the swap, and once it has confirmed, the Pack's own payment exactly as with USDC
+held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `src/lib/tokenPay.ts`); one whose
+confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
+and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
+
+Fixture screens: `/dev/screens/pack-page-other-token` and `/dev/screens/token-pay-<state>` (`loading`, `list`, `refused`,
+`none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.

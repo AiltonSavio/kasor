@@ -19,7 +19,7 @@ Kasor’s web app includes a read-only preview at `/check-wallet`. With the web 
 
 ## Build and test
 
-Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with platform tools v1.52, Anchor 0.31, a recent Rust).
+Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with platform tools v1.58, Anchor 0.31, a recent Rust).
 
 ```sh
 ./scripts/build.sh   # program .so in target/deploy, IDL in target/idl

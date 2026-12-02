@@ -44,14 +44,21 @@ const num = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-const IMAGE_HOSTS = new Set(["coin-images.coingecko.com", "assets.geckoterminal.com"]);
+/** CoinGecko's own image hosts: a token's picture is shown only from there, over https. */
+const IMAGE_HOSTS = new Set([
+  "coin-images.coingecko.com",
+  "assets.coingecko.com",
+  "assets.geckoterminal.com",
+]);
 
-/** A token's picture, only from CoinGecko's own image hosts over https: a viewer's browser loads it. */
-export function tokenImage(v: unknown): string | undefined {
-  if (typeof v !== "string") return undefined;
+/** A token's picture as CoinGecko lists it, or undefined for its "missing.png" placeholder or any other host. */
+export function tokenImage(url: unknown): string | undefined {
+  if (typeof url !== "string") return undefined;
   try {
-    const url = new URL(v);
-    return url.protocol === "https:" && IMAGE_HOSTS.has(url.hostname) ? url.href : undefined;
+    const u = new URL(url);
+    return u.protocol === "https:" && IMAGE_HOSTS.has(u.hostname) && !u.pathname.endsWith("missing.png")
+      ? url
+      : undefined;
   } catch {
     return undefined;
   }

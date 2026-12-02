@@ -3,6 +3,7 @@ import { type PreviewState, WalletPreview } from "@/components/WalletPreview";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { ATTRIBUTION, type VerdictsReport } from "@/server/tokenVerdicts";
 
+import { FixtureReady } from "./FixtureReady";
 import { FixtureWallet } from "./FixtureWallet";
 
 const wallet = "11111111111111111111111111111111";
@@ -28,6 +29,8 @@ const report: VerdictsReport = {
   usdcHeld: "8000000",
   short: "17000000",
   gap: "$17.00",
+  dueLocal: "$25.00",
+  heldLocal: "$8.00",
   currency: "usd",
   notListed: 0,
   attribution: ATTRIBUTION,
@@ -66,7 +69,15 @@ const cases: Record<string, PreviewState> = {
   covered: {
     kind: "ready",
     // A wallet that holds enough USDC is not priced, so its unpriced tokens are not mentioned.
-    report: { ...report, short: "0", gap: "$0.00", usdcHeld: "30000000", tokens: [], notListed: 227 },
+    report: {
+      ...report,
+      short: "0",
+      gap: "$0.00",
+      usdcHeld: "30000000",
+      heldLocal: "$30.00",
+      tokens: [],
+      notListed: 227,
+    },
   },
   empty: { kind: "ready", report: { ...report, tokens: [] } },
   list: { kind: "ready", report },
@@ -98,6 +109,7 @@ export default async function Page({ params }: { params: Promise<{ state: string
   if (process.env.NODE_ENV === "production" || !Object.hasOwn(cases, state)) notFound();
   return (
     <>
+      <FixtureReady />
       {state === "wallets" && <FixtureWallet />}
       <WalletPreview
         fixture={{

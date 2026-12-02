@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { attachTab, sleep, startChromium } from "./cdp.mjs";
+import { attachTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://localhost:3111";
 const out = join(import.meta.dirname, "../public/install");
@@ -27,6 +27,8 @@ const chromium = await startChromium({ name: "install-shots" });
 try {
   const tab = await attachTab(chromium.cdpUrl, "about:blank");
   await tab.send("Emulation.setScrollbarsHidden", { hidden: true });
+  // the screens themselves, not the story Pack Split offers on its first visit
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
   for (const { file, path, width, height, scale, ready } of shots) {
     const phone = width < 600;
     await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: phone });

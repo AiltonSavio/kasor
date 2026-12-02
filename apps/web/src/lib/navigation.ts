@@ -1,3 +1,4 @@
+import type { Network } from "./config";
 import { CARDS, HOME, PREDICTIONS, parseRoute, type Route } from "./routes";
 
 /**
@@ -71,7 +72,7 @@ export type Flow = (typeof FULL_SCREEN_FLOWS)[number];
  */
 export function createNavState() {
   const flows = new Set<symbol>();
-  let standIn: string | undefined;
+  let standIn: { path: string; network: Network | undefined } | undefined;
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const fn of listeners) fn();
@@ -87,16 +88,19 @@ export function createNavState() {
       };
     },
     barHidden: (): boolean => flows.size > 0,
-    standFor(path: string): () => void {
-      standIn = path;
+    /** `network` when the fixture shows the screen as on a network other than the build's. */
+    standFor(path: string, network?: Network): () => void {
+      const mine = { path, network };
+      standIn = mine;
       changed();
       return () => {
-        if (standIn !== path) return;
+        if (standIn !== mine) return;
         standIn = undefined;
         changed();
       };
     },
-    standIn: (): string | undefined => standIn,
+    standIn: (): string | undefined => standIn?.path,
+    standInNetwork: (): Network | undefined => standIn?.network,
     subscribe(fn: () => void): () => void {
       listeners.add(fn);
       return () => {

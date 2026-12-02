@@ -12,7 +12,7 @@ use crate::state::{
 };
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
-use anchor_spl::token::{self, CloseAccount, Mint, Token, TokenAccount, TransferChecked};
+use anchor_spl::token::{CloseAccount, Mint, Token, TokenAccount, TransferChecked};
 
 fn reimburse_pool_address(mint: &Pubkey) -> Pubkey {
     get_associated_token_address(
@@ -49,7 +49,7 @@ fn move_usdc<'info>(
     amount: u64,
 ) -> Result<()> {
     split_signs(split, |seeds| {
-        token::transfer_checked(
+        crate::tokens::transfer_checked(
             CpiContext::new_with_signer(
                 token_program.to_account_info(),
                 TransferChecked {
@@ -295,7 +295,7 @@ pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Resu
     }
     for account in [&a.escrow, &a.reserve] {
         split_signs(&a.split, |seeds| {
-            token::close_account(CpiContext::new_with_signer(
+            crate::tokens::close_account(CpiContext::new_with_signer(
                 a.token_program.to_account_info(),
                 CloseAccount {
                     account: account.to_account_info(),
@@ -433,7 +433,7 @@ pub fn close_split_handler(ctx: Context<CloseSplit>) -> Result<()> {
     }
     for account in [&a.escrow, &a.reserve] {
         split_signs(&a.split, |seeds| {
-            token::close_account(CpiContext::new_with_signer(
+            crate::tokens::close_account(CpiContext::new_with_signer(
                 a.token_program.to_account_info(),
                 CloseAccount {
                     account: account.to_account_info(),

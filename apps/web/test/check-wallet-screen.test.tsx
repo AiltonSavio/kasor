@@ -132,6 +132,8 @@ it("says nothing of unpriced tokens when the wallet's USDC already covers the am
     usdcHeld: "1323977297",
     short: "0",
     gap: "$0.00",
+    dueLocal: "$25.00",
+    heldLocal: "$1,323.98",
     currency: "usd",
     notListed: 227,
     attribution: ATTRIBUTION,

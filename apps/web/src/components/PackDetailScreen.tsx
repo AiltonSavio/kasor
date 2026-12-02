@@ -21,7 +21,14 @@ import { VaultStage } from "./VaultStage";
 export type PackDetailProps = {
   pack: Pack | undefined;
   loading: boolean;
-  rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
+  rip: {
+    label: string;
+    disabled: boolean;
+    hint?: ReactNode;
+    /** A line under the button (ticket 112: any token pays the rest). */
+    footnote?: ReactNode;
+    onRip: (pack: Pack) => void;
+  };
   error?: string;
   /** A machine's refusal before any payment: the only message the missing-pack slot shows. */
   refusal?: string;
@@ -88,6 +95,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
             >
               {rip.label}
             </Button>
+            {rip.footnote}
           </PinnedBar>
         </main>
       ) : (

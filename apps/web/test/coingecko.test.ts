@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CoinGeckoUnavailable, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
+import { CoinGeckoUnavailable, coinGeckoKeys, createCoinGecko, tokenImage } from "@/server/coingecko";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
@@ -21,6 +21,21 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     expect(fake.asked).toEqual([
       `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao},${MINTS.xora}`,
     ]);
+  });
+
+  it("keeps a token's picture only from CoinGecko's own image hosts", async () => {
+    const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
+    const markets = await cg.markets([MINTS.xora]);
+    expect(markets.get(MINTS.xora)?.image).toBe(
+      "https://assets.geckoterminal.com/3hzzus2n9r4fesyk0d44ngyuky8t",
+    );
+    for (const url of [
+      "missing.png",
+      "http://coin-images.coingecko.com/a.png",
+      "https://evil.example/a.png",
+      "javascript:alert(1)",
+    ])
+      expect(tokenImage(url)).toBeUndefined();
   });
 
   it("leaves out a token CoinGecko has no market for", async () => {

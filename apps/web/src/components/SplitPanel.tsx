@@ -12,7 +12,7 @@ import { splitOffer } from "@/lib/packSplit/offer";
 import { type PayOptions, type PaySource, payOptions } from "@/lib/packSplit/pay";
 import { pressOnArrival } from "@/lib/packSplit/seatPress";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
-import { formatPrice, formatWait } from "@/lib/packSplit/view";
+import { formatPrice, formatWait, SPLIT_RULE } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
@@ -240,7 +240,7 @@ export function SplitPanel({
           {pick ? `Take ${pick.label} · ${formatPrice(price)}` : "Every answer is taken"}
         </Button>
       )}
-      <p className="muted split-rule">Bought when every answer is taken. Refunded if not in 30 min.</p>
+      <p className="muted split-rule">{SPLIT_RULE}</p>
     </div>
   );
 }
