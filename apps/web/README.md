@@ -167,7 +167,7 @@ build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=�
 if a client chunk holds either key, its variable's name or CoinGecko's key headers.
 
 Amounts in dollars are USDC at face value (12.20 USDC short reads $12.20); other currencies convert at USDC's price in
-them. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
+them; `dueLocal` is the whole amount due in the Player's currency. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
 
 The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fails decides:
 
@@ -188,3 +188,29 @@ authority are not rules: neither stops a Player selling a token they hold (a fro
 RPC), and stablecoins such as USDC carry both. The exact slip comes from the swap quote, not from here. Screens that
 show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
+
+## Rip with a token you hold (ticket 112, mainnet only)
+
+A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
+"$12.80 USDC · any token you hold pays the rest" under it (Astra R1, Ailton's pick); Rip then opens the sheet (Astra S1:
+the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
+"Need $X more" as before: devnet USDC has no market. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
+the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
+free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/lib/tokenSwap.ts`):
+
+- **Exact-out first**: the gap to the unit, spending at most the quote's threshold. Where Jupiter has no exact-out route,
+  **exact-in** from the verdict's estimate and 3% more, raised (three tries) until the least it pays covers the gap; the rest
+  stays in the wallet as USDC.
+- 1% slippage. A quote that would spend more than the wallet can (SOL keeps 0.02) or moves the price more than 5% is refused,
+  with the reason beside the token. Jupiter turning a request away (429, 5xx) reads as busy, never as "no route".
+- Jupiter builds the swap's transaction; it is refused unless the Player is its only signer and pays its fee.
+- CoinGecko attribution follows its brand guide: the official CoinGecko API lockup for dark grounds (`public/coingecko-api.svg`,
+  from CoinGecko's Brand Kit, unaltered) with "Data powered by" beside it, linked to its API page.
+
+Then two approvals (Ailton, 2026-12-02): the swap, and once it has confirmed, the Pack's own payment exactly as with USDC
+held. A swap that fails, expires or is declined pays nothing (`swapThenRip` in `src/lib/tokenPay.ts`); one whose
+confirmation is lost may have landed, so no payment follows and the Player is told to check their USDC. If the swap lands
+and the Pack payment does not, the USDC stays in the wallet and Rip pays with it.
+
+Fixture screens: `/dev/screens/pack-page-other-token` and `/dev/screens/token-pay-<state>` (`loading`, `list`, `refused`,
+`none`, `quoting`, `quote`, `thin`, `approving`, `failed`, `unknown`, `error`), from `test/fixtures/token-pay.ts`.

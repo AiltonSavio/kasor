@@ -32,7 +32,14 @@ export type PackScreenProps = {
   /** "Your share is ready", above the carousel. */
   collect: ReactNode;
   /** The rip button's state. */
-  rip: { label: string; disabled: boolean; hint?: ReactNode; onRip: (pack: Pack) => void };
+  rip: {
+    label: string;
+    disabled: boolean;
+    hint?: ReactNode;
+    /** A line under the button (ticket 112: any token pays the rest). */
+    footnote?: ReactNode;
+    onRip: (pack: Pack) => void;
+  };
   error?: string;
   /** After a pack sold out or paused at Rip: the next pack of its category. */
   offer?: RipOffer;
@@ -100,6 +107,7 @@ export function PackScreen(p: PackScreenProps) {
                 {p.rip.label}
               </Button>
               {p.rip.hint}
+              {p.rip.footnote}
               <SplitCard pack={pack} />
             </div>
             <PackTabs pack={pack} key={`tabs-${pack.code}`} />

@@ -10785,3 +10785,244 @@ body.borrow-arrived .card-wait .card-wait-card {
   font-weight: 800;
   line-height: 1;
 }
+
+/* Pay with a token you hold (ticket 112, Astra S1): the gap as one figure, then the wallet's tokens as picker rows */
+.token-pay {
+  display: grid;
+  gap: 14px;
+}
+
+.tp-gap {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0 6px;
+  text-align: center;
+}
+
+.tp-gap-figure {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-gap-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.tp-gap-facts {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tp-row:active:not(:disabled) {
+  background: rgb(157 177 198 / 0.08);
+}
+
+.tp-row:disabled {
+  cursor: default;
+}
+
+.tp-row:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.tp-row.off {
+  cursor: default;
+}
+
+.tp-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tp-mark {
+  display: grid;
+  place-items: center;
+  background: var(--charcoal);
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.tp-name,
+.tp-held {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tp-held {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-symbol {
+  font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.tp-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tp-verdict::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.tp-verdict.can-pay {
+  color: var(--profit);
+}
+
+.tp-verdict.thin-market {
+  color: var(--brass-pale);
+}
+
+.tp-verdict.cant-pay {
+  color: var(--muted);
+}
+
+.tp-amount {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.tp-value {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tp-reason {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.tp-spend {
+  display: grid;
+  gap: 4px;
+}
+
+.tp-spend-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.tp-spend-figure {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-spend-figure .tp-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.tp-spend-sub {
+  margin: 0;
+  padding-left: 52px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* a row that can't be picked is dimmed by colour, not opacity, so its words keep their contrast */
+.tp-row.off .tp-icon {
+  opacity: 0.55;
+}
+
+.tp-row.off .tp-symbol,
+.tp-row.off .tp-amount,
+.tp-row.off .tp-verdict {
+  color: var(--muted);
+}
+
+.any-token {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  text-wrap: balance;
+}
+
+.any-token-marks {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.any-token-marks svg + svg {
+  margin-left: -5px;
+}
+
+.tp-actions {
+  padding-top: 4px;
+}
+
+.tp-attribution {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* the link takes a 44 px tall tap area, drawn as one short line */
+.tp-attribution a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: none;
+}

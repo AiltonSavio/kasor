@@ -1,0 +1,123 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { AnyTokenLine, TokenPaySheet } from "../src/components/TokenPaySheet";
+import { showsNeverShown } from "../src/lib/playerWords";
+import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
+import { ATTRIBUTION } from "../src/server/tokenVerdicts";
+import { STATES } from "./fixtures/token-pay";
+
+const render = (state: SheetState) =>
+  renderToStaticMarkup(
+    <TokenPaySheet
+      open
+      state={state}
+      onPick={() => undefined}
+      onBack={() => undefined}
+      onSwap={() => undefined}
+      onRetry={() => undefined}
+      onClose={() => undefined}
+    />,
+  );
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/\s+/g, " ");
+
+describe("the Pay with a token you hold sheet (S1, Ailton's pick)", () => {
+  it("leads with the gap as one figure, then lists the tokens can pay first, and attributes CoinGecko beside them", () => {
+    const html = render(STATES.list as SheetState);
+    const t = text(html);
+    expect(t.indexOf("SOL")).toBeLessThan(t.indexOf("TROLL"));
+    expect(t.indexOf("TROLL")).toBeLessThan(t.indexOf("XORA"));
+    expect(t).toContain("Can pay");
+    expect(t).toContain("Thin market");
+    expect(t).toContain("Can't pay");
+    expect(t).toContain("$12.20 to cover $25.00 pack · $12.80 in USDC");
+    expect(html).toContain(`href="${ATTRIBUTION.url.replace(/&/g, "&amp;")}"`);
+    expect(t).toContain("Data powered by");
+    expect(html).toContain('<img src="/coingecko-api.svg" alt="CoinGecko API"');
+  });
+
+  it("lets the Player pick a token that can pay or whose market is thin, never one that can't pay", () => {
+    const rows = render(STATES.list as SheetState).match(/<(button|div) [^>]*class="tp-row[^"]*"/g) ?? [];
+    expect(rows.map((r) => r.startsWith("<button"))).toEqual([true, true, false]);
+  });
+
+  it("shows each token as a picker row: its picture, symbol and verdict, what is held and its value; a reason only where it can't pay", () => {
+    const html = render(STATES.list as SheetState);
+    const t = text(html);
+    expect(html).toContain(
+      '<img class="tp-icon" src="https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989" alt=""',
+    );
+    expect(t).toContain("SOL Can pay 0.5541 $40.00");
+    expect(t).toContain("TROLL Thin market 640.00 $40.00");
+    expect(t).toContain("XORA Can't pay 9,950.00 $40.00 Its market opened 20 hours ago");
+    expect(t).not.toContain("Selling $12.40");
+  });
+
+  it("draws a token CoinGecko has no picture of by its first letter", () => {
+    expect(render(STATES.list as SheetState)).toMatch(/<span class="tp-icon tp-mark"[^>]*>X<\/span>/);
+  });
+
+  it("says on the quote, before the first approval, that there are two", () => {
+    expect(text(render(STATES.quote))).toContain(
+      "Two approvals: first the swap, then the pack. If the pack fails after the swap, the USDC stays in your wallet.",
+    );
+  });
+
+  it("quotes what is spent at most, what USDC comes in, the most it can slip and the pack's price", () => {
+    const t = text(render(STATES.quote));
+    expect(t).toContain("You spend 0.1706 SOL At most · ≈ $12.20");
+    expect(t).toContain("You get 12.20 USDC");
+    expect(t).toContain("Most it can slip 1%");
+    expect(t).toContain("Pack $25.00");
+    expect(t).toContain("Swap SOL and rip");
+    expect(t).toContain("Data powered by");
+  });
+
+  it("for an exact-in sale, says the least USDC it pays, that the rest stays in the wallet, and how far it moves the price", () => {
+    const t = text(render(STATES.thin));
+    expect(t).toContain("You spend 2,550.76 TROLL ≈ $12.20");
+    expect(t).toContain("You get At least 12.38 USDC");
+    expect(t).toContain("Anything above the gap stays in your wallet as USDC.");
+    expect(t).toContain("This sale moves its price 2.7%.");
+  });
+
+  it("while the wallet is asked, says the pack is the second approval and offers no way back", () => {
+    const html = render(STATES.approving);
+    expect(text(html)).toContain("Approve the swap in your wallet. The pack is the second approval.");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Pick another token/);
+  });
+
+  it("says a failed swap paid nothing and offers another token", () => {
+    const t = text(render(STATES.failed));
+    expect(t).toContain(SWAP_FAILED);
+    expect(t).toContain("Pick another token");
+  });
+
+  it("never offers a payment when the swap may have landed", () => {
+    const t = text(render(STATES.unknown));
+    expect(t).toContain(SWAP_UNKNOWN);
+    expect(t).not.toContain("Swap");
+    expect(t).not.toContain("Pick another token");
+  });
+
+  it.each(Object.keys(STATES))(
+    "names no other company and holds none of the words a Player never reads (%s)",
+    (name) => {
+      const t = text(render(STATES[name] as SheetState));
+      expect(t).not.toMatch(/collector/i);
+      expect(showsNeverShown(t)).toBe(false);
+    },
+  );
+});
+
+describe("the line under Rip (R1, Ailton's pick)", () => {
+  it("says what USDC the wallet holds and that any token pays the rest, beside two small token marks", () => {
+    const html = renderToStaticMarkup(<AnyTokenLine held={12_800_000n} />);
+    expect(text(html).trim()).toBe("$12.80 USDC · any token you hold pays the rest");
+    expect(html.match(/<svg/g)).toHaveLength(2);
+    expect(html).toContain('aria-hidden="true"');
+  });
+});

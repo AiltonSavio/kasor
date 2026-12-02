@@ -41,6 +41,7 @@ import { SoldRow } from "@/components/SoldRow";
 import { SoldView } from "@/components/SoldView";
 import { SweepText } from "@/components/SweepText";
 import { Tile } from "@/components/Tile";
+import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
 import { useWallet } from "@/components/WalletContext";
 import { YoursList } from "@/components/YoursList";
@@ -76,6 +77,7 @@ import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import homeOnePiece from "../../../../../test/fixtures/home/onepiece_50.json";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
+import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -413,6 +415,45 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           </div>
         ))}
       </main>
+    );
+  }
+  // Ticket 112, mainnet: the pack page 12.20 USDC short offers another token, and the sheet over it in each of its states.
+  const tokenPayState = name.startsWith("token-pay-")
+    ? TOKEN_PAY[name.slice("token-pay-".length)]
+    : undefined;
+  if (name === "pack-page-other-token" || tokenPayState) {
+    const state = tokenPayState;
+    const pokemon = {
+      ...pack,
+      code: "dev_fixture_pack",
+      name: packName({ code: "pokemon_25", category: categoryOf("pokemon_25"), price: 25 }),
+      category: categoryOf("pokemon_25"),
+      price: 25,
+    };
+    return (
+      <>
+        {state ? (
+          <TokenPaySheet
+            open
+            state={state}
+            onPick={() => {}}
+            onBack={() => {}}
+            onSwap={() => {}}
+            onRetry={() => {}}
+            onClose={() => {}}
+          />
+        ) : null}
+        <PackDetailScreen
+          pack={pokemon}
+          loading={false}
+          rip={{
+            label: "Rip · $25",
+            disabled: false,
+            footnote: <AnyTokenLine held={12_800_000n} />,
+            onRip: () => {},
+          }}
+        />
+      </>
     );
   }
   // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
