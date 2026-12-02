@@ -22,7 +22,7 @@ import { gestureOf } from "@/lib/rip3d/swipe";
 import { BURST_MS, detailAt } from "@/lib/rip3d/timeline";
 import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
-import { Button } from "../Button";
+import { Button, buttonClass } from "../Button";
 import { PackFace } from "../PackArt";
 import { useFullScreenFlow } from "../useNav";
 
@@ -80,6 +80,8 @@ export type Rip3DProps = {
   expectImage?: string;
   /** The Reveal's slab in pixels, read every frame. */
   getSlabRect: () => Rect | undefined;
+  /** The Card's screen, when the move to it was lost: the rip says where the Card is and links to it. */
+  cardHref?: string;
   /** The Pack stays sealed until payment confirmation. No stage means a preview without a purchase. */
   stage?: PurchaseStage;
   /** The paying wallet's name: a real wallet asks the Player to approve, a built-in one pays by itself. */
@@ -550,6 +552,7 @@ export function Rip3D(p: Rip3DProps) {
     action: stage.hint ? "tear" : mode === "3d" && stage.flatPack ? "preparing" : "none",
     cardReady,
     tornForMs,
+    moveLost: p.cardHref !== undefined,
   });
   const door = stageArt(view);
   const doorArt = STAGE_ARTS[door.art];
@@ -662,7 +665,12 @@ export function Rip3D(p: Rip3DProps) {
             {progress.label && <p className="rip3d-progress-label">{progress.label}</p>}
           </div>
         )}
-        {still ? (
+        {p.cardHref ? (
+          // The browser's own link, not the router's: the router's move to this screen is the one that was lost.
+          <a className={buttonClass({ variant: "primary", className: "rip3d-open" })} href={p.cardHref}>
+            See your Card
+          </a>
+        ) : still ? (
           <Button
             ref={openButton}
             variant="primary"
