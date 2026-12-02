@@ -49,10 +49,13 @@ describe("Connect wallet in an Android browser", () => {
       ),
     );
     await act(async () => openConnect());
-    await vi.waitFor(() =>
-      expect([...host.querySelectorAll(".wallet-row .wallet-name")].map((n) => n.textContent)).toEqual([
-        "Mobile Wallet Adapter",
-      ]),
+    // The sheet loads the adapter on demand: a cold import took 3.4 s on a loaded laptop, past `waitFor`'s 1 s default.
+    await vi.waitFor(
+      () =>
+        expect([...host.querySelectorAll(".wallet-row .wallet-name")].map((n) => n.textContent)).toEqual([
+          "Mobile Wallet Adapter",
+        ]),
+      { timeout: 15_000 },
     );
     expect(host.textContent).not.toContain("No Solana wallet found");
   });
