@@ -74,11 +74,27 @@ export function PreviewConnect({
       {open && (
         <div className="preview-wallets">
           {wallets.length ? (
-            wallets.map((w) => (
-              <Button size="small" key={w.name} disabled={pending} onClick={() => void connect(w)}>
-                {w.name}
-              </Button>
-            ))
+            <div className="wallet-rows">
+              {wallets.map((w) => (
+                <button
+                  type="button"
+                  className="wallet-row"
+                  key={w.name}
+                  disabled={pending}
+                  onClick={() => void connect(w)}
+                >
+                  {w.icon ? (
+                    // biome-ignore lint/performance/noImgElement: the wallet's own icon, a data URI it supplies
+                    <img src={w.icon} alt="" />
+                  ) : (
+                    <span className="wallet-mark" aria-hidden="true">
+                      {w.name.slice(0, 1)}
+                    </span>
+                  )}
+                  <span className="wallet-name">{w.name}</span>
+                </button>
+              ))}
+            </div>
           ) : (
             <p>Open this page in a wallet browser or paste a Solana address below.</p>
           )}

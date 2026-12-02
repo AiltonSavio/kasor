@@ -8,7 +8,7 @@ import { POUCH_PRICES } from "@/lib/pouches";
 import type { VerdictsReport } from "@/server/tokenVerdicts";
 import { Button } from "./Button";
 import { PreviewConnect } from "./PreviewConnect";
-import { PreviewVerdicts, type QuoteState } from "./PreviewVerdicts";
+import { PreviewSkeleton, PreviewVerdicts, type QuoteState } from "./PreviewVerdicts";
 import { SiteHeader } from "./SiteHeader";
 import "./walletPreview.css";
 
@@ -33,7 +33,16 @@ export function WalletPreview({
   const [currency, setCurrency] = useState("usd");
   const [state, setState] = useState<PreviewState>(fixture?.state ?? { kind: "idle" });
   const request = useRef<AbortController | undefined>(undefined);
+  const results = useRef<HTMLDivElement>(null);
   useEffect(() => () => request.current?.abort(), []);
+  // On a phone the results open below the form: bring their top up once they arrive.
+  useEffect(() => {
+    const slot = results.current;
+    if (state.kind !== "ready" || fixture || !slot) return;
+    if (slot.getBoundingClientRect().top < window.innerHeight * 0.6) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    slot.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [state.kind, fixture]);
   const reset = () => {
     request.current?.abort();
     setState({ kind: "idle" });
@@ -92,8 +101,7 @@ export function WalletPreview({
       <main className="wallet-preview">
         <h1>Check a wallet</h1>
         <p className="preview-intro">
-          See which tokens could cover a Pack or an amount in USDC. This reads Solana mainnet. There’s nothing
-          to sign.
+          See which tokens in a Solana mainnet wallet could cover a Pack. There’s nothing to sign.
         </p>
         <div className="preview-grid">
           <form
@@ -134,7 +142,7 @@ export function WalletPreview({
                 </select>
               </label>
               <label>
-                Show values in
+                Currency
                 <select
                   value={currency}
                   onChange={(e) => {
@@ -166,11 +174,12 @@ export function WalletPreview({
               </label>
             )}
             <Button type="submit" size="compact" variant="primary" pending={state.kind === "loading"}>
-              {state.kind === "loading" ? "Checking wallet" : "Check balance"}
+              {state.kind === "loading" ? "Checking wallet" : "Check wallet"}
             </Button>
             {state.kind === "error" && <p role="alert">{state.message}</p>}
           </form>
-          <div aria-live="polite">
+          <div aria-live="polite" ref={results} className="preview-results-slot">
+            {state.kind === "loading" && <PreviewSkeleton />}
             {state.kind === "ready" && <PreviewVerdicts report={state.report} initialQuote={state.quote} />}
           </div>
         </div>

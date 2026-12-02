@@ -29,7 +29,7 @@ try {
     await tab.js('document.querySelector("input[inputmode=decimal]").focus()');
     await tab.send("Input.insertText", { text: DUE });
     await tab.js(`(() => { const currency = document.querySelectorAll("form select")[1]; currency.value = ${JSON.stringify(CURRENCY)}; currency.dispatchEvent(new Event("change",{bubbles:true})); })()`);
-    await tab.js(`${tab.button("Check balance")}.click()`);
+    await tab.js(`${tab.button("Check wallet")}.click()`);
     assert(await tab.waitFor('!!document.querySelector(".preview-results, [role=alert]")', 90000));
     const sol = '[...document.querySelectorAll(".preview-results li")].find(el => el.querySelector("strong")?.textContent === "SOL")';
     assert(await tab.js(`Boolean(${sol}?.querySelector("button"))`), (await tab.read()).text);

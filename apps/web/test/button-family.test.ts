@@ -183,6 +183,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "a wallet choice drawn as a list row with its logo",
   },
+  "components/PreviewConnect.tsx wallet-row": {
+    count: 1,
+    reason: "the wallet preview's wallet choice, the same list row with its logo as the connect dialog's",
+  },
   "components/CardGrid.tsx link": {
     count: 1,
     reason: "a line of words that reads as a link inside a sentence",

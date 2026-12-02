@@ -81,7 +81,13 @@ it.each([false, true])(
     document.body.append(host);
     const root = createRoot(host);
     const press = async (label: string) => {
-      const btn = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+      // A button's name as read aloud: a wallet's letter mark is hidden from it.
+      const named = (b: HTMLButtonElement) => {
+        const copy = b.cloneNode(true) as HTMLElement;
+        for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+        return copy.textContent?.trim();
+      };
+      const btn = [...host.querySelectorAll("button")].find((b) => named(b) === label);
       expect(btn, label).toBeDefined();
       await act(async () => btn?.click());
     };
@@ -89,7 +95,7 @@ it.each([false, true])(
       await act(async () => root.render(<WalletPreview />));
       await press("Connect wallet");
       await press("Judge wallet");
-      await press("Check balance");
+      await press("Check wallet");
       expect(host.textContent).toContain("Can pay");
       await press("Get quote");
       expect(host.textContent).toContain("12.385101 USDC");
@@ -97,6 +103,9 @@ it.each([false, true])(
       expect(build).not.toHaveBeenCalled();
       expect(sign).not.toHaveBeenCalled();
       expect(host.querySelector(".preview-quote")?.textContent).toContain("$12.55");
+      expect(host.querySelector(".preview-outcome.covers")?.textContent).toBe(
+        "The minimum covers the gap. Any extra stays as USDC.",
+      );
       expect(calls).toEqual(["/api/tokens/verdicts", "/swap/v1/quote"]);
     } finally {
       act(() => root.unmount());

@@ -16,7 +16,7 @@ export function FixtureWallet() {
     const wallet: Wallet = {
       version: "1.0.0",
       name: "Sample wallet",
-      icon: "data:image/svg+xml;base64,PHN2Zy8+",
+      icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PGNpcmNsZSBjeD0iMTYiIGN5PSIxNiIgcj0iMTYiIGZpbGw9IiM3YzZjZjAiLz48cGF0aCBkPSJNOSAxM2gxNHY4SDl6IiBmaWxsPSIjZmZmIi8+PC9zdmc+",
       chains: account.chains,
       accounts: [account],
       features: { "standard:connect": { version: "1.0.0", connect: async () => ({ accounts: [account] }) } },
