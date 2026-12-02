@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use solana_sdk::{pubkey::Pubkey, signature::Signer};
+use solana_sdk::{instruction::Instruction, pubkey::Pubkey, signature::Signer};
 
 #[test]
 fn the_players_settle_sells_the_card_and_repays_the_pool_first() {
@@ -184,4 +184,198 @@ fn a_frozen_destination_account_is_refused() {
         "a frozen destination",
     );
     assert_eq!(s.card_balance(&s.k.custody), 1);
+}
+
+fn refused_settle(
+    s: &mut LegacySetup,
+    sale: &PnftSale,
+    ixs: &[Instruction],
+    reason: &str,
+    what: &str,
+) {
+    assert_refused(s.send_settle(sale, ixs), reason, what);
+    assert_eq!(s.card_balance(&s.k.custody), 1, "{what}: the Card stays");
+    assert!(s.loan().is_some(), "{what}: the Loan stays");
+}
+
+/// The settle instruction (the third) with the account at `key` replaced by `with`.
+fn replace_account(ixs: &mut [Instruction], key: &Pubkey, with: Pubkey) {
+    let at = ixs[2]
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == *key)
+        .unwrap();
+    ixs[2].accounts[at].pubkey = with;
+}
+
+#[test]
+fn a_copy_of_the_metadata_at_another_address_is_refused() {
+    let mut s = legacy_drawn();
+    s.use_a_copy_of_the_metadata();
+    let sale = s.sale_by_player(50 * USDC);
+    let ixs = s.settle_ixs(&sale);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongLegacyAccount",
+        "a copy of the Metadata",
+    );
+}
+
+#[test]
+fn a_metadata_not_owned_by_token_metadata_is_refused() {
+    let mut s = legacy_drawn();
+    let metadata = s.k.metadata;
+    s.set_owner(&metadata, pk(CORE_PROGRAM));
+    let sale = s.sale_by_player(50 * USDC);
+    let ixs = s.settle_ixs(&sale);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongLegacyAccount",
+        "a Metadata of another owner",
+    );
+}
+
+#[test]
+fn another_program_in_token_metadatas_place_is_refused() {
+    let mut s = legacy_drawn();
+    let sale = s.sale_by_player(50 * USDC);
+    let mut ixs = s.settle_ixs(&sale);
+    replace_account(&mut ixs, &tm(), pk(CORE_PROGRAM));
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongTokenMetadataProgram",
+        "another program in Token Metadata's place",
+    );
+}
+
+#[test]
+fn a_destination_that_is_not_the_quote_destinations_associated_account_is_refused() {
+    let mut s = legacy_drawn();
+    let (elsewhere, mint, destination) = (Pubkey::new_unique(), s.k.mint, pk(MAINNET_DESTINATION));
+    // PATCHED: a clean, empty token account of the Quote's destination at another address.
+    set_token_account(&mut s.w.h.svm, &elsewhere, &mint, &destination, 0);
+    let sale = s.sale_by_player(50 * USDC);
+    let mut ixs = s.settle_ixs(&sale);
+    replace_account(&mut ixs, &ata(&destination, &mint), elsewhere);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongDestinationToken",
+        "a destination at another address",
+    );
+    assert_eq!(s.w.h.token_balance(&elsewhere), 0);
+}
+
+#[test]
+fn a_strangers_settle_must_be_paid_for_by_the_stranger() {
+    let mut s = legacy_drawn();
+    let (stranger, other) = (s.funded(5_000_000_000), s.funded(5_000_000_000));
+    let at = s.loan().unwrap().deadline;
+    s.w.h.set_time(at);
+    let sale = PnftSale::new(stranger, other, 50 * USDC);
+    let ixs = s.settle_ixs(&sale);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "PayerNotCaller",
+        "a payer that is not the stranger",
+    );
+}
+
+#[test]
+fn a_policy_account_at_another_address_is_refused() {
+    let mut s = legacy_drawn();
+    let copy = s.copy_account(&pk(POLICY));
+    let sale = s.sale_by_player(50 * USDC);
+    let mut ixs = s.settle_ixs(&sale);
+    replace_account(&mut ixs, &pk(POLICY), copy);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "PolicyAddressMismatch",
+        "a copy of the policy",
+    );
+}
+
+#[test]
+fn a_receipt_account_that_is_not_the_custodys_associated_one_is_refused() {
+    let mut s = legacy_drawn();
+    let (other, custody) = (Pubkey::new_unique(), s.k.custody);
+    // PATCHED: an empty USDC account of the Custody's at another address.
+    set_token_account(&mut s.w.h.svm, &other, &pk(USDC_MINT), &custody, 0);
+    let sale = s.sale_by_player(50 * USDC);
+    let mut ixs = s.settle_ixs(&sale);
+    replace_account(&mut ixs, &custody_token_address(&s.k.mint), other);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongCustodyToken",
+        "a receipt at another address",
+    );
+}
+
+#[test]
+fn a_pool_account_that_is_not_the_pools_associated_one_is_refused() {
+    let mut s = legacy_drawn();
+    let other = Pubkey::new_unique();
+    // PATCHED: an empty USDC account owned by the Pool's authority at another address.
+    set_token_account(&mut s.w.h.svm, &other, &pk(USDC_MINT), &pool_authority(), 0);
+    let sale = s.sale_by_player(50 * USDC);
+    let mut ixs = s.settle_ixs(&sale);
+    replace_account(&mut ixs, &pool_token(), other);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongPoolToken",
+        "a pool account at another address",
+    );
+    assert_eq!(s.w.h.token_balance(&other), 0);
+}
+
+#[test]
+fn a_pool_account_at_the_right_address_but_owned_by_someone_else_is_refused() {
+    let mut s = legacy_drawn();
+    let thief = Pubkey::new_unique();
+    // PATCHED: the Pool's account names another owner.
+    s.w.h
+        .patch(&pool_token(), |d| d[32..64].copy_from_slice(thief.as_ref()));
+    let sale = s.sale_by_player(50 * USDC);
+    let ixs = s.settle_ixs(&sale);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongPoolToken",
+        "a pool account of another owner",
+    );
+}
+
+#[test]
+fn the_players_share_goes_only_to_a_usdc_account_of_the_player() {
+    let mut s = legacy_drawn();
+    let (other, thief) = (Pubkey::new_unique(), Pubkey::new_unique());
+    // PATCHED: an empty USDC account of someone else's.
+    set_token_account(&mut s.w.h.svm, &other, &pk(USDC_MINT), &thief, 0);
+    let mut sale = s.sale_by_player(50 * USDC);
+    sale.player_destination = Some(Some(other));
+    let ixs = s.settle_ixs(&sale);
+    refused_settle(
+        &mut s,
+        &sale,
+        &ixs,
+        "WrongPlayerDestination",
+        "another owner's USDC account",
+    );
+    assert_eq!(s.w.h.token_balance(&other), 0);
 }

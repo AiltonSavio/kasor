@@ -158,3 +158,62 @@ fn a_payer_that_is_not_a_plain_wallet_is_refused() {
         "a payer owned by a program",
     );
 }
+
+#[test]
+fn a_copy_of_the_metadata_at_another_address_is_refused() {
+    let mut s = legacy_deposited();
+    s.use_a_copy_of_the_metadata();
+    let payer = s.player_key();
+    assert_refused(
+        s.reclaim(&payer, 1),
+        "WrongLegacyAccount",
+        "a copy of the Metadata",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1);
+}
+
+#[test]
+fn a_metadata_not_owned_by_token_metadata_is_refused() {
+    let mut s = legacy_deposited();
+    let metadata = s.k.metadata;
+    s.set_owner(&metadata, pk(CORE_PROGRAM));
+    let payer = s.player_key();
+    assert_refused(
+        s.reclaim(&payer, 1),
+        "WrongLegacyAccount",
+        "a Metadata of another owner",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1);
+}
+
+#[test]
+fn another_program_in_token_metadatas_place_is_refused() {
+    let mut s = legacy_deposited();
+    let mut ix = reclaim_legacy_ix(&s.k, &s.player.pubkey(), 1, None);
+    let at = ix.accounts.iter().position(|m| m.pubkey == tm()).unwrap();
+    ix.accounts[at].pubkey = pk(CORE_PROGRAM);
+    let player = s.player_key();
+    assert_refused(
+        s.w.h.send_logs(&player, &[], &[budget(), ix]),
+        "WrongTokenMetadataProgram",
+        "another program in Token Metadata's place",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1);
+}
+
+#[test]
+fn a_destination_that_is_not_the_players_associated_account_is_refused() {
+    let mut s = legacy_deposited();
+    let (elsewhere, mint, player) = (Pubkey::new_unique(), s.k.mint, s.player.pubkey());
+    // PATCHED: a clean, empty token account of the Player's at another address.
+    set_token_account(&mut s.w.h.svm, &elsewhere, &mint, &player, 0);
+    s.k.player_token = elsewhere;
+    let payer = s.player_key();
+    assert_refused(
+        s.reclaim(&payer, 1),
+        "WrongDestinationToken",
+        "a destination at another address",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1);
+    assert_eq!(s.w.h.token_balance(&elsewhere), 0);
+}

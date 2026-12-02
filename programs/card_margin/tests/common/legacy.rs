@@ -603,12 +603,21 @@ impl LegacySetup {
 
     pub fn settle(&mut self, sale: &PnftSale) -> Result<Vec<String>, String> {
         let ixs = self.settle_ixs(sale);
+        self.send_settle(sale, &ixs)
+    }
+
+    /// Sends settle instructions (possibly changed by the test) signed by the sale's caller and payer.
+    pub fn send_settle(
+        &mut self,
+        sale: &PnftSale,
+        ixs: &[Instruction],
+    ) -> Result<Vec<String>, String> {
         let caller = Keypair::from_bytes(&sale.caller.to_bytes()).unwrap();
         let payer = Keypair::from_bytes(&sale.payer.to_bytes()).unwrap();
         if caller.pubkey() == payer.pubkey() {
-            self.w.h.send_logs(&caller, &[], &ixs)
+            self.w.h.send_logs(&caller, &[], ixs)
         } else {
-            self.w.h.send_logs(&caller, &[&payer], &ixs)
+            self.w.h.send_logs(&caller, &[&payer], ixs)
         }
     }
 
@@ -644,6 +653,38 @@ impl LegacySetup {
 
     pub fn card_balance(&self, owner: &Pubkey) -> u64 {
         self.w.h.token_balance_or_zero(&ata(owner, &self.k.mint))
+    }
+
+    /// Copies the account at `from` to a new address and returns it.
+    pub fn copy_account(&mut self, from: &Pubkey) -> Pubkey {
+        let account = self.w.h.svm.get_account(from).unwrap();
+        let copy = Pubkey::new_unique();
+        self.w.h.svm.set_account(copy, account).unwrap();
+        copy
+    }
+
+    /// PATCHED: the account's owner becomes `owner`.
+    pub fn set_owner(&mut self, key: &Pubkey, owner: Pubkey) {
+        let mut account = self.w.h.svm.get_account(key).unwrap();
+        account.owner = owner;
+        self.w.h.svm.set_account(*key, account).unwrap();
+    }
+
+    /// PATCHED: the Card's MasterEdition is copied to another address and the mint names that copy as its mint and
+    /// freeze authority, so the edition's canonical address is the only thing wrong. The instructions below read it.
+    pub fn use_a_copy_of_the_edition(&mut self) {
+        let copy = self.copy_account(&self.k.edition.clone());
+        let mint = self.k.mint;
+        self.w.h.patch(&mint, |d| {
+            d[4..36].copy_from_slice(copy.as_ref());
+            d[50..82].copy_from_slice(copy.as_ref());
+        });
+        self.k.edition = copy;
+    }
+
+    /// PATCHED: the Card's Metadata is copied to another address, which the instructions below read; the real one stays.
+    pub fn use_a_copy_of_the_metadata(&mut self) {
+        self.k.metadata = self.copy_account(&self.k.metadata.clone());
     }
 
     /// Patches the Card's Metadata: `f` gets the data and the field offsets.
