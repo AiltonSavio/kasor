@@ -8,16 +8,17 @@ const DEV_SIGNATURE =
 import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { BetConfirm } from "@/components/BetConfirm";
+import { BetSheet } from "@/components/BetSheet";
 import { CardData } from "@/components/CardData";
 import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
-import { DirectBets, PredictionsTitle } from "@/components/DirectBets";
+import { MarketView } from "@/components/MarketScreen";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionRow } from "@/components/PositionRow";
-import { MarketsSkeleton } from "@/components/PredictionsBoard";
+import { MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -47,6 +48,7 @@ import { formatUsdc } from "@/lib/money";
 import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
 import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { poolAt } from "@/lib/pm/market";
 import { buildTitle, ruleFor } from "@/lib/pm/rules";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
@@ -195,29 +197,15 @@ const PM_MARKETS = [
 
 /** The Predictions list's markets as the approved mockup (L2r) shows them: four template markets at their own chances. */
 const LIST_MARKETS = [
-  {
-    ...pmMarket("fixture-sales", buildTitle({ kind: "volume", day: "2026-11-27", threshold: 12000 }), 13020),
-    yes: 17506341,
-  },
-  {
-    ...pmMarket("fixture-300", buildTitle({ kind: "count", day: "2026-11-27", threshold: 300 }), 13020),
-    yes: 17506341,
-    no: 50227083,
-  },
-  {
-    ...pmMarket("fixture-10000", buildTitle({ kind: "count", day: "2026-11-27", threshold: 10000 }), 13020),
-    yes: 61300188,
-  },
-  {
-    ...pmMarket(
-      "fixture-tomorrow",
-      buildTitle({ kind: "volume", day: "2026-11-28", threshold: 15000 }),
-      97200,
-    ),
-    start: PM_NOW - 3600,
-    yes: 46536559,
-  },
-];
+  ["fixture-sales", buildTitle({ kind: "volume", day: "2026-11-27", threshold: 12000 }), 0.5, 13020],
+  ["fixture-300", buildTitle({ kind: "count", day: "2026-11-27", threshold: 300 }), 0.81, 13020],
+  ["fixture-10000", buildTitle({ kind: "count", day: "2026-11-27", threshold: 10000 }), 0.12, 13020],
+  ["fixture-tomorrow", buildTitle({ kind: "volume", day: "2026-11-28", threshold: 15000 }), 0.38, 97200],
+].map(([id, title, price, closesIn]) => ({
+  ...pmMarket(String(id), String(title), Number(closesIn)),
+  // each pool on the pm-AMM curve at its price, as deep as the devnet markets, so the bet sheet quotes what a pool would pay
+  ...poolAt(Number(price), 301_294.84713592025, Number(closesIn), PM_NOW),
+}));
 
 function PmTicketFixture({
   list,
@@ -254,76 +242,120 @@ function PmTicketFixture({
   );
 }
 
-/**
- * A wallet's own bets: the list of markets, a chosen market, a wallet with no USDC, no wallet, the list loading and no market
- * open.
- */
-function DirectBetsFixture({
-  view,
-}: {
-  view: "list" | "chosen" | "empty" | "no-wallet" | "loading" | "none";
-}) {
-  const balance = view === "no-wallet" ? undefined : view === "empty" ? 0n : 48_200_000n;
+/** The fixtures' wallet bet: a winning Yes on yesterday's count, and an open No on today's. */
+function FixturePositions({ only, closed }: { only?: string; closed?: boolean }) {
+  const rows = [
+    {
+      market: "fixture-280",
+      title: "More than 280 packs yesterday?",
+      side: "yes" as const,
+      read: {
+        title: "Packs bought on 2026-11-26 UTC: more than 280?",
+        amount: 24_390_000,
+        worth: 24_390_000,
+        winner: 1,
+        end: PM_NOW - 3600,
+      },
+    },
+    {
+      market: "fixture-300",
+      title: "More than 300 packs today?",
+      side: "no" as const,
+      read: {
+        title: "Packs bought on 2026-11-27 UTC: more than 300?",
+        amount: 16_950_000,
+        worth: 10_000_000,
+        winner: closed ? 2 : 0,
+        end: closed ? PM_NOW - 600 : PM_NOW + 12 * 3600,
+      },
+    },
+  ].filter((r) => only === undefined || r.market === only);
+  return (
+    <section className="pos-section" aria-labelledby="pos-heading">
+      <h2 id="pos-heading" className="predict-heading">
+        {only ? "Your bet" : "Your positions"}
+      </h2>
+      <ul className="pos-list">
+        {rows.map((r) => (
+          <PositionRow
+            key={r.market}
+            title={r.title}
+            side={r.side}
+            now={PM_NOW}
+            read={r.read}
+            busy={false}
+            canClaim
+            onClaim={() => {}}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The Predictions list: the markets, with no wallet, while they are read, and with none open. */
+function DirectBetsFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
   return (
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <PredictionsTitle balance={view === "loading" ? undefined : balance} />
+        <PredictionsTitle balance={view === "list" || view === "none" ? 48_200_000n : undefined} />
         {view === "loading" ? (
           <MarketsSkeleton />
         ) : (
-          <DirectBets
-            fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }}
-            initial={
-              view === "chosen"
-                ? { tab: "predictions", market: LIST_MARKETS[0]?.market, side: "yes" }
-                : undefined
-            }
-            {...(view === "no-wallet"
-              ? { connect: () => {} }
-              : { balance, onBet: async () => ({ placed: false, maybe: false }) })}
-          />
+          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
         )}
-        {(view === "list" || view === "chosen") && (
-          <section className="pos-section" aria-labelledby="pos-heading">
-            <h2 id="pos-heading" className="predict-heading">
-              Your positions
-            </h2>
-            <ul className="pos-list">
-              <PositionRow
-                title="More than 280 packs yesterday?"
-                side="yes"
-                now={PM_NOW}
-                read={{
-                  title: "Packs bought on 2026-11-26 UTC: more than 280?",
-                  amount: 24_390_000,
-                  worth: 24_390_000,
-                  winner: 1,
-                  end: PM_NOW - 3600,
-                }}
-                busy={false}
-                canClaim
-                onClaim={() => {}}
-              />
-              <PositionRow
-                title="More than 300 packs today?"
-                side="no"
-                now={PM_NOW}
-                read={{
-                  title: "Packs bought on 2026-11-27 UTC: more than 300?",
-                  amount: 16_950_000,
-                  worth: 10_000_000,
-                  winner: 0,
-                  end: PM_NOW + 12 * 3600,
-                }}
-                busy={false}
-                canClaim
-                onClaim={() => {}}
-              />
-            </ul>
-          </section>
-        )}
+        {view === "list" && <FixturePositions />}
       </main>
+    </div>
+  );
+}
+
+/**
+ * A market's own screen (ticket 99): open with the wallet's bet on it, closed with its result, and its bet sheet, with
+ * enough USDC and short of it.
+ */
+function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" }) {
+  const [sheet, setSheet] = useState<{ side: "yes" | "no"; open: boolean } | undefined>(
+    view === "sheet" || view === "short" ? { side: "yes", open: true } : undefined,
+  );
+  const close = () => setSheet((s) => s && { ...s, open: false });
+  const market = LIST_MARKETS[1];
+  if (!market) return null;
+  const state =
+    view === "closed"
+      ? { kind: "closed" as const, market: { ...market, end: PM_NOW - 600, winner: 2 } }
+      : { kind: "open" as const, market };
+  return (
+    <div className="page">
+      <SiteHeader />
+      <MarketView
+        state={state}
+        now={PM_NOW}
+        others={LIST_MARKETS}
+        onSide={(side) => setSheet({ side, open: true })}
+        yours={
+          view === "open" || view === "closed" ? (
+            <FixturePositions only={market.market} closed={view === "closed"} />
+          ) : undefined
+        }
+      />
+      {sheet && (
+        <BetSheet
+          key={sheet.side}
+          open={sheet.open}
+          market={market}
+          side={sheet.side}
+          now={PM_NOW}
+          wallet
+          balance={view === "short" ? 3_200_000n : 48_200_000n}
+          connect={() => {}}
+          getUsdc={() => {}}
+          onBet={async () => ({ placed: false, maybe: false })}
+          onPlaced={close}
+          onClose={close}
+        />
+      )}
     </div>
   );
 }
@@ -472,13 +504,16 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "pm-markets") return <PmTicketFixture list />;
   if (name === "pm-gap") return <PmTicketFixture list gap />;
   if (name === "direct-bets") return <DirectBetsFixture view="list" />;
-  if (name === "direct-bets-chosen") return <DirectBetsFixture view="chosen" />;
-  if (name === "direct-bets-empty") return <DirectBetsFixture view="empty" />;
   // ticket 97: the two tabs a Player opens before connecting a wallet
   if (name === "direct-bets-no-wallet") return <DirectBetsFixture view="no-wallet" />;
   // ticket 98: the list while the markets are read, and with none open
   if (name === "direct-bets-loading") return <DirectBetsFixture view="loading" />;
   if (name === "direct-bets-none") return <DirectBetsFixture view="none" />;
+  // ticket 99: a market's own screen and its bet sheet
+  if (name === "market") return <MarketFixture view="open" />;
+  if (name === "market-closed") return <MarketFixture view="closed" />;
+  if (name === "market-sheet") return <MarketFixture view="sheet" />;
+  if (name === "market-sheet-short") return <MarketFixture view="short" />;
   if (name === "yours-no-wallet") {
     return (
       <div className="page">

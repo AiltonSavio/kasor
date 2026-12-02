@@ -1,4 +1,4 @@
-import { betPath, CARDS, cardPath, HOME, PREDICTIONS, packPath } from "./routes";
+import { betPath, CARDS, cardPath, HOME, marketPath, PREDICTIONS, packPath } from "./routes";
 
 /**
  * The real screen a `/dev` fixture screen shows, so the navigation marks that screen's tab on it and the approved
@@ -14,6 +14,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (name.startsWith("pack-page")) return packPath("fixture");
   if (name === "packs-share") return HOME;
   if (name.startsWith("direct-bets")) return PREDICTIONS;
+  if (name.startsWith("market")) return marketPath("fixture");
   if (name.startsWith("yours")) return CARDS;
   if (name === "pouches" || name === "rarity" || name === "skeletons") return undefined;
   return cardPath("fixture");

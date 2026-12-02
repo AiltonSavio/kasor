@@ -1,4 +1,4 @@
-import { estimateSwapOutput, priceFromReserves } from "@pm-amm/sdk/math";
+import { capitalPhi, estimateSwapOutput, phi, phiInv, priceFromReserves } from "@pm-amm/sdk/math";
 
 import { showsNeverShown } from "../playerWords";
 import networks from "./networks.json";
@@ -61,6 +61,24 @@ function reserves(m: Market, now: number) {
   const yes = m.yes * scale;
   const no = m.no * scale;
   return { yes, no, effective };
+}
+
+/**
+ * A pool on the pm-AMM curve at a Yes price, `remaining` seconds before it closes and just accrued (for fixtures and tests):
+ * with u = Φ⁻¹(price), the Yes reserve is L(φ(u) − u(1 − Φ(u))) and the No reserve L(uΦ(u) + φ(u)), so that
+ * price = Φ((No − Yes) / L) and the invariant holds. Reserves off the curve quote payouts that no pool would pay.
+ */
+export function poolAt(price: number, liquidity: number, remaining: number, now: number) {
+  const effective = liquidity * Math.sqrt(remaining);
+  const u = phiInv(price);
+  return {
+    start: now - 3600,
+    last: now,
+    end: now + remaining,
+    liquidity,
+    yes: effective * (phi(u) - u * (1 - capitalPhi(u))),
+    no: effective * (u * capitalPhi(u) + phi(u)),
+  };
 }
 
 export function yesPrice(m: Market, now: number) {
