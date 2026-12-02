@@ -16,6 +16,12 @@ export const FUNDS_LOST =
 /** What the Player reads when the wallet's own prompt was closed or refused. */
 export const DECLINED = "You declined in your wallet.";
 
+/** What the Player reads when Mobile Wallet Adapter found no wallet app on the phone. */
+export const NO_PHONE_WALLET = "No Solana wallet app found on this phone.";
+
+/** What the Player reads when the phone's wallet app could not be reached: never the adapter's websocket and port. */
+export const PHONE_WALLET_UNREACHABLE = "Could not reach your phone's wallet. Open it and try again.";
+
 /** What the Player reads when the network ran a transaction and it failed: nothing changed but the fee. */
 export const ON_CHAIN_FAILURE =
   "The transaction failed on the Solana network, so nothing changed (a small fee may be taken).";
@@ -49,14 +55,35 @@ export function connectionLost(error: unknown): boolean {
 const DECLINE_WORDS =
   /user (rejected|denied|declined|cancell?ed)|(request|transaction|signature) (was )?(rejected|declined|cancell?ed)|you declined/i;
 
-/** Whether the Player closed or refused the wallet's prompt: the browser's AbortError, a wallet's code 4001 or its own words. */
+/** Mobile Wallet Adapter's protocol codes for a wallet that refused to connect (-1) or to sign (-3). */
+const PHONE_WALLET_REFUSED = new Set<unknown>([-1, -3]);
+
+/**
+ * Whether the Player closed or refused the wallet's prompt: the browser's AbortError, a wallet's code 4001 or its own words,
+ * or the phone's wallet refusing (Mobile Wallet Adapter's protocol codes) or being closed before it answered.
+ */
 export function walletDeclined(error: unknown): boolean {
   for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; e = e.cause, depth++) {
-    if (e.name === "AbortError" || (e as { code?: unknown }).code === 4001 || DECLINE_WORDS.test(e.message)) {
-      return true;
-    }
+    const code = (e as { code?: unknown }).code;
+    if (e.name === "AbortError" || code === 4001 || DECLINE_WORDS.test(e.message)) return true;
+    if (e.name === "SolanaMobileWalletAdapterProtocolError" && PHONE_WALLET_REFUSED.has(code)) return true;
+    if (e.name === "SolanaMobileWalletAdapterError" && code === "ERROR_ASSOCIATION_CANCELLED") return true;
   }
   return false;
+}
+
+/**
+ * What the Player reads when reaching the phone's wallet through Mobile Wallet Adapter failed: no wallet app on the phone,
+ * or no session with it. Undefined for any other error, and for a session the Player closed (that one is declined).
+ */
+export function phoneWalletFailureWords(error: unknown): string | undefined {
+  for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; e = e.cause, depth++) {
+    if (e.name !== "SolanaMobileWalletAdapterError") continue;
+    const code = (e as { code?: unknown }).code;
+    if (code === "ERROR_ASSOCIATION_CANCELLED") return undefined;
+    return code === "ERROR_WALLET_NOT_FOUND" ? NO_PHONE_WALLET : PHONE_WALLET_UNREACHABLE;
+  }
+  return undefined;
 }
 
 /**
