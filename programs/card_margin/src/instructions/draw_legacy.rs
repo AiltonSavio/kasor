@@ -1,5 +1,5 @@
 use crate::engine::{self, DrawRequest, LendParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::legacy_asset::{require_legacy_held_by, verify_legacy};
 use crate::pnft_asset::require_plain_wallet;
 use crate::quote::{QuoteArgs, PNFT_SETTLE_MEMO_MAX_LEN};
@@ -85,7 +85,7 @@ pub fn draw_legacy_handler(
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_LEGACY)?;
     // The same input limit as the legacy Settle's.
-    require!(
+    check!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
         CardMarginError::MemoTooLong
     );

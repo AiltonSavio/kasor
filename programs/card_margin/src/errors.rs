@@ -257,3 +257,67 @@ pub enum CardMarginError {
     #[msg("The legacy NFT's token account has a delegate or a close authority")]
     LegacyEncumbered,
 }
+
+/// The error `anchor_lang::error!(code)` builds, made in one place. `error!` writes the name, the message, the origin
+/// and the conversion out at every call, about 400 bytes of program each; this function is called instead. Through
+/// `#[track_caller]` its origin is the caller's file and line, the same ones `error!` written there would log.
+#[inline(never)]
+#[track_caller]
+pub fn fail(code: CardMarginError) -> Error {
+    let at = core::panic::Location::caller();
+    Error::from(AnchorError {
+        error_name: code.name(),
+        error_code_number: code.into(),
+        error_msg: code.to_string(),
+        error_origin: Some(ErrorOrigin::Source(Source {
+            filename: at.file(),
+            line: at.line(),
+        })),
+        compared_values: None,
+    })
+}
+
+/// The error `require_keys_eq!(left, right, code)` returns: `fail(code)` with both keys.
+#[inline(never)]
+#[track_caller]
+pub fn fail_keys(code: CardMarginError, left: Pubkey, right: Pubkey) -> Error {
+    fail(code).with_pubkeys((left, right))
+}
+
+/// `require!(invariant, code)` through `fail`: the same error, code and logged origin.
+macro_rules! check {
+    ($invariant:expr, $code:expr $(,)?) => {
+        if !($invariant) {
+            return Err($crate::errors::fail($code));
+        }
+    };
+}
+pub(crate) use check;
+
+/// `require_keys_eq!(left, right, code)` through `fail_keys`: the same error, code, keys and logged origin.
+macro_rules! check_keys_eq {
+    ($left:expr, $right:expr, $code:expr $(,)?) => {{
+        let (left, right): (Pubkey, Pubkey) = ($left, $right);
+        if left != right {
+            return Err($crate::errors::fail_keys($code, left, right));
+        }
+    }};
+}
+pub(crate) use check_keys_eq;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each pair is built on one line, so `error!`'s `line!()` and `fail`'s caller are the same line.
+    #[test]
+    fn fail_builds_what_error_builds_at_the_same_place() {
+        let c = CardMarginError::WrongLegacyAccount;
+        let k = (Pubkey::new_unique(), Pubkey::new_unique());
+        let (ours, anchors) = (fail(c), error!(c));
+        assert_eq!(format!("{ours:?}"), format!("{anchors:?}"));
+        let (ours, anchors) = (fail_keys(c, k.0, k.1), error!(c).with_pubkeys(k));
+        assert_eq!(format!("{ours:?}"), format!("{anchors:?}"));
+        assert!(format!("{ours:?}").contains("errors.rs"), "{ours:?}");
+    }
+}

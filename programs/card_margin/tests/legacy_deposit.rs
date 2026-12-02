@@ -148,6 +148,44 @@ fn a_token_2022_mint_and_a_print_edition_are_refused() {
     refused_deposit(&mut s, "WrongLegacyAccount", "a print's edition");
 }
 
+/// The legacy checks build their errors through `errors::fail_keys` (ticket 80, a smaller program). The log is still
+/// what `require_keys_eq!` written there logs: the file and line of the check, the error, then both keys.
+#[test]
+fn a_refusal_logs_the_line_of_its_check_and_both_keys() {
+    let mut s = legacy_setup();
+    let mint = s.k.mint;
+    let token_2022 = pk("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+    let mut account = s.w.h.svm.get_account(&mint).unwrap();
+    // PATCHED: the mint's owner becomes Token-2022.
+    account.owner = token_2022;
+    s.w.h.svm.set_account(mint, account).unwrap();
+    let error = s.deposit().expect_err("a Token-2022 mint");
+
+    let check = "check_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongLegacyAccount);";
+    let line = include_str!("../src/legacy_asset.rs")
+        .lines()
+        .position(|text| text.trim() == check)
+        .expect("the check in legacy_asset.rs")
+        + 1;
+    let code = card_margin::errors::CardMarginError::WrongLegacyAccount;
+    let expected = [
+        format!(
+            "Program log: AnchorError thrown in programs/card_margin/src/legacy_asset.rs:{line}. \
+             Error Code: WrongLegacyAccount. Error Number: {}. Error Message: {code}.",
+            u32::from(code)
+        ),
+        "Program log: Left:".to_string(),
+        format!("Program log: {token_2022}"),
+        "Program log: Right:".to_string(),
+        "Program log: TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA".to_string(),
+    ]
+    .join("\n");
+    assert!(
+        error.contains(&expected),
+        "expected\n{expected}\ngot\n{error}"
+    );
+}
+
 #[test]
 fn the_players_token_account_must_hold_the_card_unfrozen_and_unencumbered() {
     let mut s = legacy_setup();

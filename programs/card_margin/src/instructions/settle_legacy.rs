@@ -1,5 +1,5 @@
 use crate::engine::{self, SettleParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, CardMarginError};
 use crate::legacy_asset::{
     require_legacy_destination, require_legacy_held_by, require_legacy_metadata_address,
     LegacyTransfer,
@@ -119,13 +119,13 @@ pub fn settle_legacy_handler(
     engine::require_standard(&a.loan, STANDARD_LEGACY)?;
     require_plain_wallet(&a.payer)?;
     if a.caller.key() != a.loan.player {
-        require_keys_eq!(
+        check_keys_eq!(
             a.payer.key(),
             a.caller.key(),
             CardMarginError::PayerNotCaller
         );
     }
-    require!(
+    check!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
         CardMarginError::MemoTooLong
     );
@@ -152,7 +152,7 @@ pub fn settle_legacy_handler(
     )?;
     // The close is paid to the account the policy names now; a Collector Crypt change of the policy is picked up at the
     // next sale. `cc_buyback` refuses a sale whose emptied token account was not closed to it (`RentNotReturned`).
-    require_keys_eq!(
+    check_keys_eq!(
         policy_rent_destination(&a.cc_policy, &a.config.cc_program)?,
         a.rent_destination.key(),
         CardMarginError::WrongRentDestination
