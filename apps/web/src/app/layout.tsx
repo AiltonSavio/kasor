@@ -6,6 +6,7 @@ import { ConnectDialog } from "@/components/ConnectDialog";
 import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
+import { TabBar } from "@/components/Navigation";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { RipProvider } from "@/components/RipProvider";
 import { RouteTransition } from "@/components/RouteTransition";
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     </>
                   ) : null}
                 </footer>
+                <TabBar />
                 <ConnectDialog />
                 <AccountDialog />
               </RipProvider>

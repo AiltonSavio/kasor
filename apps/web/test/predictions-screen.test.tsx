@@ -27,10 +27,11 @@ describe("the Predictions page before the wallet is known", () => {
     expect(node.querySelector('[aria-busy="true"]')?.getAttribute("aria-label")).toBe("Loading markets");
     expect(node.textContent).not.toContain("Connect a wallet");
   });
-  it("asks to connect once it is known that there is no wallet", async () => {
+  it("shows the markets once it is known that there is no wallet: a visitor can look before connecting", async () => {
     wallet = { restoring: false, wallet: undefined };
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ markets: [] }) }));
     const node = await show();
-    expect(node.textContent).toContain("Connect a wallet to bet.");
-    expect(node.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(node.textContent).toContain("No markets are open.");
+    expect(node.textContent).not.toContain("Connect a wallet to bet.");
   });
 });

@@ -36,6 +36,14 @@
       "path": "/dev/screens/direct-bets-empty"
     },
     {
+      "name": "direct-bets-visitor",
+      "path": "/dev/screens/direct-bets-visitor"
+    },
+    {
+      "name": "yours-visitor",
+      "path": "/dev/screens/yours-visitor"
+    },
+    {
       "name": "predict-list",
       "path": "/dev/screens/predict-list"
     },

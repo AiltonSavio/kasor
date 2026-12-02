@@ -118,12 +118,10 @@ describe("the wallet's address is remembered beside its kind", () => {
 });
 
 describe("the held header is drawn as what it becomes", () => {
-  it("while a wallet may come back, Your Cards is the real chip with its icon and the wallet button takes its text from the page", () => {
+  it("while a wallet may come back, the navigation's links are the real ones and the wallet button takes its text from the page", () => {
     state.restoring = true;
     const html = renderToStaticMarkup(<SiteHeader />);
-    expect(html).toMatch(
-      /<span class="btn secondary chip header-cards header-hold"><svg class="header-cards-icon"[^>]*data-icon="slab"/,
-    );
+    expect(html).toMatch(/<a[^>]*class="header-link"[^>]*href="\/cards"[^>]*>Your Cards<\/a>/);
     expect(html).toContain('<span class="btn secondary chip header-hold" aria-hidden="true"></span>');
     expect(html).not.toContain("Connect wallet");
   });
@@ -133,22 +131,17 @@ describe("the held header is drawn as what it becomes", () => {
     expect(css).toMatch(/\n\.site-header \.header-hold \{\s*pointer-events: none;\s*user-select: none;\s*\}/);
   });
 
-  it("the held wallet button reads the short address, or Connect wallet with no wallet, where Your Cards is absent", () => {
+  it("the held wallet button reads the short address, or Connect wallet with no wallet", () => {
     expect(css).toMatch(
-      /\.site-header \.btn\.header-hold:not\(\.header-cards\)::before \{\s*content: var\(--wallet-short, "0000…0000"\);/,
+      /\.site-header \.btn\.header-hold::before \{\s*content: var\(--wallet-short, "0000…0000"\);/,
     );
     expect(css).toMatch(
-      /html\[data-wallet="none"\] \.site-header \.btn\.header-hold:not\(\.header-cards\)::before \{\s*content: "Connect wallet";/,
+      /html\[data-wallet="none"\] \.site-header \.btn\.header-hold::before \{\s*content: "Connect wallet";/,
     );
-    expect(css).toMatch(/html\[data-wallet="none"\] \.site-header \.links \.header-hold \{\s*display: none;/);
   });
 
   it("the held button's text is not in ::after, which every header pill uses for its tap area", () => {
     expect(css).toMatch(/\.btn\.small::after,\s*\.btn\.chip::after \{\s*content: "";\s*position: absolute;/);
     expect(css).not.toMatch(/header-hold::after/);
-  });
-
-  it("no rule shows the held chip's icon where the real chip hides it (narrow phones)", () => {
-    expect(css).not.toMatch(/\.header-hold \.header-cards-icon \{\s*display:/);
   });
 });

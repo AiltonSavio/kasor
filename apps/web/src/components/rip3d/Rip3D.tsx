@@ -24,6 +24,7 @@ import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button } from "../Button";
 import { PackFace } from "../PackArt";
+import { useFullScreenFlow } from "../useNav";
 
 type Entry = typeof import("./entry");
 
@@ -113,6 +114,7 @@ const ARRIVAL_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
  * A reduced-motion request gets a still pack and an Open button; a WebGL failure or an unreadable card image the plain fade.
  */
 export function Rip3D(p: Rip3DProps) {
+  useFullScreenFlow("rip");
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const details = useRef<HTMLDivElement>(null);

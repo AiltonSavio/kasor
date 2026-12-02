@@ -11,15 +11,15 @@ const selectors = [...css.matchAll(/(?:^|\})\s*([^{}@][^{}]*)\{/g)].flatMap((m) 
 );
 
 describe("S1: the held header", () => {
-  it("writes the wallet address only into the wallet placeholder, never into Your Cards", () => {
+  it("writes the wallet address only into the wallet placeholder, a held button, never into a link", () => {
     const withText = selectors.filter((s) => /header-hold/.test(s) && /::before$/.test(s));
     expect(withText.length).toBeGreaterThan(0);
-    for (const s of withText) expect(s, s).toContain(":not(.header-cards)");
+    for (const s of withText) expect(s, s).toContain(".btn.header-hold");
   });
 });
 
 describe("P16: the header buttons share one text colour", () => {
-  it("no `.links a` rule recolours the Your Cards button", () => {
+  it("no `.links a` rule recolours a header button", () => {
     expect(selectors.filter((s) => /^\.links a$/.test(s))).toEqual([]);
   });
 });

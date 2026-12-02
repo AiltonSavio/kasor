@@ -1,5 +1,5 @@
 /**
- * The header's Your Cards icon: a graded slab, its label strip in brass. The chip icons' two tones (`categoryIcon.ts`): the
+ * The navigation's Your Cards icon: a graded slab, its label strip in brass. The chip icons' two tones (`categoryIcon.ts`): the
  * outline in `currentColor`, one accent, in the same 240 view, so it reads at 16 px with the same stroke. Round 28 also drew a
  * stack of cards and a slab holding the seal; the slab is the default until Ailton picks.
  */

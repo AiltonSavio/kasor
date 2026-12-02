@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { betWithOwnUsdc } from "@/lib/pm/position";
-import { Button } from "./Button";
 import { DirectBets, PredictionsTitle } from "./DirectBets";
 import { PmWalletPositions } from "./PmWalletPositions";
 import { MarketsSkeleton } from "./PredictionsBoard";
@@ -10,7 +9,10 @@ import { SiteHeader } from "./SiteHeader";
 import { useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
-/** Predictions: a wallet bets its own USDC on a market, without a Card or Loan, and sees and claims its positions here. */
+/**
+ * Predictions: a wallet bets its own USDC on a market, without a Card or Loan, and sees and claims its positions here.
+ * With no wallet the markets are still shown.
+ */
 export function PredictionsScreen() {
   const { wallet, restoring, openConnect, notifyFunded } = useWallet();
   const { balance } = useFunds();
@@ -24,10 +26,12 @@ export function PredictionsScreen() {
           restoring ? (
             <MarketsSkeleton />
           ) : (
-            <div className="cards-empty">
-              <p>Connect a wallet to bet.</p>
-              <Button onClick={openConnect}>Connect wallet</Button>
-            </div>
+            // a visitor looks before connecting: the markets and their prices, with the bet's button connecting a wallet
+            <DirectBets
+              balance={undefined}
+              connect={openConnect}
+              onBet={async () => ({ placed: false, maybe: false })}
+            />
           )
         ) : (
           <>

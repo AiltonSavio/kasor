@@ -91,6 +91,12 @@ const WATCH = `(() => {
           new: part("::view-transition-new(site-header)").animationName,
           newOpacity: part("::view-transition-new(site-header)").opacity,
         };
+        entry.tabbar = {
+          name: getComputedStyle(document.querySelector(".tabbar")).viewTransitionName,
+          group: part("::view-transition-group(tabbar)").animationName,
+          old: part("::view-transition-old(tabbar)").display,
+          new: part("::view-transition-new(tabbar)").animationName,
+        };
       }, () => undefined);
       return transition;
     };
@@ -160,7 +166,7 @@ await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
 await tab.js(`localStorage.setItem("card-margin:wallet", "demo"); localStorage.setItem("card-margin:demo-wallet", JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))))); 1`);
 await tab.send("Page.reload");
 check("the remembered demo wallet comes back", await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_000));
-await reload("reload, remembered wallet", ["Your Cards", "…"]);
+await reload("reload, remembered wallet", ["…"]);
 await shot("reload-wallet.png");
 await heldIsFinal("first paint, remembered wallet", "header-wallet");
 await tab.send("Page.navigate", { url: `${BASE}/` });
@@ -168,12 +174,14 @@ await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_0
 
 // ---- three page changes: the page cross-fades, the header stands still ----
 const changes = [
-  ["to Your Cards", `document.querySelector(".site-header a.header-cards")`, "/cards"],
+  ["to Your Cards", `document.querySelector('.tabbar a[href="/cards"]')`, "/cards"],
   ["back to the packs", `document.querySelector(".site-header a.wordmark")`, "/"],
-  ["to Your Cards again", `document.querySelector(".site-header a.header-cards")`, "/cards"],
+  ["to Predictions", `document.querySelector('.tabbar a[href="/predictions"]')`, "/predictions"],
+  ["to Your Cards again", `document.querySelector('.tabbar a[href="/cards"]')`, "/cards"],
 ];
 // each page is compiled before the change is timed (a dev server compiles a page on its first request)
 await fetch(`${BASE}/cards`).catch(() => undefined);
+await fetch(`${BASE}/predictions`).catch(() => undefined);
 for (const [label, link, path] of changes) {
   const before = (await motion()).transitions.length;
   await tab.tap(link);
@@ -188,6 +196,13 @@ for (const [label, link, path] of changes) {
     t?.header?.name === "site-header" && t.header.group === "none" && t.header.new === "none" && t.header.old === "none" && t.header.newOpacity === "1" && !(t.animated ?? []).some((p) => p.includes("site-header")),
     JSON.stringify(t?.header),
   );
+  check(
+    `page change ${label}: the tab bar has its own part in it, with no animation`,
+    t?.tabbar?.name === "tabbar" && t.tabbar.group === "none" && t.tabbar.new === "none" && t.tabbar.old === "none" && !(t.animated ?? []).some((p) => p.includes("tabbar")),
+    JSON.stringify(t?.tabbar),
+  );
+  const marked = await tab.js(`[...document.querySelectorAll(".tabbar a[aria-current]")].map((a) => a.getAttribute("href")).join()`);
+  check(`page change ${label}: the tab bar marks where the Player is`, marked === path, marked);
   const bad = unsettled(header.filter((f) => f.t >= (t?.t ?? 0)));
   check(`page change ${label}: the header's controls keep their place and look`, bad.length === 0, bad.length ? `first ${describe(bad[0])}` : "");
 }
@@ -225,8 +240,8 @@ if (process.env.WITH_RIP) {
   await tab.send("Page.navigate", { url: `${BASE}/` });
   await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
   // the real Connect wallet button, not the held one of the first moments
-  await tab.waitFor(`document.querySelector(".site-header button.btn.chip:not(.header-cards)")?.textContent === "Connect wallet"`);
-  await tab.js(`document.querySelector(".site-header button.btn.chip:not(.header-cards)").click()`);
+  await tab.waitFor(`document.querySelector(".site-header button.btn.chip")?.textContent === "Connect wallet"`);
+  await tab.js(`document.querySelector(".site-header button.btn.chip").click()`);
   await tab.waitFor(`[...document.querySelectorAll("dialog[open] .btn")].some((b) => b.textContent.includes("demo wallet"))`);
   await tab.js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   // funded when the wallet is connected and the chosen pack can be ripped: Rip names its price, no longer what is missing

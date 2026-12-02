@@ -41,6 +41,12 @@
   --page-pad: var(--gutter);
   --gap: 11px;
   --page: 440px;
+  /* the phone's tab bar, and all that the window's bottom edge takes: the bar and the phone's gesture area. The page ends
+     above the floor, and a pinned bar and the toasts stand on it. */
+  --tab-h: 58px;
+  --floor: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px));
+  /* the window's height a screen has to itself: the first screen of a page is laid out in it */
+  --screen-h: calc(100svh - var(--tab-h));
   color-scheme: dark;
 }
 
@@ -68,6 +74,10 @@ body {
   -webkit-font-smoothing: antialiased;
   scroll-behavior: smooth;
   overflow-x: clip;
+}
+
+body {
+  padding-bottom: var(--floor);
 }
 
 h1,
@@ -330,7 +340,7 @@ a:focus-visible {
 
 .stage-slab {
   position: relative;
-  width: min(80%, calc((100svh - 360px) * 0.6));
+  width: min(80%, calc((var(--screen-h) - 360px) * 0.6));
   min-width: 220px;
   margin: 0 auto;
 }
@@ -415,7 +425,7 @@ a:focus-visible {
 
 /* ---- Reveal, ripping and sold screens ---- */
 .screen {
-  min-height: 100svh;
+  min-height: var(--screen-h);
   max-width: var(--page);
   margin: 0 auto;
   padding: 0 var(--gutter) 40px;
@@ -495,19 +505,9 @@ a:focus-visible {
   flex: 1;
 }
 
-/* the header's items stand in the order SiteHeader writes them (name, Your Cards, an action, the wallet): never reordered in CSS */
+/* the header's items stand in the order SiteHeader writes them (name, the links, an action, the wallet): never reordered in CSS */
 .links {
   display: flex;
-  gap: 28px;
-  width: 100%;
-}
-
-.links a:not(.btn) {
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 500;
-  font-size: 16px;
-  padding: 8px 0;
 }
 
 .hero {
@@ -623,10 +623,6 @@ a:focus-visible {
   .topbar {
     flex-wrap: nowrap;
     padding-top: 24px;
-  }
-
-  .links {
-    width: auto;
   }
 
   .hero {
@@ -859,7 +855,7 @@ a.btn {
 
 .packs-screen {
   position: relative;
-  min-height: 100svh;
+  min-height: var(--screen-h);
   padding-bottom: 28px;
   display: flex;
   flex-direction: column;
@@ -877,11 +873,6 @@ a.btn {
 
 .site-header .wordmark {
   font-size: 20px;
-}
-
-.site-header .links {
-  width: auto;
-  gap: 4px;
 }
 
 .packs-main {
@@ -975,7 +966,7 @@ a.btn {
   flex-shrink: 0;
   height: var(--carousel-h);
   /* the first screen holds the header, the chips row, the carousel, the pack's name, facts and Rip */
-  --carousel-h: clamp(300px, calc(100svh - 390px - var(--chips-h)), 640px);
+  --carousel-h: clamp(300px, calc(var(--screen-h) - 390px - var(--chips-h)), 640px);
   /* One glass case holds one pack; its picture is 800 x 1159. */
   --case-w: min(calc((var(--carousel-h) - 44px) * 0.69), 74vw, 440px);
   /* the distance between two packs' centres: half the window, at most one and a half cases, at least 130px. The carousel's slots
@@ -2018,11 +2009,6 @@ html.dialog-open {
   .topbar.site-header {
     padding-top: 22px;
   }
-
-  .site-header .links {
-    margin-left: auto;
-    margin-right: 12px;
-  }
 }
 
 /* ---- the page column: every screen, the main page included, so header and content edges never differ between routes ---- */
@@ -2063,10 +2049,136 @@ html.dialog-open {
   margin-top: -0.04em;
 }
 
-.site-header .links {
-  width: auto;
+/* ---- the navigation (ticket 97): the header's links on a wide screen, the tab bar on a phone ---- */
+.site-header .header-nav {
+  gap: 4px;
   margin-left: auto;
   margin-right: 12px;
+}
+
+.header-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  color: var(--steel);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--radius-button);
+  transition: color var(--dur-press) ease;
+}
+
+.header-link[aria-current] {
+  color: var(--ink);
+}
+
+/* the current link is underlined in brass: its mark never rests on colour alone */
+.header-link[aria-current]::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--brass);
+}
+
+.header-link:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .header-link:hover {
+    color: var(--ink);
+  }
+}
+
+.tabbar {
+  /* its own part of a page change, as the header is (see ::view-transition-*(tabbar)) */
+  view-transition-name: tabbar;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: var(--floor);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--ground);
+  border-top: 1px solid var(--hairline);
+}
+
+/* a full-screen flow is up (the rip, How it works, a wallet approval): the bar is put away and keeps its room, so the
+   page behind does not move */
+.tabbar[inert] {
+  visibility: hidden;
+}
+
+.tabbar-item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  color: var(--steel);
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: color var(--dur-press) ease;
+}
+
+.tabbar-icon {
+  flex: none;
+}
+
+.tabbar-item[aria-current] {
+  color: var(--ink);
+}
+
+/* the current tab carries a brass bar on the bar's top edge */
+.tabbar-item[aria-current]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 32px;
+  height: 2px;
+  margin-left: -16px;
+  border-radius: 0 0 2px 2px;
+  background: var(--brass);
+}
+
+.tabbar-item:active {
+  color: var(--ink);
+}
+
+.tabbar-item:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -3px;
+  border-radius: var(--radius-button);
+}
+
+@media (min-width: 900px) {
+  :root {
+    --tab-h: 0px;
+  }
+
+  .tabbar {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .site-header .header-nav {
+    display: none;
+  }
 }
 
 .site-foot {
@@ -2166,6 +2278,13 @@ p > .btn.text:first-child {
 
 .empty-cta {
   min-width: 220px;
+}
+
+/* the visitor with no wallet: one quiet line under the way to the packs */
+.empty-connect {
+  margin: 0;
+  color: var(--steel);
+  font-size: 15px;
 }
 
 .cards-total {
@@ -2321,7 +2440,7 @@ body:has(.pinned-bar) {
   bottom: 0;
   display: grid;
   gap: 8px;
-  padding: 32px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+  padding: 32px var(--gutter) calc(14px + var(--floor));
   background: linear-gradient(to bottom, rgb(13 13 15 / 0), var(--ground) 24%);
   pointer-events: none;
   z-index: 5;
@@ -2824,7 +2943,7 @@ body:has(.pinned-bar) {
   display: grid;
   gap: 8px;
   justify-items: stretch;
-  padding: 12px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+  padding: 12px var(--gutter) calc(14px + var(--floor));
   background: var(--ground);
   border-top: 1px solid var(--line);
   z-index: 5;
@@ -3693,7 +3812,7 @@ body:has(.pinned-bar) {
   width: min(100%, 560px);
   display: grid;
   gap: 8px;
-  padding: 12px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+  padding: 12px var(--gutter) calc(14px + var(--floor));
   background: var(--ground);
   border-top: 1px solid var(--line);
   z-index: 5;
@@ -5386,56 +5505,27 @@ body:has(.pinned-bar) {
   box-shadow: inset 0 0 0 2px var(--brass);
 }
 
-/* Your Cards: a chip (components/Button.tsx); only its icon gap is its own */
-.site-header .header-cards {
-  gap: 7px;
-  padding: 0 14px 0 12px;
-}
-
-.header-cards-icon {
-  color: var(--brass-pale);
-  flex: none;
-}
-
-/* Until the app knows whether a remembered wallet comes back, Your Cards and the wallet button are held. The page knows
-   before the app does (the script in the body, lib/walletHint): the held controls are drawn as what they become, so nothing
-   in the header changes when the app starts. */
+/* Until the app knows whether a remembered wallet comes back, the wallet button is held. The page knows before the app
+   does (the script in the body, lib/walletHint): the held button is drawn as what it becomes, so nothing in the header
+   changes when the app starts. */
 .site-header .header-hold {
   pointer-events: none;
   user-select: none;
 }
 
-/* only when the page cannot tell (storage blocked, a wallet with no address remembered yet): quiet blocks of the same size */
+/* only when the page cannot tell (storage blocked, a wallet with no address remembered yet): a quiet block of the same size */
 html:not([data-wallet]) .site-header .header-hold {
   background: rgb(157 177 198 / 0.07);
   color: transparent;
 }
 
-html:not([data-wallet]) .site-header .header-hold .header-cards-icon {
-  visibility: hidden;
-}
-
-/* the held wallet button's text (Your Cards keeps its own words); ::after is the tap area of every header pill */
-.site-header .btn.header-hold:not(.header-cards)::before {
+/* the held wallet button's text; ::after is the tap area of every header pill */
+.site-header .btn.header-hold::before {
   content: var(--wallet-short, "0000…0000");
 }
 
-html[data-wallet="none"] .site-header .btn.header-hold:not(.header-cards)::before {
+html[data-wallet="none"] .site-header .btn.header-hold::before {
   content: "Connect wallet";
-}
-
-html[data-wallet="none"] .site-header .links .header-hold {
-  display: none;
-}
-
-@media (max-width: 380px) {
-  .site-header .header-cards {
-    padding: 0 10px;
-  }
-
-  .header-cards-icon {
-    display: none;
-  }
 }
 
 /* ---- the info button and its popover ---- */
@@ -6115,7 +6205,7 @@ html[data-wallet="none"] .site-header .links .header-hold {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(16px + var(--floor));
   z-index: 70;
   display: grid;
   justify-items: center;
@@ -6284,6 +6374,15 @@ html[data-vt="back"]::view-transition-new(root) {
   display: none;
 }
 
+::view-transition-group(tabbar),
+::view-transition-new(tabbar) {
+  animation: none;
+}
+
+::view-transition-old(tabbar) {
+  display: none;
+}
+
 /* ---- shared elements: the picture that was tapped travels to the next page ---- */
 ::view-transition-group(pack-art),
 ::view-transition-group(card-hero) {
@@ -6373,11 +6472,11 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* floats at the bottom of the window, above any pinned bar, so its arrival moves nothing */
+/* floats at the bottom of the window, above any pinned bar (whose height holds the floor), so its arrival moves nothing */
 .sk-still {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--bar-h, 0px) + 20px + env(safe-area-inset-bottom));
+  bottom: calc(max(var(--bar-h, 0px), var(--floor)) + 20px);
   z-index: 40;
   display: flex;
   align-items: center;
@@ -8445,7 +8544,7 @@ button.rcpt-name::after {
 /* the buttons stay in view at the bottom; they sit last in the page, so scrolled to the end every row is above them */
 .rcpt-screen .actions {
   position: sticky;
-  bottom: 0;
+  bottom: var(--tab-h);
   z-index: 1;
   margin-top: auto;
   padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
@@ -8545,7 +8644,8 @@ button.rcpt-name::after {
 }
 
 /* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */
-html[data-unpinned] .rcpt-screen .actions {
+html[data-unpinned] .rcpt-screen .actions,
+html[data-unpinned] .tabbar {
   position: static;
 }
 

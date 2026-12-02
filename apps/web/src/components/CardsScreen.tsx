@@ -44,6 +44,39 @@ import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
+/**
+ * The invitation of an empty Your Cards: the packs, one line and the way to them. A visitor with no wallet gets the same,
+ * and a way to connect the wallet that holds their Cards.
+ */
+export function NoCards({ connect }: { connect?: () => void }) {
+  return (
+    <div className="cards-empty">
+      <div className="empty-packs" aria-hidden="true">
+        {[25, 50, 100].map((price) => (
+          <PackFace
+            key={price}
+            className={`empty-pack empty-pack-${price}`}
+            src={`/packs/pack-${price}.webp`}
+            price={price}
+          />
+        ))}
+      </div>
+      <p className="empty-line">No Cards yet. Rip a pack to get your first.</p>
+      <Button variant="primary" className="empty-cta" href={HOME}>
+        Rip a pack
+      </Button>
+      {connect ? (
+        <p className="empty-connect">
+          Already have Cards?{" "}
+          <Button variant="quiet" size="text" onClick={connect} aria-haspopup="dialog">
+            Connect wallet
+          </Button>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Your Cards, a screen of its own: totals, then each Card in the section for where it is: perp, prediction market, owned. */
 export function CardsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
@@ -443,10 +476,7 @@ export function CardsScreen() {
         {!wallet && restoring ? (
           <SkeletonFromLastVisit wallet={undefined} />
         ) : !wallet ? (
-          <div className="cards-empty">
-            <p>Connect a wallet to see your Cards.</p>
-            <Button onClick={openConnect}>Connect wallet</Button>
-          </div>
+          <NoCards connect={openConnect} />
         ) : !yours ? (
           error ? (
             <>
@@ -465,22 +495,7 @@ export function CardsScreen() {
           // no invitation to rip before the server has said whether a pack is still opening
           <SkeletonFromLastVisit wallet={wallet.address} />
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
-          <div className="cards-empty">
-            <div className="empty-packs" aria-hidden="true">
-              {[25, 50, 100].map((price) => (
-                <PackFace
-                  key={price}
-                  className={`empty-pack empty-pack-${price}`}
-                  src={`/packs/pack-${price}.webp`}
-                  price={price}
-                />
-              ))}
-            </div>
-            <p className="empty-line">No Cards yet. Rip a pack to get your first.</p>
-            <Button variant="primary" className="empty-cta" href={HOME}>
-              Rip a pack
-            </Button>
-          </div>
+          <NoCards />
         ) : (
           <>
             <div className="stat-row totals3">
