@@ -1,4 +1,4 @@
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::events::ForfeitedRepaid;
 use crate::state::{Config, CONFIG_SEED, POOL_SEED};
 use crate::tokens;
@@ -31,14 +31,14 @@ pub fn repay_forfeited_handler(
     amount: u64,
     expected_unpaid: u64,
 ) -> Result<()> {
-    require!(amount > 0, CardMarginError::ZeroAmount);
+    check!(amount > 0, CardMarginError::ZeroAmount);
     // The admin names the total they believe is still unpaid. A second payment built from the same intent, after the first
     // landed, finds a lower total and fails, whatever the client did or did not remember.
-    require!(
+    check!(
         ctx.accounts.config.forfeited_unpaid == expected_unpaid,
         CardMarginError::ForfeitedTotalChanged
     );
-    require!(
+    check!(
         amount <= ctx.accounts.config.forfeited_unpaid,
         CardMarginError::AboveForfeitedUnpaid
     );

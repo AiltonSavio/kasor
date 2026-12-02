@@ -1,5 +1,5 @@
 //! Collector Crypt's signed Quote: the message it signs and the Ed25519 instruction that carries the signature.
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, fail, CardMarginError};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::hash::hashv;
 
@@ -137,32 +137,32 @@ fn ed25519_signed_checked(
 
 /// The quote signer's key in a `cc_buyback` policy account, after checking the account's owner, length and discriminator.
 pub fn policy_signer(policy: &AccountInfo, cc_program: &Pubkey) -> Result<[u8; PUBLIC_KEY_LEN]> {
-    require_keys_eq!(
+    check_keys_eq!(
         *policy.owner,
         *cc_program,
         CardMarginError::PolicyNotOwnedByCcBuyback
     );
     let data = policy.try_borrow_data()?;
-    require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
-    require!(
+    check!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
+    check!(
         data.get(..8) == Some(POLICY_DISCRIMINATOR.as_slice()),
         CardMarginError::PolicyWrongDiscriminator
     );
     data.get(POLICY_SIGNER_OFFSET..POLICY_SIGNER_OFFSET + PUBLIC_KEY_LEN)
         .and_then(|slice| slice.try_into().ok())
-        .ok_or_else(|| error!(CardMarginError::PolicyWrongLength))
+        .ok_or_else(|| fail(CardMarginError::PolicyWrongLength))
 }
 
 /// The rent destination in a `cc_buyback` policy account, after the same checks of owner, length and discriminator.
 pub fn policy_rent_destination(policy: &AccountInfo, cc_program: &Pubkey) -> Result<Pubkey> {
-    require_keys_eq!(
+    check_keys_eq!(
         *policy.owner,
         *cc_program,
         CardMarginError::PolicyNotOwnedByCcBuyback
     );
     let data = policy.try_borrow_data()?;
-    require!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
-    require!(
+    check!(data.len() == POLICY_LEN, CardMarginError::PolicyWrongLength);
+    check!(
         data.get(..8) == Some(POLICY_DISCRIMINATOR.as_slice()),
         CardMarginError::PolicyWrongDiscriminator
     );

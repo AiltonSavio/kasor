@@ -1,5 +1,5 @@
 use crate::engine::{self, SettleParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, CardMarginError};
 use crate::pnft_asset::{
     close_custody_token, read_named_rule_set, require_exit_rule_set, require_held_by,
     require_plain_wallet, require_usable_destination, TransferV1, AUTH_RULES, TOKEN_METADATA,
@@ -134,13 +134,13 @@ pub fn settle_pnft_handler(
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
     require_plain_wallet(&a.payer)?;
     if a.caller.key() != a.loan.player {
-        require_keys_eq!(
+        check_keys_eq!(
             a.payer.key(),
             a.caller.key(),
             CardMarginError::PayerNotCaller
         );
     }
-    require!(
+    check!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
         CardMarginError::MemoTooLong
     );
@@ -170,7 +170,7 @@ pub fn settle_pnft_handler(
     )?;
     // The close is paid to the account the policy names now; a Collector Crypt change of the policy is picked up at the
     // next sale.
-    require_keys_eq!(
+    check_keys_eq!(
         policy_rent_destination(&a.cc_policy, &a.config.cc_program)?,
         a.rent_destination.key(),
         CardMarginError::WrongRentDestination

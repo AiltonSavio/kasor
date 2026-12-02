@@ -1,6 +1,6 @@
 use crate::core_asset::{Transfer, CORE_PROGRAM};
 use crate::engine::{self, RepayParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::events::Reclaimed;
 use crate::state::{
     require_known_version, Config, Loan, LoanState, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED,
@@ -49,7 +49,7 @@ pub struct Reclaim<'info> {
 pub fn reclaim_handler(ctx: Context<Reclaim>, expected_loan_number: u64) -> Result<()> {
     engine::require_standard(&ctx.accounts.loan, STANDARD_CORE)?;
     require_known_version(ctx.accounts.loan.version)?;
-    require!(
+    check!(
         ctx.accounts.loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );

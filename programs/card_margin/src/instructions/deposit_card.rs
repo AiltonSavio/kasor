@@ -1,6 +1,6 @@
 use crate::core_asset::{read_card, Transfer, CORE_PROGRAM};
 use crate::engine;
-use crate::errors::CardMarginError;
+use crate::errors::{check_keys_eq, CardMarginError};
 use crate::state::{Config, Loan, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, STANDARD_CORE};
 use anchor_lang::prelude::*;
 
@@ -30,12 +30,12 @@ pub struct DepositCard<'info> {
 pub fn deposit_card_handler(ctx: Context<DepositCard>) -> Result<()> {
     let a = &ctx.accounts;
     let card = read_card(&a.card)?;
-    require_keys_eq!(
+    check_keys_eq!(
         card.owner,
         a.player.key(),
         CardMarginError::CardNotHeldByPlayer
     );
-    require_keys_eq!(
+    check_keys_eq!(
         card.collection,
         a.collection.key(),
         CardMarginError::CollectionMismatch

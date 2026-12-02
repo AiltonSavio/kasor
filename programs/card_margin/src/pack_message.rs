@@ -3,7 +3,7 @@
 //! and where it is paid, and accepts exactly the shape the server's purchase template accepts
 //! (`apps/web/src/server/purchases/packTx.ts`): compute budget, the memo `cc-<uuid>:open`, one transferChecked of six-decimal
 //! USDC from the asker to Collector Crypt's treasury, compute budget, nothing after.
-use crate::errors::CardMarginError;
+use crate::errors::{check, fail, CardMarginError};
 use anchor_lang::prelude::*;
 
 pub const COMPUTE_BUDGET_PROGRAM: Pubkey = pubkey!("ComputeBudget111111111111111111111111111111");
@@ -51,7 +51,7 @@ impl<'a> Reader<'a> {
         self.take(1)?
             .first()
             .copied()
-            .ok_or_else(|| error!(CardMarginError::PackMalformed))
+            .ok_or_else(|| fail(CardMarginError::PackMalformed))
     }
 
     /// A compact-u16 length.
@@ -64,14 +64,14 @@ impl<'a> Reader<'a> {
                 return Ok(value);
             }
         }
-        err!(CardMarginError::PackMalformed)
+        Err(fail(CardMarginError::PackMalformed))
     }
 
     fn key(&mut self) -> Result<Pubkey> {
         let bytes: [u8; 32] = self
             .take(32)?
             .try_into()
-            .map_err(|_| error!(CardMarginError::PackMalformed))?;
+            .map_err(|_| fail(CardMarginError::PackMalformed))?;
         Ok(Pubkey::new_from_array(bytes))
     }
 }
@@ -86,7 +86,7 @@ fn instruction<'a>(r: &mut Reader<'a>, keys: &[Pubkey]) -> Result<Ix<'a>> {
     let key_at = |i: u8| {
         keys.get(usize::from(i))
             .copied()
-            .ok_or_else(|| error!(CardMarginError::PackMalformed))
+            .ok_or_else(|| fail(CardMarginError::PackMalformed))
     };
     let program = key_at(r.byte()?)?;
     let count = r.length()?;
@@ -124,7 +124,7 @@ pub fn parse_pack_message(message: &[u8]) -> Result<PackMessage<'_>> {
     };
     let header = r.take(3)?;
     // a legacy message: a versioned one starts with its version's top bit set
-    require!(
+    check!(
         header.first() == Some(&2) && header.get(1) == Some(&1),
         CardMarginError::PackMalformed
     );
@@ -134,36 +134,36 @@ pub fn parse_pack_message(message: &[u8]) -> Result<PackMessage<'_>> {
         keys.push(r.key()?);
     }
     r.take(32)?; // the recent blockhash
-    require!(r.length()? == 4, CardMarginError::PackMalformed);
+    check!(r.length()? == 4, CardMarginError::PackMalformed);
     let budget_limit = instruction(&mut r, &keys)?;
     let memo = instruction(&mut r, &keys)?;
     let transfer = instruction(&mut r, &keys)?;
     let budget_price = instruction(&mut r, &keys)?;
-    require!(r.at == message.len(), CardMarginError::PackMalformed);
+    check!(r.at == message.len(), CardMarginError::PackMalformed);
 
     let (fee_payer, requester) = match keys.as_slice() {
         [fee_payer, requester, ..] => (*fee_payer, *requester),
-        _ => return err!(CardMarginError::PackMalformed),
+        _ => return Err(fail(CardMarginError::PackMalformed)),
     };
-    require!(
+    check!(
         budget_limit.program == COMPUTE_BUDGET_PROGRAM
             && budget_limit.accounts.is_empty()
             && budget_limit.data.len() == 5
             && budget_limit.data.first() == Some(&SET_COMPUTE_UNIT_LIMIT),
         CardMarginError::PackMalformed
     );
-    require!(
+    check!(
         budget_price.program == COMPUTE_BUDGET_PROGRAM
             && budget_price.accounts.is_empty()
             && budget_price.data.len() == 9
             && budget_price.data.first() == Some(&SET_COMPUTE_UNIT_PRICE),
         CardMarginError::PackMalformed
     );
-    require!(
+    check!(
         memo.program == MEMO_PROGRAM && memo.accounts.is_empty() && is_pack_memo(memo.data),
         CardMarginError::PackMalformed
     );
-    require!(
+    check!(
         transfer.program == anchor_spl::token::ID
             && transfer.data.len() == 10
             && transfer.data.first() == Some(&TRANSFER_CHECKED)
@@ -179,7 +179,7 @@ pub fn parse_pack_message(message: &[u8]) -> Result<PackMessage<'_>> {
         {
             (*source, *mint, *destination)
         }
-        _ => return err!(CardMarginError::PackMalformed),
+        _ => return Err(fail(CardMarginError::PackMalformed)),
     };
     let amount: [u8; 8] = transfer
         .data

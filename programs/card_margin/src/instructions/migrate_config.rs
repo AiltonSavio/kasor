@@ -1,4 +1,4 @@
-use crate::errors::CardMarginError;
+use crate::errors::{check_keys_eq, fail, CardMarginError};
 use crate::state::{Config, ConfigV1, CONFIG_SEED, CONFIG_V1_LEN, CONFIG_VERSION};
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{transfer, Transfer};
@@ -30,7 +30,7 @@ pub fn migrate_config_handler(ctx: Context<MigrateConfig>) -> Result<()> {
         match (version, data.len()) {
             (CONFIG_VERSION, len) if len == new_len => {
                 let current = Config::try_deserialize(&mut &data[..])?;
-                require_keys_eq!(
+                check_keys_eq!(
                     current.admin,
                     ctx.accounts.admin.key(),
                     CardMarginError::NotAdmin
@@ -40,12 +40,12 @@ pub fn migrate_config_handler(ctx: Context<MigrateConfig>) -> Result<()> {
             (1, CONFIG_V1_LEN) => {
                 let mut body = data.get(8..).ok_or(CardMarginError::UnknownConfigLayout)?;
                 ConfigV1::deserialize(&mut body)
-                    .map_err(|_| error!(CardMarginError::UnknownConfigLayout))?
+                    .map_err(|_| fail(CardMarginError::UnknownConfigLayout))?
             }
-            _ => return err!(CardMarginError::UnknownConfigLayout),
+            _ => return Err(fail(CardMarginError::UnknownConfigLayout)),
         }
     };
-    require_keys_eq!(
+    check_keys_eq!(
         old.admin,
         ctx.accounts.admin.key(),
         CardMarginError::NotAdmin

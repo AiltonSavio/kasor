@@ -1,5 +1,5 @@
 //! Helpers shared by the instructions that pay out of the Custody, the Pool and the Claim account.
-use crate::errors::CardMarginError;
+use crate::errors::{fail, CardMarginError};
 use crate::state::{CLAIM_SEED, POOL_SEED};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
@@ -95,7 +95,7 @@ pub fn create_idempotent<'info>(ctx: CpiContext<'_, '_, '_, 'info, Create<'info>
 
 pub fn pool_authority(bump: u8) -> Result<Pubkey> {
     Pubkey::create_program_address(&[POOL_SEED, &[bump]], &crate::ID)
-        .map_err(|_| error!(CardMarginError::WrongPoolToken))
+        .map_err(|_| fail(CardMarginError::WrongPoolToken))
 }
 
 pub fn claim_authority(player: &Pubkey) -> (Pubkey, u8) {

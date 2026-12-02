@@ -5,7 +5,7 @@
 //! TokenRecord exists in an 80-byte and a 47-byte form whose optional revision comes before its optional delegate. Both
 //! decoders read field by field with every length and tag bounded, and return `None` for anything Metaplex's own decoder
 //! would not accept (the tests compare them with it).
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, fail, CardMarginError};
 use crate::tokens;
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
@@ -298,8 +298,8 @@ pub fn verify_pnft(
     metadata: &AccountInfo,
     edition: &AccountInfo,
 ) -> Result<MetadataFacts> {
-    let wrong = || error!(CardMarginError::WrongPnftAccount);
-    require_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongPnftAccount);
+    let wrong = || fail(CardMarginError::WrongPnftAccount);
+    check_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongPnftAccount);
     {
         let data = mint.try_borrow_data()?;
         if data.len() != MINT_LEN || data.get(45) != Some(&1) {
@@ -317,12 +317,12 @@ pub fn verify_pnft(
             return Err(wrong());
         }
     }
-    require_keys_eq!(
+    check_keys_eq!(
         edition.key(),
         edition_address(&mint.key()),
         CardMarginError::WrongPnftAccount
     );
-    require_keys_eq!(
+    check_keys_eq!(
         *edition.owner,
         TOKEN_METADATA,
         CardMarginError::WrongPnftAccount
@@ -336,20 +336,20 @@ pub fn verify_pnft(
 /// The Metadata of a pNFT: the canonical one of this mint, owned by Token Metadata, naming this mint, with the
 /// programmable token standard. Returns what it says.
 pub fn verify_pnft_metadata(mint: &AccountInfo, metadata: &AccountInfo) -> Result<MetadataFacts> {
-    require_keys_eq!(
+    check_keys_eq!(
         metadata.key(),
         metadata_address(&mint.key()),
         CardMarginError::WrongPnftAccount
     );
-    require_keys_eq!(
+    check_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
         CardMarginError::WrongPnftAccount
     );
     let facts = decode_metadata(&metadata.try_borrow_data()?)
-        .ok_or_else(|| error!(CardMarginError::WrongPnftAccount))?;
-    require_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongPnftAccount);
-    require!(
+        .ok_or_else(|| fail(CardMarginError::WrongPnftAccount))?;
+    check_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongPnftAccount);
+    check!(
         facts.token_standard == Some(TOKEN_STANDARD_PROGRAMMABLE_NFT),
         CardMarginError::NotAProgrammableNft
     );
@@ -429,12 +429,12 @@ fn named_rule_set_inner(data: &[u8]) -> Option<NamedRuleSet> {
 /// What an exit reads of the Metadata: its canonical address, its owner and key, and the rule set it names. Everything else
 /// is Token Metadata's to judge when it runs the transfer.
 pub fn read_named_rule_set(mint: &AccountInfo, metadata: &AccountInfo) -> Result<NamedRuleSet> {
-    require_keys_eq!(
+    check_keys_eq!(
         metadata.key(),
         metadata_address(&mint.key()),
         CardMarginError::WrongPnftAccount
     );
-    require_keys_eq!(
+    check_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
         CardMarginError::WrongPnftAccount
@@ -452,13 +452,13 @@ pub fn require_exit_rule_set(named: NamedRuleSet, passed: Option<&AccountInfo>) 
         NamedRuleSet::Some(key) => passed == Some(key),
         NamedRuleSet::Unknown => true,
     };
-    require!(ok, CardMarginError::RuleSetMismatch);
+    check!(ok, CardMarginError::RuleSetMismatch);
     Ok(())
 }
 
 /// A Deposit takes only Collector Crypt's pNFTs: the Metadata's collection must be theirs and verified.
 pub fn require_collector_crypt_collection(facts: &MetadataFacts) -> Result<()> {
-    require!(
+    check!(
         facts.collection == Some((true, COLLECTOR_CRYPT_PNFT_COLLECTION)),
         CardMarginError::PnftCollectionMismatch
     );
@@ -468,7 +468,7 @@ pub fn require_collector_crypt_collection(facts: &MetadataFacts) -> Result<()> {
 /// The rule set the Metadata names right now must be the Foundation rule set or none. Read from the Metadata at every
 /// step; nothing is remembered in the Loan.
 pub fn require_allowed_rule_set(facts: &MetadataFacts) -> Result<()> {
-    require!(
+    check!(
         facts.rule_set.is_none() || facts.rule_set == Some(FOUNDATION_RULE_SET),
         CardMarginError::RuleSetNotAllowed
     );
@@ -477,7 +477,7 @@ pub fn require_allowed_rule_set(facts: &MetadataFacts) -> Result<()> {
 
 /// A transfer passes exactly the rule set the Metadata names (or none, when it names none).
 pub fn require_rule_set_passed(facts: &MetadataFacts, passed: Option<&AccountInfo>) -> Result<()> {
-    require!(
+    check!(
         passed.map(|account| account.key()) == facts.rule_set,
         CardMarginError::RuleSetMismatch
     );
@@ -544,17 +544,17 @@ pub fn require_held_by(
     owner: &Pubkey,
     not_held: CardMarginError,
 ) -> Result<()> {
-    require_keys_eq!(
+    check_keys_eq!(
         token.key(),
         get_associated_token_address(owner, mint),
         CardMarginError::WrongPnftAccount
     );
-    let facts = read_token(token).ok_or_else(|| error!(not_held))?;
+    let facts = read_token(token).ok_or_else(|| fail(not_held))?;
     ensure(
         facts.mint == *mint && facts.owner == *owner && facts.amount == 1,
         not_held,
     )?;
-    require!(
+    check!(
         !facts.has_delegate && !facts.has_close_authority,
         CardMarginError::PnftEncumbered
     );
@@ -564,19 +564,19 @@ pub fn require_held_by(
 /// A TokenRecord that must be clean (the Player's before a Deposit, the Custody's after it and at a Draw): the canonical
 /// one, owned by Token Metadata, and clean (see `is_clean_record`).
 pub fn require_clean_record(record: &AccountInfo, mint: &Pubkey, token: &Pubkey) -> Result<()> {
-    require_keys_eq!(
+    check_keys_eq!(
         record.key(),
         token_record_address(mint, token),
         CardMarginError::WrongPnftAccount
     );
-    require_keys_eq!(
+    check_keys_eq!(
         *record.owner,
         TOKEN_METADATA,
         CardMarginError::WrongPnftAccount
     );
     let facts = decode_token_record(&record.try_borrow_data()?)
-        .ok_or_else(|| error!(CardMarginError::WrongPnftAccount))?;
-    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);
+        .ok_or_else(|| fail(CardMarginError::WrongPnftAccount))?;
+    check!(is_clean_record(&facts), CardMarginError::PnftEncumbered);
     Ok(())
 }
 
@@ -599,12 +599,12 @@ pub fn require_usable_destination(
     owner: &Pubkey,
     wrong: CardMarginError,
 ) -> Result<()> {
-    require_keys_eq!(
+    check_keys_eq!(
         token.key(),
         get_associated_token_address(owner, mint),
         wrong
     );
-    require_keys_eq!(
+    check_keys_eq!(
         record.key(),
         token_record_address(mint, &token.key()),
         wrong
@@ -616,7 +616,7 @@ pub fn require_usable_destination(
         )?;
         return Ok(());
     }
-    let facts = read_token(token).ok_or_else(|| error!(wrong))?;
+    let facts = read_token(token).ok_or_else(|| fail(wrong))?;
     ensure(
         facts.mint == *mint
             && facts.owner == *owner
@@ -625,9 +625,9 @@ pub fn require_usable_destination(
         wrong,
     )?;
     if !record.data_is_empty() {
-        require_keys_eq!(*record.owner, TOKEN_METADATA, wrong);
+        check_keys_eq!(*record.owner, TOKEN_METADATA, wrong);
         let record_facts =
-            decode_token_record(&record.try_borrow_data()?).ok_or_else(|| error!(wrong))?;
+            decode_token_record(&record.try_borrow_data()?).ok_or_else(|| fail(wrong))?;
         ensure(is_clean_record(&record_facts), wrong)?;
     }
     Ok(())

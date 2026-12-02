@@ -1,5 +1,5 @@
 //! The pure rules of a Settle: who may call at what price, and how the payout splits.
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::state::{GRACE_SECS, STANDARD_WINDOW_SECS};
 use anchor_lang::prelude::*;
 
@@ -36,12 +36,12 @@ pub fn check_caller_and_price(
     floor: u64,
 ) -> Result<()> {
     if caller_is_player || now >= recovery_at {
-        require!(price >= debt, CardMarginError::PriceBelowDebt);
+        check!(price >= debt, CardMarginError::PriceBelowDebt);
     } else {
-        require!(now >= deadline, CardMarginError::OnlyPlayerBeforeDeadline);
-        require!(price >= floor, CardMarginError::PriceBelowFloor);
+        check!(now >= deadline, CardMarginError::OnlyPlayerBeforeDeadline);
+        check!(price >= floor, CardMarginError::PriceBelowFloor);
     }
-    require!(price >= debt, CardMarginError::PriceDoesNotCoverDebt);
+    check!(price >= debt, CardMarginError::PriceDoesNotCoverDebt);
     Ok(())
 }
 
