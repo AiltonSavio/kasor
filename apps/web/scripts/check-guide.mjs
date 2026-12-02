@@ -346,6 +346,25 @@ await load("/cards");
 await sleep(2500);
 check("a first visit to Your Cards offers no story (Borrow waits for the first purchase)", !(await js(`!!document.querySelector("dialog.story[open]")`)));
 
+// 5. the footer's "How it works" links each open their own story (ticket 125), whatever screen the Player is on
+await load("/cards");
+// the links are in the server's HTML: wait until React has taken them over, or the click does nothing
+await waitFor(`(() => { const b = document.querySelector(".site-foot .foot-links button"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); })()`, 30_000);
+for (const [feature, title] of [
+  ["Borrow", "Rip a pack, get one Card"],
+  ["Predictions", "Pick a side"],
+  ["Pack Split", "Split a pack, one Card"],
+]) {
+  const opened = await js(`(() => {
+    const link = [...document.querySelectorAll(".site-foot .foot-links button")].find((b) => b.textContent === "How it works: ${feature}");
+    link?.click();
+    return !!link;
+  })()`);
+  check(`the footer's "How it works: ${feature}" opens its story`, opened && (await storyShown()) && (await storyTitle()) === title, await storyTitle());
+  await js(`document.querySelector("dialog.story .story-x")?.click()`);
+  await settle();
+}
+
 await tab.close();
 await chromium.stop();
 console.log(failed ? `${failed} check(s) failed` : "all guide checks passed");

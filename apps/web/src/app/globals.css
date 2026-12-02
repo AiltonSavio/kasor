@@ -2392,18 +2392,199 @@ html.dialog-open {
   }
 }
 
+/* ---- the footer (ticket 125, F1 columns): the seal and line, the link groups, then the independent line and X ---- */
 .site-foot {
-  max-width: 1200px;
+  /* the page column, so its edges are the header's on every screen */
+  box-sizing: border-box;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 20px var(--gutter) 28px;
-  color: var(--steel);
-  text-align: center;
-  font-size: 13px;
+  padding: 0 var(--page-pad) 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-areas: "about about" "product learn" "network network" "base base";
+  gap: 20px 16px;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
 }
 
-.site-foot a {
-  color: var(--muted);
+.foot-about {
+  grid-area: about;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding-top: 28px;
+  border-top: 1px solid var(--hairline);
+}
+
+.foot-product {
+  grid-area: product;
+}
+
+.foot-learn {
+  grid-area: learn;
+}
+
+.foot-network {
+  grid-area: network;
+}
+
+.foot-brand {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.foot-seal {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.foot-line {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.foot-title {
+  margin: 0 0 2px;
+  color: var(--steel);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.foot-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foot-links li {
+  display: flex;
+}
+
+/* a link's row is 44px tall on a phone, so each is a 44px target */
+.foot-links a,
+.foot-links button.link {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.foot-chain {
+  width: 121px;
+  height: 18px;
+  margin: 10px 0 6px;
+  background: currentColor;
+  mask: url("/solana-logo.svg") center / contain no-repeat;
+}
+
+.foot-links a:hover,
+.foot-links button.link:hover {
+  text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.foot-links a:focus-visible,
+.foot-links button.link:focus-visible,
+.foot-x:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.site-foot .devnet {
+  justify-content: flex-start;
+  margin: 8px 0 0;
+}
+
+.foot-base {
+  grid-area: base;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  color: var(--steel);
+  font-size: 14px;
+}
+
+.foot-base p {
+  margin: 0;
+}
+
+.foot-x {
+  /* holds its hidden name */
+  position: relative;
+  flex: none;
+  /* a 44px target with the mark at the column's right edge */
+  display: grid;
+  place-items: center end;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+
+.foot-x svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (min-width: 900px) {
+  .site-foot {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+    grid-template-areas: "about product learn network" "base base base base";
+    gap: 36px 32px;
+    padding-top: 56px;
+    padding-bottom: 20px;
+    font-size: 16px;
+  }
+
+  .foot-about {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .foot-brand {
+    font-size: 46px;
+  }
+
+  .foot-seal {
+    width: 44px;
+    height: 44px;
+  }
+
+  .foot-line {
+    max-width: 30ch;
+  }
+
+  .foot-title {
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .foot-links a,
+  .foot-links button.link {
+    min-height: 34px;
+  }
 }
 
 .terms,
@@ -2425,6 +2606,8 @@ html.dialog-open {
   font-weight: 800;
   font-size: 20px;
   margin-top: 8px;
+  /* the footer's Risks link lands on its heading */
+  scroll-margin-top: 16px;
 }
 
 /* a quiet text button that starts a line sits on the text edge, its tap padding hanging outside */
@@ -4108,7 +4291,7 @@ body:has(.pinned-bar) {
   inset: -12.5px -4px;
 }
 
-.site-foot button.link {
+.site-foot .demo-note button.link {
   position: relative;
   padding: 0;
   border: 0;
@@ -4121,7 +4304,7 @@ body:has(.pinned-bar) {
 }
 
 /* a 44px target around the 16px line */
-.site-foot button.link::after {
+.site-foot .demo-note button.link::after {
   content: "";
   position: absolute;
   inset: -14px 0;

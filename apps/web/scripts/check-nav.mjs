@@ -121,7 +121,7 @@ await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, 
 
 // a full-screen flow puts the bar away
 check("phone: the terms open again", await open("/terms"));
-await tab.tap(`[...document.querySelectorAll("footer button")].find((el) => el.textContent.trim() === "How it works")`);
+await tab.tap(`[...document.querySelectorAll("footer button")].find((el) => el.textContent.trim() === "How it works: Borrow")`);
 const story = await tab.waitFor(`!!document.querySelector("dialog.story[open]")`, 15_000);
 await sleep(400);
 b = await bar();
