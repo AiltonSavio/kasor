@@ -142,3 +142,48 @@ REFERRAL_DB_FILE=<file> pnpm exec tsx scripts/referrals-report.ts --from 2026-12
 ```
 
 It prints each code's rips and what they paid, and its borrows, principal and assessed fees. The rev-share rate is not set in code. A Player can follow any link before buying, their own included, so a code proves which link the buyer came through, not who they are.
+
+## Token verdicts from CoinGecko (ticket 111)
+
+`GET /api/tokens/verdicts?wallet=<mainnet address>&due=<USDC base units>[&currency=brl][&locale=pt-BR]` answers what the
+wallet is short (what is due less the USDC it holds) and, for every other token it holds, its value and whether it can
+pay that gap: **can pay**, **thin market** or **can't pay**, with a reason in plain words and, where it can pay, about how
+much of it the gap takes and what that costs in the Player's currency. It reads the wallet on mainnet (SOL and both token
+programs, three RPC calls; `MAINNET_RPC_URL` overrides the RPC) and is read-only on every build. Ten asks a minute from
+one address.
+
+CoinGecko supplies every number: each token's price and liquidity (`/onchain/networks/solana/tokens/multi`, 30 a request), its
+safety flags and pools (`/onchain/networks/solana/tokens/{address}/info` and `/pools`, read only for a token that passed
+every earlier rule, the ten most valuable first) and USDC's price in the Player's currency (`/simple/price`). The server
+holds the keys and the browser never sees them:
+
+- `COINGECKO_PRO_API_KEY`: the Analyst key, asked first.
+- `COINGECKO_DEMO_API_KEY`: the free Demo key, asked when the Analyst key is missing, refused, over its limit or down.
+  CoinGecko's on-chain endpoints refuse requests with no key, so with neither key the route answers 503.
+
+Answers are kept a minute (prices, markets) or five (safety checks); a failed read is never kept. After a production
+build, `RPC_UPSTREAM_URL=… COINGECKO_PRO_API_KEY=… COINGECKO_DEMO_API_KEY=… node scripts/check-client-secrets.mjs` fails
+if a client chunk holds either key, its variable's name or CoinGecko's key headers.
+
+Amounts in dollars are USDC at face value (12.20 USDC short reads $12.20); other currencies convert at USDC's price in
+them. A wallet's first 90 tokens are priced, SOL first, in the order RPC lists them; `notListed` counts the rest.
+
+The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fails decides:
+
+| Rule | Verdict |
+|---|---|
+| CoinGecko has a priced market for it | can't pay: "No market trades it." |
+| The Player's account for it is not frozen | can't pay |
+| Worth the gap and 3% more (the swap's 1% slip limit, its fees, the price moving before approval); SOL keeps 0.02 for fees | can't pay |
+| Its safety checks were read (only the ten most valuable candidates are) and are published | can't pay |
+| Not flagged as one that can be bought but not sold | can't pay |
+| Its oldest listed pool opened at least 72 hours ago (the oldest, not the top: new pools claiming billions pair with SOL and USDC every hour) | can't pay |
+| Ten wallets hold at most 80% | can't pay |
+| Selling the gap moves the price at most 1%, estimated as a constant-product pool holding its liquidity (`gap / (liquidity / 2 + gap)`) | thin market |
+| Otherwise | can pay |
+
+SOL and USDT skip the safety rules: exchanges hold most SOL and new pools pair with it every hour. Mint and freeze
+authority are not rules: neither stops a Player selling a token they hold (a frozen account does, and is checked from
+RPC), and stablecoins such as USDC carry both. The exact slip comes from the swap quote, not from here. Screens that
+show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
+`?utm_source=kasor&utm_medium=referral` (the report's `attribution`).

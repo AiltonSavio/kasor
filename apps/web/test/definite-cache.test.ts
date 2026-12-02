@@ -46,4 +46,14 @@ describe("a cache that keeps only definite answers", () => {
     cache.clear();
     expect(await cache.get("a", async () => 3)).toBe(3);
   });
+
+  it("drops expired answers once it holds many, so a stream of new keys cannot grow it without end", async () => {
+    let now = 0;
+    const cache = definiteCache<number>(1_000, () => now);
+    for (let i = 0; i < 1_001; i++) await cache.get(`k${i}`, async () => i);
+    expect(cache.size()).toBe(1_001);
+    now = 1_000;
+    await cache.get("fresh", async () => 0);
+    expect(cache.size()).toBe(1);
+  });
 });
