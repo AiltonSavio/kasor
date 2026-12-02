@@ -33,6 +33,8 @@ function account(name: string): RawAccount {
 export const LEGACY_MINT = address(flat("legacy_mint").pubkey);
 export const LEGACY_MINT_ACCOUNT = account("legacy_mint");
 export const LEGACY_METADATA = account("legacy_metadata");
+/** Mainnet's `cc_buyback` policy account, unpatched: its quote signer is mainnet's. */
+export const MAINNET_POLICY = account("policy");
 /** The Metadata's verified collection key, where it sits in the bytes. */
 export const LEGACY_COLLECTION_AT = collectionKeyAt(LEGACY_METADATA.data, COLLECTOR_CRYPT_PNFT_COLLECTION);
 

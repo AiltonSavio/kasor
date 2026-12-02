@@ -5,6 +5,7 @@ mod flow;
 mod legacy;
 mod pnft;
 pub mod split;
+mod svm;
 #[allow(unused_imports)]
 pub use cm::*;
 #[allow(unused_imports)]
@@ -13,9 +14,9 @@ pub use flow::*;
 pub use legacy::*;
 #[allow(unused_imports)]
 pub use pnft::*;
+pub use svm::{Call, Svm};
 
 use anchor_lang::prelude::Pubkey;
-use litesvm::LiteSVM;
 use solana_sdk::{
     account::Account,
     bpf_loader_upgradeable,
@@ -83,15 +84,17 @@ pub struct Quote {
 }
 
 pub struct Harness {
-    pub svm: LiteSVM,
+    pub svm: Svm,
     pub quote_signer: Keypair,
+    /// The calls into other programs the last refused transaction made before it failed, in order.
+    pub refused_calls: Vec<Call>,
     /// While a transaction is signed for later, sends keep the blockhash it was signed with, so it can still land.
     held_blockhash: bool,
 }
 
 impl Harness {
     pub fn new() -> Self {
-        let mut svm = LiteSVM::new();
+        let mut svm = Svm::new();
         let mut clock = svm.get_sysvar::<Clock>();
         clock.unix_timestamp = NOW;
         svm.set_sysvar(&clock);
@@ -115,6 +118,7 @@ impl Harness {
         Self {
             svm,
             quote_signer,
+            refused_calls: Vec::new(),
             held_blockhash: false,
         }
     }
@@ -322,9 +326,16 @@ impl Harness {
         if !self.held_blockhash {
             self.svm.expire_blockhash();
         }
-        result
-            .map(|meta| meta.logs)
-            .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
+        if std::env::var_os("CU_REPORT").is_some() {
+            if let Ok(landed) = &result {
+                report_cu(&landed.logs);
+            }
+        }
+        result.map(|meta| meta.logs).map_err(|e| {
+            let error = format!("{:?}\n{}", e.err, e.meta.logs.join("\n"));
+            self.refused_calls = e.meta.calls;
+            error
+        })
     }
 
     /// Sends a transaction and returns its logs; `Err` carries the error and the logs.
@@ -465,7 +476,7 @@ pub fn authorize_and_pay(quote: &Quote, seller: &Pubkey, seller_token: &Pubkey) 
 }
 
 pub fn set_token_account(
-    svm: &mut LiteSVM,
+    svm: &mut Svm,
     address: &Pubkey,
     mint: &Pubkey,
     owner: &Pubkey,
@@ -476,10 +487,11 @@ pub fn set_token_account(
     data[32..64].copy_from_slice(&owner.to_bytes());
     data[64..72].copy_from_slice(&amount.to_le_bytes());
     data[108] = 1;
+    let lamports = svm.minimum_balance_for_rent_exemption(data.len());
     svm.set_account(
         *address,
         Account {
-            lamports: 2_039_280,
+            lamports,
             data,
             owner: anchor_spl::token::ID,
             executable: false,
@@ -496,6 +508,33 @@ pub fn program_cu(logs: &[String]) -> u64 {
         .filter_map(|l| l.split("consumed ").nth(1)?.split(' ').next()?.parse().ok())
         .next_back()
         .expect("a compute unit line from card_margin")
+}
+
+/// With `CU_REPORT` set, prints `CU_REPORT <instruction> <units>` for each card_margin instruction a landed transaction
+/// ran, to compare builds (run with `--nocapture`).
+fn report_cu(logs: &[String]) {
+    let (invoked, consumed) = (
+        format!("Program {} invoke [1]", card_margin::ID),
+        format!("Program {} consumed ", card_margin::ID),
+    );
+    let mut lines = logs.iter().peekable();
+    while let Some(line) = lines.next() {
+        if *line != invoked {
+            continue;
+        }
+        // Anchor logs the instruction's name first; card_margin's top-level call ends at its first `consumed` line,
+        // the calls it makes into other programs having ended before it.
+        let name = lines
+            .peek()
+            .and_then(|l| l.strip_prefix("Program log: Instruction: "))
+            .unwrap_or("?");
+        if let Some(units) = lines.find_map(|l| l.strip_prefix(consumed.as_str())) {
+            println!(
+                "CU_REPORT {name} {}",
+                units.split(' ').next().unwrap_or("?")
+            );
+        }
+    }
 }
 
 /// A fixed key, so the figures that depend on address searches are the same in every run.

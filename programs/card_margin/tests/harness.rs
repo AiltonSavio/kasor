@@ -139,3 +139,18 @@ fn the_two_real_quote_fixtures_parse_and_verify() {
         assert_eq!(marker.to_string(), text(&q["quoteMarker"]));
     }
 }
+
+/// The rent the tests count is what the VM charges: mainnet's current rate. If LiteSVM's mainnet features move to
+/// another SIMD-0437 step, this fails first and names the constants to change.
+#[test]
+fn the_rent_constants_are_what_the_vm_charges() {
+    let h = Harness::new();
+    assert_eq!(
+        (
+            h.svm.minimum_balance_for_rent_exemption(165),
+            h.svm.minimum_balance_for_rent_exemption(80)
+        ),
+        (TOKEN_ACCOUNT_RENT, NEW_RECORD_RENT),
+        "a token account and a TokenRecord: update TOKEN_ACCOUNT_RENT and NEW_RECORD_RENT in tests/common/pnft.rs"
+    );
+}

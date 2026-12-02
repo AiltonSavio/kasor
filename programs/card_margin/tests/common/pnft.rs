@@ -24,9 +24,11 @@ pub const FOUNDATION_RULE_SET: &str = "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzy
 pub const PNFT_COLLECTION: &str = "CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf";
 pub const POLICY_RENT_DESTINATION_AT: usize = 1676;
 pub const POLICY_OTHER_KEY_AT: usize = 104;
-/// What the real Token Metadata charges for each account it creates, in lamports.
-pub const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
-pub const NEW_RECORD_RENT: u64 = 1_447_680;
+/// What an account created now costs, in lamports: (data + 128 bytes) at mainnet's 5,080 lamports a byte (SIMD-0437's
+/// current step), a 165-byte token account and an 80-byte TokenRecord. `harness.rs` checks them against the VM.
+pub const TOKEN_ACCOUNT_RENT: u64 = 1_488_440;
+pub const NEW_RECORD_RENT: u64 = 1_056_640;
+/// What the fixture's TokenRecord holds: it was created on devnet at the old 6,960 lamports a byte.
 pub const SOURCE_RECORD_RENT: u64 = 1_447_680;
 /// One signature, as the harness charges it.
 pub const SIGNATURE_FEE: u64 = 5_000;

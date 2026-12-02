@@ -15,10 +15,10 @@ import type { RawAccount } from "./chain";
 import { decodeTokenAccount } from "./pnft-asset";
 
 /**
- * What Collector Crypt's Quote API calls a legacy Card in its `standard` field. Its winners feed names these Cards `nft`, so
- * this is what a Quote for one is expected to say. UNVERIFIED against the live API: no Quote for a legacy Card held by a
- * program address has been seen yet (ticket 116's switch-on condition). The field is not covered by the Quote's signature,
- * so it is only a sanity check; change it here when a real Quote shows another word.
+ * What Collector Crypt's Quote API calls a legacy Card in its `standard` field: `nft`, as mainnet's API answered for a wallet
+ * holding one on 2026-12-02 (`test/real-legacy-quote.test.ts`). A Quote for a legacy Card held by a program address has not
+ * been seen yet. The field is not covered by the Quote's signature, so it is only a sanity check; change it here when such a
+ * Quote shows another word.
  */
 export const QUOTE_STANDARD_LEGACY = "nft";
 
