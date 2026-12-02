@@ -191,9 +191,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "a line of words that reads as a link inside a sentence",
   },
-  "components/GuideLink.tsx link": {
+  "components/SiteFooter.tsx link": {
     count: 1,
-    reason: "a line of words that reads as a link inside a sentence",
+    reason:
+      "a How it works story in the footer's list of links: it opens a story, and reads as the links beside it",
   },
   "components/Dialog.tsx dialog-x": { count: 1, reason: "the dialog's icon-only close cross" },
   "components/PackTabs.tsx tab": { count: 1, reason: "a tab of a tablist, underlined text and not a box" },

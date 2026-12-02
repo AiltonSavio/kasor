@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 
 const phoneShot = { sizes: "780x1688", type: "image/webp", form_factor: "narrow" } as const;
 
@@ -12,8 +12,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: PRODUCT_NAME,
     short_name: PRODUCT_NAME,
-    description:
-      "Rip card packs, borrow against the Cards you pull, split a pack with friends and bet on predictions.",
+    description: PRODUCT_LINE,
     start_url: "/",
     scope: "/",
     display: "standalone",
