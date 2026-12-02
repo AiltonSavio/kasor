@@ -136,9 +136,8 @@ describe("the list of markets (ticket 98)", () => {
   });
   it("shows its art, one sentence and the main way to the packs when no market is open", async () => {
     await list([]);
-    expect(node.querySelector(".mk-empty-art")?.getAttribute("src")).toMatch(
-      /^\/predictions\/empty-E\d\.webp$/,
-    );
+    // Astra's stanchion and velvet rope (option E3, Ailton's pick on 2026-12-02)
+    expect(node.querySelector(".mk-empty-art")?.getAttribute("src")).toBe("/predictions/empty.webp");
     expect(node.querySelector('[role="status"]')?.textContent).toBe("No markets are open right now.");
     const way = node.querySelector<HTMLAnchorElement>('a[href="/"]');
     expect([way?.textContent, way?.classList.contains("primary")]).toEqual(["Rip a pack", true]);

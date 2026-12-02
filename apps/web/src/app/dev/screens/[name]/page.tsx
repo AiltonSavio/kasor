@@ -20,7 +20,7 @@ import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionRow } from "@/components/PositionRow";
-import { type EmptyArt, MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
+import { MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -298,14 +298,7 @@ function FixturePositions({ only, closed }: { only?: string; closed?: boolean })
 }
 
 /** The Predictions list: the markets, with no wallet, while they are read, and with none open. */
-function MarketListFixture({
-  view,
-  emptyArt,
-}: {
-  view: "list" | "no-wallet" | "loading" | "none";
-  /** One of the empty list's art options, to compare them in place. */
-  emptyArt?: EmptyArt;
-}) {
+function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
   return (
     <div className="page">
       <SiteHeader />
@@ -314,7 +307,7 @@ function MarketListFixture({
         {view === "loading" ? (
           <MarketsSkeleton />
         ) : (
-          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW, emptyArt }} />
+          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
         )}
         {view === "list" && <FixturePositions />}
       </main>
@@ -550,10 +543,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // ticket 98: the list while the markets are read, and with none open
   if (name === "direct-bets-loading") return <MarketListFixture view="loading" />;
   if (name === "direct-bets-none") return <MarketListFixture view="none" />;
-  // the empty list's art options (Astra, 2026-12-02), each in place, for the pick
-  for (const art of ["E1", "E2", "E3"] as const)
-    if (name === `direct-bets-none-${art.toLowerCase()}`)
-      return <MarketListFixture view="none" emptyArt={art} />;
   // ticket 99: a market's own screen and its bet sheet
   if (name === "market") return <MarketFixture view="open" />;
   if (name === "market-closed") return <MarketFixture view="closed" />;
