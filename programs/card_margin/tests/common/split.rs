@@ -335,7 +335,7 @@ pub fn split_quote(w: &World, id: u64, price: u64) -> (QuoteArgs, Instruction) {
     (args, q.ed25519_ix)
 }
 
-/// Whether an account is closed: LiteSVM keeps a closed account's record with no data and no lamports.
+/// Whether an account is closed: absent, or a record with no data and no lamports.
 pub fn closed(w: &World, address: &Pubkey) -> bool {
     w.h.svm
         .get_account(address)
