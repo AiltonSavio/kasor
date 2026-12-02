@@ -8289,219 +8289,47 @@ dialog.story::backdrop {
   margin-left: calc(var(--node) * -0.08);
 }
 
-/* ---- the Predictions story (ticket 104, cover C1): the Yes and No coins, their words engraved on blank enamel by code ---- */
-.g-coins,
-.g-claim,
-.g-seats {
-  position: relative;
-}
-
-.g-coin-pair {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.g-coin {
-  --coin: min(calc(var(--fig-h) * 0.52), 42vw, 220px);
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-}
-
-/* the No coin stands a little behind the Yes, as on the cover */
-.g-coin-pair .g-coin-no {
-  --coin: min(calc(var(--fig-h) * 0.46), 37vw, 196px);
-  margin-left: calc(var(--coin) * -0.12);
-}
-
-.g-coin-face {
-  position: relative;
-  display: block;
-  width: var(--coin);
-  aspect-ratio: 1;
-  filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.55));
-}
-
-.g-coin-yes .g-coin-face {
-  z-index: 1;
-}
-
-.g-coin-art,
-.g-coin-text {
+/* ---- the Predictions and Pack Split stories (ticket 104): each step is a whole scene, as on its accepted cover (C1, C4). The
+   plate stands at the top of the screen behind the head row, and fades into the page at its foot and its sides; the caption
+   and the title sit under it, above Next. ---- */
+.story-scene {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.g-coin-word {
-  font-family: var(--font-display);
-  font-size: 30px;
-  text-transform: uppercase;
-  fill: #f0d28f;
-  stroke: #5a3c0c;
-  stroke-width: 0.6px;
-  paint-order: stroke;
-}
-
-.g-coin-price {
-  font-size: 17px;
-  font-weight: 800;
-  fill: var(--ivory);
-  font-variant-numeric: tabular-nums;
-}
-
-/* the side that pays nothing: the coin goes dull */
-.g-coin.dim .g-coin-face {
-  filter: grayscale(0.7) brightness(0.5) drop-shadow(0 12px 18px rgb(0 0 0 / 0.55));
-}
-
-.g-coin-under {
-  color: var(--ivory);
-  font-size: clamp(19px, 5.6vw, 23px);
-  font-weight: 700;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.g-coin.dim .g-coin-under {
-  color: var(--steel);
-}
-
-/* the claimed coin carries the brass check at its shoulder, as the Card carries its Buyback Price seal */
-.g-claim .g-coin {
-  --coin: min(calc(var(--fig-h) * 0.5), 46vw, 220px);
-}
-
-.g-claim .g-check {
-  position: absolute;
-  top: -2%;
-  right: -10%;
-  width: 34%;
-  height: auto;
-  aspect-ratio: 1;
-  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.55));
-}
-
-/* ---- the Pack Split story (ticket 104, cover C4): Kasor's pouch with one key per answer, the taken keys gold ---- */
-.g-seats-stage {
-  --pack-h: calc(var(--fig-h) * 0.74);
-  --key: min(calc(var(--fig-h) * 0.3), 26vw);
-  position: relative;
-  width: min(100%, calc(var(--pack-h) * 0.6 + var(--key) * 1.7));
-  height: var(--pack-h);
-}
-
-.g-seats-pack {
-  position: absolute;
-  left: 50%;
+  z-index: 0;
   top: 0;
-  width: auto;
-  height: 100%;
+  left: 50%;
+  /* as wide as a phone, and on a short or wide screen as tall as leaves room for the words and Next */
+  height: min(150vw, calc(100dvh - 230px), 900px);
+  aspect-ratio: 2 / 3;
   transform: translateX(-50%);
-  filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.55));
-  -webkit-box-reflect: below 2px linear-gradient(transparent 82%, rgb(255 255 255 / 0.2));
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  mask-image:
+    linear-gradient(to bottom, #000 72%, transparent),
+    linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-composite: intersect;
+  animation: content-in var(--dur-base) var(--ease-out);
 }
 
-.g-key {
-  position: absolute;
-  z-index: 1;
-  width: var(--key);
-  filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.6));
+/* the words sit under the plate, above Next, where the covers have them, rather than in the middle of the screen */
+.story-body.scene {
+  align-content: end;
+  padding-bottom: clamp(12px, calc(100svh - 790px), 48px);
 }
 
-.g-key.gold {
-  filter: drop-shadow(0 0 12px rgb(255 190 90 / 0.55)) drop-shadow(0 8px 10px rgb(0 0 0 / 0.5));
+@supports (align-content: safe end) {
+  .story-body.scene {
+    align-content: safe end;
+  }
 }
 
-/* two keys at each side of the pack, standing with their bows up, as on the cover */
-.g-key-1 {
-  left: 0;
-  bottom: 12%;
-  transform: rotate(52deg);
-}
-
-.g-key-2 {
-  left: 0;
-  top: 30%;
-  transform: rotate(52deg);
-}
-
-.g-key-3 {
-  right: 0;
-  top: 30%;
-  transform: scaleX(-1) rotate(52deg);
-}
-
-.g-key-4 {
-  right: 0;
-  bottom: 12%;
-  transform: scaleX(-1) rotate(52deg);
-}
-
-/* the question and its answers engraved in rows, brass rules between them; the Player's answer in a gold frame with its key */
-.g-question {
-  margin: 0 0 calc(var(--fig-h) * 0.05);
-  color: var(--ice);
-  font-family: var(--font-display);
-  font-size: clamp(28px, 8.6vw, 36px);
-  line-height: 1.1;
-}
-
-.g-answer-list {
-  display: grid;
-  width: min(100%, 340px);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--ivory);
-  font-size: clamp(18px, 5.4vw, 21px);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.g-answer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: clamp(44px, calc(var(--fig-h) * 0.13), 58px);
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-}
-
-.g-answer + .g-answer:not(.picked) {
-  box-shadow: inset 0 1px 0 rgb(201 162 90 / 0.35);
-}
-
-.g-answer.picked {
-  border-color: var(--brass);
-  background: rgb(201 162 90 / 0.1);
-}
-
-.g-answer.picked + .g-answer {
-  box-shadow: none;
-}
-
-.g-answer-label {
-  flex: 1;
-  text-align: left;
-}
-
-.g-answer-list strong {
-  font-weight: 800;
-}
-
-.g-answer-key {
-  width: 46px;
-  margin-left: -4px;
-  filter: drop-shadow(0 0 8px rgb(255 190 90 / 0.5));
+.g-scene .g-caption {
+  margin: 0 0 6px;
 }
 
 /* the floor under each object: a soft cool glow where the beam lands */
-:is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline, .g-coins, .g-claim, .g-seats)::after {
+:is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
   content: "";
   position: absolute;
   z-index: -1;

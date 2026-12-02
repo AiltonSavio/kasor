@@ -75,7 +75,8 @@ for (const [w, h] of VIEWPORTS) {
       if (r.overflows) {
         check(`${size} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
       } else {
-        check(`${size} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+        // a scene step's words stand under its plate, above Next (ticket 104), so only Borrow's steps are centred
+        if (!r.scene) check(`${size} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
         check(`${size} step ${r.step}: nothing reaches the head row or Next`, r.clear);
       }
       check(`${size} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
@@ -120,7 +121,7 @@ for (const [w, h] of VIEWPORTS) {
       check(`${tag}: the title fits the width in at most two lines`, r.titleFits && r.titleLines <= 2, `${r.titleLines} lines`);
       if (r.overflows) check(`${tag}: taller than the space, it scrolls with both ends reachable`, r.reachable);
       else {
-        check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+        if (!r.scene) check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
         check(`${tag}: nothing reaches the head row or Next`, r.clear);
       }
       if (SHOTS && (w === 360 || w === 740)) await tab.shot(join(SHOTS, `guide-${story.at.replace("/", "-")}${i}-${w}x${h}-text120.png`));
@@ -283,7 +284,7 @@ await viewport(390, 844);
 await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await load("/dev/guide/predictions/2");
 await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
-check("Predictions: no Skip when offered on a first visit", await js(`!document.querySelector("dialog.story .story-skip")`));
+check("Predictions: Skip in the head row, as on its accepted cover", await js(`!!document.querySelector("dialog.story .story-skip")`));
 await tapAt(60, 300);
 await settle();
 check("Predictions 390x844: a tap on the left third goes back (step 2 to 1)", (await step())?.startsWith("Step 1 of 4"), await step());
@@ -316,7 +317,7 @@ const storyShown = () => waitFor(`!!document.querySelector("dialog.story[open]")
 const storyTitle = () => js(`document.querySelector("dialog.story[open] .story-title")?.textContent ?? null`);
 for (const [path, title, key] of [
   ["/predictions", "Pick a side", "predictions"],
-  ["/packs/pokemon_25/split", "Pick an answer", "split"],
+  ["/packs/pokemon_25/split", "Split a pack, one Card", "split"],
 ]) {
   await js(`localStorage.removeItem("card-margin:guide-seen:${key}"); 1`);
   await load(path);

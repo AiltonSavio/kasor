@@ -28,6 +28,8 @@ type Measured = {
   reachable: boolean;
   nextTop: number;
   viewport: string;
+  /** A scene step (ticket 104): its words stand under the plate, above Next, not in the middle. */
+  scene: boolean;
 };
 
 /** Waits for the step's art and fonts, ends its entrance, and measures it. */
@@ -66,6 +68,7 @@ async function measureStep(step: number): Promise<Measured | undefined> {
     reachable: box.top >= head - 0.5 && box.bottom <= edges.nextTop + 0.5 && topSeen && bottomSeen,
     nextTop: Math.round(edges.nextTop),
     viewport: `${innerWidth}x${innerHeight}`,
+    scene: !!dialog.querySelector(".story-body.scene"),
   };
 }
 

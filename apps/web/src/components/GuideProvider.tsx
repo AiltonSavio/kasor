@@ -29,9 +29,9 @@ import {
   type StoryId,
   sidewaysMove,
 } from "@/lib/guideState";
-import type { GuideCoin, GuideFigure } from "@/lib/guideSteps";
+import type { GuideFigure } from "@/lib/guideSteps";
 import { storySteps, storyToOffer } from "@/lib/guideStories";
-import { packArtFor, packInkFor } from "@/lib/packArt";
+import { packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
@@ -39,7 +39,6 @@ import { useLoanLimits } from "@/lib/useLoanLimits";
 import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
-import { PackFace } from "./PackArt";
 import { useFullScreenFlow } from "./useNav";
 
 type GuideApi = {
@@ -65,26 +64,16 @@ const TORN_PACK = "/guide/pack-torn.webp";
 const SEAL = "/guide/seal.webp";
 const K_SEAL = "/guide/seal-k.webp";
 const NODE = "/guide/node.webp";
-const COIN = { yes: "/guide/coin-yes.webp", no: "/guide/coin-no.webp" };
-const KEY = { gold: "/guide/key-gold.webp", brass: "/guide/key-brass.webp" };
-/** The pouch a Pack Split figure stands around: its pack's own. */
-const pouchOf = (figure: { price: number; category: string }) =>
-  packArtFor({ name: "", price: figure.price, category: figure.category });
 
 /** The art each step shows: the next step's is fetched while this one is read. */
-const artOf = (figure: GuideFigure): string[] =>
-  figure.kind === "seats" ? [pouchOf(figure), ...ART.seats] : ART[figure.kind];
-const ART: Record<GuideFigure["kind"], string[]> = {
+const artOf = (figure: GuideFigure): string[] => (figure.kind === "scene" ? [figure.art] : ART[figure.kind]);
+const ART: Record<Exclude<GuideFigure["kind"], "scene">, string[]> = {
   pack: [TORN_PACK, SLAB],
   choices: [SLAB],
   borrow: [SLAB, SEAL],
   repay: [SLAB, SEAL],
   split: [K_SEAL],
   timeline: [NODE],
-  coins: [COIN.yes, COIN.no],
-  claim: [COIN.yes, SEAL],
-  seats: [KEY.gold, KEY.brass],
-  answers: [KEY.gold],
 };
 
 /** The sample Card in its slab, on the vault's floor; marked Example where it could read as the Player's own. */
@@ -129,44 +118,6 @@ function TornPackFace({ price }: { price: number }) {
   );
 }
 
-/** A brass check seal: what is done. */
-function Check() {
-  return (
-    <span className="g-check" aria-hidden="true">
-      {/* biome-ignore lint/performance/noImgElement: static seal art */}
-      <img src={SEAL} alt="" draggable={false} />
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M6 12.5l4 4L18 8" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
-      </svg>
-    </span>
-  );
-}
-
-/** A Yes or No coin with its word (and a price) engraved on its blank enamel face by code, and a figure under it. */
-function Coin({ side, coin, children }: { side: "yes" | "no"; coin: GuideCoin; children?: ReactNode }) {
-  const said = coin.price ? `${coin.face} ${coin.price}` : coin.face;
-  return (
-    <span className={`g-coin g-coin-${side}${coin.dim ? " dim" : ""}`}>
-      <span className="g-coin-face" role="img" aria-label={said}>
-        {/* biome-ignore lint/performance/noImgElement: static coin art */}
-        <img className="g-coin-art" src={COIN[side]} alt="" draggable={false} />
-        <svg className="g-coin-text" viewBox="0 0 100 100" aria-hidden="true">
-          <text x="50" y={coin.price ? 50 : 61} textAnchor="middle" className="g-coin-word">
-            {coin.face}
-          </text>
-          {coin.price ? (
-            <text x="50" y="72" textAnchor="middle" className="g-coin-price">
-              {coin.price}
-            </text>
-          ) : null}
-        </svg>
-        {children}
-      </span>
-      {coin.under ? <span className="g-coin-under">{coin.under}</span> : null}
-    </span>
-  );
-}
-
 /** A brass seal with words engraved on it by code (the art is blank), in the seal's own units so they scale with it. */
 function Seal({ children }: { children?: ReactNode }) {
   return (
@@ -181,7 +132,7 @@ function Seal({ children }: { children?: ReactNode }) {
 }
 
 /** The one object of a step under the spotlight, with its numbers. Never a button: nothing here is pressed. */
-function Figure({ figure }: { figure: GuideFigure }) {
+function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
   switch (figure.kind) {
     case "pack":
       return (
@@ -241,16 +192,20 @@ function Figure({ figure }: { figure: GuideFigure }) {
         <div className="story-fig g-repay">
           <Slab example>
             <span className="g-plaque">
-              <Check />
+              <span className="g-check" aria-hidden="true">
+                {/* biome-ignore lint/performance/noImgElement: static seal art */}
+                <img src={SEAL} alt="" draggable={false} />
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M6 12.5l4 4L18 8" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                </svg>
+              </span>
               {figure.caption}
             </span>
           </Slab>
-          {figure.amount ? (
-            <p className="g-big g-paid">
-              {figure.amount}
-              <span className="g-big-label">paid back</span>
-            </p>
-          ) : null}
+          <p className="g-big g-paid">
+            {figure.amount}
+            <span className="g-big-label">paid back</span>
+          </p>
         </div>
       );
     case "split":
@@ -288,69 +243,20 @@ function Figure({ figure }: { figure: GuideFigure }) {
           ))}
         </ol>
       );
-    case "coins":
+    case "scene":
+      // the scene itself is the screen's plate (GuideStory); the step's own figure is its caption, which carries the step's
+      // (i) since a scene step has only a caption and a title, as on its accepted cover
       return (
-        <div className="story-fig g-coins">
-          <div className="g-coin-pair">
-            <Coin side="yes" coin={figure.yes} />
-            <Coin side="no" coin={figure.no} />
-          </div>
-          {figure.caption ? <p className="g-caption">{figure.caption}</p> : null}
-        </div>
-      );
-    case "claim":
-      return (
-        <div className="story-fig g-claim">
-          <Coin side="yes" coin={{ face: "Yes" }}>
-            <Check />
-          </Coin>
-          <p className="g-big g-paid">
-            {figure.amount}
-            <span className="g-big-label">{figure.caption}</span>
+        <div className="story-fig g-scene">
+          <p className="g-caption">
+            {detail ? (
+              <InfoTail text={figure.caption}>
+                <Info label="how it works">{detail}</Info>
+              </InfoTail>
+            ) : (
+              figure.caption
+            )}
           </p>
-        </div>
-      );
-    case "seats":
-      return (
-        <div className="story-fig g-seats">
-          <div className="g-seats-stage">
-            <PackFace
-              className="g-seats-pack"
-              src={pouchOf(figure)}
-              price={figure.price}
-              category={figure.category}
-            />
-            {Array.from({ length: figure.of }, (_, i) => (
-              // biome-ignore lint/performance/noImgElement: static key art
-              <img
-                // biome-ignore lint/suspicious/noArrayIndexKey: the keys are places around the pack, fixed in number
-                key={i}
-                className={`g-key g-key-${i + 1}${i < figure.taken ? " gold" : ""}`}
-                src={i < figure.taken ? KEY.gold : KEY.brass}
-                alt=""
-                draggable={false}
-              />
-            ))}
-          </div>
-          <p className="g-caption">{figure.caption}</p>
-        </div>
-      );
-    case "answers":
-      return (
-        <div className="story-fig g-answers">
-          <p className="g-question">{figure.question}</p>
-          <ul className="g-answer-list">
-            {figure.answers.map((a, i) => (
-              <li key={a.label} className={i === figure.picked ? "g-answer picked" : "g-answer"}>
-                {i === figure.picked ? (
-                  // biome-ignore lint/performance/noImgElement: static key art
-                  <img className="g-answer-key" src={KEY.gold} alt="Your answer:" draggable={false} />
-                ) : null}
-                <span className="g-answer-label">{a.label}</span>
-                <strong>{a.price}</strong>
-              </li>
-            ))}
-          </ul>
         </div>
       );
   }
@@ -484,7 +390,8 @@ export function GuideStory({
           <span className="visually-hidden" aria-live="polite">
             {s.counter}: {step.title}
           </span>
-          {purchase ? (
+          {/* the Predictions and Pack Split stories carry Skip as their accepted covers do (ticket 104) */}
+          {purchase || story !== "borrow" ? (
             <Button variant="quiet" size="text" className="story-skip" onClick={() => onEnd("skipped")}>
               Skip
             </Button>
@@ -496,10 +403,15 @@ export function GuideStory({
           </button>
         </div>
       </div>
-      <div className="story-beam" aria-hidden="true" />
+      {step.figure.kind === "scene" ? (
+        // biome-ignore lint/performance/noImgElement: the step's scene plate, a static image
+        <img key={step.figure.art} className="story-scene" src={step.figure.art} alt="" draggable={false} />
+      ) : (
+        <div className="story-beam" aria-hidden="true" />
+      )}
       <div
         ref={body}
-        className="story-body guide"
+        className={step.figure.kind === "scene" ? "story-body guide scene" : "story-body guide"}
         onScroll={(e) => {
           scrolledAt.current = e.timeStamp;
         }}
@@ -507,7 +419,7 @@ export function GuideStory({
       >
         <div className={`story-block g-step-${s.index + 1}`} key={s.index}>
           <div className="story-figure">
-            <Figure figure={step.figure} />
+            <Figure figure={step.figure} detail={step.detail} />
           </div>
           <h3 className="story-title">{step.title}</h3>
           {step.line ? (
