@@ -173,7 +173,8 @@ export async function swapTransaction(
   return { transaction, lastValidBlockHeight: BigInt(body.lastValidBlockHeight) };
 }
 
-const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+/** The compute budget program: a transaction holds at most one unit limit and one unit price from it. */
+export const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 
 /** The swap as instructions to put in front of another instruction in one transaction (ticket 113: swap, then Repay). */
 export type SwapInstructions = {

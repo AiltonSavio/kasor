@@ -143,7 +143,7 @@ describe("the sheet on a Loan (ticket 113): one approval, the Repay instead of a
     const t = text(render(loanState(STATES.quote as SheetState), "loan"));
     expect(t).toContain("You owe $20.20");
     expect(t).toContain(
-      "One approval: the swap and the Repay go together. If either fails, nothing changes.",
+      "One approval: the swap and the Repay go together. If either fails, neither happens.",
     );
     expect(t).toContain("Swap SOL and repay");
     expect(t).not.toMatch(/two approvals|pack/i);

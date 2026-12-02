@@ -1,5 +1,5 @@
 import { address, type Instruction } from "@solana/kit";
-import { type SwapInstructions, type SwapQuote, SwapRefused } from "./tokenSwap";
+import { COMPUTE_BUDGET, type SwapInstructions, type SwapQuote, SwapRefused } from "./tokenSwap";
 import { TransactionTooLarge } from "./txs";
 
 /**
@@ -8,7 +8,7 @@ import { TransactionTooLarge } from "./txs";
  * large) uncapped, so the route is capped and the transaction measured before the wallet is asked.
  */
 
-const COMPUTE_BUDGET = address("ComputeBudget111111111111111111111111111111");
+const BUDGET_PROGRAM = address(COMPUTE_BUDGET);
 /** The most compute units a transaction may use. */
 const MAX_UNITS = 1_400_000;
 /**
@@ -26,7 +26,7 @@ export function computeUnitLimit(units: number): Instruction {
   const data = new Uint8Array(5);
   data[0] = 2;
   new DataView(data.buffer).setUint32(1, units, true);
-  return { programAddress: COMPUTE_BUDGET, accounts: [], data };
+  return { programAddress: BUDGET_PROGRAM, accounts: [], data };
 }
 
 /** SetComputeUnitPrice: tag 3, then micro-lamports a unit as a little-endian u64. */
@@ -34,10 +34,10 @@ function computeUnitPrice(microLamports: bigint): Instruction {
   const data = new Uint8Array(9);
   data[0] = 3;
   new DataView(data.buffer).setBigUint64(1, microLamports, true);
-  return { programAddress: COMPUTE_BUDGET, accounts: [], data };
+  return { programAddress: BUDGET_PROGRAM, accounts: [], data };
 }
 
-const isBudget = (ix: Instruction) => ix.programAddress === COMPUTE_BUDGET;
+const isBudget = (ix: Instruction) => ix.programAddress === BUDGET_PROGRAM;
 const limitIn = (ix: Instruction): number | undefined =>
   isBudget(ix) && ix.data?.[0] === 2 && ix.data.length >= 5
     ? new DataView(ix.data.buffer, ix.data.byteOffset + 1, 4).getUint32(0, true)
@@ -45,14 +45,18 @@ const limitIn = (ix: Instruction): number | undefined =>
 
 /**
  * The swap's and the Repay's instructions as one list with one compute budget: a transaction may hold one limit and one price.
- * The limit is the swap's measured units and the Repay's own limit (or an allowance when it sets none); the price is the swap's.
+ * The limit is the swap's measured units and the Repay's own limit (or an allowance when it sets none); the price is the swap's,
+ * lowered so the priority fee for the whole transaction is the one Jupiter set for the swap alone (at most 0.001 SOL).
  */
 export function mergeComputeBudget(swap: SwapInstructions, repay: Instruction[]): Instruction[] {
   const repayLimit = repay.map(limitIn).find((u) => u !== undefined) ?? REPAY_UNITS_WITHOUT_LIMIT;
   const units = Math.min(MAX_UNITS, swap.computeUnits + repayLimit);
+  // Jupiter priced a unit so that its own units stay within the priority fee it was allowed; spread over the whole
+  // transaction's units, the same fee in all, never more.
+  const price = (swap.unitPrice * BigInt(swap.computeUnits)) / BigInt(units);
   return [
     computeUnitLimit(units),
-    ...(swap.unitPrice > 0n ? [computeUnitPrice(swap.unitPrice)] : []),
+    ...(price > 0n ? [computeUnitPrice(price)] : []),
     ...swap.instructions,
     ...repay.filter((ix) => !isBudget(ix)),
   ];

@@ -217,21 +217,25 @@ Fixture screens: `/dev/screens/pack-page-other-token` and `/dev/screens/token-pa
 
 ## Repay with a token you hold (ticket 113, mainnet only)
 
-A Player short of a Loan's debt taps Repay as before; on mainnet it opens the same sheet, with "$8.00 USDC · any token you hold
+A Player short of a Loan's debt taps Repay (the button reads "Repay ($30.30)", Ailton 2026-12-02); on mainnet it opens the same sheet, with "$8.00 USDC · any token you hold
 pays the rest" under the button and the Loan's words (owed, You owe, Swap SOL and repay). Unlike a pack, whose payment arrives
 signed by its seller, the Repay is built here, so the swap goes in front of it in **one transaction and one approval**
 (`swapRepayBytes` and `repayWithSwap` in `src/lib/exits.ts`): either both land or neither does.
 
 - Jupiter's `/swap-instructions` (`swapInstructions` in `src/lib/tokenSwap.ts`), refused unless only the Player signs.
 - One compute budget for both (`mergeComputeBudget` in `src/lib/swapRepay.ts`): the swap's measured units and the Repay's own
-  limit (pNFT, legacy) or 150,000 for a Core Repay, which sets none; the swap's priority price.
+  limit (pNFT, legacy) or 150,000 for a Core Repay, which sets none; the swap's priority price spread over all the units, so the
+  priority fee stays the one Jupiter set for the swap (at most 0.001 SOL).
 - The route is capped at 40, then 30, then 24 accounts until the transaction fits 1,232 bytes (`fitSwapRepay`); the quote shown
   is the one that fits. Jupiter's lookup tables are read from the chain; ours (Core's settle table, the pNFT table) are added
   where they can be read.
 - It runs inside the Loan screen's own Repay wait and receipt.
 
-On a local mainnet fork (`scripts/check-swap-repay-fork.ts`, the program devnet runs, a Core Card's Loan owing 20.20, the Player
-holding 8 USDC and SOL): 982 bytes at the first cap, the Pool got 20.20, the Loan closed, the Card came back.
+On a local mainnet fork (`scripts/check-swap-repay-fork.ts`: the program devnet runs, a Core Card's Loan owing 20.20, the Player
+holding 8 USDC, built by `swapRepayBytes` itself with the app's reads pointed at the fork): with SOL (exact-out) 982 bytes, with
+mihao (`INPUT=mihao`, Token-2022, exact-in) 957 bytes and 0.388 USDC left in the wallet, both at the first cap; each time the
+Pool got 20.20, the Loan closed and the Card came back. A pNFT or legacy Card's Repay behind a swap has not been run (ticket 110
+measured its sizes: it fits only with our pNFT table).
 
 Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-quote`.
 

@@ -323,6 +323,7 @@ export function App({
   // Short of USDC on mainnet: the Player swaps a token they hold into it (the first approval), then rips (the second).
   const swapFor = useRef<Pack>(undefined);
   const tokenPay = useTokenPay({
+    purpose: "pack",
     wallet,
     rip: async () => (swapFor.current ? ripPackNow(swapFor.current) : false),
   });

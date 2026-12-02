@@ -40,7 +40,7 @@ import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import { fitSwapRepay } from "@/lib/swapRepay";
-import { quoteSwap, type SwapQuote } from "@/lib/tokenSwap";
+import { quoteSwap, type SwapQuote, SwapRefused } from "@/lib/tokenSwap";
 import {
   closeTrade,
   fetchMarketPrice,
@@ -424,9 +424,12 @@ export function LoanView({
   // Ticket 113: the Player's USDC, read for the line under Repay and to know whether Repay opens the token sheet. Mainnet only.
   const [usdcHeld, setUsdcHeld] = useState<bigint>();
   const holder = isPlayer ? wallet?.address : undefined;
+  // Another wallet's figure is never shown; a confirmed transaction (fundedTick) reads it again, keeping the old one meanwhile so
+  // a tap in between does not fall back to "you need USDC".
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new holder clears the figure
+  useEffect(() => setUsdcHeld(undefined), [holder]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a confirmed transaction (fundedTick) reads the balance again
   useEffect(() => {
-    setUsdcHeld(undefined);
     if (NETWORK !== "mainnet" || !holder) return;
     let current = true;
     void usdcBalance(holder).then(
@@ -614,10 +617,10 @@ export function LoanView({
   };
   // Short of the debt on mainnet: the sheet fits a swap of a token the wallet holds in front of the Repay (ticket 113).
   const tokenPay = useTokenPay({
-    wallet,
     purpose: "loan",
+    wallet,
     quote: async (input) => {
-      if (!wallet || !loan) throw new Error(LOAN_CLOSED);
+      if (!wallet || !loan) throw new SwapRefused(LOAN_CLOSED);
       const fitted = await fitSwapRepay({
         quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }),
         build: (quote) => swapRepayBytes(loan, wallet.address, quote),
@@ -1109,7 +1112,7 @@ export function LoanUnread({
               onClick={onRepay}
               pending={pending === "repay"}
             >
-              {pending === "repay" ? "Reading the Loan" : "Repay with USDC"}
+              {pending === "repay" ? "Reading the Loan" : "Repay"}
             </Button>
             <Button
               variant="destructive"

@@ -11,11 +11,16 @@ import { fromBase64, rpc, sendAndConfirm } from "./chain";
 import { USDC_MINT } from "./config";
 import { requestCustodyQuote } from "./draw";
 import type { OpenLoan } from "./loans";
-import { loadLookupTables, loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
+import {
+  loadLookupTables,
+  loadPnftLookupTable,
+  loadSettleLookupTable,
+  TABLE_UNREADABLE,
+} from "./lookupTable";
 import { buildForRuleSet } from "./ruleSet";
 import { POLICY_UNREADABLE, reclaimInstructions, settleInstructions } from "./standardTx";
 import { mergeComputeBudget } from "./swapRepay";
-import { type SwapQuote, swapInstructions } from "./tokenSwap";
+import { type SwapQuote, SwapRefused, swapInstructions } from "./tokenSwap";
 import { exitTransaction, unsignedTransaction } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
@@ -49,18 +54,19 @@ export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promis
 
 /**
  * Repay with a token the Player holds (ticket 113): Jupiter's swap into USDC, then the Repay, as one unsigned transaction on the
- * swap's lookup tables and, where it can be read, ours for the Card's kind. Throws TransactionTooLarge when it does not fit, before any wallet is asked.
+ * swap's lookup tables and ours for the Card's kind. Throws TransactionTooLarge when it does not fit, before any wallet is asked.
  */
 export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: SwapQuote): Promise<Uint8Array> {
   const swap = await swapInstructions(quote, player);
-  // Our table only helps it fit: where it cannot be read (Kasor's Core table is on devnet only), the size check decides.
+  // A pNFT or legacy Repay needs our pNFT table to fit (ticket 110), and an unreadable one says so. Our Core table only helps it
+  // fit (Kasor's is on devnet only): where it cannot be read, the size check decides.
+  const tokenMetadata = loan.standard === "pnft" || loan.standard === "legacy";
   const [theirs, ours] = await Promise.all([
     loadLookupTables(swap.tables),
-    (loan.standard === "pnft" || loan.standard === "legacy"
-      ? loadPnftLookupTable()
-      : loadSettleLookupTable()
-    ).catch(() => ({})),
-  ]);
+    tokenMetadata ? loadPnftLookupTable() : loadSettleLookupTable().catch(() => ({})),
+  ]).catch((error: unknown) => {
+    throw new SwapRefused(error instanceof Error ? error.message : TABLE_UNREADABLE);
+  });
   return exitBytes(loan, async (ruleSet) =>
     unsignedTransaction(
       player,
@@ -71,8 +77,16 @@ export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: Swa
 }
 
 /** One approval: the swap and the Repay land together or not at all. */
-export async function repayWithSwap(wallet: AppWallet, loan: OpenLoan, quote: SwapQuote): Promise<string> {
-  return sendAndConfirm(await wallet.signTransaction(await swapRepayBytes(loan, wallet.address, quote)));
+export async function repayWithSwap(
+  wallet: AppWallet,
+  loan: OpenLoan,
+  quote: SwapQuote,
+  deps: {
+    build: typeof swapRepayBytes;
+    send: (signed: Uint8Array) => Promise<string>;
+  } = { build: swapRepayBytes, send: sendAndConfirm },
+): Promise<string> {
+  return deps.send(await wallet.signTransaction(await deps.build(loan, wallet.address, quote)));
 }
 
 /** Where Collector Crypt's policy says the closed token account's rent goes, read as the policy stands now. */

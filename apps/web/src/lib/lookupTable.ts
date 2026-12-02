@@ -59,20 +59,25 @@ const ACTIVE = 2n ** 64n - 1n;
  * used cannot be one a fork takes back. It must be a lookup table and not deactivated; its entries are then whatever the chain
  * holds, and the Draw check compares every address they resolve to with the bet the Player chose.
  */
-export async function loadMarketTable(table: string): Promise<Record<Address, Address[]>> {
-  const at = address(table);
-  const { value } = await rpc.getAccountInfo(at, { commitment: "finalized", encoding: "base64" }).send();
-  if (!value || value.owner !== ALT_PROGRAM) throw new Error(TABLE_UNREADABLE);
-  const data = fromBase64(value.data[0]);
+/** A lookup table account's entries, when it is a lookup table nobody has deactivated; refused otherwise. */
+function activeTableEntries(account: { owner: string; data: readonly [string, string] } | null): Address[] {
+  if (!account || account.owner !== ALT_PROGRAM) throw new Error(TABLE_UNREADABLE);
+  const data = fromBase64(account.data[0]);
   if (data.length < META_SIZE) throw new Error(TABLE_UNREADABLE);
   const deactivation = new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(4, true);
   if (deactivation !== ACTIVE) throw new Error(TABLE_UNREADABLE);
-  return { [at]: parseLookupTable(data) };
+  return parseLookupTable(data);
+}
+
+export async function loadMarketTable(table: string): Promise<Record<Address, Address[]>> {
+  const at = address(table);
+  const { value } = await rpc.getAccountInfo(at, { commitment: "finalized", encoding: "base64" }).send();
+  return { [at]: activeTableEntries(value) };
 }
 
 /**
- * Lookup tables another service named (Jupiter's, for a swap put in front of a Repay), read from the chain at finalized: the
- * transaction is compressed against what the chain holds, never against a list in someone's answer.
+ * Lookup tables another service named (Jupiter's, for a swap put in front of a Repay), read from the chain at finalized and
+ * checked as the market table is: the transaction is compressed against what the chain holds, never a list in someone's answer.
  */
 export async function loadLookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
   if (tables.length === 0) return {};
@@ -81,9 +86,7 @@ export async function loadLookupTables(tables: Address[]): Promise<Record<Addres
     .send();
   const out: Record<Address, Address[]> = {};
   tables.forEach((table, i) => {
-    const account = value[i];
-    if (!account || account.owner !== ALT_PROGRAM) throw new Error(TABLE_UNREADABLE);
-    out[table] = parseLookupTable(fromBase64(account.data[0]));
+    out[table] = activeTableEntries(value[i] ?? null);
   });
   return out;
 }

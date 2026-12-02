@@ -98,7 +98,7 @@ function TokenIcon({ token }: { token: TokenVerdict }) {
   );
 }
 
-/** The gap as one figure, with the pack's price and the USDC held under it. */
+/** The gap as one figure, with what is due (a pack's price, a Loan's debt) and the USDC held under it. */
 function Gap({ report, purpose }: { report: VerdictsReport; purpose: Purpose }) {
   return (
     <div className="tp-gap">
@@ -233,7 +233,7 @@ const WORDS: Record<Purpose, { due: string; row: string; approvals: string; verb
   loan: {
     due: "owed",
     row: "You owe",
-    approvals: "One approval: the swap and the Repay go together. If either fails, nothing changes.",
+    approvals: "One approval: the swap and the Repay go together. If either fails, neither happens.",
     verb: "repay",
   },
 };
@@ -395,25 +395,23 @@ function SheetBody({
   }
 }
 
-/**
- * The sheet's state and its calls: the wallet's verdicts from Kasor's server, Jupiter's quote and transaction, the wallet's
- * signature, then `rip` (the Pack payment, as with USDC held). `rip` answers whether the Pack was bought.
- */
 type QuoteInput = Parameters<typeof quoteSwap>[0];
 
-/**
- * For a pack: `rip` runs after the swap lands (two approvals). For a Loan (ticket 113): `quote` fits the swap beside the Repay
- * and `confirm` hands the quote to the Loan screen, whose Repay sends swap and Repay as one approval.
- */
 type TokenPayOptions =
-  | { wallet: AppWallet | undefined; rip: () => Promise<boolean> }
+  /** `rip` answers whether the pack was bought. */
+  | { purpose: "pack"; wallet: AppWallet | undefined; rip: () => Promise<boolean> }
   | {
-      wallet: AppWallet | undefined;
       purpose: "loan";
+      wallet: AppWallet | undefined;
       quote: (input: QuoteInput) => Promise<SwapQuote>;
       confirm: (quote: SwapQuote) => void;
     };
 
+/**
+ * The sheet's state and its calls: the wallet's verdicts from Kasor's server, then a quote for the token picked. For a pack,
+ * Jupiter's transaction, the wallet's signature, then `rip` (two approvals). For a Loan (ticket 113), `quote` fits the swap
+ * beside the Repay and `confirm` hands the quote to the Loan screen, whose Repay sends swap and Repay as one approval.
+ */
 export function useTokenPay(options: TokenPayOptions) {
   const { wallet } = options;
   const [state, dispatch] = useReducer(sheetReduce, INITIAL_SHEET);
@@ -421,7 +419,7 @@ export function useTokenPay(options: TokenPayOptions) {
   /** The swap landed and the Pack was then not bought: the USDC is in the wallet, and Rip pays with it. */
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
-  /** The Pack's price in USDC base units, from when the sheet opened. */
+  /** What is due in USDC base units (a pack's price, a Loan's debt), from when the sheet opened. */
   const due = useRef(0n);
 
   const load = useCallback(async () => {
@@ -467,7 +465,7 @@ export function useTokenPay(options: TokenPayOptions) {
       if (!token || token.verdict === "cant-pay") return;
       dispatch({ type: "pick", mint });
       try {
-        const quote = await ("quote" in options ? options.quote : quoteSwap)({
+        const quote = await (options.purpose === "loan" ? options.quote : quoteSwap)({
           inputMint: mint,
           spendable: BigInt(token.amount),
           short: BigInt(state.report.short),
@@ -483,7 +481,7 @@ export function useTokenPay(options: TokenPayOptions) {
 
   const swap = useCallback(async () => {
     if (state.step !== "quote" || !wallet) return;
-    if ("confirm" in options) {
+    if (options.purpose === "loan") {
       setOpen(false);
       return options.confirm(state.quote);
     }
@@ -511,7 +509,7 @@ export function useTokenPay(options: TokenPayOptions) {
   const sheet = (
     <TokenPaySheet
       open={open}
-      purpose={"purpose" in options ? options.purpose : "pack"}
+      purpose={options.purpose}
       state={state}
       onPick={(mint) => void pick(mint)}
       onBack={() => dispatch({ type: "back" })}
