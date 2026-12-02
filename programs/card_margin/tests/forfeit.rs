@@ -941,16 +941,29 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
         .iter()
         .position(|l| l.starts_with(&format!("Program {CORE_PROGRAM} failed")))
         .expect("Metaplex Core's transfer failed");
-    // p-token, mainnet's token program, logs no instruction names. The sweep is the forfeiture's only token calls: the
-    // receipt's transfer, then its close.
-    let token_done = format!("Program {} success", anchor_spl::token::ID);
+    // p-token, mainnet's token program, logs no instruction names: the calls show what ran, in order.
+    let calls = &f.s.w.h.refused_calls;
+    let token_calls: Vec<(Option<u8>, Option<Pubkey>)> = calls
+        .iter()
+        .filter(|c| c.program == anchor_spl::token::ID)
+        .map(|c| (c.data.first().copied(), c.accounts.first().copied()))
+        .collect();
     assert_eq!(
-        lines[..failed_at]
-            .iter()
-            .filter(|l| **l == token_done)
-            .count(),
-        2,
-        "the receipt was swept and closed before the Card moved: {error}"
+        token_calls,
+        [(Some(12), Some(token)), (Some(9), Some(token))],
+        "the receipt's TransferChecked, then its CloseAccount: {calls:?}"
+    );
+    let closed_at = calls
+        .iter()
+        .position(|c| c.program == anchor_spl::token::ID && c.data.first() == Some(&9))
+        .expect("the receipt account was closed");
+    let core_at = calls
+        .iter()
+        .position(|c| c.program == pk(CORE_PROGRAM))
+        .expect("the Card's transfer was called");
+    assert!(
+        core_at > closed_at,
+        "the receipt was closed before the Card moved: {calls:?}"
     );
     assert_eq!(
         lines[failed_at],

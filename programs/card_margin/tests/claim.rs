@@ -48,11 +48,18 @@ fn a_draw_creates_the_claim_account_and_the_player_pays_its_rent_once() {
     );
 
     let second = open_second_loan(&mut s);
-    let _ = second;
     let after_second = s.w.h.svm.get_account(&s.player.pubkey()).unwrap().lamports;
-    assert!(
-        after_first - after_second < TOKEN_ACCOUNT_RENT + 2_000_000,
-        "a second Draw does not pay for the Claim account again"
+    let second_loan_rent =
+        s.w.h
+            .svm
+            .get_account(&loan_address(&second))
+            .unwrap()
+            .lamports;
+    // The Deposit has one signature; the Draw has the Player's, the Attestor's and the Quote's Ed25519 one.
+    assert_eq!(
+        after_first - after_second,
+        second_loan_rent + 4 * SIGNATURE_FEE,
+        "a second Deposit and Draw cost the second Loan's rent and their fees: not the Claim account again"
     );
 }
 

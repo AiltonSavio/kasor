@@ -14,7 +14,7 @@ pub use flow::*;
 pub use legacy::*;
 #[allow(unused_imports)]
 pub use pnft::*;
-pub use svm::Svm;
+pub use svm::{Call, Svm};
 
 use anchor_lang::prelude::Pubkey;
 use solana_sdk::{
@@ -86,6 +86,8 @@ pub struct Quote {
 pub struct Harness {
     pub svm: Svm,
     pub quote_signer: Keypair,
+    /// The calls into other programs the last refused transaction made before it failed, in order.
+    pub refused_calls: Vec<Call>,
     /// While a transaction is signed for later, sends keep the blockhash it was signed with, so it can still land.
     held_blockhash: bool,
 }
@@ -116,6 +118,7 @@ impl Harness {
         Self {
             svm,
             quote_signer,
+            refused_calls: Vec::new(),
             held_blockhash: false,
         }
     }
@@ -328,9 +331,11 @@ impl Harness {
                 report_cu(&landed.logs);
             }
         }
-        result
-            .map(|meta| meta.logs)
-            .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
+        result.map(|meta| meta.logs).map_err(|e| {
+            let error = format!("{:?}\n{}", e.err, e.meta.logs.join("\n"));
+            self.refused_calls = e.meta.calls;
+            error
+        })
     }
 
     /// Sends a transaction and returns its logs; `Err` carries the error and the logs.
@@ -512,15 +517,22 @@ fn report_cu(logs: &[String]) {
         format!("Program {} invoke [1]", card_margin::ID),
         format!("Program {} consumed ", card_margin::ID),
     );
-    let mut name = None;
-    for line in logs {
-        if *line == invoked {
-            name = None;
-        } else if let Some(n) = line.strip_prefix("Program log: Instruction: ") {
-            name = name.or(Some(n));
-        } else if let Some(rest) = line.strip_prefix(consumed.as_str()) {
-            let units = rest.split(' ').next().unwrap_or("?");
-            println!("CU_REPORT {} {units}", name.unwrap_or("?"));
+    let mut lines = logs.iter().peekable();
+    while let Some(line) = lines.next() {
+        if *line != invoked {
+            continue;
+        }
+        // Anchor logs the instruction's name first; card_margin's top-level call ends at its first `consumed` line,
+        // the calls it makes into other programs having ended before it.
+        let name = lines
+            .peek()
+            .and_then(|l| l.strip_prefix("Program log: Instruction: "))
+            .unwrap_or("?");
+        if let Some(units) = lines.find_map(|l| l.strip_prefix(consumed.as_str())) {
+            println!(
+                "CU_REPORT {name} {}",
+                units.split(' ').next().unwrap_or("?")
+            );
         }
     }
 }

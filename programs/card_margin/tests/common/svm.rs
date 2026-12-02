@@ -4,15 +4,28 @@
 //! is built in (ticket 126). LiteSVM 0.18 runs on Agave 4.3 and loads it, but speaks Solana 4.x types. This wrapper
 //! keeps the methods the tests call and converts at the boundary: keys, hashes and accounts field by field,
 //! transactions through their wire bytes, which are the same in both versions.
+//!
+//! What differs from LiteSVM 0.6, all of it as mainnet is: its active features (p-token, SIMD-0437's rent, Ed25519
+//! checked while the instruction runs), a mainnet slot in the Clock, programs loaded as upgradeable ones, and a closed
+//! account reads as absent rather than as an empty record.
 use solana_sdk::{
     account::Account, clock::Clock, hash::Hash, pubkey::Pubkey, transaction::Transaction,
 };
 
 pub struct Svm(litesvm::LiteSVM);
 
-/// A landed transaction: its logs.
+/// A landed transaction: its logs, and the calls its instructions made into other programs, in order.
 pub struct Landed {
     pub logs: Vec<String>,
+    pub calls: Vec<Call>,
+}
+
+/// One call an instruction made into another program, at any depth.
+#[derive(Clone, Debug)]
+pub struct Call {
+    pub program: Pubkey,
+    pub accounts: Vec<Pubkey>,
+    pub data: Vec<u8>,
 }
 
 /// A refused transaction: the error, and the logs up to it.
@@ -27,9 +40,10 @@ fn address(key: &Pubkey) -> solana_address::Address {
 
 impl Svm {
     /// Mainnet as it runs: its active features (p-token as the token program, rent at SIMD-0437's current step), its
-    /// builtins, sysvars, SPL programs and precompiles, with signature and blockhash checks.
+    /// builtins, sysvars, SPL programs and precompiles, with signature and blockhash checks. It remembers 500
+    /// transactions for duplicate detection, as LiteSVM 0.6 did, rather than 0.18's 32.
     pub fn new() -> Self {
-        Self(litesvm::LiteSVM::new())
+        Self(litesvm::LiteSVM::new().with_transaction_history(500))
     }
 
     pub fn add_program(&mut self, id: Pubkey, elf: &[u8]) {
@@ -88,17 +102,40 @@ impl Svm {
         sysvar.write(&mut self.0);
     }
 
+    /// Sends a legacy transaction as it is: decoded as a legacy one, as LiteSVM 0.6 took it, so a malformed message is
+    /// refused by the VM rather than by this conversion.
     pub fn send_transaction(&mut self, tx: Transaction) -> Result<Landed, Refused> {
+        let keys = tx.message.account_keys.clone();
         let wire = bincode::serialize(&tx).expect("a transaction serializes");
-        let tx: solana_transaction_v4::versioned::VersionedTransaction =
+        let tx: solana_transaction_v4::Transaction =
             bincode::deserialize(&wire).expect("the same wire bytes in Solana 4.x");
+        let calls = |inner: solana_message_v4::inner_instruction::InnerInstructionsList| {
+            inner
+                .into_iter()
+                .flatten()
+                .map(|i| Call {
+                    program: keys[usize::from(i.instruction.program_id_index)],
+                    accounts: i
+                        .instruction
+                        .accounts
+                        .iter()
+                        .map(|&at| keys[usize::from(at)])
+                        .collect(),
+                    data: i.instruction.data,
+                })
+                .collect()
+        };
         self.0
-            .send_transaction(tx)
-            .map(|meta| Landed { logs: meta.logs })
+            .send_transaction(solana_transaction_v4::versioned::VersionedTransaction::from(tx))
+            .map(|meta| Landed {
+                logs: meta.logs,
+                calls: calls(meta.inner_instructions),
+            })
             .map_err(|failed| Refused {
                 err: failed.err,
                 meta: Landed {
                     logs: failed.meta.logs,
+                    calls: calls(failed.meta.inner_instructions),
                 },
             })
     }
