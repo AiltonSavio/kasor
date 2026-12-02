@@ -23,6 +23,8 @@ export function ripWords(s: {
   cardReady: boolean;
   /** Null until the seal has torn or the Player has pressed Open. */
   tornForMs: number | null;
+  /** The Card was delivered but the move to its screen was lost (ticket 118): the screen is loading as a full page. */
+  moveLost?: boolean;
 }): { line?: string; progress?: { fill: number; label?: string } } {
   if (inPayment(s.stage)) {
     const fill = PAYMENT_FILL[s.stage];
@@ -31,6 +33,7 @@ export function ripWords(s: {
     }
     return { progress: { fill, label: "Paying for your pack" } };
   }
+  if (s.moveLost) return { line: "Your Card is in Your Cards" };
   // Payment can beat the scene to the screen. Keep its completed line until the actual handoff.
   if (s.stage && s.action === "preparing") return { progress: { fill: 1 } };
   if (s.tornForMs === null && s.action === "tear") return { line: "Swipe across to tear it open, or tap" };

@@ -18,6 +18,7 @@ import type { Rect } from "@/lib/rip3d/handover";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { fetchRipFacts, ripDetails } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
+import { cardPath } from "@/lib/routes";
 import { tickerLine } from "@/lib/ticker";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import { Rip3D, type RipCard } from "./rip3d/Rip3D";
@@ -62,6 +63,12 @@ type Active = {
   /** The Card's screen under the rip is the Player's: the page is no longer inert. */
   handedOver?: boolean;
 };
+
+/**
+ * How long after delivery the rip waits to land. Ticket 118: on a phone the router's move to the Card's screen never committed, and
+ * Next's router queues every later move behind one that never commits, so the move cannot be retried through the router.
+ */
+export const LANDING_WAIT_MS = 10_000;
 
 /** The slab of the Card's own screen, once it is drawn with its image loaded: the rip lands on exactly this. */
 const slabOnScreen = (): HTMLImageElement | undefined => {
@@ -149,6 +156,7 @@ function Overlay({
   const quotes = useMarketPrices();
   const line = tickerLine(quotes);
   const [onScreen, setOnScreen] = useState(false);
+  const [cardHref, setCardHref] = useState<string>();
   // The rip covers the window until it is gone: no page change under it is a page transition. A layout effect, so the cover
   // is in place in the step that draws the rip, before a tap can land.
   useLayoutEffect(() => coverPage(), []);
@@ -172,6 +180,24 @@ function Overlay({
     }, 80);
     return () => clearInterval(t);
   }, [active.reveal, onScreen]);
+  // The move to the Card's screen is the router's, and the rip waits for that screen's slab. Neither wait is open-ended: if the
+  // address is still not the Card's LANDING_WAIT_MS after delivery, the move is lost, and the rip says where the Card is and has
+  // the browser load the Card's screen as a page. If the address is the Card's but its slab is not drawn (its picture failed),
+  // the rip lands without it, on the Card's screen under it.
+  const deliveredCard = active.reveal?.card.address;
+  useEffect(() => {
+    if (!deliveredCard) return;
+    const href = cardPath(deliveredCard);
+    const t = setTimeout(() => {
+      if (window.location.pathname === href) setOnScreen(true);
+      else setCardHref(href);
+    }, LANDING_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [deliveredCard]);
+  // The page load starts once the words that say where the Card is have been committed, so they show while it loads.
+  useEffect(() => {
+    if (cardHref) window.location.assign(cardHref);
+  }, [cardHref]);
   const factsSettled = active.facts !== undefined;
   const card: RipCard | undefined =
     active.reveal && onScreen && factsSettled
@@ -193,6 +219,7 @@ function Overlay({
       walletName={active.walletName}
       from={active.from?.rect}
       reducedMotion={reduced}
+      cardHref={cardHref}
       getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
       getTickerText={() => line}
       onHandOver={onHandOver}
