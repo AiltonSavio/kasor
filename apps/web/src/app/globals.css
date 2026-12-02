@@ -8405,6 +8405,45 @@ dialog.story::backdrop {
   margin-left: calc(var(--node) * -0.08);
 }
 
+/* ---- the Predictions and Pack Split stories (ticket 104): each step is a whole scene, as on its accepted cover (C1, C4). The
+   plate stands at the top of the screen behind the head row, and fades into the page at its foot and its sides; the caption
+   and the title sit under it, above Next. ---- */
+.story-scene {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 50%;
+  /* as wide as a phone, and on a short or wide screen as tall as leaves room for the words and Next */
+  height: min(150vw, calc(100dvh - 230px), 900px);
+  aspect-ratio: 2 / 3;
+  transform: translateX(-50%);
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  mask-image:
+    linear-gradient(to bottom, #000 72%, transparent),
+    linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-composite: intersect;
+  animation: content-in var(--dur-base) var(--ease-out);
+}
+
+/* the words sit under the plate, above Next, where the covers have them, rather than in the middle of the screen */
+.story-body.scene {
+  align-content: end;
+  padding-bottom: clamp(12px, calc(100svh - 790px), 48px);
+}
+
+@supports (align-content: safe end) {
+  .story-body.scene {
+    align-content: safe end;
+  }
+}
+
+.g-scene .g-caption {
+  margin: 0 0 6px;
+}
+
 /* the floor under each object: a soft cool glow where the beam lands */
 :is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
   content: "";

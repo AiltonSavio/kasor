@@ -32,6 +32,11 @@ export type SplitScreen = {
   winner?: number;
 };
 
+/** How long a split has to fill before everyone is refunded (the SplitConfig's join window), as every split screen states it. */
+export const FILL_MINUTES = 30;
+/** The split's rule in one line, as the choosing and the filling screens state it. */
+export const SPLIT_RULE = `Bought when every answer is taken. Refunded if not in ${FILL_MINUTES} min.`;
+
 export const shortAddress = (address: string) => `${address.slice(0, 5)}...${address.slice(-4)}`;
 
 export function splitScreen(split: SplitSummary, me: string | undefined, now: number): SplitScreen {

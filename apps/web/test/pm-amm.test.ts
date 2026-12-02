@@ -7,6 +7,7 @@ import {
   fundingRoute,
   MAIN_USDC,
   marketQuote,
+  qaMarketsOn,
 } from "../src/lib/pm/market";
 
 const market = {
@@ -44,6 +45,15 @@ describe("Kasor Prediction", () => {
     expect(eligibleMarket(market, "builder", 43300)).toBe(false);
     // a title with a word a Player never reads is left out, as an event from any other feed is
     expect(eligibleMarket({ ...market, title: "Will the final end in a Draw?" }, "builder", 200)).toBe(false);
+  });
+  it("offers a QA market of ten minutes or more only on devnet with the QA switch on, so a bet and its Claim test within the hour", () => {
+    const qa = { ...market, end: 100 + 15 * 60 };
+    expect(eligibleMarket(qa, "builder", 200)).toBe(false);
+    expect(eligibleMarket(qa, "builder", 200, { qa: true })).toBe(true);
+    expect(eligibleMarket({ ...qa, end: 100 + 9 * 60 }, "builder", 200, { qa: true })).toBe(false);
+    expect(qaMarketsOn("devnet", "on")).toBe(true);
+    expect(qaMarketsOn("devnet", undefined)).toBe(false);
+    expect(qaMarketsOn("mainnet", "on")).toBe(false);
     const quote = marketQuote(market, "yes", 1000000, 200);
     expect(quote.fee).toBe(20000);
     expect(quote.price).toBeCloseTo(0.5);

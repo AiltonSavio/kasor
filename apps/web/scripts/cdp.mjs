@@ -8,6 +8,13 @@ import { join } from "node:path";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Page script that marks every story of How it works as seen, so a check that opens Predictions or Pack Split (each offers
+ * its story the first time, ticket 104) or buys a pack meets the screen, not the story. Run it with `js` or before any page
+ * loads with `Page.addScriptToEvaluateOnNewDocument`.
+ */
+export const STORIES_SEEN = `for (const k of ["card-margin:guide-seen", "card-margin:guide-seen:predictions", "card-margin:guide-seen:split"]) localStorage.setItem(k, "1");`;
+
+/**
  * Starts a headless Chromium with a throwaway profile in the temp folder (`<name>-…`) and resolves once its DevTools answer.
  *
  * The port is one the browser picks itself (`port` 0, the default), read from the `DevToolsActivePort` file it writes into

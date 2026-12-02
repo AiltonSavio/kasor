@@ -28,9 +28,17 @@ export type GuideFigure =
   /** The Buyback Price's seal split into the Loan and what is left. */
   | { kind: "split"; price: string; loan: string; rest: string; fraction: number }
   /** A short timeline of three points. */
-  | { kind: "timeline"; points: [string, string, string] };
+  | { kind: "timeline"; points: [string, string, string] }
+  /**
+   * A whole scene drawn by Astra from the story's accepted cover (ticket 104): the plate fills the top of the screen and fades
+   * into the page, with the caption under it.
+   */
+  | { kind: "scene"; art: string; caption: string };
 
-/** `detail`: the full sentence behind the step's (i), for a rule that must be stated whole somewhere the Player can read it. */
+/**
+ * `detail`: the full sentence behind the step's (i), for a rule that must be stated whole somewhere the Player can read it. It
+ * hangs on the line, or on a scene step's caption (a scene step has no line).
+ */
 export type GuideStep = { title: string; line?: string; detail?: string; figure: GuideFigure };
 
 const PACK_PRICE = 50;
