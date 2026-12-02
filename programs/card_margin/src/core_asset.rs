@@ -1,5 +1,5 @@
 //! Reading and moving Metaplex Core assets without the `mpl-core` crate.
-use crate::errors::CardMarginError;
+use crate::errors::{check_keys_eq, CardMarginError};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program::{invoke, invoke_signed};
 
@@ -80,7 +80,7 @@ impl<'a> Reader<'a> {
 /// (a marketplace listing adds a freeze delegate and a transfer delegate) and is refused, as is an
 /// external plugin adapter or a freeze that is switched on.
 pub fn read_card(account: &AccountInfo) -> Result<Card> {
-    require_keys_eq!(*account.owner, CORE_PROGRAM, CardMarginError::NotACoreAsset);
+    check_keys_eq!(*account.owner, CORE_PROGRAM, CardMarginError::NotACoreAsset);
     let data = account.try_borrow_data()?;
     decode_card_data(&data).map_err(Into::into)
 }

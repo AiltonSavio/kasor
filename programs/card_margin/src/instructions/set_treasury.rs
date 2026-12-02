@@ -1,4 +1,4 @@
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::events::TreasurySet;
 use crate::state::{Config, CONFIG_SEED};
 use anchor_lang::prelude::*;
@@ -16,12 +16,12 @@ pub struct SetTreasury<'info> {
 /// Treasury already fixed.
 pub fn set_treasury_handler(ctx: Context<SetTreasury>) -> Result<()> {
     let treasury = ctx.accounts.treasury.key();
-    require!(
+    check!(
         treasury != Pubkey::default(),
         CardMarginError::InvalidTreasury
     );
     let config = &mut ctx.accounts.config;
-    require!(
+    check!(
         config.treasury == Pubkey::default(),
         CardMarginError::TreasuryAlreadySet
     );

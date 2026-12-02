@@ -1,4 +1,4 @@
-use crate::errors::CardMarginError;
+use crate::errors::{check, fail, CardMarginError};
 use anchor_lang::prelude::*;
 
 pub const CONFIG_SEED: &[u8] = b"config";
@@ -68,7 +68,7 @@ const _: () = assert!(
 
 /// Draw, Reclaim and Settle accept the versions in `SUPPORTED_VERSIONS` and refuse any other number.
 pub fn require_known_version(version: u8) -> Result<()> {
-    require!(
+    check!(
         is_supported_version(version),
         CardMarginError::UnknownLoanVersion
     );
@@ -121,7 +121,7 @@ impl Limits {
             && self.longest_loan_secs.is_none_or(|secs| {
                 (SHORTEST_LONGEST_LOAN_SECS..=self.max_window_secs).contains(&secs)
             });
-        require!(ok, CardMarginError::SettingOutOfBounds);
+        check!(ok, CardMarginError::SettingOutOfBounds);
         Ok(())
     }
 }
@@ -384,12 +384,12 @@ impl PackSplit {
 
     /// The answer at `index`, refused when the split has no such answer.
     pub fn answer_mut(&mut self, index: u8) -> Result<&mut SplitAnswer> {
-        require!(
+        check!(
             index < self.answer_count,
             crate::errors::CardMarginError::NoSuchAnswer
         );
         self.answers
             .get_mut(index as usize)
-            .ok_or_else(|| error!(crate::errors::CardMarginError::NoSuchAnswer))
+            .ok_or_else(|| fail(crate::errors::CardMarginError::NoSuchAnswer))
     }
 }

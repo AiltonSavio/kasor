@@ -3,7 +3,7 @@
 //! `pay_pack`. The program reads the pack message to check that the pack was asked for by this split, is paid from its
 //! escrow, costs exactly its pot and goes to its Collector Crypt treasury; it pays, and backs the pot from Kasor's
 //! reimbursement pool in the same instruction.
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, fail, CardMarginError};
 use crate::pack_message::{
     parse_pack_message, COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAM, PACK_MEMO_LEN,
 };
@@ -61,7 +61,7 @@ struct Payment {
 /// Reads the whole transaction: only compute budget instructions, then exactly one Ed25519 verification, one Memo and
 /// one `pay_pack` (this one, the last), all at the top level.
 fn read_payment(instructions: &AccountInfo) -> Result<Payment> {
-    require!(
+    check!(
         get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT,
         CardMarginError::NotTopLevel
     );
@@ -73,7 +73,7 @@ fn read_payment(instructions: &AccountInfo) -> Result<Payment> {
         index = index.saturating_add(1);
         ix = at(index).ok_or(CardMarginError::UnexpectedInstruction)?;
     }
-    require_keys_eq!(
+    check_keys_eq!(
         ix.program_id,
         ED25519_PROGRAM,
         CardMarginError::UnexpectedInstruction
@@ -81,19 +81,19 @@ fn read_payment(instructions: &AccountInfo) -> Result<Payment> {
     let (signer, pack_message) = ed25519_signed(&ix.data)?;
     let (signer, pack_message) = (Pubkey::new_from_array(signer), pack_message.to_vec());
     let memo = at(index.saturating_add(1)).ok_or(CardMarginError::UnexpectedInstruction)?;
-    require!(
+    check!(
         memo.program_id == MEMO_PROGRAM && memo.accounts.is_empty(),
         CardMarginError::UnexpectedInstruction
     );
     let pay_index = index.saturating_add(2);
     let pay = at(pay_index).ok_or(CardMarginError::UnexpectedInstruction)?;
-    require!(
+    check!(
         pay.program_id == crate::ID
             && pay.data.get(..8) == Some(crate::instruction::PayPack::DISCRIMINATOR),
         CardMarginError::UnexpectedInstruction
     );
-    require!(pay_index == current, CardMarginError::UnexpectedInstruction);
-    require!(
+    check!(pay_index == current, CardMarginError::UnexpectedInstruction);
+    check!(
         at(pay_index.saturating_add(1)).is_none(),
         CardMarginError::UnexpectedInstruction
     );
@@ -110,51 +110,51 @@ pub fn pay_pack_handler(ctx: Context<PayPack>, expiry: i64) -> Result<()> {
     let split = &ctx.accounts.split;
     let config = &ctx.accounts.split_config;
     // a rotated server key is revoked for every split, open ones included
-    require_keys_eq!(split.server, config.server, CardMarginError::NotSplitServer);
-    require!(
+    check_keys_eq!(split.server, config.server, CardMarginError::NotSplitServer);
+    check!(
         split.state == SplitState::Full,
         CardMarginError::SplitNotFull
     );
-    require!(now <= split.buy_deadline, CardMarginError::BuyClosed);
-    require!(expiry > now, CardMarginError::ReservationExpired);
+    check!(now <= split.buy_deadline, CardMarginError::BuyClosed);
+    check!(expiry > now, CardMarginError::ReservationExpired);
     let in_flight = config
         .in_flight
         .checked_add(split.pot)
         .ok_or(CardMarginError::InFlightCapReached)?;
-    require!(
+    check!(
         in_flight <= config.in_flight_cap,
         CardMarginError::InFlightCapReached
     );
 
     let payment = read_payment(&ctx.accounts.instructions)?;
     let pack = parse_pack_message(&payment.pack_message)?;
-    require!(
+    check!(
         payment.signer == pack.fee_payer && pack.fee_payer == split.cc_fee_payer,
         CardMarginError::NotCcSigned
     );
-    require!(
+    check!(
         pack.requester == split_key && pack.source == ctx.accounts.escrow.key(),
         CardMarginError::PackNotForSplit
     );
-    require_keys_eq!(
+    check_keys_eq!(
         pack.mint,
         ctx.accounts.config.usdc_mint,
         CardMarginError::WrongMint
     );
-    require_keys_eq!(
+    check_keys_eq!(
         pack.destination,
         split.cc_treasury,
         CardMarginError::PackWrongTreasury
     );
-    require!(
+    check!(
         pack.amount == split.pot,
         CardMarginError::PackAmountMismatch
     );
-    require!(payment.memo == pack.memo, CardMarginError::MemoMismatch);
+    check!(payment.memo == pack.memo, CardMarginError::MemoMismatch);
     let memo: [u8; PACK_MEMO_LEN] = pack
         .memo
         .try_into()
-        .map_err(|_| error!(CardMarginError::PackMalformed))?;
+        .map_err(|_| fail(CardMarginError::PackMalformed))?;
 
     let a = &ctx.accounts;
     let pot = split.pot;

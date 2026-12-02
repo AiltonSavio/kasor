@@ -1,6 +1,6 @@
 use crate::core_asset::read_card;
 use crate::engine::{self, DrawRequest, LendParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check_keys_eq, CardMarginError};
 use crate::quote::QuoteArgs;
 use crate::state::{
     Config, Loan, CLAIM_SEED, CONFIG_SEED, CUSTODY_SEED, LOAN_SEED, POOL_SEED, STANDARD_CORE,
@@ -92,12 +92,12 @@ pub fn draw_handler(
     engine::precheck_draw(config, &a.loan, &request)?;
 
     let card = read_card(&a.card)?;
-    require_keys_eq!(
+    check_keys_eq!(
         card.owner,
         a.custody.key(),
         CardMarginError::CardNotInCustody
     );
-    require_keys_eq!(
+    check_keys_eq!(
         card.collection,
         a.collection.key(),
         CardMarginError::CollectionMismatch

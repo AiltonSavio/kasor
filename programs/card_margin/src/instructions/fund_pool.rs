@@ -1,4 +1,4 @@
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::state::{Config, CONFIG_SEED};
 use crate::tokens;
 use anchor_lang::prelude::*;
@@ -24,7 +24,7 @@ pub struct FundPool<'info> {
 }
 
 pub fn fund_pool_handler(ctx: Context<FundPool>, amount: u64) -> Result<()> {
-    require!(amount > 0, CardMarginError::ZeroAmount);
+    check!(amount > 0, CardMarginError::ZeroAmount);
     let a = &ctx.accounts;
     tokens::transfer_checked(
         CpiContext::new(

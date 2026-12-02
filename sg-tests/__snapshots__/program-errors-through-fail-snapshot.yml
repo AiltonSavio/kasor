@@ -1,0 +1,170 @@
+id: program-errors-through-fail
+snapshots:
+  "fn f() -> Error { error!(CardMarginError::PackMalformed) }":
+    labels:
+    - source: error!(CardMarginError::PackMalformed)
+      style: primary
+      start: 18
+      end: 56
+    - source: error
+      style: secondary
+      start: 18
+      end: 23
+  "fn f() -> Result<()> { err!(CardMarginError::PackMalformed) }":
+    labels:
+    - source: err!(CardMarginError::PackMalformed)
+      style: primary
+      start: 23
+      end: 59
+    - source: err
+      style: secondary
+      start: 23
+      end: 26
+  "fn f() -> Vec<Error> { vec![error!(CardMarginError::PackMalformed)] }":
+    labels:
+    - source: error
+      style: primary
+      start: 28
+      end: 33
+    - source: "[error!(CardMarginError::PackMalformed)]"
+      style: secondary
+      start: 27
+      end: 67
+    - source: "!"
+      style: secondary
+      start: 33
+      end: 34
+  "fn f() { msg!(\"{:?}\", err!(CardMarginError::PackMalformed)); }":
+    labels:
+    - source: err
+      style: primary
+      start: 22
+      end: 25
+    - source: ("{:?}", err!(CardMarginError::PackMalformed))
+      style: secondary
+      start: 13
+      end: 59
+    - source: "!"
+      style: secondary
+      start: 25
+      end: 26
+  "fn f(a: Pubkey, b: Pubkey) -> Result<()> { require_keys_eq!(a, b, CardMarginError::NotAdmin); Ok(()) }":
+    labels:
+    - source: require_keys_eq!(a, b, CardMarginError::NotAdmin)
+      style: primary
+      start: 43
+      end: 92
+    - source: require_keys_eq
+      style: secondary
+      start: 43
+      end: 58
+  "fn f(a: Pubkey, b: Pubkey) -> Result<()> { require_keys_neq!(a, b); Ok(()) }":
+    labels:
+    - source: require_keys_neq!(a, b)
+      style: primary
+      start: 43
+      end: 66
+    - source: require_keys_neq
+      style: secondary
+      start: 43
+      end: 59
+  "fn f(a: u64, b: u64) -> Result<()> { require_gte!(a, b, CardMarginError::AboveLoanCap); Ok(()) }":
+    labels:
+    - source: require_gte!(a, b, CardMarginError::AboveLoanCap)
+      style: primary
+      start: 37
+      end: 86
+    - source: require_gte
+      style: secondary
+      start: 37
+      end: 48
+  "fn f(x: bool) -> Result<()> { anchor_lang:: require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+    labels:
+    - source: "anchor_lang:: require!(x, CardMarginError::ZeroAmount)"
+      style: primary
+      start: 30
+      end: 84
+    - source: require
+      style: secondary
+      start: 44
+      end: 51
+    - source: "anchor_lang:: require"
+      style: secondary
+      start: 30
+      end: 51
+  "fn f(x: bool) -> Result<()> { anchor_lang::require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+    labels:
+    - source: anchor_lang::require!(x, CardMarginError::ZeroAmount)
+      style: primary
+      start: 30
+      end: 83
+    - source: require
+      style: secondary
+      start: 43
+      end: 50
+    - source: anchor_lang::require
+      style: secondary
+      start: 30
+      end: 50
+  "fn f(x: bool) -> Result<()> { r#require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+    labels:
+    - source: r#require!(x, CardMarginError::ZeroAmount)
+      style: primary
+      start: 30
+      end: 72
+    - source: r#require
+      style: secondary
+      start: 30
+      end: 39
+  "fn f(x: bool) -> Result<()> { require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+    labels:
+    - source: require!(x, CardMarginError::ZeroAmount)
+      style: primary
+      start: 30
+      end: 70
+    - source: require
+      style: secondary
+      start: 30
+      end: 37
+  "mod checks { fn f(ok: bool) -> Result<()> { require!(ok, E::ZeroAmount); Ok(()) } }":
+    labels:
+    - source: require!(ok, E::ZeroAmount)
+      style: primary
+      start: 44
+      end: 71
+    - source: require
+      style: secondary
+      start: 44
+      end: 51
+  "use anchor_lang::require as guard;":
+    labels:
+    - source: anchor_lang::require as guard
+      style: primary
+      start: 4
+      end: 33
+    - source: use anchor_lang::require as guard;
+      style: secondary
+      start: 0
+      end: 34
+    - source: require
+      style: secondary
+      start: 17
+      end: 24
+    - source: anchor_lang::require
+      style: secondary
+      start: 4
+      end: 24
+  "use anchor_lang::{prelude::*, err as fail_now};":
+    labels:
+    - source: err as fail_now
+      style: primary
+      start: 30
+      end: 45
+    - source: use anchor_lang::{prelude::*, err as fail_now};
+      style: secondary
+      start: 0
+      end: 47
+    - source: err
+      style: secondary
+      start: 30
+      end: 33

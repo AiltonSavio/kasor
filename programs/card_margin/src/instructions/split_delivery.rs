@@ -4,7 +4,7 @@
 //! split's reserve; a Card that arrives after that goes to Kasor's Treasury. A finished split closes, its rent to the opener.
 use crate::core_asset::{read_card, Transfer, CORE_PROGRAM};
 use crate::engine::verify_quote;
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, CardMarginError};
 use crate::quote::QuoteArgs;
 use crate::state::{
     Config, PackSplit, SplitConfig, SplitState, CONFIG_SEED, PACK_SPLIT_SEED, QUESTION_VALUE,
@@ -118,31 +118,31 @@ pub fn confirm_delivery_handler(
     let now = Clock::get()?.unix_timestamp;
     let split_key = ctx.accounts.split.key();
     let split = &ctx.accounts.split;
-    require_keys_eq!(
+    check_keys_eq!(
         split.server,
         ctx.accounts.split_config.server,
         CardMarginError::NotSplitServer
     );
-    require!(
+    check!(
         split.state == SplitState::Paid,
         CardMarginError::SplitNotPaid
     );
-    require!(now <= split.decide_deadline, CardMarginError::DecideClosed);
-    require!(answer < split.answer_count, CardMarginError::NoSuchAnswer);
+    check!(now <= split.decide_deadline, CardMarginError::DecideClosed);
+    check!(answer < split.answer_count, CardMarginError::NoSuchAnswer);
     let holder = split
         .answers
         .get(usize::from(answer))
         .map(|a| a.holder)
         .ok_or(CardMarginError::NoSuchAnswer)?;
-    require_keys_eq!(
+    check_keys_eq!(
         holder,
         ctx.accounts.winner.key(),
         CardMarginError::NotTheHolder
     );
 
     let card = read_card(&ctx.accounts.card)?;
-    require_keys_eq!(card.owner, split_key, CardMarginError::CardNotHeldBySplit);
-    require_keys_eq!(
+    check_keys_eq!(card.owner, split_key, CardMarginError::CardNotHeldBySplit);
+    check_keys_eq!(
         card.collection,
         ctx.accounts.collection.key(),
         CardMarginError::CollectionMismatch
@@ -150,7 +150,7 @@ pub fn confirm_delivery_handler(
 
     if split.question_kind == QUESTION_VALUE {
         let quote = quote.ok_or(CardMarginError::QuoteRequired)?;
-        require!(quote.expires_at > now, CardMarginError::QuoteExpired);
+        check!(quote.expires_at > now, CardMarginError::QuoteExpired);
         verify_quote(
             &ctx.accounts.config,
             &ctx.accounts.cc_policy,
@@ -160,7 +160,7 @@ pub fn confirm_delivery_handler(
             &ctx.accounts.card.key(),
             &quote,
         )?;
-        require!(
+        check!(
             price_in_answer(split, answer, quote.price),
             CardMarginError::AnswerOutOfRange
         );
@@ -241,21 +241,21 @@ pub struct ReimburseStake<'info> {
 pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let split = &ctx.accounts.split;
-    require!(
+    check!(
         split.state == SplitState::Paid && now > split.decide_deadline,
         CardMarginError::ReimburseNotOpen
     );
     let slot = *ctx.accounts.split.answer_mut(answer)?;
-    require!(
+    check!(
         slot.holder != Pubkey::default(),
         CardMarginError::AnswerNotHeld
     );
-    require_keys_eq!(
+    check_keys_eq!(
         slot.holder,
         ctx.accounts.holder.key(),
         CardMarginError::NotTheHolder
     );
-    require!(!slot.refunded, CardMarginError::AlreadyRefunded);
+    check!(!slot.refunded, CardMarginError::AlreadyRefunded);
     ctx.accounts.split.answer_mut(answer)?.refunded = true;
     let a = &ctx.accounts;
     move_usdc(
@@ -342,13 +342,13 @@ pub struct ReleaseLateCard<'info> {
 /// split holds may go, so a stray Card sent there first cannot block the pack's own.
 pub fn release_late_card_handler(ctx: Context<ReleaseLateCard>) -> Result<()> {
     let split = &ctx.accounts.split;
-    require!(
+    check!(
         split.state == SplitState::Reimbursed,
         CardMarginError::NoLateCard
     );
     let card = read_card(&ctx.accounts.card)?;
-    require_keys_eq!(card.owner, split.key(), CardMarginError::CardNotHeldBySplit);
-    require_keys_eq!(
+    check_keys_eq!(card.owner, split.key(), CardMarginError::CardNotHeldBySplit);
+    check_keys_eq!(
         card.collection,
         ctx.accounts.collection.key(),
         CardMarginError::CollectionMismatch
@@ -409,7 +409,7 @@ pub fn close_split_handler(ctx: Context<CloseSplit>) -> Result<()> {
         SplitState::Cancelled | SplitState::Refunding => all_refunded,
         _ => false,
     };
-    require!(done, CardMarginError::SplitNotClosable);
+    check!(done, CardMarginError::SplitNotClosable);
     let a = &ctx.accounts;
     if a.escrow.amount > 0 {
         move_usdc(

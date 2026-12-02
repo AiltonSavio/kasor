@@ -1,4 +1,4 @@
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::state::{Config, CONFIG_SEED, POOL_SEED};
 use crate::tokens;
 use anchor_lang::prelude::*;
@@ -27,7 +27,7 @@ pub struct WithdrawPool<'info> {
 }
 
 pub fn withdraw_pool_handler(ctx: Context<WithdrawPool>, amount: u64) -> Result<()> {
-    require!(amount > 0, CardMarginError::ZeroAmount);
+    check!(amount > 0, CardMarginError::ZeroAmount);
     let a = &ctx.accounts;
     let seeds: &[&[u8]] = &[POOL_SEED, &[a.config.pool_bump]];
     tokens::transfer_checked(

@@ -1,7 +1,7 @@
 //! A Pack Split before its pack is bought (ticket 77, ADRs 0006 and 0007): the settings, opening a split at the prices
 //! Kasor's server approved, joining it, the opener cancelling while alone, and each stake's refund when the split cannot
 //! go ahead.
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, fail, CardMarginError};
 use crate::state::{
     Config, PackSplit, SplitAnswer, SplitConfig, SplitSettings, SplitState, SplitTerms,
     CONFIG_SEED, MAX_SPLIT_ANSWERS, PACK_SPLIT_SEED, QUESTION_ATTESTED, QUESTION_VALUE,
@@ -39,9 +39,9 @@ pub fn init_split_config_handler(
     ctx: Context<InitSplitConfig>,
     settings: SplitSettings,
 ) -> Result<()> {
-    require!(settings.in_bounds(), CardMarginError::SettingOutOfBounds);
+    check!(settings.in_bounds(), CardMarginError::SettingOutOfBounds);
     // a late Card goes to the Treasury, so splits start only once it is set
-    require!(
+    check!(
         ctx.accounts.config.treasury != Pubkey::default(),
         CardMarginError::TreasuryNotSet
     );
@@ -80,7 +80,7 @@ pub fn set_split_config_handler(
     settings: SplitSettings,
     paused: bool,
 ) -> Result<()> {
-    require!(settings.in_bounds(), CardMarginError::SettingOutOfBounds);
+    check!(settings.in_bounds(), CardMarginError::SettingOutOfBounds);
     let c = &mut ctx.accounts.split_config;
     c.apply(&settings);
     c.paused = paused;
@@ -144,29 +144,29 @@ pub fn open_split_handler(
     answer: u8,
 ) -> Result<()> {
     let config = &ctx.accounts.split_config;
-    require!(!config.paused, CardMarginError::Paused);
-    require!(
+    check!(!config.paused, CardMarginError::Paused);
+    check!(
         split_id == config.next_split_id,
         CardMarginError::WrongSplitId
     );
-    require!(
+    check!(
         (2..=MAX_SPLIT_ANSWERS).contains(&prices.len()),
         CardMarginError::AnswerCountOutOfBounds
     );
-    require!(prices.iter().all(|p| *p > 0), CardMarginError::ZeroAmount);
+    check!(prices.iter().all(|p| *p > 0), CardMarginError::ZeroAmount);
     let pot = prices
         .iter()
         .try_fold(0u64, |sum, p| sum.checked_add(*p))
         .ok_or(CardMarginError::PotAboveMax)?;
-    require!(
+    check!(
         pot <= config.max_pot && pot <= config.in_flight_cap,
         CardMarginError::PotAboveMax
     );
-    require!(
+    check!(
         (answer as usize) < prices.len(),
         CardMarginError::NoSuchAnswer
     );
-    require!(
+    check!(
         (1..=10_000).contains(&terms.buyback_bps),
         CardMarginError::SettingOutOfBounds
     );
@@ -175,12 +175,12 @@ pub fn open_split_handler(
         QUESTION_VALUE => {
             let bounds = terms.bounds.iter().take(prices.len());
             let rising = bounds.clone().zip(bounds.skip(1)).all(|(a, b)| a < b);
-            require!(
+            check!(
                 terms.bounds.first() == Some(&0) && rising,
                 CardMarginError::BadBounds
             );
         }
-        _ => return err!(CardMarginError::SettingOutOfBounds),
+        _ => return Err(fail(CardMarginError::SettingOutOfBounds)),
     }
 
     let now = Clock::get()?.unix_timestamp;
@@ -197,7 +197,7 @@ pub fn open_split_handler(
     split.bounds = terms.bounds;
     split.pot = pot;
     split.answer_count =
-        u8::try_from(prices.len()).map_err(|_| error!(CardMarginError::AnswerCountOutOfBounds))?;
+        u8::try_from(prices.len()).map_err(|_| fail(CardMarginError::AnswerCountOutOfBounds))?;
     for (slot, price) in split.answers.iter_mut().zip(&prices) {
         *slot = SplitAnswer {
             price: *price,
@@ -268,9 +268,9 @@ pub struct JoinSplit<'info> {
 }
 
 pub fn join_split_handler(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Result<()> {
-    require!(!ctx.accounts.split_config.paused, CardMarginError::Paused);
+    check!(!ctx.accounts.split_config.paused, CardMarginError::Paused);
     // the pack could not be bought after a rotation, so nobody else is let in
-    require_keys_eq!(
+    check_keys_eq!(
         ctx.accounts.split.server,
         ctx.accounts.split_config.server,
         CardMarginError::NotSplitServer
@@ -278,21 +278,21 @@ pub fn join_split_handler(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Re
     let now = Clock::get()?.unix_timestamp;
     let player = ctx.accounts.player.key();
     let split = &mut ctx.accounts.split;
-    require!(
+    check!(
         split.state == SplitState::Open && now <= split.join_deadline,
         CardMarginError::JoinClosed
     );
-    require!(answer < split.answer_count, CardMarginError::NoSuchAnswer);
+    check!(answer < split.answer_count, CardMarginError::NoSuchAnswer);
     let slot = *split.answer_mut(answer)?;
-    require!(
+    check!(
         slot.holder == Pubkey::default(),
         CardMarginError::AnswerTaken
     );
-    require!(
+    check!(
         split.held().all(|a| a.holder != player),
         CardMarginError::AlreadyHoldsAnswer
     );
-    require!(price == slot.price, CardMarginError::PriceMismatch);
+    check!(price == slot.price, CardMarginError::PriceMismatch);
     split.answer_mut(answer)?.holder = player;
     if split.held().count() == split.answer_count as usize {
         split.state = SplitState::Full;
@@ -331,7 +331,7 @@ pub struct CancelSplit<'info> {
 
 pub fn cancel_split_handler(ctx: Context<CancelSplit>) -> Result<()> {
     let split = &ctx.accounts.split;
-    require!(
+    check!(
         split.state == SplitState::Open && split.held().count() == 1,
         CardMarginError::SplitNotCancellable
     );
@@ -341,7 +341,7 @@ pub fn cancel_split_handler(ctx: Context<CancelSplit>) -> Result<()> {
         .take(split.answer_count as usize)
         .position(|a| a.holder == split.opener)
         .ok_or(CardMarginError::SplitNotCancellable)?;
-    let index = u8::try_from(index).map_err(|_| error!(CardMarginError::SplitNotCancellable))?;
+    let index = u8::try_from(index).map_err(|_| fail(CardMarginError::SplitNotCancellable))?;
     let split = &mut ctx.accounts.split;
     let price = {
         let slot = split.answer_mut(index)?;
@@ -383,18 +383,18 @@ pub fn refund_stake_handler(ctx: Context<RefundStake>, answer: u8) -> Result<()>
         SplitState::Refunding => true,
         _ => false,
     };
-    require!(open, CardMarginError::RefundNotOpen);
-    require!(answer < split.answer_count, CardMarginError::NoSuchAnswer);
+    check!(open, CardMarginError::RefundNotOpen);
+    check!(answer < split.answer_count, CardMarginError::NoSuchAnswer);
     let slot = *ctx.accounts.split.answer_mut(answer)?;
-    require!(
+    check!(
         slot.holder != Pubkey::default(),
         CardMarginError::AnswerNotHeld
     );
-    require!(
+    check!(
         slot.holder == ctx.accounts.holder.key(),
         CardMarginError::NotTheHolder
     );
-    require!(!slot.refunded, CardMarginError::AlreadyRefunded);
+    check!(!slot.refunded, CardMarginError::AlreadyRefunded);
     let split = &mut ctx.accounts.split;
     split.answer_mut(answer)?.refunded = true;
     split.state = SplitState::Refunding;

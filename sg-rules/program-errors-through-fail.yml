@@ -1,0 +1,59 @@
+id: program-errors-through-fail
+language: rust
+severity: error
+files:
+  - programs/card_margin/src/**/*.rs
+message: >-
+  The program builds its errors in one place, `crate::errors`: Anchor's `require!`,
+  `require_keys_eq!`, `error!` and `err!` write the error out at every call, 135 to 160
+  bytes of program each. Use `check!`, `check_keys_eq!`, `fail(code)` or `Err(fail(code))`,
+  which log the same error, file and line. For `require_eq!`, `require_neq!`,
+  `require_keys_neq!`, `require_gt!` or `require_gte!`, add a builder to `errors.rs` with a
+  test against Anchor's first, as `check!` has. Only a `tests` module may use Anchor's.
+utils:
+  # An identifier naming one of Anchor's error macros, `r#require` included.
+  anchor-error-macro:
+    kind: identifier
+    regex: "^(r#)?(require|require_eq|require_neq|require_keys_eq|require_keys_neq|require_gt|require_gte|error|err)$"
+  # That identifier, alone or as the last segment of a path (`anchor_lang::require`).
+  names-anchor-error-macro:
+    any:
+      - matches: anchor-error-macro
+      - kind: scoped_identifier
+        has:
+          field: name
+          matches: anchor-error-macro
+rule:
+  all:
+    - any:
+        # A call: `require!(..)`, `anchor_lang::require!(..)`, `r#require!(..)`.
+        - kind: macro_invocation
+          has:
+            field: macro
+            matches: names-anchor-error-macro
+        # A call inside another macro's arguments, which tree-sitter keeps as tokens: `vec![error!(..)]`.
+        - matches: anchor-error-macro
+          inside:
+            kind: token_tree
+          precedes:
+            regex: "^!$"
+        # One of them imported from Anchor under another name: `use anchor_lang::require as guard;`. `error` is left
+        # out: `anchor_lang::error` is also a module, and its alias is fine.
+        - kind: use_as_clause
+          has:
+            field: path
+            matches: names-anchor-error-macro
+            not:
+              regex: "(^|::)\\s*(r#)?error$"
+          inside:
+            kind: use_declaration
+            regex: "^use\\s+(::)?\\s*anchor_lang\\b"
+            stopBy: end
+    # The builders' tests in errors.rs run Anchor's macros beside ours.
+    - not:
+        inside:
+          kind: mod_item
+          has:
+            field: name
+            regex: "^tests$"
+          stopBy: end

@@ -1,4 +1,4 @@
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::events::Claimed;
 use crate::state::{Config, CLAIM_SEED, CONFIG_SEED};
 use crate::tokens;
@@ -34,7 +34,7 @@ pub struct Claim<'info> {
 pub fn claim_handler(ctx: Context<Claim>) -> Result<()> {
     let a = &ctx.accounts;
     let amount = a.claim_token.amount;
-    require!(amount > 0, CardMarginError::NothingToClaim);
+    check!(amount > 0, CardMarginError::NothingToClaim);
     let player = a.player.key();
     let bump = ctx.bumps.claim_authority;
     let seeds: &[&[u8]] = &[CLAIM_SEED, player.as_ref(), &[bump]];

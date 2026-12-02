@@ -1,5 +1,5 @@
 use crate::engine::{self, RepayParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::events::Reclaimed;
 use crate::pnft_asset::{
     close_custody_token, read_named_rule_set, require_exit_rule_set, require_held_by,
@@ -81,7 +81,7 @@ pub fn reclaim_pnft_handler(ctx: Context<ReclaimPnft>, expected_loan_number: u64
     engine::require_standard(&ctx.accounts.loan, STANDARD_PNFT)?;
     require_plain_wallet(&ctx.accounts.payer)?;
     require_known_version(ctx.accounts.loan.version)?;
-    require!(
+    check!(
         ctx.accounts.loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );

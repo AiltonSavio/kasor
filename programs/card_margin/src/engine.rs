@@ -3,7 +3,7 @@
 //! instruction's `Context`, so a Core instruction and its pNFT twin call the same code and add only their own asset
 //! reads and asset transfers. The order of the checks inside each function is the order the instructions had before
 //! they were split, and the tests that pin that order (`order_*` cases) must keep passing.
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, fail, CardMarginError};
 use crate::events::{Forfeited, Settled};
 use crate::quote::{
     parse_ed25519_data, policy_signer, quote_digest, QuoteArgs, ED25519_PROGRAM, MEMO_MAX_LEN,
@@ -64,7 +64,7 @@ pub fn open_loan(
 
 /// Each entry point serves one standard of Card; a Loan of any other standard, known or not, is refused first.
 pub fn require_standard(loan: &Loan, standard: u8) -> Result<()> {
-    require!(
+    check!(
         loan.standard == standard,
         CardMarginError::WrongCardStandard
     );
@@ -86,21 +86,21 @@ pub struct DrawRequest {
 /// The first checks of a Draw, before the asset is read: the Loan number, the terms version, the Loan's version, paused,
 /// the Treasury, and that the Loan is only Deposited.
 pub fn precheck_draw(config: &Config, loan: &Loan, request: &DrawRequest) -> Result<()> {
-    require!(
+    check!(
         loan.loan_number == request.expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );
-    require!(
+    check!(
         request.terms_version == LOAN_VERSION,
         CardMarginError::WrongTermsVersion
     );
     require_known_version(loan.version)?;
-    require!(!config.paused, CardMarginError::Paused);
-    require!(
+    check!(!config.paused, CardMarginError::Paused);
+    check!(
         config.treasury != Pubkey::default(),
         CardMarginError::TreasuryNotSet
     );
-    require!(
+    check!(
         loan.state == LoanState::Deposited,
         CardMarginError::LoanAlreadyDrawn
     );
@@ -120,22 +120,22 @@ pub fn verify_quote(
 ) -> Result<()> {
     let signer = policy_signer(cc_policy, &config.cc_program)?;
     let verification = load_instruction_at_checked(ed25519_ix_index as usize, instructions)?;
-    require_keys_eq!(
+    check_keys_eq!(
         verification.program_id,
         ED25519_PROGRAM,
         CardMarginError::NotAnEd25519Instruction
     );
     let verified = parse_ed25519_data(&verification.data)?;
-    require!(
+    check!(
         verified.public_key == signer,
         CardMarginError::QuoteSignerMismatch
     );
-    require!(
+    check!(
         quote.memo.len() <= MEMO_MAX_LEN,
         CardMarginError::MemoTooLong
     );
     let digest = quote_digest(&config.cc_program, custody, card, &config.usdc_mint, quote);
-    require!(
+    check!(
         verified.message == digest,
         CardMarginError::QuoteMessageMismatch
     );
@@ -154,13 +154,13 @@ pub struct DrawPlan {
 /// `min_deadline`, the draw, share and loan limits, the total cap (open plus forfeited principal) and the fee ceiling.
 pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> Result<DrawPlan> {
     let now = Clock::get()?.unix_timestamp;
-    require!(quote.expires_at > now, CardMarginError::QuoteExpired);
+    check!(quote.expires_at > now, CardMarginError::QuoteExpired);
 
     let limits = &config.limits;
     let latest_window_end = now
         .checked_add(limits.max_window_secs)
         .ok_or(CardMarginError::WindowEndOutOfBounds)?;
-    require!(
+    check!(
         request.window_end > now && request.window_end <= latest_window_end,
         CardMarginError::WindowEndOutOfBounds
     );
@@ -168,7 +168,7 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
         .window_end
         .checked_sub(limits.window_buffer_secs)
         .ok_or(CardMarginError::TooLittleTimeLeft)?;
-    require!(
+    check!(
         window_deadline
             .checked_sub(now)
             .is_some_and(|left| left >= limits.min_time_left_secs),
@@ -182,21 +182,21 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
         None => window_deadline,
     };
 
-    require!(
+    check!(
         deadline >= request.min_deadline,
         CardMarginError::DeadlineBelowMin
     );
 
-    require!(
+    check!(
         request.principal >= limits.min_draw,
         CardMarginError::BelowSmallestDraw
     );
     let share_limit = share_of(quote.price, limits.max_draw_bps);
-    require!(
+    check!(
         u128::from(request.principal) <= share_limit,
         CardMarginError::AboveShareLimit
     );
-    require!(
+    check!(
         request.principal <= limits.max_loan,
         CardMarginError::AboveLoanCap
     );
@@ -205,7 +205,7 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
         .checked_add(request.principal)
         .ok_or(CardMarginError::AboveTotalCap)?;
     // Forfeited principal counts against the cap until the admin pays it back; only the open principal is stored.
-    require!(
+    check!(
         outstanding
             .checked_add(config.forfeited_unpaid)
             .is_some_and(|total| total <= limits.max_outstanding),
@@ -213,7 +213,7 @@ pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> R
     );
     let fee = u64::try_from(share_of_rounded_up(request.principal, limits.fee_bps))
         .map_err(|_| CardMarginError::AboveLoanCap)?;
-    require!(fee <= request.max_fee, CardMarginError::FeeAboveMax);
+    check!(fee <= request.max_fee, CardMarginError::FeeAboveMax);
     Ok(DrawPlan {
         fee,
         deadline,
@@ -300,7 +300,7 @@ pub struct RepayParts<'a, 'info> {
 
 /// The Player pays principal plus fee into the Pool and the open total falls by the principal; returns what was paid.
 pub fn repay(config: &mut Config, loan: &Loan, p: &RepayParts) -> Result<u64> {
-    require_keys_eq!(
+    check_keys_eq!(
         p.usdc_mint.key(),
         config.usdc_mint,
         CardMarginError::WrongMint
@@ -308,12 +308,12 @@ pub fn repay(config: &mut Config, loan: &Loan, p: &RepayParts) -> Result<u64> {
     let pool_authority =
         Pubkey::create_program_address(&[POOL_SEED, &[config.pool_bump]], &crate::ID)
             .map_err(|_| CardMarginError::WrongPoolToken)?;
-    require_keys_eq!(
+    check_keys_eq!(
         p.pool_token.key(),
         get_associated_token_address(&pool_authority, &config.usdc_mint),
         CardMarginError::WrongPoolToken
     );
-    require!(
+    check!(
         p.player_token.mint == config.usdc_mint && p.player_token.owner == p.player.key(),
         CardMarginError::WrongPlayerToken
     );
@@ -358,12 +358,12 @@ pub fn check_settle(
     destination_owner: &Pubkey,
     quote: &QuoteArgs,
 ) -> Result<SettleCheck> {
-    require!(
+    check!(
         loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );
     require_known_version(loan.version)?;
-    require!(
+    check!(
         loan.state == LoanState::Drawn,
         CardMarginError::LoanNotDrawn
     );
@@ -381,7 +381,7 @@ pub fn check_settle(
         debt,
         loan.floor,
     )?;
-    require_keys_eq!(
+    check_keys_eq!(
         *destination_owner,
         quote.destination_owner,
         CardMarginError::WrongDestination
@@ -504,7 +504,7 @@ fn player_side<'info>(
             .ok_or(CardMarginError::PlayerDestinationMissing)?;
         let view =
             read_token_account(destination).ok_or(CardMarginError::WrongPlayerDestination)?;
-        require!(
+        check!(
             view.mint == config.usdc_mint
                 && view.owner == loan.player
                 && destination.key() != p.custody_token.key(),
@@ -513,7 +513,7 @@ fn player_side<'info>(
         Ok(destination.clone())
     } else {
         let view = read_token_account(&p.claim_token).ok_or(CardMarginError::WrongClaimToken)?;
-        require!(
+        check!(
             view.mint == config.usdc_mint && view.owner == claim_authority(&loan.player).0,
             CardMarginError::WrongClaimToken
         );
@@ -601,28 +601,28 @@ fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) ->
 /// Forfeiture's eligibility, in order: the Loan number, that the Loan is Drawn, its version (only the forfeitable one),
 /// that a Treasury is set, and that the opening time has come.
 pub fn check_forfeit(config: &Config, loan: &Loan, expected_loan_number: u64) -> Result<()> {
-    require!(
+    check!(
         loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );
-    require!(
+    check!(
         loan.state == LoanState::Drawn,
         CardMarginError::LoanNotDrawn
     );
     match loan.version {
         VERSION_WITH_FORFEIT => {}
-        VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion3),
-        _ => return err!(CardMarginError::UnknownLoanVersion),
+        VERSION_WITHOUT_FORFEIT => return Err(fail(CardMarginError::ForfeitNeedsVersion3)),
+        _ => return Err(fail(CardMarginError::UnknownLoanVersion)),
     }
     // `draw` refuses while the Treasury is unset, so a Drawn version 3 Loan implies one; checked here too, because the
     // `address` constraint on the treasury account would otherwise accept the all-zero address as the recipient.
-    require!(
+    check!(
         config.treasury != Pubkey::default(),
         CardMarginError::TreasuryNotSet
     );
     let start = forfeit_start(loan.window_end, loan.drawn_at)?;
     let now = Clock::get()?.unix_timestamp;
-    require!(now >= start, CardMarginError::ForfeitNotOpen);
+    check!(now >= start, CardMarginError::ForfeitNotOpen);
     Ok(())
 }
 
@@ -662,7 +662,7 @@ pub fn sweep_receipt(
     let Some(view) = read_token_account(&p.custody_token) else {
         return Ok((0, 0));
     };
-    require!(
+    check!(
         view.mint == config.usdc_mint && view.owner == p.custody.key(),
         CardMarginError::WrongCustodyToken
     );

@@ -1,5 +1,5 @@
 use crate::engine::{self, DrawRequest, LendParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::pnft_asset::{
     require_allowed_rule_set, require_clean_record, require_held_by, require_plain_wallet,
     verify_pnft_metadata,
@@ -87,7 +87,7 @@ pub fn draw_pnft_handler(
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
     // The pNFT Settle refuses a longer memo: nothing is lent against a sale price that could not be used.
-    require!(
+    check!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
         CardMarginError::MemoTooLong
     );
