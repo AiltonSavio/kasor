@@ -1,5 +1,5 @@
 use crate::engine::{self, RepayParts};
-use crate::errors::CardMarginError;
+use crate::errors::{check, CardMarginError};
 use crate::events::Reclaimed;
 use crate::legacy_asset::{
     require_legacy_destination, require_legacy_held_by, require_legacy_metadata_address,
@@ -72,7 +72,7 @@ pub fn reclaim_legacy_handler(
     engine::require_standard(&ctx.accounts.loan, STANDARD_LEGACY)?;
     require_plain_wallet(&ctx.accounts.payer)?;
     require_known_version(ctx.accounts.loan.version)?;
-    require!(
+    check!(
         ctx.accounts.loan.loan_number == expected_loan_number,
         CardMarginError::LoanNumberMismatch
     );

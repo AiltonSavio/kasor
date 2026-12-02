@@ -8,8 +8,8 @@ use crate::state::{
     REIMBURSE_SEED, SPLIT_CONFIG_SEED, SPLIT_RESERVE_SEED, SPLIT_VERSION,
 };
 use anchor_lang::prelude::*;
-use anchor_spl::associated_token::{self, get_associated_token_address, AssociatedToken, Create};
-use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken, Create};
+use anchor_spl::token::{Mint, Token, TokenAccount, TransferChecked};
 
 // ---------------------------------------------------------------- settings
 
@@ -46,7 +46,7 @@ pub fn init_split_config_handler(
         CardMarginError::TreasuryNotSet
     );
     let a = &ctx.accounts;
-    associated_token::create_idempotent(CpiContext::new(
+    crate::tokens::create_idempotent(CpiContext::new(
         a.associated_token_program.to_account_info(),
         Create {
             payer: a.admin.to_account_info(),
@@ -226,7 +226,7 @@ pub fn open_split_handler(
         .ok_or(CardMarginError::WrongSplitId)?;
 
     let a = &ctx.accounts;
-    associated_token::create_idempotent(CpiContext::new(
+    crate::tokens::create_idempotent(CpiContext::new(
         a.associated_token_program.to_account_info(),
         Create {
             payer: a.opener.to_account_info(),
@@ -412,7 +412,7 @@ fn pay_in<'info>(
     authority: &Signer<'info>,
     amount: u64,
 ) -> Result<()> {
-    token::transfer_checked(
+    crate::tokens::transfer_checked(
         CpiContext::new(
             token_program.to_account_info(),
             TransferChecked {
@@ -438,7 +438,7 @@ fn from_escrow<'info>(
 ) -> Result<()> {
     let id = split.split_id.to_le_bytes();
     let seeds: &[&[u8]] = &[PACK_SPLIT_SEED, &id, &[split.bump]];
-    token::transfer_checked(
+    crate::tokens::transfer_checked(
         CpiContext::new_with_signer(
             token_program.to_account_info(),
             TransferChecked {

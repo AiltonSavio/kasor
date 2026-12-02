@@ -117,7 +117,7 @@ describe("a token's verdict for the gap", () => {
     const v = verdictFor(mihao({ safety: "skipped" }));
     expect(v).toMatchObject({
       kind: "cant-pay",
-      reason: "Not checked: only your 10 most valuable tokens are checked at once.",
+      reason: "Not checked: only your 25 most valuable tokens are checked at once.",
     });
   });
 

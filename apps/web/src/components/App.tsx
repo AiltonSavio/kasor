@@ -14,6 +14,7 @@ import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claim";
+import { NETWORK } from "@/lib/config";
 import {
   awaitVerdict,
   describeError,
@@ -47,6 +48,7 @@ import { PackScreen } from "./PackScreen";
 import { useRip } from "./RipProvider";
 import { preloadRip3D } from "./rip3d/Rip3D";
 import { ShareNotice } from "./ShareNotice";
+import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
 import { useWallet } from "./WalletContext";
 
 /** The pack the Player pressed Rip for, as drawn on this screen (the carousel's chosen pack, or the pack's own page). */
@@ -231,22 +233,28 @@ export function App({
     balance,
     leaving,
     starterOnItsWay,
+    swaps: NETWORK === "mainnet",
   });
   // The starter funds are on their way until they show in the balance.
   useEffect(() => {
     if (starterOnItsWay && balance !== undefined && balance > 0n) setStarterFor(undefined);
   }, [starterOnItsWay, balance, setStarterFor]);
 
-  const ripPackNow = async (chosen: Pack) => {
-    if (!wallet) return openConnect();
+  /** Rips `chosen`, paying with the wallet's USDC; answers whether the pack was bought. */
+  const ripPackNow = async (chosen: Pack): Promise<boolean> => {
+    if (!wallet) {
+      openConnect();
+      return false;
+    }
     // a new tap: the watch of an earlier rip must not write its outcome over this one
     const run = ++ripRun.current;
+    tokenPay.forget();
     setError(undefined);
     setRefusal(undefined);
     setOffer(undefined);
     // The first purchase on this device shows the guide first, before any wallet approval; a skip counts as seen.
     // Closing the guide without a step that says so (the X, Escape, a tap beside it, Back) cancels the purchase: nothing is spent.
-    if ((await guide.beforePurchase()) === "cancel") return;
+    if ((await guide.beforePurchase()) === "cancel") return false;
     // The chosen pack lifts and the others fade (a moment), then the rip screen takes over with the same pack.
     ripTimingStart();
     setLeaving(true);
@@ -270,7 +278,7 @@ export function App({
       // other wallet to it. The server has it; that wallet's Your Cards shows it.
       if (walletNow.current !== wallet.address) {
         rip.fail();
-        return;
+        return false;
       }
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
@@ -279,6 +287,7 @@ export function App({
       // The rip covers the window and lands on the Card's screen itself: the move there is a plain navigation, never a page
       // transition, which would cross-fade and shift the rip.
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
+      return true;
     } catch (e) {
       rip.fail();
       if (e instanceof CcError && e.refusal) {
@@ -305,9 +314,24 @@ export function App({
           });
         }
       }
+      return false;
     } finally {
       refreshPurchases(wallet.address);
     }
+  };
+
+  // Short of USDC on mainnet: the Player swaps a token they hold into it (the first approval), then rips (the second).
+  const swapFor = useRef<Pack>(undefined);
+  const tokenPay = useTokenPay({
+    purpose: "pack",
+    wallet,
+    rip: async () => (swapFor.current ? ripPackNow(swapFor.current) : false),
+  });
+  const payWithToken = async (chosen: Pack) => {
+    // The first purchase's guide comes before the first approval, which is now the swap's.
+    if ((await guide.beforePurchase()) === "cancel") return;
+    swapFor.current = chosen;
+    tokenPay.show(BigInt(chosen.price) * 1_000_000n);
   };
 
   // A payment in flight or a paid pack not yet opened, as the server knows it: Rip waits for it on every tab and device.
@@ -316,10 +340,18 @@ export function App({
   const rip = {
     label: action.label,
     disabled: action.disabled || pending !== undefined,
-    onRip: ripPackNow,
+    onRip: (chosen: Pack) => void (action.offer ? payWithToken(chosen) : ripPackNow(chosen)),
+    footnote:
+      !message.error && !message.hint && !pending && action.offer && balance !== undefined ? (
+        <AnyTokenLine held={balance} />
+      ) : undefined,
     hint: message.hint ? (
       <p className="muted pack-hint" aria-live="polite">
         {message.hint}
+      </p>
+    ) : tokenPay.swappedOnly && !pending && !action.offer ? (
+      <p className="muted pack-hint" aria-live="polite">
+        Your swap went through, so the USDC is in your wallet. Rip pays with it.
       </p>
     ) : !message.error && !pending && action.note === "short" && pack ? (
       <p className="muted pack-hint">
@@ -333,12 +365,56 @@ export function App({
     // The pack's own address names the pack; the list only supplies its facts.
     const named = packs?.find((p) => p.code === initialPackCode);
     return (
-      <PackDetailScreen
-        pack={named}
-        loading={packs === undefined && !packsError}
+      <>
+        {tokenPay.sheet}
+        <PackDetailScreen
+          pack={named}
+          loading={packs === undefined && !packsError}
+          rip={rip}
+          error={message.error}
+          refusal={refusal}
+          offer={
+            offer
+              ? {
+                  pack: offer,
+                  onTake: () => {
+                    setError(undefined);
+                    setRefusal(undefined);
+                    setOffer(undefined);
+                    router.push(packPath(offer.code));
+                  },
+                }
+              : undefined
+          }
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {tokenPay.sheet}
+      <PackScreen
+        packs={shown}
+        total={packs?.length ?? 0}
+        chips={chips}
+        chip={chip}
+        onChip={setChip}
+        packsError={packsError}
+        onRetryPacks={() => void loadPacks()}
+        index={index}
+        onIndex={setIndex}
+        onOpen={(opened) => {
+          // the pack that was tapped glides to the pack page's picture
+          const el = document.querySelector<HTMLElement>(".carousel-item .pack-lift.selected .pack-img");
+          runPageTransition(
+            () => router.push(packPath(opened.code)),
+            el ? { hero: { el, name: "pack-art" } } : {},
+          );
+        }}
+        collect={<ShareNotice amount={claimable} expected={shareExpected} />}
         rip={rip}
         error={message.error}
-        refusal={refusal}
         offer={
           offer
             ? {
@@ -347,52 +423,14 @@ export function App({
                   setError(undefined);
                   setRefusal(undefined);
                   setOffer(undefined);
-                  router.push(packPath(offer.code));
+                  chosenByPlayer.current = true;
+                  setSelected(offer.code);
                 },
               }
             : undefined
         }
+        leaving={leaving}
       />
-    );
-  }
-
-  return (
-    <PackScreen
-      packs={shown}
-      total={packs?.length ?? 0}
-      chips={chips}
-      chip={chip}
-      onChip={setChip}
-      packsError={packsError}
-      onRetryPacks={() => void loadPacks()}
-      index={index}
-      onIndex={setIndex}
-      onOpen={(opened) => {
-        // the pack that was tapped glides to the pack page's picture
-        const el = document.querySelector<HTMLElement>(".carousel-item .pack-lift.selected .pack-img");
-        runPageTransition(
-          () => router.push(packPath(opened.code)),
-          el ? { hero: { el, name: "pack-art" } } : {},
-        );
-      }}
-      collect={<ShareNotice amount={claimable} expected={shareExpected} />}
-      rip={rip}
-      error={message.error}
-      offer={
-        offer
-          ? {
-              pack: offer,
-              onTake: () => {
-                setError(undefined);
-                setRefusal(undefined);
-                setOffer(undefined);
-                chosenByPlayer.current = true;
-                setSelected(offer.code);
-              },
-            }
-          : undefined
-      }
-      leaving={leaving}
-    />
+    </>
   );
 }

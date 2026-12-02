@@ -2,7 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { type Flow, type NavItem, navItems, navState, type Tab, tabOf } from "@/lib/navigation";
+import { NETWORK, type Network } from "@/lib/config";
+import { type Flow, type NavItem, navItems, navState, showsDevnetFunds } from "@/lib/navigation";
 
 /** The screen's address, or the real screen's a fixture screen stands in for. */
 function useScreenPath(): string {
@@ -16,9 +17,9 @@ export function useNavItems(): NavItem[] {
   return navItems(useScreenPath());
 }
 
-/** The tab this screen belongs to, or none. */
-export function useTab(): Tab | undefined {
-  return tabOf(useScreenPath());
+/** Whether the screen allows the devnet funding controls. */
+export function useShowsDevnetFunds(): boolean {
+  return showsDevnetFunds(useScreenPath());
 }
 
 export function useBarHidden(): boolean {
@@ -30,7 +31,12 @@ export function useFullScreenFlow(flow: Flow): void {
   useEffect(() => navState.enter(flow), [flow]);
 }
 
-/** A fixture screen says which real screen it shows, so the navigation marks that screen's tab. */
-export function useStandsFor(path: string | undefined): void {
-  useEffect(() => (path === undefined ? undefined : navState.standFor(path)), [path]);
+/** The network this screen is drawn for: the build's, or the one a fixture screen shows its screen as on. */
+export function useShownNetwork(): Network {
+  return useSyncExternalStore(navState.subscribe, navState.standInNetwork, () => undefined) ?? NETWORK;
+}
+
+/** A fixture screen says which real screen it shows, and on which network when not the build's. */
+export function useStandsFor(path: string | undefined, network?: Network): void {
+  useEffect(() => (path === undefined ? undefined : navState.standFor(path, network)), [path, network]);
 }

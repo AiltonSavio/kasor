@@ -179,17 +179,34 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     reason: "an invisible hit area laid over the Card image",
   },
   "components/CardZoom.tsx card-lightbox-close": { count: 1, reason: "the lightbox's icon-only close cross" },
+  "components/TokenPaySheet.tsx tp-row": {
+    count: 1,
+    reason: "a token choice drawn as a list row with its value and verdict",
+  },
   "components/ConnectDialog.tsx wallet-row": {
     count: 1,
     reason: "a wallet choice drawn as a list row with its logo",
+  },
+  "components/CurrencyPicker.tsx currency-field": {
+    count: 1,
+    reason: "a form field that opens the currency list, drawn like the inputs beside it",
+  },
+  "components/CurrencyPicker.tsx currency-row": {
+    count: 1,
+    reason: "a currency choice drawn as a list row with its flag",
+  },
+  "components/PreviewConnect.tsx wallet-row": {
+    count: 1,
+    reason: "the wallet preview's wallet choice, the same list row with its logo as the connect dialog's",
   },
   "components/CardGrid.tsx link": {
     count: 1,
     reason: "a line of words that reads as a link inside a sentence",
   },
-  "components/GuideLink.tsx link": {
+  "components/SiteFooter.tsx link": {
     count: 1,
-    reason: "a line of words that reads as a link inside a sentence",
+    reason:
+      "a How it works story in the footer's list of links: it opens a story, and reads as the links beside it",
   },
   "components/Dialog.tsx dialog-x": { count: 1, reason: "the dialog's icon-only close cross" },
   "components/PackTabs.tsx tab": { count: 1, reason: "a tab of a tablist, underlined text and not a box" },

@@ -3,8 +3,115 @@
   "baseUrl": "http://localhost:3111",
   "viewports": ["390x844", "360x640"],
   "hide": ["[data-ticker]"],
+  "allow": [
+    {
+      "rule": "under-pinned-bar",
+      "screen": "^check-wallet-(connect|wallets)-",
+      "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
+    }
+  ],
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    {
+      "name": "check-wallet-wallets",
+      "path": "/dev/wallet-preview/wallets",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-connect",
+      "path": "/dev/wallet-preview/connect",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-custom",
+      "path": "/dev/wallet-preview/custom",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-currency",
+      "path": "/dev/wallet-preview/currency",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-start",
+      "path": "/dev/wallet-preview/start",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-loading",
+      "path": "/dev/wallet-preview/loading",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-error",
+      "path": "/dev/wallet-preview/error",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-covered",
+      "path": "/dev/wallet-preview/covered",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-empty",
+      "path": "/dev/wallet-preview/empty",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-list",
+      "path": "/dev/wallet-preview/list",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-loading",
+      "path": "/dev/wallet-preview/quote-loading",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-error",
+      "path": "/dev/wallet-preview/quote-error",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote",
+      "path": "/dev/wallet-preview/quote",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-short",
+      "path": "/dev/wallet-preview/quote-short",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "home",
+      "path": "/dev/screens/home",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-markets-loading",
+      "path": "/dev/screens/home-markets-loading",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-markets-none",
+      "path": "/dev/screens/home-markets-none",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-markets-error",
+      "path": "/dev/screens/home-markets-error",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-wallet",
+      "path": "/dev/screens/home-wallet",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-mainnet",
+      "path": "/dev/screens/home-mainnet",
+      "waitFor": ".pack-info .rip"
+    },
     {
       "name": "owned",
       "path": "/dev/screens/owned"
@@ -172,6 +279,20 @@
       "path": "/dev/forfeit/phoenix-liquidated?unpinned"
     },
     {
+      "name": "card-repay-token",
+      "path": "/dev/forfeit/repay-token"
+    },
+    {
+      "name": "card-repay-token-list",
+      "path": "/dev/forfeit/repay-token-list",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "card-repay-token-quote",
+      "path": "/dev/forfeit/repay-token-quote",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
       "name": "closed-phoenix-open",
       "path": "/dev/forfeit/phoenix-sold"
     },
@@ -261,6 +382,120 @@
     {
       "name": "guide-6",
       "path": "/dev/guide/6",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "pack-page-other-token",
+      "path": "/dev/screens/pack-page-other-token"
+    },
+    {
+      "name": "token-pay-loading",
+      "path": "/dev/screens/token-pay-loading",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-list",
+      "path": "/dev/screens/token-pay-list",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-refused",
+      "path": "/dev/screens/token-pay-refused",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-none",
+      "path": "/dev/screens/token-pay-none",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-quoting",
+      "path": "/dev/screens/token-pay-quoting",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-quote",
+      "path": "/dev/screens/token-pay-quote",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-thin",
+      "path": "/dev/screens/token-pay-thin",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-approving",
+      "path": "/dev/screens/token-pay-approving",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-confirming",
+      "path": "/dev/screens/token-pay-confirming",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-declined",
+      "path": "/dev/screens/token-pay-declined",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-failed",
+      "path": "/dev/screens/token-pay-failed",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-unknown",
+      "path": "/dev/screens/token-pay-unknown",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "token-pay-error",
+      "path": "/dev/screens/token-pay-error",
+      "waitFor": "dialog.dialog[open]"
+    },
+    {
+      "name": "guide-predictions-1",
+      "path": "/dev/guide/predictions/1",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-predictions-2",
+      "path": "/dev/guide/predictions/2",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-predictions-3",
+      "path": "/dev/guide/predictions/3",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-predictions-4",
+      "path": "/dev/guide/predictions/4",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-1",
+      "path": "/dev/guide/split/1",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-2",
+      "path": "/dev/guide/split/2",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-3",
+      "path": "/dev/guide/split/3",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-4",
+      "path": "/dev/guide/split/4",
+      "waitFor": "html[data-guide-ready] dialog.story[open]"
+    },
+    {
+      "name": "guide-split-5",
+      "path": "/dev/guide/split/5",
       "waitFor": "html[data-guide-ready] dialog.story[open]"
     }
   ]

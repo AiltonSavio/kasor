@@ -10,7 +10,7 @@
 //! Token Metadata no longer lets anyone turn a legacy NFT into a pNFT: `Migrate` answers `Removed` and `Update` refuses a
 //! new token standard (`tests/legacy_migrate.rs`). If that ever changed, the Card's token account would be frozen; every
 //! legacy instruction refuses a frozen Custody account with `LegacyCardFrozen`.
-use crate::errors::CardMarginError;
+use crate::errors::{check, check_keys_eq, fail, CardMarginError};
 use crate::pnft_asset::{
     coption, decode_metadata, edition_address, metadata_address, MetadataFacts,
     COLLECTOR_CRYPT_PNFT_COLLECTION, KEY_MASTER_EDITION_V2, MINT_LEN, TOKEN_ACCOUNT_LEN,
@@ -46,9 +46,9 @@ pub fn verify_legacy(
     metadata: &AccountInfo,
     edition: &AccountInfo,
 ) -> Result<MetadataFacts> {
-    let wrong = || error!(CardMarginError::WrongLegacyAccount);
-    require_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongLegacyAccount);
-    require_keys_eq!(
+    let wrong = || fail(CardMarginError::WrongLegacyAccount);
+    check_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongLegacyAccount);
+    check_keys_eq!(
         edition.key(),
         edition_address(&mint.key()),
         CardMarginError::WrongLegacyAccount
@@ -69,7 +69,7 @@ pub fn verify_legacy(
             return Err(wrong());
         }
     }
-    require_keys_eq!(
+    check_keys_eq!(
         *edition.owner,
         TOKEN_METADATA,
         CardMarginError::WrongLegacyAccount
@@ -77,25 +77,25 @@ pub fn verify_legacy(
     if !is_master_edition(&edition.try_borrow_data()?) {
         return Err(wrong());
     }
-    require_keys_eq!(
+    check_keys_eq!(
         metadata.key(),
         metadata_address(&mint.key()),
         CardMarginError::WrongLegacyAccount
     );
-    require_keys_eq!(
+    check_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
         CardMarginError::WrongLegacyAccount
     );
     let facts = decode_metadata(&metadata.try_borrow_data()?).ok_or_else(wrong)?;
-    require_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongLegacyAccount);
-    require!(
+    check_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongLegacyAccount);
+    check!(
         facts.token_standard == Some(TOKEN_STANDARD_NON_FUNGIBLE)
             && !facts.has_programmable_config
             && !facts.has_collection_details,
         CardMarginError::NotALegacyNft
     );
-    require!(
+    check!(
         facts.collection == Some((true, COLLECTOR_CRYPT_PNFT_COLLECTION)),
         CardMarginError::LegacyCollectionMismatch
     );
@@ -142,20 +142,20 @@ pub fn require_legacy_held_by(
     owner: &Pubkey,
     not_held: CardMarginError,
 ) -> Result<()> {
-    require_keys_eq!(
+    check_keys_eq!(
         token.key(),
         get_associated_token_address(owner, mint),
         CardMarginError::WrongLegacyAccount
     );
-    let facts = read_legacy_token(token).ok_or_else(|| error!(not_held))?;
+    let facts = read_legacy_token(token).ok_or_else(|| fail(not_held))?;
     if !(facts.mint == *mint && facts.owner == *owner && facts.amount == 1) {
         return Err(not_held.into());
     }
-    require!(
+    check!(
         facts.state != TOKEN_STATE_FROZEN,
         CardMarginError::LegacyCardFrozen
     );
-    require!(
+    check!(
         !facts.has_delegate && !facts.has_close_authority,
         CardMarginError::LegacyEncumbered
     );
@@ -171,7 +171,7 @@ pub fn require_legacy_destination(
     owner: &Pubkey,
     wrong: CardMarginError,
 ) -> Result<()> {
-    require_keys_eq!(
+    check_keys_eq!(
         token.key(),
         get_associated_token_address(owner, mint),
         wrong
@@ -179,7 +179,7 @@ pub fn require_legacy_destination(
     if token.data_is_empty() && *token.owner == anchor_lang::system_program::ID {
         return Ok(());
     }
-    let facts = read_legacy_token(token).ok_or_else(|| error!(wrong))?;
+    let facts = read_legacy_token(token).ok_or_else(|| fail(wrong))?;
     if !(facts.mint == *mint && facts.owner == *owner && facts.state == TOKEN_STATE_INITIALIZED) {
         return Err(wrong.into());
     }
@@ -189,12 +189,12 @@ pub fn require_legacy_destination(
 /// At an exit the Metadata passed to Token Metadata must be the canonical one of the mint, owned by Token Metadata; what
 /// it says is Token Metadata's to judge.
 pub fn require_legacy_metadata_address(mint: &AccountInfo, metadata: &AccountInfo) -> Result<()> {
-    require_keys_eq!(
+    check_keys_eq!(
         metadata.key(),
         metadata_address(&mint.key()),
         CardMarginError::WrongLegacyAccount
     );
-    require_keys_eq!(
+    check_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
         CardMarginError::WrongLegacyAccount

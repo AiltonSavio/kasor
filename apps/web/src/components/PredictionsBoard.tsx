@@ -6,9 +6,8 @@ import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
 import { HOME } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
-import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
+import { ChipGlyph, MarketCard, MarketCardSkeleton, MarketChips } from "./MarketCard";
 import { useMarkets, useSecondTick } from "./PmMarkets";
-import { Skeleton, SkLine } from "./Skeletons";
 
 /** The page's title with the wallet's USDC beside it. */
 export function PredictionsTitle({ balance }: { balance: bigint | undefined }) {
@@ -54,43 +53,19 @@ export function MarketsSkeleton() {
       </div>
       <div className="pb-list">
         {[0, 1, 2].map((i) => (
-          <div className={i === 0 ? "mk lead" : "mk"} key={i}>
-            <span className="mk-open">
-              <Skeleton className="mk-pic" />
-              <span className="mk-title">
-                <SkLine width={i === 0 ? "88%" : "76%"} />
-                <SkLine width={i === 0 ? "62%" : "48%"} />
-              </span>
-              <span className="mk-meta">
-                <SkLine width="40%" />
-              </span>
-            </span>
-            <span className="mk-odds">
-              <span className="mk-chance">
-                <SkLine width="2.2em" />
-              </span>
-            </span>
-            <span className="mk-sides">
-              <span className={buttonClass({ size: "small", className: "sk" })} />
-              <span className={buttonClass({ size: "small", className: "sk" })} />
-            </span>
-          </div>
+          <MarketCardSkeleton key={i} lead={i === 0} />
         ))}
       </div>
     </section>
   );
 }
 
-/** The empty list's art (Astra, 2026-12-02): text-free, on the page's own ground. The options are E1, E2 and E3. */
-export type EmptyArt = "E1" | "E2" | "E3";
-const EMPTY_ART: EmptyArt = "E2";
-
-/** No market is open: its art, one sentence and the main way to the packs, as Your Cards says it has none. */
-function NoMarkets({ art = EMPTY_ART }: { art?: EmptyArt }) {
+function NoMarkets() {
   return (
     <div className="cards-empty mk-empty">
+      {/* Astra's art (2026-12-02, option E3 of three): the floor closed behind a velvet rope */}
       {/* biome-ignore lint/performance/noImgElement: static art, sized by its container */}
-      <img className="mk-empty-art" src={`/predictions/empty-${art}.webp`} alt="" draggable={false} />
+      <img className="mk-empty-art" src="/predictions/empty.webp" alt="" draggable={false} />
       <p className="empty-line" role="status">
         No markets are open right now.
       </p>
@@ -119,21 +94,18 @@ export function PredictionsBoard({
   failed,
   retry,
   now,
-  emptyArt,
 }: {
   /** The markets open now; undefined while they are being read. */
   markets: Market[] | undefined;
   failed: boolean;
   retry: () => void;
   now: number;
-  /** The empty list's art, for the fixtures that compare the options. */
-  emptyArt?: EmptyArt;
 }) {
   // a chip is judged when it is tapped, so the clock never takes a card out of the list the Player is reading
   const [filter, setFilter] = useState<{ chip: MarketChip; at: number }>({ chip: "all", at: now });
   const choose = (chip: MarketChip) => setFilter({ chip, at: now });
   if (!markets) return failed ? <MarketsFailed retry={retry} /> : <MarketsSkeleton />;
-  if (markets.length === 0) return <NoMarkets art={emptyArt} />;
+  if (markets.length === 0) return <NoMarkets />;
   const { chip } = filter;
   const shown = marketsFor(chip, markets, filter.at);
   return (
@@ -166,16 +138,10 @@ export function PredictionsBoard({
 }
 
 /** The open markets, read and refreshed every few seconds, as the feed; a fixture keeps the markets and time it is given. */
-export function MarketFeed({
-  fixture,
-}: {
-  fixture?: { markets: Market[]; now: number; emptyArt?: EmptyArt };
-}) {
+export function MarketFeed({ fixture }: { fixture?: { markets: Market[]; now: number } }) {
   useSecondTick(!fixture);
   const { feed, failed, retry } = useMarkets(fixture?.markets);
   const now = fixture?.now ?? Math.floor(Date.now() / 1000);
   const open = feed && openAt(feed.markets, now);
-  return (
-    <PredictionsBoard markets={open} failed={failed} retry={retry} now={now} emptyArt={fixture?.emptyArt} />
-  );
+  return <PredictionsBoard markets={open} failed={failed} retry={retry} now={now} />;
 }

@@ -9,6 +9,8 @@ export type Market = {
   priceUsd: number;
   /** The liquidity in all its pools, in dollars (`total_reserve_in_usd`). */
   reserveUsd: number;
+  /** Its picture on CoinGecko's own image host, when it has one. */
+  image?: string;
 };
 
 /**
@@ -58,8 +60,11 @@ export const THRESHOLDS = {
   thinImpact: 0.01,
   /** A token whose oldest pool opened under three days ago is too easy to price falsely. */
   minMarketAgeMs: 72 * 3600_000,
-  /** Safety checks read per wallet, the most valuable tokens first: each costs two requests against the plan's limit. */
-  maxSafetyReads: 10,
+  /**
+   * Safety checks read per wallet, the most valuable tokens first: each costs two requests, kept five minutes. 25 is 50 of
+   * the Analyst key's 500 a minute; at 10, a live wallet of tokenized stocks left 9 worth R$700 to R$2,200 unchecked.
+   */
+  maxSafetyReads: 25,
   /** Ten wallets holding more than 80% can move the price at will. */
   maxTop10Pct: 80,
 } as const;

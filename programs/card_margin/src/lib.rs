@@ -6,6 +6,7 @@ pub mod errors;
 pub mod events;
 pub mod instructions;
 pub mod legacy_asset;
+pub mod loader_state;
 pub mod pack_message;
 pub mod pnft_asset;
 pub mod quote;

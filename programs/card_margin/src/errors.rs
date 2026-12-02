@@ -257,3 +257,100 @@ pub enum CardMarginError {
     #[msg("The legacy NFT's token account has a delegate or a close authority")]
     LegacyEncumbered,
 }
+
+/// The error `anchor_lang::error!(code)` builds, made in one place. `error!` writes the name, the message, the origin
+/// and the conversion out at every call, about 160 bytes of program each; this function is called instead. Through
+/// `#[track_caller]` its origin is the caller's file and line, the same ones `error!` written there would log.
+#[inline(never)]
+#[track_caller]
+pub(crate) fn fail(code: CardMarginError) -> Error {
+    let at = core::panic::Location::caller();
+    Error::from(AnchorError {
+        error_name: code.name(),
+        error_code_number: code.into(),
+        error_msg: code.to_string(),
+        error_origin: Some(ErrorOrigin::Source(Source {
+            filename: at.file(),
+            line: at.line(),
+        })),
+        compared_values: None,
+    })
+}
+
+/// The error `require_keys_eq!(left, right, code)` returns: `fail(code)` with both keys.
+#[inline(never)]
+#[track_caller]
+pub(crate) fn fail_keys(code: CardMarginError, left: Pubkey, right: Pubkey) -> Error {
+    fail(code).with_pubkeys((left, right))
+}
+
+/// `require!(invariant, code)` through `fail`: the same error, code and logged origin.
+macro_rules! check {
+    ($invariant:expr, $code:expr $(,)?) => {
+        if !($invariant) {
+            return Err($crate::errors::fail($code));
+        }
+    };
+}
+pub(crate) use check;
+
+/// `require_keys_eq!(left, right, code)` through `fail_keys`: the same error, code, keys and logged origin.
+macro_rules! check_keys_eq {
+    ($left:expr, $right:expr, $code:expr $(,)?) => {{
+        let (left, right): (Pubkey, Pubkey) = ($left, $right);
+        if left != right {
+            return Err($crate::errors::fail_keys($code, left, right));
+        }
+    }};
+}
+pub(crate) use check_keys_eq;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use CardMarginError as E;
+    const C: CardMarginError = E::WrongLegacyAccount;
+
+    // Each pair runs our macro and Anchor's on one line, so `line!()` and `fail`'s caller name the same line. The code is
+    // written as a path, as the program writes it: Anchor's macros read a single token as a variant of their own errors.
+    #[rustfmt::skip]
+    const INVARIANT: [fn(bool) -> Result<()>; 2] = [|ok| { check!(ok, E::WrongLegacyAccount); Ok(()) }, |ok| { require!(ok, E::WrongLegacyAccount); Ok(()) }];
+    #[rustfmt::skip]
+    const KEYS: [fn(Pubkey, Pubkey) -> Result<()>; 2] = [|l, r| { check_keys_eq!(l, r, E::WrongLegacyAccount); Ok(()) }, |l, r| { require_keys_eq!(l, r, E::WrongLegacyAccount); Ok(()) }];
+
+    #[test]
+    fn check_returns_what_require_returns_at_the_same_place() {
+        let [ours, anchors] = INVARIANT;
+        assert!(ours(true).is_ok() && anchors(true).is_ok());
+        let (ours, anchors) = (
+            format!("{:?}", ours(false)),
+            format!("{:?}", anchors(false)),
+        );
+        assert_eq!(ours, anchors);
+        assert!(ours.contains("errors.rs"), "{ours}");
+    }
+
+    #[test]
+    fn check_keys_eq_returns_what_require_keys_eq_returns_at_the_same_place() {
+        let [ours, anchors] = KEYS;
+        let (a, b) = (Pubkey::new_unique(), Pubkey::new_unique());
+        assert!(ours(a, a).is_ok() && anchors(a, a).is_ok());
+        let (ours, anchors) = (format!("{:?}", ours(a, b)), format!("{:?}", anchors(a, b)));
+        assert_eq!(
+            ours, anchors,
+            "the same error, origin and keys in the same order"
+        );
+        assert!(ours.contains("errors.rs"), "{ours}");
+    }
+
+    /// Each pair is built on one line, so `error!`'s `line!()` and `fail`'s caller are the same line.
+    #[test]
+    fn fail_builds_what_error_builds_at_the_same_place() {
+        let k = (Pubkey::new_unique(), Pubkey::new_unique());
+        let (ours, anchors) = (fail(C), error!(C));
+        assert_eq!(format!("{ours:?}"), format!("{anchors:?}"));
+        let (ours, anchors) = (fail_keys(C, k.0, k.1), error!(C).with_pubkeys(k));
+        assert_eq!(format!("{ours:?}"), format!("{anchors:?}"));
+    }
+}

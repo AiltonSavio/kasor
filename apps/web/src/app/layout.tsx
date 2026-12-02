@@ -1,21 +1,17 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Inter_Tight } from "next/font/google";
-import Link from "next/link";
 import { AccountDialog } from "@/components/AccountDialog";
 import { ConnectDialog } from "@/components/ConnectDialog";
-import { DevnetStrip } from "@/components/DevnetStrip";
-import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
 import { TabBar } from "@/components/Navigation";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { RipProvider } from "@/components/RipProvider";
 import { RouteTransition } from "@/components/RouteTransition";
 import { ServiceWorker } from "@/components/ServiceWorker";
+import { SiteFooter } from "@/components/SiteFooter";
 import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { PRODUCT_NAME } from "@/lib/brand";
-import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
-import { termsAvailable } from "@/lib/termsText";
 import { headerHintScript } from "@/lib/walletHint";
 import "./globals.css";
 
@@ -52,16 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <ReferralCapture />
                 <ServiceWorker />
                 {children}
-                <footer className="site-foot">
-                  <DevnetStrip />
-                  <GuideLink />
-                  {termsAvailable(TERMS_AVAILABLE_NOW) ? (
-                    <>
-                      {" · "}
-                      <Link href="/terms">Terms</Link>
-                    </>
-                  ) : null}
-                </footer>
+                <SiteFooter />
                 <TabBar />
                 <ConnectDialog />
                 <AccountDialog />

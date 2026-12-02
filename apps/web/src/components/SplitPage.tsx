@@ -6,7 +6,14 @@ import { loadCardInfo } from "@/lib/cardData";
 import { hexToRgb } from "@/lib/carousel";
 import { getSplit, joinSplitWithWallet } from "@/lib/packSplit/client";
 import type { SplitSummary } from "@/lib/packSplit/types";
-import { formatPrice, formatWait, type Seat, type SplitStage, splitScreen } from "@/lib/packSplit/view";
+import {
+  formatPrice,
+  formatWait,
+  type Seat,
+  SPLIT_RULE,
+  type SplitStage,
+  splitScreen,
+} from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import type { CardInfo } from "@/lib/useYours";
@@ -291,9 +298,7 @@ export function SplitPage({ split: address }: { split: string }) {
           </Button>
         ) : null}
         {MONEY_BACK[screen.stage] ? null : steps("split-steps split-steps-side")}
-        {screen.stage === "filling" ? (
-          <p className="split-page-rule">Bought when every answer is taken. Refunded if not in 30 min.</p>
-        ) : null}
+        {screen.stage === "filling" ? <p className="split-page-rule">{SPLIT_RULE}</p> : null}
         {screen.paidBackBy !== undefined ? (
           // the Card may come out in a shape the rules cannot decide: the Players know what happens then, and when
           <p className="split-waiting">

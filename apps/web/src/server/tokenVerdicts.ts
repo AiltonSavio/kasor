@@ -1,3 +1,4 @@
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORKS } from "@/lib/config";
 import { localMoney, shortOf } from "@/lib/localMoney";
 import {
@@ -9,6 +10,7 @@ import {
   verdictFor,
   WSOL_MINT,
 } from "@/lib/tokenVerdict";
+import { previewAmount } from "@/lib/walletPreview";
 import type { CoinGecko } from "./coingecko";
 
 /**
@@ -33,14 +35,13 @@ export const SOL_KEPT_LAMPORTS = 20_000_000n;
  */
 const MAX_TOKENS = 90;
 
-export const ATTRIBUTION = {
-  text: "Powered by CoinGecko API",
-  url: "https://www.coingecko.com/en/api?utm_source=kasor&utm_medium=referral",
-} as const;
+export { ATTRIBUTION };
 
 export type TokenVerdict = {
   mint: string;
   symbol: string;
+  /** CoinGecko's picture of it, when it has one. */
+  image?: string;
   /** Base units that can be spent (SOL less what is kept for fees). */
   amount: string;
   decimals: number;
@@ -53,6 +54,8 @@ export type TokenVerdict = {
   spend?: string;
   /** What that costs in the Player's currency. */
   cost?: string;
+  /** Market value of the buffered input used by the preview, in the requested currency. */
+  previewCost?: string;
 };
 
 export type VerdictsReport = {
@@ -63,6 +66,10 @@ export type VerdictsReport = {
   short: string;
   /** The gap in the Player's currency. */
   gap: string;
+  /** The whole amount due in the Player's currency: a Pack's price, a Loan's debt. */
+  dueLocal: string;
+  /** The USDC the wallet holds, in the Player's currency. */
+  heldLocal: string;
   currency: string;
   tokens: TokenVerdict[];
   /** Tokens held but not priced: past the first 90. */
@@ -134,13 +141,16 @@ export async function readVerdicts(
   ]);
   const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
   const short = shortOf(request.due, usdc);
-  const gapUsd = (Number(short) / 1e6) * price.usd;
+  const usdOf = (units: bigint) => (Number(units) / 1e6) * price.usd;
+  const gapUsd = usdOf(short);
   const report = {
     wallet: request.wallet,
     due: request.due.toString(),
     usdcHeld: usdc.toString(),
     short: short.toString(),
     gap: money(gapUsd),
+    dueLocal: money(usdOf(request.due)),
+    heldLocal: money(usdOf(usdc)),
     currency: request.currency,
     notListed,
     attribution: ATTRIBUTION,
@@ -172,17 +182,26 @@ export async function readVerdicts(
   const tokens = inputs
     .map((input) => {
       const v = verdictFor({ ...input, safety: checks.get(input.mint) });
-      const quoted = v.kind !== "cant-pay" && v.spend !== undefined && v.costUsd !== undefined;
+
       return {
         mint: input.mint,
         symbol: input.market?.symbol || (input.mint === WSOL_MINT ? "SOL" : shortMint(input.mint)),
+        ...(input.market?.image ? { image: input.market.image } : {}),
         amount: input.amount.toString(),
         decimals: input.decimals,
         valueUsd: v.valueUsd,
         value: money(v.valueUsd),
         verdict: v.kind,
         reason: v.reason,
-        ...(quoted ? { spend: v.spend?.toString(), cost: money(v.costUsd ?? 0) } : {}),
+        ...(v.kind !== "cant-pay" && v.spend !== undefined && v.costUsd !== undefined
+          ? {
+              spend: v.spend.toString(),
+              cost: money(v.costUsd),
+              previewCost: money(
+                v.valueUsd * (Number(previewAmount(v.spend, input.amount)) / Number(input.amount)),
+              ),
+            }
+          : {}),
       } satisfies TokenVerdict;
     })
     .sort((a, b) => ORDER[a.verdict] - ORDER[b.verdict] || b.valueUsd - a.valueUsd);

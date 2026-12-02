@@ -1,3 +1,4 @@
+import type { Network } from "./config";
 import { CARDS, HOME, PREDICTIONS, parseRoute, type Route } from "./routes";
 
 /**
@@ -26,6 +27,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   card: "cards",
   ticket: "cards",
   bet: "cards",
+  "check-wallet": undefined,
   terms: undefined,
   unknown: undefined,
 };
@@ -35,6 +37,12 @@ const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", predictions: "predi
 
 export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];
+}
+
+/** Screens where devnet funding actions belong. The wallet preview only reads mainnet balances. */
+export function showsDevnetFunds(path: string): boolean {
+  const route = parseRoute(path).name;
+  return route !== "check-wallet" && TAB_OF[route] !== "predictions";
 }
 
 /** A destination as it is drawn at `path`: `current` is "page" on the tab's own screen and "true" on a screen under it. */
@@ -64,7 +72,7 @@ export type Flow = (typeof FULL_SCREEN_FLOWS)[number];
  */
 export function createNavState() {
   const flows = new Set<symbol>();
-  let standIn: string | undefined;
+  let standIn: { path: string; network: Network | undefined } | undefined;
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const fn of listeners) fn();
@@ -80,16 +88,19 @@ export function createNavState() {
       };
     },
     barHidden: (): boolean => flows.size > 0,
-    standFor(path: string): () => void {
-      standIn = path;
+    /** `network` when the fixture shows the screen as on a network other than the build's. */
+    standFor(path: string, network?: Network): () => void {
+      const mine = { path, network };
+      standIn = mine;
       changed();
       return () => {
-        if (standIn !== path) return;
+        if (standIn !== mine) return;
         standIn = undefined;
         changed();
       };
     },
-    standIn: (): string | undefined => standIn,
+    standIn: (): string | undefined => standIn?.path,
+    standInNetwork: (): Network | undefined => standIn?.network,
     subscribe(fn: () => void): () => void {
       listeners.add(fn);
       return () => {

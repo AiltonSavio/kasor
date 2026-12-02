@@ -1,0 +1,1780 @@
+{
+ "recorded": "2026-12-02 from the devnet server on :3111",
+ "packs": [
+  {
+   "code": "pokemon_25",
+   "name": "Pokémon Meadow",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 25,
+   "buybackPct": 85,
+   "isPublic": true,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 13,
+     "to": 30,
+     "stock": 962
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 30,
+     "to": 55,
+     "stock": 2079
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 55,
+     "to": 125,
+     "stock": 3190
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 125,
+     "to": 500,
+     "stock": 673
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eipokemon_25",
+   "name": "Pokémon Riverbank",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 25,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 12.5,
+     "to": 25,
+     "stock": 646
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 25,
+     "to": 50,
+     "stock": 1826
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 50,
+     "to": 125,
+     "stock": 1606
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 125,
+     "to": 2501,
+     "stock": 824
+    }
+   ],
+   "coreShare": 0.9999,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "pokemon_50",
+   "name": "Pokémon Storm Peak",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 85,
+   "isPublic": true,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.8,
+     "from": 30,
+     "to": 60,
+     "stock": 2187
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.15,
+     "from": 60,
+     "to": 110,
+     "stock": 2143
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 110,
+     "to": 250,
+     "stock": 531
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 1209
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eipokemon_50",
+   "name": "Pokémon Lightning",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 25,
+     "to": 50,
+     "stock": 1735
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 50,
+     "to": 100,
+     "stock": 706
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 100,
+     "to": 250,
+     "stock": 828
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 708
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "pulls"
+  },
+  {
+   "code": "eipokemon_100",
+   "name": "Pokémon Sea Arch",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 100,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 50,
+     "to": 100,
+     "stock": 1642
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 100,
+     "to": 200,
+     "stock": 828
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 200,
+     "to": 500,
+     "stock": 146
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 500,
+     "to": 10001,
+     "stock": 1065
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "pulls"
+  },
+  {
+   "code": "pokemon_250",
+   "name": "Pokémon Glacier",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 250,
+   "buybackPct": 90,
+   "isPublic": true,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 150,
+     "to": 250,
+     "stock": 389
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 400,
+     "stock": 62
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 400,
+     "to": 2000,
+     "stock": 1060
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 2000,
+     "to": 50000,
+     "stock": 393
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eipokemon_250",
+   "name": "Pokémon Aurora",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 250,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 125,
+     "to": 250,
+     "stock": 259
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 500,
+     "stock": 177
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 500,
+     "to": 1250,
+     "stock": 615
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 1250,
+     "to": 25001,
+     "stock": 1064
+    }
+   ],
+   "coreShareFrom": "odds",
+   "unsupportedObserved": true
+  },
+  {
+   "code": "eipokemon_1000",
+   "name": "Pokémon Lava Flow",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 1000,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 500,
+     "to": 1000,
+     "stock": 537
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 1000,
+     "to": 2000,
+     "stock": 287
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 2000,
+     "to": 5000,
+     "stock": 325
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 5000,
+     "to": 100001,
+     "stock": 212
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eipokemon_2500",
+   "name": "Pokémon Ashfall",
+   "category": {
+    "id": "pokemon",
+    "label": "Pokémon",
+    "order": 10,
+    "chip": "pokemon",
+    "cc": [
+     "Pokemon"
+    ]
+   },
+   "price": 2500,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 1250,
+     "to": 2500,
+     "stock": 273
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 2500,
+     "to": 5000,
+     "stock": 389
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 5000,
+     "to": 12500,
+     "stock": 122
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 12500,
+     "to": 250001,
+     "stock": 86
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eionepiece_25",
+   "name": "One Piece Calm Sea",
+   "category": {
+    "id": "onepiece",
+    "label": "One Piece",
+    "order": 20,
+    "chip": "onepiece",
+    "cc": [
+     "One Piece"
+    ]
+   },
+   "price": 25,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 12.5,
+     "to": 25,
+     "stock": 274
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 25,
+     "to": 50,
+     "stock": 66
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 50,
+     "to": 125,
+     "stock": 94
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 125,
+     "to": 2501,
+     "stock": 793
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "onepiece_50",
+   "name": "One Piece Fair Wind",
+   "category": {
+    "id": "onepiece",
+    "label": "One Piece",
+    "order": 20,
+    "chip": "onepiece",
+    "cc": [
+     "One Piece"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 85,
+   "isPublic": true,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 25,
+     "to": 50,
+     "stock": 448
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 50,
+     "to": 100,
+     "stock": 793
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 100,
+     "to": 250,
+     "stock": 916
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 295
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "pulls"
+  },
+  {
+   "code": "eionepiece_50",
+   "name": "One Piece Trade Wind",
+   "category": {
+    "id": "onepiece",
+    "label": "One Piece",
+    "order": 20,
+    "chip": "onepiece",
+    "cc": [
+     "One Piece"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 25,
+     "to": 50,
+     "stock": 387
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 50,
+     "to": 100,
+     "stock": 405
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 100,
+     "to": 250,
+     "stock": 464
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 223
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eionepiece_100",
+   "name": "One Piece Full Sail",
+   "category": {
+    "id": "onepiece",
+    "label": "One Piece",
+    "order": 20,
+    "chip": "onepiece",
+    "cc": [
+     "One Piece"
+    ]
+   },
+   "price": 100,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 50,
+     "to": 100,
+     "stock": 568
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 100,
+     "to": 200,
+     "stock": 277
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 200,
+     "to": 500,
+     "stock": 409
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 500,
+     "to": 10001,
+     "stock": 180
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eionepiece_250",
+   "name": "One Piece Deep Water",
+   "category": {
+    "id": "onepiece",
+    "label": "One Piece",
+    "order": 20,
+    "chip": "onepiece",
+    "cc": [
+     "One Piece"
+    ]
+   },
+   "price": 250,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 125,
+     "to": 250,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 500,
+     "stock": 160
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 500,
+     "to": 1250,
+     "stock": 41
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 1250,
+     "to": 25001,
+     "stock": 358
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eionepiece_1000",
+   "name": "One Piece Far Horizon",
+   "category": {
+    "id": "onepiece",
+    "label": "One Piece",
+    "order": 20,
+    "chip": "onepiece",
+    "cc": [
+     "One Piece"
+    ]
+   },
+   "price": 1000,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 500,
+     "to": 1000,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 1000,
+     "to": 2000,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 2000,
+     "to": 5000,
+     "stock": 67
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 5000,
+     "to": 100001,
+     "stock": 43
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eionepiece_2500",
+   "name": "One Piece Lost Island",
+   "category": {
+    "id": "onepiece",
+    "label": "One Piece",
+    "order": 20,
+    "chip": "onepiece",
+    "cc": [
+     "One Piece"
+    ]
+   },
+   "price": 2500,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 1250,
+     "to": 2500,
+     "stock": 280
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 2500,
+     "to": 5000,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 5000,
+     "to": 12500,
+     "stock": 32
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 12500,
+     "to": 250001,
+     "stock": 20
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eiriftbound_50",
+   "name": "Riftbound Ruins",
+   "category": {
+    "id": "riftbound",
+    "label": "Riftbound",
+    "order": 30,
+    "chip": "riftbound",
+    "cc": [
+     "Riftbound"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 25,
+     "to": 50,
+     "stock": 254
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 50,
+     "to": 100,
+     "stock": 135
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 100,
+     "to": 250,
+     "stock": 153
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 375
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eiriftbound_100",
+   "name": "Riftbound Runestone",
+   "category": {
+    "id": "riftbound",
+    "label": "Riftbound",
+    "order": 30,
+    "chip": "riftbound",
+    "cc": [
+     "Riftbound"
+    ]
+   },
+   "price": 100,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 50,
+     "to": 100,
+     "stock": 271
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 100,
+     "to": 200,
+     "stock": 64
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 200,
+     "to": 500,
+     "stock": 69
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 500,
+     "to": 10001,
+     "stock": 376
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eiriftbound_250",
+   "name": "Riftbound Crystal",
+   "category": {
+    "id": "riftbound",
+    "label": "Riftbound",
+    "order": 30,
+    "chip": "riftbound",
+    "cc": [
+     "Riftbound"
+    ]
+   },
+   "price": 250,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 125,
+     "to": 250,
+     "stock": 273
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 500,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 500,
+     "to": 1250,
+     "stock": 165
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 1250,
+     "to": 25001,
+     "stock": 131
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eiriftbound_1000",
+   "name": "Riftbound Skybreak",
+   "category": {
+    "id": "riftbound",
+    "label": "Riftbound",
+    "order": 30,
+    "chip": "riftbound",
+    "cc": [
+     "Riftbound"
+    ]
+   },
+   "price": 1000,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 500,
+     "to": 1000,
+     "stock": 274
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 1000,
+     "to": 2000,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 2000,
+     "to": 5000,
+     "stock": 24
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 5000,
+     "to": 100001,
+     "stock": 25
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibaseball_25",
+   "name": "Baseball Bullpen",
+   "category": {
+    "id": "baseball",
+    "label": "Baseball",
+    "order": 60,
+    "chip": "baseball",
+    "cc": [
+     "Baseball"
+    ]
+   },
+   "price": 25,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 12.5,
+     "to": 25,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 25,
+     "to": 50,
+     "stock": 275
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 50,
+     "to": 125,
+     "stock": 286
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 125,
+     "to": 2501,
+     "stock": 647
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibaseball_50",
+   "name": "Baseball Dugout",
+   "category": {
+    "id": "baseball",
+    "label": "Baseball",
+    "order": 60,
+    "chip": "baseball",
+    "cc": [
+     "Baseball"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 25,
+     "to": 50,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 50,
+     "to": 100,
+     "stock": 276
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 100,
+     "to": 250,
+     "stock": 285
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 424
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibaseball_100",
+   "name": "Baseball Home Plate",
+   "category": {
+    "id": "baseball",
+    "label": "Baseball",
+    "order": 60,
+    "chip": "baseball",
+    "cc": [
+     "Baseball"
+    ]
+   },
+   "price": 100,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 50,
+     "to": 100,
+     "stock": 276
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 100,
+     "to": 200,
+     "stock": 182
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 200,
+     "to": 500,
+     "stock": 168
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 500,
+     "to": 10001,
+     "stock": 372
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibaseball_250",
+   "name": "Baseball Night Game",
+   "category": {
+    "id": "baseball",
+    "label": "Baseball",
+    "order": 60,
+    "chip": "baseball",
+    "cc": [
+     "Baseball"
+    ]
+   },
+   "price": 250,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 125,
+     "to": 250,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 500,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 500,
+     "to": 1250,
+     "stock": 286
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 1250,
+     "to": 25001,
+     "stock": 96
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibaseball_1000",
+   "name": "Baseball Grand Slam",
+   "category": {
+    "id": "baseball",
+    "label": "Baseball",
+    "order": 60,
+    "chip": "baseball",
+    "cc": [
+     "Baseball"
+    ]
+   },
+   "price": 1000,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 500,
+     "to": 1000,
+     "stock": 276
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 1000,
+     "to": 2000,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 2000,
+     "to": 5000,
+     "stock": 26
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 5000,
+     "to": 100001,
+     "stock": 20
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eifootball_25",
+   "name": "Football Kickoff",
+   "category": {
+    "id": "football",
+    "label": "Football",
+    "order": 70,
+    "chip": "football",
+    "cc": [
+     "Football"
+    ]
+   },
+   "price": 25,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 12.5,
+     "to": 25,
+     "stock": 237
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 25,
+     "to": 50,
+     "stock": 263
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 50,
+     "to": 125,
+     "stock": 292
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 125,
+     "to": 2501,
+     "stock": 656
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eifootball_50",
+   "name": "Football First Down",
+   "category": {
+    "id": "football",
+    "label": "Football",
+    "order": 70,
+    "chip": "football",
+    "cc": [
+     "Football"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 25,
+     "to": 50,
+     "stock": 263
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 50,
+     "to": 100,
+     "stock": 276
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 100,
+     "to": 250,
+     "stock": 292
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 423
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eifootball_100",
+   "name": "Football Goal Line",
+   "category": {
+    "id": "football",
+    "label": "Football",
+    "order": 70,
+    "chip": "football",
+    "cc": [
+     "Football"
+    ]
+   },
+   "price": 100,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 50,
+     "to": 100,
+     "stock": 276
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 100,
+     "to": 200,
+     "stock": 188
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 200,
+     "to": 500,
+     "stock": 169
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 500,
+     "to": 10001,
+     "stock": 373
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eifootball_250",
+   "name": "Football End Zone",
+   "category": {
+    "id": "football",
+    "label": "Football",
+    "order": 70,
+    "chip": "football",
+    "cc": [
+     "Football"
+    ]
+   },
+   "price": 250,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 125,
+     "to": 250,
+     "stock": 276
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 500,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 500,
+     "to": 1250,
+     "stock": 285
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 1250,
+     "to": 25001,
+     "stock": 97
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eifootball_1000",
+   "name": "Football Hail Mary",
+   "category": {
+    "id": "football",
+    "label": "Football",
+    "order": 70,
+    "chip": "football",
+    "cc": [
+     "Football"
+    ]
+   },
+   "price": 1000,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 500,
+     "to": 1000,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 1000,
+     "to": 2000,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 2000,
+     "to": 5000,
+     "stock": 27
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 5000,
+     "to": 100001,
+     "stock": 20
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibasketball_25",
+   "name": "Basketball Tip-Off",
+   "category": {
+    "id": "basketball",
+    "label": "Basketball",
+    "order": 80,
+    "chip": "basketball",
+    "cc": [
+     "Basketball",
+     "Baseketball"
+    ]
+   },
+   "price": 25,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 12.5,
+     "to": 25,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 25,
+     "to": 50,
+     "stock": 265
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 50,
+     "to": 125,
+     "stock": 293
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 125,
+     "to": 2501,
+     "stock": 649
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibasketball_50",
+   "name": "Basketball Fast Break",
+   "category": {
+    "id": "basketball",
+    "label": "Basketball",
+    "order": 80,
+    "chip": "basketball",
+    "cc": [
+     "Basketball",
+     "Baseketball"
+    ]
+   },
+   "price": 50,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 25,
+     "to": 50,
+     "stock": 265
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 50,
+     "to": 100,
+     "stock": 274
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 100,
+     "to": 250,
+     "stock": 296
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 250,
+     "to": 5001,
+     "stock": 418
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibasketball_100",
+   "name": "Basketball Alley-Oop",
+   "category": {
+    "id": "basketball",
+    "label": "Basketball",
+    "order": 80,
+    "chip": "basketball",
+    "cc": [
+     "Basketball",
+     "Baseketball"
+    ]
+   },
+   "price": 100,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 50,
+     "to": 100,
+     "stock": 274
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 100,
+     "to": 200,
+     "stock": 188
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 200,
+     "to": 500,
+     "stock": 173
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 500,
+     "to": 10001,
+     "stock": 368
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibasketball_250",
+   "name": "Basketball Slam Dunk",
+   "category": {
+    "id": "basketball",
+    "label": "Basketball",
+    "order": 80,
+    "chip": "basketball",
+    "cc": [
+     "Basketball",
+     "Baseketball"
+    ]
+   },
+   "price": 250,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 125,
+     "to": 250,
+     "stock": 277
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 500,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 500,
+     "to": 1250,
+     "stock": 285
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 1250,
+     "to": 25001,
+     "stock": 93
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "eibasketball_1000",
+   "name": "Basketball Last Shot",
+   "category": {
+    "id": "basketball",
+    "label": "Basketball",
+    "order": 80,
+    "chip": "basketball",
+    "cc": [
+     "Basketball",
+     "Baseketball"
+    ]
+   },
+   "price": 1000,
+   "buybackPct": 100,
+   "isPublic": false,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 500,
+     "to": 1000,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 1000,
+     "to": 2000,
+     "stock": 64
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 2000,
+     "to": 5000,
+     "stock": 23
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 5000,
+     "to": 100001,
+     "stock": 20
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  },
+  {
+   "code": "onepiece_250",
+   "name": "Mixed Treasure Chest",
+   "category": {
+    "id": "mixed",
+    "label": "Mixed",
+    "order": 900,
+    "chip": "mixed"
+   },
+   "price": 250,
+   "buybackPct": 90,
+   "isPublic": true,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 150,
+     "to": 250,
+     "stock": 683
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 250,
+     "to": 400,
+     "stock": 65
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 400,
+     "to": 2000,
+     "stock": 564
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 2000,
+     "to": 50000,
+     "stock": 34
+    }
+   ],
+   "coreShareFrom": "odds",
+   "unsupportedObserved": true
+  },
+  {
+   "code": "pokemon_1000",
+   "name": "Mixed Hoard",
+   "category": {
+    "id": "mixed",
+    "label": "Mixed",
+    "order": 900,
+    "chip": "mixed"
+   },
+   "price": 1000,
+   "buybackPct": 93,
+   "isPublic": true,
+   "tiers": [
+    {
+     "key": "common",
+     "odds": 0.75,
+     "from": 600,
+     "to": 1000,
+     "stock": 275
+    },
+    {
+     "key": "uncommon",
+     "odds": 0.2,
+     "from": 1000,
+     "to": 1600,
+     "stock": 69
+    },
+    {
+     "key": "rare",
+     "odds": 0.04,
+     "from": 1600,
+     "to": 8000,
+     "stock": 335
+    },
+    {
+     "key": "epic",
+     "odds": 0.01,
+     "from": 8000,
+     "to": 50000,
+     "stock": 62
+    }
+   ],
+   "coreShare": 1,
+   "coreShareFrom": "odds"
+  }
+ ]
+}

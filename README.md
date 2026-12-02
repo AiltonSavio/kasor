@@ -13,9 +13,13 @@ One Solana program (`card_margin`), a TypeScript SDK and the Settle Bot, which a
 
 Anyone may read, build, test and verify the program. Running it as a lending service for real funds needs the Licensor's permission until the Change Date in `programs/LICENSE`, when it becomes MIT. The SDK and the Settle Bot are MIT from the start. The reasoning is in [docs/adr/0001-program-under-business-source-license.md](docs/adr/0001-program-under-business-source-license.md).
 
+## Check a wallet
+
+Kasor’s web app includes a read-only preview at `/check-wallet`. With the web app running locally, [open Check a wallet](http://localhost:3000/check-wallet) to see which tokens could cover a Pack price or custom amount. The public judge URL will go here when hosting is live.
+
 ## Build and test
 
-Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with platform tools v1.52, Anchor 0.31, a recent Rust).
+Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with platform tools v1.58, Anchor 0.31, a recent Rust).
 
 ```sh
 ./scripts/build.sh   # program .so in target/deploy, IDL in target/idl

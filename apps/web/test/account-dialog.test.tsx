@@ -130,6 +130,15 @@ describe("the account dialog", () => {
 });
 
 describe("the footer strip", () => {
+  it("offers no funding action on the read-only wallet preview, even with a remembered demo wallet", async () => {
+    const { DevnetStrip } = await import("../src/components/DevnetStrip");
+    mocks.path = "/check-wallet";
+    try {
+      expect(renderToStaticMarkup(<DevnetStrip />)).toBe("");
+    } finally {
+      mocks.path = "/";
+    }
+  });
   it("has no Devnet badge and no balance, and keeps the devnet USDC button, the demo note and Forget it", async () => {
     const { DevnetStrip } = await import("../src/components/DevnetStrip");
     const html = renderToStaticMarkup(<DevnetStrip />);

@@ -4,7 +4,7 @@ type Store = Pick<Storage, "getItem" | "setItem">;
 export type StoryId = "borrow" | "predictions" | "split";
 
 /** Borrow keeps the key from before there were stories, so a device that saw the guide is not offered it again. */
-const keyFor = (story: StoryId) =>
+export const guideSeenKey = (story: StoryId) =>
   story === "borrow" ? "card-margin:guide-seen" : `card-margin:guide-seen:${story}`;
 
 /**
@@ -13,7 +13,7 @@ const keyFor = (story: StoryId) =>
  * purchase never waits on storage.
  */
 export function createGuide(store: Store | undefined, story: StoryId = "borrow") {
-  const KEY = keyFor(story);
+  const KEY = guideSeenKey(story);
   let inMemory = false;
   return {
     shouldShow(): boolean {

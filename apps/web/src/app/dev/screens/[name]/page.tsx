@@ -5,8 +5,10 @@
 const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
+import { address } from "@solana/kit";
 import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
+import { App } from "@/components/App";
 import { BetConfirm } from "@/components/BetConfirm";
 import { BetSheet } from "@/components/BetSheet";
 import { Button } from "@/components/Button";
@@ -20,7 +22,7 @@ import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionRow } from "@/components/PositionRow";
-import { type EmptyArt, MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
+import { MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -39,7 +41,9 @@ import { SoldRow } from "@/components/SoldRow";
 import { SoldView } from "@/components/SoldView";
 import { SweepText } from "@/components/SweepText";
 import { Tile } from "@/components/Tile";
+import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
+import { useWallet } from "@/components/WalletContext";
 import { YoursList } from "@/components/YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -47,13 +51,16 @@ import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
 import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
+import { answerFetch, type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";
+import { rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
 import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { HOME_MARKETS, LIST_MARKETS, PM_NOW, pmMarket } from "@/lib/pm/fixtureMarkets";
 import { historyOf, type Trade } from "@/lib/pm/history";
-import { poolAt, yesPrice } from "@/lib/pm/market";
-import { buildTitle, ruleFor } from "@/lib/pm/rules";
+import { yesPrice } from "@/lib/pm/market";
+import { buildTitle } from "@/lib/pm/rules";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
@@ -63,10 +70,14 @@ import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait"
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
-
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
+import { DEMO_WALLET_NAME } from "@/lib/wallet/demo";
+import type { AppWallet } from "@/lib/wallet/types";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
+import homeOnePiece from "../../../../../test/fixtures/home/onepiece_50.json";
+import homePacks from "../../../../../test/fixtures/home/packs.json";
+import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 
 const reveal: Reveal = {
@@ -91,12 +102,11 @@ const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBL
 // of the screen fails and the screenshots read nothing live: no cards and no pulls.
 if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
   (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
-  const real = window.fetch.bind(window);
-  window.fetch = (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (!url.includes("/api/packs/dev_fixture_pack")) return real(input, init);
-    return Promise.resolve(Response.json(url.includes("?") ? { items: [] } : { cards: [], pulls: [] }));
-  };
+  answerFetch((url) =>
+    url.includes("/api/packs/dev_fixture_pack")
+      ? { json: url.includes("?") ? { items: [] } : { cards: [], pulls: [] } }
+      : undefined,
+  );
 }
 
 const pack: Pack = {
@@ -170,26 +180,6 @@ const devBet: StoredBet = {
   result: "yes",
 };
 
-const PM_NOW = Date.UTC(2026, 10, 27, 12) / 1000;
-/** A market written by a template, so the screen shows the rule the app really prints for its title. */
-const pmMarket = (id: string, title: string, closesIn: number) => ({
-  market: id,
-  title,
-  start: PM_NOW - 11259,
-  last: PM_NOW - 2283,
-  end: PM_NOW + closesIn,
-  liquidity: 301294.84713592025,
-  yes: 27753913.333161183,
-  no: 17506341.148593873,
-  winner: 0,
-  creator: "fixture",
-  mint: "fixture",
-  ...rule(title),
-});
-const rule = (title: string) => {
-  const found = ruleFor(title, "mainnet");
-  return found ? { rule: found } : {};
-};
 const PM_MARKETS = [
   pmMarket(
     "So11111111111111111111111111111111111111112",
@@ -198,18 +188,6 @@ const PM_MARKETS = [
   ),
   pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
 ];
-
-/** The Predictions list's markets as the approved mockup (L2r) shows them: four template markets at their own chances. */
-const LIST_MARKETS = [
-  ["fixture-sales", buildTitle({ kind: "volume", day: "2026-11-27", threshold: 12000 }), 0.5, 13020],
-  ["fixture-300", buildTitle({ kind: "count", day: "2026-11-27", threshold: 300 }), 0.81, 13020],
-  ["fixture-10000", buildTitle({ kind: "count", day: "2026-11-27", threshold: 10000 }), 0.12, 13020],
-  ["fixture-tomorrow", buildTitle({ kind: "volume", day: "2026-11-28", threshold: 15000 }), 0.38, 97200],
-].map(([id, title, price, closesIn]) => ({
-  ...pmMarket(String(id), String(title), Number(closesIn)),
-  // each pool on the pm-AMM curve at its price, as deep as the devnet markets, so the bet sheet quotes what a pool would pay
-  ...poolAt(Number(price), 301_294.84713592025, Number(closesIn), PM_NOW),
-}));
 
 function PmTicketFixture({
   list,
@@ -298,14 +276,7 @@ function FixturePositions({ only, closed }: { only?: string; closed?: boolean })
 }
 
 /** The Predictions list: the markets, with no wallet, while they are read, and with none open. */
-function MarketListFixture({
-  view,
-  emptyArt,
-}: {
-  view: "list" | "no-wallet" | "loading" | "none";
-  /** One of the empty list's art options, to compare them in place. */
-  emptyArt?: EmptyArt;
-}) {
+function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
   return (
     <div className="page">
       <SiteHeader />
@@ -314,7 +285,7 @@ function MarketListFixture({
         {view === "loading" ? (
           <MarketsSkeleton />
         ) : (
-          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW, emptyArt }} />
+          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
         )}
         {view === "list" && <FixturePositions />}
       </main>
@@ -446,6 +417,45 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </main>
     );
   }
+  // Ticket 112, mainnet: the pack page 12.20 USDC short offers another token, and the sheet over it in each of its states.
+  const tokenPayState = name.startsWith("token-pay-")
+    ? TOKEN_PAY[name.slice("token-pay-".length)]
+    : undefined;
+  if (name === "pack-page-other-token" || tokenPayState) {
+    const state = tokenPayState;
+    const pokemon = {
+      ...pack,
+      code: "dev_fixture_pack",
+      name: packName({ code: "pokemon_25", category: categoryOf("pokemon_25"), price: 25 }),
+      category: categoryOf("pokemon_25"),
+      price: 25,
+    };
+    return (
+      <>
+        {state ? (
+          <TokenPaySheet
+            open
+            state={state}
+            onPick={() => {}}
+            onBack={() => {}}
+            onSwap={() => {}}
+            onRetry={() => {}}
+            onClose={() => {}}
+          />
+        ) : null}
+        <PackDetailScreen
+          pack={pokemon}
+          loading={false}
+          rip={{
+            label: "Rip · $25",
+            disabled: false,
+            footnote: <AnyTokenLine held={12_800_000n} />,
+            onRip: () => {},
+          }}
+        />
+      </>
+    );
+  }
   // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
     // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
@@ -550,10 +560,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // ticket 98: the list while the markets are read, and with none open
   if (name === "direct-bets-loading") return <MarketListFixture view="loading" />;
   if (name === "direct-bets-none") return <MarketListFixture view="none" />;
-  // the empty list's art options (Astra, 2026-12-02), each in place, for the pick
-  for (const art of ["E1", "E2", "E3"] as const)
-    if (name === `direct-bets-none-${art.toLowerCase()}`)
-      return <MarketListFixture view="none" emptyArt={art} />;
   // ticket 99: a market's own screen and its bet sheet
   if (name === "market") return <MarketFixture view="open" />;
   if (name === "market-closed") return <MarketFixture view="closed" />;
@@ -884,7 +890,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
               ? [{ label: "See your Card", onClick: () => {} }]
               : at === "lost"
                 ? [
-                    { label: "Repay with USDC ($15.76)", onClick: () => {} },
+                    { label: "Repay ($15.76)", onClick: () => {} },
                     { label: "Sell Card to repay", onClick: () => {} },
                     { label: "Not now", onClick: () => {}, link: true },
                   ]
@@ -939,6 +945,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "packs-share") return <PacksWithShare />;
+  const home = HOME_SCREENS[name];
+  if (home) return <HomeFixtureScreen {...home} />;
   if (name === "skeletons") {
     // Every loading state, one under the other: for the layout check and for looking at the shapes.
     return (
@@ -1019,6 +1027,51 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   notFound();
+}
+
+const HOME_PACK = "onepiece_50";
+const HOME_PACKS = homePacks.packs as Pack[];
+// the recorded split questions name their ids as plain strings
+const HOME_CONTENTS = { [HOME_PACK]: homeOnePiece } as HomeFixture["contents"];
+
+/** A demo wallet that holds nothing: the header shows it and the footer's devnet strip offers starter funds. */
+const FIXTURE_WALLET: AppWallet = {
+  name: DEMO_WALLET_NAME,
+  address: address("FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB"),
+  signTransaction: () => Promise.reject(new Error("The fixture wallet signs nothing.")),
+};
+
+/** The first screen's fixtures: the markets each one reads, and whether a wallet is connected (a visitor has none). */
+const HOME_SCREENS: Record<string, { markets: FixtureMarkets; wallet?: true }> = {
+  home: { markets: { state: "loaded", list: HOME_MARKETS } },
+  "home-markets-loading": { markets: { state: "loading" } },
+  "home-markets-none": { markets: { state: "none" } },
+  "home-markets-error": { markets: { state: "error" } },
+  "home-wallet": { markets: { state: "loaded", list: HOME_MARKETS }, wallet: true },
+  // drawn for mainnet by its name (`fixtureNetwork`)
+  "home-mainnet": { markets: { state: "loaded", list: HOME_MARKETS } },
+};
+
+/**
+ * The first screen (ticket 122): the real app over a pack list and a pack recorded from devnet on 2026-12-02
+ * (`test/fixtures/home/`), the fixture markets and, for `home-wallet`, a demo wallet with nothing in it.
+ */
+function HomeFixtureScreen({ markets, wallet }: { markets: FixtureMarkets; wallet?: true }) {
+  const { chooseWallet } = useWallet();
+  const [ready, setReady] = useState(false);
+  // The answers are in place before the app mounts, so its first requests are already the fixture's.
+  useEffect(() => {
+    const fixture: HomeFixture = { packs: HOME_PACKS, contents: HOME_CONTENTS, markets };
+    rememberPack(HOME_PACK);
+    const stop = answerFetch((url, body) => homeFixtureAnswer(url, fixture, body));
+    if (wallet) chooseWallet(FIXTURE_WALLET);
+    setReady(true);
+    return () => {
+      if (wallet) chooseWallet(undefined);
+      stop();
+    };
+  }, [markets, wallet, chooseWallet]);
+  return ready ? <App initialPacks={HOME_PACKS} initialPackCode={HOME_PACK} /> : null;
 }
 
 /** The main page with the notice that something waits in Your Cards, over the real packs. */

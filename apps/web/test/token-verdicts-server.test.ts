@@ -79,6 +79,19 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
     });
   });
 
+  it("gives what she owes and the 8 USDC she holds in reais too: R$ 112,92 and R$ 44,72", async () => {
+    const { report } = await anaReport();
+    expect(report.dueLocal).toBe("R$\u00a0112,92");
+    expect(report.heldLocal).toBe("R$\u00a044,72");
+  });
+
+  it("gives each token CoinGecko's picture of it, and none for a token CoinGecko doesn't list", async () => {
+    const { report } = await anaReport();
+    const by = Object.fromEntries(report.tokens.map((t) => [t.symbol, t.image]));
+    expect(by.SOL).toBe("https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989");
+    expect(by["6Mv4…gQX8"]).toBeUndefined();
+  });
+
   it("lists every token she holds with a value, those that can pay first and the largest first", async () => {
     const { report } = await anaReport();
     expect(report.tokens.map((t) => [t.symbol, t.verdict])).toEqual([
@@ -101,6 +114,7 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
       value: "R$ 276,84",
       reason: "Worth R$ 276,84. About R$ 68,20 of it covers the gap.",
       cost: "R$ 68,20",
+      previewCost: "R$ 70,25",
     });
     // SOL keeps 0.02 for fees: 0.38 SOL is $27.43; the gap's $12.1948 is 0.16893 SOL
     expect(by.SOL).toMatchObject({ mint: MINTS.sol, amount: "380000000", decimals: 9, value: "R$ 153,41" });
@@ -172,14 +186,25 @@ describe("a wallet with many tokens", () => {
     expect(report.notListed).toBe(5);
   });
 
-  it("reads safety checks for ten and says plainly that the rest were not checked", async () => {
+  it("reads safety checks for the 25 most valuable and says plainly that the rest were not checked", async () => {
     safetyReads.length = 0;
     const report = await readVerdicts(
       { wallet: ANA, due: 12_200_000n, currency: "usd", locale: "en-US" },
       { coingecko, rpc, now: () => RECORDED_AT },
     );
-    expect(safetyReads).toHaveLength(10);
-    expect(report.tokens.filter((t) => t.verdict === "can-pay")).toHaveLength(10);
-    expect(report.tokens.filter((t) => t.reason.startsWith("Not checked:"))).toHaveLength(80);
+    expect(safetyReads).toHaveLength(25);
+    expect(report.tokens.filter((t) => t.verdict === "can-pay")).toHaveLength(25);
+    expect(report.tokens.filter((t) => t.reason.startsWith("Not checked:"))).toHaveLength(65);
+  });
+});
+
+describe("each token's picture", () => {
+  it("passes on CoinGecko's and GeckoTerminal's own image addresses", async () => {
+    const { report } = await anaReport();
+    const image = (symbol: string) => report.tokens.find((t) => t.symbol === symbol)?.image;
+    expect(image("SOL")).toBe(
+      "https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989",
+    );
+    expect(image("XORA")).toBe("https://assets.geckoterminal.com/3hzzus2n9r4fesyk0d44ngyuky8t");
   });
 });

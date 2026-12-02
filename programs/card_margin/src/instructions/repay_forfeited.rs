@@ -1,9 +1,10 @@
 use crate::errors::CardMarginError;
 use crate::events::ForfeitedRepaid;
 use crate::state::{Config, CONFIG_SEED, POOL_SEED};
+use crate::tokens;
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
-use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use anchor_spl::token::{Mint, Token, TokenAccount, TransferChecked};
 
 #[derive(Accounts)]
 pub struct RepayForfeited<'info> {
@@ -42,7 +43,7 @@ pub fn repay_forfeited_handler(
         CardMarginError::AboveForfeitedUnpaid
     );
     let a = &ctx.accounts;
-    token::transfer_checked(
+    tokens::transfer_checked(
         CpiContext::new(
             a.token_program.to_account_info(),
             TransferChecked {

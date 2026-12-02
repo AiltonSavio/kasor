@@ -1,0 +1,270 @@
+import {
+  AccountRole,
+  type Address,
+  address,
+  appendTransactionMessageInstruction,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getTransactionEncoder,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
+import { describe, expect, it } from "vitest";
+import { quoteSwap, SwapRefused, swapInstructions, swapTransaction } from "../src/lib/tokenSwap";
+import noRoute from "./fixtures/jupiter/jupiter-quote-exactout-refused-mihao.json";
+import mihaoExactIn from "./fixtures/jupiter/jupiter-quote-mihao.json";
+import solExactOut from "./fixtures/jupiter/jupiter-quote-sol.json";
+import solInstructions from "./fixtures/jupiter/jupiter-swap-instructions-sol.json";
+
+// Recorded by ticket 110 from Jupiter's free API (lite-api.jup.ag/swap/v1) for a 12.20 USDC gap.
+const SOL = "So11111111111111111111111111111111111111112";
+const MIHAO = "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump";
+const GAP = 12_200_000n;
+
+type Answer = { status: number; body: unknown };
+/** A stand-in for Jupiter: answers each request in turn and keeps the URLs it was asked. */
+function jupiter(...answers: Answer[]) {
+  const asked: URL[] = [];
+  const get = async (url: string) => {
+    asked.push(new URL(url));
+    const next = answers.shift();
+    if (!next) throw new Error(`unexpected request ${url}`);
+    return next;
+  };
+  return { get, asked };
+}
+
+describe("quoteSwap: a swap into USDC that covers the gap", () => {
+  it("asks for exactly the gap first: SOL spends at most the quote's threshold and pays the gap to the unit", async () => {
+    const jup = jupiter({ status: 200, body: solExactOut });
+    const quote = await quoteSwap(
+      { inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n },
+      jup.get,
+    );
+    expect(quote).toMatchObject({ mode: "ExactOut", spendMax: 170_568_341n, receiveMin: GAP });
+    expect(jup.asked).toHaveLength(1);
+    const q = jup.asked[0].searchParams;
+    expect([q.get("inputMint"), q.get("amount"), q.get("swapMode"), q.get("slippageBps")]).toEqual([
+      SOL,
+      "12200000",
+      "ExactOut",
+      "100",
+    ]);
+    expect(q.get("outputMint")).toBe("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+  });
+
+  it("without an exact route, sells the estimate and 3% more, and keeps it when the least it pays covers the gap", async () => {
+    const jup = jupiter({ status: 400, body: noRoute }, { status: 200, body: mihaoExactIn });
+    const quote = await quoteSwap(
+      { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
+      jup.get,
+    );
+    expect(quote).toMatchObject({ mode: "ExactIn", spendMax: 2_550_754_431n, receiveMin: 12_385_101n });
+    expect(jup.asked[1].searchParams.get("swapMode")).toBe("ExactIn");
+    expect(jup.asked[1].searchParams.get("amount")).toBe("2550280000");
+  });
+
+  it("sells more when the least an exact-in sale pays falls short of the gap", async () => {
+    const short = { ...mihaoExactIn, otherAmountThreshold: "12000000" };
+    const jup = jupiter(
+      { status: 400, body: noRoute },
+      { status: 200, body: short },
+      { status: 200, body: mihaoExactIn },
+    );
+    const quote = await quoteSwap(
+      { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
+      jup.get,
+    );
+    expect(quote.receiveMin).toBe(12_385_101n);
+    const second = BigInt(jup.asked[2].searchParams.get("amount") ?? "0");
+    expect(second).toBeGreaterThan((2_550_280_000n * 1_016n) / 1_000n);
+  });
+
+  it("refuses a swap that would spend more than the wallet can", async () => {
+    const jup = jupiter({ status: 200, body: solExactOut });
+    await expect(
+      quoteSwap({ inputMint: SOL, spendable: 170_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
+    ).rejects.toThrow(new SwapRefused("You don't hold enough of it to cover the gap."));
+  });
+
+  it("refuses a sale that moves the price more than 5%", async () => {
+    const jup = jupiter({ status: 200, body: { ...solExactOut, priceImpactPct: "0.062" } });
+    await expect(
+      quoteSwap({ inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
+    ).rejects.toThrow(new SwapRefused("Selling this much would move its price 6.2%: too much to pay with."));
+  });
+
+  it.each([429, 503])(
+    "says the swap service is busy, never that no route exists, when Jupiter answers %s",
+    async (status) => {
+      const busy = { status, body: { error: "busy" } };
+      for (const answers of [[busy], [{ status: 400, body: noRoute }, busy]]) {
+        const jup = jupiter(...answers);
+        await expect(
+          quoteSwap(
+            { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
+            jup.get,
+          ),
+        ).rejects.toThrow(new SwapRefused("The swap service is busy. Try again in a moment."));
+      }
+    },
+  );
+
+  it("asks for no exact-in sale without an estimate of what the gap takes", async () => {
+    const jup = jupiter({ status: 400, body: noRoute });
+    await expect(
+      quoteSwap({ inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 0n }, jup.get),
+    ).rejects.toThrow(new SwapRefused("No swap route can sell it for USDC right now."));
+    expect(jup.asked).toHaveLength(1);
+  });
+
+  it("says so when no route exists either way", async () => {
+    const jup = jupiter({ status: 400, body: noRoute }, { status: 400, body: noRoute });
+    await expect(
+      quoteSwap(
+        { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
+        jup.get,
+      ),
+    ).rejects.toThrow(new SwapRefused("No swap route can sell it for USDC right now."));
+  });
+});
+
+describe("swapTransaction: Jupiter's transaction, checked before the wallet sees it", () => {
+  const PLAYER = address("6YydC5XUZ4iNwYUmQBZ8nZBUvxNkJ5hRHDLQ4LDoSXdA");
+  const OTHER = address("D9CEogjqcPzcpTqjXW3cZvGMBHAbGh1DFgUTBzm5zQZk");
+  const MEMO = address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+
+  /** A v0 transaction with `payer` paying the fee and, when given, a second account that must sign. */
+  function transaction(payer: Address, alsoSigns?: Address): string {
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(payer, m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          { blockhash: "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM" as Blockhash, lastValidBlockHeight: 9n },
+          m,
+        ),
+      (m) =>
+        appendTransactionMessageInstruction(
+          {
+            programAddress: MEMO,
+            accounts: alsoSigns ? [{ address: alsoSigns, role: AccountRole.READONLY_SIGNER }] : [],
+            data: new Uint8Array([1]),
+          },
+          m,
+        ),
+    );
+    const bytes = getTransactionEncoder().encode(compileTransaction(message));
+    return Buffer.from(bytes).toString("base64");
+  }
+
+  function poster(answer: { status: number; body: unknown }) {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    const post = async (url: string, body: unknown) => {
+      sent.push({ url, body: body as Record<string, unknown> });
+      return answer;
+    };
+    return { post, sent };
+  }
+  const quote = { mode: "ExactOut", spendMax: 1n, receiveMin: 1n, impact: 0, raw: solExactOut } as const;
+
+  it("hands the wallet Jupiter's transaction when the Player alone signs it and pays its fee", async () => {
+    const jup = poster({
+      status: 200,
+      body: { swapTransaction: transaction(PLAYER), lastValidBlockHeight: 345_000_123 },
+    });
+    const swap = await swapTransaction(quote, PLAYER, jup.post);
+    expect(swap.lastValidBlockHeight).toBe(345_000_123n);
+    expect(Buffer.from(swap.transaction).toString("base64")).toBe(transaction(PLAYER));
+    expect(jup.sent[0].url).toBe("https://lite-api.jup.ag/swap/v1/swap");
+    expect(jup.sent[0].body).toMatchObject({
+      quoteResponse: solExactOut,
+      userPublicKey: PLAYER,
+      wrapAndUnwrapSol: true,
+    });
+  });
+
+  it("refuses a transaction another wallet pays for", async () => {
+    const jup = poster({
+      status: 200,
+      body: { swapTransaction: transaction(OTHER), lastValidBlockHeight: 1 },
+    });
+    await expect(swapTransaction(quote, PLAYER, jup.post)).rejects.toThrow(SwapRefused);
+  });
+
+  it("refuses a transaction someone else must also sign", async () => {
+    const jup = poster({
+      status: 200,
+      body: { swapTransaction: transaction(PLAYER, OTHER), lastValidBlockHeight: 1 },
+    });
+    await expect(swapTransaction(quote, PLAYER, jup.post)).rejects.toThrow(SwapRefused);
+  });
+
+  it("says the swap can't be built when Jupiter refuses", async () => {
+    const jup = poster({ status: 422, body: { error: "stale quote" } });
+    await expect(swapTransaction(quote, PLAYER, jup.post)).rejects.toThrow(
+      new SwapRefused("The swap could not be built. Pick the token again for a fresh quote."),
+    );
+  });
+});
+
+describe("quoteSwap with a route cap (ticket 113)", () => {
+  it("asks Jupiter for routes over at most maxAccounts accounts, so the swap leaves room for the Repay", async () => {
+    const jup = jupiter({ status: 200, body: solExactOut });
+    await quoteSwap(
+      { inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n, maxAccounts: 30 },
+      jup.get,
+    );
+    expect(jup.asked[0].searchParams.get("maxAccounts")).toBe("30");
+  });
+});
+
+describe("swapInstructions: Jupiter's swap as instructions to put in front of the Repay", () => {
+  const PLAYER = address("6YydC5X7HdL6rSEZ4SXD8cj3qTHL2QNtR51mYXRoSXdA");
+  const quote = { mode: "ExactOut", spendMax: 1n, receiveMin: 1n, impact: 0, raw: solExactOut } as const;
+  const poster = (body: unknown, status = 200) => {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    return {
+      sent,
+      post: async (url: string, b: unknown) => {
+        sent.push({ url, body: b as Record<string, unknown> });
+        return { status, body };
+      },
+    };
+  };
+
+  it("gives the swap's instructions in order, its compute limit and price apart, and its lookup tables", async () => {
+    const jup = poster(solInstructions);
+    const swap = await swapInstructions(quote, PLAYER, jup.post);
+    expect(jup.sent[0].url).toBe("https://lite-api.jup.ag/swap/v1/swap-instructions");
+    expect(jup.sent[0].body).toMatchObject({
+      userPublicKey: PLAYER,
+      wrapAndUnwrapSol: true,
+      dynamicComputeUnitLimit: true,
+    });
+    // setup (create the wrapped SOL account, sync it), the swap, then the cleanup that unwraps
+    expect(swap.instructions.map((i) => i.programAddress.slice(0, 6))).toEqual([
+      "111111",
+      "Tokenk",
+      "JUP6Lk",
+      "Tokenk",
+    ]);
+    expect(swap.computeUnits).toBe(solInstructions.computeUnitLimit);
+    expect(swap.unitPrice).toBeGreaterThan(0n);
+    expect(swap.tables).toEqual(solInstructions.addressLookupTableAddresses);
+  });
+
+  it("refuses a swap that someone besides the Player must sign", async () => {
+    const other = structuredClone(solInstructions);
+    other.swapInstruction.accounts[1] = { ...other.swapInstruction.accounts[1], isSigner: true };
+    await expect(swapInstructions(quote, PLAYER, poster(other).post)).rejects.toThrow(SwapRefused);
+  });
+
+  it("says the swap can't be built when Jupiter refuses", async () => {
+    await expect(swapInstructions(quote, PLAYER, poster({ error: "stale" }, 422).post)).rejects.toThrow(
+      new SwapRefused("The swap could not be built. Pick the token again for a fresh quote."),
+    );
+  });
+});

@@ -1283,7 +1283,8 @@ a.btn {
 
 .vault-pack .pack-img {
   --dim: 0.6;
-  filter: brightness(var(--dim)) drop-shadow(0 10px 12px rgb(0 0 0 / 0.55));
+  --pack-shadow: 0 10px 12px rgb(0 0 0 / 0.55);
+  filter: brightness(var(--dim)) drop-shadow(var(--pack-shadow));
   transition: filter 320ms var(--ease-out);
 }
 
@@ -1360,7 +1361,7 @@ a.btn {
 }
 
 .packs-free .vault-pack .pack-img {
-  filter: brightness(var(--dim)) drop-shadow(0 14px 16px rgb(0 0 0 / 0.5));
+  --pack-shadow: 0 14px 16px rgb(0 0 0 / 0.5);
 }
 
 .pack {
@@ -1468,6 +1469,37 @@ a.btn {
   transform: translate(-50%, -50%);
 }
 
+/* what a tap on the middle pack does, under its reflection (ticket 124, cue C1). Words in the swipe area: it takes the
+   carousel's grab cursor and its pointer, and dims with the spotlight while the packs move */
+.pack-cue {
+  position: absolute;
+  /* over the middle pack's own box (z-index 100, `slotFor`), whose foot it stands on */
+  z-index: 101;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: var(--beam);
+  transition: color 180ms var(--ease-out);
+}
+
+.pack-cue > svg {
+  flex: none;
+  transition: transform 180ms var(--ease-out);
+}
+
+.carousel.leaving .pack-cue {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+
 /* past seven packs the row is a window on the chosen one: its edge dots shrink where more packs lie beyond */
 .dot.small {
   --ds: 0.7;
@@ -1519,6 +1551,46 @@ a.btn {
   line-height: 1;
   letter-spacing: -0.015em;
   color: var(--ivory);
+}
+
+/* the title is a link to the pack's own screen: its arrow is the link, stretched over the whole title (ticket 124). The
+   arrow takes no width of its own and hangs after the name's last word, so the name stands where it stood and the arrow never
+   wraps to a line of its own */
+.pack-info .pack-title {
+  position: relative;
+}
+
+.pack-title-link {
+  display: inline-block;
+  width: 0;
+  white-space: nowrap;
+  color: var(--steel);
+  transition: color 180ms var(--ease-out);
+}
+
+.pack-title-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+
+.pack-title-link:focus-visible {
+  outline: none;
+}
+
+.pack-title-link:focus-visible::after {
+  outline: 2px solid var(--brass);
+  outline-offset: 4px;
+}
+
+.pack-title-link > svg {
+  width: 0.42em;
+  height: 0.42em;
+  margin-left: 0.2em;
+  vertical-align: 0.08em;
+  overflow: visible;
+  transition: transform 180ms var(--ease-out);
 }
 
 .pack-facts {
@@ -2320,18 +2392,199 @@ html.dialog-open {
   }
 }
 
+/* ---- the footer (ticket 125, F1 columns): the seal and line, the link groups, then the independent line and X ---- */
 .site-foot {
-  max-width: 1200px;
+  /* the page column, so its edges are the header's on every screen */
+  box-sizing: border-box;
+  max-width: var(--page-max);
   margin: 0 auto;
-  padding: 20px var(--gutter) 28px;
-  color: var(--steel);
-  text-align: center;
-  font-size: 13px;
+  padding: 0 var(--page-pad) 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-areas: "about about" "product learn" "network network" "base base";
+  gap: 20px 16px;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.35;
 }
 
-.site-foot a {
-  color: var(--muted);
+.foot-about {
+  grid-area: about;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding-top: 28px;
+  border-top: 1px solid var(--hairline);
+}
+
+.foot-product {
+  grid-area: product;
+}
+
+.foot-learn {
+  grid-area: learn;
+}
+
+.foot-network {
+  grid-area: network;
+}
+
+.foot-brand {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.foot-seal {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.foot-line {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.foot-title {
+  margin: 0 0 2px;
+  color: var(--steel);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.foot-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foot-links li {
+  display: flex;
+}
+
+/* a link's row is 44px tall on a phone, so each is a 44px target */
+.foot-links a,
+.foot-links button.link {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.foot-chain {
+  width: 121px;
+  height: 18px;
+  margin: 10px 0 6px;
+  background: currentColor;
+  mask: url("/solana-logo.svg") center / contain no-repeat;
+}
+
+.foot-links a:hover,
+.foot-links button.link:hover {
+  text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.foot-links a:focus-visible,
+.foot-links button.link:focus-visible,
+.foot-x:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.site-foot .devnet {
+  justify-content: flex-start;
+  margin: 8px 0 0;
+}
+
+.foot-base {
+  grid-area: base;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  color: var(--steel);
+  font-size: 14px;
+}
+
+.foot-base p {
+  margin: 0;
+}
+
+.foot-x {
+  /* holds its hidden name */
+  position: relative;
+  flex: none;
+  /* a 44px target with the mark at the column's right edge */
+  display: grid;
+  place-items: center end;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+
+.foot-x svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (min-width: 900px) {
+  .site-foot {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.1fr);
+    grid-template-areas: "about product learn network" "base base base base";
+    gap: 36px 32px;
+    padding-top: 56px;
+    padding-bottom: 20px;
+    font-size: 16px;
+  }
+
+  .foot-about {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .foot-brand {
+    font-size: 46px;
+  }
+
+  .foot-seal {
+    width: 44px;
+    height: 44px;
+  }
+
+  .foot-line {
+    max-width: 30ch;
+  }
+
+  .foot-title {
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .foot-links a,
+  .foot-links button.link {
+    min-height: 34px;
+  }
 }
 
 .terms,
@@ -2353,6 +2606,8 @@ html.dialog-open {
   font-weight: 800;
   font-size: 20px;
   margin-top: 8px;
+  /* the footer's Risks link lands on its heading */
+  scroll-margin-top: 16px;
 }
 
 /* a quiet text button that starts a line sits on the text edge, its tap padding hanging outside */
@@ -4036,7 +4291,7 @@ body:has(.pinned-bar) {
   inset: -12.5px -4px;
 }
 
-.site-foot button.link {
+.site-foot .demo-note button.link {
   position: relative;
   padding: 0;
   border: 0;
@@ -4049,7 +4304,7 @@ body:has(.pinned-bar) {
 }
 
 /* a 44px target around the 16px line */
-.site-foot button.link::after {
+.site-foot .demo-note button.link::after {
   content: "";
   position: absolute;
   inset: -14px 0;
@@ -7066,8 +7321,36 @@ html[data-vt="back"]::view-transition-new(root) {
     transform: translateY(-3px);
   }
 
-  .carousel:not(.leaving) .carousel-viewport:hover .pack-lift.selected {
+  /* the middle pack rises under the pointer, where a click opens it: on the pack or on its cue (ticket 124) */
+  .carousel:not(.leaving)
+    .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
+    .pack-lift {
     transform: translateY(-5px);
+  }
+
+  .pack-title-link:hover > svg,
+  .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover) .pack-cue > svg {
+    transform: translateX(3px);
+  }
+}
+
+/* and takes a faint gold rim (cue C1), with the cue and the title's arrow brightening: colour and light, so reduced motion
+   keeps them */
+@media (hover: hover) and (pointer: fine) {
+  .carousel:not(.leaving)
+    .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
+    .selected
+    .pack-img {
+    filter: brightness(var(--dim)) drop-shadow(0 0 1px rgb(230 201 138 / 0.9))
+      drop-shadow(0 0 7px rgb(230 201 138 / 0.4)) drop-shadow(var(--pack-shadow));
+  }
+
+  .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover) .pack-cue {
+    color: var(--ivory);
+  }
+
+  .pack-title-link:hover {
+    color: var(--brass-pale);
   }
 }
 
@@ -8405,6 +8688,45 @@ dialog.story::backdrop {
   margin-left: calc(var(--node) * -0.08);
 }
 
+/* ---- the Predictions and Pack Split stories (ticket 104): each step is a whole scene, as on its accepted cover (C1, C4). The
+   plate stands at the top of the screen behind the head row, and fades into the page at its foot and its sides; the caption
+   and the title sit under it, above Next. ---- */
+.story-scene {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 50%;
+  /* as wide as a phone, and on a short or wide screen as tall as leaves room for the words and Next */
+  height: min(150vw, calc(100dvh - 230px), 900px);
+  aspect-ratio: 2 / 3;
+  transform: translateX(-50%);
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  mask-image:
+    linear-gradient(to bottom, #000 72%, transparent),
+    linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-composite: intersect;
+  animation: content-in var(--dur-base) var(--ease-out);
+}
+
+/* the words sit under the plate, above Next, where the covers have them, rather than in the middle of the screen */
+.story-body.scene {
+  align-content: end;
+  padding-bottom: clamp(12px, calc(100svh - 790px), 48px);
+}
+
+@supports (align-content: safe end) {
+  .story-body.scene {
+    align-content: safe end;
+  }
+}
+
+.g-scene .g-caption {
+  margin: 0 0 6px;
+}
+
 /* the floor under each object: a soft cool glow where the beam lands */
 :is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
   content: "";
@@ -9198,18 +9520,19 @@ html[data-unpinned] .tabbar {
     font-weight: 400;
   }
 
-  /* the page is two columns: the list and the positions on the left, the ticket on the right */
-  .mk:not(.lead) {
+  /* the page is two columns: the list and the positions on the left, the ticket on the right; a card wide enough puts Yes and
+     No beside its words, which the first screen's narrower cards (.home-markets-list) never are */
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
     padding-bottom: 14px;
   }
 
-  .mk:not(.lead) .mk-odds {
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-odds {
     grid-column: 3;
   }
 
-  .mk:not(.lead) .mk-sides {
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-sides {
     grid-column: 4;
     grid-row: 1 / 3;
     align-self: center;
@@ -10745,4 +11068,297 @@ body.borrow-arrived .card-wait .card-wait-card {
   font-size: 76px;
   font-weight: 800;
   line-height: 1;
+}
+
+/* Pay with a token you hold (ticket 112, Astra S1): the gap as one figure, then the wallet's tokens as picker rows */
+.token-pay {
+  display: grid;
+  gap: 14px;
+}
+
+.tp-gap {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0 6px;
+  text-align: center;
+}
+
+.tp-gap-figure {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-gap-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.tp-gap-facts {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tp-row:active:not(:disabled) {
+  background: rgb(157 177 198 / 0.08);
+}
+
+.tp-row:disabled {
+  cursor: default;
+}
+
+.tp-row:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.tp-row.off {
+  cursor: default;
+}
+
+.tp-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tp-mark {
+  display: grid;
+  place-items: center;
+  background: var(--charcoal);
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.tp-name,
+.tp-held {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tp-held {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-symbol {
+  font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.tp-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tp-verdict::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.tp-verdict.can-pay {
+  color: var(--profit);
+}
+
+.tp-verdict.thin-market {
+  color: var(--brass-pale);
+}
+
+.tp-verdict.cant-pay {
+  color: var(--muted);
+}
+
+.tp-amount {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.tp-value {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tp-reason {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.tp-spend {
+  display: grid;
+  gap: 4px;
+}
+
+.tp-spend-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.tp-spend-figure {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-spend-figure .tp-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.tp-spend-sub {
+  margin: 0;
+  padding-left: 52px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* a row that can't be picked is dimmed by colour, not opacity, so its words keep their contrast */
+.tp-row.off .tp-icon {
+  opacity: 0.55;
+}
+
+.tp-row.off .tp-symbol,
+.tp-row.off .tp-amount,
+.tp-row.off .tp-verdict {
+  color: var(--muted);
+}
+
+.any-token {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  text-wrap: balance;
+}
+
+.any-token-marks {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.any-token-marks svg + svg {
+  margin-left: -5px;
+}
+
+.tp-actions {
+  padding-top: 4px;
+}
+
+.tp-attribution {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* the link takes a 44 px tall tap area, drawn as one short line */
+.tp-attribution a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+/* ---- the first screen under the Split card (ticket 123, mockup H1): the pack's odds, then Predictions ---- */
+.packs-main > .inside,
+.sk-packs > .inside,
+.home-markets {
+  width: 100%;
+  max-width: 1200px;
+}
+
+.home-markets {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.home-markets-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home-markets-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--ivory);
+}
+
+/* a phone shows four markets; the two more a wide screen shows keep their place in the list, unseen */
+@media (max-width: 1023px) {
+  .home-markets-list > :nth-child(n + 5) {
+    display: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .home-markets-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* after the Predictions list's own two columns at this width, which the same list class would otherwise keep */
+@media (min-width: 1024px) {
+  .home-markets-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

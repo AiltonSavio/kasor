@@ -3,6 +3,27 @@ use crate::errors::CardMarginError;
 use crate::state::{GRACE_SECS, STANDARD_WINDOW_SECS};
 use anchor_lang::prelude::*;
 
+/// `floor(amount * bps / 10_000)`, exact for every input, without a 128-bit division (the compiler's routine for one
+/// costs the program about 5 KB). With `amount = q * 10_000 + r`, the product is `q * bps * 10_000 + r * bps`, so the
+/// quotient is `q * bps + floor(r * bps / 10_000)`. `r * bps` is below 2^30 and `q * bps` below 2^80: nothing saturates.
+pub fn share_of(amount: u64, bps: u16) -> u128 {
+    let (whole, rest) = split(amount, bps);
+    whole.saturating_add(u128::from(rest / 10_000))
+}
+
+/// `ceil(amount * bps / 10_000)`, exact for every input: `q * bps + ceil(r * bps / 10_000)`.
+pub fn share_of_rounded_up(amount: u64, bps: u16) -> u128 {
+    let (whole, rest) = split(amount, bps);
+    whole.saturating_add(u128::from(rest.div_ceil(10_000)))
+}
+
+/// `(q * bps, r * bps)` for `amount = q * 10_000 + r`.
+fn split(amount: u64, bps: u16) -> (u128, u64) {
+    let whole = u128::from(amount / 10_000).saturating_mul(u128::from(bps));
+    let rest = (amount % 10_000).saturating_mul(u64::from(bps));
+    (whole, rest)
+}
+
 /// The Loan's Player may Settle at any time at a price that covers the debt. Anyone else may from the Deadline on at
 /// or above the Floor, and from `recovery_at` on at any price that covers the debt.
 pub fn check_caller_and_price(

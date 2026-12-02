@@ -1,7 +1,8 @@
 import { PublicKey } from "@solana/web3.js";
+import { NETWORK } from "@/lib/config";
 import { showsNeverShown } from "@/lib/playerWords";
 import { creatorMarket, nowSeconds } from "@/lib/pm/client";
-import { eligibleMarket, type Market } from "@/lib/pm/market";
+import { eligibleMarket, type Market, qaMarketsOn } from "@/lib/pm/market";
 import { builder, marketClient } from "@/lib/pm/settings";
 
 /**
@@ -20,7 +21,7 @@ export async function offeredMarket(address: string): Promise<{ market: Market; 
   const market = await creatorMarket(await marketClient(), key, builder);
   if (!market || showsNeverShown(market.title)) return undefined;
   const now = nowSeconds();
-  const open = eligibleMarket(market, builder, now);
+  const open = eligibleMarket(market, builder, now, { qa: qaMarketsOn(NETWORK) });
   if (!open && market.end > now && !market.winner) return undefined;
   return { market, open };
 }
