@@ -6,6 +6,36 @@
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
     {
+      "name": "home",
+      "path": "/dev/screens/home",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-markets-loading",
+      "path": "/dev/screens/home-markets-loading",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-markets-none",
+      "path": "/dev/screens/home-markets-none",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-markets-error",
+      "path": "/dev/screens/home-markets-error",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-wallet",
+      "path": "/dev/screens/home-wallet",
+      "waitFor": ".pack-info .rip"
+    },
+    {
+      "name": "home-mainnet",
+      "path": "/dev/screens/home-mainnet",
+      "waitFor": ".pack-info .rip"
+    },
+    {
       "name": "owned",
       "path": "/dev/screens/owned"
     },

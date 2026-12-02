@@ -1,6 +1,6 @@
 // Ticket 97: one navigation model for the phone's tab bar and the wide screen's header links.
 import { describe, expect, it } from "vitest";
-import { fixtureStandsFor } from "../src/lib/devScreens";
+import { fixtureNetwork, fixtureStandsFor } from "../src/lib/devScreens";
 import {
   createNavState,
   DESTINATIONS,
@@ -172,6 +172,19 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/predict/open")).toBe("cards");
     expect(tab("/dev/screens/direct-bets-no-wallet")).toBe("predictions");
     expect(tab("/dev/screens/yours-no-wallet")).toBe("cards");
+  });
+
+  it("the first screen's fixtures stand for it, and one shows it as on mainnet, so the footer is drawn for that network", () => {
+    for (const name of ["home", "home-markets-loading", "home-markets-none", "home-mainnet"])
+      expect(fixtureStandsFor(`/dev/screens/${name}`), name).toBe(HOME);
+    expect(fixtureNetwork("/dev/screens/home-mainnet")).toBe("mainnet");
+    expect(fixtureNetwork("/dev/screens/home")).toBeUndefined();
+    expect(fixtureNetwork("/cards")).toBeUndefined();
+    const nav = createNavState();
+    const leave = nav.standFor(HOME, "mainnet");
+    expect(nav.standInNetwork()).toBe("mainnet");
+    leave();
+    expect(nav.standInNetwork()).toBeUndefined();
   });
 
   it("a gallery, a full-screen flow and a real address stand for nothing", () => {
