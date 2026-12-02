@@ -45,6 +45,7 @@ export function readMarket(key: PublicKey, account: MarketAccount): Market {
     yes: i80f48ToNumber(account.reserveYes),
     no: i80f48ToNumber(account.reserveNo),
     winner: account.winningSide,
+    seed: account.initialPriceBps ? account.initialPriceBps / 10_000 : 0.5,
   };
 }
 export type Order = {

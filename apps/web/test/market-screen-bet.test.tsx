@@ -57,25 +57,69 @@ const market = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const windowOf = (wide: boolean) =>
+  vi.stubGlobal("matchMedia", () => ({
+    matches: wide,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+
 describe("a bet from a market's screen (ticket 99)", () => {
   it("reads the wallet's balance and its bet here again after a bet that may have landed", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("fetch", async (url: string) => ({
-      ok: true,
-      status: 200,
-      json: async () => (url.includes("/api/pm/markets/") ? { market, open: true } : { markets: [market] }),
-    }));
+    windowOf(false);
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/history")
+        ? { ok: false, status: 503, json: async () => ({}) }
+        : {
+            ok: true,
+            status: 200,
+            json: async () =>
+              url.includes("/api/pm/markets/") ? { market, open: true } : { markets: [market] },
+          },
+    );
     mocks.bet.mockResolvedValue({ placed: false, maybe: true });
     const node = document.createElement("div");
     const root = createRoot(node);
     await act(async () => root.render(<MarketScreen address={market.market} side="yes" />));
     const readsBefore = mocks.positionReads;
-    const place = [...node.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Place bet"));
+    const place = [...node.querySelectorAll('[role="dialog"] button')].find((b) =>
+      b.textContent?.startsWith("Place bet"),
+    ) as HTMLButtonElement | undefined;
     await act(async () => place?.click());
     expect(mocks.bet).toHaveBeenCalledTimes(1);
     expect(mocks.notifyFunded).toHaveBeenCalledTimes(1);
     expect(mocks.positionReads).toBe(readsBefore + 1);
     expect(node.querySelector('[role="alert"]')?.textContent).toContain("could not confirm");
+    act(() => root.unmount());
+  });
+  it("on a wide screen chooses the side from the address in the panel beside the market, and bets from there", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    windowOf(true);
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/history")
+        ? { ok: false, status: 503, json: async () => ({}) }
+        : {
+            ok: true,
+            status: 200,
+            json: async () =>
+              url.includes("/api/pm/markets/") ? { market, open: true } : { markets: [market] },
+          },
+    );
+    mocks.bet.mockReset().mockResolvedValue({ placed: true, signature: "5".repeat(87) });
+    const node = document.createElement("div");
+    const root = createRoot(node);
+    await act(async () => root.render(<MarketScreen address={market.market} side="no" />));
+    expect(node.querySelector('[role="dialog"]')).toBeNull();
+    expect(node.querySelector('.ms-panel [aria-pressed="true"]')?.textContent).toMatch(/^No /);
+    const place = [...node.querySelectorAll(".ms-panel button")].find((b) =>
+      b.textContent?.startsWith("Place bet"),
+    ) as HTMLButtonElement | undefined;
+    await act(async () => place?.click());
+    // betWithOwnUsdc(wallet, pick, amount): the pick is the side chosen in the panel
+    const [, pick] = mocks.bet.mock.calls[0] as unknown as [unknown, { side: string }];
+    expect(pick.side).toBe("no");
+    expect(node.querySelector(".ms-placed")?.textContent).toContain("Bet placed");
     act(() => root.unmount());
   });
 });

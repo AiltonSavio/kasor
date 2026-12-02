@@ -9102,51 +9102,13 @@ html[data-unpinned] .tabbar {
   overflow: hidden;
 }
 
-/* no market open: the Yes and No coins under a soft gold light, as Your Cards shows its pouches when it has none */
-.mk-empty-coins {
-  --coin: clamp(120px, 34vw, 176px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: min(100%, 420px);
-  height: clamp(200px, 62vw, 300px);
-  background: radial-gradient(ellipse at 50% 55%, rgb(253 181 42 / 0.3), rgb(253 181 42 / 0) 68%);
-}
-
-.mk-empty-coin {
-  position: relative;
-  width: var(--coin);
-  aspect-ratio: 1;
-  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.55));
-}
-
-/* the No coin stands a little behind and below the Yes */
-.mk-empty-coin-no {
-  width: calc(var(--coin) * 0.86);
-  margin-right: calc(var(--coin) * -0.16);
-  transform: translateY(14%) rotate(-10deg);
-}
-
-.mk-empty-coin-yes {
-  z-index: 1;
-  transform: rotate(6deg);
-}
-
+/* no market open: Astra's art on the page's own ground, as Your Cards shows its pouches when it has none */
 .mk-empty-art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.mk-empty-word {
-  font-family: var(--font-display);
-  font-size: 30px;
-  text-transform: uppercase;
-  fill: #f0d28f;
-  stroke: #5a3c0c;
-  stroke-width: 0.6px;
-  paint-order: stroke;
+  width: min(100%, 320px);
+  height: auto;
+  aspect-ratio: 1;
+  /* the art's near-black is a shade off the page's: its edges melt into the page */
+  mask-image: radial-gradient(closest-side, #000 62%, transparent);
 }
 
 .mk-none-under {
@@ -9273,98 +9235,320 @@ html[data-unpinned] .tabbar {
   }
 }
 
-/* ---- a market's own screen (ticket 99, mockup M2r) ---- */
+/* ---- a market's own screen (ticket 99), laid out as world.xyz lays out an event ---- */
 .market-screen {
-  max-width: min(760px, 100%);
-  gap: 12px;
-  padding-top: 8px;
+  max-width: min(1180px, 100%);
+  padding-top: 12px;
 }
 
-/* the picture leads under a light from above; the label below it never runs into it */
-.ms-hero {
-  position: relative;
-  background: radial-gradient(ellipse 55% 70% at 60% 10%, rgb(214 234 222 / 0.16), transparent 70%);
+.ms-layout {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.ms-main {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* the category on the left and the closing time on the right, under the way back */
+.ms-topline {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--steel);
+  font-size: 15px;
+}
+
+.ms-topline > :last-child {
+  margin-left: auto;
 }
 
 .ms-back {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
+  margin-right: 2px;
 }
 
-.ms-hero-art {
+/* the picture, the short title and the chance on one row */
+.ms-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+/* a phone's title takes the row's width, the chance under it, as world.xyz's phone screen does */
+@media (max-width: 599.98px) {
+  .ms-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .ms-head > :last-child {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+.ms-pic {
+  grid-row: auto;
+  grid-column: auto;
+  width: 52px;
+  height: 52px;
+}
+
+.ms-panel {
+  display: none;
+}
+
+.ms-chart {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-legend {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  height: clamp(220px, 58vw, 320px);
-  padding-top: 8px;
-}
-
-.ms-pouch {
-  flex: none;
-  width: auto;
-  height: 100%;
-  filter: drop-shadow(0 22px 28px rgb(0 0 0 / 0.6));
-}
-
-.ms-hero-sales .ms-pouch:first-child {
-  margin-right: 4%;
-  transform: rotate(-4deg);
-}
-
-.ms-hero-sales .ms-pouch:last-child {
-  height: 92%;
-  transform: rotate(5deg);
-}
-
-.ms-hero-packs .ms-pouch {
-  height: 82%;
-}
-
-.ms-hero-packs .ms-pouch:first-child {
-  position: relative;
-  z-index: 1;
-  order: 2;
-  height: 100%;
-}
-
-.ms-hero-packs .ms-pouch:nth-child(2) {
-  order: 1;
-  margin-right: -10%;
-  transform: rotate(-8deg);
-}
-
-.ms-hero-packs .ms-pouch:nth-child(3) {
-  order: 3;
-  margin-left: -10%;
-  transform: rotate(8deg);
-}
-
-.ms-seal {
-  width: 160px;
-  height: auto;
-  align-self: center;
-}
-
-.ms-hero-sk {
-  width: 46%;
-  height: 100%;
-  border-radius: 14px;
-}
-
-.ms-label {
-  margin: 8px 0 0;
-  color: var(--steel);
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
   font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-key::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: currentColor;
+}
+
+.ms-key.yes::before {
+  color: var(--profit);
+}
+
+.ms-key.no::before {
+  color: var(--loss);
+}
+
+.chance-chart {
+  width: 100%;
+}
+
+.cc-grid {
+  stroke: var(--hairline);
+  stroke-dasharray: 2 4;
+}
+
+.cc-tick,
+.cc-time {
+  fill: var(--steel);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.cc-tail {
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.cc-yes {
+  --side: var(--profit);
+}
+
+.cc-no {
+  --side: var(--loss);
+}
+
+.cc-line,
+.cc-tail {
+  stroke: var(--side);
+}
+
+.cc-ring {
+  fill: color-mix(in srgb, var(--side) 22%, transparent);
+}
+
+.cc-dot,
+.cc-tag {
+  fill: var(--side);
+}
+
+.cc-tag-text {
+  fill: var(--ground);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.ms-stats {
+  margin: 0;
+  color: var(--steel);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-ranges {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ms-activity ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ms-trade {
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-side.yes {
+  color: var(--profit);
+  font-weight: 700;
+}
+
+.ms-side.no {
+  color: var(--loss);
+  font-weight: 700;
+}
+
+.ms-chart-sk {
+  height: 260px;
+  border-radius: 12px;
+}
+
+/* the trade panel beside the market on a wide screen (world.xyz's), the same bet as the phone's sheet */
+.bet-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile);
+}
+
+.bp-market {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bp-pic {
+  grid-row: auto;
+  grid-column: auto;
+  width: 36px;
+  height: 36px;
+}
+
+.bp-title {
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.15;
+}
+
+.bp-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bp-said {
+  margin: 0;
+  color: var(--steel);
+}
+
+.bp-amount {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: 14px;
+  background: var(--ground);
+}
+
+.bp-amount-top {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--steel);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 44px;
+  line-height: 1.1;
+}
+
+.bp-input {
+  field-sizing: content;
+  min-width: 1ch;
+  max-width: 7ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.bp-input:focus-visible {
+  outline: none;
+}
+
+.bp-field:focus-within {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.bet-panel .quick-bets {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
 }
 
 .ms-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(34px, 9.6vw, 52px);
-  line-height: 1.04;
+  font-size: clamp(24px, 6.4vw, 34px);
+  line-height: 1.08;
   letter-spacing: -0.01em;
 }
 
@@ -9376,22 +9560,41 @@ html[data-unpinned] .tabbar {
 }
 
 .ms-chance-figure {
-  font-family: var(--font-display);
-  font-size: clamp(68px, 20vw, 104px);
+  font-weight: 800;
+  font-size: clamp(30px, 8.4vw, 44px);
   line-height: 1;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 .ms-chance-word {
-  color: var(--profit);
-  font-weight: 800;
-  font-size: 30px;
+  color: var(--steel);
+  font-size: 13px;
 }
 
+/* a closed market's result in the chance's place: a small badge in the winning side's colour */
 .ms-result {
+  justify-self: start;
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(32px, 9vw, 44px);
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.ms-result.yes {
+  --tone: var(--profit);
+}
+
+.ms-result.no {
+  --tone: var(--loss);
+}
+
+.ms-result.waiting {
+  --tone: var(--steel);
 }
 
 .ms-placed {
@@ -9542,11 +9745,26 @@ html[data-unpinned] .tabbar {
   }
 
   /* Yes and No stay in reach at the bottom of the window while the market is read */
-  .action-bar.ms-bar {
+  /* the trade panel stays beside the market as it scrolls; the phone's Yes and No bar is not needed */
+  .ms-layout {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 40px;
+    align-items: start;
+  }
+
+  .ms-panel {
+    display: block;
     position: sticky;
-    bottom: 0;
-    padding: 12px 0 calc(16px + var(--floor));
-    background: var(--ground);
+    top: 24px;
+  }
+
+  .action-bar.ms-bar {
+    display: none;
+  }
+
+  .ms-pic {
+    width: 60px;
+    height: 60px;
   }
 }
 

@@ -1,0 +1,96 @@
+"use client";
+
+import { formatAmount } from "@/lib/amount";
+import { formatUsdc } from "@/lib/money";
+import { marketDisplay } from "@/lib/pm/display";
+import { type Market, type PmPick, type PmSide, sidePrice } from "@/lib/pm/market";
+import { Button } from "./Button";
+import { MarketPicture, wholeCents } from "./MarketCard";
+import { QuickBets } from "./QuickBets";
+import { BetPays, type BetResult, CheckLine, PlaceBet, useBet } from "./useBet";
+
+/**
+ * The trade panel beside a market on a wide screen (ticket 99), as world.xyz's: the market, Yes and No with their prices,
+ * the amount with the balance and the quick amounts, what the bet pays, and Place bet (Connect wallet without one). It
+ * places the same bet as the phone's sheet.
+ */
+export function MarketPanel({
+  market,
+  side,
+  onSide,
+  now,
+  wallet,
+  balance,
+  connect,
+  getUsdc,
+  onBet,
+  onPlaced,
+}: {
+  market: Market;
+  side: PmSide;
+  onSide: (side: PmSide) => void;
+  now: number;
+  wallet: boolean;
+  balance: bigint | undefined;
+  connect: () => void;
+  getUsdc?: () => void;
+  onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
+  onPlaced: (signature: string) => void;
+}) {
+  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced });
+  const { short, category } = marketDisplay(market, now);
+  return (
+    <div className="bet-panel">
+      <div className="bp-market">
+        <MarketPicture category={category} className="bp-pic" />
+        <span className="bp-title">{short}</span>
+      </div>
+      <fieldset className="bp-sides">
+        <legend className="visually-hidden">Your side</legend>
+        {(["yes", "no"] as const).map((s) => (
+          <Button
+            key={s}
+            size="compact"
+            variant={s === side ? (s === "yes" ? "up" : "down") : "secondary"}
+            aria-pressed={s === side}
+            disabled={bet.busy}
+            onClick={() => onSide(s)}
+          >
+            {s === "yes" ? "Yes" : "No"} {wholeCents(sidePrice(market, s, now))}
+          </Button>
+        ))}
+      </fieldset>
+      <div className="bp-amount">
+        <p className="bp-amount-top">
+          <span>Amount</span>
+          {wallet && balance !== undefined && <span>Balance {formatUsdc(balance)}</span>}
+        </p>
+        <label className="bp-field">
+          <span className="visually-hidden">Amount to bet in dollars</span>
+          <span className="bp-sign" aria-hidden="true">
+            $
+          </span>
+          <input
+            className="bp-input"
+            inputMode="decimal"
+            autoComplete="off"
+            value={bet.text}
+            placeholder="0"
+            disabled={bet.busy}
+            onChange={(e) => bet.type(e.target.value)}
+          />
+        </label>
+        <QuickBets
+          range={bet.range}
+          amount={bet.amount}
+          busy={bet.busy}
+          onPick={(a) => bet.pick(formatAmount(a))}
+          max={bet.hasBalance}
+        />
+      </div>
+      <BetPays bet={bet} side={side} />
+      <CheckLine check={bet.check} getUsdc={getUsdc} />
+      <PlaceBet bet={bet} connect={connect} />
+    </div>
+  );
+}

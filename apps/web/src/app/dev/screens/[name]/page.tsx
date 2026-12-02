@@ -13,13 +13,14 @@ import { Button } from "@/components/Button";
 import { CardData } from "@/components/CardData";
 import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
+import { MarketPanel } from "@/components/MarketPanel";
 import { MarketView } from "@/components/MarketScreen";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionRow } from "@/components/PositionRow";
-import { MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
+import { type EmptyArt, MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
 import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -50,7 +51,8 @@ import { formatUsdc } from "@/lib/money";
 import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
 import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
-import { poolAt } from "@/lib/pm/market";
+import { historyOf, type Trade } from "@/lib/pm/history";
+import { poolAt, yesPrice } from "@/lib/pm/market";
 import { buildTitle, ruleFor } from "@/lib/pm/rules";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
@@ -296,7 +298,14 @@ function FixturePositions({ only, closed }: { only?: string; closed?: boolean })
 }
 
 /** The Predictions list: the markets, with no wallet, while they are read, and with none open. */
-function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
+function MarketListFixture({
+  view,
+  emptyArt,
+}: {
+  view: "list" | "no-wallet" | "loading" | "none";
+  /** One of the empty list's art options, to compare them in place. */
+  emptyArt?: EmptyArt;
+}) {
   return (
     <div className="page">
       <SiteHeader />
@@ -305,7 +314,7 @@ function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | 
         {view === "loading" ? (
           <MarketsSkeleton />
         ) : (
-          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
+          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW, emptyArt }} />
         )}
         {view === "list" && <FixturePositions />}
       </main>
@@ -317,13 +326,47 @@ function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | 
  * A market's own screen (ticket 99): open with the wallet's bet on it, closed with its result, and its bet sheet, with
  * enough USDC and short of it.
  */
+/** A fixture market's trades: Yes bought up from 50% to 81% over three hours by four wallets, with one No along the way. */
+const FIXTURE_TRADES: Trade[] = [
+  [-10_800, "yes", 5_000_000, 0.53, "7xKpQ2b7M1aT8yW3cVnR5dS9fG4hJ6kL0pZx3mQa"],
+  [-9_000, "yes", 12_000_000, 0.6, "RghiL4nB8vC2xZ5mQ1wE7rT3yU9iO6pAs0dFAidu"],
+  [-7_200, "no", 8_000_000, 0.55, "9mNBq3Lk7Jh2Gf5Ds8Ap1Zx4Cv6Bn0Mq9Wr3eZ1k"],
+  [-5_400, "yes", 15_000_000, 0.66, "7xKpQ2b7M1aT8yW3cVnR5dS9fG4hJ6kL0pZx3mQa"],
+  [-3_000, "yes", 10_000_000, 0.73, "4tYu8Io2Pa6Sd3Fg7Hj1Kl5Zx9Cv0Bn4Mq8We2Rr"],
+  [-900, "yes", 6_000_000, 0.79, "RghiL4nB8vC2xZ5mQ1wE7rT3yU9iO6pAs0dFAidu"],
+].map(([dt, side, usdc, yes, trader]) => ({
+  signature: `fixture${dt}`,
+  at: PM_NOW + Number(dt),
+  trader: String(trader),
+  side: side as "yes" | "no",
+  kind: "buy" as const,
+  usdc: Number(usdc),
+  shares: Number(usdc) * 1.4,
+  yes: Number(yes),
+}));
+
 function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" }) {
   const [sheet, setSheet] = useState<{ side: "yes" | "no"; open: boolean } | undefined>(
     view === "sheet" || view === "short" ? { side: "yes", open: true } : undefined,
   );
+  const [panelSide, setPanelSide] = useState<"yes" | "no">("yes");
   const close = () => setSheet((s) => s && { ...s, open: false });
   const market = LIST_MARKETS[1];
   if (!market) return null;
+  const history = historyOf(FIXTURE_TRADES, {
+    start: PM_NOW - 4 * 3600,
+    seed: 0.5,
+    now: { at: PM_NOW, yes: yesPrice(market, PM_NOW) },
+  });
+  const betting = {
+    now: PM_NOW,
+    wallet: true,
+    balance: view === "short" ? 3_200_000n : 48_200_000n,
+    connect: () => {},
+    getUsdc: () => {},
+    onBet: async () => ({ placed: false as const, maybe: false }),
+    onPlaced: close,
+  };
   const state =
     view === "closed"
       ? { kind: "closed" as const, market: { ...market, end: PM_NOW - 600, winner: 2 } }
@@ -336,6 +379,8 @@ function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" }
         now={PM_NOW}
         others={LIST_MARKETS}
         onSide={(side) => setSheet({ side, open: true })}
+        history={history}
+        panel={<MarketPanel market={market} side={panelSide} onSide={setPanelSide} {...betting} />}
         yours={
           view === "open" || view === "closed" ? (
             <FixturePositions only={market.market} closed={view === "closed"} />
@@ -348,14 +393,8 @@ function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" }
           open={sheet.open}
           market={market}
           side={sheet.side}
-          now={PM_NOW}
-          wallet
-          balance={view === "short" ? 3_200_000n : 48_200_000n}
-          connect={() => {}}
-          getUsdc={() => {}}
-          onBet={async () => ({ placed: false, maybe: false })}
-          onPlaced={close}
           onClose={close}
+          {...betting}
         />
       )}
     </div>
@@ -511,6 +550,10 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   // ticket 98: the list while the markets are read, and with none open
   if (name === "direct-bets-loading") return <MarketListFixture view="loading" />;
   if (name === "direct-bets-none") return <MarketListFixture view="none" />;
+  // the empty list's art options (Astra, 2026-12-02), each in place, for the pick
+  for (const art of ["E1", "E2", "E3"] as const)
+    if (name === `direct-bets-none-${art.toLowerCase()}`)
+      return <MarketListFixture view="none" emptyArt={art} />;
   // ticket 99: a market's own screen and its bet sheet
   if (name === "market") return <MarketFixture view="open" />;
   if (name === "market-closed") return <MarketFixture view="closed" />;

@@ -28,6 +28,8 @@ export type Market = {
   no: number;
   winner: number;
   rule?: MarketRule;
+  /** The Yes price the market opened at, from 0 to 1 (0.5 unless it was seeded elsewhere). */
+  seed?: number;
 };
 /** `end`: when the market closes, in seconds. */
 export type PmPick = { market: string; side: PmSide; minimum: number; title: string; end: number };
