@@ -1,6 +1,7 @@
 import { NETWORK, NETWORKS, serverRpcUrl } from "@/lib/config";
 import { coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
-import { createVerdictsRoute, jsonRpc } from "@/server/tokenVerdictsRoute";
+import { jsonRpc } from "@/server/purchases/clients";
+import { createVerdictsRoute } from "@/server/tokenVerdictsRoute";
 
 export const dynamic = "force-dynamic";
 

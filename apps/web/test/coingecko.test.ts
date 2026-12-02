@@ -6,7 +6,7 @@ const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 const KEYS = { pro: "pro-key-111", demo: "demo-key-111" };
 
 describe("CoinGecko's answers, read from ticket 110's recordings", () => {
-  it("gives each token's price, liquidity and when its main market opened, in one request", async () => {
+  it("gives each token's price and liquidity, in one request", async () => {
     const fake = coinGeckoFake();
     const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => RECORDED_AT });
     const markets = await cg.markets([MINTS.sol, MINTS.mihao, MINTS.xora]);
@@ -14,12 +14,10 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       symbol: "mihao",
       priceUsd: 0.004950286033,
       reserveUsd: 307001.2657096747, // "307001.2657096746829" as recorded
-      marketOpenedAt: Date.parse("2026-10-25T16:43:15Z"),
     });
-    expect(markets.get(MINTS.xora)?.marketOpenedAt).toBe(Date.parse("2026-11-30T22:52:06Z"));
     expect(markets.get(MINTS.sol)?.priceUsd).toBe(72.1905857312);
     expect(fake.asked).toEqual([
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao},${MINTS.xora}?include=top_pools`,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao},${MINTS.xora}`,
     ]);
   });
 
@@ -41,17 +39,18 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     expect(fake.asked).toHaveLength(2);
   });
 
-  it("reads the safety flags: USDC's issuer can freeze it, mihao's ten largest wallets hold 23.87%", async () => {
+  it("reads the safety checks: the flags, and when the oldest of the token's pools opened", async () => {
     const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
-    expect(await cg.safety(MINTS.usdc)).toEqual({
-      freezeAuthority: true,
-      honeypot: false,
-      top10Pct: 38.7949,
-    });
+    // mihao's 20 listed pools: the oldest opened 2026-10-25; XORA's two: a pump.fun pool 2026-11-30 22:47 and its successor
     expect(await cg.safety(MINTS.mihao)).toEqual({
-      freezeAuthority: false,
       honeypot: false,
       top10Pct: 23.8702,
+      firstPoolAt: Date.parse("2026-10-25T16:43:15Z"),
+    });
+    expect(await cg.safety(MINTS.xora)).toEqual({
+      honeypot: false,
+      top10Pct: 59.6245,
+      firstPoolAt: Date.parse("2026-11-30T22:47:15Z"),
     });
     expect(await cg.safety(MINTS.unknown)).toBeUndefined();
   });
@@ -109,7 +108,9 @@ describe("the Demo key as the fallback", () => {
     const fake = coinGeckoFake();
     const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => RECORDED_AT });
     await cg.safety(MINTS.unknown);
-    expect(fake.asked).toHaveLength(1);
+    // its /info and /pools, both 404 from the Analyst key
+    expect(fake.asked.every((u) => u.startsWith("https://pro-api.coingecko.com/"))).toBe(true);
+    expect(fake.asked).toHaveLength(2);
   });
 
   it("fails as unavailable when both keys are refused, or there is no key at all", async () => {
@@ -147,22 +148,22 @@ describe("the cache", () => {
     await cg.markets([MINTS.sol, MINTS.troll, MINTS.unknown]);
     await cg.markets([MINTS.unknown]);
     expect(fake.asked).toEqual([
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao}?include=top_pools`,
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.troll},${MINTS.unknown}?include=top_pools`,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao}`,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.troll},${MINTS.unknown}`,
     ]);
   });
 
-  it("keeps safety flags for five minutes", async () => {
+  it("keeps safety checks for five minutes", async () => {
     const fake = coinGeckoFake();
     let now = RECORDED_AT;
     const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => now });
     await cg.safety(MINTS.mihao);
     now += 299_000;
     await cg.safety(MINTS.mihao);
-    expect(fake.asked).toHaveLength(1);
+    expect(fake.asked).toHaveLength(2);
     now += 2_000;
     await cg.safety(MINTS.mihao);
-    expect(fake.asked).toHaveLength(2);
+    expect(fake.asked).toHaveLength(4);
   });
 
   it("never keeps a failure: the next question asks again", async () => {

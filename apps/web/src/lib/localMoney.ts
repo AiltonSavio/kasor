@@ -22,7 +22,8 @@ export function shortOf(due: bigint, usdcHeld: bigint): bigint {
 
 /**
  * Dollars shown in the Player's currency, converted at USDC's price in it (a gap is paid in USDC, so USDC's price is the
- * rate that matters): `usd × usdcLocal / usdcUsd`, with the currency's own decimals.
+ * rate that matters): `usd × usdcLocal / usdcUsd`, with the currency's own decimals. In dollars the amount is USDC at face
+ * value, as every other screen shows it: 12.20 USDC is "$12.20", not its $12.19 market price.
  */
 export function localMoney(input: {
   currency: string;
@@ -34,6 +35,6 @@ export function localMoney(input: {
     style: "currency",
     currency: input.currency.toUpperCase(),
   });
-  const rate = input.usdcLocal / input.usdcUsd;
+  const rate = (input.currency === "usd" ? 1 : input.usdcLocal) / input.usdcUsd;
   return (usd) => format.format(usd * rate);
 }

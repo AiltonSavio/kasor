@@ -1,6 +1,14 @@
 import { NETWORKS } from "@/lib/config";
 import { localMoney, shortOf } from "@/lib/localMoney";
-import { isEstablished, type Safety, type VerdictKind, verdictFor } from "@/lib/tokenVerdict";
+import {
+  needsSafetyRead,
+  type SafetyCheck,
+  THRESHOLDS,
+  type VerdictInput,
+  type VerdictKind,
+  verdictFor,
+  WSOL_MINT,
+} from "@/lib/tokenVerdict";
 import type { CoinGecko } from "./coingecko";
 
 /**
@@ -13,17 +21,17 @@ import type { CoinGecko } from "./coingecko";
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 
 const USDC = NETWORKS.mainnet.usdcMint;
-const WSOL = "So11111111111111111111111111111111111111112";
 const TOKEN_PROGRAMS = [
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
 ];
 /** SOL left in the wallet for the swap's fees and any account it opens. */
 export const SOL_KEPT_LAMPORTS = 20_000_000n;
-/** Tokens priced per wallet (three `tokens/multi` requests at most); a wallet full of airdrops is cut here. */
+/**
+ * Tokens priced per wallet (three `tokens/multi` requests at most), SOL first. Their values are unknown until priced, so a
+ * wallet full of airdrops is cut in the order RPC lists them, and the report says how many were left out.
+ */
 const MAX_TOKENS = 90;
-/** `/info` reads per wallet: each is a request against the plan's per-minute limit. */
-const MAX_SAFETY_READS = 10;
 
 export const ATTRIBUTION = {
   text: "Powered by CoinGecko API",
@@ -57,6 +65,8 @@ export type VerdictsReport = {
   gap: string;
   currency: string;
   tokens: TokenVerdict[];
+  /** Tokens held but not priced: past the first 90. */
+  notListed: number;
   attribution: typeof ATTRIBUTION;
 };
 
@@ -65,7 +75,10 @@ type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | undefined => (v && typeof v === "object" ? (v as Raw) : undefined);
 
 /** SOL (less what is kept for fees, with any wrapped SOL), USDC, and every other token with decimals and a balance. */
-async function readHoldings(wallet: string, rpc: Rpc): Promise<{ usdc: bigint; holdings: Holding[] }> {
+async function readHoldings(
+  wallet: string,
+  rpc: Rpc,
+): Promise<{ usdc: bigint; holdings: Holding[]; notListed: number }> {
   const [balance, ...accounts] = await Promise.all([
     rpc("getBalance", [wallet, { commitment: "confirmed" }]),
     ...TOKEN_PROGRAMS.map((programId) =>
@@ -80,7 +93,7 @@ async function readHoldings(wallet: string, rpc: Rpc): Promise<{ usdc: bigint; h
   // Per mint: what can move, and what sits in frozen accounts. A token only held frozen is listed as frozen.
   const byMint = new Map<string, { decimals: number; free: bigint; locked: bigint }>([
     [
-      WSOL,
+      WSOL_MINT,
       { decimals: 9, free: lamports > SOL_KEPT_LAMPORTS ? lamports - SOL_KEPT_LAMPORTS : 0n, locked: 0n },
     ],
   ]);
@@ -101,11 +114,10 @@ async function readHoldings(wallet: string, rpc: Rpc): Promise<{ usdc: bigint; h
   }
   const usdc = byMint.get(USDC)?.free ?? 0n;
   byMint.delete(USDC);
-  const holdings = [...byMint]
+  const held = [...byMint]
     .map(([mint, h]) => ({ mint, decimals: h.decimals, frozen: h.free === 0n, amount: h.free || h.locked }))
-    .filter((h) => h.amount > 0n)
-    .slice(0, MAX_TOKENS);
-  return { usdc, holdings };
+    .filter((h) => h.amount > 0n);
+  return { usdc, holdings: held.slice(0, MAX_TOKENS), notListed: Math.max(0, held.length - MAX_TOKENS) };
 }
 
 const shortMint = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
@@ -116,59 +128,61 @@ export async function readVerdicts(
   deps: { coingecko: CoinGecko; rpc: Rpc; now?: () => number },
 ): Promise<VerdictsReport> {
   const now = (deps.now ?? Date.now)();
-  const [{ usdc, holdings }, price] = await Promise.all([
+  const [{ usdc, holdings, notListed }, price] = await Promise.all([
     readHoldings(request.wallet, deps.rpc),
     deps.coingecko.usdcPrice(request.currency),
   ]);
   const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
   const short = shortOf(request.due, usdc);
+  const gapUsd = (Number(short) / 1e6) * price.usd;
   const report = {
     wallet: request.wallet,
     due: request.due.toString(),
     usdcHeld: usdc.toString(),
     short: short.toString(),
-    gap: money((Number(short) / 1e6) * price.usd),
+    gap: money(gapUsd),
     currency: request.currency,
+    notListed,
     attribution: ATTRIBUTION,
   };
   if (short === 0n) return { ...report, tokens: [] };
 
-  const gapUsd = (Number(short) / 1e6) * price.usd;
   const markets = await deps.coingecko.markets(holdings.map((h) => h.mint));
-  const judge = (h: Holding, safety?: Safety | "unread" | "missing") =>
-    verdictFor({ ...h, market: markets.get(h.mint), safety, gapUsd, now, money });
+  const inputs = holdings.map(
+    (h): VerdictInput => ({ ...h, market: markets.get(h.mint), gapUsd, now, money }),
+  );
 
-  // Safety flags are read only for a token every other rule let through, the most valuable first.
-  const first = holdings.map((h) => ({ h, v: judge(h) }));
-  const toCheck = first
-    .filter(({ h, v }) => v.kind !== "cant-pay" && !isEstablished(h.mint))
-    .sort((a, b) => b.v.valueUsd - a.v.valueUsd);
-  const flags = new Map<string, Safety | "unread" | "missing">();
+  // Safety checks are read only for a token every other rule let through, the most valuable first, up to the cap.
+  const toCheck = inputs
+    .filter(needsSafetyRead)
+    .map((input) => ({ input, valueUsd: verdictFor({ ...input, safety: "skipped" }).valueUsd }))
+    .sort((a, b) => b.valueUsd - a.valueUsd);
+  const checks = new Map<string, SafetyCheck>();
   await Promise.all(
-    toCheck.map(async ({ h }, i) => {
-      if (i >= MAX_SAFETY_READS) return flags.set(h.mint, "unread");
+    toCheck.map(async ({ input }, i) => {
+      if (i >= THRESHOLDS.maxSafetyReads) return checks.set(input.mint, "skipped");
       try {
-        flags.set(h.mint, (await deps.coingecko.safety(h.mint)) ?? "missing");
+        checks.set(input.mint, (await deps.coingecko.safety(input.mint)) ?? "missing");
       } catch {
-        flags.set(h.mint, "unread");
+        checks.set(input.mint, "unread");
       }
     }),
   );
 
-  const tokens = first
-    .map(({ h, v }) => {
-      const final = flags.has(h.mint) ? judge(h, flags.get(h.mint)) : v;
-      const quoted = final.kind !== "cant-pay" && final.spend !== undefined && final.costUsd !== undefined;
+  const tokens = inputs
+    .map((input) => {
+      const v = verdictFor({ ...input, safety: checks.get(input.mint) });
+      const quoted = v.kind !== "cant-pay" && v.spend !== undefined && v.costUsd !== undefined;
       return {
-        mint: h.mint,
-        symbol: markets.get(h.mint)?.symbol || (h.mint === WSOL ? "SOL" : shortMint(h.mint)),
-        amount: h.amount.toString(),
-        decimals: h.decimals,
-        valueUsd: final.valueUsd,
-        value: money(final.valueUsd),
-        verdict: final.kind,
-        reason: final.reason,
-        ...(quoted ? { spend: final.spend?.toString(), cost: money(final.costUsd ?? 0) } : {}),
+        mint: input.mint,
+        symbol: input.market?.symbol || (input.mint === WSOL_MINT ? "SOL" : shortMint(input.mint)),
+        amount: input.amount.toString(),
+        decimals: input.decimals,
+        valueUsd: v.valueUsd,
+        value: money(v.valueUsd),
+        verdict: v.kind,
+        reason: v.reason,
+        ...(quoted ? { spend: v.spend?.toString(), cost: money(v.costUsd ?? 0) } : {}),
       } satisfies TokenVerdict;
     })
     .sort((a, b) => ORDER[a.verdict] - ORDER[b.verdict] || b.valueUsd - a.valueUsd);

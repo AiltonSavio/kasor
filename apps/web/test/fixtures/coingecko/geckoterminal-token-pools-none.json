@@ -1,0 +1,20 @@
+{
+ "url": "https://api.geckoterminal.com/api/v2/networks/solana/tokens/6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8/pools?page=1",
+ "recordedAt": "2026-12-02T02:44:44.380Z",
+ "status": 404,
+ "headers": {
+  "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+  "cf-cache-status": "MISS"
+ },
+ "body": {
+  "errors": [
+   {
+    "status": "404",
+    "title": "Not Found"
+   }
+  ],
+  "meta": {
+   "ref_id": "1ce0ff5d-66e1-447f-8042-4c3400d93396"
+  }
+ }
+}

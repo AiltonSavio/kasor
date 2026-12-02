@@ -2,6 +2,7 @@ import { isAddress } from "@solana/kit";
 import { fiatCode } from "@/lib/localMoney";
 import { type CoinGecko, CoinGeckoUnavailable } from "./coingecko";
 import { createLimiter, limitMessage } from "./limiter";
+import { clientAddress } from "./rpcProxy";
 import { type Rpc, readVerdicts } from "./tokenVerdicts";
 
 /** The most that can be asked about: 100,000 USDC, far above any Pack or Loan. */
@@ -10,31 +11,12 @@ const MAX_DUE = 100_000_000_000n;
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 
-function clientIp(request: Request): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-}
-
 function usableLocale(locale: string | null): string {
   try {
     return (locale && Intl.getCanonicalLocales(locale)[0]) || "en-US";
   } catch {
     return "en-US";
   }
-}
-
-/** A JSON-RPC client for one endpoint: each call's `result`, or a throw. */
-export function jsonRpc(url: string, fetchFn: typeof fetch = fetch): Rpc {
-  return async (method, params) => {
-    const res = await fetchFn(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    const body = (await res.json()) as { result?: unknown; error?: unknown };
-    if (!res.ok || body.error !== undefined || body.result === undefined) throw new Error(`${method} failed`);
-    return body.result;
-  };
 }
 
 /**
@@ -60,7 +42,7 @@ export function createVerdictsRoute(deps: {
       return reply(400, { error: "The amount due must be whole USDC base units, at most 100,000 USDC." });
     if (!currency) return reply(400, { error: "That currency is not one CoinGecko prices." });
 
-    const hit = limiter.hit(clientIp(request));
+    const hit = limiter.hit(clientAddress(request));
     if (!hit.ok)
       return reply(
         429,

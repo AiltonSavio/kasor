@@ -9,12 +9,20 @@ export type Market = {
   priceUsd: number;
   /** The liquidity in all its pools, in dollars (`total_reserve_in_usd`). */
   reserveUsd: number;
-  /** When its main pool opened (ms), if known. */
-  marketOpenedAt?: number;
 };
 
-/** CoinGecko's safety flags for a token (`/info`). */
-export type Safety = { freezeAuthority: boolean; honeypot: boolean; top10Pct?: number };
+/**
+ * CoinGecko's safety checks for a token: its flags (`/info`) and when the oldest of its listed pools opened (`/pools`, ms).
+ * The oldest pool, not the top one: new pools, some claiming billions, pair with a token every hour (ticket 110 recorded
+ * SOL's top pool as a day-old MONERO / SOL pool).
+ */
+export type Safety = { honeypot: boolean; top10Pct?: number; firstPoolAt?: number };
+
+/**
+ * A token's checks as the verdict sees them: read, or why not. "unread": the read failed; "missing": CoinGecko publishes
+ * none; "skipped": over the number read per wallet. Undefined for a token that needs none (`needsSafetyRead`).
+ */
+export type SafetyCheck = Safety | "unread" | "missing" | "skipped";
 
 export type VerdictInput = {
   mint: string;
@@ -25,11 +33,7 @@ export type VerdictInput = {
   frozen: boolean;
   /** Undefined when CoinGecko knows no market for it. */
   market?: Market;
-  /**
-   * Undefined when not read (an established token, or one already refused by an earlier rule); "unread" when the read
-   * failed; "missing" when CoinGecko publishes none for it.
-   */
-  safety?: Safety | "unread" | "missing";
+  safety?: SafetyCheck;
   gapUsd: number;
   now: number;
   /** Dollars in the Player's own currency: "R$ 68,20". */
@@ -52,19 +56,23 @@ export const THRESHOLDS = {
   headroom: 0.03,
   /** A sale expected to move the price more than 1% is a thin market: the swap is quoted with at most 1% of slip. */
   thinImpact: 0.01,
-  /** A market younger than three days is too easy to price falsely. */
+  /** A token whose oldest pool opened under three days ago is too easy to price falsely. */
   minMarketAgeMs: 72 * 3600_000,
+  /** Safety checks read per wallet, the most valuable tokens first: each costs two requests against the plan's limit. */
+  maxSafetyReads: 10,
   /** Ten wallets holding more than 80% can move the price at will. */
   maxTop10Pct: 80,
 } as const;
 
+export const WSOL_MINT = "So11111111111111111111111111111111111111112";
+
 /** SOL and USDT: their pools and holders say nothing about them (exchanges hold most SOL; new pools pair with it hourly). */
 export const ESTABLISHED: ReadonlySet<string> = new Set([
-  "So11111111111111111111111111111111111111112",
+  WSOL_MINT,
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
 ]);
 
-/** An established token skips the market-age and safety rules, and needs no `/info` read. */
+/** An established token skips the safety rules and needs no safety read. */
 export const isEstablished = (mint: string) => ESTABLISHED.has(mint);
 
 /**
@@ -81,27 +89,47 @@ function hoursAgo(ms: number): string {
   return `${hours} hour${hours === 1 ? "" : "s"} ago`;
 }
 
+const valueUsdOf = (input: VerdictInput) =>
+  input.market ? (Number(input.amount) / 10 ** input.decimals) * input.market.priceUsd : 0;
+const needUsdOf = (gapUsd: number) => gapUsd * (1 + THRESHOLDS.headroom);
+
+/** Whether the verdict waits on the token's safety checks: it passed every earlier rule and is not established. */
+export function needsSafetyRead(input: VerdictInput): boolean {
+  return (
+    !!input.market &&
+    !input.frozen &&
+    valueUsdOf(input) >= needUsdOf(input.gapUsd) &&
+    !isEstablished(input.mint)
+  );
+}
+
+function safetyProblem(safety: SafetyCheck | undefined, now: number): string | undefined {
+  if (safety === undefined || safety === "unread")
+    return "Its safety checks could not be read. Try again shortly.";
+  if (safety === "skipped")
+    return `Not checked: only your ${THRESHOLDS.maxSafetyReads} most valuable tokens are checked at once.`;
+  if (safety === "missing") return "No safety checks are published for it.";
+  if (safety.honeypot) return "It can be bought but not sold.";
+  if (safety.firstPoolAt === undefined) return "No pool for it is listed, so its age is not known.";
+  const ageMs = now - safety.firstPoolAt;
+  if (ageMs < THRESHOLDS.minMarketAgeMs)
+    return `Its market opened ${hoursAgo(ageMs)}: too new to trust its price.`;
+  if (safety.top10Pct !== undefined && safety.top10Pct > THRESHOLDS.maxTop10Pct)
+    return `Ten wallets hold ${Math.round(safety.top10Pct)}% of it, so its price is easy to move.`;
+  return undefined;
+}
+
 export function verdictFor(input: VerdictInput): Verdict {
   const { market, gapUsd, money } = input;
-  const valueUsd = market ? (Number(input.amount) / 10 ** input.decimals) * market.priceUsd : 0;
+  const valueUsd = valueUsdOf(input);
   const refuse = (reason: string): Verdict => ({ kind: "cant-pay", reason, valueUsd });
   if (!market) return refuse("No market trades it.");
   if (input.frozen) return refuse("It is frozen in your wallet, so it can't be sold.");
-  const needUsd = gapUsd * (1 + THRESHOLDS.headroom);
+  const needUsd = needUsdOf(gapUsd);
   if (valueUsd < needUsd)
     return refuse(`Worth ${money(valueUsd)}. Covering the gap takes about ${money(needUsd)}.`);
-  if (!isEstablished(input.mint)) {
-    const ageMs = market.marketOpenedAt === undefined ? undefined : input.now - market.marketOpenedAt;
-    if (ageMs !== undefined && ageMs < THRESHOLDS.minMarketAgeMs)
-      return refuse(`Its market opened ${hoursAgo(ageMs)}: too new to trust its price.`);
-    const { safety } = input;
-    if (safety === "unread") return refuse("Its safety checks could not be read. Try again shortly.");
-    if (safety === "missing") return refuse("No safety checks are published for it.");
-    if (safety?.honeypot) return refuse("It can be bought but not sold.");
-    if (safety?.freezeAuthority) return refuse("Its issuer can freeze it in any wallet.");
-    if (safety?.top10Pct !== undefined && safety.top10Pct > THRESHOLDS.maxTop10Pct)
-      return refuse(`Ten wallets hold ${Math.round(safety.top10Pct)}% of it, so its price is easy to move.`);
-  }
+  const problem = isEstablished(input.mint) ? undefined : safetyProblem(input.safety, input.now);
+  if (problem) return refuse(problem);
   const impact = priceImpact(gapUsd, market.reserveUsd);
   const costUsd = gapUsd * (1 + impact);
   const spend = BigInt(Math.ceil((costUsd / market.priceUsd) * 10 ** input.decimals));

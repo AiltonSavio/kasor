@@ -47,17 +47,20 @@ describe("GET /api/tokens/verdicts", () => {
   });
 
   it("refuses a wallet that is not an address, an amount that is not whole USDC base units, or an unknown currency", async () => {
-    for (const query of [
-      "wallet=nope&due=1",
-      `wallet=${ANA}`,
-      `wallet=${ANA}&due=-5`,
-      `wallet=${ANA}&due=1.5`,
-      `wallet=${ANA}&due=100000000001`,
-      `wallet=${ANA}&due=1&currency=btc`,
+    const notAWallet = "That is not a Solana wallet address.";
+    const badAmount = "The amount due must be whole USDC base units, at most 100,000 USDC.";
+    const badCurrency = "That currency is not one CoinGecko prices.";
+    for (const [query, error] of [
+      ["wallet=nope&due=1", notAWallet],
+      [`wallet=${ANA}`, badAmount],
+      [`wallet=${ANA}&due=-5`, badAmount],
+      [`wallet=${ANA}&due=1.5`, badAmount],
+      [`wallet=${ANA}&due=100000000001`, badAmount],
+      [`wallet=${ANA}&due=1&currency=btc`, badCurrency],
     ]) {
       const res = await ask(route(), query);
       expect(res.status, query).toBe(400);
-      expect((await res.json()).error, query).toMatch(/\.$/);
+      expect(await res.json(), query).toEqual({ error });
     }
   });
 

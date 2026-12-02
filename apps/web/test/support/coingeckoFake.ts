@@ -7,6 +7,10 @@ import infoSol from "../fixtures/coingecko/geckoterminal-token-info-sol.json";
 import infoTroll from "../fixtures/coingecko/geckoterminal-token-info-troll.json";
 import infoUsdc from "../fixtures/coingecko/geckoterminal-token-info-usdc.json";
 import infoXora from "../fixtures/coingecko/geckoterminal-token-info-xora.json";
+import poolsMihao from "../fixtures/coingecko/geckoterminal-token-pools-mihao.json";
+import poolsNone from "../fixtures/coingecko/geckoterminal-token-pools-none.json";
+import poolsTroll from "../fixtures/coingecko/geckoterminal-token-pools-troll.json";
+import poolsXora from "../fixtures/coingecko/geckoterminal-token-pools-xora.json";
 import multi from "../fixtures/coingecko/geckoterminal-tokens-multi.json";
 import rateLimited from "../fixtures/coingecko/keyless-429.json";
 import refused from "../fixtures/coingecko/keyless-onchain-refused.json";
@@ -30,6 +34,12 @@ const INFO: Record<string, unknown> = {
   [MINTS.xora]: infoXora.body,
 };
 
+const POOLS: Record<string, unknown> = {
+  [MINTS.mihao]: poolsMihao.body,
+  [MINTS.troll]: poolsTroll.body,
+  [MINTS.xora]: poolsXora.body,
+};
+
 export type Refusal = "refused" | "rate-limited" | "down";
 const PLAN_OF: Record<string, "pro" | "demo"> = {
   "pro-api.coingecko.com": "pro",
@@ -45,16 +55,19 @@ const json = (body: unknown, status = 200) =>
 function answer(url: URL): Response {
   const path = url.pathname.replace(/^\/api\/v3/, "");
   const many = /^\/onchain\/networks\/solana\/tokens\/multi\/(.+)$/.exec(path);
-  if (many?.[1] && url.searchParams.get("include") === "top_pools") {
+  if (many?.[1]) {
     const asked = new Set(many[1].split(","));
-    const data = multi.body.data.filter((t) => asked.has(t.attributes.address));
-    const pools = new Set(data.flatMap((t) => t.relationships.top_pools.data.map((p) => p.id)));
-    return json({ data, included: multi.body.included.filter((p) => pools.has(p.id)) });
+    return json({ data: multi.body.data.filter((t) => asked.has(t.attributes.address)) });
   }
   const info = /^\/onchain\/networks\/solana\/tokens\/([^/]+)\/info$/.exec(path);
   if (info?.[1]) {
     const body = INFO[info[1]];
     return body ? json(body) : json(infoNone.body, 404);
+  }
+  const pools = /^\/onchain\/networks\/solana\/tokens\/([^/]+)\/pools$/.exec(path);
+  if (pools?.[1]) {
+    const body = POOLS[pools[1]];
+    return body ? json(body) : json(poolsNone.body, 404);
   }
   if (path === "/simple/price" && url.searchParams.get("ids") === "usd-coin") {
     const usdc = simplePrice.body["usd-coin"] as Record<string, number>;

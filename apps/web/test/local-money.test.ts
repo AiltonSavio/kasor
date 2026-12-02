@@ -25,9 +25,10 @@ describe("money in the Player's own currency", () => {
     expect(jpy(12.2 * usdc.usd)).toBe("¥1,960");
   });
 
-  it("shows dollars as dollars", () => {
+  it("shows dollars as USDC at face value, so 12.20 USDC short reads $12.20 as the Rip button does", () => {
     const usd = localMoney({ currency: "usd", locale: "en-US", usdcUsd: usdc.usd, usdcLocal: usdc.usd });
-    expect(usd(49.5014)).toBe("$49.50");
+    // 12.20 USDC is $12.1948 at USDC's recorded $0.999575
+    expect(usd(12.2 * usdc.usd)).toBe("$12.20");
   });
 
   it("accepts only fiat codes CoinGecko prices in, in lower case", () => {

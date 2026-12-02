@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCoinGecko } from "@/server/coingecko";
+import { type CoinGecko, createCoinGecko } from "@/server/coingecko";
 import { type Rpc, readVerdicts } from "@/server/tokenVerdicts";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
@@ -111,11 +111,17 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
     expect(by.XORA?.cost).toBeUndefined();
   });
 
-  it("reads safety flags only for a token that passed every other rule", async () => {
+  it("reads safety checks only for tokens that passed every other rule: mihao and XORA, not SOL or the frozen TROLL", async () => {
     const { fake } = await anaReport();
-    expect(fake.asked.filter((u) => u.endsWith("/info"))).toEqual([
-      `https://api.coingecko.com/api/v3/onchain/networks/solana/tokens/${MINTS.mihao}/info`,
-    ]);
+    const base = "https://api.coingecko.com/api/v3/onchain/networks/solana/tokens";
+    expect(fake.asked.filter((u) => /\/(info|pools\?page=1)$/.test(u)).sort()).toEqual(
+      [
+        `${base}/${MINTS.mihao}/info`,
+        `${base}/${MINTS.mihao}/pools?page=1`,
+        `${base}/${MINTS.xora}/info`,
+        `${base}/${MINTS.xora}/pools?page=1`,
+      ].sort(),
+    );
   });
 
   it("reads her holdings with three RPC calls: SOL and both token programs", async () => {
@@ -135,5 +141,45 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
       text: "Powered by CoinGecko API",
       url: "https://www.coingecko.com/en/api?utm_source=kasor&utm_medium=referral",
     });
+  });
+});
+
+describe("a wallet with many tokens", () => {
+  // 95 made-up tokens, each 1,000 units at $1 with deep, settled markets: every one could pay a 12.20 USDC gap.
+  const mints = Array.from({ length: 95 }, (_, i) => `Mint${String(i).padStart(2, "0")}${"1".repeat(36)}`);
+  const rpc: Rpc = async (method, params) => {
+    if (method === "getBalance") return { value: 0 };
+    const program = (params[1] as { programId: string }).programId;
+    return { value: program === TOKEN ? mints.map((m) => account(m, 1_000_000_000n, 6)) : [] };
+  };
+  const safetyReads: string[] = [];
+  const coingecko = {
+    markets: async (asked: string[]) =>
+      new Map(asked.map((m) => [m, { symbol: m.slice(0, 6), priceUsd: 1, reserveUsd: 10_000_000 }])),
+    safety: async (m: string) => {
+      safetyReads.push(m);
+      return { honeypot: false, top10Pct: 20, firstPoolAt: Date.parse("2025-01-01T00:00:00Z") };
+    },
+    usdcPrice: async () => ({ usd: 1, local: 1 }),
+  } as unknown as CoinGecko;
+
+  it("lists 90 of them and says how many more it left out", async () => {
+    const report = await readVerdicts(
+      { wallet: ANA, due: 12_200_000n, currency: "usd", locale: "en-US" },
+      { coingecko, rpc, now: () => RECORDED_AT },
+    );
+    expect(report.tokens).toHaveLength(90);
+    expect(report.notListed).toBe(5);
+  });
+
+  it("reads safety checks for ten and says plainly that the rest were not checked", async () => {
+    safetyReads.length = 0;
+    const report = await readVerdicts(
+      { wallet: ANA, due: 12_200_000n, currency: "usd", locale: "en-US" },
+      { coingecko, rpc, now: () => RECORDED_AT },
+    );
+    expect(safetyReads).toHaveLength(10);
+    expect(report.tokens.filter((t) => t.verdict === "can-pay")).toHaveLength(10);
+    expect(report.tokens.filter((t) => t.reason.startsWith("Not checked:"))).toHaveLength(80);
   });
 });

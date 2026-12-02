@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isEstablished, type VerdictInput, verdictFor } from "@/lib/tokenVerdict";
+import { isEstablished, needsSafetyRead, type VerdictInput, verdictFor } from "@/lib/tokenVerdict";
 
-// Numbers from ticket 110's recordings (2026-12-02 02:4x UTC): mihao at $0.00495, $307k of liquidity, its main market opened
-// 2026-10-25; XORA at $0.0000107, $3.75k of liquidity, its market opened 2026-11-30 22:52.
+// Numbers from ticket 110's recordings (2026-12-02 02:4x UTC): mihao at $0.00495, $307k of liquidity, its oldest pool opened
+// 2026-10-25; XORA at $0.0000107, $3.75k of liquidity, its oldest pool opened 2026-11-30 22:47.
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 const dollars = (usd: number) => `$${usd.toFixed(2)}`;
 const MIHAO = "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump";
@@ -11,8 +11,8 @@ const MIHAO_MARKET = {
   symbol: "mihao",
   priceUsd: 0.004950286033,
   reserveUsd: 307_001.27,
-  marketOpenedAt: Date.parse("2026-10-25T16:43:15Z"),
 };
+const MIHAO_SAFETY = { honeypot: false, top10Pct: 23.87, firstPoolAt: Date.parse("2026-10-25T16:43:15Z") };
 
 function mihao(over: Partial<VerdictInput> = {}): VerdictInput {
   return {
@@ -21,7 +21,7 @@ function mihao(over: Partial<VerdictInput> = {}): VerdictInput {
     decimals: 6,
     frozen: false,
     market: MIHAO_MARKET,
-    safety: { freezeAuthority: false, honeypot: false, top10Pct: 23.87 },
+    safety: MIHAO_SAFETY,
     gapUsd: 12.2,
     now: RECORDED_AT,
     money: dollars,
@@ -63,8 +63,8 @@ describe("a token's verdict for the gap", () => {
     });
   });
 
-  it("can't pay when its market is under three days old, as XORA's was", () => {
-    // 5,000,000 XORA is $53.31; its pool opened 2026-11-30 22:52, 27.9 hours before the recording
+  it("can't pay when its oldest pool is under three days old, as XORA's was", () => {
+    // 5,000,000 XORA is $53.31; its oldest pool opened 2026-11-30 22:47, 27.9 hours before the recording
     const v = verdictFor(
       mihao({
         mint: "BPNCGPfnMTSArNr6crkfCZCz2VtSq3dJeCtDqLoxpump",
@@ -73,9 +73,8 @@ describe("a token's verdict for the gap", () => {
           symbol: "XORA",
           priceUsd: 0.0000106626078,
           reserveUsd: 3751.17,
-          marketOpenedAt: Date.parse("2026-11-30T22:52:06Z"),
         },
-        safety: { freezeAuthority: false, honeypot: false, top10Pct: 59.62 },
+        safety: { honeypot: false, top10Pct: 59.62, firstPoolAt: Date.parse("2026-11-30T22:47:15Z") },
       }),
     );
     expect(v).toMatchObject({
@@ -85,18 +84,20 @@ describe("a token's verdict for the gap", () => {
   });
 
   it("can't pay when it is flagged as one that can be bought but not sold", () => {
-    const v = verdictFor(mihao({ safety: { freezeAuthority: false, honeypot: true, top10Pct: 23.87 } }));
+    const v = verdictFor(mihao({ safety: { ...MIHAO_SAFETY, honeypot: true } }));
     expect(v).toMatchObject({ kind: "cant-pay", reason: "It can be bought but not sold." });
   });
 
-  it("can't pay when its issuer can freeze it", () => {
-    const v = verdictFor(mihao({ safety: { freezeAuthority: true, honeypot: false, top10Pct: 23.87 } }));
-    expect(v).toMatchObject({ kind: "cant-pay", reason: "Its issuer can freeze it in any wallet." });
+  it("can't pay when no pool for it is listed, so its age is not known", () => {
+    const v = verdictFor(mihao({ safety: { honeypot: false, top10Pct: 23.87 } }));
+    expect(v).toMatchObject({
+      kind: "cant-pay",
+      reason: "No pool for it is listed, so its age is not known.",
+    });
   });
 
   it("can't pay when ten wallets hold more than 80% of it, and can at 80%", () => {
-    const at = (top10Pct: number) =>
-      verdictFor(mihao({ safety: { freezeAuthority: false, honeypot: false, top10Pct } }));
+    const at = (top10Pct: number) => verdictFor(mihao({ safety: { ...MIHAO_SAFETY, top10Pct } }));
     expect(at(85.4)).toMatchObject({
       kind: "cant-pay",
       reason: "Ten wallets hold 85% of it, so its price is easy to move.",
@@ -112,6 +113,26 @@ describe("a token's verdict for the gap", () => {
     });
   });
 
+  it("can't pay when it was not among the tokens whose checks were read", () => {
+    const v = verdictFor(mihao({ safety: "skipped" }));
+    expect(v).toMatchObject({
+      kind: "cant-pay",
+      reason: "Not checked: only your 10 most valuable tokens are checked at once.",
+    });
+  });
+
+  it("can't pay when its checks were never read: they decide, so leaving them out refuses", () => {
+    expect(verdictFor(mihao({ safety: undefined })).kind).toBe("cant-pay");
+  });
+
+  it("asks for safety checks only for a token every other rule lets through, and never for SOL", () => {
+    expect(needsSafetyRead(mihao())).toBe(true);
+    expect(needsSafetyRead(mihao({ frozen: true }))).toBe(false);
+    expect(needsSafetyRead(mihao({ market: undefined }))).toBe(false);
+    expect(needsSafetyRead(mihao({ amount: 2_000n * 10n ** 6n }))).toBe(false);
+    expect(needsSafetyRead(mihao({ mint: "So11111111111111111111111111111111111111112" }))).toBe(false);
+  });
+
   it("is a thin market when selling the gap would move the price more than 1%", () => {
     // $40 against $3,751 of liquidity: 40 / (1,875.59 + 40) = 2.09%
     const v = verdictFor(mihao({ gapUsd: 40, market: { ...MIHAO_MARKET, reserveUsd: 3751.17 } }));
@@ -125,7 +146,7 @@ describe("a token's verdict for the gap", () => {
     expect(at(2_400)).toBe("thin-market");
   });
 
-  it("skips the age and flag rules for SOL, whose top pool and holders say nothing about it", () => {
+  it("skips the safety rules for SOL, whose pools and holders say nothing about it", () => {
     // Recorded: SOL's top pool was a MONERO / SOL pool opened 2026-12-01 20:41, and ten wallets hold 60% of SOL
     const v = verdictFor(
       mihao({
@@ -136,7 +157,6 @@ describe("a token's verdict for the gap", () => {
           symbol: "SOL",
           priceUsd: 72.1905857312,
           reserveUsd: 16_104_186_431,
-          marketOpenedAt: Date.parse("2026-12-01T20:41:13Z"),
         },
         safety: undefined,
       }),
