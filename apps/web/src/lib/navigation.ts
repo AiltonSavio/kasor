@@ -27,6 +27,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   card: "cards",
   ticket: "cards",
   bet: "cards",
+  "check-wallet": undefined,
   terms: undefined,
   unknown: undefined,
 };
@@ -36,6 +37,12 @@ const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", predictions: "predi
 
 export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];
+}
+
+/** Screens where devnet funding actions belong. The wallet preview only reads mainnet balances. */
+export function showsDevnetFunds(path: string): boolean {
+  const route = parseRoute(path).name;
+  return route !== "check-wallet" && TAB_OF[route] !== "predictions";
 }
 
 /** A destination as it is drawn at `path`: `current` is "page" on the tab's own screen and "true" on a screen under it. */

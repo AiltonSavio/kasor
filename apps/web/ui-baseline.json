@@ -3,8 +3,85 @@
   "baseUrl": "http://localhost:3111",
   "viewports": ["390x844", "360x640"],
   "hide": ["[data-ticker]"],
+  "allow": [
+    {
+      "rule": "under-pinned-bar",
+      "screen": "^check-wallet-(connect|wallets)-",
+      "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
+    }
+  ],
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    {
+      "name": "check-wallet-wallets",
+      "path": "/dev/wallet-preview/wallets",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-connect",
+      "path": "/dev/wallet-preview/connect",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-custom",
+      "path": "/dev/wallet-preview/custom",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-currency",
+      "path": "/dev/wallet-preview/currency",
+      "waitFor": "html[data-preview-ready] dialog.dialog[open]"
+    },
+    {
+      "name": "check-wallet-start",
+      "path": "/dev/wallet-preview/start",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-loading",
+      "path": "/dev/wallet-preview/loading",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-error",
+      "path": "/dev/wallet-preview/error",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-covered",
+      "path": "/dev/wallet-preview/covered",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-empty",
+      "path": "/dev/wallet-preview/empty",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-list",
+      "path": "/dev/wallet-preview/list",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-loading",
+      "path": "/dev/wallet-preview/quote-loading",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-error",
+      "path": "/dev/wallet-preview/quote-error",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote",
+      "path": "/dev/wallet-preview/quote",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
+    {
+      "name": "check-wallet-quote-short",
+      "path": "/dev/wallet-preview/quote-short",
+      "waitFor": "html[data-preview-ready] .wallet-preview"
+    },
     {
       "name": "home",
       "path": "/dev/screens/home",
